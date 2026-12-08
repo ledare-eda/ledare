@@ -3,7 +3,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests")
@@ -733,5 +733,120 @@ py_test(
         "sized_cleared",
     ]
 ]
+
+# Cross-package variant replacement fixture: `chain_replaced` is a laid-out
+# variant in another package of `//ledare/tests/chain_fixture:chain` (whose two
+# children are `first = :stage_x2` and `second = :stage`) replacing `first`
+# with `:stage_alt`. Its `_child_baselines`, `signoff_arguments`, and
+# `_signoff_tree` carry the replacement (`:stage_alt`) and the unchanged child
+# (`//ledare/tests/chain_fixture:stage`), and neither its base block (`chain`)
+# nor the replaced child (`stage_x2`).
+ledare_exceptions(
+    name = "chain_replaced_shared_exceptions",
+    src = "chain_replaced_exceptions.txtpb",
+    targets = [
+        ":chain_replaced",
+        ":stage_alt",
+    ],
+)
+
+ledare_variant(
+    name = "stage_alt",
+    block = "//ledare/tests/chain_fixture:stage",
+    exceptions = ":chain_replaced_shared_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+ledare_variant(
+    name = "chain_replaced",
+    block = "//ledare/tests/chain_fixture:chain",
+    children = {"first": ":stage_alt"},
+    exceptions = ":chain_replaced_shared_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+child_baselines_test(
+    name = "chain_replaced_child_baselines_test",
+    arguments = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_signoff_arguments.args",
+    block = "//ledare/tests/variant_test/elsewhere:chain_replaced",
+    child_targets = {
+        "first": ":stage_alt_gf180mcuD_child_baselines",
+        "second": "//ledare/tests/chain_fixture:stage_gf180mcuD_child_baselines",
+    },
+    children = {
+        "first": "//ledare/tests/variant_test/elsewhere:stage_alt",
+        "second": "//ledare/tests/chain_fixture:stage",
+    },
+    effective_inputs = "ledare/tests/variant_test/elsewhere/chain_replaced_exceptions_extract/gf180mcuD/effective_inputs.binpb",
+    has_layout = True,
+    label = "@@//ledare/tests/variant_test/elsewhere:chain_replaced",
+    pdk = "gf180mcuD",
+    target_under_test = ":chain_replaced_gf180mcuD_child_baselines",
+)
+
+check_arguments_test(
+    name = "chain_replaced_signoff_arguments_test",
+    arguments = [
+        "--entry=redundant_cuts",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_signoff_report.binpb"),
+        "--config=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].signoff_tool_config,
+        ("--listed=redundant_cuts|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/chain_replaced_exceptions_extract/gf180mcuD/redundant_cuts.binpb"),
+        ("--child-report=first|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_signoff_report.binpb"),
+        ("--child-report=second|" + LEDARE_REPOSITORY + "/ledare/tests/chain_fixture/stage_gf180mcuD_signoff_report.binpb"),
+    ],
+    data = [
+        PDK_TARGETS["gf180mcuD"].list,
+        PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        PDK_TARGETS["gf180mcuD"].signoff_tool_config,
+    ],
+    entries = ["redundant_cuts"],
+    files = [
+        "--child-inputs",
+        "--child-report",
+        "--config",
+        "--listed",
+        "--pdk-list",
+        "--pdk-manifest",
+        "--report",
+        "--self-inputs",
+    ],
+    global_arguments = [
+        "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].list,
+        "--block=//ledare/tests/variant_test/elsewhere:chain_replaced",
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/chain_replaced_exceptions_extract/gf180mcuD/effective_inputs.binpb"),
+        ("--child-inputs=first|//ledare/tests/variant_test/elsewhere:stage_alt|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/stage_alt_exceptions_extract/gf180mcuD/effective_inputs.binpb"),
+        ("--child-inputs=second|//ledare/tests/chain_fixture:stage|" + LEDARE_REPOSITORY + "/ledare/tests/chain_fixture/stage_exceptions_extract/gf180mcuD/effective_inputs.binpb"),
+    ],
+    target_under_test = ":chain_replaced_gf180mcuD_signoff_arguments",
+)
+
+check_arguments_test(
+    name = "chain_replaced_signoff_tree_arguments_test",
+    arguments = [
+        "--tree",
+        "--target-args=@@//ledare/tests/variant_test/elsewhere:stage_alt|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_signoff_arguments.args",
+        "--target-args=@@//ledare/tests/chain_fixture:stage|" + LEDARE_REPOSITORY + "/ledare/tests/chain_fixture/stage_gf180mcuD_signoff_arguments.args",
+        "--target-args=@@//ledare/tests/variant_test/elsewhere:chain_replaced|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_signoff_arguments.args",
+    ],
+    files = ["--target-args"],
+    target_under_test = ":chain_replaced_gf180mcuD_signoff_tree_arguments",
+)
+
+py_test(
+    name = "chain_replaced_signoff_tree_test",
+    size = "small",
+    srcs = ["chain_replaced_signoff_tree_test.py"],
+    args = [
+        "$(rlocationpath //ledare/signoff/judge)",
+        "$(rlocationpath :chain_replaced_gf180mcuD_signoff_tree_arguments)",
+    ],
+    data = [
+        ":chain_replaced_gf180mcuD_signoff_tree_arguments",
+        "//ledare/signoff/judge",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
 
 license_check(name = "license_query")

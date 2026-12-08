@@ -5,7 +5,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_python//python:py_info.bzl", "PyInfo")
-load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo")
+load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo")
 load(":internal.bzl", "INTERNAL")
 load(":listing.bzl", "ESTIMATE_KINDS")
 
@@ -397,5 +397,100 @@ fake_block_under_test_files = rule(
         "block": attr.string(mandatory = True),
         "label": attr.string(mandatory = True),
         "processes": attr.string_list(default = ["gf180mcuD"]),
+    },
+)
+
+def _child_baselines_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[LedareChildBaselinesInfo]
+    asserts.equals(env, ctx.attr.block, info.block)
+    if ctx.attr.label:
+        asserts.equals(env, ctx.attr.label, str(info.label))
+    asserts.equals(env, ctx.attr.pdk, info.pdk)
+    asserts.equals(env, ctx.attr.has_layout, info.has_layout)
+    asserts.equals(env, ctx.attr.has_layout, info.reports != None)
+    if ctx.attr.effective_inputs:
+        asserts.equals(env, ctx.attr.effective_inputs, info.effective_inputs.short_path)
+    if ctx.attr.arguments:
+        asserts.equals(env, ctx.attr.arguments, info.arguments.file.short_path)
+    asserts.equals(
+        env,
+        ctx.attr.children,
+        {field: child.block for field, child in info.children.items()},
+    )
+    for field, child_target in ctx.attr.child_targets.items():
+        asserts.true(env, field in info.children, "%s has child `%s`" % (info.block, field))
+        if field in info.children:
+            asserts.equals(
+                env,
+                child_target[LedareChildBaselinesInfo],
+                info.children[field],
+                "%s's child `%s` carries its target's LedareChildBaselinesInfo" % (info.block, field),
+            )
+    asserts.equals(
+        env,
+        [info.effective_inputs.short_path],
+        [file.short_path for file in target[DefaultInfo].files.to_list()],
+        "%s's default files are its own effective_inputs alone" % target.label,
+    )
+    if ctx.attr.validations:
+        groups = target[OutputGroupInfo]
+        has_validation = hasattr(groups, "_validation")
+        asserts.true(env, has_validation, "%s has _validation output group" % target.label)
+        if has_validation:
+            actual = [file.short_path for file in groups._validation.to_list()]
+            for expected in ctx.attr.validations:
+                asserts.true(env, expected in actual, "%s's _validation contains %s (got %s)" % (target.label, expected, actual))
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a block's or variant's
+# `name_<pdk>_child_baselines`, returns the expected `LedareChildBaselinesInfo`
+# and exposes only its own `effective_inputs` file in `DefaultInfo`.
+child_baselines_test = analysistest.make(
+    _child_baselines_test_impl,
+    attrs = {
+        "arguments": attr.string(),
+        "block": attr.string(mandatory = True),
+        # Optional dict from child field to child's `<child>_<pdk>_child_baselines`
+        # target, verifying provider equality.
+        "child_targets": attr.string_keyed_label_dict(providers = [LedareChildBaselinesInfo]),
+        # Expected dict from effective child field to child's `block` label.
+        "children": attr.string_dict(),
+        "effective_inputs": attr.string(),
+        "has_layout": attr.bool(mandatory = True),
+        # Optional expected stringified repository-qualified `info.label`.
+        "label": attr.string(),
+        "pdk": attr.string(mandatory = True),
+        # Short paths expected in OutputGroupInfo._validation when set.
+        "validations": attr.string_list(),
+    },
+)
+
+def _fake_child_baselines_impl(ctx):
+    dummy = ctx.actions.declare_file(ctx.label.name + "_dummy.binpb")
+    ctx.actions.write(dummy, "")
+    return [
+        LedareChildBaselinesInfo(
+            arguments = struct(file = dummy, runfiles = ctx.runfiles(files = [dummy])),
+            block = ctx.attr.block,
+            children = {},
+            effective_inputs = dummy,
+            has_layout = False,
+            label = Label(ctx.attr.label),
+            pdk = ctx.attr.pdk,
+            reports = None,
+        ),
+    ]
+
+# Test-only provider stub returning a `LedareChildBaselinesInfo` with explicit
+# `block`, canonical `label`, and `pdk`, for testing cross-repository alias and
+# PDK mismatch refusals.
+fake_child_baselines = rule(
+    implementation = _fake_child_baselines_impl,
+    attrs = {
+        "block": attr.string(mandatory = True),
+        "label": attr.string(mandatory = True),
+        "pdk": attr.string(default = "gf180mcuD"),
     },
 )

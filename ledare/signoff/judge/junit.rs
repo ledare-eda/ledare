@@ -111,27 +111,52 @@ impl Suite {
     /// Renders this suite as a UTF-8 XML 1.0 JUnit document matching Bazel's
     /// `XML_OUTPUT_FILE` expectations.
     pub fn render_xml(&self) -> String {
-        let total = self.total();
-        let failures = self.failures();
-        let errors = self.errors();
-        let skipped = self.skipped();
-        let total_time = format_seconds(self.total_duration());
-        let suite_name = escape_attr(&self.name);
+        render_suites_xml(std::slice::from_ref(self))
+    }
 
-        let mut xml = String::new();
-        xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    /// Writes the rendered JUnit XML to `path`, creating parent directories if
+    /// needed.
+    pub fn write_xml(&self, path: &Path) -> Result<(), std::io::Error> {
+        write_suites_xml(std::slice::from_ref(self), path)
+    }
+}
+
+/// Renders one or more suites as a UTF-8 XML 1.0 JUnit document matching
+/// Bazel's `XML_OUTPUT_FILE` expectations, with one `<testsuite>` per suite
+/// inside `<testsuites>` and aggregated counts and duration on `<testsuites>`.
+pub fn render_suites_xml(suites: &[Suite]) -> String {
+    let total: usize = suites.iter().map(Suite::total).sum();
+    let failures: usize = suites.iter().map(Suite::failures).sum();
+    let errors: usize = suites.iter().map(Suite::errors).sum();
+    let skipped: usize = suites.iter().map(Suite::skipped).sum();
+    let total_duration = suites
+        .iter()
+        .fold(Duration::ZERO, |acc, s| acc + s.total_duration());
+    let total_time = format_seconds(total_duration);
+
+    let mut xml = String::new();
+    xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    let _ = writeln!(
+        xml,
+        "<testsuites tests=\"{total}\" failures=\"{failures}\" errors=\"{errors}\" \
+         skipped=\"{skipped}\" disabled=\"0\" time=\"{total_time}\">"
+    );
+
+    for suite in suites {
+        let s_total = suite.total();
+        let s_failures = suite.failures();
+        let s_errors = suite.errors();
+        let s_skipped = suite.skipped();
+        let s_time = format_seconds(suite.total_duration());
+        let suite_name = escape_attr(&suite.name);
+
         let _ = writeln!(
             xml,
-            "<testsuites tests=\"{total}\" failures=\"{failures}\" errors=\"{errors}\" \
-             skipped=\"{skipped}\" disabled=\"0\" time=\"{total_time}\">"
-        );
-        let _ = writeln!(
-            xml,
-            "  <testsuite name=\"{suite_name}\" tests=\"{total}\" failures=\"{failures}\" \
-             errors=\"{errors}\" skipped=\"{skipped}\" disabled=\"0\" time=\"{total_time}\">"
+            "  <testsuite name=\"{suite_name}\" tests=\"{s_total}\" failures=\"{s_failures}\" \
+             errors=\"{s_errors}\" skipped=\"{s_skipped}\" disabled=\"0\" time=\"{s_time}\">"
         );
 
-        for case in &self.cases {
+        for case in &suite.cases {
             let name = escape_attr(&case.name);
             let time = format_seconds(case.duration);
             match &case.outcome {
@@ -190,20 +215,21 @@ impl Suite {
         }
 
         xml.push_str("  </testsuite>\n");
-        xml.push_str("</testsuites>\n");
-        xml
     }
 
-    /// Writes the rendered JUnit XML to `path`, creating parent directories if
-    /// needed.
-    pub fn write_xml(&self, path: &Path) -> Result<(), std::io::Error> {
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, self.render_xml())
+    xml.push_str("</testsuites>\n");
+    xml
+}
+
+/// Writes the rendered multi-suite JUnit XML to `path`, creating parent
+/// directories if needed.
+pub fn write_suites_xml(suites: &[Suite], path: &Path) -> Result<(), std::io::Error> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
     }
+    std::fs::write(path, render_suites_xml(suites))
 }
 
 /// Formats `duration` in seconds with three fractional digits.

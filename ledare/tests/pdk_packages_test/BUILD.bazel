@@ -615,6 +615,13 @@ alias(
     visibility = ["//ledare:__pkg__"],
 )
 
+alias(
+    name = "child_alias_gf180mcuD_child_baselines",
+    actual = ":child_gf180mcuD_child_baselines",
+    tags = ["manual"],
+    visibility = ["//ledare:__pkg__"],
+)
+
 ledare_variant(
     name = "variant_of_alias",
     block = ":child_alias",
@@ -3401,12 +3408,14 @@ check_arguments_test(
         "--pdk-list",
         "--pdk-manifest",
         "--report",
+        "--self-inputs",
         "--signoff-report",
     ],
     global_arguments = [
         "--pdk-list=$(rlocationpath :drc_only_pdk_list.binpb)",
         "--block=//ledare/tests/pdk_packages_test:omitted_hazard_block",
         "--pdk-manifest=$(rlocationpath :drc_only_pdk_runfiles_manifest.binpb)",
+        ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/effective_inputs.binpb"),
     ],
     target_under_test = ":drc_only_sky130A_signoff_arguments",
 )
@@ -3461,6 +3470,7 @@ check_arguments_test(
         "--pdk-list",
         "--pdk-manifest",
         "--report",
+        "--self-inputs",
         "--signoff-report",
         "--transient-figures",
     ],
@@ -3468,6 +3478,7 @@ check_arguments_test(
         "--pdk-list=$(rlocationpath :ordered_runs_pdk_list.binpb)",
         "--block=//ledare/tests/pdk_packages_test:omitted_hazard_block",
         "--pdk-manifest=$(rlocationpath :ordered_runs_pdk_runfiles_manifest.binpb)",
+        ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/effective_inputs.binpb"),
     ],
     target_under_test = ":ordered_runs_sky130A_signoff_arguments",
 )

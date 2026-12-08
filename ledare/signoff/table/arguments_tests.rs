@@ -485,3 +485,139 @@ fn files_of_arguments_arent_read_within_files() {
         Err("@_main/inner.args: no such argument".to_string())
     );
 }
+
+/// Per-process `--self-inputs`, `--child-inputs`, and `--child-report` flags
+/// parse cleanly and validate ordering, syntax, uniqueness, and dependencies.
+#[test]
+fn child_baseline_flags_parse_and_validate() {
+    let (_, block) = parsed(&[
+        "--process=gf180mcuD",
+        "--self-inputs=_main/buf_gf_inputs.binpb",
+        "--child-inputs=first|//blocks/inverter:inverter|_main/inv_gf_inputs.binpb",
+        "--child-inputs=second|//blocks/buffer:inverter_x3|_main/inv_x3_gf_inputs.binpb",
+        "--child-report=first|signoff|_main/inv_gf_signoff.binpb",
+        "--child-report=first|drc|_main/inv_gf_drc.binpb",
+        "--child-report=second|signoff|_main/inv_x3_gf_signoff.binpb",
+        "--process=sky130A",
+        "--self-inputs=_main/buf_sky_inputs.binpb",
+    ])
+    .expect("parsed");
+
+    let gf = &block.processes[0];
+    assert_eq!(gf.self_inputs.as_deref(), Some("_main/buf_gf_inputs.binpb"));
+    assert_eq!(
+        gf.child_inputs,
+        vec![
+            (
+                "first".into(),
+                "//blocks/inverter:inverter".into(),
+                "_main/inv_gf_inputs.binpb".into(),
+            ),
+            (
+                "second".into(),
+                "//blocks/buffer:inverter_x3".into(),
+                "_main/inv_x3_gf_inputs.binpb".into(),
+            ),
+        ]
+    );
+    assert_eq!(
+        gf.child_reports,
+        vec![
+            (
+                "first".into(),
+                "signoff".into(),
+                "_main/inv_gf_signoff.binpb".into(),
+            ),
+            (
+                "first".into(),
+                "drc".into(),
+                "_main/inv_gf_drc.binpb".into()
+            ),
+            (
+                "second".into(),
+                "signoff".into(),
+                "_main/inv_x3_gf_signoff.binpb".into(),
+            ),
+        ]
+    );
+    let sky = &block.processes[1];
+    assert_eq!(
+        sky.self_inputs.as_deref(),
+        Some("_main/buf_sky_inputs.binpb")
+    );
+    assert!(sky.child_inputs.is_empty());
+    assert!(sky.child_reports.is_empty());
+
+    assert_eq!(
+        refused(&["--self-inputs=a"]),
+        "--self-inputs=a names no process: give --process first"
+    );
+    assert_eq!(
+        refused(&["--child-inputs=f|t|p"]),
+        "--child-inputs=f|t|p names no process: give --process first"
+    );
+    assert_eq!(
+        refused(&["--child-report=f|signoff|p"]),
+        "--child-report=f|signoff|p names no process: give --process first"
+    );
+    assert_eq!(
+        refused(&["--process=sky130A", "--self-inputs="]),
+        "--self-inputs= isn't --self-inputs=<rlocation>"
+    );
+    assert_eq!(
+        refused(&["--process=sky130A", "--self-inputs=a", "--self-inputs=b"]),
+        "--self-inputs=b: --self-inputs of sky130A is given already"
+    );
+    assert_eq!(
+        refused(&["--process=sky130A", "--self-inputs=a", "--child-inputs=f|t",]),
+        "--child-inputs=f|t isn't --child-inputs=<field>|<target>|<rlocation>"
+    );
+    assert_eq!(
+        refused(&[
+            "--process=sky130A",
+            "--self-inputs=a",
+            "--child-inputs=f||p",
+        ]),
+        "--child-inputs=f||p isn't --child-inputs=<field>|<target>|<rlocation>"
+    );
+    assert_eq!(
+        refused(&[
+            "--process=sky130A",
+            "--self-inputs=a",
+            "--child-inputs=f|t|p1",
+            "--child-inputs=f|t|p2",
+        ]),
+        "--child-inputs=f|t|p2: --child-inputs of f of sky130A is given already"
+    );
+    assert_eq!(
+        refused(&["--process=sky130A", "--child-inputs=f|t|p"]),
+        "--child-inputs for sky130A requires --self-inputs"
+    );
+    assert_eq!(
+        refused(&[
+            "--process=sky130A",
+            "--self-inputs=a",
+            "--child-inputs=f|t|p",
+            "--child-report=f|signoff",
+        ]),
+        "--child-report=f|signoff isn't --child-report=<field>|<family>|<rlocation>"
+    );
+    assert_eq!(
+        refused(&[
+            "--process=sky130A",
+            "--self-inputs=a",
+            "--child-inputs=f|t|p",
+            "--child-report=f|signoff|r1",
+            "--child-report=f|signoff|r2",
+        ]),
+        "--child-report=f|signoff|r2: --child-report of f|signoff of sky130A is given already"
+    );
+    assert_eq!(
+        refused(&[
+            "--process=sky130A",
+            "--self-inputs=a",
+            "--child-report=missing|signoff|r",
+        ]),
+        "--child-report of missing|signoff for sky130A requires --child-inputs for missing"
+    );
+}

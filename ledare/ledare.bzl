@@ -22,7 +22,7 @@ load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entr
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "processes_of", "written")
-load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_layout", "check_process", "effective_child_block_under_test_files", "exposed_by", "format_child_forms")
+load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo", "check_layout", "check_process", "effective_child_baselines", "effective_child_block_under_test_files", "exposed_by", "format_child_forms")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
@@ -31,7 +31,7 @@ load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS", "POOL_READINGS_POOL
 load(":pool_answers.bzl", "POOL_ANSWERS_TOOL_ATTR", "planned_estimate_files", "pool_answers_action")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":signoff_reports.bzl", "LedareReadingsInfo", "LedareSignoffReportsInfo", "signoff_report", "signoff_reports", "signoff_runs")
-load(":signoff_test.bzl", "signoff_arguments")
+load(":signoff_test.bzl", "LedareSignoffArgumentsInfo", "signoff_arguments", "signoff_tree_arguments")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
 load(":values_rule.bzl", "VALUES_ATTRS", "values_impl")
@@ -858,6 +858,94 @@ _block_under_test_files = rule(
         "extracted_pools": attr.string_keyed_label_dict(providers = [RunnerPoolInfo]),
         # Its `name_<pdk>_simulations` by process, when the target has a spec.
         "schematic_pools": attr.string_keyed_label_dict(providers = [RunnerPoolInfo]),
+    },
+)
+
+def _child_baselines_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+    has_layout = bool(info.layout)
+    reports = None
+    if has_layout:
+        if ctx.attr.reports == None:
+            fail("%s: %s has a layout, so child_baselines requires `reports`" % (ctx.label, info.block))
+        reports = ctx.attr.reports[LedareSignoffReportsInfo]
+        if reports.circuit_only:
+            fail("%s: %s has a layout, so child_baselines refuses circuit-only reports" % (ctx.label, info.block))
+        if reports.pdk != pdk:
+            fail("%s: reports are on %s, not %s" % (ctx.label, reports.pdk, pdk))
+    elif ctx.attr.reports != None:
+        fail("%s: %s has no layout, so child_baselines takes no `reports`" % (ctx.label, info.block))
+
+    args_info = ctx.attr.arguments[LedareSignoffArgumentsInfo]
+    if args_info.pdk != pdk:
+        fail("%s: signoff arguments are on %s, not %s" % (ctx.label, args_info.pdk, pdk))
+    if args_info.circuit_only != (not has_layout):
+        fail("%s: signoff arguments circuit_only=%s disagrees with has_layout=%s for %s" % (
+            ctx.label,
+            args_info.circuit_only,
+            has_layout,
+            info.block,
+        ))
+    if args_info.label != info.label:
+        fail("%s: signoff arguments are %s's, not %s's" % (ctx.label, args_info.label, info.label))
+
+    ordered_children = effective_child_baselines(
+        ctx.label,
+        info,
+        ctx.attr.base,
+        ctx.attr.children,
+        pdk,
+    )
+    effective_inputs = info.effective_inputs[pdk]
+    providers = [
+        DefaultInfo(files = depset([effective_inputs])),
+        LedareChildBaselinesInfo(
+            arguments = struct(
+                file = args_info.file,
+                runfiles = ctx.attr.arguments[DefaultInfo].default_runfiles,
+            ),
+            block = info.block,
+            children = ordered_children,
+            effective_inputs = effective_inputs,
+            has_layout = has_layout,
+            label = info.label,
+            pdk = pdk,
+            reports = reports,
+        ),
+    ]
+    validation = _output_group_validation(ctx.attr.block)
+    if validation:
+        providers.append(OutputGroupInfo(_validation = validation))
+    return providers
+
+# A block's or variant's per-PDK sign-off baseline inputs and effective
+# children's `LedareChildBaselinesInfo` providers (`name_<pdk>_child_baselines`):
+# carries `effective_inputs`, `reports` (None for layoutless targets), its own
+# sign-off `arguments` (for `name_<pdk>_signoff_tree`), and its merged
+# `children` (for a variant, inherited from `base` and overlaid with `children`).
+# Every block and variant has one per process (testonly, manual, with the
+# block's visibility, as `name_cells` and `name_block_under_test_files` have).
+_child_baselines = rule(
+    implementation = _child_baselines_impl,
+    attrs = {
+        # The target's own `name_<pdk>_signoff_arguments` (laid-out) or
+        # `name_<pdk>_circuit_signoff_arguments` (layoutless).
+        "arguments": attr.label(mandatory = True, providers = [LedareSignoffArgumentsInfo]),
+        # For a variant, its base block's `<base>_<pdk>_child_baselines`; None
+        # for a block.
+        "base": attr.label(providers = [LedareChildBaselinesInfo]),
+        # The block's `name` (`name_library` for an unfinished block or one
+        # without a spec), whose LedareBlockInfo names it and its children.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The target's own declared children's `<child>_<pdk>_child_baselines`,
+        # keyed by parameter field.
+        "children": attr.string_keyed_label_dict(providers = [LedareChildBaselinesInfo]),
+        "pdk": attr.string(mandatory = True),
+        # The target's `name_<pdk>_signoff_reports` when laid out; None when
+        # layoutless (layoutless targets give no inheritance baseline).
+        "reports": attr.label(providers = [LedareSignoffReportsInfo]),
     },
 )
 
@@ -4825,6 +4913,22 @@ def _children_block_under_test_files(children):
         for field, child in children.items()
     }
 
+def _children_child_baselines(children, pdk):
+    """The children's `name_<pdk>_child_baselines` targets, keyed by field.
+
+    Args:
+      children: Dict from a field of the parent's parameters to the child's
+        target.
+      pdk: Process name.
+
+    Returns:
+      Dict from each field to that child's `name_<pdk>_child_baselines` label.
+    """
+    return {
+        field: child.same_package_label(child.name + "_" + pdk + "_child_baselines")
+        for field, child in children.items()
+    }
+
 def _distinct(labels):
     """`labels`, Labels, without repeats, in their order.
 
@@ -4950,7 +5054,7 @@ def _package_default():
     """
     return native.package_default_visibility()
 
-def _library(name, package, visibility, spec = True, unsimulated = {}, unfinished = [], exceptions = None, testonly = None):
+def _library(name, package, visibility, spec = True, unsimulated = {}, unfinished = [], exceptions = None, testonly = None, processes = []):
     """The target that returns the LedareBlockInfo of a block or a variant.
 
     It is `name`, unless the block lists a shortfall that marks it
@@ -4974,6 +5078,8 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
         (`_exceptions_text`), if any.
       testonly: True where its targets are `testonly`, a sweep's variant's,
         or None for the package's default.
+      processes: Processes on which `<name>_library_<pdk>_child_baselines`
+        aliases are forwarded to `:<name>_<pdk>_child_baselines`.
 
     Returns:
       The target's name and its visibility.
@@ -5035,6 +5141,18 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
         tags = ["manual"],
         visibility = [Label("//ledare:__pkg__")] + _UNFINISHED_USERS + _private(),
     )
+
+    # Alias `<name>_library_<pdk>_child_baselines` to `<name>_<pdk>_child_baselines`
+    # so a variant or sweep naming `:<name>_library` finds its base's baselines
+    # by `<block>_<pdk>_child_baselines`. Manual so wildcard builds skip it.
+    for pdk in processes:
+        native.alias(
+            name = library + "_" + pdk + "_child_baselines",
+            actual = ":" + name + "_" + pdk + "_child_baselines",
+            testonly = True,
+            tags = ["manual"],
+            visibility = [Label("//ledare:__pkg__")] + _UNFINISHED_USERS + _private(),
+        )
     return library, _UNFINISHED_USERS + _private()
 
 # The implementation of `ledare_block`, whose `doc` says what it makes.
@@ -5135,6 +5253,7 @@ def _ledare_block_impl(
         unsimulated = unsimulated,
         unfinished = unfinished,
         exceptions = exceptions_text,
+        processes = processes,
     )
     exceptions_extract = _facts_and_extraction(
         name,
@@ -5634,6 +5753,17 @@ Creates:
   `name_signoff_table_consistency_test` holds its markdown and its
   data to the table that the crate composes, and the data's words to
   its structure.
+* `name_<pdk>_child_baselines`: for each PDK, a `testonly`, `manual` target
+  with the block's visibility exposing `LedareChildBaselinesInfo` (this
+  target's reason-free `EffectiveInputs`, its `LedareSignoffReportsInfo` when
+  laid out or `None` when layoutless, its sign-off arguments for tree runs,
+  and its merged effective children's baselines).
+* `name_<pdk>_signoff_tree`: for each PDK, a `manual` test (outside
+  `name_signoff_tests` and `//blocks:signoff_tests`) running
+  `//ledare/signoff/judge` in `--tree` mode once for every distinct target in
+  the effective hierarchy (deduplicated by canonical `Label`), judging laid-out
+  targets with their layout judge and layoutless targets with their
+  circuit-only judge.
 * `name_<pdk>_signoff_data`: for each PDK, a private `manual` target whose
   action (`LedareSignoffData`) writes `name_<pdk>_signoff_data.binpb`,
   the binary `SignoffTable` protobuf for that PDK alone from every
@@ -5868,8 +5998,9 @@ each is visible to //ledare's package too, where the macros are defined,
 which names another block's targets by labels that it derives from a
 child's or a variant's block's (`<child>_schematic`,
 `<child>_schematic_circuits`, `<child>_cells`, `<child>_schematic_views`,
-`<child>_block_under_test_files`, `<block>_schematic`, `<block>_measurement_types`,
-`<block>_block_under_test_files`): a BUILD file that names
+`<child>_block_under_test_files`, `<child>_<pdk>_child_baselines`,
+`<block>_schematic`, `<block>_measurement_types`,
+`<block>_block_under_test_files`, `<block>_<pdk>_child_baselines`): a BUILD file that names
 an alias as a child or as a variant's block declares an alias of each of
 those beside it that grants `//ledare:__pkg__` its visibility
 (docs/writing_a_block.md, "Blocks of blocks").
@@ -6275,6 +6406,7 @@ def _ledare_variant_impl(
         unfinished = unfinished,
         exceptions = exceptions_text,
         testonly = testonly,
+        processes = [] if manual_all else processes,
     )
     exceptions_extract = _facts_and_extraction(
         name,
@@ -6576,7 +6708,8 @@ variant's `name` as `ledare_block` makes a block's from its own
 `name_<pdk>_parameters_binary`, `name_<pdk>_parameters_file_binary`,
 `name_<pdk>_schematic_circuit`, `name_<pdk>_requirements`,
 `name_<pdk>_requirements_binary`, `name_<pdk>_requirements_file_binary`,
-`name_description`, `name_block_under_test_files`, `name_<pdk>_children`,
+`name_description`, `name_block_under_test_files`, `name_<pdk>_child_baselines`,
+`name_<pdk>_signoff_tree`, `name_<pdk>_children`,
 `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view`,
 `name_<pdk>_info_view` and
 `name_qualification_table`, which render its tables and interactive views,
@@ -9606,7 +9739,7 @@ def _estimate_reasons(ctx, info, pdks, reader, path = None):
             files.append(found)
     return struct(args = args, files = files)
 
-def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
+def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False, base_baselines = None, child_baselines = None, visibility = None):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
     The pool's checks are the electromigration check and those that read
@@ -9636,10 +9769,20 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
         (`_block_checks`' `layout_manual`), tagging its layout-reading
         simulation pools `no-pool-gate` beside `manual` so `pool_gate`
         skips them.
+      base_baselines: For a variant, its base block's
+        `<base>_<pdk>_child_baselines` target; None for a block.
+      child_baselines: Dict from directly declared child field to that child's
+        `<child>_<pdk>_child_baselines` target.
+      visibility: Visibility for `signoff_reports` and `signoff_arguments`,
+        matching the block's visibility (`cells_visibility`) when given.
     """
 
-    # Private to the package, as the layout's targets are (`_layout_targets`).
+    # Private to the package, as the layout's targets are (`_layout_targets`);
+    # sign-off reports and arguments take the block's visibility so parents in
+    # other packages or repositories can depend on them through
+    # `<name>_<pdk>_child_baselines`.
     private = _private()
+    reports_visibility = visibility if visibility != None else private
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
     readings = name + "_electromigration_readings"
@@ -9665,7 +9808,7 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
         readings = ":" + readings,
         schematic_circuit = ":%s_schematic_circuit" % name,
         tags = test_tags,
-        visibility = private,
+        visibility = reports_visibility,
     )
 
     # The block's sign-off test on the PDK (`//ledare/signoff/judge`): judges
@@ -9673,13 +9816,19 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
     # against `name_<pdk>_signoff_reports`, writing one JUnit case per entry
     # and honouring `--test_filter=<key>`.
     signoff = name + "_signoff"
+    signoff_args_extra = {}
+    if base_baselines != None:
+        signoff_args_extra["base_baselines"] = base_baselines
+    if child_baselines:
+        signoff_args_extra["child_baselines"] = child_baselines
     signoff_arguments(
         name = signoff + "_arguments",
         testonly = True,
         block = block,
         reports = reports,
         tags = ["manual"],
-        visibility = private,
+        visibility = reports_visibility,
+        **signoff_args_extra
     )
     _layout_check_test(
         "signoff",
@@ -9918,7 +10067,7 @@ _CIRCUIT_KEYS = [
     if key not in ("antenna", "drc") and not (key in _POOL_CHECKS and (_POOL_CHECKS[key].cells or _POOL_CHECKS[key].plans))
 ]
 
-def _circuit_checks(name, block, pdk, test_tags = []):
+def _circuit_checks(name, block, pdk, test_tags = [], visibility = None):
     """The circuit-only sign-off of a target without a layout.
 
     Of a block without a layout, and of a variant or a sweep's variant
@@ -9946,8 +10095,11 @@ def _circuit_checks(name, block, pdk, test_tags = []):
       pdk: The process.
       test_tags: What its tests are tagged beside their checks' tags
         (`_block_checks`): `manual`, of a sweep's variant.
+      visibility: Visibility for `signoff_reports` and `signoff_arguments`,
+        matching the block's visibility (`cells_visibility`) when given.
     """
     private = _private()
+    reports_visibility = visibility if visibility != None else private
     circuit = ":" + name + "_schematic_circuit"
     readings = name + "_electromigration_readings"
     reports = ":" + name + "_circuit_signoff_reports"
@@ -9960,7 +10112,7 @@ def _circuit_checks(name, block, pdk, test_tags = []):
         prefix = name,
         readings = ":" + readings,
         tags = ["manual"],
-        visibility = private,
+        visibility = reports_visibility,
     )
     pools = dict(
         testonly = True,
@@ -9993,7 +10145,7 @@ def _circuit_checks(name, block, pdk, test_tags = []):
         block = block,
         reports = reports,
         tags = ["manual"],
-        visibility = private,
+        visibility = reports_visibility,
     )
     _layout_check_test(
         "signoff",
@@ -10002,6 +10154,40 @@ def _circuit_checks(name, block, pdk, test_tags = []):
         args = ["@$(rlocationpath :" + circuit_signoff + "_arguments)"],
         data = [":" + circuit_signoff + "_arguments"],
         tags = test_tags,
+        visibility = _package_default(),
+    )
+
+def _signoff_baselines_and_tree(name, block, pdk, draws, base_baselines, child_baselines, cells_visibility):
+    """Declares `<name>_<pdk>_child_baselines` and `<name>_<pdk>_signoff_tree`."""
+    prefix = name + "_" + pdk
+    baselines_target = prefix + "_child_baselines"
+    _child_baselines(
+        name = baselines_target,
+        testonly = True,
+        arguments = ":%s_%s" % (prefix, "signoff_arguments" if draws else "circuit_signoff_arguments"),
+        base = base_baselines,
+        block = block,
+        children = child_baselines,
+        pdk = pdk,
+        reports = ":%s_signoff_reports" % prefix if draws else None,
+        tags = ["manual"],
+        visibility = cells_visibility,
+    )
+    tree = prefix + "_signoff_tree"
+    signoff_tree_arguments(
+        name = tree + "_arguments",
+        testonly = True,
+        baselines = ":" + baselines_target,
+        tags = ["manual"],
+        visibility = _private(),
+    )
+    _reading_test(
+        name = tree,
+        size = "small",
+        args = ["@$(rlocationpath :%s_arguments)" % tree],
+        data = [":%s_arguments" % tree],
+        program = Label("//ledare/signoff/judge"),
+        tags = ["manual"],
         visibility = _package_default(),
     )
 
@@ -10852,7 +11038,12 @@ def _block_checks(
     # (`_circuit_checks`), which a sweep's table reads and its own sign-off
     # table, of a layout's checks, doesn't.
     circuit_reports = []
+    child_baselines_by_pdk = {}
     for pdk in processes:
+        pdk_base_baselines = base.same_package_label(base.name + "_" + pdk + "_child_baselines") if base else None
+        pdk_child_baselines = _children_child_baselines(children, pdk)
+        child_baselines_by_pdk[pdk] = ":%s_%s_child_baselines" % (name, pdk)
+
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
         # ledare/children.py.
@@ -10924,6 +11115,16 @@ def _block_checks(
                 block = block,
                 pdk = pdk,
                 test_tags = test_tags,
+                visibility = cells_visibility,
+            )
+            _signoff_baselines_and_tree(
+                name = name,
+                block = block,
+                pdk = pdk,
+                draws = False,
+                base_baselines = pdk_base_baselines,
+                child_baselines = pdk_child_baselines,
+                cells_visibility = cells_visibility,
             )
             pooled = [
                 (traits, traits.binary)
@@ -10976,6 +11177,18 @@ def _block_checks(
             pdk = pdk,
             test_tags = test_tags,
             layout_manual = layout_manual,
+            base_baselines = pdk_base_baselines,
+            child_baselines = pdk_child_baselines,
+            visibility = cells_visibility,
+        )
+        _signoff_baselines_and_tree(
+            name = name,
+            block = block,
+            pdk = pdk,
+            draws = True,
+            base_baselines = pdk_base_baselines,
+            child_baselines = pdk_child_baselines,
+            cells_visibility = cells_visibility,
         )
 
         # Ledare's own invariant reports (`_OWN_REPORT_CHECKS`) by their
@@ -11139,11 +11352,11 @@ def _block_checks(
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
-    _signoff_table(name, block, signoff_reports, test_tags, layout_manual = layout_manual)
+    _signoff_table(name, block, signoff_reports, test_tags, child_baselines = child_baselines_by_pdk, layout_manual = layout_manual)
 
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
-    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(draws))
+    _signoff_data_targets(name, block, processes, signoff_reports, child_baselines = child_baselines_by_pdk, layout = bool(draws))
 
     # The combined tabbed info view per PDK (`name_<pdk>_info_view`, manual),
     # composing the block's or variant's available views in order: Schematic
@@ -11515,6 +11728,34 @@ def _signoff_table_arguments_impl(ctx):
         if reasons:
             args.append("--estimates=" + path_of(ctx, reasons))
             files.append(reasons)
+
+        # For a laid-out target, its reason-free effective inputs and its
+        # direct laid-out children's effective inputs and reports by family.
+        if info.layout and pdk in ctx.attr.child_baselines:
+            baselines = ctx.attr.child_baselines[pdk][LedareChildBaselinesInfo]
+            if baselines.pdk != pdk:
+                fail("%s: child_baselines for %s is on %s" % (ctx.label, pdk, baselines.pdk))
+            if baselines.label != info.label:
+                fail("%s: child_baselines for %s is %s's, not %s's" % (ctx.label, pdk, baselines.label, info.label))
+            args.append("--self-inputs=" + path_of(ctx, baselines.effective_inputs))
+            files.append(baselines.effective_inputs)
+            for field in sorted(baselines.children):
+                child_bl = baselines.children[field]
+                if child_bl.reports == None:
+                    continue
+                args.append("--child-inputs=%s|%s|%s" % (
+                    field,
+                    child_bl.block,
+                    path_of(ctx, child_bl.effective_inputs),
+                ))
+                files.append(child_bl.effective_inputs)
+                for family, run in sorted(child_bl.reports.families.items()):
+                    args.append("--child-report=%s|%s|%s" % (
+                        field,
+                        family,
+                        path_of(ctx, run.report),
+                    ))
+                    files.append(run.report)
     out = _arguments_file(ctx, args)
     return [
         DefaultInfo(
@@ -11550,6 +11791,8 @@ _signoff_table_arguments = rule(
     implementation = _signoff_table_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # Per-process `<name>_<pdk>_child_baselines` targets, keyed by PDK name.
+        "child_baselines": attr.string_keyed_label_dict(providers = [LedareChildBaselinesInfo]),
         # Write execroot paths (`file.path`) instead of runfiles rlocations,
         # for build actions such as `_signoff_data`.
         "exec_paths": attr.bool(default = False),
@@ -11570,7 +11813,7 @@ _signoff_table_arguments = rule(
     },
 )
 
-def _signoff_table(name, block, reports, test_tags = [], layout_manual = False):
+def _signoff_table(name, block, reports, test_tags = [], child_baselines = {}, layout_manual = False):
     """The binary that renders a block's sign-off table, its launcher and its test.
 
     The binary, `name_signoff_table`, prints the sign-off table of the
@@ -11601,6 +11844,7 @@ def _signoff_table(name, block, reports, test_tags = [], layout_manual = False):
         LedareBlockInfo.
       reports: Every check's report, by "<pdk>|<check>".
       test_tags: What the test is tagged (`_block_checks`).
+      child_baselines: Dict from PDK name to `:<name>_<pdk>_child_baselines`.
       layout_manual: Whether the binary is `manual` and has no launcher, of
         a test's sweep's variant whose layout can't be drawn
         (`_block_checks`' `layout_manual`), as the table reads its layout's
@@ -11614,6 +11858,7 @@ def _signoff_table(name, block, reports, test_tags = [], layout_manual = False):
         name = binary + "_arguments",
         testonly = True,
         block = block,
+        child_baselines = child_baselines,
         reports = reports,
         tags = ["manual"],
         visibility = _private(),
@@ -11758,7 +12003,7 @@ _signoff_view = rule(
     },
 )
 
-def _signoff_data_targets(name, block, processes, reports, layout = False):
+def _signoff_data_targets(name, block, processes, reports, child_baselines = {}, layout = False):
     """Per-PDK manual sign-off data (`name_<pdk>_signoff_data`) and view (`name_<pdk>_signoff_view`) targets.
 
     `layout` is whether the target has a layout, whose view the sign-off
@@ -11777,6 +12022,7 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             name = stem + "_arguments",
             testonly = True,
             block = block,
+            child_baselines = {pdk: child_baselines[pdk]} if pdk in child_baselines else {},
             exec_paths = True,
             processes = [pdk],
             reports = pdk_reports,
@@ -11958,6 +12204,7 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
 rules_for_tests = struct(
     block = _block,
     block_under_test_files = _block_under_test_files,
+    child_baselines = _child_baselines,
     layout_edit = _layout_edit,
     exceptions_extract = _exceptions_extract,
     facts = _facts,
@@ -11972,6 +12219,7 @@ rules_for_tests = struct(
     verification_measurement_types = _verification_measurement_types,
     symmetry_readings = _symmetry_readings,
     signoff_arguments = signoff_arguments,
+    signoff_tree_arguments = signoff_tree_arguments,
     signoff_reports = signoff_reports,
     signoff_report = signoff_report,
     pool_readings = _pool_readings,

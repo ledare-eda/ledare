@@ -13,6 +13,7 @@
 
 target: "effective_base"
 target: "effective_em_unchecked"
+target: "effective_dual_pdk"
 
 estimate_decline {
   pdk: "gf180mcuD"
@@ -72,4 +73,25 @@ unchecked {
   target: "effective_em_unchecked"
   check: "electromigration"
   why: "a test electromigration opt-out expanding via opt_out_follows"
+}
+
+estimate_override {
+  pdk: "gf180mcuD"
+  target: "effective_dual_pdk"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.2
+  why: "a test gf180mcuD mismatch override on a two-PDK target"
+}
+
+estimate_decline {
+  pdk: "sky130A"
+  target: "effective_dual_pdk"
+  estimate: "estimated_well_bias"
+  why: "a test sky130A well-bias decline on a two-PDK target"
+}
+
+unchecked {
+  target: "effective_dual_pdk"
+  check: "electromigration"
+  why: "a test electromigration opt-out expanding different followers per PDK"
 }

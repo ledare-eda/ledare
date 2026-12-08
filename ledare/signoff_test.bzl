@@ -10,13 +10,30 @@ configuration, the sign-off tool's configuration, extracted exceptions,
 guideline declines, transient figures, and estimate reasons into runfiles.
 """
 
-load(":block_info.bzl", "LedareBlockInfo", "check_process")
+load(
+    ":block_info.bzl",
+    "LedareBlockInfo",
+    "LedareChildBaselinesInfo",
+    "check_process",
+    "effective_child_baselines",
+)
 load(":internal.bzl", "INTERNAL")
 load(":listing.bzl", "LINE_BREAKS")
 load(":runfiles.bzl", "rlocationpath")
 load(":signoff_reports.bzl", "LedareSignoffReportsInfo")
 
 visibility(INTERNAL)
+
+LedareSignoffArgumentsInfo = provider(
+    doc = "A target's per-PDK sign-off judge arguments file and metadata.",
+    fields = {
+        "block": "The target's report label (`LedareBlockInfo.block`).",
+        "circuit_only": "Whether these arguments are for a circuit-only sign-off.",
+        "file": "The `.args` File written by `signoff_arguments`.",
+        "label": "The canonical repository-qualified Label (`LedareBlockInfo.label`).",
+        "pdk": "The process.",
+    },
+)
 
 def _write_arguments_file(ctx, args):
     """Writes `args` to `<label>.args`, one per line, refusing bad lines."""
@@ -53,7 +70,33 @@ def _signoff_arguments_impl(ctx):
         files.append(pdk_info.runfiles_manifest)
         files.append(pdk_info.descriptor)
     if reports.circuit_only:
+        if ctx.attr.base_baselines != None or ctx.attr.child_baselines:
+            fail("%s: circuit-only sign-off inherits no child baselines" % ctx.label)
         args.append("--circuit-only")
+        laid_out_children = []
+    else:
+        self_inputs = info.effective_inputs[pdk]
+        args.append("--self-inputs=" + rlocationpath(ctx, self_inputs))
+        files.append(self_inputs)
+        effective_children = effective_child_baselines(
+            ctx.label,
+            info,
+            ctx.attr.base_baselines,
+            ctx.attr.child_baselines,
+            pdk,
+        )
+        laid_out_children = [
+            (field, effective_children[field])
+            for field in sorted(effective_children)
+            if effective_children[field].reports != None
+        ]
+        for field, child_bl in laid_out_children:
+            args.append("--child-inputs=%s|%s|%s" % (
+                field,
+                child_bl.block,
+                rlocationpath(ctx, child_bl.effective_inputs),
+            ))
+            files.append(child_bl.effective_inputs)
 
     # Precompute per-target lookups once so entry iteration stays O(entries).
     by_check = info.exceptions.get(pdk, {})
@@ -175,27 +218,101 @@ def _signoff_arguments_impl(ctx):
                 args.append("--transient-figures=" + rlocationpath(ctx, transient_file))
                 files.append(transient_file)
 
+        for field, child_bl in laid_out_children:
+            child_entry = child_bl.reports.entries.get(key)
+            child_run = child_entry.run if child_entry else None
+            if child_run:
+                args.append("--child-report=%s|%s" % (field, rlocationpath(ctx, child_run.report)))
+                files.append(child_run.report)
+
     if used_signoff_estimates:
         files.append(signoff_estimates)
 
     out = _write_arguments_file(ctx, args)
     files.append(out)
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(transitive_files = depset(files)),
-    )]
+    return [
+        DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(transitive_files = depset(files)),
+        ),
+        LedareSignoffArgumentsInfo(
+            block = info.block,
+            circuit_only = reports.circuit_only,
+            file = out,
+            label = info.label,
+            pdk = pdk,
+        ),
+    ]
 
 # The sign-off judge's arguments (`//ledare/signoff/judge`), a file of them,
 # one per line, read as `@<rlocation>`: the PDK's compiled `PdkList`, the block
-# label, the PDK manifest, `--circuit-only` when judging a circuit-only run,
-# and one `--entry=<key>` section per listed tool entry with its report, its
-# run's configuration (and of DRC its decks), extracted exceptions, child
-# exceptions, guideline declines, transient figures, and estimate reasons.
+# label, the PDK manifest, `--circuit-only` when judging a circuit-only run (or
+# `--self-inputs` and laid-out children's `--child-inputs` when laid out), and
+# one `--entry=<key>` section per listed tool entry with its report, its run's
+# configuration (and of DRC its decks), extracted exceptions, child exceptions,
+# guideline declines, transient figures, estimate reasons, and laid-out
+# children's per-entry `--child-report`s.
 signoff_arguments = rule(
     implementation = _signoff_arguments_impl,
     attrs = {
+        # For a laid-out variant, its base block's `<base>_<pdk>_child_baselines`,
+        # from which unchanged children's baselines are inherited without a cycle
+        # through this target's own `<name>_<pdk>_child_baselines`.
+        "base_baselines": attr.label(providers = [LedareChildBaselinesInfo]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # For a laid-out target, its own declared children's
+        # `<child>_<pdk>_child_baselines`, keyed by parameter field.
+        "child_baselines": attr.string_keyed_label_dict(providers = [LedareChildBaselinesInfo]),
         # The block's `name_<pdk>_signoff_reports` or `name_<pdk>_circuit_signoff_reports`.
         "reports": attr.label(mandatory = True, providers = [LedareSignoffReportsInfo]),
+    },
+)
+
+def _signoff_tree_arguments_impl(ctx):
+    root = ctx.attr.baselines[LedareChildBaselinesInfo]
+    stack = [(root, False)]
+    seen = {}
+    ordered = []
+    for _ in range(10000):
+        if not stack:
+            break
+        node, expanded = stack.pop()
+        key = str(node.label)
+        if key in seen:
+            continue
+        if expanded:
+            seen[key] = True
+            ordered.append(node)
+        else:
+            stack.append((node, True))
+            for field in reversed(sorted(node.children)):
+                child = node.children[field]
+                if str(child.label) not in seen:
+                    stack.append((child, False))
+    if stack:
+        fail("%s: sign-off hierarchy traversal exceeded 10000 steps" % ctx.label)
+
+    args = ["--tree"] + [
+        "--target-args=%s|%s" % (str(node.label), rlocationpath(ctx, node.arguments.file))
+        for node in ordered
+    ]
+    out = _write_arguments_file(ctx, args)
+    runfiles = ctx.runfiles(
+        files = [out] + [node.arguments.file for node in ordered],
+    ).merge_all([node.arguments.runfiles for node in ordered])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = runfiles,
+    )]
+
+# The arguments file for `<name>_<pdk>_signoff_tree` (`//ledare/signoff/judge`
+# in `--tree` mode): traverses `baselines` and its effective `children`
+# transitively in deterministic post-order (children sorted by field before
+# their parents), deduplicating targets by canonical repository-qualified
+# `Label`, and merges every unique target's sign-off arguments runfiles.
+signoff_tree_arguments = rule(
+    implementation = _signoff_tree_arguments_impl,
+    attrs = {
+        "baselines": attr.label(mandatory = True, providers = [LedareChildBaselinesInfo]),
     },
 )

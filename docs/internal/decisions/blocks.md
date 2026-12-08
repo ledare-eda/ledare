@@ -435,10 +435,27 @@ block packages, so adding a block or variant needs no second list. It selects
 tests without analyzing an unfinished block's unusable `name`. The aggregates
 are `manual`: named, each still expands; but `bazel test //blocks:all`, and
 `//blocks/...`'s root package, run only that package's own tests, as `//...` and
-`//blocks/...` reach each block's tests through its own package. *Rejected:*
-lists of variants or PDKs maintained beside their declarations, or a `cquery` of
-every package's `:all` that fails on those unusable targets; the aggregates in a
-package of their own (it would need a second list of the blocks, as a package's
+`//blocks/...` reach each block's tests through its own package. Every block and
+variant also declares, per process (for both laid-out and layoutless targets),
+`<name>_<pdk>_child_baselines` (`testonly`, `manual`, with the block's
+visibility, plus `<name>_library_<pdk>_child_baselines` aliases for unfinished
+and spec-less blocks, carrying the target's reason-free `EffectiveInputs`, its
+`LedareSignoffReportsInfo` when laid out or `None` when layoutless, its sign-off
+arguments for tree runs, and its merged effective children's baselines) and
+`<name>_<pdk>_signoff_tree` (`manual`, declared directly via `_reading_test`
+without the `ledare_check_signoff` tag so it stays outside
+`<name>_signoff_tests` and `//blocks:signoff_tests`): running
+`//ledare/signoff/judge` in `--tree` mode over every distinct target in the
+effective hierarchy, deduplicated by canonical repository-qualified `Label`
+(judging each laid-out target with its layout judge and each layoutless target
+with its circuit-only judge, in isolated output subdirectories with one JUnit
+`<testsuite>` per target), so `bazel test //...` judges each in-repo level once
+while naming `<name>_<pdk>_signoff_tree` signs off one block together with its
+entire hierarchy including children from external repositories
+(proposals/inherited_shortfalls.md, step 2). *Rejected:* lists of variants or
+PDKs maintained beside their declarations, or a `cquery` of every package's
+`:all` that fails on those unusable targets; the aggregates in a package of
+their own (it would need a second list of the blocks, as a package's
 `subpackages` finds only its own); one suite of a package,
 `ledare_<check>_tests`, which the macros declared until
 proposals/done/symbolic_block_macros.md's step 8, its first block's call finding
@@ -1370,54 +1387,63 @@ dict from a field of the block's children to the variant's child there, puts it
 in place of the block's, the block's other children staying: the variant's
 `name` and its parameters' merge take it (`_child_variants`), its parameters
 fill that field from it, its layout places its cell, from its `name_cells`, and
-its checks read it, as a parent's do its children. It must be in place of a
-child of the block's, of that child's code, its generator file the same File, as
-the block's generator file, which the variant shares, holds its child's
-generator; with a spec; and with a layout where the variant has one.
-`verification` names a `ledare_verification` whose spec of data, hooks and
-libraries the variant's `name` gives its checks in place of its block's
-(`_variant_verification`), of the block's parameters message and of its
-requirements message, as the variant's requirements merge over its block's; its
-`name_measurement_types` is then the verification's. `clear` names paths of
-fields of the block's parameters that `merge_parameters` clears of the block's
-built file before the variant's merges over it (schematics.md, "A variant states
-its parameters as what differs from its block's, ..."); the clearing is the
-merge binary's own, in merge_parameters.rs, so that the params crate, which the
-sign-off planners and the Python extension link, is unchanged, and the binary's
-change reran every parameters' merge once, with the same outputs.
-`inherit_estimates` gives the variant's LedareBlockInfo its block's extraction's
-files of what it takes of Ledare's estimates, of each kind and with their
-reasons, and of its figures for its devices' transients, on the variant's
-processes, in place of its own (`_inherited_estimates`), read at analysis, as no
-macro can read them when BUILD files load; such a variant names no exceptions
-file of its own, which the macro refuses, as the block's would hide its declines
-and overrides. A sweep's variants inherit so, with the sweep's own over them:
-its exceptions file, of `estimate_decline` and `estimate_override` entries
-alone, extracted as a target's by the sweep's own facts, whose files
-`_sweep_estimates` merges over the block's, the sweep's in place of the block's
-of the same estimate, each of its reasons naming the sweep
-(ledare/exceptions/sweep_estimates.rs), refusing any other entry, as a sweep's
-variant lists no shortfalls, and any estimate of a check's figure, which no kind
-of the simulations' files holds and the sweep's checks hold as the block's
-actions do, so that no column would follow it (the review of step 1's first
-part, whose decline of the hot carriers' was dropped without a word): a Rust
-binary beside the extraction's, on its crate's public parser, so that the
-extraction's own program is unchanged, as the build's programs move from Python.
-The sweep's reader takes the sweep's files of them by the build's events, as an
-entry of its suite of no variant's, not by its runfiles, so that it runs where
-their extraction failed, and names the failure, every check that reads no
-estimate standing. A sweep's child variant has a layout where its sweep has one
-(`ledare_sweep`'s `layout`), as a parent with a layout places its children's
-cells, and none in a sweep without layout, whatever its block has. *Rejected:* a
-child's fields set in its parent's values, which the build fills in from the
-child's target and refuses, and which would place a cell that no target
-declares, as a sweep file's variant does; a child of another code, whose cell
-the block's generator wouldn't make; a verification of another requirements
-message (the variant's requirements merge over its block's); clearing in
-`write_values`, whose overlay can't unset a field, or in the params crate (every
-planning action would rerun); clearing a required field (the merge checks its
-base whole); a sweep's estimates as dicts of its macro (the last JSON of a BUILD
-file's for what an exceptions file states for every other target,
+its checks read it, as a parent's do its children. Its per-PDK sign-off
+baselines (`<name>_<pdk>_child_baselines`) and its laid-out sign-off arguments
+(`signoff_arguments`) likewise merge its base block's
+`<base>_<pdk>_child_baselines` with its replacements' at analysis by field
+(`effective_child_baselines`, checking canonical repository-qualified `Label`
+and process name against `LedareBlockInfo.children`, without creating a cycle
+through `<name>_<pdk>_child_baselines`): unchanged fields keep the base's
+baselines, replaced fields take their replacements', and neither the base
+block's own verdict nor a replaced child enters its merged baselines, its
+sign-off arguments, or its `<name>_<pdk>_signoff_tree`
+(proposals/inherited_shortfalls.md, step 2). It must be in place of a child of
+the block's, of that child's code, its generator file the same File, as the
+block's generator file, which the variant shares, holds its child's generator;
+with a spec; and with a layout where the variant has one. `verification` names a
+`ledare_verification` whose spec of data, hooks and libraries the variant's
+`name` gives its checks in place of its block's (`_variant_verification`), of
+the block's parameters message and of its requirements message, as the variant's
+requirements merge over its block's; its `name_measurement_types` is then the
+verification's. `clear` names paths of fields of the block's parameters that
+`merge_parameters` clears of the block's built file before the variant's merges
+over it (schematics.md, "A variant states its parameters as what differs from
+its block's, ..."); the clearing is the merge binary's own, in
+merge_parameters.rs, so that the params crate, which the sign-off planners and
+the Python extension link, is unchanged, and the binary's change reran every
+parameters' merge once, with the same outputs. `inherit_estimates` gives the
+variant's LedareBlockInfo its block's extraction's files of what it takes of
+Ledare's estimates, of each kind and with their reasons, and of its figures for
+its devices' transients, on the variant's processes, in place of its own
+(`_inherited_estimates`), read at analysis, as no macro can read them when BUILD
+files load; such a variant names no exceptions file of its own, which the macro
+refuses, as the block's would hide its declines and overrides. A sweep's
+variants inherit so, with the sweep's own over them: its exceptions file, of
+`estimate_decline` and `estimate_override` entries alone, extracted as a
+target's by the sweep's own facts, whose files `_sweep_estimates` merges over
+the block's, the sweep's in place of the block's of the same estimate, each of
+its reasons naming the sweep (ledare/exceptions/sweep_estimates.rs), refusing
+any other entry, as a sweep's variant lists no shortfalls, and any estimate of a
+check's figure, which no kind of the simulations' files holds and the sweep's
+checks hold as the block's actions do, so that no column would follow it (the
+review of step 1's first part, whose decline of the hot carriers' was dropped
+without a word): a Rust binary beside the extraction's, on its crate's public
+parser, so that the extraction's own program is unchanged, as the build's
+programs move from Python. The sweep's reader takes the sweep's files of them by
+the build's events, as an entry of its suite of no variant's, not by its
+runfiles, so that it runs where their extraction failed, and names the failure,
+every check that reads no estimate standing. A sweep's child variant has a
+layout where its sweep has one (`ledare_sweep`'s `layout`), as a parent with a
+layout places its children's cells, and none in a sweep without layout, whatever
+its block has. *Rejected:* a child's fields set in its parent's values, which
+the build fills in from the child's target and refuses, and which would place a
+cell that no target declares, as a sweep file's variant does; a child of another
+code, whose cell the block's generator wouldn't make; a verification of another
+requirements message (the variant's requirements merge over its block's);
+clearing in `write_values`, whose overlay can't unset a field, or in the params
+crate (every planning action would rerun); clearing a required field (the merge
+checks its base whole); a sweep's estimates as dicts of its macro (the last JSON
+of a BUILD file's for what an exceptions file states for every other target,
 symbolic_block_macros.md's decision 7) or without reasons (the extraction
 refuses a blank one, and a variant's tests read them); inheriting beside a
 variant's own exceptions file (two files of one target's estimates, which no
@@ -1510,48 +1536,52 @@ compiles its own answers files of the pool's programs and of the
 electromigration report from its file of what the planning reads, whose bytes
 are the PDK's own where it takes none (pdks_and_tools.md, "A check's figure that
 the PDK leaves out is filled from Ledare's estimate ..."). In the same
-extraction action, every target also writes two reason-free `EffectiveInputs`
-files per process (empty 0-byte files at the same paths where the target names
-no exceptions file, exposed on `LedareBlockInfo` as `effective_inputs` and
-`inheritable_effective_inputs`): `effective_inputs.binpb` holds every declined
-estimate, every scalar (`name == ""`) and named multi-figure estimate override
-across simulation and check estimates, every transient figure, and every
-opted-out check key on that process (expanding `opt_out_follows` followers),
-each sorted canonically so edits to `why`, comments, `known_violation` or
-`guideline_decline` leave its bytes unchanged;
-`inheritable_effective_inputs.binpb` is identical with `unchecked` cleared. A
-variant with `inherit_estimates = True` takes its base block's
-`inheritable_effective_inputs` as both `effective_inputs` and
-`inheritable_effective_inputs` (overlaid by `_sweep_estimates` in
-`ledare/exceptions/sweep_estimates.rs` for sweeps with their own exceptions
-file, preserving the base's transient figures and empty `unchecked`), so
-inheriting estimates never leaks a base block's `unchecked` opt-outs while
-giving downstream readers a single `EffectiveInputs` file per target and process
-(proposals/inherited_shortfalls.md, step 1). *Rejected* (decision 5): one
-attribute by PDK for both, an entry without a value declining (a missing value
-would be the difference); the declines as keys of `unchecked`, with the opposite
-rule for those keys (a reader would have to tell the rule by a key's prefix);
-the overrides in `known_violations`' `at_most` (it accepts a ratio to a figure
-that stays the estimate's, and a model's data has no shortfall to list).
-*Rejected* (decision 6): each child's following its devices into the parent's
-simulation, or a unit left at nominal if either declines (a child's reason, for
-its own use, would change a parent's results unnamed by the parent); a parent
-that must repeat its children's, which the BUILD file checks (it would force a
-call that may not apply to the parent). *Rejected* (symbolic_block_macros.md):
-the two left as attributes of `ledare_block` and `ledare_variant` (the last JSON
-of a block's BUILD file, for what the exceptions file states the same way for
-every other claim); the simulations reading the exceptions file, or one file of
-the extraction with the reasons (an edit of a reason would rerun them); each
-reader filtering a process's one file of reasons by the estimates that it reads
-(an edit of a reason would rerun every test of the process, where a file per
-reader reruns those that read the estimate); choosing the PDK's shared answers
-file at analysis where a block takes no planned estimate (a rule can't read the
-extraction's file, and choosing by whether the block has exceptions would rerun
-its pools when it gained its first). *Rejected* (inherited_shortfalls.md, step
-1): passing a base block's full `EffectiveInputs` to `inherit_estimates`
-variants (would leak the base's `unchecked` opt-outs onto variants that do not
-inherit opt-outs), or stripping `unchecked` in a separate action per variant
-(adds an extra action where the extraction already writes all target outputs).
+extraction action, every target with an exceptions file also writes two
+reason-free `EffectiveInputs` files per process (exposed on `LedareBlockInfo` as
+`effective_inputs` and `inheritable_effective_inputs`, producing 0 bytes when
+the file states no effective inputs on that process); where a target names no
+exceptions file, `_exceptions_extract` writes 0-byte empty `EffectiveInputs`
+proto3 files directly at the same paths without running `exceptions_extract`, so
+gaining a first exceptions file that changes no effective inputs changes neither
+path nor bytes. `effective_inputs.binpb` holds every declined estimate, every
+scalar (`name == ""`) and named multi-figure estimate override across simulation
+and check estimates, every transient figure, and every opted-out check key on
+that process (expanding `opt_out_follows` followers), each sorted canonically so
+edits to `why`, comments, `known_violation` or `guideline_decline` leave its
+bytes unchanged; `inheritable_effective_inputs.binpb` is identical with
+`unchecked` cleared. A variant with `inherit_estimates = True` takes its base
+block's `inheritable_effective_inputs` filtered to the variant's own `processes`
+as both `effective_inputs` and `inheritable_effective_inputs` (overlaid by
+`_sweep_estimates` in `ledare/exceptions/sweep_estimates.rs` for sweeps with
+their own exceptions file, preserving the base's transient figures and empty
+`unchecked`), so inheriting estimates never leaks a base block's `unchecked`
+opt-outs while giving downstream readers a single `EffectiveInputs` file per
+target and process (proposals/inherited_shortfalls.md, step 1). *Rejected*
+(decision 5): one attribute by PDK for both, an entry without a value declining
+(a missing value would be the difference); the declines as keys of `unchecked`,
+with the opposite rule for those keys (a reader would have to tell the rule by a
+key's prefix); the overrides in `known_violations`' `at_most` (it accepts a
+ratio to a figure that stays the estimate's, and a model's data has no shortfall
+to list). *Rejected* (decision 6): each child's following its devices into the
+parent's simulation, or a unit left at nominal if either declines (a child's
+reason, for its own use, would change a parent's results unnamed by the parent);
+a parent that must repeat its children's, which the BUILD file checks (it would
+force a call that may not apply to the parent). *Rejected*
+(symbolic_block_macros.md): the two left as attributes of `ledare_block` and
+`ledare_variant` (the last JSON of a block's BUILD file, for what the exceptions
+file states the same way for every other claim); the simulations reading the
+exceptions file, or one file of the extraction with the reasons (an edit of a
+reason would rerun them); each reader filtering a process's one file of reasons
+by the estimates that it reads (an edit of a reason would rerun every test of
+the process, where a file per reader reruns those that read the estimate);
+choosing the PDK's shared answers file at analysis where a block takes no
+planned estimate (a rule can't read the extraction's file, and choosing by
+whether the block has exceptions would rerun its pools when it gained its
+first). *Rejected* (inherited_shortfalls.md, step 1): passing a base block's
+full `EffectiveInputs` to `inherit_estimates` variants (would leak the base's
+`unchecked` opt-outs onto variants that do not inherit opt-outs), or stripping
+`unchecked` in a separate action per variant (adds an extra action where the
+extraction already writes all target outputs).
 
 **Blocks declare their groups at the levels their targets ask for, and list what
 their layouts fall short of, each with why.** Every block whose transistors must
