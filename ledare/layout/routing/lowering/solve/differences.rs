@@ -2149,7 +2149,8 @@ impl IndexedGrowing {
         } else {
             self.into[start].is_empty()
         };
-        if start_empty {
+        let end_isolated = self.out[end].is_empty() && self.into[end].is_empty();
+        if start_empty || end_isolated {
             return None;
         }
         let found = if self.pot_valid[start] {
@@ -2207,7 +2208,8 @@ impl IndexedGrowing {
         } else {
             self.into[start].is_empty()
         };
-        if start_empty {
+        let target_isolated = self.out[target].is_empty() && self.into[target].is_empty();
+        if start_empty || target_isolated {
             return Some(None);
         }
         if self.pot_valid[start] {

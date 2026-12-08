@@ -2300,3 +2300,54 @@ fn component_potentials_charges_cross_scc_inter_edges() {
     assert_eq!(exact_visits, 38);
     assert_eq!(exact_pots, pots);
 }
+
+#[test]
+fn cold_queries_against_isolated_equality_class_return_unreachable_immediately() {
+    // 4,000-node negative chain plus an isolated equality class `a <-> b`
+    // (`a -> b (+1)` and `b -> a (-1)` tied into one class with zero
+    // inter-class edges). Cold queries targeting the isolated class must
+    // return unreachable immediately with 0 edge visits and 0 work spent in
+    // both search directions (matching the merge base, which omits isolated
+    // classes from the inter-class search graph).
+    let count = 4_000_usize;
+    let names: Vec<String> = (1..=count).map(|i| format!("v{i}")).collect();
+    let mut edges: Vec<(String, String, i64)> = (1..=count)
+        .rev()
+        .map(|i| ("s".to_string(), names[i - 1].clone(), -2 * i as i64))
+        .collect();
+    edges.extend((0..count - 1).map(|i| (names[i].clone(), names[i + 1].clone(), -1)));
+    edges.push(("a".into(), "b".into(), 1));
+    edges.push(("b".into(), "a".into(), -1));
+
+    // Forward direction: `s` has 4,000 outgoing edges; target `a` is an
+    // isolated equality class.
+    let mut tied = Tied::new(&edges);
+    let before_work = tied.work;
+    assert_eq!(tied.distance_once("s", "a", false), Some(None));
+    assert_eq!(tied.classes.edge_visits, 0);
+    assert_eq!(tied.work, before_work);
+    assert_eq!(tied.distance("s", "a", false), None);
+    assert_eq!(tied.classes.edge_visits, 0);
+    assert_eq!(tied.classes.kept(), 0);
+    // Intra-class offset is still preserved.
+    assert_eq!(tied.distance_once("a", "b", false), Some(Some(1)));
+    assert_eq!(tied.distance_once("b", "a", false), Some(Some(-1)));
+
+    // Reverse (anchor) direction: flip the chain so `s` has 4,000 incoming
+    // edges and query `distance_once("a", "s", true)` (starting at `s` along
+    // `into` toward isolated target `a`).
+    let rev_edges: Vec<(String, String, i64)> = edges
+        .iter()
+        .map(|(u, v, w)| (v.clone(), u.clone(), *w))
+        .collect();
+    let mut rev_tied = Tied::new(&rev_edges);
+    let rev_before = rev_tied.work;
+    assert_eq!(rev_tied.distance_once("a", "s", true), Some(None));
+    assert_eq!(rev_tied.classes.edge_visits, 0);
+    assert_eq!(rev_tied.work, rev_before);
+    assert_eq!(rev_tied.distance("a", "s", true), None);
+    assert_eq!(rev_tied.classes.edge_visits, 0);
+    assert_eq!(rev_tied.classes.kept(), 0);
+    assert_eq!(rev_tied.distance_once("a", "b", true), Some(Some(-1)));
+    assert_eq!(rev_tied.distance_once("b", "a", true), Some(Some(1)));
+}
