@@ -305,14 +305,24 @@ specified declaratively by four parts:
   `message SiteContext { repeated SiteChoice active = 1; }` (empty =
   unconditional),
   `GuardedOrder { ledare.routing.SpatialOrder order = 1; SiteContext context = 2; }`,
-  `GuardedCrossing { Crossing crossing = 1; SiteContext context = 2; }`,
-  `GuardedCrossings { repeated SiteContext excluded = 1; repeated GuardedCrossing crossings = 2; }`
-  (component-scoped exclusions + crossings: `excluded` lists partial contexts
-  that failed pre-discovery or were refused—defining the exact global allowed
-  set `Allowed(excluded)` of complete site assignments `A` containing no
-  `C_ex in excluded` without exponential Cartesian blowup across independent
-  components; an empty `SiteContext` in `excluded` forbids all assignments; and
-  every `crossing.context` must be compatible with `Allowed(excluded)`), and
+  `enum CrossingScope { ANY = 0; SINGLE_CUT_STOPPED = 1; DECIDE_ENTRY = 2; }`,
+  `GuardedCrossing { Crossing crossing = 1; SiteContext context = 2; CrossingScope scope = 3; }`,
+  `GuardedCrossings { repeated SiteContext excluded = 1; repeated SiteContext single_cut_stopped = 2; repeated SiteContext decide_excluded = 3; repeated GuardedCrossing crossings = 4; }`
+  (component-factored exclusions + factored `Decide`-entry predicate + scoped
+  crossings without exponential Cartesian blowup across independent components:
+  `excluded` lists partial contexts excluded unconditionally, e.g. `SingleCut`
+  pre-discovery failures or refusals; `single_cut_stopped` lists `SingleCut`
+  `FailedPostDiscovery` partial contexts `F`—defining the single factored
+  `Decide`-entry predicate `g_decide == 1` iff no `C_fp in F` holds, with zero
+  `2^k` conjunction enumeration; `decide_excluded` lists partial contexts
+  excluded only when `g_decide == 1`, forbidding `A` iff
+  `g_decide(A) == 1 && C_d ⊆ A` via `g_decide + g(C_d) <= 1`; an empty
+  `SiteContext` in `excluded` forbids all assignments; and every `crossing` is
+  active under `g(context)` for `ANY`, `(1 - g_decide) AND g(context)` for
+  `SINGLE_CUT_STOPPED`, or `g_decide AND g(context)` for `DECIDE_ENTRY` and must
+  be compatible with
+  `Allowed(excluded, single_cut_stopped, decide_excluded, empty)` over
+  `Eligible(graph)`), and
   `GuardedConflict { SiteContext context = 1; Conflict conflict = 2; }`; add
   `SiteContext guard = 10;` to `ConflictRow` (`lowering.proto:473`, unset/empty
   = unconditional, leaving siteless graphs unchanged so
@@ -322,23 +332,24 @@ specified declaratively by four parts:
   `repeated GuardedConflict witnesses = 10;` to `ConstraintFailure`
   (`lowering.proto:920`, keeping fields `6`/`7` unchanged for siteless graphs,
   preserving total pre-discovery failure unset/`None` vs. post-discovery `Some`
-  with empty `crossings` or component exclusions via `GuardedCrossings`, and
+  with empty `crossings` or factored exclusions via `GuardedCrossings`, and
   carrying the original geometric witness `Conflict` of each `g(C) == 0` row
   present in the narrowed conflict core), and add
   `repeated GuardedOrder guarded_orders = 5;`,
   `GuardedCrossings guarded_crossings = 6;`, and
   `repeated GuardedConflict witnesses = 7;` to `RoomRequest`
   (`lowering.proto:423`, keeping fields `3`/`4` unchanged for siteless graphs so
-  component-scoped crossing exclusions and geometric row-sensitivity witnesses
-  survive intact into `room_of`).
+  factored crossing exclusions, `Decide`-entry predicates, and geometric
+  row-sensitivity witnesses survive intact into `room_of`).
 - **Codecs:** update both Rust (`reading.rs`, `lowering_rust_proto`,
   `values/encoding.rs:692`, `draw/lowering.rs:1997`, `results_messages`) and
   Python (`graph.py`, `graph_messages.py`, `lowering/messages.py:1375-1420`,
   `results.py`) graph, decision, `ConflictRow`, `ConstraintFailure`, and
   `RoomRequest` codecs to round-trip and validate `sites`, `site_choices`,
   `ConflictRow.guard`, `guarded_orders`, `guarded_crossings` (preserving
-  `HasField("guarded_crossings")` / `MessageField` presence and
-  `GuardedCrossings.excluded`), and `witnesses`.
+  `HasField("guarded_crossings")` / `MessageField` presence, `excluded`,
+  `single_cut_stopped`, `decide_excluded`, and `GuardedCrossing.scope`), and
+  `witnesses`.
 - **Stable naming:** every internal node, segment, via, access, and
   `CopperGroup` of `(site, alt)` carries a deterministic, collision-free name
   scoped by `(site.name, alt.name, local_name)` and validated against
@@ -395,17 +406,21 @@ access envelope or crossing in one alternative can change a non-site target's
      an `array_rule` interaction component—defined on each cut layer as the
      union of (a) sites contributing cut blocks reachable through transitive
      `arrays_near` reach (`reach + grid` under shared bounds) and (b) any site
-     whose guarded differences or linear/metric rows connect to the
-     coordinate/row/frame constraint component of any routed via or pre-existing
-     `$before` cut group in that reach component (because `near` at
-     `array_rule.rs:599` calls `proofs::separated` at `proofs.rs:136`, which
-     queries both differences and the full linear metric, so a site can change a
-     proximity edge by constraining shared coordinates without adding a cut
-     block). Check across every supported combination of site alternatives in
-     each component that all five `via_choices` / `array_rule` invariants stay
-     identical for every non-site via (and that each site's own optional vias
-     have invariant target, group, and third-site-independent cluster properties
-     across other sites' choices):
+     whose guarded difference edges connect through unconditional and
+     site-guarded differences to the coordinate/row/frame difference component
+     of any routed via or pre-existing `$before` cut group in that reach
+     component (because `orders_opened` calls `array_rule::selected` at
+     `assembly.rs:500` *before* `solved` installs `constraints.metric`, so
+     although `near` at `array_rule.rs:602` calls `proofs::separated` at
+     `proofs.rs:136`, `Constraints::bound` at `constraints.rs:1808` falls back
+     to **difference closure** `Constraints::distance`—meaning a site's guarded
+     difference edge on shared coordinates can change a proximity edge without
+     adding a cut block, whereas linear-only 3+-variable rows do not). Check
+     across every supported combination of site alternatives in each component
+     that all five `via_choices` / `array_rule` invariants stay identical for
+     every non-site via (and that each site's own optional vias have invariant
+     target, group, and third-site-independent cluster properties across other
+     sites' choices):
 
      1. `room_targets` membership and target cut-layer sets (catching parallel
         vias between the same terminal and track),
@@ -417,17 +432,19 @@ access envelope or crossing in one alternative can change a non-site target's
      5. `arrays_near` cluster selection—both **`Clusters.pairs`** and
         **`Clusters.before`** (`array_rule.rs:613, 724`): because `arrays_near`
         sums cut counts across transitively connected blocks
-        (`count[&r] >= n * n`) using full-metric proximity (`proofs.rs:136`), a
-        third site (either by contributing a cut block or by constraining shared
-        coordinates) can create or alter a `Clusters.pairs` entry between two
-        *unconditional* vias or a `Clusters.before` entry (`holders` and
-        `crowded`) between an unconditional routed via and pre-existing cuts
-        (which also affects `before_gap` and restated explicit orders in
-        `array_rule::selected`). Under Option A, both `Clusters.pairs` and
-        `Clusters.before` (`holders` and `crowded`) for every non-site via must
-        be identical across all supported combinations in the full interaction
-        context, and any `Clusters.pairs` or `Clusters.before` entry touching a
-        site via must depend only on its own endpoint site activation(s).
+        (`count[&r] >= n * n`) using difference-closure proximity
+        (`assembly.rs:500`, `array_rule.rs:602`, `constraints.rs:1808`), a third
+        site (either by contributing a cut block or by adding a guarded
+        difference edge on shared coordinates) can create or alter a
+        `Clusters.pairs` entry between two *unconditional* vias or a
+        `Clusters.before` entry (`holders` and `crowded`) between an
+        unconditional routed via and pre-existing cuts (which also affects
+        `before_gap` and restated explicit orders in `array_rule::selected`).
+        Under Option A, both `Clusters.pairs` and `Clusters.before` (`holders`
+        and `crowded`) for every non-site via must be identical across all
+        supported combinations in the full interaction context, and any
+        `Clusters.pairs` or `Clusters.before` entry touching a site via must
+        depend only on its own endpoint site activation(s).
 
      Reject (or keep unconditional in expansion) any site or interacting
      component that violates these invariants, and reject any coupling that
@@ -447,10 +464,11 @@ access envelope or crossing in one alternative can change a non-site target's
      **`Clusters.before`** (`holders` and `crowded`, `array_rule.rs:724`), plus
      restated explicit orders in `array_rule::selected` and `clustered.gap` /
      `clustered.before_gap` in `open_orders`—by the **joint activation** of the
-     full interacting site component (including sites affecting full-metric
-     proximity at `proofs.rs:136`). For each mutually exclusive co-active
-     context `C` and each `CutChoice` group `G` present in `C`, define **one set
-     of contextual group-option binaries `c[G, C, k]`** (`k in keep(G, C)`) with
+     full interacting site component (including sites affecting
+     difference-closure proximity at `assembly.rs:500`, `array_rule.rs:602`,
+     `constraints.rs:1808`). For each mutually exclusive co-active context `C`
+     and each `CutChoice` group `G` present in `C`, define **one set of
+     contextual group-option binaries `c[G, C, k]`** (`k in keep(G, C)`) with
      **one activation equation** (`via_rows.rs:855`):
      **`sum_{k in keep(G, C)} c[G, C, k] == g(C)`** (with `c[G, C, k] <= g(C)`
      so inactive contexts fix every binary to `0`, `Constraints.determined`
@@ -836,7 +854,13 @@ access envelope or crossing in one alternative can change a non-site target's
     3. **every site that determines whether a pending choice exists or which
        options it contains** (the sites reaching initial classification and
        option construction of every footprint in the component, including any
-       site appearing in carried `guarded_crossings` for that footprint):
+       site appearing in carried `guarded_crossings` for that footprint; when a
+       carried `GuardedCrossings` also distinguishes
+       `scope = SINGLE_CUT_STOPPED` vs. `scope = DECIDE_ENTRY`, `keep_off`
+       branches only on the single factored boolean bit `g_decide in {0, 1}`
+       alongside `C_local`—gating the two outcomes by `g(C_local) AND g_decide`
+       vs. `g(C_local) AND (1 - g_decide)` without pulling external
+       `single_cut_stopped` components into `C_local`):
     - **v1 checked classification and propagation invariance (Option A,
       recommended first):** check across supported combinations of sites in that
       expanded component that no non-owning site's alternative changes either
@@ -1284,44 +1308,71 @@ deterministic projection `materialize(graph, decision)`:
          are classified as crossings (subject to `crossing_shape`), while the
          equal-coverage and MP.10 budget rows stay transient and are never
          restored in `lowest_room`.
-   - **Per-entry-point builds, crossing-discovery availability, and
-     build-boundary context-local fallbacks
-     (`passes.rs:1029, 1043, 1084, 1093, 1134, 1377, 1381, 1432, 1482`,
-     `keep_off.rs:1805`, `assembly.rs:443, 2662`):**
-     - **Component-factored allowed assignments `Allowed(E)` and `S_room`:**
-       because `keep_off` and room builds operate on component-local contexts
-       (e.g., `{S=a}` in component 1 and `{T=b}` in component 2), define room
-       availability across independent components via **explicit partial-context
-       exclusions `E`** (with the refusal subset `E_refused ⊆ E`), rather than
-       an unpartitioned flat list of available contexts or an exponential global
-       Cartesian product. Given exclusions `E`, the exact set of surviving
-       complete site assignments is
-       **`Allowed(E) = { A : forall C_ex in E, not (C_ex ⊆ A) }`**, evaluated
-       component-by-component on the site hypergraph of `E` (every site absent
-       from `E` is trivially satisfiable; a partial context `C_target` satisfies
-       **`compatible_with_surviving(C_target, Allowed(E))`** iff
-       `E |_{C_target}` is satisfiable on every component, i.e. some
-       `A in Allowed(E)` satisfies `C_target ⊆ A`). At every stage with prior
-       surviving set `S_prev = Allowed(E_prev)`:
-       - **every surviving assignment is refused (`Stopped::Failed(Refused)`):**
-         holds iff `S_prev` is non-empty and `Allowed(E_prev U E_refused)` is
-         empty (every `A in S_prev` hits at least one `C_ex in E_refused`, e.g.
-         all alternatives of some component `T` are refused);
-       - **no surviving assignment remains (`NoRoom`):** holds iff
-         `Allowed(E_next)` is empty while at least one `A in S_prev` failed with
-         a non-refusal (`ConstraintError` or pre-discovery conflict);
-       - **cross-component isolation:** every `C_ex in E` is recorded as
-         `g(C_ex) == 0` in `Added`, so when `{S=a}` supplies a crossing in
-         component 1 and `{T=b}` is refused in component 2
-         (`excluded = [{T=b}]`), `g({T=b}) == 0` explicitly forbids `{S=a, T=b}`
-         while leaving `(S=a, T=a)` and `(S=b, T=a)` surviving after
-         `Constraints::freed` replay.
+   - **Per-entry-point builds, factored crossing-discovery dispatch, and
+     complete-assignment build-boundary fallbacks
+     (`passes.rs:1029, 1038-1061, 1084, 1093, 1134, 1377, 1381, 1411, 1432, 1482`,
+     `keep_off.rs:1805`, `assembly.rs:405-456, 2630-2692`):**
+     - **Structurally eligible, symmetry-consistent `Eligible(graph)`, factored
+       `Allowed`, and `S_room`:** define **`Eligible(graph)`** as the set of
+       complete site assignments `A` satisfying (i) one-hot choice per site,
+       (ii) **pre-solve structural eligibility** of every chosen `(s, alt)`
+       (e.g. alternatives surviving pre-solve public-slot statement validation),
+       and (iii) **every `Correspondence` symmetry equality**
+       `b[s1, alt] == b[s2, T(alt)]` (`A[s2] == T(A[s1])`). Evaluate
+       component-factored satisfiability on the **symmetry-quotiented component
+       hypergraph** of `Eligible(graph)`: each `Correspondence`-coupled symmetry
+       group of sites forms a single super-node whose domain is its jointly
+       structurally eligible synchronized tuples `(alt_1, ..., alt_r)` (if any
+       super-node has an empty domain, `Eligible(graph)` is already empty
+       pre-solve), and every exclusion `C_ex` connects the super-nodes it
+       touches. Define plain component-factored availability over
+       `Eligible(graph)` as
+       **`Allowed_plain(E) = { A in Eligible(graph) : forall C_ex in E, not (C_ex ⊆ A) }`**,
+       and for a factored `Decide`-entry state `(E, F, E_dec, E_sc_only)`—where
+       `E` are unconditional partial-context exclusions,
+       `F = single_cut_stopped` are `SingleCut` `FailedPostDiscovery` partial
+       contexts, `E_dec` are exclusions active only when `g_decide == 1` (folded
+       directly into `E` when `F` is empty), and `E_sc_only` are exclusions
+       active only when `g_decide == 0`—define
+       **`Allowed(E, F, E_dec, E_sc_only) = Allowed_Dec U Allowed_SC`** with:
+       - **`Allowed_Dec = Allowed_plain(E U F U E_dec)`** (`Decide`-entering
+         assignments: avoiding `E`, all `F`, and `E_dec`), and
+       - **`Allowed_SC = Union_{C_fp in F} Allowed_plain((E U E_sc_only) |_{C_fp})`**
+         (`SingleCut`-stopped assignments: matching some `C_fp in F`, avoiding
+         `E` and `E_sc_only`, untouched by `E_dec`). Every emptiness and
+         `compatible_with_surviving(C_target, S)` check evaluates in at most
+         **`1 + |F|`** component-factored checks on the symmetry-quotiented
+         hypergraph of `Eligible(graph)` (never `2^k`!):
+       - **symmetry consistency:** if mirrored sites satisfy `S == T` and
+         `{S=b}` is excluded, `S` and `T` share one symmetry super-node
+         `{(a, a), (b, b)}`, excluding `{S=b}` leaves only `{(a, a)}`, and
+         `compatible_with_surviving({T=b}, S_room)` is **`false`**—so a `{T=b}`
+         `y`-axis witness or direct guarded `y` row cannot falsely open room
+         search;
+       - **stage refusal vs. `NoRoom`:** at any stage with prior surviving set
+         `S_prev` (non-empty) and stage-refused subset `R_stage ⊆ S_prev`,
+         return **`Stopped::Failed(Refused)`** iff `S_prev \ R_stage` is empty
+         (every previously-surviving assignment hit an explicit refusal); return
+         `NoRoom` iff the post-stage surviving set `S_next` is empty while at
+         least one assignment in `S_prev` failed with a non-refusal
+         (`ConstraintError` or pre-discovery conflict);
+       - **cross-component isolation in `Added`:** every unconditional exclusion
+         `C_ex in E` is recorded as `g(C_ex) == 0` in `Added`, every
+         `Decide`-only exclusion `C_d in E_dec` as `g_decide + g(C_d) <= 1` in
+         `Added`, and every `SingleCut`-stopped-only exclusion
+         `C_s in E_sc_only` as `g(C_s) <= g_decide` in `Added`, so when `{S=a}`
+         supplies a crossing in component 1 and `{T=b}` is refused in component
+         2 (`excluded = [{T=b}]`), `g({T=b}) == 0` explicitly forbids
+         `{S=a, T=b}` while leaving `(S=a, T=a)` and `(S=b, T=a)` surviving
+         across `Constraints::freed` replay.
      - **`needed_room` (`passes.rs:1134, 1377, 1381, 1411, 1432, 1482`):**
        `discovery_crossings` (`passes.rs:1410`) returns
-       `Option<GuardedCrossings>` (`GuardedCrossings { excluded, crossings }`,
+       `Option<GuardedCrossings>`
+       (`GuardedCrossings { excluded, single_cut_stopped, decide_excluded, crossings }`,
        with `crossings_failed` at `passes.rs:1381` forwarding it verbatim—
-       including `Some` with `crossings = []`!) using **explicit per-context
-       `SingleCut` vs. `Decide` dispatch precedence** (`passes.rs:1411`):
+       including `Some` with `crossings = []`!) using a **single factored
+       `Decide`-entry predicate `g_decide`** (`passes.rs:1411`, `O(|F|)` rows,
+       never enumerating `2^k` `Decide`-entry conjunctions):
        - `choices_of` returns its surviving `choices` **together with each
          component context `C`'s `SingleCut` outcome**
          (`Succeeded(single_cut_crossings)`,
@@ -1329,136 +1380,232 @@ deterministic projection `materialize(graph, decision)`:
          `Refused(reason)` from `on_grid` / `crossed_on_grid`,
          `keep_off.rs:626`, `passes.rs:190`):
          - **`Refused(reason)`:** adds `C` to `E_sc_refused` and `E_sc` (and
-           does not enter `Decide`); if `Allowed(E_sc_refused)` is empty (every
-           complete assignment hits a `SingleCut` refusal, matching
+           does not enter `Decide`); if `Allowed_plain(E_sc_refused)` is empty
+           (every eligible assignment hits a `SingleCut` refusal, matching
            `crossings_failed` at `passes.rs:1384`), `needed_room` returns
            **`Stopped::Failed(Refused)`** immediately (not `NoRoom`);
          - **`FailedPreDiscovery`:** adds `C` to `E_sc` (and does not enter
-           `Decide`); if `Allowed(E_sc)` is empty (after the refusal check
+           `Decide`); if `Allowed_plain(E_sc)` is empty (after the refusal check
            above), return `None` / `NoRoom`;
-         - **`FailedPostDiscovery(single_cut_crossings)` vs. `Succeeded`
-           dispatch:** let `FailedPost_SC` be the set of `SingleCut`
-           `FailedPostDiscovery` partial contexts (spanning components `F_sc`).
-           Any assignment in `Allowed(E_sc)` hitting at least one
-           `C_fp in FailedPost_SC` **stopped post-discovery in `SingleCut`**
-           (never enters `Decide`, cannot be excluded or refused by `Decide`,
-           and uses `SingleCut`'s crossings across every component—each `C_fp`'s
-           own `single_cut_crossings` under `C_fp` plus each other component's
-           `SingleCut`-`Succeeded` context `C_ok`'s `single_cut_crossings`
-           conditioned on `C_fp U C_ok`, with `GuardedCrossings` treating
-           multiple matching `GuardedCrossing` records for the same `Crossing`
-           idempotently as active whenever at least one record's `context`
-           holds). Only assignments in `Allowed(E_sc)` hitting **no**
-           `C_fp in FailedPost_SC`—characterized by the `Decide`-entry contexts
-           `C_dec` choosing a `SingleCut`-`Succeeded` alternative on every
-           component in `F_sc` (`C_dec = empty` when `F_sc` is empty)—enter
-           `deciding(..., &every, ..., build_only = true)` (skipping `deciding`
-           if no such assignment exists):
-           - every `Decide` pre-discovery failure `C_d` adds `C_dec U C_d` to
-             `excluded` (starting from `E_sc`);
-           - every `Decide` `Refused(reason)` `C_r` adds `C_dec U C_r` to
-             `excluded` and `E_dec_refused` (returning
-             **`Stopped::Failed(Refused)`** iff `Allowed(E_sc U E_dec_refused)`
-             is empty, so a `Decide` refusal on `{S=b, T=b}` never excludes or
-             refuses `(S=a, T=b)` which already stopped post-discovery in
-             `SingleCut`);
-           - every `Decide` crossing `(x, C_x)` is tagged with `C_dec U C_x`
-             (and `SingleCut`-`Succeeded` contexts' `Decide` crossings never
-             overwrite `SingleCut`-stopped assignments' crossings). If
-             `Allowed(excluded)` is empty after `Decide` (and not every
-             previously-surviving assignment hit `E_dec_refused`), return `None`
-             / `NoRoom`.
-       - Then `built` (`passes.rs:1482`) records `g(C_ex) == 0` in `Added` for
-         every `C_ex in excluded` (never admitting any forbidden assignment to
-         `build` or `lowest_room`), and runs `build` (`build_only && !finding`)
-         in the original build domain over component contexts compatible with
-         `Allowed(excluded)` (including zero-crossing contexts), recording each
-         context's fixed single-cut `Added` operations—retaining recoverable
-         `keep_off` propagation `Explained` conflicts with `left = None`
-         (`keep_off.rs:1805`, without emitting `g(C) == 0` during `build_only`).
-         For any context `C` that hits `ContextOutcome::Refused(reason)`
-         (`on_grid` / `crossed_on_grid` in the pinned build after passing
-         free-gap discovery, `assembly.rs:434`, `passes.rs:190`), add `C` to
-         `E_build` and `E_refused` and **record `g(C) == 0` in `Added`** so the
-         exclusion survives `Constraints::freed` replay; for any context whose
-         `build` returns a `ConstraintError`, add `C` to `E_build` and record
-         `g(C) == 0` in `Added`. Return **`Stopped::Failed(Refused)`** if every
-         previously-surviving assignment in `Allowed(excluded)` hits
-         `E_refused`, return `None` / `NoRoom` if `Allowed(E_build)` is empty,
-         and otherwise replay the recorded `Added` operations in
-         `Constraints::freed`.
-     - **`room_of` (`passes.rs:190, 970, 1029, 1084`):** start from
-       `E_0 = RoomRequest.guarded_crossings.excluded`, recording `g(C_ex) == 0`
-       in `Added` for every `C_ex in E_0` and returning `Lowered::NoRoom` if
-       `Allowed(E_0)` is empty. Carry `ContextOutcome::Refused(reason)`
-       explicitly through every build boundary—because `room_failed`
-       (`passes.rs:190`) catches only `Error::Constraint`, a context-local
-       `Refused` **never** triggers a fallback and returns
-       `Stopped::Failed(Refused)` whenever every previously-surviving assignment
-       hits `E_refused`. Both constraint-error fallbacks in `room_of` occur **at
-       the original build boundary** and **per component context `C` compatible
-       with `Allowed(E_prev)`** (never as a single global fallback that drops
-       another alternative's constraints, and never triggered retroactively by a
-       later freed-domain conflict inside `lowest_room`):
-       1. *Context-local `single_room` and pin gate
-          (`passes.rs:190, 1029-1037, 1074, 1093`, `keep_off.rs:1805`,
-          `assembly.rs:434, 443, 2662`):* run guarded `finding`
-          (`dry: true, free_gaps: true, completing: true`, fixed single-cut) per
-          component context `C` compatible with `Allowed(E_0)` **only** to
-          determine how authored stated orders in `held` are held: use `C`'s
-          `held_as_drawn` orders under `g(C)` where `finding` succeeds in `C`;
-          fall back to guarded `open_orders::held_orders` **only for contexts
-          `C` where `finding` returns a `ConstraintError`** (including
-          `kept.ruled_out` checked at `assembly.rs:2662`, while keeping
-          `held_as_drawn` for contexts where `finding` succeeded); and if
-          `finding` hits `ContextOutcome::Refused(reason)` in `C`, do **not**
-          fall back—add `C` to `E_single` and `E_refused` (recording `g(C) == 0`
-          in `Added`, or returning `Stopped::Failed(Refused)` if every
-          assignment in `Allowed(E_0)` hits `E_refused`). Then run Pass 2
-          (`build_only && !finding`, `how.holding = Some(...)`) in the original
-          build domain for contexts compatible with `Allowed(E_single)`,
-          recording each context's fixed single-cut `Added`
-          operations—**retaining recoverable `keep_off` propagation `Explained`
-          conflicts with `left = None` (`keep_off.rs:1805`, NOT emitting
-          `g(C) == 0`) so `build_only` returns `Built` for `Constraints::freed`
-          replay**—adding any context whose Pass 2 returns `ConstraintError` or
-          `Refused` to `E_single` (and `E_refused` if refused) via recorded
-          `g(C) == 0` (and returning `Stopped::Failed(Refused)` if every
-          assignment in `Allowed(E_0)` hits `E_refused`). **Require a successful
-          `single_room` (`Allowed(E_single)` non-empty) with
-          `!found.constraints.pinned.is_empty()` (`passes.rs:1035`) before
-          attempting any side-by-side-frames build** (returning `None` /
-          `NoRoom` immediately otherwise);
-       2. *Build-boundary context-local side-by-side-frames build and fallback
-          (`passes.rs:190, 1043-1060`):* only after `single_room` succeeds with
-          pins and when `!native.frames.is_empty()`, select per component
-          context `C` compatible with `Allowed(E_single)` (initializing
-          `E_room = E_single`):
-          - if `C` has **zero** active carried `guarded_orders`, keep `C`'s
-            `single_room` recorded `Added` operations under `g(C)` (even when
-            another context `C'` has active carried orders);
-          - if `C` has non-empty active carried `guarded_orders`, attempt `C`'s
-            fixed single-cut framed `built` (`build_only && !finding`) in the
-            **original build domain** with `C`'s active `guarded_orders` and
-            `guarded_crossings` (again retaining recoverable `keep_off`
+         - **factored `Decide`-entry predicate `g_decide` (`$decide_entry`):**
+           collect every `SingleCut` `FailedPostDiscovery` partial context into
+           `F = single_cut_stopped`. Define one binary variable `g_decide`
+           (constant `1` when `F` is empty; else `g_decide <= 1 - g(C_fp)` for
+           every `C_fp in F` and `g_decide >= 1 - sum_{C_fp in F} g(C_fp)`,
+           registered in `Constraints.determined` against
+           `{g(C_fp) : C_fp in F}` and recorded in `Added`):
+           **`g_decide(A) == 1`** iff `A` hits **no** `C_fp in F` (entered
+           `Decide`), and **`g_decide(A) == 0`** iff `A` hits at least one
+           `C_fp in F` (stopped post-discovery in `SingleCut`). When `F` is
+           non-empty, store each `SingleCut` `FailedPostDiscovery` or
+           `Succeeded` context's `single_cut_crossings` **once** as
+           `GuardedCrossing { crossing, context: C, scope: SINGLE_CUT_STOPPED }`
+           (active iff `(1 - g_decide) AND g(C)`). Run
+           `deciding(..., &every, ..., build_only = true)` **only when
+           `Allowed_plain(E_sc U F)` is non-empty** (enforcing `g_decide == 1`,
+           i.e. `g(C_fp) == 0` for all `C_fp in F`, alongside `g(C_ex) == 0` for
+           all `C_ex in E_sc`):
+           - every `Decide` pre-discovery failure `C_d` is recorded **once** in
+             `decide_excluded` (folded directly into `excluded` when `F` is
+             empty);
+           - every `Decide` `Refused(reason)` `C_r` is recorded **once** in
+             `decide_excluded` and `E_dec_refused` (returning
+             **`Stopped::Failed(Refused)`** iff
+             `Allowed(E_sc, F, E_dec_refused, empty)` is empty—i.e., NO
+             `SingleCut`-stopped assignment survives AND every `Decide`-entering
+             assignment hits `E_dec_refused`—so a `Decide` refusal on `{T=b}`
+             forbids `A` only when `g_decide(A) == 1` via
+             `g_decide + g({T=b}) <= 1` and never excludes or refuses an
+             assignment stopped post-discovery in `SingleCut`);
+           - every `Decide` crossing `(x, C_x)` is stored **once** as
+             `GuardedCrossing { crossing: x, context: C_x, scope: DECIDE_ENTRY }`
+             (or `ANY` when `F` is empty—active iff `g_decide AND g(C_x)`, with
+             zero `2^k` replication even across `k` components in `F`). If
+             `Allowed(E_sc, F, decide_excluded, empty)` is empty after `Decide`
+             (and not every previously-surviving assignment hit
+             `E_dec_refused`), return `None` / `NoRoom`.
+       - Then `built` (`passes.rs:1482`) records `g(C_ex) == 0` for
+         `C_ex in excluded`, defines `$decide_entry` (`g_decide`) when `F` is
+         non-empty, and records `g_decide + g(C_d) <= 1` for
+         `C_d in decide_excluded` in `Added`, then runs `build`
+         (`build_only && !finding`) in the original build domain over component
+         contexts compatible with `Allowed(excluded, F, decide_excluded, empty)`
+         (branching at most on the single bit `g_decide in {0, 1}` for any
+         component whose crossings differ between `SINGLE_CUT_STOPPED` and
+         `DECIDE_ENTRY`), recording each `(C, d_scope)`'s fixed single-cut
+         `Added` operations—retaining recoverable `keep_off` propagation
+         `Explained` conflicts with `left = None` (`keep_off.rs:1805`, without
+         emitting `g(C) == 0` during `build_only`). Follow `assembly.rs`'s exact
+         stage order (`Stage A: graph/rows` -> `Stage B: kept_off` ->
+         `Stage C: state_held/held_sides`): record any
+         `ContextOutcome::Refused(reason)` (`on_grid` / `crossed_on_grid`,
+         `assembly.rs:434`, `passes.rs:190`) or `ConstraintError` in `Added`
+         under its exact `d_scope` (`g(C) == 0` if unconditional/`ANY`,
+         `g_decide + g(C) <= 1` if `DECIDE_ENTRY`-only, `g(C) <= g_decide` if
+         `SINGLE_CUT_STOPPED`-only, updating `E_build` / `E_dec_build` /
+         `E_sc_only_build` and the matching refusal sets). Return
+         **`Stopped::Failed(Refused)`** if every previously-surviving assignment
+         hits a `build` refusal (while not already stopped by an earlier-stage
+         `ConstraintError`), return `None` / `NoRoom` if the post-build
+         surviving set `S_build` is empty, and otherwise replay the recorded
+         `Added` operations in `Constraints::freed`.
+     - **`room_of` (`passes.rs:190, 970, 1029-1121`,
+       `assembly.rs:405-456, 2630-2692`):** initialize
+       `S_0 = Allowed(E_0, F, E_dec_0, empty)` from
+       `RoomRequest.guarded_crossings` (`E_0 = excluded`,
+       `F = single_cut_stopped`, `E_dec_0 = decide_excluded`), recording
+       `g(C_ex) == 0`, `$decide_entry` (`g_decide`), and
+       `g_decide + g(C_d) <= 1` in `Added`, and returning `Lowered::NoRoom` if
+       `S_0` is empty. Carry `ContextOutcome::Refused(reason)` explicitly
+       through every build boundary—because `room_failed` (`passes.rs:190`)
+       catches only `Error::Constraint`, a `Refused` **never** triggers a
+       fallback and returns `Stopped::Failed(Refused)` whenever every
+       previously-surviving assignment is refused. Both constraint-error
+       fallbacks in `room_of` operate **over the complete assignment via
+       factored trigger/fallback binaries** (matching base Ledare's whole-graph
+       `single_room` and `room_made` semantics at `passes.rs:1043, 1093` without
+       mixing builds across components on the same assignment, without `2^k`
+       Cartesian blowup, and never triggered retroactively by a later
+       freed-domain conflict inside `lowest_room`):
+       1. *Complete-assignment `single_room` and pin gate
+          (`passes.rs:190, 1029-1037, 1074-1121`, `keep_off.rs:1805`,
+          `assembly.rs:405-456, 2630-2692`):* run guarded `finding`
+          (`dry: true, free_gaps: true, completing: true`, fixed single-cut)
+          across every component (conditioned on `g_decide in {0, 1}` where
+          crossings depend on `g_decide`; write `act(C, d_scope)` for `g(C)`
+          when `d_scope = ANY`, `g(C) AND g_decide` when `DECIDE_ENTRY`, and
+          `g(C) AND (1 - g_decide)` when `SINGLE_CUT_STOPPED`) in
+          `assembly.rs`'s exact stage order
+          (`Stage A: graph_rows + row_places::discovered` -> `Stage B: kept_off`
+          ->
+          `Stage C: rows_in_solve + kept.ruled_out at assembly.rs:2662 + orders_opened at assembly.rs:2674`):
+          - a Stage A `ConstraintError` puts `(C, d_scope)` into `F_find_pre_ko`
+            (whole-assignment fallback to `open_orders::held_orders`, preempting
+            Stage B/C refusals in other components); a Stage A `Refused` puts
+            `(C, d_scope)` into `E_find_refused_A`;
+          - on assignments avoiding `F_find_pre_ko` and `E_find_refused_A`, a
+            Stage B/C `ContextOutcome::Refused(reason)` (`on_grid` /
+            `crossed_on_grid` / overflow) puts `(C, d_scope)` into
+            `E_find_refused_BC` (never falling back), and a Stage B/C
+            `ConstraintError` (including `kept.ruled_out` at `assembly.rs:2662`
+            or `orders_opened` conflicts) puts `(C, d_scope)` into
+            `F_find_post_ko` (whole-assignment fallback to `held_orders`);
+          - record factored refusal exclusions in `Added` (`act(C_r) == 0` for
+            `E_find_refused_A`; `g_find_reaches_ko + act(C_r) <= 1` for
+            `E_find_refused_BC`, where `g_find_reaches_ko == 1` iff no
+            `F_find_pre_ko` holds), returning `Stopped::Failed(Refused)` if
+            every assignment in `S_0` is refused;
+          - define one factored binary **`g_held_fallback`** (`$held_fallback`,
+            recorded in `Added` and `Constraints.determined`: constant `0` if
+            `F_find_pre_ko U F_find_post_ko` is empty, constant `1` if
+            unconditional, else `g_held_fallback >= act(C_fb)` for all
+            `C_fb in F_find_pre_ko U F_find_post_ko` and
+            `g_held_fallback <= sum_{C_fb in F_find_pre_ko U F_find_post_ko} act(C_fb)`):
+            **the entire assignment** holds stated orders via `held_as_drawn`
+            under `1 - g_held_fallback` and via `open_orders::held_orders` under
+            `g_held_fallback` (never mixing `held_as_drawn` in one component
+            with `held_orders` in another on the same assignment). Then run Pass
+            2 (`build_only && !finding`, `free_gaps: true`,
+            `how.holding = Some(...)`) in the original `free_gaps` build domain
+            across every component over non-refused assignments (conditioning
+            Stage C `state_held` / `held_sides` at `assembly.rs:450-455` on the
+            single bit `g_held_fallback in {0, 1}` when `held_as_drawn` differs
+            from `held_orders`—gating Stage C `Added` operations and exclusions
+            by `act(C, d_scope) AND (1 - g_held_fallback)` vs.
+            `act(C, d_scope) AND g_held_fallback`—and **retaining recoverable
+            `keep_off` propagation `Explained` conflicts with `left = None`
+            (`keep_off.rs:1805`, NOT emitting `g(C) == 0`) so `build_only`
+            returns `Built` for `Constraints::freed` replay**), recording any
+            Pass 2 `Refused` or `ConstraintError` exclusions in `Added` in Stage
+            A -> B -> C order (where a Pass 2 `ConstraintError` excludes that
+            assignment without falling back, and an earlier-stage
+            `ConstraintError` preempts a later-stage `Refused`; returning
+            `Stopped::Failed(Refused)` if every previously-surviving assignment
+            hits a Pass 2 refusal). **Require a successful `single_room`
+            (`S_single` non-empty) with `!found.constraints.pinned.is_empty()`
+            (`passes.rs:1035`) before attempting any side-by-side-frames build**
+            (returning `None` / `NoRoom` immediately otherwise);
+       2. *Complete-assignment side-by-side-frames build and whole-assignment
+          fallback (`passes.rs:190, 1038-1061`, `assembly.rs:405-456`):* only
+          after `single_room` succeeds (`S_single` non-empty) with pins and when
+          `!native.frames.is_empty()`:
+          - let **`O_ctx`** be the set of distinct `SiteContext`s of carried
+            orders in `RoomRequest.guarded_orders` compatible with `S_single`.
+            If `O_ctx` is empty, no assignment enters framed `built`
+            (`S_room = S_single` and every component keeps its `single_room`
+            `Added` operations).
+          - Otherwise, define the **complete-assignment framed trigger binary
+            `g_framed`** (`$framed_trigger in {0, 1}`, constant `1` if
+            `empty in O_ctx`, else `g_framed >= g(C_o)` for all `C_o in O_ctx`
+            and `g_framed <= sum_{C_o in O_ctx} g(C_o)`, registered in
+            `Constraints.determined` and recorded in `Added`):
+            **`g_framed(A) == 1`** iff `A` has **at least one** active carried
+            order anywhere in `A` (matching `if framed && !orders.is_empty()` at
+            `passes.rs:1043` over the complete assignment).
+          - Run **pinned-row framed `built`** (`build_only && !finding`,
+            **`free_gaps: false`**, with carried `guarded_orders` and
+            `guarded_crossings`, retaining recoverable `keep_off` propagation
             `Explained` conflicts with `left = None` so `build_only` returns
-            `Built`!): keep `C`'s framed recorded `Added` operations under
-            `g(C)` if that original build returns `Built`; **fall back at the
-            build boundary to `single_room`'s recorded `Added` operations for
-            `C` alone** under `g(C)` **only when `C`'s original framed build
-            actually returns a `ConstraintError`** (preserving that
-            alternative's `single_room` constraints so it can still yield the
-            smallest room while another alternative keeps its primary framed
-            build; a later conflict after `Constraints::freed` inside
-            `lowest_room` does **not** trigger this fallback); and if `C`'s
-            original framed build hits `ContextOutcome::Refused(reason)` (e.g.
-            pinned-row `on_grid` after passing free-gap `single_room`,
-            `assembly.rs:434`), do **not** fall back—add `C` to `E_room` and
-            `E_refused` via recorded `g(C) == 0` in `Added` (returning
-            `Stopped::Failed(Refused)` if every assignment in
-            `Allowed(E_single)` hits `E_refused`, or `NoRoom` if
-            `S_room = Allowed(E_room)` is empty).
-   - **Carrying context predicates, component-scoped crossing exclusions, and
+            `Built`!) across **every component of the graph—including components
+            carrying zero `guarded_orders` of their own—** for assignments in
+            `S_single` compatible with `g_framed == 1`, in `assembly.rs`'s exact
+            stage order
+            (`Stage A: graph/carried orders + row_places::discovered` ->
+            `Stage B: kept_off` -> `Stage C: state_held + held_sides`):
+            - any Stage A `ConstraintError` puts `(C, d_scope)` into
+              **`F_framed_pre_ko`** (whole-assignment fallback to `single_room`,
+              preempting Stage B/C refusals in other components—matching
+              `assembly.rs:410` returning `Err(Constraint)` before
+              `assembly.rs:434`); any Stage A `Refused` puts `(C, d_scope)` into
+              **`E_framed_refused_A`**;
+            - on `g_framed == 1` assignments avoiding `F_framed_pre_ko` and
+              `E_framed_refused_A`, any Stage B/C
+              `ContextOutcome::Refused(reason)` (`on_grid` / `crossed_on_grid`
+              in pinned-row `built` after passing free-gap `single_room`,
+              `assembly.rs:434`, `keep_off.rs:626, 2612`) puts `(C, d_scope)`
+              into **`E_framed_refused_BC`** (**never** falling back—catching a
+              pinned-grid refusal in an order-free component `T` whenever
+              another component `S` activates a carried order!), and any Stage
+              B/C `ConstraintError` puts `(C, d_scope)` into
+              **`F_framed_post_ko`** (whole-assignment fallback to
+              `single_room`).
+          - Define factored binaries (recorded in `Added`,
+            `Constraints.determined`, `O(|F_framed|)` rows):
+            - **`g_reaches_ko`** (`== g_framed` when `F_framed_pre_ko` is empty;
+              else `g_reaches_ko <= g_framed`, `g_reaches_ko <= 1 - act(C_fb)`
+              for `C_fb in F_framed_pre_ko`, and
+              `g_reaches_ko >= g_framed - sum_{C_fb in F_framed_pre_ko} act(C_fb)`);
+            - **`use_framed`** (`use_framed <= g_framed`,
+              `use_framed <= 1 - act(C_fb)` for
+              `C_fb in F_framed_pre_ko U F_framed_post_ko`, and
+              `use_framed >= g_framed - sum_{C_fb in F_framed_pre_ko U F_framed_post_ko} act(C_fb)`):
+              **`use_framed(A) == 1`** iff `A` has an active carried order AND
+              **no** component of `A` hit a framed build `ConstraintError`.
+          - Record framed-refusal exclusions in `Added`:
+            `g_framed + act(C_r) <= 1` for every `C_r in E_framed_refused_A`,
+            and `g_reaches_ko + act(C_r) <= 1` for every
+            `C_r in E_framed_refused_BC`. Return **`Stopped::Failed(Refused)`**
+            iff **every** assignment in `S_single` is refused by framed `built`
+            (checked over `Eligible(graph)` via the factored branch split:
+            `g_framed == 0` empty, `g_framed == 1 & F_framed_pre_ko` avoiding
+            `E_framed_refused_A` empty, and `g_reaches_ko == 1` avoiding
+            `E_framed_refused_A U E_framed_refused_BC` empty; note that
+            `ConstraintError` fallbacks keep assignments alive via `single_room`
+            and never remove them from `S_room`). Otherwise **`S_room`** is the
+            exact non-refused subset of `S_single` (tested cleanly by
+            `compatible_with_surviving(..., S_room)` over the same factored
+            branches on the symmetry-quotiented component hypergraph of
+            `Eligible(graph)` with zero `2^k` enumeration).
+          - **Whole-assignment `Added` selection via `use_framed`:** every
+            component's pinned-row framed `built` `Added` operations are guarded
+            by **`act(C) AND use_framed`**, and every component's `single_room`
+            `Added` operations are guarded by **`act(C) AND (1 - use_framed)`**
+            (simplifying directly to `act(C)` where `use_framed` is constant or
+            both builds produce identical operations—never splicing one
+            component's framed build with another component's `single_room`
+            build on the same assignment, and never triggered retroactively by a
+            later freed-domain conflict inside `lowest_room`).
+   - **Carrying context predicates, factored crossing exclusions, and
      row-sensitivity guards/witnesses through `Error::Constraint`,
      `ConstraintFailure`, and `RoomRequest` (`assembly.rs:2729`,
      `passes.rs:1381`, `draw/lowering.rs:1997`, `least_gaps.rs:179-209`,
@@ -1466,12 +1613,14 @@ deterministic projection `materialize(graph, decision)`:
      `lowering/messages.py:1392`):** because an *unconditional* footprint can
      cross a matched band—or have an `opened.stated` order—only in one site
      assignment while keeping the exact same `(owner, layer, band)` or
-     `SpatialOrder`, because one component can fail pre-discovery or be refused
-     while another supplies crossings, and because a narrowed joint `Conflict`
-     can contain either pure-binary `g(C) == 0` rows (hiding coordinate axes) or
-     direct guarded `y` rows from a context later dropped by `room_made`,
-     predicates, exclusions, row guards, and geometric witnesses must survive
-     the entire failure-to-room wire path:
+     `SpatialOrder`, because one component can fail pre-discovery, stop
+     post-discovery in `SingleCut`, or be refused while another enters `Decide`,
+     and because a narrowed joint `Conflict` can contain either pure-binary
+     `g(C) == 0` rows (hiding coordinate axes) or direct guarded `y` rows from a
+     context later dropped by `room_made` (or ineligible under `Correspondence`
+     symmetry), predicates, factored exclusions, `Decide`-entry scopes, row
+     guards, and geometric witnesses must survive the entire failure-to-room
+     wire path:
      - every guarded row in `Conflict.rows` carries its `SiteContext guard = 10`
        (`lowering.proto:473`; unset/empty = unconditional), and every pass that
        lowers a geometric contradiction into a context-exclusion row `g(C) == 0`
@@ -1483,84 +1632,92 @@ deterministic projection `materialize(graph, decision)`:
        `g(C) == 0` row present in the narrowed core;
      - `Error::Constraint` (`assembly.rs:2729`) carries context-tagged
        `(SpatialOrder, SiteContext)` (from guarded `opened.stated`),
-       `Option<GuardedCrossings>` (`None` when no assignment completed
-       discovery; `Some(GuardedCrossings { excluded, crossings })` when
-       `Allowed(excluded)` is non-empty, including `crossings = []` on
-       zero-crossing post-discovery failures and component-local exclusions in
-       `excluded`), and `Vec<GuardedConflict>` (`witnesses`);
+       `Option<GuardedCrossings>` (`None` when no eligible assignment completed
+       discovery;
+       `Some(GuardedCrossings { excluded, single_cut_stopped, decide_excluded, crossings })`
+       when `Allowed(excluded, single_cut_stopped, decide_excluded, empty)` is
+       non-empty, including `crossings = []` on zero-crossing post-discovery
+       failures and factored exclusions/scopes), and `Vec<GuardedConflict>`
+       (`witnesses`);
      - `ConstraintFailure` (`lowering.proto:920`) adds
        `repeated GuardedOrder guarded_orders = 8;`, submessage
        `GuardedCrossings guarded_crossings = 9;` (unset = `None`, set = `Some`
-       with `excluded` + `crossings`), and
-       `repeated GuardedConflict witnesses = 10;` (keeping fields `6`/`7`
-       unchanged for siteless graphs), encoded and decoded by Rust
-       (`values/encoding.rs:692`, `constraint_message`) and Python
+       with `excluded` + `single_cut_stopped` + `decide_excluded` + scoped
+       `crossings`), and `repeated GuardedConflict witnesses = 10;` (keeping
+       fields `6`/`7` unchanged for siteless graphs), encoded and decoded by
+       Rust (`values/encoding.rs:692`, `constraint_message`) and Python
        (`lowering/messages.py:1375-1420`, `_constraint_failure_message` /
        `_constraint_error_of`, preserving `HasField("guarded_crossings")`,
-       `excluded`, `ConflictRow.guard`, and `witnesses`);
+       `excluded`, `single_cut_stopped`, `decide_excluded`,
+       `GuardedCrossing.scope`, `ConflictRow.guard`, and `witnesses`);
      - `crossings_failed` (`passes.rs:1381`) forwards `Option<GuardedCrossings>`
        verbatim (including `Some` with empty `crossings`), and callers such as
        `draw/lowering.rs:1997` construct a `RoomRequest` whenever
-       `ConstraintFailure.guarded_crossings` is `Some` (with `Allowed(excluded)`
+       `ConstraintFailure.guarded_crossings` is `Some` (with
+       `Allowed(excluded, single_cut_stopped, decide_excluded, empty)`
        non-empty, even when `crossings` is empty), copying `guarded_orders` into
-       `RoomRequest.guarded_orders` (field 5), `guarded_crossings` (`excluded` +
-       `crossings`) into `RoomRequest.guarded_crossings` (field 6), and
-       `witnesses` into `RoomRequest.witnesses` (field 7, `lowering.proto:423`,
-       keeping fields `3`/`4` unchanged for siteless graphs);
+       `RoomRequest.guarded_orders` (field 5), `guarded_crossings` into
+       `RoomRequest.guarded_crossings` (field 6), and `witnesses` into
+       `RoomRequest.witnesses` (field 7, `lowering.proto:423`, keeping fields
+       `3`/`4` unchanged for siteless graphs);
      - `room_of` validates every `SiteContext` in `guarded_crossings.excluded`,
-       every crossing's `context` (requiring compatibility with
-       `Allowed(excluded)`), every order's `context`, every `ConflictRow.guard`,
-       and every witness's `context` against `room.request.graph.sites`, applies
-       each `GuardedOrder` and `GuardedCrossing` directly under its carried
-       `g(C)` alongside recorded `g(C_ex) == 0` for every `C_ex in excluded` (so
-       a crossing in `{S=a}` never admits a forbidden `{S=a, T=b}` assignment),
-       rejects legacy untagged `orders`/`crossings` when `Graph.sites` is
-       non-empty, and passes `conflict`, `witnesses`, and the surviving
-       assignment set **`S_room = Allowed(E_room)` retained after `room_made`
-       and its build-boundary fallbacks** (`passes.rs:985`) to
+       `single_cut_stopped`, and `decide_excluded`, every crossing's `context`
+       and `scope` (requiring compatibility with
+       `Allowed(excluded, single_cut_stopped, decide_excluded, empty)` under its
+       `scope`), every order's `context`, every `ConflictRow.guard`, and every
+       witness's `context` against `room.request.graph.sites`, applies each
+       `GuardedOrder` and scoped `GuardedCrossing` directly under its carried
+       guard alongside the recorded factored exclusion rows, rejects legacy
+       untagged `orders`/`crossings` when `Graph.sites` is non-empty, and passes
+       `conflict`, `witnesses`, and the surviving assignment set **`S_room`
+       (over `Eligible(graph)`, retained after `room_made` and its
+       complete-assignment build-boundary fallbacks)** (`passes.rs:985`) to
        `least_gaps::room` (`least_gaps.rs:179-209`). `least_gaps::room` scopes
        **BOTH** raw rows in `conflict.rows` (via `ConflictRow.guard`,
        unconditional when unset/empty) **AND** entries in `witnesses` (via
        `w.context`) to `S_room`:
        **`conflict.rows.iter().any(|r| compatible_with_surviving(r.guard, S_room) && row_across_rows(r, framed)) || witnesses.iter().any(|w| compatible_with_surviving(w.context, S_room) && across_rows(&w.conflict, framed))`**
-       (so neither a dropped context's `y`-axis `witness` nor a dropped
-       context's direct guarded `y` row in `conflict.rows` can falsely open
+       (so neither a dropped or symmetry-ineligible context's `y`-axis `witness`
+       nor its direct guarded `y` row in `conflict.rows` can falsely open
        non-framed room search for a surviving context whose only conflict is
        `x`-only, which returns `Lowered::NoRoom`).
    - **Freed-domain fixed single-cut `access_bounds` and independent fixed-edge
      merge check (`least_gaps.rs:334`, `graph_rows.rs:480, 634, 676, 693`):**
      after `Constraints::freed` replays the recorded `Added` operations with
-     freed-domain big-M bounds (including every recorded `g(C_ex) == 0` in
-     `E_room`, excluding any context `C` that contradicts during `Added` replay
-     via `g(C) == 0`, and returning `NoRoom` if no assignment in `S_room`
-     survives replay), both `needed_room` and `room_of` recompute **fixed
-     single-cut** `access_bounds` (`None, None`, no cut picks) in the freed
-     domain against the **same frozen pre-bounds freed-domain snapshot** (so
-     fixed accesses never see one another's newly produced bound edges) under
-     the Option A invariance / Option B proof-context `C_access` contract, and
-     then run the **component-level fixed-edge merge check** over all co-active
-     fixed-edge components (independently of cut-dependent accesses, catching
-     cross-context cycles such as `{S=a}` + `{T=b}` contradicting only in
-     `{S=a, T=b}` before `freed.least`): emit `g(C_access) == 0` on freed-domain
-     obstruction and `g(C_cycle) == 0` with preserved conflict diagnostic on a
-     merge-time fixed-edge cycle rather than immediately aborting while another
-     joint assignment remains viable.
+     freed-domain big-M bounds (including every recorded factored trigger and
+     exclusion row defining `S_room`, excluding any context `C` that contradicts
+     during `Added` replay via `g(C) == 0`, and returning `NoRoom` if no
+     assignment in `S_room` survives replay), both `needed_room` and `room_of`
+     recompute **fixed single-cut** `access_bounds` (`None, None`, no cut picks)
+     in the freed domain against the **same frozen pre-bounds freed-domain
+     snapshot** (so fixed accesses never see one another's newly produced bound
+     edges; branching on `use_framed in {0, 1}`, `g_held_fallback in {0, 1}`, or
+     `g_decide in {0, 1}` only when an access's pre-bounds difference view
+     depends on that factored bit, at most 2x per relevant bit) under the Option
+     A invariance / Option B proof-context `C_access` contract, and then run the
+     **component-level fixed-edge merge check** over all co-active fixed-edge
+     components (independently of cut-dependent accesses, catching cross-context
+     cycles such as `{S=a}` + `{T=b}` contradicting only in `{S=a, T=b}` before
+     `freed.least`): emit `g(C_access) == 0` (or the corresponding factored
+     exclusion row) on freed-domain obstruction and `g(C_cycle) == 0` with
+     preserved conflict diagnostic on a merge-time fixed-edge cycle rather than
+     immediately aborting while another joint assignment remains viable.
    - **Preserve all existing `NoRoom`, `Refused`, and `Room` outcome classes
      (`passes.rs:190, 1029`, `least_gaps.rs:179-271, 334-342`):**
      - return `Stopped::Failed(Refused)` whenever every previously-surviving
-       assignment in `Allowed(E_prev)` hits an explicit
+       assignment in `S_prev` (over `Eligible(graph)`) hits an explicit
        `ContextOutcome::Refused` (`on_grid` / `crossed_on_grid`, i.e.
-       `Allowed(E_prev U E_refused)` is empty) at discovery, `build`, `finding`,
-       `single_room` Pass 2, or framed `built` (matching `crossings_failed` /
-       `room_failed` at `passes.rs:190, 1384`);
+       `S_prev \ R_stage` is empty) at `SingleCut` discovery, `Decide`
+       discovery, `build`, `finding`, `single_room` Pass 2, or framed `built`
+       (matching `crossings_failed` / `room_failed` at `passes.rs:190, 1384`);
      - keep `Lowered::NoRoom` for every existing case: non-native rows; in
-       `needed_room`, `< 2` rows with no frames or `built` returning `None`
-       (`Allowed(excluded)` empty in `discovery_crossings` or `Allowed(E_build)`
-       empty after build `ConstraintError`s); in `room_of`, `Allowed(E_0)` empty
-       or `room_made` returning `None` (`S_room = Allowed(E_room)` empty after
-       `ConstraintError`s or `found.constraints.pinned.is_empty()`—no pinned
-       variables, `passes.rs:1035`), `< 2` rows (`least_gaps.rs:186`), or
-       neither any `S_room`-compatible raw row in `conflict.rows` nor any
+       `needed_room`, `< 2` rows with no frames or `built` returning `None` (no
+       surviving assignment in `discovery_crossings` or `S_build` empty after
+       build `ConstraintError`s); in `room_of`, `S_0` empty or `room_made`
+       returning `None` (`S_single` empty after `ConstraintError`s or
+       `found.constraints.pinned.is_empty()`—no pinned variables,
+       `passes.rs:1035`), `< 2` rows (`least_gaps.rs:186`), or neither any
+       `S_room`-compatible raw row in `conflict.rows` nor any
        `S_room`-compatible core witness in `witnesses` relating coordinates
        across rows (`least_gaps.rs:189`); and in both, `freed` contradicting
        during `Added` replay across all assignments in `S_room`
@@ -1910,9 +2067,10 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        (`sides.rs:385, 463`), and transitive `arrays_near` fixtures covering
        `Clusters.pairs` (site block pushing two unconditional vias across
        `n * n`), `Clusters.before` (unconditional via vs. pre-existing cuts,
-       `array_rule.rs:724`), and full-metric proximity changed by a site's
-       shared-coordinate constraint without adding a cut block
-       (`proofs.rs:136`);
+       `array_rule.rs:724`), and difference-closure proximity changed by a
+       site's guarded difference edge on shared coordinates without adding a cut
+       block (`assembly.rs:500`, `array_rule.rs:602`, `constraints.rs:1808`,
+       matching the materialized reference oracle);
      - a freed-domain fixed-single-cut room-replay fixture (`needed_room` and
        `room_of`, covering resolvable site switch, original-build `Added`
        recording replayed via `Constraints::freed` without reclassifying
@@ -1932,57 +2090,69 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `g(C) == 0` and one-hot rows backed by `y`-axis
        `ConstraintFailure.witnesses` -> `RoomRequest.witnesses` passing
        `least_gaps::across_rows` (`least_gaps.rs:179-209`) to recover a finite
-       `Room` after `Constraints::freed` widens the gap, contrasted with both a
+       `Room` after `Constraints::freed` widens the gap, contrasted with a
        mixed-context witness-gate test (context `A`'s `y`-axis witness dropped
        in `single_room` Pass 2 while surviving context `B` has only an `x`-only
-       non-framed witness) and a mixed-core direct guarded `y`-row test
+       non-framed witness), a mixed-core direct guarded `y`-row test
        (`ConflictRow.guard` for dropped context `A` plus `x`-only exclusion for
-       surviving context `B`, both verifying `S_room` filtering returns
-       `NoRoom`, `passes.rs:985`, `least_gaps.rs:195`), a two-component
-       grid-refusal room-boundary test (`{S=a}` supplies a crossing and `{S=b}`
-       has zero crossings in component 1, while `{T=a}` passes and `{T=b}` hits
-       pinned-row `on_grid` `ContextOutcome::Refused`, `keep_off.rs:626`,
-       `assembly.rs:434`, `passes.rs:190`, in `needed_room`'s `build` or
-       side-by-side-frames `built`—verifying `excluded = [{T=b}]` records
-       `g({T=b}) == 0` in `Added`, forbids `{S=a, T=b}` across replay, leaves
-       `(S=a, T=a)` and `(S=b, T=a)` surviving without triggering framed
-       fallback, and returns `Stopped::Failed(Refused)` when every assignment in
-       a component is refused), a 3-context `needed_room` `SingleCut` vs.
-       `Decide` dispatch-precedence test (`passes.rs:1411`: `A` succeeds in
-       `SingleCut` and uses `Decide` discovery crossings, `B` fails
-       post-discovery in `SingleCut` and retains its `SingleCut` crossings
-       including `Some(empty)` without `Decide` overwriting them, and `C` fails
-       pre-discovery in `SingleCut` and is added to `excluded`), mixed
-       component-scoped crossing exclusions across the full serialized
-       `ConstraintFailure` -> `draw/lowering.rs:1997` -> `RoomRequest` ->
-       `room_of` wire path (including both a post-discovery `ConstraintFailure`
-       carrying `Some(empty)` and an unconditional footprint crossing a band
-       only under one site alternative), unresolvable
-       `Room { gaps: None, conflict }`, access obstruction
+       surviving context `B`), and a **mirrored-site `Eligible(graph)` /
+       `S_room` symmetry test** (`S == T` via `Correspondence`, `{S=b}` excluded
+       -> `(S=a, T=b)` ineligible, so a `{T=b}` `y`-axis witness or direct
+       guarded `y` row is rejected by `S_room`, all three returning `NoRoom`,
+       `passes.rs:985`, `least_gaps.rs:195`), a **two-component
+       complete-assignment framed room-dispatch test** (`passes.rs:1038-1061`,
+       `assembly.rs:405-456`: on side-by-side frames, `{S=a}` carries an order,
+       `{S=b}` has zero orders, and component `T` carries zero orders of its
+       own—verifying (i) when `{T=b}` hits pinned-row `on_grid`
+       `ContextOutcome::Refused` in framed `built` while passing free-gap
+       `single_room`, `(S=a, T=b)` is **refused/forbidden** via
+       `g_reaches_ko + b[T, b] <= 1` while `(S=a, T=a)` runs framed `built` on
+       both `S` and `T`, `(S=b, T=a)` and `(S=b, T=b)` stay on `single_room`,
+       and refusing all alternatives of `T` with an unconditional carried order
+       returns `Stopped::Failed(Refused)`, (ii) when `{T=b}` instead hits a
+       pinned-row `ConstraintError` in framed `built`, **both** `S=a` and `T=b`
+       fall back together to `single_room` via `use_framed == 0` without
+       splicing framed and `single_room` builds across components, (iii) a Stage
+       A `ConstraintError` in `S` preempts a Stage B `keep_off` refusal in `T`
+       (`assembly.rs:410, 434`), and (iv) the analogous whole-assignment
+       `g_held_fallback` in `single_room` Pass 1 at `passes.rs:1093`), a
+       **factored `Decide`-entry predicate (`g_decide`) `needed_room` test**
+       (`passes.rs:1411`: `k >= 2` independent components each with 2
+       `SingleCut` `Succeeded` alternatives and 1 `FailedPostDiscovery`
+       alternative—verifying `O(k)` factored `single_cut_stopped` / `g_decide`
+       encoding with zero `2^k` replication, a `DECIDE_ENTRY`-scoped crossing
+       active iff `g_decide == 1`, a `decide_excluded` refusal forbidding an
+       assignment iff `g_decide == 1` without excluding or refusing
+       `SingleCut`-stopped assignments, a `build`-time `DECIDE_ENTRY` `on_grid`
+       refusal leaving `SingleCut`-stopped assignments intact, and a 3-context
+       single-component `SingleCut` vs. `Decide` dispatch check), mixed factored
+       crossing exclusions across the full serialized `ConstraintFailure` ->
+       `draw/lowering.rs:1997` -> `RoomRequest` -> `room_of` wire path
+       (including both a post-discovery `ConstraintFailure` carrying
+       `Some(empty)` and an unconditional footprint crossing a band only under
+       one site alternative), unresolvable `Room { gaps: None, conflict }`,
+       access obstruction
        `Room { gaps: None, conflict: None, undetermined: None }`, `NoRoom`, and
-       build-boundary context-local fallbacks where one alternative returns an
-       actual build `ConstraintError` and falls back to `single_room` /
-       `held_orders`—or has zero active carried orders—while another keeps its
-       primary framed / `held_as_drawn` build and a later freed-domain conflict
-       does not trigger framed fallback), `access_bounds` fixtures covering (i)
-       an unconditional access where a third site's accepted order proves native
-       metal clear via `lane_metal` `separated` (`graph_rows.rs:676`) in one
-       assignment and leaves the lane obstructed or tightly bounded in another
-       (verified in both `decide` + `held_bounds` replay and freed-domain
-       `room_of`/`needed_room`), (ii) a multi-group joint `Pick`
-       (`graph_footprints.rs:3192`, `graph_rows.rs:480`, `assembly.rs:597`,
-       `via_rows.rs:606`) where `(G1=x, G2=y)` is obstructed while
-       `(G1=x, G2=x)` stays viable, Stage 1 fixed-pad accesses read only the
-       frozen pre-bounds snapshot without seeing one another's new edges, and a
-       Stage 1 fixed edge under `{S=a}` is visible to a Stage 2 cut-dependent
-       access under `{S=a, T=b}`, and (iii) a **fixed-only** merge-time
-       difference-cycle fixture (zero cut-dependent accesses, verified in both
-       `decide` and freed-domain `lowest_room`, `graph_rows.rs:634`,
-       `assembly.rs:617`, `least_gaps.rs:334`) where a fixed bound under `{S=a}`
-       and another under `{T=b}` each succeed against the frozen snapshot yet
-       contradict when combined under `{S=a, T=b}` (excluding
-       `g({S=a, T=b}) == 0` while other assignments stay viable, and preserving
-       the cycle conflict diagnostic in
+       build-boundary fallbacks where a later freed-domain conflict inside
+       `lowest_room` never triggers framed fallback), `access_bounds` fixtures
+       covering (i) an unconditional access where a third site's accepted order
+       proves native metal clear via `lane_metal` `separated`
+       (`graph_rows.rs:676`) in one assignment and leaves the lane obstructed or
+       tightly bounded in another (verified in both `decide` + `held_bounds`
+       replay and freed-domain `room_of`/`needed_room`), (ii) a multi-group
+       joint `Pick` (`graph_footprints.rs:3192`, `graph_rows.rs:480`,
+       `assembly.rs:597`, `via_rows.rs:606`) where `(G1=x, G2=y)` is obstructed
+       while `(G1=x, G2=x)` stays viable, Stage 1 fixed-pad accesses read only
+       the frozen pre-bounds snapshot without seeing one another's new edges,
+       and a Stage 1 fixed edge under `{S=a}` is visible to a Stage 2
+       cut-dependent access under `{S=a, T=b}`, and (iii) a **fixed-only**
+       merge-time difference-cycle fixture (zero cut-dependent accesses,
+       verified in both `decide` and freed-domain `lowest_room`,
+       `graph_rows.rs:634`, `assembly.rs:617`, `least_gaps.rs:334`) where a
+       fixed bound under `{S=a}` and another under `{T=b}` each succeed against
+       the frozen snapshot yet contradict when combined under `{S=a, T=b}`
+       (excluding `g({S=a, T=b}) == 0` while other assignments stay viable, and
+       preserving the cycle conflict diagnostic in
        `Room { gaps: None, conflict: Some(...), undetermined: None }` when all
        assignments cycle), an Option B contextual `CutChoice` group-switch
        fixture where an active via changes `coupled_groups` across two contexts
@@ -2028,11 +2198,11 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
    `guarded_crossings` / `witnesses` (fields 8–10), and
    `RoomRequest.guarded_orders` / `guarded_crossings` / `witnesses` (fields
    5–7); implement effective context guards `g(C)`, the decided single-cut and
-   cluster contract (with per-alternative cut census, full-metric proximity and
-   transitive `Clusters.pairs`/`Clusters.before` invariance or joint guarding,
-   and context-gated `act_cut AND g(C)` pad-side eligibility and pruning),
-   pre-solve public-slot statement validation and guarded bindings (`Within`,
-   `SpatialOrder` including repeated-item disqualification, `cuts`,
+   cluster contract (with per-alternative cut census, difference-closure
+   proximity and transitive `Clusters.pairs`/`Clusters.before` invariance or
+   joint guarding, and context-gated `act_cut AND g(C)` pad-side eligibility and
+   pruning), pre-solve public-slot statement validation and guarded bindings
+   (`Within`, `SpatialOrder` including repeated-item disqualification, `cuts`,
    `no_end_pads(at=...)`), guarded `open_orders` (co-active `offer` filtering,
    sequential `forced`/`choices` closure updates, effective-guard `g(C)`
    emission/exclusion/`ruled_out`, context-indexed `holding_orders` and
@@ -2074,11 +2244,11 @@ contracts first):
    Option A (per-alternative `CutChoice` on site-owned vias plus checked
    invariance refusing/keeping unconditional any interacting site component that
    changes a non-site via's targets, `coupled_groups`, cut options, preferred
-   axes, full-metric/transitive `Clusters.pairs`/`Clusters.before` selection, or
-   pad-side eligibility/pruning, or changes another pair's `open_orders`
-   filtering/pruning/per-shape exclusion or another footprint's `keep_off`
-   classification/propagation), or build Option B (effective context guards
-   `g(C)` indexing targets, groups, cut options, axes,
+   axes, difference-closure/transitive `Clusters.pairs`/`Clusters.before`
+   selection, or pad-side eligibility/pruning, or changes another pair's
+   `open_orders` filtering/pruning/per-shape exclusion or another footprint's
+   `keep_off` classification/propagation), or build Option B (effective context
+   guards `g(C)` indexing targets, groups, cut options, axes,
    `Clusters.pairs`/`Clusters.before`, pad sides, `open_orders`, and `keep_off`
    across full interacting components) from the start?
 2. **External-reference, via-statement, and run-ownership contract (`Export`,
