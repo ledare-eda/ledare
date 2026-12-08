@@ -1389,9 +1389,19 @@ milliohm (third_party/magic/efread_resistance_offset.patch; signoff.md,
 milliohm"), which lowered the extracted resistors written in the symmetry
 readings of the OTA, the voltage divider, the CDAC and the double tail on both
 PDKs by 0.5 mΩ where six digits show it, a supply mesh's 2.5 mΩ segment by a
-fifth, and no other byte. Such files' hashes are recorded again, on x86, of what
-the programs then write, and each says so beside it, with the change that moved
-it (python_baselines.proto's `Readings.rerecorded`, the comment of
+fifth, and no other byte. The fifth was extraction fill-in pruning at 0.1 % and
+SKY130 well-tap collapse at 0 mΩ/sq (`extresist prune 1e-3` in
+`ledare/toolbox/extraction/extract.rs` and
+`third_party/pdk/sky130_magic_extraction.patch`;
+[frame_fill.md](../../proposals/frame_fill.md), step 16; signoff.md, "Extraction
+prunes weak parallel fill-in paths at 0.1 % ..."), which shrank the extracted
+netlists embedded in the `sky130A` symmetry readings of the OTA (`1,014` to
+`351` resistors), the voltage divider (`15` to `14` resistors), and the double
+tail (`475` to `244` resistors), leaving `cdac`, all `gf180mcuD` symmetry
+readings, all schematic calibration fields, and all electromigration pool
+readings unchanged. Such files' hashes are recorded again, on x86, of what the
+programs then write, and each says so beside it, with the change that moved it
+(python_baselines.proto's `Readings.rerecorded`, the comment of
 fixture_pools_test.py's `_DIODE_BOTH`, and the comment of captured_test.py's
 `_RECORDED`); the files that the change doesn't reach keep the Python's hashes,
 and the parsed recordings that it reaches are recorded again by their packages'

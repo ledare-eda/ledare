@@ -1952,6 +1952,566 @@ it, but the diagram's rows and tracks are fixed in its text.
     outputs. Regressed by `//third_party/ngspice:klu_refactor_rgrowth_test` and
     recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
 
+16. **sky130A's extracted netlists.** Step 4b's left-to-right `fd_ota` layout
+    (`origin/t3/fd-ota-left-to-right`) runs 900 post-layout 225 ns transients
+    per PDK. In the compiled transient decks (`0092d404...binpb` on `sky130A`
+    against `ffcefc11...binpb` on `gf180mcuD`), `sky130A` extracts 20.9× more
+    DUT resistors (`15,046` vs `719`), 5.8× more DUT capacitors (`2,986` vs
+    `518`; `2,994` vs `526` including the bench), 9.8× more extracted nodes
+    (`4,983` vs `508`), and 8.3× more ngspice equations (`6,625` vs `800`). Of
+    `sky130A`'s `6,625` equations, `4,137` (`62.4%`) are purely internal `.n`
+    resistor-network nodes (`828` `.t` device terminals and `18` bare/port nodes
+    add `12.8%`; BSIM4 internal and bench equations are the remaining `~1,642`,
+    `24.8%`), compared with only `141` internal `.n` nodes on `gf180mcuD`.
+    Resistor values span 14 decades (`0.002 Ω` to `220.07 GΩ`) against 6.5
+    decades (`0.153 Ω` to `493.1 kΩ`) on `gf180mcuD`. That size and stiffness
+    push each 225 ns transient on `sky130A` to ~425 s on KLU (with step 15's
+    patch, where pivot growth escalates `Common->tol` to `0.5` and expands LU
+    fill-in to ~1.1 M non-zeros) or ~80 s on SPARSE, against ~3 s on
+    `gf180mcuD`. A newer WIP extraction of `fd_ota` on `sky130A` in the same
+    worktree is larger still (`18,301` R, `3,682` C, `5,933` nodes with `5,087`
+    `.n`, max `550.85 GΩ`), and `fd_ota`'s top-to-bottom layout on `sky130A` is
+    similar (`13,537` R, `2,690` C, `4,293` nodes with `3,427` `.n`, max
+    `25.42 GΩ`).
+
+    - **Where the resistors come from.**
+
+      - *By net.* `91.1%` of DUT resistors (`13,706 / 15,046`) and `87.9%` of
+        extracted nodes (`4,379 / 4,983`) sit on three nets:
+
+        - `vss`: `7,017` R (`46.6%`), `2,091` nodes (`1,988` `.n`, `103`
+          terminal/port of which `50` are bulk-only; `1,787` `.n` nodes touch
+          only other `.n` nodes), `0.002 Ω` to `220.073 GΩ` (`539` resistors
+          `≥ 1 MΩ`).
+        - `vdd`: `4,206` R (`28.0%`), `1,572` nodes (`1,365` `.n`, `207`
+          terminal/port of which `94` are bulk-only; `1,036` `.n` nodes touch
+          only other `.n` nodes), `0.002 Ω` to `673.6 MΩ` (`64` resistors
+          `≥ 1 MΩ`).
+        - `ibias`: `2,483` R (`16.5%`), `716` nodes (`535` `.n`, `181`
+          terminal/port including `176` PMOS gate fingers), `0.157 Ω` to
+          `33.96 kΩ` (`0` below `0.1 Ω` and `0` at or above `1 MΩ`).
+        - All remaining nets together account for `1,340` R (`8.9%`): `nbias`
+          (`363`), `cmfb` (`190`), `xa` (`175`), `xb` (`155`), `outp` and `outn`
+          (`96` each, max `44.3` and `37.9 MΩ`), `tail` (`79`), `inp` / `inn`
+          (`49` / `47`), and smaller nets.
+
+      - *By value decade and inferred layer.* Magic's `R<n>` cards do not record
+        layer names; layers are identified from `sky130A-extract.tech` sheet and
+        contact values and exact populations in `0092d404`:
+
+        | Decade | `vss` | `vdd` | `ibias` | Other | Total | Primary layer / source |
+        | -- | -: | -: | -: | -: | -: | -- |
+        | `1–10 mΩ` | 750 | 465 | 0 | 3 | 1,218 | `psd`/`nsd` tap bars (`0.002 Ω`: 626 `vss`, 442 `vdd`; `0.004 Ω`: 103 `vss`) |
+        | `10–100 mΩ` | 5 | 2 | 0 | 1 | 8 | Tap / low-R combinations |
+        | `0.1–1 Ω` | 347 | 245 | 125 | 38 | 755 | `met1` (`0.125 Ω/sq`, `widthbias -39 nm`) |
+        | `1–10 Ω` | 290 | 189 | 164 | 123 | 766 | `mcon` (`9.3 Ω`) and `met1`/`li1` |
+        | `10–100 Ω` | 1,264 | 909 | 692 | 455 | 3,320 | `li1` (`12.8 Ω/sq`, `widthbias +17 nm`), `poly` (`48.2 Ω/sq`) |
+        | `100 Ω–1 kΩ` | 2,021 | 1,680 | 1,004 | 510 | 5,215 | `psc` (`600 Ω`, 673 exact `vss`), `nsc` (`182 Ω`, 551 exact `vdd`), `pc` (`145.28 Ω`) |
+        | `1–10 kΩ` | 1,554 | 580 | 451 | 177 | 2,762 | `2×psc` (`1,200 Ω`), `pwell`/`nwell` (`4,400`/`950 Ω/sq`), star-mesh sums |
+        | `10–100 kΩ` | 216 | 68 | 47 | 25 | 356 | Well and star-mesh fill-in |
+        | `100 kΩ–1 MΩ` | 31 | 4 | 0 | 4 | 39 | Star-mesh fill-in |
+        | `≥ 1 MΩ` | 539 | 64 | 0 | 4 | 607 | Star-mesh fill-in (`1–10 MΩ`: 16; `10–100 MΩ`: 93; `0.1–1 GΩ`: 283; `1–10 GΩ`: 199; `10–100 GΩ`: 10; `100–220 GΩ`: 6) |
+
+      - *What the `220 GΩ` resistors are (and why fill is not the cause).* They
+        are pure star-mesh (`resEliminateNode`) arithmetic artifacts, not fill,
+        substrate leakage, or nearly disjoint geometry. Eliminating an internal
+        node bridging a `0.002 Ω` tap-bar segment and two `600 Ω` `psc` contacts
+        (or `1,200 Ω` after one pass) creates
+        `R_new = R_1 * R_2 / R_tap = 600^2 / 0.002 = 180 MΩ` (and
+        `1,200^2 / 0.004 = 360.001 MΩ`, seen verbatim on `vss.n3` and in
+        `current_mirror_sky130A`). A second elimination multiplies that across a
+        `~0.5 Ω` `met1` segment into `10^10–2.201e11 Ω` (five `220.073 GΩ` and
+        one `125.089 GΩ` resistors, all on `vss`). Every outlier is bypassed by
+        a low-resistance parallel path: `R6788` (`vss.n318` to `vss.n379`,
+        `220.073 GΩ`) shares six common neighbors with a `1,039.8 Ω` two-hop
+        path (carrying 1 part in `2.1e8` of current), `R7016` (`125.089 GΩ`) has
+        five common neighbors (`108.9 kΩ` two-hop), and `R11325` (`outp`,
+        `44.30 MΩ`) has a `586 Ω` two-hop bypass. Fill is not the cause:
+        zero-fill `sky130A` blocks show the same blowup (`current_mirror`
+        `2.81 GΩ`, `strongarm` `2.36 GΩ`, `double_tail` `266 GΩ`), and in
+        `fd_ota` eliminating `4,357` fill squares via `floating.rs` leaves `0`
+        resistors and only `15` `Cf` cards. Instead, `2,892` of the `2,986`
+        capacitors are single-node substrate capacitances (`1,572` on `vdd`,
+        `716` on `ibias`, etc.) — one per non-`vss` resistor-network node — so
+        node inflation directly inflates the capacitor count too.
+
+    - **Why `sky130A` explodes while `gf180mcuD` does not.** Four interlocking
+      factors produce the 20.9× resistor ratio:
+
+      1. *An extra routing plane (`li1` + `mcon`).* `sky130A` stacks `active`
+         (`tap`/`diff`/`poly`) -> `licon` (`7,204` cuts in `fd_ota`) -> `li1` ->
+         `mcon` (`6,406` cuts) -> `met1` (three planes on poly straps such as
+         `ibias`; four planes with `pwell`/`nwell` on `vss`/`vdd` tap bars).
+         `gf180mcuD` has no local interconnect: `active` -> `Contact` (`3,206`
+         cuts) -> `Metal1`.
+      2. *Uncollapsed `0.002 Ω` tap bars on `sky130A` against `< 1 mΩ` collapsed
+         taps on `gf180mcuD` (and diffusion on `sky130A`).* Ledare's `SR.diff.1`
+         patches set diffusion and tap sheet resistance to `1 mΩ/sq` on both
+         PDKs (`third_party/drc/upstream_bugs.txtpb`). `sky130A` draws `tap`
+         `170 nm` wide at `340 nm` contact pitch (`2.0 sq × 1 mΩ/sq = 0.002 Ω`,
+         above `extresist minres 1`), keeping `1,104` `vss` and `1,568` `vdd`
+         tap `licon`s uncollapsed. By contrast, `sky130A` transistor diffusion
+         is `265–280 nm` wide (`< 1 mΩ` between cuts), so `ResScrunchNet`
+         collapses it (`outp`'s `500` diffusion `licon`s collapse to `96` R and
+         `tail`'s `352` to `79` R), and `gf180mcuD` draws `tap` `360–445 nm`
+         wide (`0.56–0.69 mΩ < 1 mΩ`), so `ResScrunchNet` collapses both taps
+         and diffusion on `gf180mcuD`. On `sky130A`'s `ibias` (`654` poly
+         `licon`, `614` `mcon`, `176` intermediate gate terminals), `poly`
+         (`48.2 Ω/sq`) and `pc` (`145.28 Ω`) also sit well above `1 mΩ`, leaving
+         all `535` `.n` nodes stuck at degree `5–12`.
+      3. *`extresist prune 0` deadlocks Magic's `ResEliminateNodes`
+         (`resis/ResSimple.c`).* `resEliminateNode` eliminates an internal node
+         only when `d <= 8` (`RES_ELIM_MAXDEG`) and `newcount <= d` (the
+         resistor count does not grow). Magic 8.3.703 interleaves elimination
+         with `resPruneResistors(prune)` (default `1%`) to drop negligible
+         fill-in edges and unblock further eliminations. With
+         `extresist prune 0`, fill-in edges accumulate, driving all `4,137` `.n`
+         nodes to degree `3–15` (`0` of degree `≤ 2`) and stalling elimination.
+         A synthetic 20-contact ladder reproduces this exactly: `gf180mcuD`'s
+         2-plane and collapsed-tap+well ladders collapse completely at
+         `prune = 0` (`41 -> 6` N, `8` R); `sky130A`'s 4-plane tap ladder
+         freezes at `prune = 0` (`28` N, `126` R, max `192.5 GΩ`) and collapses
+         7× at `prune = 1e-4` (`8` N, `18` R, max `29.8 MΩ`) and `prune = 1e-2`
+         (`8` N, `16` R, max `104 kΩ`); `ibias`'s 3-plane poly ladder freezes at
+         `prune = 0` (`12` N, `39` R, max `1.58 MΩ`) and drops to `7` N, `16` R
+         (`0.32%` DC error) at `prune = 1e-2`.
+      4. *Device-count multiplier and KLU conditioning.* `fd_ota` on `sky130A`
+         has 2.44× more devices than on `gf180mcuD` (`334` vs `137`; `176` vs
+         `60` `ibias` PMOS fingers) times 8.6× higher `R/dev` (`45.0` vs `5.2`)
+         = 20.9× resistors, while the 14-decade dynamic range triggers step 15's
+         KLU `tol = 0.5` escalation (`~1.1 M` LU non-zeros).
+
+    - **Comparison across other blocks (`fd_ota` is not unusual).** `sky130A`
+      extraction is systematically large across every transistor block
+      (`20.8–132.5` R/dev and `1.11–5.02` R/µm², max `187 MΩ–2.32 TΩ`), whereas
+      `gf180mcuD` stays at `5.1–8.3` R/dev and `0.04–0.46` R/µm² (max
+      `7.8 kΩ–38 MΩ`). `cdac` (MIM capacitors only, with no `tap`/`li1`/`mcon`
+      stack) extracts identically (`121` R, `98` nodes) on both PDKs:
+
+      | Block | PDK | Dev | Nodes (`.n`) | R | C (DUT) | R/dev | Area (µm²) | R/µm² | `<10 mΩ` | `≥1 MΩ` | Max R |
+      | -- | -- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+      | `fd_ota` (`0092d404`) | sky130A | 334 | 4,983 (4,137) | 15,046 | 2,986 | 45.0 | 11,702 | 1.29 | 1,218 | 607 | 220 GΩ |
+      | `fd_ota` (latest ext) | sky130A | 334 | 5,933 (5,087) | 18,301 | 3,682 | 54.8 | 11,702 | 1.56 | 1,652 | 723 | 551 GΩ |
+      | `fd_ota` (`ffcefc11`) | gf180mcuD | 137 | 508 (141) | 719 | 518 | 5.2 | 17,282 | 0.04 | 0 | 0 | 493 kΩ |
+      | `fd_ota_top_to_bottom` | sky130A | 334 | 4,293 (3,427) | 13,537 | 2,690 | 40.5 | 12,229 | 1.11 | 947 | 686 | 25.4 GΩ |
+      | `miller_ota` | sky130A | 83 | 645 (437) | 1,726 | 521 | 20.8 | 1,211 | 1.43 | 118 | 55 | 1.95 GΩ |
+      | `miller_ota` | gf180mcuD | 102 | 393 (108) | 535 | 362 | 5.2 | 3,219 | 0.17 | 0 | 1 | 37.9 MΩ |
+      | `ota_low_offset` | sky130A | 70 | 1,360 (1,170) | 5,681 | 955 | 81.2 | 3,417 | 1.66 | 234 | 723 | 232 GΩ |
+      | `ota_low_offset` | gf180mcuD | 30 | 123 (32) | 163 | 122 | 5.4 | 1,051 | 0.16 | 0 | 0 | 7.78 kΩ |
+      | `mirror_bank` | sky130A | 48 | 1,195 (1,079) | 3,557 | 194 | 74.1 | 1,476 | 2.41 | 349 | 65 | 2.32 TΩ |
+      | `mirror_bank` | gf180mcuD | 48 | 174 (58) | 260 | 89 | 5.4 | 2,127 | 0.12 | 0 | 0 | 38.9 kΩ |
+      | `current_dac` | sky130A | 78 | 3,121 (2,918) | 10,332 | 361 | 132.5 | 2,598 | 3.98 | 1,245 | 153 | 3.25 GΩ |
+      | `current_dac` | gf180mcuD | 78 | 290 (87) | 398 | 257 | 5.1 | 4,129 | 0.10 | 0 | 0 | 14.0 kΩ |
+      | `buck_stage` | sky130A | 650 | 6,048 (4,365) | 15,477 | 5,865 | 23.8 | 3,083 | 5.02 | 1,016 | 130 | 187 MΩ |
+      | `buck_stage` | gf180mcuD | 256 | 1,091 (405) | 2,120 | 943 | 8.3 | 4,649 | 0.46 | 75 | 0 | 80.5 kΩ |
+      | `cdac` (MIM only) | sky130A | 32 | 98 (26) | 121 | 118 | 3.8 | 1,768 | 0.07 | 0 | 0 | 66.6 Ω |
+      | `cdac` (MIM only) | gf180mcuD | 32 | 98 (26) | 121 | 118 | 3.8 | 4,334 | 0.03 | 0 | 0 | 92.8 Ω |
+
+      `fd_ota` (`45.0` R/dev, `1.29` R/µm²) is less dense than `miller_ota`
+      (`1.43` R/µm²) and far below `ota_low_offset`, `mirror_bank`, and
+      `current_dac`; it hurts most on `fd_ota` only because `fd_ota` combines
+      `334` devices with 900 long transients.
+
+    - **How Ledare runs Magic extraction on `sky130A` against `gf180mcuD`.**
+
+      - *Magic Tcl commands (`ledare/toolbox/extraction/extract.rs`,
+        `parasitics_script`).* Identical on both PDKs: default nominal
+        `ngspice()` extraction style, `extract do capacitance`, `coupling`, and
+        `resistance`, `extresist threshold 0`, `extresist mindelay 0`,
+        `extresist prune 0`, `extresist minres 1` (`1 mΩ`),
+        `extresist modelheads <resistors>`, `ext2spice extresist on`,
+        `format ngspice`, `scale off`, `subcircuit top on`, and `cthresh 0`.
+        `extresist tolerance` is deprecated and unused in Magic 8.3.703
+        (`resis/ResRex.c`).
+      - *PDK extraction-only tech copies (`third_party/pdk/`).*
+        `sky130_magic_extraction.patch` and `gf180mcu_magic_extraction.patch`
+        both set diffusion/tap resistance to `1 mΩ/sq` and populate model-head
+        contact resistances (`sky130A`: `nsc = 182 Ω`, `psc = 600 Ω`,
+        `pc = 145.28 Ω`; `gf180mcuD`: `6.3`, `5.2`, `5.9 Ω`). `sky130A` also
+        carries `widthbias` (`li +17 nm`, `m1/m2 -39 nm`, `m3/m4 -25 nm`,
+        `m5 -90 nm`), a `55 nm` `li`-to-gate fringe cutoff, and `xpolyhead`.
+      - *Fill and node merging.* `ledare/toolbox/extraction/flat.rs` flattens
+        fill onto drawn metal layers; Magic extracts fill as floating metal and
+        `ledare/toolbox/extraction/floating.rs` eliminates each floating body by
+        exact Schur complement (pruning `< 1e-21 F` pairs when endpoints are
+        covered). `ledare/toolbox/extraction/small_resistors.rs` then contracts
+        any edge under `1 mΩ` that Magic left behind, refusing pin-to-pin merges
+        ([decisions/signoff.md](../internal/decisions/signoff.md#extraction)).
+
+    - **Options for shrinking extracted netlists safely.** Each option below is
+      evaluated on `fd_ota` (`0092d404`: `4,983` nodes, `6,625` equations,
+      `15,046` R, `2,986` DUT C, max `220 GΩ`) using exact grounded-Laplacian
+      terminal-to-terminal DC effective resistances, net-to-net capacitance
+      conservation, and `fd_ota`'s mirror-pair resistance differences (against
+      `decisions/signoff.md`'s `1 Ω + 2%` symmetry tolerance). Crucially, every
+      one of `fd_ota`'s `4,137` internal `.n` nodes has self-time-constant
+      `tau = C/G <= 0.0412 ps` (`f_pole >= 3.87 THz`; `99.9%` above `11.5 THz`,
+      `90%` above `567 THz`), so eliminating `.n` nodes while proportionally
+      transferring their capacitance (`C_j += C_u * g_j / G_tot`, matching
+      Magic's `resEliminateNode`) conserves `100.000%` of capacitance with
+      `O(omega * tau) < 1e-5` transient error at `100 MHz`.
+
+      | Option (on `0092d404`) | Nodes (`~eq`) | R (`vss`/`vdd`/`ibias`) | C (DUT) | Max R | Max DC err (rel / abs) | Symmetry / decision impact |
+      | -- | -: | -: | -: | -: | -: | -- |
+      | Baseline (`prune 0`, `minres 1`) | 4,983 (6,625) | 15,046 (7,017 / 4,206 / 2,483) | 2,986 | 220 GΩ | 0% / 0 Ω | Baseline |
+      | A. Merge series R (`deg <= 2`) | 4,983 (6,625) | 15,046 | 2,986 | 220 GΩ | 0% / 0 Ω | 0 candidates (`0` on 10/11 blocks) |
+      | B1. Drop `R > 1 GΩ` | 4,983 (6,625) | 14,831 (-1.4%) | 2,986 | 963 MΩ | 0.000% / 30 µΩ | Too small; unsafe without bypass check |
+      | B2. Drop `R > 10 MΩ` | 4,983 (6,625) | 14,455 (-3.9%) | 2,986 | 9.95 MΩ | 0.001% / 1.6 mΩ | Too small; unsafe without bypass check |
+      | C1. Raise `minres` to `1 Ω` | — | shorts 1,981 R (`755` `met1`) | — | — | 15.3% / 16 Ω (`vss`) | Rejected in `signoff.md` (port merge + error) |
+      | C2. Collapse `< 5 mΩ` + exact SM | 2,236 (~3,878) | 7,606 (2,239 / 1,546 / 2,483) | — | 2.16e17 Ω | 0.316% / 0.116 Ω | Removes artificial tap R; `ibias` + outliers stay |
+      | D. Magic `prune 1e-4` (post-hoc) | 4,485 (~6,127) | 12,881 (-14.4%) | — | — | 0.006% / 0.011 Ω | Fresh Magic run predicts ~7× on tap ladders |
+      | E1. Prune-aware SM `1e-4`, `d<=14`, `delta=0` | 2,050 (~3,692) | 7,214 (-52.1%) | 1,845 | 833 MΩ | 0.026% / 0.049 Ω | No shorting; sym drift `< 0.0005 Ω`, 0% C err |
+      | E2. Prune-aware SM `1e-3`, `d<=14`, `delta=2` + `< 5 mΩ` | **1,119 (~2,761)** | **3,413 (466 / 776 / 1,130)** | **1,074** | **2.43 MΩ** | **0.316% / 0.71 Ω** | Sym drift `<= 0.017 Ω`, 0.0000% C err, 7.3 decades |
+      | E3. Prune-aware SM `1e-2`, `d<=14`, `delta=2` + `< 5 mΩ` | 917 (~2,559) | 2,272 (-84.9%) | 909 | 2.34 MΩ | 3.7% / 12 Ω (`nbias`) | **Too loose:** `xa`/`xb` mismatch jumps 5× (`1.35 Ω`) |
+      | F. Omit `vss`/`vdd` resistance | 1,322 (~2,964) | 3,823 (0 / 0 / 2,483) | 1,414 | 44.3 MΩ | 100% (`30–82 Ω` lost) | Breaks `signoff.md`, `symmetry`, and `drops` |
+
+      - *A. Series merging (`deg <= 2`).* Zero effect: Magic already merges
+        degree-2 internal nodes (`0` candidates on `0092d404` and 10 of 11
+        `sky130A` blocks; `1` on `fd_ota_top_to_bottom`).
+      - *B. Dropping high-R artifacts (`> 1 TΩ`, `> 1 GΩ`, `> 10 MΩ`).* `> 1 TΩ`
+        drops `0` resistors on `fd_ota` (only `mirror_bank` has any); `> 1 GΩ`
+        and `> 10 MΩ` drop only `1.4%` and `3.9%` of resistors and zero nodes
+        alone (`58` and `229` nodes if followed by exact star-mesh). While
+        negligible in DC error on `fd_ota`, a bare absolute threshold lacks a
+        topological guarantee on genuine high-resistance paths unless paired
+        with a parallel-bypass test.
+      - *C. Collapsing `0.002 Ω` tap bars (`resist ... 0` or `< 5 mΩ`) vs
+        `minres 1000`.* Raising `minres` to `1 Ω` shorts `755` real `met1`
+        resistors (`0.1–1 Ω`), causing `15.3%` (`16 Ω`) DC error on `vss` and
+        risking Magic's port-merge bug;
+        [decisions/signoff.md](../internal/decisions/signoff.md#extraction)
+        already rejected it. Contracting only `< 5 mΩ` (`< 10 mΩ` and `< 100 mΩ`
+        are virtually identical since only `8` resistors lie in `10–100 mΩ`)
+        removes only the artificial `1 mΩ/sq` tap resistance (`0.316%` /
+        `0.116 Ω` max shift) and cuts `vss`/`vdd` by two-thirds, but leaves
+        `ibias` untouched (`2,483` R) and, without pruning, still lets exact
+        star-mesh synthesize `2.16e17 Ω` outliers. Setting
+        `resist (*ndiff,nsd,*pdiff,*psd)/active 0` in
+        `third_party/pdk/sky130_magic_extraction.patch` lets Magic's
+        `ResDoneWithNode` (`resis/ResMerge.c`) collapse zero-ohm tap tiles
+        before `ResEliminateNodes` runs, avoiding post-hoc shorting if Magic's
+        zero-ohm path passes port-preservation and `extraction_rules_test`.
+      - *D. Re-enabling Magic's `extresist prune` (`1e-4`–`1e-2`).*
+        [decisions/signoff.md](../internal/decisions/signoff.md#extraction) set
+        `extresist prune 0` to keep the Magic 8.3.703 upgrade separate from a
+        new accuracy policy, not because a small prune tolerance failed
+        qualification. Post-hoc on `0092d404`, Magic's unmodified
+        `ResEliminateNodes + resPruneResistors` loop removes only `14%` because
+        it enforces `newcount <= d` before pruning new fill-ins and caps
+        `d <= 8`. Inside a fresh Magic run, however, the synthetic 4-plane tap
+        ladder shows `extresist prune 1e-4` breaking the deadlock early (`7×`
+        fewer resistors, max R down `6,500×`), so real-GDS shrinkage inside
+        Magic must be measured directly. (`extresist tolerance` is deprecated
+        and ignored.)
+      - *E. Prune-aware sparse star-mesh reduction (TICER-style) + tap-bar
+        collapse.* Skipping fill-in resistors bypassed by a `< tol` parallel
+        path *before* checking `newcount <= d + delta` (with `d <= 14`, exact
+        proportional capacitance redistribution, and deterministic node
+        ordering) breaks the deadlock on both tap meshes and `ibias`'s 3-plane
+        poly mesh. At `tol = 1e-3`, `delta = 2` plus `< 5 mΩ` tap collapse
+        (`E2`), `fd_ota` shrinks by `58%` in total equations (`93.4%` of `.n`
+        nodes), `77.3%` in resistors, `64.0%` in capacitors (`0.0000%` C error),
+        and `14 -> 7.3` resistance decades (`0.13 Ω` to `2.43 MΩ`), while
+        `fd_ota`'s mirror-pair resistance mismatches shift by at most `0.017 Ω`
+        (worst increase `+0.0016 Ω`: `outp`/`outn` `0.0616 -> 0.0620 Ω`,
+        `xa`/`xb` `0.2695 -> 0.2711 Ω`, `inp`/`inn` `0.1075 -> 0.0910 Ω`, far
+        inside Ledare's `1 Ω + 2%` limit). Across all 11 `sky130A` blocks, `E2`
+        cuts resistors by `44–91%` (`fd_ota` latest `18,301 -> 3,614`,
+        `mirror_bank` `3,557 -> 319` and `2.32 TΩ -> 151 kΩ`, `ota_low_offset`
+        `5,681 -> 730`, `current_dac` `10,332 -> 2,046`, `miller_ota`
+        `1,726 -> 701`, `buck_stage` `15,477 -> 8,674`) with `0.0000%`
+        capacitance error on every block. `tol = 1e-2` (`E3`, Magic's 1%
+        default) is too loose: DC error hits `3.7%` (`12 Ω` on `nbias`) and
+        `xa`/`xb` symmetry mismatch jumps 5× (`0.27 -> 1.35 Ω`), threatening
+        `symmetry` and `drops`. This pass can sit in
+        `ledare/toolbox/extraction/` beside `small_resistors.rs` and
+        `floating.rs` (simplest to unit-test, keep deterministic for symmetry,
+        and verify capacitance conservation) or as a small patch to Magic's
+        `resis/ResSimple.c` (which also shrinks `.res.ext` output).
+      - *F. Omitting or coarsening supply rails (`vss`, `vdd`).* Full omission
+        (`extresist ignore vss vdd`) removes `74.6%` of resistors and `3,661`
+        nodes, leaving `ibias` untouched (`2,483` R), but conflicts directly
+        with
+        [decisions/signoff.md](../internal/decisions/signoff.md#the-symmetry-test):
+        `fd_ota` has `29.7–64.5 Ω` pin-to-source/drain on `vss` and
+        `65.3–81.7 Ω` on `vdd` (`180 µA` per second-stage driver and `~540 µA`
+        total bias current, producing tens of millivolts of real IR drop), and
+        both `symmetry` and `drops` (`WIRING_DROP_MATCH`) rely on supply-rail
+        terminal resistances. As a narrower optional knob, `50` `vss` and `94`
+        `vdd` terminals are bulk-only (zero DC current, already skipped by
+        `ledare/signoff/symmetry/mirror.py`), though option `E2` already cuts
+        `vss`/`vdd` by `87%` while preserving every source and bulk resistance.
+
+    - **Recommendation (for the user to decide).**
+
+      1. *First, qualify Magic's native knobs (`C` + `D`):* set
+         `extresist prune 1e-3` (`0.1%`, or `1e-4` for stricter DC fidelity —
+         well below Magic's `1%` default and Ledare's `1 Ω + 2%` symmetry
+         tolerance) and collapse `sky130A`'s artificial `0.002 Ω` tap bars
+         (`resist (*ndiff,nsd,*pdiff,*psd)/active 0` in
+         `third_party/pdk/sky130_magic_extraction.patch`, falling back to
+         contracting `< 5 mΩ` tap edges if Magic's zero-ohm path has caveats).
+         Measure real-GDS netlist sizes, KLU/SPARSE transient wall-clock time,
+         post-layout waveform agreement, and `symmetry`/`drops` on `fd_ota` and
+         the `sky130A` block corpus.
+      2. *Second, if Magic's built-in `extresist prune` still leaves high-degree
+         meshes on `ibias` or supply rails (as the `newcount <= d` deadlock
+         predicts), add prune-aware sparse star-mesh reduction (`E2`:
+         `tol = 1e-3`, `d <= 14`, `delta = 2`, proportional capacitance
+         transfer, deterministic ordering)* in `ledare/toolbox/extraction/`
+         beside `small_resistors.rs` and `floating.rs` (or in `ResSimple.c`),
+         and record the qualified approximation policy in
+         [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
+      3. *Reject:* omitting `vss`/`vdd` resistance (`F`), raising `minres` to
+         `1 Ω` (`C1`), degree-2 series merging (`A`, zero effect), `1%` pruning
+         (`E3`, breaks symmetry margins), and unguarded absolute-threshold
+         high-R dropping (`B`).
+
+    - **Measured Magic knobs (runs 1–3, branch
+      `t3/frame-fill-step16-magic-knobs`).** Before adopting Ledare-side
+      reduction (`E2`), Magic's own knobs were measured with
+      `ledare/toolbox/extraction/extract.rs` (`extresist prune` at `0`, `1e-4`,
+      `1e-3`) and `third_party/pdk/sky130_magic_extraction.patch`
+      (`resist (*ndiff,nsd,*pdiff,*psd)/active 0` and `mv*` at `0`), using step
+      15's patched KLU (`ecf7a6f23`) and SPARSE 1.3.
+
+      - *Sanity checks and `resist ... 0` viability.* All four sanity tests
+        passed on the first run with `extresist prune 1e-3` and `resist ... 0`
+        (`//ledare/layout:extraction_rules_test_sky130A`,
+        `extraction_rules_test_gf180mcuD`,
+        `//ledare/toolbox/extraction:extract_program_test`, and
+        `extraction_test`). Across all 156 sweep extractions (17 `sky130A`
+        blocks × 6 settings + 18 `gf180mcuD` blocks × 3 settings, including
+        `fd_ota` left-to-right `dd36518e4`), there were **zero** extraction
+        failures and **zero** `naming_problem` reports — Magic's zero-ohm tap
+        path works cleanly without needing the `< 5 mΩ` post-hoc fallback.
+
+      - *Extracted netlist sizes (`sky130A`, all 17 blocks).* `extresist prune`
+        alone (`tap = 1`) only shrinks `fd_ota` by `11–14%`
+        (`18,301 -> 15,723 / 16,341` R) and still leaves `71 GΩ` at `1e-3`.
+        `resist ... 0` alone (`prune = 0`) shrinks `fd_ota` `3×`
+        (`18,301 -> 6,364` R, `5,933 -> 2,062` nodes) but still synthesizes a
+        `212.92 TΩ` outlier (`16.7` decades). Combining both (`prune1e-3_tap0`)
+        collapses `vss` by `93.4%` (`7,753 -> 512` R, `1,988 -> 51` `.n` nodes)
+        and `vdd` by `71.5%` (`6,753 -> 1,925` R, `349` `.n`), eliminates every
+        `≥ 1 MΩ` resistor on `fd_ota` (`723 -> 0`, max `787.95 kΩ`, `8.3`
+        decades), cuts capacitors `46.6%` (`3,682 -> 1,968`), and preserves
+        capacitance to `0.000%` (total `≤ 0.0002%` across all 17 blocks) and DC
+        terminal resistances within `0.074%` (`0.057 Ω` on `fd_ota`; worst
+        across all 17 blocks is `0.447%` / `0.086 Ω` on `buck_stage`, removing
+        artificial `1 mΩ/sq` tap resistance). Crucially, Magic's
+        `extresist prune` leaves `fd_ota`'s `ibias` poly mesh **100% unchanged**
+        (`2,455` R, `532` `.n` nodes — `39.4%` of all remaining resistors and
+        `45.0%` of remaining `.n` nodes) and `vdd` at `1,925` R (`349` `.n`):
+
+        | Block (`sky130A`) | Baseline (`prune0_tap1`): N (`.n`) / R / C / max R (dec) | `prune1e-4_tap0`: N (`.n`) / R / C / max R (dec) | `prune1e-3_tap0`: N (`.n`) / R / C / max R (dec) | Max DC / C err (`1e-3_tap0`) |
+        | -- | -: | -: | -: | -: |
+        | `fd_ota` (`dd36518e4`) | 5,933 (5,087) / 18,301 / 3,682 / 551 GΩ (14.4) | 2,059 (1,213) / 6,341 / 1,992 / 42.4 MΩ (10.0) | **2,027 (1,181) / 6,228 / 1,968 / 788 kΩ (8.3)** | 0.074% (0.057 Ω) / 0.000% |
+        | `buck_stage` | 6,048 (4,365) / 15,477 / 5,865 / 187 MΩ (11.0) | 4,009 (2,326) / 9,818 / 3,834 / 1.32 MΩ (8.4) | 4,008 (2,325) / 9,751 / 3,833 / 313 kΩ (7.7) | 0.447% (0.086 Ω) / 0.000% |
+        | `current_dac` | 3,121 (2,918) / 10,332 / 361 / 3.25 GΩ (12.2) | 588 (385) / 2,551 / 361 / 178 kΩ (6.0) | 588 (385) / 2,551 / 361 / 178 kΩ (6.0) | 0.041% (0.013 Ω) / 0.000% |
+        | `ota_low_offset` | 1,360 (1,170) / 5,681 / 955 / 232 GΩ (14.1) | 625 (435) / 2,028 / 608 / 894 kΩ (7.2) | 600 (410) / 1,934 / 584 / 359 kΩ (6.8) | 0.299% (0.094 Ω) / 0.000% |
+        | `mirror_bank` | 1,195 (1,079) / 3,557 / 194 / 2.32 TΩ (15.1) | 285 (169) / 804 / 194 / 714 kΩ (7.1) | 285 (169) / 803 / 194 / 246 kΩ (6.6) | 0.082% (0.067 Ω) / 0.000% |
+        | `power_switch` | 1,145 (839) / 3,002 / 1,058 / 176 MΩ (10.9) | 730 (424) / 1,826 / 643 / 2.10 MΩ (8.0) | 729 (423) / 1,804 / 642 / 205 kΩ (6.9) | 0.070% (0.017 Ω) / 0.000% |
+        | `miller_ota` | 645 (437) / 1,726 / 521 / 1.95 GΩ (12.0) | 338 (130) / 842 / 233 / 357 kΩ (6.7) | 337 (129) / 840 / 233 / 357 kΩ (6.7) | 0.038% (0.008 Ω) / 0.000% |
+        | `resistor_preamp` | 576 (393) / 1,607 / 198 / 423 GΩ (14.3) | 268 (85) / 673 / 198 / 1.63 MΩ (7.5) | 268 (85) / 673 / 198 / 1.63 MΩ (7.5) | 0.010% (0.006 Ω) / 0.000% |
+        | `ota` | 303 (214) / 1,014 / 214 / 5.11 GΩ (12.4) | 133 (44) / 351 / 130 / 224 kΩ (6.0) | 133 (44) / 351 / 130 / 224 kΩ (6.0) | 0.047% (0.047 Ω) / 0.000% |
+        | `strongarm` | 297 (175) / 712 / 192 / 2.36 GΩ (12.4) | 145 (27) / 268 / 159 / 116 kΩ (5.7) | 145 (27) / 268 / 159 / 116 kΩ (5.7) | 0.008% (0.009 Ω) / 0.000% |
+        | `double_tail` | 206 (78) / 475 / 205 / 266 GΩ (14.1) | 144 (16) / 247 / 173 / 801 kΩ (7.5) | 144 (16) / 244 / 173 / 40.9 kΩ (6.2) | 0.017% (0.027 Ω) / 0.000% |
+        | `current_mirror` | 49 (27) / 144 / 16 / 2.81 GΩ (12.1) | 28 (6) / 63 / 16 / 26.3 kΩ (5.5) | 28 (6) / 63 / 16 / 26.3 kΩ (5.5) | 0.003% (0.008 Ω) / 0.000% |
+        | `cdac` / `buffer` / `inverter` / `rc_lowpass` / `voltage_divider` | 121 / 25 / 12 / 7 / 15 R | unchanged (–1 R on `inverter`, `voltage_divider`) | –1 R on `buffer`, `inverter`, `voltage_divider` | `≤ 0.025%` / 0.000% |
+
+      - *`gf180mcuD` impact (all 18 blocks).* `16` of `18` blocks are
+        **bit-for-bit identical** in resistor/node/capacitor counts and DC/C
+        values at both `prune 1e-4` and `prune 1e-3`. Only two blocks change at
+        all: `fd_ota` drops two `~1 GΩ` outliers (`771 -> 769` R,
+        `999.7 MΩ -> 493.1 kΩ`, `9.8 -> 6.5` dec, DC shift `2.74e-7 Ω`) at both
+        `1e-4` and `1e-3`, and `buck_stage` drops two resistors
+        (`2,120 -> 2,118` R, DC shift `2.68e-11 Ω`) at `1e-3`.
+
+      - *`fd_ota` 225 ns transient runtimes and KLU `tol` escalation (4 corners:
+        `fs_hl -40°C 1.62V`, `sf_ll 27°C 1.8V`, `ss_ll 125°C 1.62V`,
+        `tt 27°C 1.8V`).* On **SPARSE 1.3**, `tap = 0` + `prune` cuts equations
+        from `7,575` to `3,669–3,701` (`-51.6%`), non-zeros from `205k` to
+        `76–77k` (`-63%`), and runtime by **4.5×–4.8×** with `0` rejected steps
+        on every corner. On **default patched KLU (step 15)**, however, Magic's
+        knobs do **not** stop escalation past `tol = 0.001` — the remaining
+        dense `ibias` (`2,455` R) and `vdd` (`1,925` R) meshes still trigger
+        pivot growth. Worse, they expose a **`tol = 0.1` trap** in step 15's
+        escalation ladder: whereas baseline (`prune0_tap1`) failed
+        `rgrowth >= 1e-2` at `tol = 0.1` immediately and jumped straight to
+        `tol = 0.5` (`681k–803k` nnz, `~9,200–9,800` iter, `0` rej, mean
+        `289 s`), `prune1e-3_tap0` and `prune1e-4_tap0` marginally pass
+        `rgrowth >= 1e-2` at `tol = 0.1`, where remaining solve inaccuracy
+        balloons Newton iterations **2×–6.6×** (`16,955–60,022` iter, `356`
+        rejected timepoints on `tt` `1e-4_tap0` taking `486 s`, and a **`>900 s`
+        timeout** on `fs_hl` `1e-3_tap0`). Setting `pivrel = 0.5` bypasses the
+        `tol = 0.1` trap completely: every single corner converges in the
+        **exact** same `9,045–9,087` iterations and `0` rejected steps as
+        SPARSE, taking **`41.9–43.6 s` (mean `42.9 s`, 6.7× faster than baseline
+        KLU)** on `prune1e-3_tap0` (and `72.4–86.4 s`, mean `78.3 s`, on
+        `prune1e-4_tap0`, where `13` remaining `≥ 1 MΩ` resistors up to
+        `42.4 MΩ` expand LU fill-in from `236k` to `300k`):
+
+        | Setting & solver (`fd_ota` 225 ns) | Eq | `lnz+unz` | `fs_hl -40°C 1.62V` | `sf_ll 27°C 1.8V` | `ss_ll 125°C 1.62V` | `tt 27°C 1.8V` | Mean (4c) | 900 tran CPU-h (16-job wall) |
+        | -- | -: | -: | -: | -: | -: | -: | -: | -: |
+        | `prune0_tap1` KLU (default) | 7,575 | 681k–803k | 215.8 s | 314.0 s | 332.6 s | 293.7 s | 289.0 s | 72.3 h (4.5 h) |
+        | `prune0_tap1` SPARSE | 7,575 | 205k | 234.5 s | 389.9 s | 341.0 s | 255.2 s | 305.1 s | 76.3 h (4.8 h) |
+        | `prune1e-4_tap0` SPARSE | 3,701 | 75.8k | **47.6 s** | **81.6 s** | **69.0 s** | **55.6 s** | **63.4 s** | **15.9 h (59 min)** |
+        | `prune1e-3_tap0` SPARSE | 3,669 | 76.9k | 55.4 s | 95.8 s | 72.8 s | 49.3 s | 68.3 s | 17.1 h (64 min) |
+        | `prune1e-4_tap0` KLU (default) | 3,701 | 246k–330k | 103.1 s | 86.3 s | 208.5 s (`19k` it) | 486.0 s (`60k` it, 356 rej) | 221.0 s | 55.2 h (3.5 h) |
+        | `prune1e-3_tap0` KLU (default) | 3,669 | 194k–285k | **>900 s timeout** | 184.3 s (`20k` it) | 130.7 s (`17k` it) | 66.0 s | — | stalled at `tol=0.1` |
+        | `prune1e-4_tap0` KLU (`pivrel=0.5`) | 3,701 | 292k–314k | 72.7 s | 86.4 s | 81.6 s | 72.4 s | 78.3 s | 19.6 h (73 min) |
+        | **`prune1e-3_tap0` KLU (`pivrel=0.5`)** | **3,669** | **232k–240k** | **41.9 s** | **43.0 s** | **43.3 s** | **43.6 s** | **42.9 s** | **10.7 h (40 min)** |
+
+      - *Waveform accuracy (`fd_ota` and `miller_ota` vs baseline
+        `prune0_tap1`).* Sub-microvolt across every corner tested:
+
+        - `fd_ota` (4 corners, 225 ns): `prune1e-4_tap0` moves `v(diff)` by at
+          most `0.4 µV` (`0.1 µV` RMS), `v(cm)` by `≤ 0.1 µV`, and `i(vvdd)` by
+          `≤ 0.2 nA`. `prune1e-3_tap0` moves `v(diff)` by at most `0.4 µV`
+          (`0.1 µV` RMS), `v(outp)`/`v(cm)` by `≤ 0.9 µV` (`≤ 0.7 µV` RMS), and
+          `i(vvdd)` by `≤ 1.4 nA`.
+        - `miller_ota` (4 slewing corners: `tt`, `ss_ll`, `ss_hh`, `ss`):
+          `prune1e-4_tap0` moves `v(out)` by `≤ 0.1 µV` (`≤ 0.3 nA` `i(vvdd)`);
+          `prune1e-3_tap0` moves `v(out)` by `≤ 0.6 µV` (`≤ 0.1 µV` RMS,
+          `≤ 0.3 nA` `i(vvdd)`), while cutting Miller OTA slewing runtime nearly
+          `2×` (`6.5–7.0 s -> 3.6–4.9 s`, equations `1,048 -> 740`, `lnz+unz`
+          `22.0k -> 11.7k`).
+
+    - **Full-corpus verification and switch to taps-only (run 4,
+      `extresist prune 1e-3` + `sky130A` taps at `0`, diffusion at `1` vs
+      `origin/main` `03c214b5c`).** Tested across all `//blocks:symmetry_tests`
+      (`59` reports: `29` `sky130A`, `30` `gf180mcuD`) and
+      `//blocks:postlayout_tests` (`57` spec reports: `28` `sky130A`, `29`
+      `gf180mcuD`; `173` Bazel tests total) on `main`'s patched ngspice at
+      `--jobs=6`. `fd_ota` has no layout on `main` yet and its `sky130A`
+      post-layout (`900` transients) is excluded here pending the separate
+      step-15 KLU escalation-ladder fix; Ledare-side reduction (`E2`, formerly
+      step 17) is dropped.
+
+      - *StrongARM lumped-coupling-capacitance finding and why taps-only won.*
+        An initial run 4 with *all* active layers (`*ndiff`, `*pdiff`, and `mv*`
+        alongside taps) set to `0` passed all `173` tests but moved `strongarm`
+        (`sky130A`) `test_systematic_offset.threshold_upper` from `+0.100` to
+        `+0.644 mV` (`46.7%` of its `1.5 mV` limit), `threshold_lower` from
+        `-0.156` to `+0.075 mV`, `offset_mean` from `2.488` to `1.776 mV`, and
+        `decision_time` from `529.7` to `547.1 ps` (`+3.2%`), while
+        `strongarm_four_tracks` moved by only `0.0017%` (`1 fs`). Root-cause
+        inspection showed **zero** resistors on `strongarm`'s `tail` net changed
+        (`19 -> 19` R, identical to 5+ digits) and `extresist prune 1e-3` alone
+        caused zero shift. Instead, Magic lumps all inter-net coupling
+        capacitance of an unported net (`8.6 fF` on `tail`: `3.07 fF` each to
+        `M1.d` and `M10.d`, `1.00 fF` to `clk`, `0.72 fF` each to `inp` and
+        `inn`) onto a single arbitrary bare-name root node (`tail`) rather than
+        splitting it symmetrically across the two branches of the `4.38 Ω`
+        (`2 × 2.19 Ω`) tail bus. Zeroing `*ndiff` flipped Magic's tie-break for
+        `tail` from the right branch (`t7–t10`) to its mirror-image left branch
+        (`t3–t6`), flipping the coupling asymmetry to add to rather than cancel
+        `outp`/`outn`'s intrinsic offset. (A separate agent investigates this
+        lumped-coupling-capacitance issue as step 21.) Switching
+        `third_party/pdk/sky130_magic_extraction.patch` to zero **only well
+        taps** (`nsd`, `*psd`, `mvnsd`, `*mvpsd` at `0`) while keeping
+        transistor diffusion (`*ndiff`, `*pdiff`, `*mvndiff`, `*mvpdiff`) at
+        `1 mΩ/sq`:
+
+        - restores `strongarm`'s `tail` bare node to `t7–t10` identically to
+          `main`, returning `test_systematic_offset` and `test_offset` to
+          `0.0000%` (bit-identical) and `decision_time` to `0.0001%`
+          (`-0.59 fs`), with worst move `0.0022%` (`energy_budget`);
+        - keeps **100%** of `fd_ota`'s reduction (`2,027` nodes / `1,181` `.n` /
+          `3,669` equations, `6,228` R, `1,968` C, `787.95 kΩ` max R, `8.3`
+          decades, `0` `≥ 1 MΩ`, `0.074%` max DC err, `0.000%` C err) and
+          identical node/R/C counts across all `15` other `sky130A` blocks (only
+          `strongarm` retains `+4` `1.01 mΩ` diffusion bridges: `272` vs `268`
+          R, `149` vs `145` nodes);
+        - improves `resistor_preamp` DC error `2×` (`0.010% -> 0.005%`,
+          `systematic_offset` shift `4.04% -> 0.0082%`), returns every
+          `M1/M2@tail` IR drop across all blocks to `+0 V` bit-identical, and
+          brings every mirror capacitance shift across all `59` symmetry reports
+          to `0 fF`.
+
+      - *Pass/fail and symmetry mismatches (taps-only run 4).* **`173 / 173`
+        tests passed** on both baseline and candidate (`0` pass/fail flips, `0`
+        measurement or requirement flips, `0` stale `known_violations`).
+        Symmetry mismatch counts stayed **`0 -> 0`** across all `59` reports
+        (`current_dac` `sky130A`'s known `equal_coupling_per_unit` shortfalls
+        stayed `12 -> 12`, `0 fF` shift). Largest mirror resistance shift is
+        `0.0134 Ω` (`ota_low_offset`, asymmetry change `0 Ω`), largest mirror
+        resistance asymmetry change is `0.0104 Ω` (`double_tail`, worst
+        asymmetry unchanged at `0.0978 Ω`), and largest mirror capacitance shift
+        is **`0 fF`** across all `59` reports.
+
+      - *IR-drop (`wiring_drop_match`) differences (taps-only run 4).*
+        **`0 -> 0` shortfalls** across every matched group on both PDKs. Every
+        `gf180mcuD` IR drop and every `sky130A` `M1/M2@tail` IR drop is
+        bit-identical (`+0 V`). Across all `sky130A` blocks, the largest IR-drop
+        difference is **`-63.0 nV`** (`ota` `M3/M4@vdd`: `21.463 -> 21.400 µV`,
+        `0.0289%` of its `218.1 µV` limit), followed by `+2.76 nV` (`ota_fast`
+        `M3/M4@vdd`, `0.0002%` of limit), and `≤ 0.28 nV` (`≤ 0.0004%` of limit)
+        on every other block (`current_mirror*`, `current_dac`,
+        `ota_low_offset`, `mirror_bank`, `miller_ota`; `voltage_divider*` ratio
+        shifts `≤ 1.7e-10`).
+
+      - *Post-layout spec report moves (taps-only run 4; `57` reports; `29 / 57`
+        bit-identical).* `28 / 29` `gf180mcuD` reports are bit-identical; the
+        only `gf180mcuD` move is `buck_stage` `test_switching.inductor_drift`
+        (`0.0001%`, `-2.99e-11`). On `sky130A`, `cdac` is bit-identical and
+        **every block except `buck_stage` moves by `≤ 0.059%` of its spec
+        limit** (and `24 / 28` `sky130A` blocks move by `≤ 0.054%` relative):
+
+        - `buck_stage` (`sky130A`, removing `0.086 Ω` / `0.45%` artificial tap
+          resistance on a `5 mA` power stage): `test_switching.inductor_drift`
+          worst `2.13e-4 -> 2.44e-4` (`≤ 1e-3`, `3.0%` of limit; `12.7%`
+          relative on a `6.6 ppm` corner), `undershoot` `0.6411 -> 0.6395 V`
+          (`0.25%` / `0.16%` of limit), `energy_budget` `81.15 -> 81.28 pJ`
+          (`0.15%`), `high_side_drop` `20.078 -> 20.066 mV` (`-0.064%`).
+        - Near-zero-value relative moves with negligible limit impact:
+          `current_dac` `sampled_error` (`1.8e-10 -> 3.8e-9 LSB`, `0.0000%` of
+          `0.05 LSB` limit; `transfer.offset` `0.23%` on `0.87 µLSB`, all other
+          requirements `≤ 0.016%`), `double_tail_procedural` `residual`
+          (`319 -> 306 nV`, `4.04%` / `0.0013%` of limit), `miller_ota`
+          `systematic_offset` (`25.4 -> 25.0 nV`, `1.80%` / `0.0000%` of limit).
+        - All remaining `24` `sky130A` reports (`strongarm` `≤ 0.0022%`,
+          `strongarm_four_tracks` `≤ 0.0009%`, `resistor_preamp` `≤ 0.0082%`,
+          `double_tail` `≤ 0.054%`, `ota_low_offset` `≤ 0.010%`, `ota`
+          `≤ 0.0054%`, `ota_fast` `≤ 0.0004%`, `buffer` `≤ 0.0042%`,
+          `inverter_x3` `≤ 0.0021%`, `mirror_bank` `≤ 0.0017%`, `inverter`
+          `≤ 0.0009%`, `power_switch` `≤ 0.0003%`, `current_mirror*`,
+          `voltage_divider*`, `rc_lowpass`, `cdac`): `≤ 0.054%` relative and
+          `≤ 0.059%` of limit.
+
+      - *Single-CPU time saved (taps-only run 4; all `4,621` deduplicated
+        `LedareSimulate` sessions + `59` `LedareExtract` actions, `0` missing).*
+        Across `sky130A` alone, total CPU time drops from `13,129.9 s`
+        (`218.8 CPU-min`) to `8,023.2 s` (`133.7 CPU-min`), saving **`5,106.8 s`
+        (`85.1 CPU-min`, `38.9%`, `1.64×` speedup)** (`+5,108.9 s` simulation
+        saved less `2.2 s` extraction). Across `gf180mcuD`, `28 / 29` spec
+        blocks share identical sessions (`0 s` delta) and `buck_stage` plus
+        extraction add `25.2 s` (`3,432.7 -> 3,457.9 s`, `-0.7%`, within
+        live-vs-cached load jitter). Combined across both PDKs, Run 4 saves
+        **`5,081.6 s` (`84.7 CPU-min` / `1.41 CPU-h`, `30.7%`, `1.44×`
+        overall)**:
+
+        | Scope / top `sky130A` blocks | Baseline CPU (sim + ext) | Candidate CPU (sim + ext) | Saved | Speedup |
+        | -- | -: | -: | -: | -: |
+        | **All `sky130A` (`2,268` sim + `29` ext)** | **13,129.9 s (218.8 m)** | **8,023.2 s (133.7 m)** | **+5,106.8 s (38.9%)** | **1.64×** |
+        | All `gf180mcuD` (`2,353` sim + `30` ext) | 3,432.7 s (57.2 m) | 3,457.9 s (57.6 m) | -25.2 s (-0.7%) | 0.99× |
+        | **Combined total (`4,621` sim + `59` ext)** | **16,562.6 s (276.0 m)** | **11,481.0 s (191.4 m)** | **+5,081.6 s (30.7%)** | **1.44×** |
+        | `current_dac` (`sky130A`) | 2,147.7 s | 717.7 s | +1,429.9 s | 2.99× |
+        | `buck_stage` (`sky130A`) | 1,050.0 s | 511.2 s | +538.8 s | 2.05× |
+        | `ota_low_offset` (`sky130A`) | 878.2 s | 378.1 s | +500.1 s | 2.32× |
+        | `resistor_preamp` (`sky130A`) | 1,540.7 s | 1,117.6 s | +423.1 s | 1.38× |
+        | `miller_ota` (`sky130A`) | 1,474.0 s | 1,099.1 s | +374.8 s | 1.34× |
+        | `mirror_bank` (`sky130A`) | 644.6 s | 288.4 s | +356.3 s | 2.24× |
+        | `double_tail` (`sky130A`) | 1,555.6 s | 1,217.5 s | +338.1 s | 1.28× |
+        | `strongarm` (`sky130A`) | 1,058.2 s | 782.8 s | +275.4 s | 1.35× |
+        | `strongarm_four_tracks` (`sky130A`) | 690.6 s | 428.4 s | +262.2 s | 1.61× |
+        | `ota` (`sky130A`) | 468.0 s | 246.0 s | +222.0 s | 1.90× |
+        | `ota_fast` (`sky130A`) | 470.0 s | 340.3 s | +129.7 s | 1.38× |
+
+      Adopted and recorded in
+      [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
+
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
 
