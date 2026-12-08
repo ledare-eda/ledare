@@ -36,8 +36,13 @@ Verifies that B-source parse-tree arithmetic range errors (`E_PARMVAL` in
      `Error: The operating point could not be simulated successfully.`.
    - Non-iterative `tran ... uic` overflow at explicit `.ic`: never deferred,
      prints `Error:` + `in line` immediately.
-   - Non-deferred `inp_evaluate_temper` model expression in `CKTdoJob`: prints
-     `Error:` immediately even when the analysis itself succeeds.
+   - Non-deferred `inp_evaluate_temper` model expression in `CKTdoJob`: clean
+     at default `27 °C` (no source-time diagnostic), then `option temp=100`
+     before `op` triggers the job-time overflow and prints `Error:` while
+     `op` still yields `sim_status=0`.
+   - Long instance-name truncation (2,200-character B-source name): unrecoverable
+     overflow visibly marks truncation with `... [truncated]\n` at the 2048-byte
+     buffer bound, while recoverable overflow emits nothing.
    - `set strict_errorhandling` on an unrecoverable OP overflow: prints
      `Error:` + `in line` and exits non-zero.
    - Multi-analysis deferral balance in one session: alternating failing and
@@ -438,9 +443,11 @@ echo sim_status=$sim_status
         self.assertIn("in line b1", ran.stderr)
 
     def test_temper_model_eval_outside_niiter_is_never_deferred(self) -> None:
-        deck = """\
-* Non-deferred inp_evaluate_temper expression in CKTdoJob
-.model rmod r rsh={pow(1e110, 3) + 0*temper}
+        # At default 27 C, max(0, temper-50) == 0 so pow(10, 3) == 1000 and
+        # sourcing the deck emits no diagnostic.
+        clean_deck = """\
+* Clean at default 27 C (proves no source-time Error:)
+.model rmod r rsh={pow(1e110*max(0,temper-50)+10,3)}
 V1 in 0 DC 1
 R1 in 0 rmod l=1u w=1u
 .control
@@ -449,8 +456,77 @@ echo sim_status=$sim_status
 .endc
 .end
 """
-        ran, _ = _run_ngspice(deck)
-        self.assertIn("Error: 1e+110, 3 out of range for pow", ran.stderr)
+        ran_clean, _ = _run_ngspice(clean_deck)
+        self.assertEqual(ran_clean.returncode, 0, ran_clean.stderr)
+        self.assertIn("sim_status=0", ran_clean.stdout)
+        self.assertEqual(_error_lines(ran_clean), [], ran_clean.stderr)
+
+        # Raising temperature to 100 C via `option temp=100` triggers the
+        # overflow inside CKTdoJob's `inp_evaluate_temper` call (never deferred)
+        # while the operating point still completes with sim_status=0.
+        job_time_deck = """\
+* Job-time inp_evaluate_temper overflow in CKTdoJob (never deferred)
+.model rmod r rsh={pow(1e110*max(0,temper-50)+10,3)}
+V1 in 0 DC 1
+R1 in 0 rmod l=1u w=1u
+.control
+option temp=100
+op
+echo sim_status=$sim_status
+.endc
+.end
+"""
+        ran_job, _ = _run_ngspice(job_time_deck)
+        self.assertEqual(ran_job.returncode, 0, ran_job.stderr)
+        self.assertIn("sim_status=0", ran_job.stdout)
+        self.assertRegex(ran_job.stderr, r"Error: \S+, 3 out of range for pow")
+
+    def test_long_instance_name_truncation_is_marked(self) -> None:
+        long_name = "b" + "a" * 2200
+        # Unrecoverable overflow: flushed diagnostic must visibly mark
+        # truncation at the 2048-byte buffer bound rather than cutting silently.
+        fail_deck = f"""\
+* Long B-source name exceeding 2048-byte deferred buffer
+.options klu
+Vin in 0 DC 1e110
+{long_name} out 0 V=pow(v(in), 3)
+R1 out 0 1k
+.control
+op
+echo sim_status=$sim_status
+.endc
+.end
+"""
+        ran_fail, _ = _run_ngspice(fail_deck)
+        self.assertIn("sim_status=1", ran_fail.stdout)
+        self.assertRegex(ran_fail.stderr, r"Error: \S+, 3 out of range for pow")
+        self.assertIn("    in line baaaaaaaaa", ran_fail.stderr)
+        self.assertIn("... [truncated]\n", ran_fail.stderr)
+
+        # Recoverable overflow with the same long name still emits nothing.
+        recover_deck = f"""\
+* Long B-source name on a discarded iterate that recovers via dynamic gmin
+.options klu
+Iin 0 x DC 1m
+Rleak x 0 1e110
+Bclamp x 0 I=1m*(v(x)-tanh(v(x)))
+Ebuf y 0 x 0 1
+{long_name} y 0 I=v(y)/(1e3*(1 + 1e-2*abs(v(y)) + 1e-3*(abs(v(y))^2) + 1e-4*pow(abs(v(y)), 3)))
+.control
+set numdgt=15
+op
+echo sim_status=$sim_status
+print v(x)
+.endc
+.end
+"""
+        ran_ok, _ = _run_ngspice(recover_deck)
+        self.assertEqual(ran_ok.returncode, 0, ran_ok.stderr)
+        self.assertIn("sim_status=0", ran_ok.stdout)
+        self.assertEqual(_error_lines(ran_ok), [], ran_ok.stderr)
+        self.assertNotIn("[truncated]", ran_ok.stderr)
+        vals = _printed_values(ran_ok.stdout)
+        self.assertAlmostEqual(vals["v(x)"], 1.961179751371539, places=10)
 
     def test_multi_analysis_deferral_state_stays_balanced(self) -> None:
         deck = """\

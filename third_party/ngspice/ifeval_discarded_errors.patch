@@ -32,7 +32,9 @@ stepping (`CKTop`), timestep cutback (`DCtran`), `CKTop`/`EVTop` fallback
 
 This patch adds a small scoped deferral stack and fixed 2048-byte static buffer
 in `src/spicelib/parser/ifeval.c` (declared in `src/include/ngspice/inpptree.h`
-and using file-local static state like `PTfudge_factor` and `asrc_vals`):
+and using file-local static state like `PTfudge_factor` and `asrc_vals`; any
+deferred diagnostic that exceeds 2047 bytes — such as a very long hierarchical
+instance name — is cut cleanly at the buffer bound with `... [truncated]\n`):
 - `NIiter`, `CKTop`, `DCtran` (around its per-timepoint retry loop), `DCtrCurv`
   (around continuation `NIiter` + fallback `CKTop`/`EVTop`), and `EVTop` (around
   continuation `NIiter` + fallback `CKTop`) bracket retryable Newton solves with
@@ -410,21 +412,38 @@ diff --git a/src/spicelib/devices/asrc/asrcload.c b/src/spicelib/devices/asrc/as
 diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
 --- a/src/spicelib/parser/ifeval.c
 +++ b/src/spicelib/parser/ifeval.c
-@@ -4,6 +4,7 @@ Author: 1985 Thomas L. Quarles
+@@ -4,7 +4,9 @@ Author: 1985 Thomas L. Quarles
  **********/
  
  #include "ngspice/ngspice.h"
 +#include <stdarg.h>
  #include <stdio.h>
++#include <string.h>
  #include "ngspice/ifsim.h"
  #include "ngspice/inpmacs.h"
-@@ -19,6 +20,93 @@ Author: 1985 Thomas L. Quarles
+ #include "ngspice/fteext.h"
+@@ -19,6 +21,118 @@ Author: 1985 Thomas L. Quarles
  
  extern double PTfudge_factor;
  
 +static int ifeval_defer_depth = 0;
 +static char ifeval_defer_buf[2048];
 +static size_t ifeval_defer_len = 0;
++static int ifeval_defer_truncated = 0;
++
++static void
++ifeval_mark_truncated(void)
++{
++    static const char suffix[] = "... [truncated]\n";
++    size_t suffix_len = sizeof(suffix) - 1;
++    size_t keep = sizeof(ifeval_defer_buf) - 1 - suffix_len;
++
++    if (ifeval_defer_len > keep)
++        ifeval_defer_len = keep;
++    memcpy(ifeval_defer_buf + ifeval_defer_len, suffix, sizeof(suffix));
++    ifeval_defer_len += suffix_len;
++    ifeval_defer_truncated = 1;
++}
 +
 +static void
 +ifeval_emit(int append, const char *fmt, ...)
@@ -441,19 +460,26 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
 +    if (!append) {
 +        ifeval_defer_len = 0;
 +        ifeval_defer_buf[0] = '\0';
++        ifeval_defer_truncated = 0;
++    } else if (ifeval_defer_truncated) {
++        va_end(ap);
++        return;
 +    }
 +
 +    size_t avail = sizeof(ifeval_defer_buf) - ifeval_defer_len;
-+    if (avail > 1) {
-+        int n = vsnprintf(ifeval_defer_buf + ifeval_defer_len, avail, fmt, ap);
-+        if (n > 0) {
-+            if ((size_t)n >= avail) {
-+                ifeval_defer_len = sizeof(ifeval_defer_buf) - 1;
-+                ifeval_defer_buf[ifeval_defer_len - 1] = '\n';
-+                ifeval_defer_buf[ifeval_defer_len] = '\0';
-+            } else {
-+                ifeval_defer_len += (size_t)n;
-+            }
++    if (avail <= 1) {
++        ifeval_mark_truncated();
++        va_end(ap);
++        return;
++    }
++
++    int n = vsnprintf(ifeval_defer_buf + ifeval_defer_len, avail, fmt, ap);
++    if (n > 0) {
++        if ((size_t)n >= avail) {
++            ifeval_defer_len = sizeof(ifeval_defer_buf) - 1;
++            ifeval_mark_truncated();
++        } else {
++            ifeval_defer_len += (size_t)n;
 +        }
 +    }
 +    va_end(ap);
@@ -465,6 +491,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
 +    ifeval_defer_depth = 0;
 +    ifeval_defer_len = 0;
 +    ifeval_defer_buf[0] = '\0';
++    ifeval_defer_truncated = 0;
 +}
 +
 +void
@@ -481,6 +508,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
 +        fflush(stderr);
 +        ifeval_defer_len = 0;
 +        ifeval_defer_buf[0] = '\0';
++        ifeval_defer_truncated = 0;
 +        if (ft_stricterror) {
 +            ifeval_defer_depth = 0;
 +            controlled_exit(EXIT_BAD);
@@ -499,6 +527,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
 +        } else {
 +            ifeval_defer_len = 0;
 +            ifeval_defer_buf[0] = '\0';
++            ifeval_defer_truncated = 0;
 +        }
 +    }
 +}
@@ -512,7 +541,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
  static int PTeval(INPparseNode * tree, double gmin, double *res,
  		  double *vals);
  
-@@ -50,7 +138,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
+@@ -50,7 +164,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
              for (i = 0; i < myTree->p.numVars; i++)
  	        printf("\tvar%d = %lg\n", i, vals[i]);
          }
@@ -521,7 +550,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
              controlled_exit(EXIT_BAD);
          return err;
      }
-@@ -63,7 +151,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
+@@ -63,7 +177,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
                  for (i = 0; i < myTree->p.numVars; i++)
  	                printf("\td / d var%d = %lg\n", i, derivs[i]);
              }
@@ -530,7 +559,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
                  controlled_exit(EXIT_BAD);
              return err;
          }
-@@ -108,8 +196,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+@@ -108,8 +222,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
                  return (err);
              *res = PTbinary(tree -> function) (r1, r2);
              if (*res == HUGE) {
@@ -541,7 +570,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
                  return (E_PARMVAL);
              }
          break;
-@@ -123,8 +211,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+@@ -123,8 +237,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
              else
                  *res = PTunary_with_private(tree -> function) (r1, tree->data);
              if (*res == HUGE) {
@@ -552,7 +581,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
                  return (E_PARMVAL);
              }
          break;
-@@ -163,8 +251,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+@@ -163,8 +277,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
  	    return (err);
  	*res = PTbinary(tree -> function) (r1, r2);
  	if (*res == HUGE) {

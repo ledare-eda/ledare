@@ -545,13 +545,15 @@ cleanly via gmin stepping (`CKTop`), timestep cutback (`DCtran`), or
 `CKTop`/`EVTop` fallback (`DCtrCurv` / `EVTop`), yet the `Error:` lines from the
 discarded iterate remain on `stderr`. The patch keeps a small scoped deferral
 stack and a fixed 2048-byte file-local static buffer in `ifeval.c` (declared in
-`src/include/ngspice/inpptree.h`, following `PTfudge_factor` and `asrc_vals`),
-bracketing retryable Newton solves in `NIiter` (`src/maths/ni/niiter.c`),
-`CKTop` (`src/spicelib/analysis/cktop.c`), `DCtran` around its per-timepoint
-retry loop (`src/spicelib/analysis/dctran.c`), `DCtrCurv` around continuation
-`NIiter` + fallback `CKTop`/`EVTop` (`src/spicelib/analysis/dctrcurv.c`), and
-`EVTop` around continuation `NIiter` + fallback `CKTop`
-(`src/xspice/evt/evtop.c`), with `IFeval_defer_reset()` at entry to `CKTdoJob`
+`src/include/ngspice/inpptree.h`, following `PTfudge_factor` and `asrc_vals`;
+any deferred diagnostic exceeding 2047 bytes, such as a very long hierarchical
+instance name, ends cleanly with `... [truncated]\n`), bracketing retryable
+Newton solves in `NIiter` (`src/maths/ni/niiter.c`), `CKTop`
+(`src/spicelib/analysis/cktop.c`), `DCtran` around its per-timepoint retry loop
+(`src/spicelib/analysis/dctran.c`), `DCtrCurv` around continuation `NIiter` +
+fallback `CKTop`/`EVTop` (`src/spicelib/analysis/dctrcurv.c`), and `EVTop`
+around continuation `NIiter` + fallback `CKTop` (`src/xspice/evt/evtop.c`), with
+`IFeval_defer_reset()` at entry to `CKTdoJob`
 (`src/spicelib/analysis/cktdojob.c`) and in `ft_sigintr_cleanup`
 (`src/frontend/signal_handler.c`) so no signal `longjmp` can leave deferral
 active across jobs. Non-iterative `MODETRANOP && MODEUIC` loads (explicit user
@@ -577,9 +579,10 @@ transient `CKTdelta` cutback recovery, DC sweep `CKTop` fallback recovery,
 XSPICE `EVTop` pass-2 continuation recovery, redirected `op >& cap.log`
 non-leakage, `set strict_errorhandling` recovery and failure, unrecoverable OP,
 stepping-disabled OP, transient, DC sweep (single flush), non-iterative
-`tran ... uic` `.ic`, and `inp_evaluate_temper` error reporting, and
-multi-analysis deferral balance. Like `op_soundness.patch`, this patch changes
-the simulator binary, so every simulation reruns; not upstreamed.
+`tran ... uic` `.ic`, and job-time `inp_evaluate_temper` error reporting, long
+instance-name truncation marking (`... [truncated]`), and multi-analysis
+deferral balance. Like `op_soundness.patch`, this patch changes the simulator
+binary, so every simulation reruns; not upstreamed.
 
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and

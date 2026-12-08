@@ -2066,15 +2066,17 @@ retries run).
   - `112` mismatch) pass Ledare's `solver/kernel` with `0` failures.
 - Both named `fd_ota` decks (`04b52f10…` and `fd6c050f…`) drop from `16`
   `Error:` lines (failing `solver/kernel`) to `0` `Error:` lines (passing
-  `solver/kernel` with `18/18` Arrow plots), with `18/18` `.raw` files and `9/9`
-  `.show` files bit-identical to unpatched ngspice.
+  `solver/kernel` with `18/18` Arrow plots), with `9/9` `.show` files
+  bit-identical as written and `18/18` `.raw` files byte-identical after
+  stripping the run timestamp in their `Date:` header.
 - Healthy extracted post-layout sample: `45 / 45` decks across `12` pools / `8`
   blocks on both PDKs (`voltage_divider`, `resistor_preamp`, `rc_lowpass`,
   `miller_ota`, `current_dac`, `folded_cascode`, `strongarm`, `buck_stage`,
   including all four `sky130A` `res_high_po` blocks) produce bit-identical
-  `session.binpb`, `.arrow`, `.raw`, and `.show` files, byte-identical `stderr`,
-  and identical non-progress `stdout`; all four full post-layout Bazel specs
-  (`voltage_divider` on both PDKs, `rc_lowpass` and `resistor_preamp` on
+  `session.binpb`, `.arrow`, and `.show` files, byte-identical `.raw` files
+  after stripping the run timestamp in their `Date:` header, byte-identical
+  `stderr`, and identical non-progress `stdout`; all four full post-layout Bazel
+  specs (`voltage_divider` on both PDKs, `rc_lowpass` and `resistor_preamp` on
   `sky130A`) cache-hit downstream against `main`.
 - `//third_party/ngspice:ifeval_discarded_errors_test` (with standalone
   reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) regresses
@@ -2082,13 +2084,15 @@ retries run).
   unary `log`), `DCtran` timestep cutback, `DCtrCurv` fallback, XSPICE `EVTop`
   continuation, `op >& cap.log`, and `strict_errorhandling`, alongside preserved
   reporting on unrecoverable OP, stepping-disabled OP, transient, DC sweep,
-  `tran ... uic` `.ic`, and `inp_evaluate_temper` failures and multi-analysis
+  `tran ... uic` `.ic`, and job-time `inp_evaluate_temper` failures, long
+  instance-name truncation marking (`... [truncated]`), and multi-analysis
   deferral balance.
 
 *Limits:* changing the simulator binary reruns every simulation. The fixed
-buffer keeps only the latest `E_PARMVAL` message within a retry scope (rather
-than replaying dozens of duplicate stepping retries on failure) and uses
-file-local static state like `PTfudge_factor` and `asrc_vals`, matching
+2048-byte buffer keeps only the latest `E_PARMVAL` message within a retry scope
+(rather than replaying dozens of duplicate stepping retries on failure), cuts
+any deferred diagnostic exceeding 2047 bytes cleanly with `... [truncated]\n`,
+and uses file-local static state like `PTfudge_factor` and `asrc_vals`, matching
 ngspice's single-threaded `ASRC` evaluator (`USE_OMP` is off in this build).
 
 *Rejected:* adding an exception in `solver/lib.rs`'s `reported_error` for

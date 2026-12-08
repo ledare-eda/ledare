@@ -303,10 +303,12 @@ and of the reports cited. Built so far across these pull requests:
   (`.ic`), `MODEINITSMSIG`, `ASRCpzLoad`, `inp_evaluate_temper`, and `E_PANIC`
   immediate. Unblocks step 4b's `fd_ota_sky130A_postlayout` pool (`287 / 287`
   requests pass `solver/kernel`, `0` failures; both named decks `04b52f10…` and
-  `fd6c050f…` drop from `16` to `0` `Error:` lines with `18/18` `.raw` and `9/9`
-  `.show` files bit-identical) while leaving all `45 / 45` sampled healthy
+  `fd6c050f…` drop from `16` to `0` `Error:` lines with `9/9` `.show` files
+  bit-identical and `18/18` `.raw` files byte-identical after stripping their
+  `Date:` header timestamp) while leaving all `45 / 45` sampled healthy
   extracted post-layout decks across `12` pools / `8` blocks on both PDKs
-  (including all four `sky130A` `res_high_po` blocks) bit-identical with
+  (including all four `sky130A` `res_high_po` blocks) bit-identical
+  (`session.binpb`, `.arrow`, `.show`, and timestamp-stripped `.raw`) with
   identical messages. Regressed by
   `//third_party/ngspice:ifeval_discarded_errors_test` (with standalone
   reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) and
@@ -3655,12 +3657,14 @@ it, but the diagram's rows and tracks are fixed in its text.
     - *Verification:* all `287 / 287` step-4b `fd_ota_sky130A_postlayout`
       requests (`175` ordinary + `112` mismatch) pass `solver/kernel` with `0`
       failures; both named decks (`04b52f10…` and `fd6c050f…`) drop from `16` to
-      `0` `Error:` lines with `18/18` `.raw` and `9/9` `.show` files
-      bit-identical to unpatched ngspice; `45 / 45` sampled healthy extracted
+      `0` `Error:` lines with `9/9` `.show` files bit-identical and `18/18`
+      `.raw` files byte-identical to unpatched ngspice after stripping the run
+      timestamp in their `Date:` header; `45 / 45` sampled healthy extracted
       post-layout decks across `12` pools / `8` blocks on both PDKs (including
       `voltage_divider`, `resistor_preamp`, `rc_lowpass`, and `miller_ota` on
-      `sky130A`) produce bit-identical `session.binpb`, `.arrow`, `.raw`, and
-      `.show` files and identical messages; and all four full post-layout Bazel
+      `sky130A`) produce bit-identical `session.binpb`, `.arrow`, and `.show`
+      files, byte-identical `.raw` files after stripping their `Date:` header
+      timestamp, and identical messages; and all four full post-layout Bazel
       specs (`voltage_divider` on both PDKs, `rc_lowpass` and `resistor_preamp`
       on `sky130A`) cache-hit downstream against `main`. Recorded in
       `ledare/toolbox/ngspice/docs/decisions.md`.
