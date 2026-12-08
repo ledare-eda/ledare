@@ -426,6 +426,14 @@ fn a_reduction_over_conditions_names_each_axis_of_its_argument_once() {
         diagnostics(BENCH, &table("rail_state")),
         Vec::<String>::new()
     );
+    // Beside the condition's own supply, of supplies(...), the column and
+    // the axis of one name are each read as itself: condition()["supply"]
+    // the column, over or per = "supply" the axis.
+    let both = spec_with_test(
+        "",
+        "        \"rails\": test(\n            conditions = supplies(0.9, 1.1) * points(\"rail_state\", columns = [\"supply\"], rows = [[q(\"1.1 V\")], [q(\"1.2 V\")]]),\n            expect = [\n                at_most(peak_to_peak(condition()[\"supply\"] - condition().vdd, over = \"rail_state\", per = \"supply\"), q(\"0.2 V\"), label = \"rail_span\"),\n                at_most(peak_to_peak(condition()[\"supply\"] - condition().vdd, over = \"supply\", per = \"rail_state\"), q(\"0.5 V\"), label = \"vdd_span\"),\n                at_most(condition()[\"supply\"], q(\"1.3 V\"), label = \"rail_max\"),\n            ],\n        ),",
+    );
+    assert_eq!(diagnostics(BENCH, &both), Vec::<String>::new());
     let refused = diagnostics(BENCH, &table("supply"));
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(

@@ -5249,7 +5249,11 @@ impl Checker<'_> {
                     continue;
                 }
                 named.push(name.clone());
-                if let Some(axis) = axes.assigned.get(&name)
+                // A column of points is no axis, but the test's own axis of
+                // its name is, as `supply` of supplies(...) beside a column
+                // named `supply`: the axis first.
+                if !axes.axes.contains(&name)
+                    && let Some(axis) = axes.assigned.get(&name)
                     && *axis != name
                 {
                     self.error(

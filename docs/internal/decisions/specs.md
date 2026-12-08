@@ -3969,35 +3969,37 @@ no axis of a block's, a sweep or a table of points by its name, is named as one
 of the condition's own, which `over` and `per` name; a column of points, which
 they never name, as a table is an axis by its own name alone, takes `supply` as
 it did before (`names::column_refusal`), so that a spec that main read reads the
-same. *Rejected:* `supply` refused of a column too (a spec that read its column
-so would break, for no name that a reduction reads); a column named `supply`
-refused only where a reduction names the supply (no reduction reads a column, so
-there is nothing to tell apart). The groups' rules need the resolved conditions,
-the PDK's cap among them, so the runner holds them in `plan::plan`, after each
-test's conditions resolve and before any call is made (`groups.rs`): a point of
-an axis is its value as resolved, a supply above the cap at the cap, a corner by
-its name, a temperature in degC, a sweep's value converted into the unit of the
-test's first condition's, so that two values equal in one unit are one point,
-and a table of points' row by its columns'; groups stand in the order of their
-first conditions and a group's members in theirs, the order by which a tie and a
-value that is no number are named; a test whose resolved conditions hold one
-point twice holds no reduction over conditions, as a group has one member a
-point; and every group of a reduction covers the same points of the axes that it
-collapses, by their values, and at least two, each refusal naming the groups and
-their points. *Rejected:* `over` alone, or the kept axes alone (a test that
-later sweeps another axis would change the reduction without a word, as the
-proposal's "Not proposed" says); a list of one kept as written beside a string
-(two canonical texts of one reduction); `per = []` for a reduction that keeps
-nothing (a second spelling of leaving `per` out); the groups' rules in the
-checker (the checker doesn't resolve conditions on a PDK, whose cap makes two
-supplies one point); the runner's own computation of what an expression varies
-over (two implementations of one rule, which the plan and the report would read
-apart from the checker's); a refusal of each operand that varies over a
-collapsed axis by the operand's whole expression (a name is where the author
-looks, and a derived value names its own); a reduction over conditions of a path
-across a collection read as each element's reduction (two reductions in one
-expression, which the proposal reads as a derived value's and then the
-spread's).
+same; beside the condition's own supply of `supplies(...)`, `over` and `per`
+name the axis, which the checker resolves before a column of its name, and
+`condition()["supply"]` reads the column. *Rejected:* `supply` refused of a
+column too (a spec that read its column so would break, for no name that a
+reduction reads); a column named `supply` refused only where a reduction names
+the supply (no reduction reads a column, so there is nothing to tell apart). The
+groups' rules need the resolved conditions, the PDK's cap among them, so the
+runner holds them in `plan::plan`, after each test's conditions resolve and
+before any call is made (`groups.rs`): a point of an axis is its value as
+resolved, a supply above the cap at the cap, a corner by its name, a temperature
+in degC, a sweep's value converted into the unit of the test's first
+condition's, so that two values equal in one unit are one point, and a table of
+points' row by its columns'; groups stand in the order of their first conditions
+and a group's members in theirs, the order by which a tie and a value that is no
+number are named; a test whose resolved conditions hold one point twice holds no
+reduction over conditions, as a group has one member a point; and every group of
+a reduction covers the same points of the axes that it collapses, by their
+values, and at least two, each refusal naming the groups and their points.
+*Rejected:* `over` alone, or the kept axes alone (a test that later sweeps
+another axis would change the reduction without a word, as the proposal's "Not
+proposed" says); a list of one kept as written beside a string (two canonical
+texts of one reduction); `per = []` for a reduction that keeps nothing (a second
+spelling of leaving `per` out); the groups' rules in the checker (the checker
+doesn't resolve conditions on a PDK, whose cap makes two supplies one point);
+the runner's own computation of what an expression varies over (two
+implementations of one rule, which the plan and the report would read apart from
+the checker's); a refusal of each operand that varies over a collapsed axis by
+the operand's whole expression (a name is where the author looks, and a derived
+value names its own); a reduction over conditions of a path across a collection
+read as each element's reduction (two reductions in one expression, which the
+proposal reads as a derived value's and then the spread's).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
