@@ -599,17 +599,38 @@ impl Expansion<'_> {
     /// and of each `half_turn` without a written `about`, across, the pairs
     /// of its lines (`Judged.lines`) that are both rows of a capacitor, both
     /// rows of units, or both rows of resistors, by their places among
-    /// `rows`, each two once. The front end holds two rows of units or of
-    /// resistors that a statement pairs to opposite `legs`/`tap` sides, and
+    /// `rows`, each two once. For a subcell (`variant.part.is_some()`), a
+    /// whole-frame `mirror_y` (without `within`) also records distinct pairs
+    /// of transistor rows whose devices the subcell claims as top-to-bottom
+    /// pair credit (`part.top_to_bottom_devices`), so the rows engine verifies
+    /// their placed geometry as images (`check_transistor_images`) and credits
+    /// them in the subcell's own pairs check (`statement_transistor_images`)
+    /// without altering flat layouts. The front end holds two rows of units or
+    /// of resistors that a statement pairs to opposite `legs`/`tap` sides, and
     /// refuses one paired with itself or with a row of another kind
     /// (frontend/symmetry.rs, `unit_images`, `resistor_images`).
     fn images(&self, frame: Id, rows: &Rows) -> Vec<RowImage> {
         let variant = self.variant;
-        let at = |band: Id| {
+        let passive_at = |band: Id| {
             rows.bands.iter().position(|&b| b == band).filter(|&k| {
                 matches!(
                     rows.rows[k],
                     Native::Capacitors(_) | Native::CapacitorUnits(_) | Native::Resistors(_)
+                )
+            })
+        };
+        let claimed_mos = variant
+            .part
+            .as_ref()
+            .filter(|part| !part.top_to_bottom_devices.is_empty());
+        let mos_at = |band: Id| {
+            let part = claimed_mos?;
+            rows.bands.iter().position(|&b| b == band).filter(|&k| {
+                matches!(
+                    &rows.rows[k],
+                    Native::Cell(CellRow::Transistors(t))
+                        if t.names()
+                            .any(|d| part.top_to_bottom_devices.iter().any(|p| p == d))
                 )
             })
         };
@@ -621,8 +642,21 @@ impl Expansion<'_> {
                 _ => continue,
             };
             for &(upper, lower) in &statement.judged.lines {
-                if let (Some(a), Some(b)) = (at(upper), at(lower)) {
+                if let (Some(a), Some(b)) = (passive_at(upper), passive_at(lower)) {
                     let image = RowImage { a, b, across };
+                    if !found.contains(&image) {
+                        found.push(image);
+                    }
+                } else if !across
+                    && statement.within.is_none()
+                    && upper != lower
+                    && let (Some(a), Some(b)) = (mos_at(upper), mos_at(lower))
+                {
+                    let image = RowImage {
+                        a,
+                        b,
+                        across: false,
+                    };
                     if !found.contains(&image) {
                         found.push(image);
                     }

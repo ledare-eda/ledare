@@ -507,7 +507,7 @@ fn a_subcells_own_axis_that_gives_no_height_is_refused_saying_why() {
     let none = placing("stage", subcell(None, ""), 0, 0, 0, false);
     assert!(subcells(&axis, &none).unwrap_err().ends_with(
         "a diagram's `mirror_y` without `within` in its one frame, or a script's \
-                        `top_to_bottom(axis = ...)`, says it"
+         `top_to_bottom(axis = ...)` (or `top_to_bottom()` with `images`), says it"
     ));
 }
 
@@ -535,4 +535,105 @@ fn a_subcells_own_axis_that_disagrees_is_refused_naming_each() {
         "{}",
         found.words
     );
+    assert!(found.disagree);
+}
+
+/// Disagreeing sources inside a subcell's `own_axis` (such as an explicit
+/// `axis` correspondence disagreeing with paired passive row `images`) are
+/// refused before writing `twice_axis_y`, whereas a missing source keeps
+/// recording `axis_unsettled`.
+#[test]
+fn own_axis_refuses_disagreement_before_writing_height() {
+    let dir = std::env::temp_dir();
+    let script = dir.join("own_axis_disagree.stk.star");
+    std::fs::write(&script, "top_to_bottom(axis = \"off_axis\")\n").expect("write temp script");
+    let said = Said {
+        block: "test_block",
+        name: "own_axis_disagree.stk.star",
+        path: script.as_os_str(),
+        script: true,
+    };
+    let placed_rows = rows();
+    let mut drawing = Drawing::default();
+    let disagreeing = Expanded {
+        graph: MessageField::some(Graph {
+            nodes: vec![pin("p", "upper.d")],
+            correspondences: vec![Correspondence {
+                name: "off_axis".to_string(),
+                transform: EnumValue::from(Transform::MIRROR_Y),
+                about: MessageField::some(pair("p", "p")),
+                pairs: vec![pair("p", "p")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        top_to_bottom_axes: vec![AxisHeight {
+            statement: "`top_to_bottom`".to_string(),
+            start: 0,
+            end: 32,
+            correspondence: "off_axis".to_string(),
+            images: vec![RowPair {
+                upper: "c1".to_string(),
+                lower: "c2".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let Err(refusal) = own_axis_in(
+        &mut drawing,
+        "caps",
+        &disagreeing,
+        &Drawn::default(),
+        &placed_rows,
+        &said,
+    ) else {
+        panic!("disagreeing axis and images must be refused before writing twice_axis_y");
+    };
+    assert!(drawing.cell.twice_axis_y.is_none());
+    let Failure::Refused(words) = refusal.failure else {
+        panic!("expected Failure::Refused, got {:?}", refusal.failure);
+    };
+    assert!(
+        words.contains("gives 2 heights")
+            && words.contains("at y = 1230 nm")
+            && words.contains("at y = 1000 nm"),
+        "{words}"
+    );
+    // A statement with no sources still records `axis_unsettled` without
+    // refusing the subcell's own draw.
+    let no_source = Expanded {
+        top_to_bottom_axes: vec![AxisHeight {
+            statement: "`top_to_bottom`".to_string(),
+            start: 0,
+            end: 15,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut empty_drawing = Drawing::default();
+    if let Err(refusal) = own_axis_in(
+        &mut empty_drawing,
+        "bare",
+        &no_source,
+        &Drawn::default(),
+        &placed_rows,
+        &said,
+    ) {
+        panic!(
+            "no-source subcell records axis_unsettled instead of refusing: {:?}",
+            refusal.failure
+        );
+    }
+    assert!(empty_drawing.cell.twice_axis_y.is_none());
+    assert!(
+        empty_drawing
+            .cell
+            .axis_unsettled
+            .contains("nothing establishes the height"),
+        "{}",
+        empty_drawing.cell.axis_unsettled
+    );
+    let _ = std::fs::remove_file(&script);
 }

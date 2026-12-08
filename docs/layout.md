@@ -1057,10 +1057,25 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
 - A procedural layout states the same row pairs with `images` on `frame` or
   single-frame `place_rows`
   ([procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); a
-  subcell's layout pictures none: its cut carries one axis, across, which its
-  parent credits with every pair that it owns, so the statement that would
-  picture one in a subcell is refused; draw the two rows in the block's own
-  layout.
+  single-frame subcell may pair passive rows top to bottom when its layout
+  states a whole-frame `mirror_y` (without `within`) or calls
+  `top_to_bottom(...)` before `place_rows(...)`, which records its own
+  top-to-bottom fill/axis flag (`Part.top_to_bottom`, never inherited from
+  callees and conferring no pair credit by itself), verified horizontal
+  `mirror_y` paired devices (`Part.top_to_bottom_devices`, never `half_turn` and
+  never schematic child-block instance rows, with Stick subcell transistor rows
+  verified on placed geometry and composed device-by-device across lone 0°/180°
+  callees), vertical `|` paired devices (`Part.left_to_right_devices`,
+  explicitly required for vertical pair credit and kept apart so a dual-axis
+  subcell keeps left-to-right fill in its parent while an unpaired vertical axis
+  never credits an unmirrored pair), and horizontal axis height
+  (`Geometry.twice_axis_y`, refusing disagreeing sources before writing a
+  height), while scoped `mirror_y(within = ...)` or `half_turn` without
+  whole-frame `mirror_y` in a stick subcell, `half_turn` `images` in a script
+  subcell, multi-frame subcells, and scripts calling `top_to_bottom(...)` after
+  `place_rows(...)` remain refused (flat multi-frame block layouts keep their
+  midpoint axis height for
+  `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`).
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
@@ -1526,7 +1541,11 @@ placed = place_rows([first, second, compensation], align = "top")
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
-  axis, a subcell's pairs credited where its axis stands on its frame's.
+  axis, a subcell's pairs credited left to right where `Part.axis` and
+  `Part.left_to_right_devices` mirror them about its vertical axis, or top to
+  bottom where its members are verified in `Part.top_to_bottom_devices` (leaving
+  left-to-right fill to vertical pairs alone, while a pair mirrored both ways
+  keeps both left-to-right and top-to-bottom fill).
 - A symmetry statement speaks of its frame, so a pair that it pictures, two rows
   of a capacitor among them, is its frame's image and no more: the rows' order
   under that frame's statement is what states the pair, and two capacitors in

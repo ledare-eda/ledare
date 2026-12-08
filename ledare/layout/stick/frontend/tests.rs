@@ -2611,6 +2611,9 @@ layout(
             axis: false,
             units: Vec::new(),
             pictured: Vec::new(),
+            top_to_bottom: false,
+            top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     // Its message reads back as itself.
@@ -2804,6 +2807,9 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
                     axis: true,
                     units: Vec::new(),
                     pictured: Vec::new(),
+                    top_to_bottom: false,
+                    top_to_bottom_devices: Vec::new(),
+                    left_to_right_devices: strings(&["M1", "M2"]),
                 }
             ),
             (
@@ -2818,6 +2824,9 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
                     axis: true,
                     units: Vec::new(),
                     pictured: Vec::new(),
+                    top_to_bottom: false,
+                    top_to_bottom_devices: Vec::new(),
+                    left_to_right_devices: strings(&["M1", "M2"]),
                 }
             ),
         ]
@@ -3553,18 +3562,38 @@ layout(
 }
 
 #[test]
-fn a_subcell_pictures_no_pair_of_rows_of_a_capacitor() {
-    // Its row with a `|` gives the part an axis, across at its x = 0, which
-    // the parent would credit with the pair that its `mirror_y` pictures top
-    // to bottom: refused at the statement.
-    let refusal = "this `mirror_y` makes the rows of a capacitor `c1` and `c2` each other's \
-                   images in a subcell, which can't picture a pair of them yet: a subcell's cut \
-                   carries one axis, across at its x = 0, which its parent credits with every \
-                   pair that it owns, not each pair's top to bottom; draw the two rows in the \
-                   block's own layout";
-    let statement = "                symmetry = [mirror_y(nets = schematic())],\n";
-    let refused = resolved_with(&capped_subcell(statement), &capped_facts()).unwrap_err();
-    assert!(refused.iter().any(|m| m == refusal), "{refused:?}");
+fn a_subcell_pictures_rows_of_a_capacitor_only_under_whole_frame_mirror_y() {
+    // Under a whole-frame `mirror_y`, the subcell carries `top_to_bottom = true`
+    // and records its top-to-bottom paired capacitors in `top_to_bottom_devices`.
+    let whole = "                symmetry = [mirror_y(nets = schematic())],\n";
+    let ok = resolved_with(&capped_subcell(whole), &capped_facts()).unwrap();
+    let half = ok.subcells.iter().find(|s| s.name == "half").expect("half");
+    assert!(half.part.top_to_bottom);
+    assert_eq!(half.part.top_to_bottom_devices, ["C1", "C2"]);
+
+    // Scoped `mirror_y(within = ...)` and `half_turn` without a whole-frame
+    // `mirror_y` are still refused in a subcell.
+    for (stmt, kind) in [
+        (
+            "                symmetry = [mirror_y(nets = schematic(), within = [c1, c2])],\n",
+            "mirror_y",
+        ),
+        (
+            "                symmetry = [half_turn(nets = schematic())],\n",
+            "half_turn",
+        ),
+    ] {
+        let refused = resolved_with(&capped_subcell(stmt), &capped_facts()).unwrap_err();
+        let expected = format!(
+            "this `{kind}` makes the rows of a capacitor `c1` and `c2` each other's images in a \
+             subcell without a whole-frame `mirror_y`"
+        );
+        assert!(
+            refused.iter().any(|m| m.contains(&expected)),
+            "{stmt}: {refused:?}"
+        );
+    }
+
     // A half turn about two contacts pictures no pair, nor does the
     // subcell without a statement: neither is refused so.
     for symmetry in [
@@ -3576,7 +3605,7 @@ fn a_subcell_pictures_no_pair_of_rows_of_a_capacitor() {
             assert!(
                 !messages
                     .iter()
-                    .any(|m| m.contains("in a subcell, which can't picture")),
+                    .any(|m| m.contains("in a subcell without a whole-frame")),
                 "{messages:?}"
             );
         }
@@ -3780,6 +3809,9 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
         axis: true,
         units: vec![("C1".to_string(), 1), ("C2".to_string(), 1)],
         pictured: strings(&["C1", "C2"]),
+        top_to_bottom: false,
+        top_to_bottom_devices: Vec::new(),
+        left_to_right_devices: strings(&["C1", "C2"]),
     };
     let found: Vec<&Part> = variant.subcells.iter().map(|s| &s.part).collect();
     assert_eq!(found, [&tile_part("t0"), &tile_part("t1")]);
@@ -3832,6 +3864,9 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
             axis: true,
             units: Vec::new(),
             pictured: Vec::new(),
+            top_to_bottom: false,
+            top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: strings(&["C1", "C2"]),
         }
     );
     assert_eq!(placer.part.holds("C1", 2), 2);
@@ -3940,10 +3975,10 @@ fn a_tile_that_draws_a_pair_in_part_has_one_axis() {
 }
 
 #[test]
-fn a_subcell_pictures_no_pair_of_rows_of_units() {
-    // Two rows of units whose legs leave opposite ways, which a `mirror_y`
-    // makes each other's images, in a subcell: refused at the statement,
-    // as a script's subcell's `images` is.
+fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
+    // Two rows of units whose legs leave opposite ways under a whole-frame
+    // `mirror_y` in a subcell are accepted, carrying `top_to_bottom = true`
+    // and `top_to_bottom_devices = ["C1", "C2"]` with `axis = false`.
     let text = "def half():
     return layout(
         frames = [
@@ -3991,16 +4026,32 @@ layout(
     ],
 )
 ";
-    let refused = resolved_with(text, &tiled_facts(true)).unwrap_err();
-    assert!(
-        refused.iter().any(|m| m
-            == "this `mirror_y` makes the rows of capacitor units `upper` and `lower` each \
-                other's images in a subcell, which can't picture a pair of them yet: a \
-                subcell's cut carries one axis, across at its x = 0, which its parent credits \
-                with every pair that it owns, not each pair's top to bottom; draw the two rows \
-                in the block's own layout, or the pair in a row of units with an axis (`|`)"),
-        "{refused:?}"
-    );
+    let ok = resolved_with(text, &tiled_facts(true)).unwrap();
+    let half = ok.subcells.iter().find(|s| s.name == "half").expect("half");
+    assert!(!half.part.axis);
+    assert!(half.part.top_to_bottom);
+    assert_eq!(half.part.top_to_bottom_devices, ["C1", "C2"]);
+
+    // Without a whole-frame `mirror_y` (`within` or `half_turn` alone), the
+    // subcell is still refused.
+    for (sym, kind) in [
+        (
+            "mirror_y(nets = schematic(), within = [upper, lower]),",
+            "mirror_y",
+        ),
+        ("half_turn(nets = schematic()),", "half_turn"),
+    ] {
+        let scoped = text.replace("mirror_y(nets = schematic()),", sym);
+        let refused = resolved_with(&scoped, &tiled_facts(true)).unwrap_err();
+        let expected = format!(
+            "this `{kind}` makes the rows of capacitor units `upper` and `lower` each other's \
+             images in a subcell without a whole-frame `mirror_y`"
+        );
+        assert!(
+            refused.iter().any(|m| m.contains(&expected)),
+            "{sym}: {refused:?}"
+        );
+    }
 }
 
 /// The facts of one MIM capacitor, CM, of two units, from top, a port, to
@@ -4365,8 +4416,9 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
         "{errs:?}"
     );
 
-    // 5. Two resistor rows paired top to bottom inside a subcell are refused
-    //    until step 9 lifts subcell top-to-bottom passive pairs.
+    // 5. Two resistor rows paired top to bottom inside a subcell are accepted
+    //    under a whole-frame `mirror_y`, and refused under `within` or
+    //    `half_turn` without a whole-frame `mirror_y`.
     let subcell = "def half():
     return layout(
         frames = [
@@ -4396,13 +4448,400 @@ layout(
     ],
 )
 ";
-    let errs = resolved_with(subcell, &facts).unwrap_err();
+    let mut sub_facts = facts.clone();
+    sub_facts.devices.remove("R3");
+    sub_facts.devices.remove("R4");
+    sub_facts.devices.remove("C1");
+    sub_facts.devices.remove("C2");
+    let ok = resolved_with(subcell, &sub_facts);
+    if let Err(errs) = &ok {
+        assert!(
+            !errs
+                .iter()
+                .any(|m| m.contains("in a subcell without a whole-frame")),
+            "{errs:?}"
+        );
+    }
+    let scoped = subcell.replace(
+        "symmetry = [mirror_y(nets = schematic())],",
+        "symmetry = [mirror_y(nets = schematic(), within = [r1, r2])],",
+    );
+    let errs = resolved_with(&scoped, &facts).unwrap_err();
     assert!(
         errs.iter().any(|m| m.contains(
-            "makes the rows of resistors `r1` and `r2` each other's images in a subcell"
+            "makes the rows of resistors `r1` and `r2` each other's images in a subcell without \
+             a whole-frame `mirror_y`"
         )),
         "{errs:?}"
     );
+    let ht = subcell.replace(
+        "symmetry = [mirror_y(nets = schematic())],",
+        "symmetry = [half_turn(nets = schematic())],",
+    );
+    let errs = resolved_with(&ht, &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains(
+            "makes the rows of resistors `r1` and `r2` each other's images in a subcell without \
+             a whole-frame `mirror_y`"
+        )),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn top_to_bottom_only_subcell_sets_part_fields_and_composes_across_levels() {
+    // A `mirror_y`-only transistor-pair subcell (no `|`) carries `axis = false`,
+    // `top_to_bottom = true`, and passes `cuts::Tree::check`, while a quarter
+    // turn is still refused; and an outer subcell calling it inherits
+    // `top_to_bottom = true` (and carries its devices in `top_to_bottom_devices`
+    // so a vertical `M0 | M0` in `outer` doesn't conflate axes).
+    let mut facts = pair_facts();
+    facts.module = schematic(&["outn", "outp", "inp", "inn", "tail", "bias", "vss"]);
+    for port in ["outn", "outp", "inp", "inn", "bias"] {
+        facts.ports.insert(
+            port.to_string(),
+            Port {
+                role: Role::Signal,
+                edge: None,
+            },
+        );
+    }
+    facts.pairs.push(("M1".to_string(), "M2".to_string()));
+    facts.images = [
+        ("inp", "inn"),
+        ("inn", "inp"),
+        ("outn", "outp"),
+        ("outp", "outn"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .into();
+    facts.devices.insert(
+        "M0".to_string(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [("d", "tail"), ("g", "bias"), ("s", "vss"), ("b", "vss")]
+                .map(|(t, n)| (t.to_string(), n.to_string()))
+                .into(),
+        },
+    );
+    let diagram = "def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(upper, tie, lower), right_end(upper, tie, lower)],
+                rows = [
+                    upper := row(
+                        \"M1\",
+                        above = [t_outn := track(wire(\"outn\", contacts(upper, \"outn\"), pin = True))],
+                        below = [t_inp := track(wire(\"inp\", gate(upper, \"inp\"), pin = True))],
+                        sd = \"up\",
+                    ),
+                    tie := rail(\"vss\", pin = True),
+                    lower := row(
+                        \"M2\",
+                        above = [t_inn := track(wire(\"inn\", gate(lower, \"inn\"), pin = True))],
+                        below = [t_outp := track(wire(\"outp\", contacts(lower, \"outp\"), pin = True))],
+                        sd = \"down\",
+                    ),
+                ],
+                straps = [
+                    strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"), pin = True),
+                ],
+                symmetry = [mirror_y(nets = schematic())],
+            ),
+        ],
+    )
+
+
+def stage():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(s, tail_m), right_end(s, tail_m)],
+                rows = [
+                    s := cells(core()),
+                    tail_m := row(
+                        \"M0 | M0\",
+                        below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))],
+                        sd = \"down\",
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(s),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(o), right_end(o)],
+            rows = [o := cells(stage())],
+        ),
+    ],
+    statements = [
+        pass_through(o),
+    ],
+)
+";
+    let variant = resolved_with(diagram, &facts).unwrap();
+    let core = variant
+        .subcells
+        .iter()
+        .find(|s| s.name == "core")
+        .expect("core");
+    let stage = variant
+        .subcells
+        .iter()
+        .find(|s| s.name == "stage")
+        .expect("stage");
+    assert!(!core.part.axis);
+    assert!(core.part.top_to_bottom);
+    assert_eq!(core.part.top_to_bottom_devices, ["M1", "M2"]);
+    assert!(stage.part.axis);
+    assert!(!stage.part.top_to_bottom);
+    assert_eq!(stage.part.top_to_bottom_devices, ["M1", "M2"]);
+
+    // Turning the `mirror_y`-only paired subcell a quarter is still refused.
+    let turned = diagram.replace(
+        "s := cells(core()),",
+        "s := cells(core(), turned = {\"core\": 90}),",
+    );
+    let errs = resolved_with(&turned, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("the subcell `core` is turned 90, but draws a pair")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn top_to_bottom_refuses_unmirrored_mos_borrowed_flag_and_wrapper_without_own_axis() {
+    let mut facts = pair_facts();
+    facts.module = schematic(&["outn", "outp", "inp", "inn", "tail", "bias", "vss"]);
+    for port in ["outn", "outp", "inp", "inn", "bias"] {
+        facts.ports.insert(
+            port.to_string(),
+            Port {
+                role: Role::Signal,
+                edge: None,
+            },
+        );
+    }
+    facts.pairs.push(("M1".to_string(), "M2".to_string()));
+    facts.images = [
+        ("inp", "inn"),
+        ("inn", "inp"),
+        ("outn", "outp"),
+        ("outp", "outn"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .into();
+    facts.devices.insert(
+        "M0".to_string(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [("d", "tail"), ("g", "bias"), ("s", "vss"), ("b", "vss")]
+                .map(|(t, n)| (t.to_string(), n.to_string()))
+                .into(),
+        },
+    );
+
+    // 1. A Stick subcell with `M1 / M2` side by side in one row under a
+    //    whole-frame `mirror_y` (not pairing two distinct rows) gets no credit
+    //    in `top_to_bottom_devices` and is refused.
+    let side_by_side = "def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(top, pair, bottom), right_end(top, pair, bottom)],
+                rows = [
+                    top := rail(\"vss\", pin = True),
+                    pair := row(
+                        \"M1 / M2\",
+                        above = [t_out := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True), wire(\"outp\", contacts(pair, \"outp\"), pin = True))],
+                        below = [t_in := track(wire(\"inp\", gate(pair, \"inp\"), pin = True), wire(\"inn\", gate(pair, \"inn\"), pin = True))],
+                        sd = \"up\",
+                    ),
+                    bottom := rail(\"vss\"),
+                ],
+                straps = [
+                    strap(\"tail\", contacts(pair, \"tail\"), pin = True),
+                ],
+                symmetry = [mirror_y()],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(s, tail_m), right_end(s, tail_m)],
+            rows = [
+                s := cells(core()),
+                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+            ],
+        ),
+    ],
+    statements = [pass_through(s)],
+)
+";
+    let errs = resolved_with(side_by_side, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m
+                .contains("the subcell `core` draws the pair \"M1\" and \"M2\", but has no axis")),
+        "{errs:?}"
+    );
+
+    // 2. A wrapper placing a rail-only `mirror_y` subcell alongside an
+    //    unmirrored `M1 / M2` row inherits neither `top_to_bottom` nor pair
+    //    credit and is refused.
+    let borrowed = "def tie():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(ground), right_end(ground)],
+                rows = [ground := rail(\"vss\", pin = True)],
+                symmetry = [mirror_y()],
+            ),
+        ],
+    )
+
+
+def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(b, pair), right_end(b, pair)],
+                rows = [
+                    b := cells(tie()),
+                    pair := row(
+                        \"M1 / M2\",
+                        above = [t_out := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True), wire(\"outp\", contacts(pair, \"outp\"), pin = True))],
+                        below = [t_in := track(wire(\"inp\", gate(pair, \"inp\"), pin = True), wire(\"inn\", gate(pair, \"inn\"), pin = True))],
+                        sd = \"up\",
+                    ),
+                ],
+                straps = [
+                    strap(\"tail\", contacts(pair, \"tail\"), pin = True),
+                ],
+            ),
+        ],
+        statements = [pass_through(b)],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(s, tail_m), right_end(s, tail_m)],
+            rows = [
+                s := cells(core()),
+                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+            ],
+        ),
+    ],
+    statements = [pass_through(s)],
+)
+";
+    let errs = resolved_with(borrowed, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m
+                .contains("the subcell `core` draws the pair \"M1\" and \"M2\", but has no axis")),
+        "{errs:?}"
+    );
+
+    // 3. A wrapper around a `mirror_y` subcell without its own `mirror_y(axis = inner)`
+    //    carries `top_to_bottom = false`, so a parent frame relying on
+    //    `mirror_y(axis = stage)` is refused at the front end; adding
+    //    `mirror_y(axis = inner)` in the wrapper passes.
+    let nested_wrapper = |wrapper_sym: &str| {
+        format!(
+            "def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(upper, tie, lower), right_end(upper, tie, lower)],
+                rows = [
+                    upper := row(
+                        \"M1\",
+                        above = [t_outn := track(wire(\"outn\", contacts(upper, \"outn\"), pin = True))],
+                        below = [t_inp := track(wire(\"inp\", gate(upper, \"inp\"), pin = True))],
+                        sd = \"up\",
+                    ),
+                    tie := rail(\"vss\", pin = True),
+                    lower := row(
+                        \"M2\",
+                        above = [t_inn := track(wire(\"inn\", gate(lower, \"inn\"), pin = True))],
+                        below = [t_outp := track(wire(\"outp\", contacts(lower, \"outp\"), pin = True))],
+                        sd = \"down\",
+                    ),
+                ],
+                straps = [
+                    strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"), pin = True),
+                ],
+                symmetry = [mirror_y(nets = schematic())],
+            ),
+        ],
+    )
+
+
+def wrapper():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(inner), right_end(inner)],
+                rows = [inner := cells(core())],
+{wrapper_sym}            ),
+        ],
+        statements = [pass_through(inner)],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(stage), right_end(stage)],
+            rows = [stage := cells(wrapper())],
+            symmetry = [mirror_y(axis = stage)],
+        ),
+        frame(
+            columns = [left_end(tail_m), right_end(tail_m)],
+            rows = [
+                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+    statements = [pass_through(stage)],
+)
+"
+        )
+    };
+    let errs = resolved_with(&nested_wrapper(""), &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains(
+            "`stage` places the subcell `wrapper`, whose own layout has no whole-frame `mirror_y`"
+        )),
+        "{errs:?}"
+    );
+    let ok = resolved_with(
+        &nested_wrapper("                symmetry = [mirror_y(axis = inner)],\n"),
+        &facts,
+    )
+    .unwrap();
+    let wrapper = ok
+        .subcells
+        .iter()
+        .find(|s| s.name == "wrapper")
+        .expect("wrapper");
+    assert!(wrapper.part.top_to_bottom);
+    assert_eq!(wrapper.part.top_to_bottom_devices, ["M1", "M2"]);
 }
 
 #[test]
@@ -5588,5 +6027,211 @@ fn align_axes_parses_round_trips_and_checks_structure() {
         errs.iter()
             .any(|m| m.contains("can't stand level at two different rows")),
         "{errs:?}"
+    );
+}
+
+#[test]
+fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances_and_tracks_l2r() {
+    let make_dev = |kind: DeviceKind, terminals: &[(&str, &str)]| Device {
+        kind,
+        terminals: terminals
+            .iter()
+            .map(|(t, n)| ((*t).to_string(), (*n).to_string()))
+            .collect(),
+    };
+    let empty_metal: std::collections::BTreeMap<String, String> = Default::default();
+    let add_images = |f: &mut Facts| {
+        f.images = [
+            ("inp", "inn"),
+            ("inn", "inp"),
+            ("outn", "outp"),
+            ("outp", "outn"),
+        ]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .into();
+    };
+
+    // 1. Equivalent diffusion syntax (`L1 . M1 . R1` over `L2 M2 R2`):
+    //    the front end does not reject on syntactic marks, leaving diffusion
+    //    sharing equivalence to placed geometry (`rows/native.rs::check_transistor_images`).
+    let mut diff_facts = pair_facts();
+    add_images(&mut diff_facts);
+    let nmos = |d: &str, g: &str| {
+        make_dev(
+            DeviceKind::Mosfet,
+            &[("d", d), ("g", g), ("s", "vss"), ("b", "vss")],
+        )
+    };
+    for (name, g) in [("L1", "inp"), ("R1", "inp"), ("L2", "inn"), ("R2", "inn")] {
+        diff_facts.devices.insert(name.into(), nmos("vss", g));
+    }
+    diff_facts.pairs.push(("M1".into(), "M2".into()));
+    diff_facts.pairs.push(("L1".into(), "L2".into()));
+    diff_facts.pairs.push(("R1".into(), "R2".into()));
+    let diff_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                upper := row(\"L1 . M1 . R1\", sd = \"up\"),
+                t_gp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
+                tie := rail(\"vss\", vss_a, pin = True),
+                t_gn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
+                lower := row(\"L2 M2 R2\", sd = \"down\"),
+                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let v_diff = resolved_with(diff_text, &diff_facts).unwrap();
+    let part_diff = Part::of("pair", &v_diff, &[], &diff_facts, &empty_metal);
+    assert!(part_diff.top_to_bottom);
+    assert_eq!(
+        part_diff.top_to_bottom_devices,
+        vec!["L1", "L2", "M1", "M2", "R1", "R2"],
+        "equivalent diffusion syntax must pass front end to placed-geometry check"
+    );
+
+    // 2. Non-subcell instance rows (`cells("X1")` over `cells("X2")`): narrowed
+    //    to keep vertical `|` rule, so `top_to_bottom_devices` stays empty.
+    let mut inst_facts = pair_facts();
+    add_images(&mut inst_facts);
+    inst_facts.devices.insert(
+        "X1".into(),
+        make_dev(
+            DeviceKind::Instance,
+            &[("in", "inp"), ("out", "outn"), ("vss", "vss")],
+        ),
+    );
+    inst_facts.devices.insert(
+        "X2".into(),
+        make_dev(
+            DeviceKind::Instance,
+            &[("in", "inn"), ("out", "outp"), ("vss", "vss")],
+        ),
+    );
+    inst_facts.pairs.push(("X1".into(), "X2".into()));
+    let inst_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                upper := cells(\"X1\"),
+                t_gp := track(wire(\"inp\", contacts(upper, \"inp\"), to = \"left\", pin = True)),
+                tie := rail(\"vss\", vss_a, pin = True),
+                t_gn := track(wire(\"inn\", contacts(lower, \"inn\"), to = \"left\", pin = True)),
+                lower := cells(\"X2\"),
+                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let v_inst = resolved_with(inst_text, &inst_facts).unwrap();
+    let part_inst = Part::of("stages", &v_inst, &[], &inst_facts, &empty_metal);
+    assert!(
+        part_inst.top_to_bottom_devices.is_empty(),
+        "instance rows must not earn top_to_bottom_devices credit: {:?}",
+        part_inst.top_to_bottom_devices
+    );
+
+    // 3. Pair mirrored BOTH ways (`C1 | C2` over `C2 | C1` under `mirror_y`)
+    //    populates BOTH `left_to_right_devices` AND `top_to_bottom_devices`.
+    let mut cap_facts = pair_facts();
+    add_images(&mut cap_facts);
+    cap_facts.devices.insert(
+        "C1".into(),
+        make_dev(DeviceKind::Capacitor, &[("a", "outn"), ("b", "vss")]),
+    );
+    cap_facts.devices.insert(
+        "C2".into(),
+        make_dev(DeviceKind::Capacitor, &[("a", "outp"), ("b", "vss")]),
+    );
+    cap_facts.pairs.push(("C1".into(), "C2".into()));
+    let unit_cap = cuts::Capacitor {
+        multiplier: 2,
+        square: true,
+    };
+    cap_facts.capacitors.insert("C1".into(), unit_cap);
+    cap_facts.capacitors.insert("C2".into(), unit_cap);
+    let dual_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                upper := capacitor_units(\"C1 | C2\", legs = \"up\"),
+                tie := rail(\"vss\", vss_a, pin = True),
+                lower := capacitor_units(\"C2 | C1\", legs = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let v_dual = resolved_with(dual_text, &cap_facts).unwrap();
+    let part_dual = Part::of("caps", &v_dual, &[], &cap_facts, &empty_metal);
+    assert!(part_dual.axis);
+    assert!(part_dual.top_to_bottom);
+    assert_eq!(part_dual.left_to_right_devices, vec!["C1", "C2"]);
+    assert_eq!(part_dual.top_to_bottom_devices, vec!["C1", "C2"]);
+
+    // 4. Borrowed vertical axis: `M0 | M0` beside unmirrored `M1 / M2` sets
+    //    `axis = true` with empty `left_to_right_devices`.
+    let mut borrowed_facts = pair_facts();
+    borrowed_facts.devices.insert(
+        "M0".into(),
+        make_dev(
+            DeviceKind::Mosfet,
+            &[("d", "vss"), ("g", "vss"), ("s", "vss"), ("b", "vss")],
+        ),
+    );
+    borrowed_facts.pairs.push(("M1".into(), "M2".into()));
+    let borrowed_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(tie, pair_row, ground),
+                right_end(tie, pair_row, ground),
+            ],
+            rows = [
+                tie := row(\"M0 | M0\", sd = \"up\"),
+                pair_row := row(\"M1 / M2\", sd = \"up\"),
+                ground := rail(\"vss\", vss_a, pin = True),
+            ],
+        ),
+    ],
+)
+";
+    let v_borrowed = resolved_with(borrowed_text, &borrowed_facts).unwrap();
+    let part_borrowed = Part::of("core", &v_borrowed, &[], &borrowed_facts, &empty_metal);
+    assert!(part_borrowed.axis);
+    assert!(
+        part_borrowed.left_to_right_devices.is_empty(),
+        "unmirrored M1 / M2 beside M0 | M0 must not earn left_to_right_devices: {:?}",
+        part_borrowed.left_to_right_devices
     );
 }

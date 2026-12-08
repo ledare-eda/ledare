@@ -4,7 +4,8 @@
 """
     Refusal fixture for step 11: a subcell with no `mirror_y` (so its own drawing records no
     `twice_axis_y`) placed in a frame whose `mirror_y(axis = stage)` is named in `align_axes`,
-    refused at placement time because the subcell records no horizontal axis.
+    refused at Stick's front end (`axis_cells`) before drawing because the subcell declares no
+    whole-frame `mirror_y` (without `within`) on one frame.
 """
 
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]

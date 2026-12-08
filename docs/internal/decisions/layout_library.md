@@ -3842,17 +3842,22 @@ height, naming the row of cells that places it; the height is established in the
 subcell and moved by its placement, never guessed.** A subcell's layout of one
 frame whose `mirror_y` without `within` gives one height by the sources that a
 frame among several reads (its correspondence's centre, its rows of a
-capacitor's images, a rail on its axis, a subcell that it relies on in turn), or
-a script of one frame whose `top_to_bottom(axis = ...)` names one, has the
-expansion or the host write the statement and its sources
-(`Expanded.top_to_bottom_axes`, of a layout of one frame alone, which the
-expansion's text leaves out, as nothing of a block's own drawing reads them),
-and its own drawing writes the height, twice over, in its own coordinates
-(`Geometry.twice_axis_y`), or, where they give none or several, the words of the
-refusal that a frame among several would get (`axis_unsettled`), as nothing
-refuses the subcell's own fill, mirrored about its box's middle row
-(draw/strips.rs's `own_axis`). A block's cell records neither. A parent frame's
-statement that relies on it says so, naming the row of cells (a diagram's
+capacitor's or resistors' images, a rail on its axis, a subcell that it relies
+on in turn), or a script of one frame whose `top_to_bottom(axis = ...)` names
+one or whose `top_to_bottom()` pairs passive rows with single-frame `mirror_y`
+`images` (`procedural/recorder.rs::top_to_bottom_axes`, which includes only
+`!across` `images` — never `half_turn` — alongside any explicit `axis` so both
+are checked; proposals/frame_fill.md, step 9), has the expansion or the host
+write the statement and its sources (`Expanded.top_to_bottom_axes`, of a layout
+of one frame alone, which the expansion's text leaves out, as nothing of a
+block's own drawing reads them), and its own drawing writes the height, twice
+over, in its own coordinates (`Geometry.twice_axis_y`), refuses at the
+statement's place before writing a height where its sources actively disagree on
+distinct heights (`Unsettled.disagree`), or, where they give no source, records
+the words of the refusal that a frame among several would get
+(`axis_unsettled`), which a frame relying on it quotes (draw/strips.rs's
+`own_axis`). A block's cell records neither. A parent frame's statement that
+relies on it says so, naming the row of cells (a diagram's
 `mirror_y(..., axis = row)`, a script's `frame(..., axis = row)`), in keeping
 with the user's decision 6, and the drawing reads the subcell's cell where its
 row places it (draw_rows/row_cells.rs's `OwnAxis`): the height moved by the
@@ -3861,21 +3866,24 @@ frame's others, which must agree with them, as they agree with each other.
 Refused, at the statement: a quarter turn, which lays the subcell's axis across,
 where no height can stand on it (by the front end and the script's host where
 they see the turn, and by the drawing where it places the cell); a subcell whose
-cell records no height, quoting why; a row that places no subcell alone; and, by
-the front end, `axis` on a statement with `within`, which asks nothing of the
-fill, in a block's own layout of one frame, whose fill reads no source, on a row
-of another frame, and on a row that the statement's lines don't make their own
-image, the middle band of an odd number, as the subcell's axis then stands off
-the frame's (frontend/checks.rs's `axis_cells`). *Rejected,* of the four options
-drawn for the user (the user's decision 15): the parent pairing the subcell's
-pins (a subcell's pins say nothing of its insides, which its fill covers);
-cutting the subcell in two about a rail (a cut the circuit doesn't ask for, to
-carry a height); and leaving the strip unmirrored (the case that the proposal
-fixes). Also rejected: the parent taking a subcell's recorded height unasked, as
-it takes a rail on its axis (which subcell holds the frame's axis is the
-author's to say, as a script names its rail); the subcell's box's middle, as its
-own fill's mirror stands (a guess, which an asymmetric box moves off its
-wiring).
+own layout declares no top-to-bottom axis (a wrapper without its own whole-frame
+`mirror_y` or `top_to_bottom(axis = ...)`, refused at Stick's front end in
+`frontend/checks.rs::axis_cells` and at the procedural host in
+`procedural/frames.rs::check` before drawing); a subcell whose cell records no
+height, quoting why; a row that places no subcell alone; and, by the front end,
+`axis` on a statement with `within`, which asks nothing of the fill, in a
+block's own layout of one frame, whose fill reads no source, on a row of another
+frame, and on a row that the statement's lines don't make their own image, the
+middle band of an odd number, as the subcell's axis then stands off the frame's
+(frontend/checks.rs's `axis_cells`). *Rejected,* of the four options drawn for
+the user (the user's decision 15): the parent pairing the subcell's pins (a
+subcell's pins say nothing of its insides, which its fill covers); cutting the
+subcell in two about a rail (a cut the circuit doesn't ask for, to carry a
+height); and leaving the strip unmirrored (the case that the proposal fixes).
+Also rejected: the parent taking a subcell's recorded height unasked, as it
+takes a rail on its axis (which subcell holds the frame's axis is the author's
+to say, as a script names its rail); the subcell's box's middle, as its own
+fill's mirror stands (a guess, which an asymmetric box moves off its wiring).
 
 ## GDS and rendering
 

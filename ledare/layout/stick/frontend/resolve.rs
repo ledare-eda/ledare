@@ -61,57 +61,70 @@ pub fn resolve(
     let mut exports: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut diagnostics = Vec::new();
     let tree = parts_of(document, switches, values, facts);
+    let mut finalized_parts: Vec<parts::Part> = tree.found.iter().map(|f| f.part.clone()).collect();
     let mut checked_variants: BTreeMap<usize, Variant> = BTreeMap::new();
     for &k in &tree.order {
         let found = &tree.found[k];
         let subcell = &document.subcells[found.index];
+        let callees = called(&finalized_parts, &finalized_parts[k].subcells);
         let variant = if found.refused.is_empty() {
-            let (variant, refused) = checked(
+            let (mut variant, refused) = checked(
                 &subcell.layout,
                 switches.subcell(found.index),
                 values,
-                &facts.of_part(&found.part.ports),
+                &facts.of_part(&finalized_parts[k].ports),
                 &exports,
+                Some(&finalized_parts[k]),
+                &callees,
             );
             diagnostics.extend(refused);
             diagnostics.extend(symmetry::subcell_capacitor_pairs(&variant));
+            let callee_refs: Vec<&parts::Part> = callees.iter().collect();
+            finalized_parts[k].top_to_bottom_devices =
+                parts::checked_top_to_bottom_devices(&variant, &callee_refs, facts);
+            variant.part = Some(finalized_parts[k].clone());
             variant
         } else {
             diagnostics.extend(found.refused.iter().cloned());
-            found.built.clone()
+            let mut built = found.built.clone();
+            built.part = Some(finalized_parts[k].clone());
+            built.callees = callees;
+            built
         };
         exports.insert(subcell.name.value.clone(), variant.exports());
         checked_variants.insert(k, variant);
     }
-    let mut subcells: Vec<Subcell> = tree
+    let subcells: Vec<Subcell> = tree
         .found
         .into_iter()
+        .zip(finalized_parts.clone())
         .enumerate()
-        .map(|(k, found)| Subcell {
+        .map(|(k, (found, part))| Subcell {
             name: document.subcells[found.index].name.value.clone(),
             variant: checked_variants.remove(&k).unwrap_or(found.built),
             level: found.level,
-            part: found.part,
+            part,
         })
         .collect();
-    // Each subcell's layout carries its part and its callees' parts, as a
-    // derived source of its scope does, for the centroid guard.
-    let parts: Vec<parts::Part> = subcells.iter().map(|s| s.part.clone()).collect();
-    for subcell in &mut subcells {
-        subcell.variant.part = Some(subcell.part.clone());
-        subcell.variant.callees = called(&parts, &subcell.part.subcells);
-    }
-    let (mut variant, found) = checked(&document.layout, switches.block(), values, facts, &exports);
+    let level_1: Vec<String> = (subcells.iter())
+        .filter(|s| s.level == 1)
+        .map(|s| s.name.clone())
+        .collect();
+    let block_callees = called(&finalized_parts, &level_1);
+    let (mut variant, found) = checked(
+        &document.layout,
+        switches.block(),
+        values,
+        facts,
+        &exports,
+        None,
+        &block_callees,
+    );
     diagnostics.extend(found);
     diagnostics.extend(parts::unrowed_same_metal(&variant, &subcells, facts));
     if diagnostics.is_empty() {
         diagnostics.extend(parts::check_tree(document, &variant, &subcells, facts));
     }
-    let level_1: Vec<String> = (subcells.iter())
-        .filter(|s| s.level == 1)
-        .map(|s| s.name.clone())
-        .collect();
-    variant.callees = called(&parts, &level_1);
     variant.subcells = subcells;
     if diagnostics.is_empty() {
         return Ok(variant);
@@ -345,10 +358,15 @@ pub fn resolve_derived(
     let (variant, diagnostics) = match scope {
         Scope::Block(callees) => {
             let exports = pins(callees);
-            let (mut variant, mut diagnostics) =
-                checked(&document.layout, switches.block(), values, facts, &exports);
-            variant.callees = callees.to_vec();
-            variant.callees.sort_by(|a, b| a.name.cmp(&b.name));
+            let (variant, mut diagnostics) = checked(
+                &document.layout,
+                switches.block(),
+                values,
+                facts,
+                &exports,
+                None,
+                callees,
+            );
             diagnostics.extend(ungiven(&variant, &exports));
             // Its `same_metal`'s devices: its own rows' or its callees'; and
             // the blocks whose groups its statements name by path: those
@@ -366,16 +384,15 @@ pub fn resolve_derived(
         }
         Scope::Subcell(part, callees) => {
             let exports = pins(callees);
-            let (mut variant, mut diagnostics) = checked(
+            let (variant, mut diagnostics) = checked(
                 &document.layout,
                 switches.block(),
                 values,
                 &facts.of_part(&part.ports),
                 &exports,
+                Some(part),
+                callees,
             );
-            variant.part = Some(part.clone());
-            variant.callees = callees.to_vec();
-            variant.callees.sort_by(|a, b| a.name.cmp(&b.name));
             diagnostics.extend(ungiven(&variant, &exports));
             diagnostics.extend(symmetry::subcell_capacitor_pairs(&variant));
             // Its `same_metal`'s devices: its own rows' alone; and the
@@ -408,6 +425,9 @@ pub fn resolve_derived(
                         p.axis,
                         p.units.clone(),
                         p.pictured.clone(),
+                        p.top_to_bottom,
+                        p.top_to_bottom_devices.clone(),
+                        p.left_to_right_devices.clone(),
                     )
                 };
                 if owned(&drawn) != owned(part) {
@@ -483,8 +503,13 @@ fn checked(
     values: &Values,
     facts: &Facts,
     exports: &BTreeMap<String, Vec<String>>,
+    part: Option<&parts::Part>,
+    callees: &[parts::Part],
 ) -> (Variant, Vec<Diagnostic>) {
     let (mut variant, mut diagnostics) = built(layout, switches, values, facts, exports);
+    variant.part = part.cloned();
+    variant.callees = callees.to_vec();
+    variant.callees.sort_by(|a, b| a.name.cmp(&b.name));
     if diagnostics.is_empty() {
         // The symmetry statements are judged first, so that the checks read
         // their images: `clear` places a wire's free end where its image

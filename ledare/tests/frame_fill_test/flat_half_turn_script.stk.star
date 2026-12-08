@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Flat multi-frame procedural layout whose `left` frame establishes its
+top-to-bottom fill axis height from `images = [("c1", "c2", "half_turn")]`
+without an explicit `axis` (keeping flat frames' midpoint behaviour while
+subcells refuse `half_turn` `images`), beside an unmirrored `side` frame."""
+
+top = "m5" if pdk() == "gf180mcuD" else "m4"
+col = "m3"
+
+def layout():
+    """Places a half_turn capacitor pair frame beside an unmirrored frame."""
+    c1 = capacitors("c1", "C1", contacts = "right")
+    c2 = capacitors("c2", "C2", contacts = "left")
+    left = frame(
+        "left",
+        [c1, c2],
+        top_to_bottom = True,
+        images = [("c1", "c2", "half_turn")],
+    )
+    side = frame(
+        "side",
+        [
+            capacitors("cb", "CB", contacts = "right"),
+            rail("tie", "vss"),
+        ],
+    )
+    place_rows([left, side], gaps = [least_gap("left", "side", 20000)], align = "bottom")
+    [c1_com] = contacts("c1", "com")
+    [c2_com] = contacts("c2", "com")
+    com_drop = via("com.drop", bottom = col, top = top)
+    bend = via("com.bend", bottom = col, top = top)
+    com_run = segment("c1.com.run", c1_com, com_drop, layer = top, direction = "right")
+    com_down = segment("com.down", com_drop, bend, layer = col, direction = "down")
+    lower = image(
+        "lower_side",
+        [com_drop, bend, com_run, com_down],
+        kind = "half_turn",
+        attach = {c1_com: c2_com},
+        about = (c1_com, c2_com),
+    )
+    com_mid = segment(
+        "com.mid",
+        bend,
+        lower.counterpart(bend),
+        layer = top,
+        direction = "left",
+    )
+    export("com", com_mid, run = True)
+    export("outn", contacts("c1", "outn")[0])
+    export("outp", contacts("c2", "outp")[0])
+    left_of(bound("c1"), com_down)
+    left_of(lower.counterpart(com_down), bound("c2"))
+    above(bound("c1"), com_mid)
+    above(com_mid, bound("c2"))
+    export("cb_a", contacts("cb", "cb_a")[0])
+    export("cb_b", contacts("cb", "cb_b")[0])
+    vss_rail = segment(
+        "vss.rail",
+        terminal("tie.right", source = "tie.rail"),
+        boundary("vss.right", layer = "m1", side = "right"),
+        layer = "m1",
+        direction = "right",
+        continues = True,
+    )
+    export("vss", vss_rail)

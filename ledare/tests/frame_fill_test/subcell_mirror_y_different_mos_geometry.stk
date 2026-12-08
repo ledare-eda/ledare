@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Refusal probe: a `mirror_y`-only transistor-pair subcell whose paired rows share the same
+    diffusion marks (`L1 . M1` over `L2 . M2`) and matching contact net sets so the Stick front end
+    emits `DeclaredFrame.images`, while unpaired `L1` (2 fingers) and `L2` (4 fingers) differ in
+    placed geometry; `rows/native.rs::check_transistor_images` refuses the pair on both PDKs.
+"""
+
+
+def pair():
+    """L1 . M1 over L2 . M2: matching diffusion marks, differing placed geometry."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vss_a := column("vss"),
+                    left_end(top, upper, tie, lower, bottom),
+                    right_end(top, upper, tie, lower, bottom),
+                ],
+                rows = [
+                    top := rail("vss", contacts(upper, "vss"), vss_a),
+                    t_on := track(wire("outn", contacts(upper, "outn"), to = "left", pin = True)),
+                    upper := row("L1 . M1", sd = "up"),
+                    t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                    tie := rail("vss", vss_a, contact_rows = 2, pin = True),
+                    t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                    lower := row("L2 . M2", sd = "down"),
+                    t_op := track(wire("outp", contacts(lower, "outp"), to = "left", pin = True)),
+                    bottom := rail("vss", contacts(lower, "vss"), vss_a),
+                ],
+                symmetry = [
+                    mirror_y(nets = schematic()),
+                ],
+            ),
+        ],
+        statements = [
+            exact_gap(upper, tie, 10000),
+            exact_gap(tie, lower, 10000),
+        ],
+    )
+
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(pair()),
+            ],
+            symmetry = [
+                mirror_y(axis = stage),
+            ],
+        ),
+        bias := frame(
+            columns = [
+                vss_b := column("vss", to = ["top", "bottom"]),
+                left_end(bias_row, ground_c),
+                bias_col := column("bias", to = "top", pin = "top"),
+                right_end(bias_row, ground_c),
+            ],
+            rows = [
+                t_bias := track(wire("bias", [gate(bias_row, "bias"), bias_col])),
+                bias_row := row("M5", sd = "down"),
+                ground_c := rail(
+                    "vss",
+                    contacts(bias_row, "vss"),
+                    vss_ground := via(vss_b),
+                    pin = True,
+                ),
+            ],
+            straps = [
+                strap("bias", contacts(bias_row, "bias"), gate(bias_row, "bias")),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vss", contacts(stage, "vss"), vss_mid := via(vss_b), layer = "m2"),
+    ],
+    statements = [
+        above(vss_mid, vss_ground),
+        least_gap(left, bias, 6000),
+        pass_through(stage),
+    ],
+)

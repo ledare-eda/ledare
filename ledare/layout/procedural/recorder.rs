@@ -306,6 +306,14 @@ pub(crate) struct Recorder {
     pub unpaired: Vec<UnpairedPin>,
     /// The frames that `frame` declared, in the order of its calls.
     pub frames: Vec<FrameStated>,
+    /// The pairs of rows of a single-frame `place_rows(..., images = ...)`
+    /// call, each `(upper, lower, across)` as indices into `rows` plus
+    /// whether the pair is a `half_turn` (`across == true`) rather than a
+    /// horizontal reflection `mirror_y` (`across == false`), recorded before
+    /// `Mode::Plan` returns so `plan::cut_of` grants top-to-bottom credit
+    /// only for `mirror_y` evidence and [`Recorder::top_to_bottom_axes`]
+    /// populates `AxisHeight.images` only from `mirror_y` pairs.
+    pub images: Vec<(usize, usize, bool)>,
 }
 
 /// A frame of rows as `frame` declared it, which states nothing until
@@ -394,6 +402,7 @@ impl Recorder {
             planned: None,
             unpaired: Vec::new(),
             frames: Vec::new(),
+            images: Vec::new(),
         }
     }
 
@@ -419,9 +428,12 @@ impl Recorder {
 
     /// Of a script of one frame of rows that states `top_to_bottom`, the
     /// statement with what establishes its axis height
-    /// (`Expanded.top_to_bottom_axes`): what its `axis` names, or nothing,
-    /// which gives no height. None of frames side by side, and where the
-    /// script states no `top_to_bottom`.
+    /// (`Expanded.top_to_bottom_axes`): what its `axis` names (a rail, a
+    /// correspondence, or a row of cells), together with any single-frame
+    /// `images` pairs so the drawing checks every source against the passive
+    /// row midpoints and refuses disagreement before writing the height; or
+    /// nothing where neither is given, which gives no height. None of frames
+    /// side by side, and where the script states no `top_to_bottom`.
     fn top_to_bottom_axes(&self) -> Vec<AxisHeight> {
         let (Some(place), Some(placed)) = (&self.top_to_bottom, &self.placed) else {
             return Vec::new();
@@ -442,6 +454,16 @@ impl Recorder {
             Some(Ok(FrameAxis::Cells(row))) => height.cells = vec![row],
             _ => {}
         }
+        height.images = self
+            .images
+            .iter()
+            .filter(|&&(_, _, across)| !across)
+            .map(|&(upper, lower, _)| RowPair {
+                upper: self.rows[upper].name.clone(),
+                lower: self.rows[lower].name.clone(),
+                ..Default::default()
+            })
+            .collect();
         vec![height]
     }
 
@@ -493,16 +515,15 @@ impl Recorder {
                         FrameAxis::Rail(rail) => height.rails = vec![rail.clone()],
                         FrameAxis::Correspondence(named) => height.correspondence = named.clone(),
                         FrameAxis::Cells(row) => height.cells = vec![row.clone()],
-                        FrameAxis::Images => {
-                            height.images = (frame.images.iter())
-                                .map(|image| RowPair {
-                                    upper: name(image.a),
-                                    lower: name(image.b),
-                                    ..Default::default()
-                                })
-                                .collect();
-                        }
+                        FrameAxis::Images => {}
                     }
+                    height.images = (frame.images.iter())
+                        .map(|image| RowPair {
+                            upper: name(image.a),
+                            lower: name(image.b),
+                            ..Default::default()
+                        })
+                        .collect();
                     Some(height)
                 });
                 FrameFill {

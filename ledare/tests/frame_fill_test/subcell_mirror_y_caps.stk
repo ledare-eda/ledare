@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A frame holding a `mirror_y`-only capacitor-pair subcell (two `capacitors` rows, no middle rail,
+    no `|`) beside an unmirrored capacitor frame (proposals/frame_fill.md, step 9). The subcell
+    `caps` pairs `c1` and `c2` under a whole-frame `mirror_y`, so `Part.axis` is false,
+    `Part.top_to_bottom` is true, `Part.top_to_bottom_devices` lists C1 and C2, and its cell records
+    its own axis height from the two rows' images and correspondence. The parent frame `left` relies
+    on that height (`mirror_y(axis = stage)`), mirroring its strip top to bottom with no `axis_x`.
+"""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+
+def caps():
+    """C1 and C2 in two capacitor rows with no middle rail, mirrored top to bottom."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(c1, c2),
+                    right_end(c1, c2),
+                    com_col := column("com", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    c1 := capacitors("C1", contacts = "right"),
+                    c2 := capacitors("C2", contacts = "right"),
+                ],
+                straps = [
+                    strap("outn", contacts(c1, "outn"), layer = top, pin = True),
+                    strap("outp", contacts(c2, "outp"), layer = top, pin = True),
+                    strap("com", contacts(c1, "com"), com_col, layer = top),
+                    strap("com", contacts(c2, "com"), com_col, layer = top),
+                ],
+                symmetry = [
+                    mirror_y(nets = schematic()),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(caps()),
+            ],
+            symmetry = [
+                mirror_y(axis = stage),
+            ],
+        ),
+        side := frame(
+            columns = [
+                left_end(cb, tie),
+                right_end(cb, tie),
+                cb_b_col := column("cb_b", to = "bottom", pin = True),
+            ],
+            rows = [
+                cb := capacitors("CB", contacts = "right"),
+                tie := rail("vss", pin = True),
+            ],
+            straps = [
+                strap("cb_a", contacts(cb, "cb_a"), layer = top, pin = True),
+                strap("cb_b", contacts(cb, "cb_b"), cb_b_col, layer = top),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        least_gap(left, side, 6000),
+        pass_through(stage),
+    ],
+)

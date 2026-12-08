@@ -118,7 +118,7 @@ pub const ALONE: &str = "stands among other cells of the row: a subcell with an 
 /// turn would lay across, as a lone cell of a block with pairs then stands
 /// by its box's middle. A subcell with an axis and no pair isn't refused
 /// so: the axis of its row `M0 | M0` mirrors nothing of the schematic's.
-pub const PAIRED_TURN: &str = "but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all";
+pub const PAIRED_TURN: &str = "but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all";
 
 /// What a row of cells reads of a subcell beside its cell
 /// (stick_format.md, "Subcells"; rows/placement.proto, `Subcell`): the nets

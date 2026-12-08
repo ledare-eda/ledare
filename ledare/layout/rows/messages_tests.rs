@@ -1015,6 +1015,7 @@ mod subcells {
                 instances: strings(instances),
                 ports: strings(ports),
                 axis,
+                left_to_right_devices: if axis { strings(devices) } else { Vec::new() },
                 ..Default::default()
             }),
             cells: MessageField::some(cells),

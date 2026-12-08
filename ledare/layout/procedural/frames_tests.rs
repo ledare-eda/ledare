@@ -320,6 +320,30 @@ fn a_frame_top_to_bottom_takes_its_images() {
         .collect();
     assert_eq!(images, [("upper", "lower")]);
     assert!(axis.rails.is_empty() && axis.correspondence.is_empty());
+
+    // An explicit `axis` alongside `images` keeps BOTH sources so drawing
+    // checks that they agree on one height instead of suppressing `images`.
+    let both = program(
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+         caps = frame(\"caps\", [\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"up\"),\n\
+             rail(\"mid\", \"vss\"),\n\
+             capacitor_units(\"lower\", \"CV CU\", legs = \"down\"),\n\
+         ], images = [(\"lower\", \"upper\")], top_to_bottom = True, axis = \"mid\")\n\
+         place_rows([mos, caps], align = \"bottom\")\n",
+    );
+    let both_outputs = run(&symmetric_units_inputs(&both)).unwrap_or_else(|e| panic!("{e:?}"));
+    let [_, caps_both] = &both_outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", both_outputs.expanded.frame_fills);
+    };
+    let [both_axis] = &caps_both.top_to_bottom[..] else {
+        panic!("{caps_both:?}");
+    };
+    assert_eq!(both_axis.rails, ["mid"]);
+    let both_images: Vec<(&str, &str)> = (both_axis.images.iter())
+        .map(|pair| (pair.upper.as_str(), pair.lower.as_str()))
+        .collect();
+    assert_eq!(both_images, [("upper", "lower")]);
 }
 
 /// A frame's `top_to_bottom` and `axis` are refused at its call where
@@ -523,9 +547,8 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
              f2 = frame(\"f2\", [capacitor_units(\"l2\", \"CV CV\", legs = \"down\")])\n\
              place_rows([f1, f2], align = \"bottom\")",
             "CU and CV stand in different frames: put CU and CV in one row with an axis (`|`), \
-             their units opposite each other, or put their rows in one frame of the block's own \
-             layout (not a subcell's) and pair those two different rows with `images` on `frame` \
-             or single-frame `place_rows`",
+             their units opposite each other, or put their rows in one frame and pair those two \
+             different rows with `images` on `frame` or single-frame `place_rows`",
         ),
         (
             "place_rows([u, l], images = 1)",
@@ -882,4 +905,87 @@ fn a_scripts_top_to_bottom_names_its_axis_as_a_frames_does() {
              its cell records for a frame of its placer that relies on it: drop it here"
         ]
     );
+}
+
+#[test]
+fn half_turn_images_refused_in_subcell_and_accepted_in_flat_top_to_bottom_frame() {
+    // 1. In a subcell, `images = [("c1", "c2", "half_turn")]` under
+    //    `top_to_bottom()` is refused at `place_rows` (`half_turn` is not a
+    //    horizontal reflection).
+    let subcell_half_turn = r#"def caps():
+    top_to_bottom()
+    place_rows(
+        [
+            capacitor_units("c1", "CU", legs = "up"),
+            capacitor_units("c2", "CV", legs = "down"),
+        ],
+        images = [("c1", "c2", "half_turn")],
+    )
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 | M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
+        capacitors("cap", "C0", contacts = "left"),
+        cells("c", caps),
+    ])
+"#;
+    let err = crate::plan::plan(&symmetric_units_inputs(subcell_half_turn).with_depth(1))
+        .expect_err("half_turn images in a subcell must be refused");
+    let joined: String = err
+        .iter()
+        .map(|d| d.message.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        joined.contains(
+            "`images` makes `c1` and `c2` each other's images under `half_turn` in a subcell"
+        ),
+        "{joined}"
+    );
+
+    // 2. In a flat multi-frame block layout, `frame(..., images = [(_, _, "half_turn")],
+    //    top_to_bottom = True)` without `axis` keeps its midpoint axis height
+    //    source (`frame_fills[0].top_to_bottom[0].images`).
+    let frame_half_turn = r#"def layout():
+    left = frame(
+        "left",
+        [
+            capacitor_units("c1", "CU CU", legs = "up"),
+            capacitor_units("c2", "CV CV", legs = "down"),
+        ],
+        images = [("c1", "c2", "half_turn")],
+        gaps = [exact_gap("c1", "c2", 1000)],
+        top_to_bottom = True,
+    )
+    right = frame(
+        "right",
+        [
+            rail("top", "vdd"),
+            row("loads", "M3 | M4", sd = "down"),
+            row("pair", "M1 | M2", sd = "up"),
+            row("tail", "M0", sd = "up"),
+            rail("ground", "vss"),
+            resistors("bias", "R0 R1", tap = "down"),
+            resistors("bias2", "R2", tap = "down"),
+            capacitors("cap", "C0", contacts = "left"),
+        ],
+    )
+    place_rows([left, right], align = "bottom")
+"#;
+    let outputs = run(&symmetric_units_inputs(frame_half_turn))
+        .unwrap_or_else(|e| panic!("flat half_turn frame must succeed: {e:?}"));
+    let [left_fill, _] = &outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", outputs.expanded.frame_fills);
+    };
+    assert_eq!(left_fill.frame, "left");
+    let images: Vec<(&str, &str)> = left_fill.top_to_bottom[0]
+        .images
+        .iter()
+        .map(|p| (p.upper.as_str(), p.lower.as_str()))
+        .collect();
+    assert_eq!(images, [("c1", "c2")]);
 }
