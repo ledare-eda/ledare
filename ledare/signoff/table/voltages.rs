@@ -1132,7 +1132,7 @@ pub fn voltages_lines_with_inheritance(
     };
     let mut items: Vec<&str> = known.items.iter().map(|(item, _)| item.as_str()).collect();
     items.sort();
-    let (issues, inherited_map): (Vec<(String, String)>, InheritedMap) =
+    let (issues, inherited_map, residual_report): (Vec<(String, String)>, InheritedMap, Report) =
         if let Some(verdict) = opt_out(&mut held, &[]) {
             common.extend(verdict);
             // An invalid whole-check opt-out is shared. A stale entry beside a
@@ -1145,10 +1145,10 @@ pub fn voltages_lines_with_inheritance(
                     }
                 }
             }
-            (found, HashMap::new())
+            (found, HashMap::new(), held.clone())
         } else if !held.error.is_empty() {
             common.push(held.error.clone());
-            (Vec::new(), HashMap::new())
+            (Vec::new(), HashMap::new(), held.clone())
         } else {
             let entries: Vec<(String, pool_reading::Listed)> = known
                 .items
@@ -1199,7 +1199,7 @@ pub fn voltages_lines_with_inheritance(
                     dst.known_by = src.known_by.clone();
                 }
             }
-            (found, inh_map)
+            (found, inh_map, outcome.residual)
         };
 
     let mut rows: Vec<Report> = PARTS
@@ -1221,8 +1221,11 @@ pub fn voltages_lines_with_inheritance(
     let mut by_item: HashMap<String, BTreeSet<&str>> = HashMap::new();
     let mut by_entry: HashMap<String, BTreeSet<&str>> = HashMap::new();
     let mut inherited_by_entry: HashMap<String, BTreeSet<&str>> = HashMap::new();
+    let mut residual_over_by_item: HashMap<String, BTreeSet<&str>> = HashMap::new();
     let mut over_by_item: HashMap<String, BTreeSet<&str>> = HashMap::new();
-    let covers: HashMap<String, Vec<CauseAt>> = coverage(&held).into_iter().collect();
+    let residual_covers: HashMap<String, Vec<CauseAt>> =
+        coverage(&residual_report).into_iter().collect();
+    let held_covers: HashMap<String, Vec<CauseAt>> = coverage(&held).into_iter().collect();
     for list in [List::Supplies, List::Terminals, List::Transients] {
         for (idx, finding) in voltages_reading::list(&held, list).iter().enumerate() {
             let part = if finding.transient_figure.is_set() {
@@ -1259,35 +1262,67 @@ pub fn voltages_lines_with_inheritance(
                 .entry(finding.item.clone())
                 .or_default()
                 .insert(part);
-            // A node can cover several quantities on different rows. Keep
-            // its acceptance on each affected row, without making it stale
-            // on a row whose findings all meet their figures. Track inherited
-            // findings separately in `inherited_by_entry` so they carry no
-            // parent listing acceptance, yet any stale parent listing that
-            // covered only inherited findings still routes to the row holding
-            // those inherited findings (for example `transients`).
+            // A node can cover several quantities on different rows. Keep its
+            // live acceptance strictly on rows of residual findings using
+            // `residual_covers` (and `finding.known_by`), without letting an
+            // inherited finding's cause node pollute a residual row when both
+            // share `finding.item`. Track inherited findings separately in
+            // `inherited_by_entry`, matching `(l, k) == (list, idx)` against
+            // `held_covers`, so stale listings that covered only inherited
+            // findings route strictly to the row holding those inherited
+            // findings.
             if finding.over {
                 over_by_item
                     .entry(finding.item.clone())
                     .or_default()
                     .insert(part);
-                let mut names = Vec::new();
-                for &(l, k, c) in covers.get(&finding.item).map_or(&[][..], Vec::as_slice) {
-                    let what =
-                        cause(finding).map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
-                    let node = &voltages_reading::list(&held, l)[k].causes[c].node;
-                    names.push(format!("{node}: {what}"));
-                }
-                if names.is_empty() {
-                    names.push(finding.item.clone());
-                }
-                let target = if is_inherited.is_none() {
-                    &mut by_entry
+                if is_inherited.is_none() {
+                    residual_over_by_item
+                        .entry(finding.item.clone())
+                        .or_default()
+                        .insert(part);
+                    if !finding.known_by.is_empty() {
+                        by_entry
+                            .entry(finding.known_by.clone())
+                            .or_default()
+                            .insert(part);
+                    }
+                    let mut names = Vec::new();
+                    for &(l, k, c) in residual_covers
+                        .get(&finding.item)
+                        .map_or(&[][..], Vec::as_slice)
+                    {
+                        let what = cause(finding)
+                            .map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
+                        let node = &voltages_reading::list(&residual_report, l)[k].causes[c].node;
+                        names.push(format!("{node}: {what}"));
+                    }
+                    if names.is_empty() {
+                        names.push(finding.item.clone());
+                    }
+                    for name in names {
+                        by_entry.entry(name).or_default().insert(part);
+                    }
                 } else {
-                    &mut inherited_by_entry
-                };
-                for name in names {
-                    target.entry(name).or_default().insert(part);
+                    let mut names = Vec::new();
+                    for &(l, k, c) in held_covers
+                        .get(&finding.item)
+                        .map_or(&[][..], Vec::as_slice)
+                    {
+                        if (l, k) != (list, idx) {
+                            continue;
+                        }
+                        let what = cause(finding)
+                            .map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
+                        let node = &voltages_reading::list(&held, l)[k].causes[c].node;
+                        names.push(format!("{node}: {what}"));
+                    }
+                    if names.is_empty() {
+                        names.push(finding.item.clone());
+                    }
+                    for name in names {
+                        inherited_by_entry.entry(name).or_default().insert(part);
+                    }
                 }
             }
         }
@@ -1305,19 +1340,22 @@ pub fn voltages_lines_with_inheritance(
         if by_entry.contains_key(name) {
             continue;
         }
-        let parts = match inherited_by_entry.get(name) {
+        let parts = match residual_over_by_item.get(name) {
             Some(parts) if !parts.is_empty() => parts.clone(),
-            _ => match by_item.get(name) {
+            _ => match inherited_by_entry.get(name) {
                 Some(parts) if !parts.is_empty() => parts.clone(),
-                _ => {
-                    let node = node_entry(name);
-                    let part = if node.is_some_and(|(_, what)| what != "overshoot") {
-                        "junctions"
-                    } else {
-                        voltage_part(name.rsplit_once(": ").map_or(name.as_str(), |(_, q)| q))
-                    };
-                    BTreeSet::from([part])
-                }
+                _ => match by_item.get(name) {
+                    Some(parts) if !parts.is_empty() => parts.clone(),
+                    _ => {
+                        let node = node_entry(name);
+                        let part = if node.is_some_and(|(_, what)| what != "overshoot") {
+                            "junctions"
+                        } else {
+                            voltage_part(name.rsplit_once(": ").map_or(name.as_str(), |(_, q)| q))
+                        };
+                        BTreeSet::from([part])
+                    }
+                },
             },
         };
         by_entry.insert(name.clone(), parts);
@@ -1365,6 +1403,7 @@ pub fn voltages_lines_with_inheritance(
     for (item, message) in &issues {
         let parts = by_entry
             .get(item)
+            .or_else(|| residual_over_by_item.get(item))
             .or_else(|| over_by_item.get(item))
             .or_else(|| by_item.get(item));
         match parts {
@@ -1671,11 +1710,30 @@ fn items_problems(line: &Line) -> Vec<String> {
         let stale = line.sentences.iter().any(|s| {
             matches!(&s.of, Some(Says::Note(note)) if note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS))
         });
-        let short = matches!(
+        if row_over(&line.items) || stale {
+            let expected = crate::pool_shared::rated(line, Rating::NOT_OK);
+            if !crate::pool_shared::rating_matches(line, expected) {
+                found.push(
+                    "its rating isn't what its items over their figures and its stale statements say"
+                        .to_string(),
+                );
+            }
+        } else if matches!(
             line.rating.as_known(),
             Some(Rating::NOT_OK | Rating::NOT_FOLLOWED)
-        );
-        if short != (row_over(&line.items) || stale) {
+        ) {
+            found.push(
+                "its rating isn't what its items over their figures and its stale statements say"
+                    .to_string(),
+            );
+        }
+    } else if line
+        .sentences
+        .iter()
+        .any(|s| matches!(s.of, Some(Says::Failure(_))))
+    {
+        let expected = crate::pool_shared::rated(line, Rating::NOT_OK);
+        if !crate::pool_shared::rating_matches(line, expected) {
             found.push(
                 "its rating isn't what its items over their figures and its stale statements say"
                     .to_string(),

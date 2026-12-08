@@ -635,16 +635,27 @@ pub fn problems(line: &Line) -> Vec<String> {
             Err(_) => say("its items' worst is refused"),
         }
         accepted_problems(line, &line.items.iter().collect::<Vec<_>>(), true, &mut say);
-        // Rated Not OK (Not followed of a guideline's) where a net is over
-        // its figure, and only there.
-        let not_ok = matches!(
+        // Rated Not OK (Not followed of a guideline's, or cross-basis via
+        // `PdkList.item_basis` when an over item justifies it) where a net is
+        // over its figure, and only there.
+        if line.items.iter().any(|i| i.over) {
+            let expected = crate::pool_shared::rated(line, Rating::NOT_OK);
+            if !crate::pool_shared::rating_matches(line, expected) {
+                say("its rating isn't its items' over");
+            }
+        } else if matches!(
             line.rating.as_known(),
             Some(Rating::NOT_OK | Rating::NOT_FOLLOWED)
-        );
-        if not_ok != line.items.iter().any(|i| i.over) {
+        ) {
             say("its rating isn't its items' over");
         }
     } else {
+        if failing {
+            let expected = crate::pool_shared::rated(line, Rating::NOT_OK);
+            if !crate::pool_shared::rating_matches(line, expected) {
+                say("its rating isn't its items' over");
+            }
+        }
         accepted_problems(
             line,
             &line.items.iter().collect::<Vec<_>>(),

@@ -490,7 +490,6 @@ pub fn problems(line: &Line) -> Vec<String> {
     if !by.estimates.is_empty() {
         say("it names an estimate, which the check holds none of");
     }
-    let rating = line.rating.as_known();
     let expected = rating_of(line, shape).unwrap_or_else(|| {
         if held.iter().any(|i| i.over) {
             rated(line, Rating::NOT_OK)
@@ -502,7 +501,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             Rating::UNCHECKED
         }
     });
-    if !crate::pool_shared::rating_matches(rating, expected) {
+    if !crate::pool_shared::rating_matches(line, expected) {
         say("its rating isn't its items'");
     }
     // What checked it.

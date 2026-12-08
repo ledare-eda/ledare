@@ -530,7 +530,7 @@ pub fn problems(line: &Line) -> Vec<String> {
     } else {
         Rating::OK
     });
-    if !crate::pool_shared::rating_matches(line.rating.as_known(), expected) {
+    if !crate::pool_shared::rating_matches(line, expected) {
         say("its rating isn't its items'");
     }
     for estimate in &by.estimates {

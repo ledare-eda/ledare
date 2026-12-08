@@ -20,7 +20,8 @@
 use buffa::Message;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Basis, CheckedBy, Family, HeldEstimate, Inherited, Item, LeftOut, Line, Place, Rating, Resting,
-    Sentence, estimate_note, held_estimate, left_out::Whose, resting, sentence::Of as Says,
+    Sentence, estimate_note, held_estimate, left_out::Whose, note::Kind as NoteKind, resting,
+    sentence::Of as Says,
 };
 
 use crate::accepts::{INHERITED, KNOWN_VIOLATION, same_bound};
@@ -126,16 +127,48 @@ pub fn rated(line: &Line, rating: Rating) -> Rating {
     }
 }
 
-/// Whether `actual` matches `expected`, allowing `Rating::NOT_OK` and
-/// `Rating::NOT_FOLLOWED` interchangeably on shortfall/failing lines because
-/// `PdkList.item_basis` can override individual items' basis in either
-/// direction (`lines::finish_listed_slot`).
-pub fn rating_matches(actual: Option<Rating>, expected: Rating) -> bool {
-    match expected {
-        Rating::NOT_OK | Rating::NOT_FOLLOWED => {
-            matches!(actual, Some(Rating::NOT_OK | Rating::NOT_FOLLOWED))
+/// Whether `line.rating` matches `expected`, allowing `PdkList.item_basis`
+/// cross-basis ratings only when `lines::finish_listed_slot` can produce them:
+/// - `Basis::RULE` with expected `Rating::NOT_OK`: accepts
+///   `Rating::NOT_FOLLOWED` only when there is no `Failure` or
+///   `STALE_FORWARD_BIAS` sentence and at least one rated `over` item can carry
+///   a guideline override.
+/// - `Basis::GUIDELINE` with expected `Rating::NOT_FOLLOWED`: accepts
+///   `Rating::NOT_OK` only when at least one rated `over` item can carry a rule
+///   override.
+/// - Every other expected rating (`OK`, `UNCHECKED`, `UNLISTED`, ...) must
+///   match `expected` exactly.
+pub fn rating_matches(line: &Line, expected: Rating) -> bool {
+    let actual = line.rating.as_known();
+    if actual == Some(expected) {
+        return true;
+    }
+    let family = line.family.as_known();
+    let has_rated_over = line
+        .items
+        .iter()
+        .any(|i| i.over && (family != Some(Family::VOLTAGES) || crate::voltages::rated(i)));
+    if !has_rated_over {
+        return false;
+    }
+    match (line.basis.as_known(), expected, actual) {
+        (Some(Basis::GUIDELINE), Rating::NOT_FOLLOWED, Some(Rating::NOT_OK)) => true,
+        (Some(Basis::RULE), Rating::NOT_OK, Some(Rating::NOT_FOLLOWED)) => {
+            let has_failure = line
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_))));
+            let has_stale_forward_bias = family == Some(Family::VOLTAGES)
+                && line.sentences.iter().any(|s| {
+                    matches!(
+                        &s.of,
+                        Some(Says::Note(note))
+                            if note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS)
+                    )
+                });
+            !has_failure && !has_stale_forward_bias
         }
-        other => actual == Some(other),
+        _ => false,
     }
 }
 

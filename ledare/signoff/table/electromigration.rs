@@ -740,13 +740,18 @@ pub fn problems(line: &Line) -> Vec<String> {
             (Ok(_), _) => say("its worst isn't its items'"),
             (Err(_), _) => say("its items' worst is refused"),
         }
-        // Rated Not OK (Not followed of a guideline's) where a layer's
+        // Rated Not OK (Not followed of a guideline's, or cross-basis via
+        // `PdkList.item_basis` when an over item justifies it) where a layer's
         // worst that a limit holds is over it, and only there.
-        let not_ok = matches!(
+        if held.iter().any(|(_, _, over)| *over) {
+            let expected = crate::pool_shared::rated(line, Rating::NOT_OK);
+            if !crate::pool_shared::rating_matches(line, expected) {
+                say("its rating isn't its items' over");
+            }
+        } else if matches!(
             line.rating.as_known(),
             Some(Rating::NOT_OK | Rating::NOT_FOLLOWED)
-        );
-        if not_ok != held.iter().any(|(_, _, over)| *over) {
+        ) {
             say("its rating isn't its items' over");
         }
         // What no source limits, and what the block declines, as the
@@ -863,6 +868,12 @@ pub fn problems(line: &Line) -> Vec<String> {
             say("a worst's over isn't what the block accepts");
         }
     } else {
+        if failing {
+            let expected = crate::pool_shared::rated(line, Rating::NOT_OK);
+            if !crate::pool_shared::rating_matches(line, expected) {
+                say("its rating isn't its items' over");
+            }
+        }
         accepted_problems(
             line,
             &line.items.iter().collect::<Vec<_>>(),
