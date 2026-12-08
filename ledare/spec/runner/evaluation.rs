@@ -250,13 +250,17 @@ impl Evaluation<'_> {
             measurement.test = format!("test_{}", test.name);
             measurement.condition = MessageField::some(recorded_condition.clone());
             let mut of = group.clone();
-            // Of each({...}), its member's key, which its label has.
-            if let Some(entry) = stated
-                .entries
-                .iter()
-                .find(|entry| stated.label.replacen("{}", &entry.name, 1) == measurement.label)
+            // Of each(...), its member's key, which its label has in its
+            // `{}`, once: of a dict that it writes, or of the collection's
+            // keys that only the run knows.
+            if stated.each
+                && let Some((before, after)) = stated.label.split_once("{}")
+                && let Some(key) = measurement
+                    .label
+                    .strip_prefix(before)
+                    .and_then(|rest| rest.strip_suffix(after))
             {
-                of.key = entry.name.clone();
+                of.key = key.to_owned();
             }
             measurement.group = MessageField::some(of);
             recorded.measurements.push(measurement);

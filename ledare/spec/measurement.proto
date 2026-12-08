@@ -165,8 +165,10 @@ message Group {
   // tells a group's expectation, its groups and its errors by this
   // (`TestError.expectation`).
   int32 expectation = 4;
-  // Of `each({...})`, the key of the member that the measurement is of, as
-  // its label has it in its `{}`; empty of any other expectation.
+  // Of `each(...)`, the key of the member that the measurement is of, as its
+  // label has it in its `{}`: of a dict that it writes, or of the
+  // collection's keys that only the run knows; empty of any other
+  // expectation.
   string key = 5;
 }
 

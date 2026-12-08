@@ -7524,3 +7524,49 @@ fn a_groups_records_name_its_expectation_by_its_position_and_a_members_key() {
         ]
     );
 }
+
+#[test]
+fn a_grouped_each_over_keys_that_only_the_run_knows_records_each_members_key() {
+    // each(layout().coupling["ibias"]) against a bound, the greatest over
+    // the supply of a scaled farad, one group: each aggressor's measurement
+    // records its key and its expectation, as the run reads the keys.
+    let block = BlockUnderTest {
+        coupling: [(
+            "ibias".to_string(),
+            Coupling {
+                aggressors: [("clk", 1e-15), ("out", 2e-15)]
+                    .iter()
+                    .map(|(net, farads)| (net.to_string(), q(*farads, "F")))
+                    .collect(),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..reported()
+    };
+    let text = crate::tests::spec_text(
+        r#""c": test(
+            conditions = supplies(1.0, 1.1),
+            derived = [bound := greatest(q("1 F") * condition().supply_scale, over = "supply")],
+            expect = [at_most(each(layout().coupling["ibias"]), bound, label = "ibias_{}")],
+        ),"#,
+    );
+    let found = report_of(
+        &spec_format::read_spec(&text).expect("the spec reads"),
+        &protocol::Responses::default(),
+        &block,
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("a report");
+    assert!(found.errors.is_empty(), "{:?}", found.errors);
+    let keyed: Vec<(&str, i32, &str)> = found
+        .measurements
+        .iter()
+        .filter(|m| m.test == "test_c")
+        .map(|m| (m.label.as_str(), m.group.expectation, m.group.key.as_str()))
+        .collect();
+    assert_eq!(keyed, [("ibias_clk", 0, "clk"), ("ibias_out", 0, "out")]);
+}

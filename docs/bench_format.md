@@ -1016,10 +1016,10 @@ spec(
   group, the group's conditions and the expectation's position among its test's
   (`TestError.label`, `TestError.group_conditions`, `TestError.expectation`), by
   which a reader tells it from another expectation's error at the same group; a
-  group's measurement records the expectation's position too, and of
-  `each({...})` its member's key (`Group.expectation`, `Group.key`), as a label
-  is no expectation's identity. A report's words say a group's measurement by
-  its record, the axes that it keeps and then every axis that its reductions
+  group's measurement records the expectation's position too, and of `each(...)`
+  its member's key, run-time keys too (`Group.expectation`, `Group.key`), as a
+  label is no expectation's identity. A report's words say a group's measurement
+  by its record, the axes that it keeps and then every axis that its reductions
   collapse, `ss, vdd 1.98 V, over temperature`, `over input`; an error at a
   group's condition, which holds no record, is said by the corner, the
   temperature and the supply that its condition lacks, as the datasheet and the

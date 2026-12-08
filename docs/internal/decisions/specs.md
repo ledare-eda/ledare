@@ -4071,7 +4071,8 @@ and the expectation's position among its test's (`TestError.label`,
 `TestError.group_conditions`, `TestError.expectation`), as two expectations'
 errors at one group have one condition, which a reader would take one for the
 other by; a group's measurement records the expectation's position too, and of
-`each({...})` its member's key (`Group.expectation`, `Group.key`), as a label is
+`each(...)` its member's key, of a dict that it writes or of the collection's
+keys that only the run knows (`Group.expectation`, `Group.key`), as a label is
 no expectation's identity, two expectations sharing one or a `{}` template
 having its keys at a run alone, so that a reader tells a group's expectation,
 its groups and its errors by the record and never by a label's words; the
