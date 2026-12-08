@@ -816,7 +816,8 @@ spec(
   the run refuses a net that isn't sensitive.
 - Several figures are `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`,
   `least(...)` or `peak_to_peak(...)`, the expectation's whole value (never
-  inside arithmetic, another reduction, a statistic, a limit or a formula):
+  inside arithmetic, another reduction, a statistic or a formula, nor in a
+  limit, but for `each(...)` as a bound of an `each(...)` expectation, below):
   `each` holds each key's figure to the limit as a measurement of its own,
   labelled by its key in the label's `{}`; `worst` holds every one to it as one
   measurement of the one nearest failing, which records its key, how many there
