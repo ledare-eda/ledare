@@ -2984,7 +2984,7 @@ mod reading {
             "curve[0]",
             "curve[\"outa\"]",
             "weights.dnl_magnitude[1:]",
-            "every(curve.current_budget)",
+            "nothing(curve.current_budget)",
             "worst(weights.dnl_magnitude[1:10:2])",
             "each(curve.a[1:].b[2:])",
             "each(curve.outputs.steps[0].items[1:])",

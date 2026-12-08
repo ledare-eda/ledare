@@ -794,24 +794,24 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
 
 0. **[The reading test](#the-reading-test).** No code. What it finds may rename
    a word of steps 3 to 5 before it lands; a word of step 1 or 2 that it renames
-   after is one more earlier form to refuse.
+   after is renamed again, the old word simply gone.
 
-1. **`every` becomes `worst`.** The reader's word and an arm that refuses
-   `every(...)` with what to write; the printer's; the word in the messages of
-   the format's checker (`check.rs`, `structure.rs`, `schema.rs`, `names.rs`)
-   and of the runner where they are of a spec's text (`runner/evaluation.rs`,
-   `runner/scope.rs`); and in the verification view, which writes an
-   expectation's value as text (`fill.rs`) and reads the word back off it
-   (`results_html.rs`). `several.rs` and `recording.rs` are the core's, whose
-   words the Python's checks give too, so theirs are weighed apart. The comments
-   that describe the written word follow, in `format.proto`,
-   `measurement.proto`, the view's `bench_view.proto` and the measurements'
-   `figure.proto` and `figure.py`. The model's field `Expectation.every`, the
-   report's `Measurement.every` and the view's fields keep their names. 21
-   expectations of four specs, the double tail's 9, the StrongARM's 6, the
-   CDAC's 4 and the current DAC's 2; their format tests; the tests and fixtures
-   of the format, the runner and the view that write the word,
-   `framework_tests/private/bench_view_blocks_test.py` among them;
+1. **`every` becomes `worst`.** The reader's word, the old one simply gone (the
+   lead decided on 2026-12-08 that a renamed word gets no refusal of its own);
+   the printer's; the word in the messages of the format's checker (`check.rs`,
+   `structure.rs`, `schema.rs`, `names.rs`) and of the runner where they are of
+   a spec's text (`runner/evaluation.rs`, `runner/scope.rs`); and in the
+   verification view, which writes an expectation's value as text (`fill.rs`)
+   and reads the word back off it (`results_html.rs`). `several.rs` and
+   `recording.rs` are the core's, whose words the Python's checks give too, so
+   theirs are weighed apart. The comments that describe the written word follow,
+   in `format.proto`, `measurement.proto`, the view's `bench_view.proto` and the
+   measurements' `figure.proto` and `figure.py`. The model's field
+   `Expectation.every`, the report's `Measurement.every` and the view's fields
+   keep their names. 21 expectations of four specs, the double tail's 9, the
+   StrongARM's 6, the CDAC's 4 and the current DAC's 2; their format tests; the
+   tests and fixtures of the format, the runner and the view that write the
+   word, `framework_tests/private/bench_view_blocks_test.py` among them;
    `docs/bench_format.md`, `writing_a_block.md` and `measurement_types.md`; the
    two blocks' READMEs that write it. Proposals that are done keep their words.
    A report whose error names the word changes that text. No simulation runs
