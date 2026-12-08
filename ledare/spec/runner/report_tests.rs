@@ -5011,7 +5011,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/g is recorded in dB and in V/V: a label's measurements are in one unit at every condition, its limit's",
+                run_message: "test_t/g is recorded in V/V and in dB: a label's measurements are in one unit at every condition, its limit's",
             },
         },
         // Round 2 probe: table whose cases have file-backed units, all matching
@@ -5362,7 +5362,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/c_a is recorded in fF and in F: a label's measurements are in one unit at every condition, its limit's",
+                run_message: "test_t/c_a is recorded in F and in fF: a label's measurements are in one unit at every condition, its limit's",
             },
         },
         // Label collision with same unit is valid at both plan and run.
@@ -5548,7 +5548,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/current is recorded in uA and in mA: a label's measurements are in one unit at every condition, its limit's",
+                run_message: "test_t/current is recorded in mA and in uA: a label's measurements are in one unit at every condition, its limit's",
             },
         },
         Case {
@@ -5583,7 +5583,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/i is recorded in uA and in mA: a label's measurements are in one unit at every condition, its limit's",
+                run_message: "test_t/i is recorded in mA and in uA: a label's measurements are in one unit at every condition, its limit's",
             },
         },
         Case {

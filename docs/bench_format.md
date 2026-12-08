@@ -1032,11 +1032,12 @@ spec(
   in its `{}`, of a dict that it writes, `each({"span": ...})`, or of a dict by
   key that it reads, whose keys are the collection's; of an `each(...)` over
   keys that only the run's measurements know, the run refuses the label,
-  recording its test's error with the label, once however its shards came, and
-  no summary of it. A test's `after_layout(conditions = ...)` runs each group of
-  its reductions over conditions whole or not at all, which the plan holds on
-  both checks: after layout a reduction covers the points that it covers before
-  layout, and the post-layout check runs and reports the groups that it keeps.
+  recording its test's error with the label, once however its shards came and in
+  whatever order, and no summary of it. A test's
+  `after_layout(conditions = ...)` runs each group of its reductions over
+  conditions whole or not at all, which the plan holds on both checks: after
+  layout a reduction covers the points that it covers before layout, and the
+  post-layout check runs and reports the groups that it keeps.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each

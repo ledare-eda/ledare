@@ -692,7 +692,7 @@ class DatasheetTest(unittest.TestCase):
         sweep's report, whose summary its run dropped, or in two shards,
         each with its summary, shows its error, once, and no pass."""
         problem = (
-            "test_offset/offset is recorded in mV and in V: a label's "
+            "test_offset/offset is recorded in V and in mV: a label's "
             "measurements are in one unit at every condition, its limit's"
         )
 
