@@ -164,12 +164,16 @@ butting edge (`DF.11`, `300 nm`) and the tap contact column (`420 nm`).
        (such as `"vss"`) is used only when no recognized finger occupies the
        floor. A block declining a generated dummy's U names its generated item
        (e.g., `item: "dummy1"`, `at_most: 1`).
-7. **Pre-layout `ad`/`as`/`pd`/`ps` uses the canonical default unbutted
-   estimate.** Pre-layout `source_drain(...)` in
+7. **Pre-layout `ad`/`as`/`pd`/`ps` uses class-scoped canonical default unbutted
+   estimates.** Pre-layout `source_drain(...)` in
    `ledare/toolbox/ngspice/compile/writer/spice_writer.rs` stays independent of
-   layout statements (tracked separately in #317) and computes the exact
-   default-neck dog-bone area and perimeter for
-   `finger_width_nm < flared_width_nm`.
+   layout statements (tracked separately in #317) and applies the default-neck
+   dog-bone area and perimeter only for device classes that declare qualified
+   flared geometry (`DeviceClass.flared_source_drain`, when
+   `finger_width_nm < width_nm`). Unqualified classes (such as `gf180mcuD`
+   `thick_oxide` `nfet_06v0`/`pfet_06v0`, whose `PL.5b` minimum is `300 nm` and
+   whose row qualification is deferred) omit `flared_source_drain` and remain on
+   the straight `SourceDrain` formula.
 
 ## Step 0 probe results (`gf180mcuD`)
 
@@ -416,10 +420,26 @@ recording their bounding rectangles in `active` for `Row.active`:
      `base_dims` be the region's **pre-flare** `Dimensions` from
      `dims(region_matched, Some(index))` (`&d`, `&m`, `&bd`, or `&bm` before
      applying `effective_dimensions`).
-   - **Case A (`w_max >= pad_h`, e.g. `220 ~ 500 nm`):** Existing `stepped(...)`
-     with `base_dims` handles it unchanged
+   - **Case A (`w_max >= pad_h`, e.g. `220 ~ 500 nm` or `385 ~ 830 nm`):**
+     Existing `stepped(...)` with `base_dims` handles it unchanged
      (`length = spacing.max(step_room(tech, least, base_dims))`; the wider side
-     holds the contact column).
+     holds the contact column) so straight stepped rows do not move.
+     - **`contact_coverage` note (`contact_coverage.rs:291-303`):** Because
+       `stepped(...)` and `contact_coverage.rs` are kept unchanged, a Case A
+       butted step whose wide partner holds only a single centered cut starting
+       above `w_min / 2` inherits the exact same `contact_coverage` guideline
+       behavior (`estimated_contact_coverage`, `305 nm` limit on `gf180mcuD`) as
+       existing straight butted steps: on `385 ~ 830 nm` (butted), the single
+       cut starts at `y = 305 nm`, above the `y = 192.5 nm` overlap midpoint, so
+       the coverage graph joins the two rectangles at `y = 192.5 nm` and reports
+       a `385 nm > 305 nm` guideline finding between their `y = 0` endpoints
+       (just as existing straight `420 ~ 830 nm` butted reports `420 nm`).
+       Stepping into a 2-cut wide finger (`385 ~ 890 nm` butted, bottom cut at
+       `y = 100–320 nm` containing `y = 192.5 nm`) produces zero coverage
+       findings. Existing straight-step geometry and `contact_coverage` goldens
+       are preserved; blocks encountering that guideline on a single-cut wide
+       partner either widen the partner to a 2-cut width (`>= 890 nm` butted) or
+       decline the guideline.
    - **Case B (`w_max < pad_h`, e.g. `220 ~ 300 nm` or `300 ~ 220 nm`):**
      Combine all four constraints explicitly using `base_dims` for the step
      extension and `flared_shared` (from
@@ -474,19 +494,25 @@ recording their bounding rectangles in `active` for `Row.active`:
        (`butted_taps.rs:1214`):** `base` spans `x0..x1` at `0..w` directly, so
        `Finger.diffusion` reaches the outer edge and `butted_taps` attributes
        the outer butted tap to the live device, including across `dummies > 0`.
-     - **`signoff/contact_coverage` (`contact_coverage.rs:156-303`):** Because
-       `base` touches the gate (`along_y = true`) AND overlaps the contact (on
-       `gf180mcuD`, `220 nm > 100 nm >= 70 nm`), `spans_of` marks
+     - **`signoff/contact_coverage` (`contact_coverage.rs:156-303`):** On
+       equal-width flared regions, Case B flared steps (`w_max < pad_h`), and
+       2-cut Case A steps (e.g., `385 ~ 890 nm` butted), `base` touches the gate
+       (`along_y = true`) AND overlaps the contact (on `gf180mcuD`,
+       `220 nm > 100 nm >= 70 nm`), so `spans_of` marks
        `[diff_ends, min(w, diff_ends + contact)]` covered on `base` (leaving
        uncovered tails of at most `100 nm` at `y = 0` and `95 nm` at `y = w`,
        well below `gf180mcuD`'s `305 nm` estimate—including at the `355 nm`
        ordinary and `415 nm` butted boundaries!) and marks the overlap midpoint
-       reached on both `base` and `pad`. No change to `contact_coverage.rs` is
-       needed, and straight stepped rows are untouched. *(Note: on any future
-       PDK where `min_finger_width_nm <= diff_ends` so `base` would not overlap
-       the contact, contact coverage, matching, and matched-cuts would need
-       explicit multi-rect traversal; assert `w > diff_ends` where relied upon
-       or extend those readers when onboarding such a PDK.)*
+       reached on both `base` and `pad`, producing **zero** findings. On Case A
+       butted steps into a single-cut wide finger (such as `385 ~ 830 nm`,
+       above), `stepped(...)` and `contact_coverage.rs` remain unchanged so
+       straight-step behavior and existing goldens are preserved (producing the
+       expected `385 nm > 305 nm` guideline finding, matching straight
+       `420 ~ 830 nm` butted). *(Note: on any future PDK where
+       `min_finger_width_nm <= diff_ends` so `base` would not overlap the
+       contact, contact coverage, matching, and matched-cuts would need explicit
+       multi-rect traversal; assert `w > diff_ends` where relied upon or extend
+       those readers when onboarding such a PDK.)*
      - **`signoff/matching` (`matching_measures.rs:987-1015`) and
        `signoff/matched_cuts` (`matched_cuts.rs:143-248`):** Because `base` both
        touches the channel (`on_side` / `r.touches(c) && !r.overlaps(c)`) AND
@@ -567,7 +593,7 @@ recording their bounding rectangles in `active` for `Row.active`:
   touching/overlapping flared rectangles into one region carrying current from
   both necks.
 
-### 5. PDK descriptor & pre-layout netlister (`SourceDrain` + `spice_writer.rs`)
+### 5. PDK descriptor & pre-layout netlister (`DeviceClass.flared_source_drain` + `spice_writer.rs`)
 
 `SourceDrain` in `ledare/pdk/pdk.proto` is already the deliberate descriptor
 bridge (`shared_nm`, `end_nm` in `gf180mcuD.txtpb:154-162` and
@@ -575,54 +601,83 @@ bridge (`shared_nm`, `end_nm` in `gf180mcuD.txtpb:154-162` and
 `ledare/layout` while `ledare/layout/source_drain_test.py` holds those fields
 equal to `mos.dimensions(Tech(pdk), length)` (an explicit, test-enforced
 exception to the general derived-figure rule in
-[pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#pdks)). Extend
-`SourceDrain` with four optional fields for the canonical default unbutted
-flared geometry:
+[pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#pdks)). Because
+different device classes on the same PDK have different poly-to-diffusion
+clearance rules (`PL.5a = 100 nm` on `gf180mcuD` `core` vs `PL.5b = 300 nm` on
+`thick_oxide`, whose flared row qualification is deferred), attach the optional
+default unbutted flared geometry **per `DeviceClass`** rather than globally on
+`SourceDrain`:
 
 ```protobuf
-message SourceDrain {
-  int64 shared_nm = 1;
-  int64 end_nm = 2;
-  int64 uncontacted_nm = 3;
-  int64 widest_uncontacted_nm = 4;
+message DeviceClass {
+  string name = 1;
+  string description = 2;
+  ledare.Quantity nominal_supply = 3 [(ledare.dimension) = "V"];
+
+  MosfetCell nmos = 4;
+  MosfetCell pmos = 5;
   // Default unbutted flared ("dog-bone") geometry for fingers narrower than
-  // `flared_width_nm`. Either all four are 0 (PDKs whose supported minimum
-  // finger width already holds a straight contact column, e.g. sky130A) or all
-  // four are positive with `flared_end_nm > flared_neck_nm` and
-  // `flared_shared_nm > 2 * flared_neck_nm`.
-  int64 flared_width_nm = 5;
-  int64 flared_neck_nm = 6;
-  int64 flared_end_nm = 7;
-  int64 flared_shared_nm = 8;
+  // `width_nm` in this device class. Omitted (or all-zero) when the class has
+  // no qualified flared-contact row geometry (e.g., sky130A, or gf180mcuD
+  // thick_oxide while PL.5b row qualification is deferred).
+  FlaredSourceDrain flared_source_drain = 6;
+}
+
+message FlaredSourceDrain {
+  // Either all four are 0 (no flare) or all four are positive with
+  // `end_nm > neck_nm` and `shared_nm > 2 * neck_nm`.
+  int64 width_nm = 1;
+  int64 neck_nm = 2;
+  int64 end_nm = 3;
+  int64 shared_nm = 4;
 }
 ```
 
-- **Values:** On `gf180mcuD`: `flared_width_nm: 360`, `flared_neck_nm: 110`,
-  `flared_end_nm: 470`, `flared_shared_nm: 580`. On `sky130A`: all four `0`.
-- **Validation:** `source_drain(...)` in `spice_writer.rs` (and
-  `source_drain_test.py` / `pdk_files_test.py`) accepts all-zero or a complete,
-  geometrically consistent positive set, and rejects partial or inconsistent
-  sets (`flared_end_nm <= flared_neck_nm` or
-  `flared_shared_nm <= 2 * flared_neck_nm`).
+- **Values:**
+  - `gf180mcuD`: `device_classes` `"core"` (`nfet_03v3`, `pfet_03v3`) sets
+    `flared_source_drain { width_nm: 360 neck_nm: 110 end_nm: 470 shared_nm: 580 }`.
+    `device_classes` `"thick_oxide"` (`nfet_06v0`, `pfet_06v0`) omits
+    `flared_source_drain` so a legal `300 nm` `nfet_06v0` or `pfet_06v0` stays
+    on the straight `SourceDrain` formula instead of inheriting core's `110 nm`
+    neck while `PL.5b` thick-oxide row qualification is deferred. When
+    `thick_oxide` is later qualified, it populates its own `flared_source_drain`
+    on `device_classes` `"thick_oxide"` without a schema change.
+  - `sky130A`: omitted on all device classes.
+- **Validation:** `source_drain(m, geometry, flared)` in `spice_writer.rs` (and
+  `source_drain_test.py` / `pdk_files_test.py`) accepts `None` / all-zero or a
+  complete, geometrically consistent positive set (`width_nm > 0`,
+  `neck_nm > 0`, `end_nm > neck_nm`, `shared_nm > 2 * neck_nm`), and rejects
+  partial or inconsistent sets.
 - **Pre-layout calculation (`spice_writer.rs`):**
-  - Applies only when `flared_width_nm > 0 && width < flared_width_nm` for the
-    canonical default unbutted estimate.
+  - `mosfet_line` (`spice_writer.rs:326`, also called by `finger_lines` at
+    `:427`) resolves `m.cell` against `pdk.device_classes`
+    (`c.nmos.cell == m.cell || c.pmos.cell == m.cell`) and passes that class's
+    optional `flared_source_drain` to
+    `source_drain(m, &pdk.source_drain, flared)`.
+  - Applies the canonical default unbutted flared formula only when `flared` is
+    present/non-zero AND `width < flared.width_nm`. Devices whose class omits
+    `flared_source_drain` (e.g., `nfet_06v0`/`pfet_06v0` at `300 nm`) stay on
+    the straight `SourceDrain` formula.
   - Preserves `gates = m.fingers * m.multiplier`, the existing odd/even region
     allocation (including `gates == 0 -> (0, 0, 0, 1)` and
     `gates < 0 -> zeros`), and `mosfet_line`'s existing `share` normalization,
     non-positive `share` rejection, and half-to-even rounding.
   - Leaves `nrd`/`nrs` and `sa`/`sb` on the extracted path (qualified separately
     in Step 3).
-- **Test oracle:** `source_drain_test.py` checks all four `flared_*` fields
-  against `mos.rs`'s default unbutted dog-bone geometry on every PDK.
-  `check_test.py` compares summed junctions **by net** using the existing
-  `_junctions` helper (`check_test.py:1587`, deltas `1e-4` area, `5e-3`
-  perimeter)—because Magic can swap source and drain on individual cards and
-  both PDKs' Netgen setups discard `ad`/`as`/`pd`/`ps`
+- **Test oracle:** `source_drain_test.py` checks `core.flared_source_drain`
+  against `mos.rs`'s default unbutted dog-bone geometry on every PDK and asserts
+  that `thick_oxide.flared_source_drain` is unset on `gf180mcuD` (and all
+  classes unset on `sky130A`). `spice_writer_tests.rs` adds a narrow `300 nm`
+  `nfet_06v0`/`pfet_06v0` thick-oxide regression verifying it uses straight
+  `SourceDrain` geometry alongside core `220–355 nm` flared and `sky130A`
+  straight `420 nm` checks. `check_test.py` compares summed junctions **by net**
+  using the existing `_junctions` helper (`check_test.py:1587`, deltas `1e-4`
+  area, `5e-3` perimeter)—because Magic can swap source and drain on individual
+  cards and both PDKs' Netgen setups discard `ad`/`as`/`pd`/`ps`
   ([rows.md](../internal/decisions/rows.md#rows))—and limits parity assertions
-  to canonical unbutted default-spacing single-device layouts (butted, split,
-  stepped, dummy-adjacent, and `least_spaces` layouts can legitimately differ
-  from the pre-layout default estimate, tracked in #317).
+  to canonical unbutted default-spacing single-device core layouts (butted,
+  split, stepped, dummy-adjacent, and `least_spaces` layouts can legitimately
+  differ from the pre-layout default estimate, tracked in #317).
 
 ## Steps
 
@@ -653,11 +708,14 @@ message SourceDrain {
    `y = 305–525 nm`), a straight mirrored `830 ~ 500 nm` mixed-run regression
    verifying the ordinary half's `830 nm` group keeps 2 contacts, and the
    `830 nm` `gf180mcuD` straight butted `head_contact_top` boundary).
-2. **Step 2 — Descriptor `SourceDrain` and pre-layout `spice_writer.rs`:** Add
-   the four optional `flared_*` fields to `pdk.proto` and `gf180mcuD.txtpb`,
-   implement flared area/perimeter and partial/inconsistent field rejection in
-   `spice_writer.rs`, and extend `spice_writer_tests.rs` and
-   `source_drain_test.py` (including `sky130A` straight 420 nm regression
+2. **Step 2 — Descriptor `DeviceClass.flared_source_drain` and pre-layout
+   `spice_writer.rs`:** Add `FlaredSourceDrain` on `DeviceClass` in `pdk.proto`
+   and populate it on `gf180mcuD.txtpb`'s `core` class only (leaving
+   `thick_oxide` and all `sky130A` classes unset); implement class-scoped flared
+   area/perimeter and partial/inconsistent field rejection in `spice_writer.rs`;
+   and extend `spice_writer_tests.rs` and `source_drain_test.py` (including a
+   narrow `300 nm` `nfet_06v0`/`pfet_06v0` `thick_oxide` straight-estimate
+   regression alongside core `220–355 nm` flared and `sky130A` straight `420 nm`
    checks).
 3. **Step 3 — Routed DRC, extraction, LVS, and sign-off qualification:** Extend
    `rows_check_test.py`, `check_test.py`, and sign-off fixture tests on
@@ -668,8 +726,10 @@ message SourceDrain {
      ordinary and `butted=True`, odd multi-finger and left-only/right-only
      butts, `dummies > 0` + `butted=True` + `matched=True`, mixed-run 3-finger
      `385 nm` `axis="shared"` with joined gate head, mixed-run
-     `385 385 ~ 830 nm` straight-axis flared row, untaken outer contact
-     (`M1.3`), `~` and `.` stepped joins, bare uncontacted joins,
+     `385 385 ~ 830 nm` straight-axis flared row (mandatory DRC clean in
+     `rows_check_test.py` with the deduplicated centered `830 nm` shared-axis
+     cut at `y = 305–525 nm`), untaken outer contact (`M1.3`), `~` and `.`
+     stepped joins (including `385 ~ 890 nm` butted), bare uncontacted joins,
      `least_spaces`, `sd="down"`, opposite-implant neighbors, and a guard ring
      near the tap-distance limit.
    - Explicit mandatory DRC + guideline checks, `finish`, Netgen LVS,
@@ -679,11 +739,16 @@ message SourceDrain {
      including generated dummy items `"dummy1"`, etc. with `devices = []`),
      `butted_taps` (including dummy-bridged attribution to the live device),
      `contact_coverage` (explicitly asserting zero findings at the `355 nm`
-     ordinary and `415 nm` butted boundaries), `matching` (asserting non-zero
-     contact counts and distances on flared outer ends and unchanged straight
-     stepped behavior), `matched_cuts` (asserting outer contact ownership plus a
-     negative fixture with a deliberately under-enclosed outer contact), and
-     `electromigration`.
+     ordinary and `415 nm` butted equal-width boundaries, on Case B flared steps
+     such as `220 ~ 300 nm`, and on 2-cut Case A steps such as `385 ~ 890 nm`
+     butted, while explicitly asserting the expected `385 nm > 305 nm`
+     `estimated_contact_coverage` guideline finding at the off-axis
+     `385 ~ 830 nm` butted step of the `385 385 ~ 830 nm` mixed-run fixture,
+     matching unchanged straight `420 ~ 830 nm` butted step behavior),
+     `matching` (asserting non-zero contact counts and distances on flared outer
+     ends and unchanged straight stepped behavior), `matched_cuts` (asserting
+     outer contact ownership plus a negative fixture with a deliberately
+     under-enclosed outer contact), and `electromigration`.
    - A `manual` qualification target running the exhaustive 5 nm grid sweep
      (`220–355 nm` ordinary, `220–415 nm` butted) through production rows +
      sign-off DRC/LVS.
