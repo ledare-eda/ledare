@@ -4779,7 +4779,7 @@ analysis by checking each child provider's repository-qualified `label` against
 empty `schematic` and `extracted` dicts and its children's providers) and a
 layoutless block or variant carries an empty `extracted` dict, so parents and
 variants can inspect them uniformly and emit targeted analysis-time refusals
-(step 3 of `docs/proposals/child_forms.md`). *Rejected:* placing
+(step 3 of `docs/proposals/done/child_forms.md`). *Rejected:* placing
 `BlockUnderTest` files on `LedareBlockInfo` (the block's `name` is not
 `testonly`, whereas its spec pools are); duplicating `LedareBlockUnderTest`
 actions outside the spec pools (would run the same work twice and risk drifting
@@ -4851,7 +4851,7 @@ indented `resting` lines in `print_summary` when
 `!report.child_forms.is_empty()` (leaving plain targets unchanged), and
 `ledare/signoff/table/spec.rs` recursively normalizes `<field>: ...` resting
 lines and child-owned stress sentences (steps 4 and 6 of
-`docs/proposals/child_forms.md`). *Rejected:* splicing inside
+`docs/proposals/done/child_forms.md`). *Rejected:* splicing inside
 `LedareBlockUnderTest` or Python (would change actions for targets without forms
 and add Python startup/protobuf overhead to every pool); swapping every instance
 of a child's module transitively across sub-modules (would silently change
@@ -7446,11 +7446,11 @@ wide).
 test that needs the drawn layout to the check after layout, which judges it: the
 test is Unchecked before layout, neither planned nor judged, and the report
 names it (the owner's decision of 2026-12-05).** A layoutless variant that
-explicitly states `child_forms` (`docs/proposals/child_forms.md`, steps 4 and 6)
-is the one exception for its children's layouts: its check before layout still
-reads none of the target's own layout (which it does not draw, leaving area and
-gradient tests Unchecked), and reads each extracted or form-carrying schematic
-child's layout only through that child's `BlockUnderTest` file
+explicitly states `child_forms` (`docs/proposals/done/child_forms.md`, steps 4
+and 6) is the one exception for its children's layouts: its check before layout
+still reads none of the target's own layout (which it does not draw, leaving
+area and gradient tests Unchecked), and reads each extracted or form-carrying
+schematic child's layout only through that child's `BlockUnderTest` file
 (`<child>_block_under_test_files`), while every target without `child_forms`
 reads no layout actions at all. A test needs the drawn layout where it measures
 a population of the gradients' cases, which shift each finger by its place in
