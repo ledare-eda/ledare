@@ -403,18 +403,8 @@ fn apart(
         gap = gap
             .max(tech.drawn_space(layer, None, least)? + past(left, layer)? + past(right, layer)?);
     }
-    let head_need = head_spacing(
-        tech,
-        least,
-        d,
-        left,
-        left_group,
-        Some((right, right_group)),
-        0,
-    )?;
-    if head_need > 0 {
-        gap = gap.max(minus(minus(head_need, left.end)?, right.end)?);
-    }
+    let head_need = separate_head_spacing(tech, least, d, left, left_group, right, right_group)?;
+    gap = gap.max(minus(minus(head_need, left.end)?, right.end)?);
     let even = 2 * tech.grid();
     Ok(ceil(gap, even)? * even)
 }
@@ -2234,6 +2224,19 @@ fn drawn(
                     past(last, layer)?,
                 )?)?);
             }
+            let head_need = separate_head_spacing(
+                tech,
+                least,
+                &d,
+                last,
+                &groups[count - 1],
+                last,
+                &groups[count - 1],
+            )?;
+            let two_ends = times(2, last.end)?;
+            if head_need > two_ends {
+                half = half.max(tech.snap_up(ceil(minus(head_need, two_ends)?, 2)?)?);
+            }
             x = plus(x, half)?;
         }
     }
@@ -3313,6 +3316,33 @@ fn stepped(
     Ok((length, column, vec![wide, narrow]))
 }
 
+/// The gate-to-gate spacing required for two separately drawn heads (`a` and
+/// `b`, with effective dimensions `own_a` and `own_b`) to clear each other on
+/// poly and (when matched) on the row's strap layers.
+fn separate_head_spacing(
+    tech: &Tech,
+    least: LeastRows,
+    d: &Dimensions,
+    own_a: &Dimensions,
+    a: &Group,
+    own_b: &Dimensions,
+    b: &Group,
+) -> Result<i64> {
+    let mut need =
+        tech.space("poly", None)? + overhang(tech, own_a, a)? + overhang(tech, own_b, b)?;
+    if a.matched || b.matched {
+        for layer in &d.straps {
+            need = need.max(
+                tech.drawn_space(layer, None, least)?
+                    + strap_overhang(tech, own_a, a, layer)?
+                    + strap_overhang(tech, own_b, b, layer)?,
+            );
+        }
+    }
+    let even = 2 * tech.grid();
+    Ok(ceil(need, even)? * even)
+}
+
 /// The length of the region shared by groups `a` (effective dimensions `own_a`)
 /// and `b` (effective dimensions `own_b`), of a row whose strap layers are `d.straps`:
 /// enough for their heads to be apart, if they are on different gate nets.
@@ -3332,19 +3362,7 @@ fn head_spacing(
         return Ok(spacing);
     }
     let (own_other, other) = b.unwrap_or((own_a, a));
-    let mut need =
-        tech.space("poly", None)? + overhang(tech, own_a, a)? + overhang(tech, own_other, other)?;
-    if a.matched || other.matched {
-        for layer in &d.straps {
-            need = need.max(
-                tech.drawn_space(layer, None, least)?
-                    + strap_overhang(tech, own_a, a, layer)?
-                    + strap_overhang(tech, own_other, other, layer)?,
-            );
-        }
-    }
-    let even = 2 * tech.grid();
-    need = ceil(need, even)? * even;
+    let need = separate_head_spacing(tech, least, d, own_a, a, own_other, other)?;
     Ok(spacing.max(need))
 }
 

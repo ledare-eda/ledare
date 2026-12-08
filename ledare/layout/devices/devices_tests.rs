@@ -4119,5 +4119,64 @@ fn gate_head_enforces_marker_min_poly_width_and_keeps_diff_clearance() {
             "widened heads across `/` {brk_heads:?} must keep >= 1100 nm poly space, got {}",
             brk_heads[1].x0 - brk_heads[0].x1
         );
+
+        // Same gate net across `/` still draws two separate heads, so they must
+        // keep >= 1100 nm poly space too.
+        let same_net_pair = [
+            mk("M1", "d1", "g1", "s1", 700, 1),
+            mk("M2", "d2", "g1", "s2", 700, 1),
+        ];
+        let row_same = mos::mos_row(
+            &view,
+            least_rows(),
+            &same_net_pair,
+            &RowOptions {
+                marks: vec![mos::BREAK.into()],
+                widths: vec![1000],
+                single: vec!["g1".into()],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        let mut same_heads: Vec<Rect> = row_same
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "poly" && s.rect.y1 <= 0)
+            .map(|s| s.rect)
+            .collect();
+        same_heads.sort_by_key(|r| r.x0);
+        assert_eq!(same_heads.len(), 2);
+        assert!(
+            same_heads[1].x0 - same_heads[0].x1 >= 1100,
+            "same-net heads across `/` {same_heads:?} must keep >= 1100 nm poly space, got {}",
+            same_heads[1].x0 - same_heads[0].x1
+        );
+
+        // Mirrored row with `axis == Some("gap")` (`M1 | M2`) keeps >= 1100 nm
+        // between the drawn head and its mirror image across the axis.
+        let row_gap = mos::mos_row(
+            &view,
+            least_rows(),
+            &[mk("M1", "d1", "g1", "s1", 700, 1)],
+            &RowOptions {
+                axis: Some("gap".into()),
+                widths: vec![1000],
+                single: vec!["g1".into()],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        let gap_head = row_gap
+            .shapes
+            .iter()
+            .find(|s| s.layer == "poly" && s.rect.y1 <= 0)
+            .expect("mirrored gap head")
+            .rect;
+        let mirrored_gap = 2 * (row_gap.end - gap_head.x1);
+        assert!(
+            mirrored_gap >= 1100,
+            "mirrored `gap` axis head {gap_head} (row end {}) must leave >= 1100 nm to its image, got {mirrored_gap}",
+            row_gap.end
+        );
     }
 }
