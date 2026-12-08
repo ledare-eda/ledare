@@ -21,6 +21,7 @@
 //! - [`summary`] writes it as plain text;
 //! - [`select`] resolves what a view opens with (`--focus`, the hash).
 
+pub mod child_forms;
 pub mod curves;
 pub use view_common::display;
 pub mod figures;

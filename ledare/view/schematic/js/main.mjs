@@ -130,7 +130,7 @@ function mount(root, shared = null) {
     if (!mod || !content || !empty) return;
     content.dataset.module = "0";
     empty.replaceWith(content);
-    data = { ...mod, ...data, title: data.title || mod.title };
+    data = { ...data, ...mod, title: data.title || mod.title };
   }
   const svg = scroller.querySelector("svg.schematic");
   if (!svg) return;

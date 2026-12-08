@@ -5,6 +5,7 @@
 // which its markup binds (live.rs), and the functions that fill the panes
 // that are computation.
 
+import { childrenInfo, fillChildrenBox } from "./children.mjs";
 import { gridModel } from "./conditions.mjs";
 import {
   data,
@@ -21,10 +22,16 @@ import {
 } from "./context.mjs";
 import { samplesOf } from "./data.mjs";
 import {
+  clearFrozenChildren,
   closeLine,
+  freezeChildren,
+  markChildrenReveal,
+  markFactsReveal,
+  markMoreReveal,
   openLine,
   placeDetail,
   showDetails,
+  slideChildren,
   slideFacts,
   slideMore,
   toggleDetails,
@@ -94,6 +101,7 @@ export function component() {
     dev: null,
     member: null,
     open: new Set(),
+    childrenOpen: false,
     rest: false,
     more: false,
     read: false,
@@ -121,7 +129,10 @@ export function component() {
       this.$watch("cond", () => this.$nextTick(markPick));
       this.$watch("stage", () => this.$nextTick(markPick));
       // The table fitted to its frame, as laid out, of each order and stage.
-      this.$watch("stage", refitTable);
+      this.$watch("stage", () => {
+        if (!childrenInfo().shown) this.childrenOpen = false;
+        refitTable();
+      });
       this.$watch("sort", refitTable);
       followPane();
       refitTable();
@@ -131,6 +142,27 @@ export function component() {
       this.$nextTick(markPick);
       wholeSoon();
     },
+    children: () => childrenInfo(),
+    toggleChildren() {
+      if (this.childrenOpen) {
+        freezeChildren();
+        this.childrenOpen = false;
+      } else {
+        clearFrozenChildren();
+        markChildrenReveal();
+        this.childrenOpen = true;
+      }
+    },
+    closeChildren() {
+      if (!this.childrenOpen) return;
+      freezeChildren();
+      this.childrenOpen = false;
+      const btn =
+        results && results.querySelector('button[data-children="toggle"]');
+      if (btn) btn.focus({ preventScroll: true });
+    },
+    slideChildren: (wrap, open) => slideChildren(wrap, open),
+    fillChildrenBox: (target) => fillChildrenBox(target),
     verdict: () => verdictOf(),
     legend: () => legendOf(),
     problems: () => problemsOf(),
@@ -140,13 +172,20 @@ export function component() {
     placeDetail: (wrap, line) => placeDetail(wrap, line),
     slideFacts: (wrap, open) => slideFacts(wrap, open),
     slideMore: (wrap, open, line) => slideMore(wrap, open, line),
+    toggleMore() {
+      if (!this.more) markMoreReveal();
+      this.more = !this.more;
+    },
     showRest: showDetails,
     isOpen(test) {
       return this.open.has(test);
     },
     toggleOpen(test) {
       if (this.open.has(test)) this.open.delete(test);
-      else this.open.add(test);
+      else {
+        markFactsReveal(test);
+        this.open.add(test);
+      }
       changed();
     },
     chosen: () => chosenRow(),
@@ -495,6 +534,9 @@ export function component() {
         closeLine(true);
         this.focus = line;
         changed({ closed: true });
+      } else if (event.key === "Escape" && this.childrenOpen) {
+        event.preventDefault();
+        this.closeChildren();
       }
     },
     hover(event) {

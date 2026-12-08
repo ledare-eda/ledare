@@ -8,6 +8,12 @@
 // margin's and share's words (`marginTag`, `marginWords`, `marginClass`,
 // `shareText`) are exported for their tests.
 
+import {
+  childFormBadge,
+  childFormBrief,
+  childFormOfPart,
+  childFormTip,
+} from "./children.mjs";
 import { STAGES, data } from "./context.mjs";
 import {
   deviceAt,
@@ -102,9 +108,15 @@ export function blockNotes(view, row, pick, point, mode) {
       mark: strong,
     });
   }
+  const modules = (view && view.shared && view.shared.modules) || [];
+  const viewInstances = (view && view.data && view.data.instances) || {};
   for (const part of view.data.parts || []) {
     const kind = (parts[part] || [])[0];
-    if (kind === "instance") continue;
+    if (kind === "instance" || ownOf(viewInstances, part)) {
+      const badge = childFormBadge(childFormOfPart(modules, [], part));
+      if (badge) notes.push({ part, ...badge });
+      continue;
+    }
     if (shares) {
       const share = shares.devices.find((d) => d.part === part);
       if (share)
@@ -258,6 +270,9 @@ export function blockTip(it, row, pick, point, mode, view = null) {
   const part = it.name;
   const kind = (parts[part] || [])[0];
   if (kind === "instance") {
+    const modules = (view && view.shared && view.shared.modules) || [];
+    const cf = childFormOfPart(modules, [], part);
+    const formNote = cf ? " (" + childFormBrief(cf) + ")" : "";
     const pins = Object.entries((parts[part] || [])[2] || {}).map(
       ([pin, net]) => {
         const read = at.read(net);
@@ -275,7 +290,9 @@ export function blockTip(it, row, pick, point, mode, view = null) {
     );
     return (
       part +
-      ", a block: " +
+      ", a block" +
+      formNote +
+      ": " +
       pins.join(", ") +
       provenance +
       ". Double-click it to open its schematic."
@@ -410,10 +427,10 @@ export function readText(read, v) {
 }
 
 // The annotations of a level inside the block's instances (`insideOf`):
-// each net's voltage that the snapshot keeps, and each device's current
-// and margin, or in "noise" `mode` its share; the instances below, which
-// open, have none.
-export function insideNotes(view, at, point, mode) {
+// each net's voltage that the snapshot keeps, each device's current and
+// margin (or in "noise" `mode` its share), and a form badge on any nested
+// child instance carrying a recorded child form.
+export function insideNotes(view, at, point, mode, inside = []) {
   const notes = [];
   const shares = mode === "noise" ? sharesOf(point) : null;
   for (const net of view.data.nets || []) {
@@ -423,9 +440,14 @@ export function insideNotes(view, at, point, mode) {
     if (v !== null)
       notes.push({ net, text: readText(read, v), class: "value" });
   }
+  const modules = (view && view.shared && view.shared.modules) || [];
   const instances = view.data.instances || {};
   for (const part of view.data.parts || []) {
-    if (ownOf(instances, part)) continue;
+    if (ownOf(instances, part)) {
+      const badge = childFormBadge(childFormOfPart(modules, inside, part));
+      if (badge) notes.push({ part, ...badge });
+      continue;
+    }
     if (shares) {
       const share = shares.devices.find((d) => d.part === at.part(part));
       if (share)
@@ -451,7 +473,15 @@ export function insideNotes(view, at, point, mode) {
 
 // What hovering `it` at a level inside the block's instances tells, and
 // whose it is, `provenance` (`whoseOf`).
-export function insideTip(it, at, point, mode, provenance) {
+export function insideTip(
+  it,
+  at,
+  point,
+  mode,
+  provenance,
+  view = null,
+  inside = [],
+) {
   if (!it) return null;
   if (it.kind === "net") {
     const read = at.read(it.name);
@@ -465,6 +495,9 @@ export function insideTip(it, at, point, mode, provenance) {
       ) + "."
     );
   }
+  const modules = (view && view.shared && view.shared.modules) || [];
+  const cf = childFormOfPart(modules, inside, it.name);
+  if (cf) return childFormTip(cf, it.name);
   if (mode === "noise")
     return shareSaid(it.name, at.part(it.name), point, provenance);
   const d = deviceAt(point, at.part(it.name));
@@ -632,6 +665,10 @@ export function opModel(chosenDevice) {
         const parts = data.bp || {};
         for (const part of Object.keys(parts)) {
           const d = deviceAt(point, part);
+          const cf =
+            parts[part][0] === "instance"
+              ? childFormOfPart([], [], part)
+              : null;
           devices.push({
             key: part,
             part,
@@ -643,9 +680,10 @@ export function opModel(chosenDevice) {
                 : d && d.id !== null
                   ? amps(d.id)
                   : "—",
-            second: d && d.mos ? marginTag(d.margin) : "",
-            secondTip:
-              d && d.mos
+            second: cf ? cf.fm : d && d.mos ? marginTag(d.margin) : "",
+            secondTip: cf
+              ? childFormTip(cf, part)
+              : d && d.mos
                 ? marginWords(d.margin) + whoseOf(row, pick, point)
                 : null,
             secondCls: marginClass(d).trim(),

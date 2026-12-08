@@ -2796,9 +2796,16 @@ test("views of a scene alone open the levels that their host holds once, and go 
   assert.equal(one.open("US"), false);
 
   // A view whose drawing is the host's level: imported when placed, its
-  // parts opening the levels below it.
+  // parts, nets, anchors and openings taken from the shared level even when
+  // the level fragment's own JSON writes empty arrays/objects.
   assert.ok(levelPart(block.root, "U1"));
   assert.equal(block.data.title, "hier_top");
+  assert.ok(block.data.parts.includes("U1"), JSON.stringify(block.data.parts));
+  assert.ok(block.data.nets.length > 0, JSON.stringify(block.data.nets));
+  assert.ok(
+    "part:U1" in block.data.anchors,
+    JSON.stringify(block.data.anchors),
+  );
   assert.ok(block.open("U2"));
   assert.deepEqual(frameCrumbs(block.root), [
     "hier_top",

@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use bench_view_rust_proto::ledare::spec::view::BenchView;
 use buffa::EnumValue;
 use compile_rust_proto::ledare::sim::analysis;
 use dut_rust_proto::ledare::dut::BlockUnderTest;
@@ -663,4 +664,167 @@ fn buffer_parent_extracted_both_pdks() {
             "{pdk}: op snapshot devices should join all four MOSFETs inside extracted XBUF"
         );
     }
+}
+
+#[test]
+fn verification_views_and_summaries_for_spliced_and_plain_specimens() {
+    // 1. buffer_stages_extracted on both PDKs: drawn .schi block with two
+    //    extracted children (X1 -> first, X2 -> second).
+    for (pdk, prefix) in [
+        ("sky130A", "BUFFER_STAGES_SKY130A"),
+        ("gf180mcuD", "BUFFER_STAGES_GF180MCUD"),
+    ] {
+        let report: SpecReport = decode_binpb(&rlocation(&format!("{prefix}_REPORT")));
+        let view: BenchView = decode_binpb(&rlocation(&format!("{prefix}_VIEW_DATA")));
+        let html = fs::read_to_string(rlocation(&format!("{prefix}_VIEW_HTML")))
+            .expect("read verification view html");
+        let summary = fs::read_to_string(rlocation(&format!("{prefix}_VIEW_SUMMARY")))
+            .expect("read verification view summary");
+
+        assert!(
+            view.extracted.as_option().is_none(),
+            "{pdk}: layoutless variant has no extracted stage"
+        );
+        let sch = view.schematic.as_option().expect("schematic stage present");
+        assert_eq!(sch.netlist, "schematic");
+        assert_eq!(sch.child_forms.len(), 2, "{pdk}: two child_forms in view");
+        assert_eq!(sch.child_forms[0].field, "first");
+        assert_eq!(sch.child_forms[0].form, "extracted");
+        assert_eq!(sch.child_forms[0].target, "//blocks/inverter:inverter");
+        assert!(!sch.child_forms[0].lvs_cell.is_empty());
+        assert!(!sch.child_forms[0].lvs_gds_sha256.is_empty());
+        assert_eq!(sch.child_forms[1].field, "second");
+        assert_eq!(sch.child_forms[1].form, "extracted");
+        assert_eq!(sch.child_forms[1].target, "//blocks/buffer:inverter_x3");
+        assert_eq!(
+            sch.child_forms_unwired,
+            "the wiring between buffer's children isn't drawn"
+        );
+        for rest in &report.resting {
+            assert!(
+                sch.notes.iter().any(|n| n == rest),
+                "{pdk}: view notes missing report.resting line {rest:?}: {:?}",
+                sch.notes
+            );
+        }
+        // Drawn .schi block populates block_child_fields for schematic badges.
+        let level0 = view
+            .block_child_fields
+            .iter()
+            .find(|l| l.level == 0)
+            .expect("level 0 block_child_fields");
+        let inst_map: BTreeMap<&str, &str> = level0
+            .instances
+            .iter()
+            .map(|i| (i.instance.as_str(), i.field.as_str()))
+            .collect();
+        assert_eq!(
+            inst_map,
+            BTreeMap::from([("X1", "first"), ("X2", "second")]),
+            "{pdk}: level 0 instance-to-field map"
+        );
+
+        // Built HTML carries JSON `cf`, `bcf`, Children toggle markup, and
+        // static fallback details.children-panel.
+        assert!(
+            html.contains(
+                "\"cf\":{\"tally\":\"2 extracted\",\"unwired\":\"the wiring between buffer's children isn't drawn\",\"list\":["
+            ),
+            "{pdk}: HTML missing cf JSON"
+        );
+        assert!(
+            html.contains("\"bcf\":{\"0\":{\"X1\":\"first\",\"X2\":\"second\"}}"),
+            "{pdk}: HTML missing bcf JSON"
+        );
+        assert!(
+            html.contains("<details class=\"children-panel inspector\">"),
+            "{pdk}: HTML missing static children-panel"
+        );
+        assert!(
+            html.contains("data-children=\"toggle\""),
+            "{pdk}: HTML missing Children toggle"
+        );
+
+        // Summary starts with the Children tree before Results before layout.
+        let children_pos = summary
+            .find("\nChildren (2 extracted)\n")
+            .unwrap_or_else(|| panic!("{pdk}: summary missing Children heading:\n{summary}"));
+        let results_pos = summary
+            .find("\nResults before layout, schematic (")
+            .unwrap_or_else(|| panic!("{pdk}: summary missing Results heading:\n{summary}"));
+        assert!(
+            children_pos < results_pos,
+            "{pdk}: Children tree must precede Results:\n{summary}"
+        );
+        assert!(
+            summary.contains("  first: extracted, //blocks/inverter:inverter, LVS passes ("),
+            "{pdk}: summary missing first child line:\n{summary}"
+        );
+        assert!(
+            summary.contains("  second: extracted, //blocks/buffer:inverter_x3, LVS passes ("),
+            "{pdk}: summary missing second child line:\n{summary}"
+        );
+        assert!(
+            summary.contains("  the wiring between buffer's children isn't drawn\n"),
+            "{pdk}: summary missing unwired line:\n{summary}"
+        );
+    }
+
+    // 2. buffer_parent_extracted on both PDKs: .schi.star script block with one
+    //    extracted child (`buffer`).
+    for (pdk, prefix) in [
+        ("sky130A", "BUFFER_PARENT_SKY130A"),
+        ("gf180mcuD", "BUFFER_PARENT_GF180MCUD"),
+    ] {
+        let view: BenchView = decode_binpb(&rlocation(&format!("{prefix}_VIEW_DATA")));
+        let html = fs::read_to_string(rlocation(&format!("{prefix}_VIEW_HTML")))
+            .expect("read verification view html");
+        let summary = fs::read_to_string(rlocation(&format!("{prefix}_VIEW_SUMMARY")))
+            .expect("read verification view summary");
+
+        let sch = view.schematic.as_option().expect("schematic stage");
+        assert_eq!(sch.child_forms.len(), 1, "{pdk}: one child_form");
+        assert_eq!(sch.child_forms[0].field, "buffer");
+        assert_eq!(sch.child_forms[0].form, "extracted");
+        assert_eq!(sch.child_forms[0].target, "//blocks/buffer:buffer");
+        assert_eq!(
+            sch.child_forms_unwired,
+            "the wiring between buffer_parent's children isn't drawn"
+        );
+        assert!(
+            view.block_child_fields.is_empty(),
+            "{pdk}: script block has no drawn schematic hierarchy"
+        );
+        assert!(
+            html.contains(
+                "\"cf\":{\"tally\":\"1 extracted\",\"unwired\":\"the wiring between buffer_parent's children isn't drawn\",\"list\":["
+            ),
+            "{pdk}: HTML missing cf JSON"
+        );
+        assert!(!html.contains("\"bcf\":"), "{pdk}: unexpected bcf JSON");
+        assert!(
+            summary.contains("\nChildren (1 extracted)\n  buffer: extracted, //blocks/buffer:buffer, LVS passes ("),
+            "{pdk}: summary missing buffer child:\n{summary}"
+        );
+        assert!(
+            summary.contains("  the wiring between buffer_parent's children isn't drawn\n"),
+            "{pdk}: summary missing unwired line:\n{summary}"
+        );
+    }
+
+    // 3. Plain target (buffer_parent without child_forms): no cf, no bcf, no
+    //    static children-panel, and no Children section in summary.
+    let plain_view: BenchView = decode_binpb(&rlocation("BUFFER_PARENT_PLAIN_SKY130A_VIEW_DATA"));
+    let plain_html = fs::read_to_string(rlocation("BUFFER_PARENT_PLAIN_SKY130A_VIEW_HTML"))
+        .expect("read plain html");
+    let plain_summary = fs::read_to_string(rlocation("BUFFER_PARENT_PLAIN_SKY130A_VIEW_SUMMARY"))
+        .expect("read plain summary");
+    let plain_sch = plain_view.schematic.as_option().expect("plain schematic");
+    assert!(plain_sch.child_forms.is_empty());
+    assert!(plain_sch.child_forms_unwired.is_empty());
+    assert!(plain_view.block_child_fields.is_empty());
+    assert!(!plain_html.contains("\"cf\":"));
+    assert!(!plain_html.contains("\"bcf\":"));
+    assert!(!plain_html.contains("<details class=\"children-panel"));
+    assert!(!plain_summary.contains("\nChildren"));
 }

@@ -11,6 +11,7 @@ import {
   createDetailsController,
   createSlideController,
   freezeElement,
+  prefersReducedMotion,
 } from "../../common/js/fold.mjs";
 import { refit } from "./fit.mjs";
 import { R, detailEl, detailHold } from "./state.mjs";
@@ -125,20 +126,91 @@ export function placeDetail(wrap, line) {
   }
 }
 
-// A test's facts under its heading, animated open and closed.
+// A test's facts under its heading, animated open and closed; reveals when
+// opened by a user click.
+const revealingFacts = new Set();
+export function markFactsReveal(test) {
+  if (test) revealingFacts.add(test);
+}
 export function slideFacts(wrap, open) {
-  slide(wrap, open, { instant: wrap._open === undefined });
+  const first = wrap._open === undefined;
+  const test =
+    wrap && typeof wrap.closest === "function"
+      ? wrap.closest("tr.facts")?.dataset.test
+      : null;
+  if (!open && test) revealingFacts.delete(test);
+  slide(wrap, open, {
+    instant: first,
+    then: open
+      ? () => {
+          if (test && revealingFacts.delete(test)) revealElement(wrap);
+        }
+      : null,
+  });
 }
 
 // The detail moves to the next line with that line's fold-out state.
+let revealingMore = false;
+export function markMoreReveal() {
+  revealingMore = true;
+}
 export function slideMore(wrap, open, line) {
   const instant = wrap._line !== line;
   wrap._line = line;
-  slide(wrap, open, { instant });
+  if (!open || instant) revealingMore = false;
+  slide(wrap, open, {
+    instant,
+    then: open
+      ? () => {
+          if (!revealingMore) return;
+          revealingMore = false;
+          revealElement(wrap);
+        }
+      : null,
+  });
+}
+
+// The top-row Children box under `.rtop`, animated open and closed in place,
+// leaving a static copy while it closes and scrolled into view when a click
+// opens it out of sight.
+let revealingChildren = false;
+export function markChildrenReveal() {
+  revealingChildren = true;
+}
+export function freezeChildren() {
+  const pad = results && results.querySelector(":scope > .cwrap > .cpad");
+  if (!pad) return;
+  const box = pad.querySelector(":scope > .children-box");
+  if (!box) return;
+  for (const f of pad.querySelectorAll(":scope > .frozen")) f.remove();
+  if (!prefersReducedMotion(win)) freezeElement(box, pad);
+}
+export function clearFrozenChildren() {
+  const pad = results && results.querySelector(":scope > .cwrap > .cpad");
+  if (!pad) return;
+  for (const f of pad.querySelectorAll(":scope > .frozen")) f.remove();
+}
+export function slideChildren(wrap, open) {
+  const first = wrap._open === undefined;
+  const pad = wrap && wrap.querySelector(":scope > .cpad");
+  const instant = first || (!open && !(pad && pad.querySelector(".frozen")));
+  if (!open) revealingChildren = false;
+  slide(wrap, open, {
+    instant,
+    then: open
+      ? () => {
+          if (!revealingChildren) return;
+          revealingChildren = false;
+          revealElement(wrap);
+        }
+      : null,
+  });
 }
 
 // Disclosure (`<details>`) fold controller shared via `view_common`
-// (`fold.mjs`), with the spec view's figure-caption and whole-pixel hooks.
+// (`fold.mjs`), with the spec view's figure-caption, scroll-into-view and
+// whole-pixel hooks.
+const revealingDetails = new WeakSet();
 const detailsFold = createDetailsController({
   getWin: () => win,
   onToggle(details, open, finish) {
@@ -148,6 +220,8 @@ const detailsFold = createDetailsController({
   },
   onFinish(details, open) {
     if (details.matches("details.howread")) setCaptionOpen(details, open);
+    const shouldReveal = revealingDetails.delete(details);
+    if (open && shouldReveal) revealElement(details);
     wholeSoon();
   },
 });
@@ -165,23 +239,20 @@ export function showDetails(details, open) {
 // Animate a summary's click and return the intended state immediately.
 // A click while it moves turns it round from where it stands.
 export function toggleDetails(details, event) {
-  return detailsFold.toggle(details, event);
+  if (details) revealingDetails.add(details);
+  const open = detailsFold.toggle(details, event);
+  if (!open && details) revealingDetails.delete(details);
+  return open;
 }
 
-// The row that the reader opened and the top of its detail brought into
-// the host's view where the row isn't wholly in it, once the detail has
-// opened: the row, then the detail's title, each to the nearer edge, so
-// that both show whether they were above the view or below it. A frame's
-// own view is all of a page of its natural height, so the host's is
-// asked for: an observer without a root, which a frame's is clipped by.
-function reveal(line) {
-  if (revealing !== line) return;
-  revealing = null;
-  const tr = rowOf(line);
-  if (!tr || typeof tr.scrollIntoView !== "function") return;
-  const bring = () => tr.scrollIntoView({ block: "nearest" });
+// Brings `el` into the host's view where it isn't wholly in it: an observer
+// without a root (which a natural-height frame's host clips by), falling back
+// to its bounding rect where no IntersectionObserver is available.
+export function revealElement(el) {
+  if (!el || typeof el.scrollIntoView !== "function") return;
+  const bring = () => el.scrollIntoView({ block: "nearest" });
   if (typeof win.IntersectionObserver !== "function") {
-    const box = tr.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
     if (box.top < 0 || box.bottom > win.innerHeight) bring();
     return;
   }
@@ -192,7 +263,17 @@ function reveal(line) {
     },
     { threshold: [0, 1] },
   );
-  io.observe(tr);
+  io.observe(el);
+}
+
+// The row that the reader opened and the top of its detail brought into
+// the host's view where the row isn't wholly in it, once the detail has
+// opened: the row, then the detail's title, each to the nearer edge, so
+// that both show whether they were above the view or below it.
+function reveal(line) {
+  if (revealing !== line) return;
+  revealing = null;
+  revealElement(rowOf(line));
 }
 
 // A line's row in the table.

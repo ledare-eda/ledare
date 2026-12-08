@@ -407,6 +407,30 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
         }
         out.push('}');
     }
+    if !view.block_child_fields.is_empty() {
+        // Per-level schematic instance -> child field map, written only when a
+        // check carries `child_forms` so plain targets emit identical JSON.
+        out.push_str(",\"bcf\":{");
+        for (i, level) in view.block_child_fields.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{}:{{", json_string(&level.level.to_string()));
+            for (j, inst) in level.instances.iter().enumerate() {
+                if j > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "{}:{}",
+                    json_string(&inst.instance),
+                    json_string(&inst.field)
+                );
+            }
+            out.push('}');
+        }
+        out.push('}');
+    }
     crate::results_html::json(view, &mut out, saved_curves);
     out.push('}');
     out

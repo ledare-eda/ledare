@@ -369,11 +369,27 @@ follower = fixture(
     samples, how it is measured, and where its limit comes from, down to the
     requirements and parameters that it reads. With the check after layout,
     either check gives the dots and the detail, the other a thin range beneath
-    them. Their `summary` gives each line's limit, worst value, condition and
-    margin, then a table of the lines by conditions. It builds the check's pool
-    and reports. The views' program, `@ledare//ledare/view/spec:bench_view`,
-    takes `--fragment`, `--saved-curves` (keep saved simulator vectors beside a
-    type's figure, which are omitted by default), `--all-curves` (lift the 2 MB
+    them. On a layoutless variant that states `child_forms`, the stage stays
+    "before layout" (the parent's own layout isn't read), and the page adds four
+    things (omitted on targets that carry no forms): a `"Children"` toggle in
+    the top row with a compact tally by form (such as `"2 extracted"` or
+    `"1 schematic, 2 extracted"`, growing with distinct forms rather than the
+    number of children), closed at first and opening an in-place box directly
+    under the top row; that box listing each child by its field with its form,
+    its target, that its LVS passes (with its cell and GDS digest) for an
+    extracted child, its own nested children for a schematic child that carries
+    forms, that it wasn't placed on this process for an unplaced field, and
+    underneath what isn't drawn (the wiring between the parent's children); the
+    report's resting lines in "What the results rest on", counted with the rest;
+    and a form badge (`"extracted"` or `"schematic"`) on each child instance in
+    a line's embedded schematic (including nested levels). Whatever a click
+    opens out of sight is scrolled into view. Their `summary` starts with the
+    same child-forms tree when `child_forms` is present (and stays unchanged
+    otherwise), then gives each line's limit, worst value, condition and margin,
+    then a table of the lines by conditions. It builds the check's pool and
+    reports. The views' program, `@ledare//ledare/view/spec:bench_view`, takes
+    `--fragment`, `--saved-curves` (keep saved simulator vectors beside a type's
+    figure, which are omitted by default), `--all-curves` (lift the 2 MB
     per-check trimming threshold so every condition keeps its curves, figures,
     operating points and per-member samples; independent of and combinable with
     `--saved-curves`), `--id`, `--height` (a fixed height in pixels, in which

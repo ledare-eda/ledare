@@ -547,6 +547,37 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     // and its view open.
     if let Some(levels) = &inputs.block_levels {
         view.block_levels = schematic_view::html::shared_levels(&levels.levels());
+        let has_child_forms = [view.schematic.as_option(), view.extracted.as_option()]
+            .into_iter()
+            .flatten()
+            .any(|r| !r.child_forms.is_empty());
+        if has_child_forms {
+            let mut mapped = Vec::new();
+            for (idx, level) in std::iter::once(&levels.root)
+                .chain(&levels.children)
+                .enumerate()
+            {
+                let instances: Vec<proto::InstanceField> = level
+                    .model
+                    .parts
+                    .iter()
+                    .filter(|p| p.kind == "instance" && !p.child_field.is_empty())
+                    .map(|p| proto::InstanceField {
+                        instance: p.name.clone(),
+                        field: p.child_field.clone(),
+                        ..Default::default()
+                    })
+                    .collect();
+                if !instances.is_empty() {
+                    mapped.push(proto::LevelChildFields {
+                        level: u32::try_from(idx).unwrap_or(u32::MAX),
+                        instances,
+                        ..Default::default()
+                    });
+                }
+            }
+            view.block_child_fields = mapped;
+        }
     }
     Ok(view)
 }

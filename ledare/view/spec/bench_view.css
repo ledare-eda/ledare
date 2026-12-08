@@ -213,12 +213,104 @@ table.roles tr.hl td {
 }
 
 /* The top row, apart from what the layout's and the schematic's views'
- * chrome gives it (html.rs, `chrome_bar`); the small switches.
+ * chrome gives it (html.rs, `chrome_bar`); the small switches, and the
+ * top-row Children toggle with its in-place sliding box (patterned after
+ * the sign-off view's Legend button).
  */
 .rtop > .meta > .rfail {
   color: var(--bv-bad);
   font-weight: 600;
   white-space: nowrap;
+}
+.rtop > .seg.children-seg > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rtop > .seg.children-seg > button > svg {
+  display: block;
+  flex: none;
+  fill: currentColor;
+  opacity: 0.7;
+  transition: transform var(--lv-fold-duration) var(--lv-fold-easing);
+}
+.rtop > .seg.children-seg > button[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+  opacity: 0.95;
+}
+.rtop > .seg.children-seg .ctally {
+  color: var(--bv-ink-2);
+  font-weight: 400;
+}
+.cpad {
+  padding: 0 0 8px;
+}
+.cpad > .frozen {
+  pointer-events: none;
+}
+.children-box {
+  margin: 0;
+  outline: none;
+}
+details.children-panel {
+  margin: 0 0 8px;
+}
+details.children-panel > ul.clist {
+  margin-top: 6px;
+}
+ul.clist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+ul.clist.nested {
+  margin: 4px 0 2px 14px;
+  padding-left: 10px;
+  border-left: 1px solid var(--bv-line);
+}
+.crow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+.cform {
+  display: inline-block;
+  font: 600 11px/15px var(--font-sans, system-ui, sans-serif);
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid var(--bv-bd);
+  color: var(--bv-fg);
+  background: var(--bv-soft);
+}
+.cform[data-form="extracted"] {
+  border-color: color-mix(in srgb, var(--bv-acc) 45%, transparent);
+  background: color-mix(in srgb, var(--bv-acc) 14%, transparent);
+}
+.cform.unplaced {
+  border-style: dashed;
+  color: var(--bv-ink-2);
+}
+.ctarget {
+  font: 12px/17px var(--bv-mono);
+  color: var(--bv-ink-2);
+  overflow-wrap: anywhere;
+}
+.cmeta {
+  font-size: 12px;
+  color: var(--bv-ink-2);
+}
+p.cunwired {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+li.cunwired-item {
+  font-size: 11.5px;
+  color: var(--bv-ink-2);
+  margin-top: 2px;
 }
 p.files {
   margin: 4px 0 6px;
