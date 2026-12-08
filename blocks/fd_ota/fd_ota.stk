@@ -772,29 +772,14 @@ layout(
                 t_ibias := track(
                     wire("ibias", ibias_b, ib_i_t := via(ib_i_c), ib_o_t := via(ib_o_c)),
                 ),
-                t_sh_o2 := track(
-                    wire(
-                        "vdd",
-                        vdd_b_2 := via(vdd_pin),
-                        vdd_il_2 := via(vdd_il),
-                        vdd_ir_2 := via(vdd_ir),
-                        vdd_cm_2 := via(vdd_cm_c),
-                    ),
-                ),
+                t_sh_o2 := track(wire("vdd", vdd_pin, vdd_il, vdd_ir, vdd_cm_c)),
                 t_outn := track(
                     wire("outn", outn_o_t := via(outn_o_c), outn_cc_t := via(outn_cc_c)),
                 ),
                 t_outp := track(
                     wire("outp", outp_o_t := via(outp_o_c), outp_cc_t := via(outp_cc_c)),
                 ),
-                t_sh_o1 := track(
-                    wire(
-                        "vdd",
-                        vdd_b_1 := via(vdd_pin),
-                        vdd_o_1 := via(vdd_o_c),
-                        vdd_cm_1 := via(vdd_cm_c),
-                    ),
-                ),
+                t_sh_o1 := track(wire("vdd", vdd_pin, vdd_o_c, vdd_cm_c)),
                 t_vdd := track(
                     wire(
                         "vdd",
@@ -866,7 +851,7 @@ layout(
                 t_vss := track(
                     wire(
                         "vss",
-                        vss_pin_t := via(vss_pin),
+                        vss_pin,
                         vss_b_t := via(vss_b),
                         vss_i_c,
                         vss_o_t := via(vss_o_c),
@@ -878,24 +863,10 @@ layout(
                 t_nbias := track(
                     wire("nbias", nbias_b_t := via(nbias_b), nb_il, nb_cl_t := via(nb_cl)),
                 ),
-                t_sh_x1 := track(
-                    wire(
-                        "vss",
-                        vss_b_1 := via(vss_pin),
-                        vss_o_1 := via(vss_o_c),
-                        vss_cm_1 := via(vss_cm_c),
-                    ),
-                ),
+                t_sh_x1 := track(wire("vss", vss_pin, vss_o_c, vss_cm_c)),
                 t_xa := track(wire("xa", xa_i_c, xa_o_t := via(xa_o_c), xa_cc_t := via(xa_cc_c))),
                 t_xb := track(wire("xb", xb_i_c, xb_o_t := via(xb_o_c), xb_cc_t := via(xb_cc_c))),
-                t_sh_x2 := track(
-                    wire(
-                        "vss",
-                        vss_b_2 := via(vss_pin),
-                        vss_o_2 := via(vss_o_c),
-                        vss_cm_2 := via(vss_cm_c),
-                    ),
-                ),
+                t_sh_x2 := track(wire("vss", vss_pin, vss_o_c, vss_cm_c)),
             ],
             straps = [
                 strap("inn", [contacts(input_c, "inn"), inn_i_c], layer = "m3"),
@@ -1038,32 +1009,21 @@ layout(
         most_gap(inp_i_c, cmfb_ir, 7000),
         most_gap(cm_ccr, nb_cl, 1300),
         most_gap(nb_cl, cm_cm_c, 3600),
-        above(vdd_b_2, vdd_b_1),
-        above(vdd_il_2, vdd_il_t),
         above(vdd_il_t, vdd_il_p),
-        above(vdd_ir_2, vdd_ir_t),
         above(vdd_ir_t, vdd_ir_p),
         above(ib_i_t, ib_i_p),
         above(cmfb_i_t, cmfb_ir_p),
-        above(ib_o_t, vdd_o_1),
-        above(vdd_o_1, vdd_o_t),
         above(ib_o_t, ib_o_p),
         above(vdd_o_t, vdd_o_p),
         above(outp_o_t, outp_o_p),
         above(outn_o_t, outn_o_p),
         above(outp_cc_t, outp_cc_p),
         above(outn_cc_t, outn_cc_p),
-        above(vdd_cm_2, vdd_cm_1),
-        above(vdd_cm_1, vdd_cm_t),
         above(vdd_cm_t, vdd_cm_p),
         above(cmfb_cm_t, cmfb_cm_p),
-        above(vss_pin_t, vss_b_1),
         above(vss_b_p, vss_b_t),
-        above(vss_b_1, vss_b_2),
         above(nbias_b_p, nbias_b_t),
         above(vss_o_p, vss_o_t),
-        above(vss_o_t, vss_o_1),
-        above(vss_o_1, vss_o_2),
         above(xa_o_p, xa_o_t),
         above(xb_o_p, xb_o_t),
         above(vss_cc_p, vss_cc_t),
@@ -1071,8 +1031,6 @@ layout(
         above(xb_cc_p, xb_cc_t),
         above(cm_ccr_p, cm_ccr_t),
         above(vss_cm_p, vss_cm_t),
-        above(vss_cm_t, vss_cm_1),
-        above(vss_cm_1, vss_cm_2),
         above(cm_cm_p, cm_cm_t),
         above(nb_cl_p, nb_cl_t),
     ],

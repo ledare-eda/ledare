@@ -328,10 +328,14 @@ margin:
 | 8.0 um | 12 | 73.1 deg | 64.6 MHz!3 | 30.9 ns | 17.4 ns | 38.6 mV | 761 uA |
 | 8.0 um | 14 | 75.4 deg | 65.9 MHz!1 | 31.8 ns | 17.1 ns | 38.7 mV | 845 uA!45 |
 
-The parameter file takes 6.4 um and 12, which leave each of the two a tenth or
-more above its least; 14 costs a current beyond the budget that 12 sets. Every
-variant passes the rest: the gain, where each step ends, the common mode's
-return after a kick, each output's mean within the stage's range and the offset.
+The sweep chose 0.624 pF (`6.4 × 47 µm`) and `source_ratio = 12`, which leave
+each of the two a tenth or more above its least; 14 costs a current beyond the
+budget that 12 sets. The parameter file draws that capacitance as `10 × 30.4 µm`
+(`0.6242` against `0.6240 pF` including perimeter fringing) so each MIM plate
+meets GF180MCU's MP.9 (`10 µm`, twice the `5 µm` minimum) while shrinking the
+drawn layout by 13 %. Every variant passes the rest: the gain, where each step
+ends, the common mode's return after a kick, each output's mean within the
+stage's range and the offset.
 
 **sky130A.** The starting sizes, the Miller OTA's PMOS unit of 8 um and half of
 the tail set by M16, latched at fs (slow PMOS), -40 C and 0.9 of the supply,
@@ -412,20 +416,20 @@ worst over its conditions, against each limit:
 
 | Test, figure | gf180mcuD | sky130A | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
-| DC gain | 70.2 dB | 64.9 dB | at least 60.2 dB |
-| Unity-gain frequency | 75.9 MHz | 72.6 MHz | at least 66.2 MHz |
+| DC gain | 70.2 dB | 64.47 dB | at least 60.2 dB |
+| Unity-gain frequency | 75.9 MHz | 72.5 MHz | at least 66.2 MHz |
 | Phase margin | 66.2 deg | 66.1 deg | at least 60 deg |
-| Gain at the full scale's ends | 70.0 dB | 64.3 dB | at least 60.2 dB |
-| Phase margin there | 66.2 deg | 66.0 deg | at least 60 deg |
-| Slew rate | 159 V/us | 88.9 V/us | at least 45.4 / 29.3 V/us |
+| Gain at the full scale's ends | 70.0 dB | 63.9 dB | at least 60.2 dB |
+| Phase margin there | 66.2 deg | 66.1 deg | at least 60 deg |
+| Slew rate | 159 V/us | 88.8 V/us | at least 45.4 / 29.3 V/us |
 | Settling | 22.5 ns | 29.6 ns | at most 50 ns |
-| Where a step ends, from the full scale's end | 0.79 mV | 0.81 mV | at most 1.45 / 0.95 mV |
+| Where a step ends, from the full scale's end | 0.79 mV | 0.84 mV | at most 1.45 / 0.95 mV |
 | Common mode's settling after a kick | 20.4 ns | 28.1 ns | at most 50 ns |
 | Where it ends, from where it stood | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
-| Each output's mean, room within the range less the allocation | 293 mV | 19.8 mV | at least 0 |
-| Each output, 3 sigma | 38.6 mV | 26.9 mV | at most 48.3 / 33.6 mV |
-| Offset, 3 sigma | 10.9 mV | 8.62 mV | at most 16.5 / 10.8 mV |
-| Offset, mean | 1.11 mV | 0.65 mV | at most 1.65 / 1.08 mV |
+| Each output's mean, room within the range less the allocation | 293 mV | 18.3 mV | at least 0 |
+| Each output, 3 sigma | 38.6 mV | 25.5 mV | at most 48.3 / 33.6 mV |
+| Offset, 3 sigma | 10.9 mV | 8.27 mV | at most 16.5 / 10.8 mV |
+| Offset, mean | 1.11 mV | 0.72 mV | at most 1.65 / 1.08 mV |
 | Supply current | 761 uA | 559 uA | at most 792 / 616 uA |
 
 Monte Carlo figures are the 95 % bounds of 50 samples' statistics. Each output's
@@ -624,16 +628,16 @@ Measured bounding boxes (`fd_ota_layout_golden.txtpb`):
 
 - `sky130A`: `256.895 × 43.860 µm = 11,267.4 µm²` (`max_area` limit
   `14,627 µm²`).
-- `gf180mcuD`: `199.855 × 86.470 µm = 17,281.5 µm²` (`max_area` limit
+- `gf180mcuD`: `166.655 × 90.070 µm = 15,010.6 µm²` (`max_area` limit
   `21,602 µm²`).
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
 PDKs. After layout, `gf180mcuD` passes all 31 spec expectations across the full
-225-condition grid (`dc_gain` 69.18 dB, `unity_gain_frequency` 71.88 MHz,
-`phase_margin` 60.48 deg, `phase_margin_at_output` 60.44 deg, `settling_time`
-26.63 ns, `common_mode_settling` 29.08 ns, `systematic_offset` 0.196 uV,
-`outp_at_output_low_3sigma` 45.88 mV); `sky130A` uses a 25-condition
+225-condition grid (`dc_gain` 69.18 dB, `unity_gain_frequency` 71.98 MHz,
+`phase_margin` 60.60 deg, `phase_margin_at_output` 60.56 deg, `settling_time`
+26.58 ns, `common_mode_settling` 26.58 ns, `systematic_offset` 0.194 uV,
+`outp_at_output_low_3sigma` 45.72 mV); `sky130A` uses a 25-condition
 `after_layout` subset on `slewing` and `common_mode_loop` and awaits the
 discarded-iterate `res_high_po` ngspice fix (see [Sizing](#sizing)). Beyond the
 existing sky130A `voltages` known violation (see
@@ -641,8 +645,10 @@ existing sky130A `voltages` known violation (see
 `fd_ota_exceptions.txtpb` records:
 
 - `matching`: `CCa/CCb` `interdigitation` and `end_dummies` (both PDKs; single
-  mirrored row with no schematic dummy capacitors) and `non_minimum_size`
-  guideline decline on gf180mcuD (`6.4 µm` MIM width vs MP.9's `10 µm`).
+  mirrored row without interdigitation, and a four-sided dummy capacitor ring
+  would add `+78 %` area on gf180mcuD and `+48 %` on sky130A while blocking the
+  plates' bottom legs). `gf180mcuD`'s `10 × 30.4 µm` plates meet MP.9 with no
+  `non_minimum_size` decline.
 - `source_tap_distance` (gf180mcuD guideline decline): `M1`, `M2`, `M11`, `M12`
   keep their differential gate tracks between each transistor row and its tap
   row so opposite-sign metal does not cross the matched pair's gates; LU.3/LU.4

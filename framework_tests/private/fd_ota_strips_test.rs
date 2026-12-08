@@ -15,21 +15,21 @@
 //!
 //! Runfiles come from environment variables `CELLS_<pdk>` and `GDS_<pdk>`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use buffa::Message;
-use cell_rust_proto::ledare::{FillStrip, Library, cell};
+use cell_rust_proto::ledare::{FillStrip, Library, SubcellScope, cell};
 use gds::{ElementKind, Structure};
 
 const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 
-const EXPECTED_STRIPS: &[(&str, bool, bool)] = &[
-    ("bias", false, false),
-    ("input", true, false),
-    ("output", true, false),
-    ("compensation", true, false),
-    ("cmfb", true, false),
+const EXPECTED_STRIPS: &[(&str, &str, bool, bool)] = &[
+    ("bias", "bias_cell", false, false),
+    ("input", "input_stage", true, false),
+    ("output", "output_stage", true, false),
+    ("compensation", "compensation_stage", true, false),
+    ("cmfb", "cmfb_stage", true, false),
 ];
 
 /// Mirrored strips that hold no fill inside their symmetric band: `cmfb` is
@@ -137,6 +137,10 @@ fn fd_ota_strips_and_mirrored_fill() {
             panic!("{label}: top cell is not geometry");
         };
         let written = &geometry.strips;
+        let expected: Vec<(&str, bool, bool)> = EXPECTED_STRIPS
+            .iter()
+            .map(|&(frame, _, mx, my)| (frame, mx, my))
+            .collect();
         let found: Vec<(&str, bool, bool)> = written
             .iter()
             .map(|s| {
@@ -147,11 +151,54 @@ fn fd_ota_strips_and_mirrored_fill() {
                 )
             })
             .collect();
-        if &found[..] != EXPECTED_STRIPS {
+        if found != expected {
             problems.push(format!(
-                "{label}: strips are {found:?}, expected {EXPECTED_STRIPS:?}"
+                "{label}: strips are {found:?}, expected {expected:?}"
             ));
             continue;
+        }
+        let subcells: BTreeMap<&str, &SubcellScope> = geometry
+            .subcells
+            .iter()
+            .map(|sc| (sc.path.as_str(), sc))
+            .collect();
+        for (strip, &(_, subcell_path, mirrored_x, _)) in written.iter().zip(EXPECTED_STRIPS) {
+            let Some(subcell) = subcells.get(subcell_path) else {
+                problems.push(format!(
+                    "{label}: missing placed subcell {subcell_path} for strip {}",
+                    strip.frame
+                ));
+                continue;
+            };
+            if subcell.rotation != 0 || subcell.mirror {
+                problems.push(format!(
+                    "{label}: subcell {subcell_path} has rotation={}, mirror={}, expected 0/false",
+                    subcell.rotation, subcell.mirror
+                ));
+            }
+            if let Some(placed_box) = subcell.r#box.as_option() {
+                let (px0, px1) = (subcell.x + placed_box.x0, subcell.x + placed_box.x1);
+                if px0 < strip.x0 || px1 > strip.x1 {
+                    problems.push(format!(
+                        "{label}: placed subcell {subcell_path} x={px0}..{px1} extends outside strip {} ({}..{})",
+                        strip.frame, strip.x0, strip.x1
+                    ));
+                }
+                if mirrored_x && placed_box.x0 != -placed_box.x1 {
+                    problems.push(format!(
+                        "{label}: subcell {subcell_path} local x={}..{} is not symmetric about 0",
+                        placed_box.x0, placed_box.x1
+                    ));
+                }
+            } else {
+                problems.push(format!("{label}: subcell {subcell_path} has no box"));
+            }
+            if mirrored_x && strip.axis_x != Some(subcell.x) {
+                problems.push(format!(
+                    "{label}: strip {} axis_x={:?} does not match placed subcell {subcell_path} x={}",
+                    strip.frame, strip.axis_x, subcell.x
+                ));
+            }
         }
         for pair in written.windows(2) {
             if pair[0].x1 != pair[1].x0 {
