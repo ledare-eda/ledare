@@ -3586,6 +3586,243 @@ fn an_objects_joints_are_its_own_pieces_pins_and_their_accesses_landings() {
 }
 
 #[test]
+fn one_conductor_zero_alloc_paths_cover_joins_continued_held_and_pieces() {
+    let mut continued = Ordered::new();
+    continued.insert("cont_wire".to_string(), "rail_src".to_string());
+    let mut sources = Ordered::new();
+    sources.insert("pin_rail".to_string(), "rail_src".to_string());
+    sources.insert("pin_other".to_string(), "other_src".to_string());
+    sources.insert("p1".to_string(), "cell.p1".to_string());
+    sources.insert("p2".to_string(), "cell.p2".to_string());
+    sources.insert("p3".to_string(), "cell.p3".to_string());
+    let mut held = Ordered::new();
+    held.insert(
+        "held_via".to_string(),
+        ("rail_src".to_string(), "m1".to_string()),
+    );
+    held.insert("p1".to_string(), ("cell.p1".to_string(), "m2".to_string()));
+    held.insert("p2".to_string(), ("cell.p2".to_string(), "m2".to_string()));
+    held.insert("p3".to_string(), ("cell.p3".to_string(), "m2".to_string()));
+    let mut pieces: Ordered<String, usize> = Ordered::new();
+    pieces.insert("p1".to_string(), 0);
+    pieces.insert("p2".to_string(), 0);
+    pieces.insert("p3".to_string(), 1);
+    let rail_sides = RailSides::new();
+    let check = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &continued, &sources, &held, &pieces, &rail_sides)
+    };
+    // Shared join with asymmetric join-set sizes.
+    let small_j = fixed_box("a", "m1", "n", (0, 0, 100, 100), &["j2"]);
+    let big_j = fixed_box("b", "m1", "n", (0, 0, 100, 100), &["j0", "j1", "j2", "j3"]);
+    assert!(check(&small_j, &big_j));
+    assert!(check(&big_j, &small_j));
+    // Continued wire joined to rail pin in both directions, rejected for wrong source.
+    let cont = fixed_box("cont_wire", "m1", "n", (0, 0, 100, 100), &[]);
+    let on_rail = fixed_box("seg", "m1", "n", (0, 0, 100, 100), &["pin_rail"]);
+    let off_rail = fixed_box("seg", "m1", "n", (0, 0, 100, 100), &["pin_other"]);
+    assert!(check(&cont, &on_rail));
+    assert!(check(&on_rail, &cont));
+    assert!(!check(&cont, &off_rail));
+    // Held via matches on m1, not on m2.
+    let hv_m1 = fixed_box("held_via", "m1", "n", (0, 0, 100, 100), &[]);
+    let hv_m2 = fixed_box("held_via", "m2", "n", (0, 0, 100, 100), &[]);
+    let on_rail_m2 = fixed_box("seg", "m2", "n", (0, 0, 100, 100), &["pin_rail"]);
+    assert!(check(&hv_m1, &on_rail));
+    assert!(check(&on_rail, &hv_m1));
+    assert!(!check(&hv_m2, &on_rail_m2));
+    // Piece connectivity on m2 (same piece joins, different piece or layer does not).
+    let p1 = fixed_box("u", "m2", "n", (0, 0, 100, 100), &["p1"]);
+    let p2 = fixed_box("v", "m2", "n", (500, 0, 600, 100), &["p2"]);
+    let p3 = fixed_box("w", "m2", "n", (900, 0, 1000, 100), &["p3"]);
+    let p1_m3 = fixed_box("u", "m3", "n", (0, 0, 100, 100), &["p1"]);
+    let p2_m3 = fixed_box("v", "m3", "n", (500, 0, 600, 100), &["p2"]);
+    assert!(check(&p1, &p2));
+    assert!(check(&p2, &p1));
+    assert!(!check(&p1, &p3));
+    assert!(!check(&p1_m3, &p2_m3));
+    // Different nets never join distinct owners.
+    let net_a = fixed_box("u", "m2", "n1", (0, 0, 100, 100), &["p1"]);
+    let net_b = fixed_box("v", "m2", "n2", (500, 0, 600, 100), &["p2"]);
+    assert!(!check(&net_a, &net_b));
+}
+
+#[test]
+fn separated_with_point_filters_directions_without_false_positives() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    let a = fixed_box("a", "m1", "x", (0, 0, 100, 100), &[]);
+    let b_overlap = fixed_box("b", "m1", "y", (50, 50, 150, 150), &[]);
+    let b_right = fixed_box("b", "m1", "y", (200, 0, 300, 100), &[]);
+    let b_diag = fixed_box("b", "m1", "y", (200, 200, 300, 300), &[]);
+    let r_a = Rect::new(0, 0, 100, 100);
+    let r_overlap = Rect::new(50, 50, 150, 150);
+    let r_right = Rect::new(200, 0, 300, 100);
+    let r_diag = Rect::new(200, 200, 300, 300);
+    // Overlapping boxes are unseparated with or without `at`.
+    assert!(!separated(&mut c, &a, &b_overlap, 100, None).unwrap());
+    assert!(!separated(&mut c, &a, &b_overlap, 100, Some((&r_a, &r_overlap))).unwrap());
+    // Separated along x (and diagonally) holds both with and without `at`.
+    assert!(separated(&mut c, &a, &b_right, 100, None).unwrap());
+    assert!(separated(&mut c, &a, &b_right, 100, Some((&r_a, &r_right))).unwrap());
+    assert!(separated(&mut c, &a, &b_diag, 100, Some((&r_a, &r_diag))).unwrap());
+    // When `at` reports overlapping rectangles, `separated` checks 0 directions
+    // even if footprints would otherwise be separated.
+    assert!(!separated(&mut c, &a, &b_right, 100, Some((&r_a, &r_overlap))).unwrap());
+}
+
+#[test]
+fn check_separation_clears_bottom_plate_statement_when_array_wins() {
+    let tech = tech("sky130A");
+    let a = fixed_box("va", "m1", "n", (0, 0, 100, 100), &[]);
+    let b = fixed_box("vb", "m1", "n", (50, 0, 150, 100), &[]);
+    let coordinates: HashMap<String, i128> = HashMap::from([("$zero".into(), 0)]);
+    let at = |f: &Footprint| f.shape(&coordinates);
+    let mut clustered = Clusters::default();
+    clustered
+        .pairs
+        .insert(("m1".into(), BTreeSet::from(["va".into(), "vb".into()])));
+    clustered.gaps.insert("m1".into(), (500, 500));
+
+    // layer_space (140) < plate (300) < array (500): By::Array wins and must
+    // NOT inherit the bottom plate's "whatever the net" statement.
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let lacks = check_separation(
+        &tech,
+        &mut c,
+        &a,
+        &b,
+        &at,
+        &Separation {
+            clustered: Some(&clustered),
+            plate: 300,
+            ..Separation::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(lacks.len(), 1);
+    match &lacks[0].1 {
+        Lacking::Unseparated(u) => {
+            assert_eq!(u.by, By::Array);
+            assert_eq!(u.gap, 500);
+            assert_eq!(u.statement, "");
+        }
+        other => panic!("expected Unseparated, got {other:?}"),
+    }
+
+    // When plate (600) > array (500), By::BottomPlate wins and keeps the
+    // same-net "whatever the net" statement.
+    let lacks = check_separation(
+        &tech,
+        &mut c,
+        &a,
+        &b,
+        &at,
+        &Separation {
+            clustered: Some(&clustered),
+            plate: 600,
+            ..Separation::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(lacks.len(), 1);
+    match &lacks[0].1 {
+        Lacking::Unseparated(u) => {
+            assert_eq!(u.by, By::BottomPlate);
+            assert_eq!(u.gap, 600);
+            assert_eq!(u.statement, "whatever the net");
+        }
+        other => panic!("expected Unseparated, got {other:?}"),
+    }
+}
+
+#[test]
+fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
+    let continued = Ordered::new();
+    let mut sources = Ordered::new();
+    let mut held = Ordered::new();
+    let mut pieces: Ordered<String, usize> = Ordered::new();
+    let mut joins_a: Vec<String> = Vec::new();
+    let mut joins_b: Vec<String> = Vec::new();
+    for i in 0..20_usize {
+        let ja = format!("ja_{i}");
+        let jb = format!("jb_{i}");
+        sources.insert(ja.clone(), format!("src_{i}"));
+        sources.insert(jb.clone(), format!("src_b_{i}"));
+        held.insert(ja.clone(), (format!("src_{i}"), "m2".to_string()));
+        held.insert(jb.clone(), (format!("src_b_{i}"), "m2".to_string()));
+        pieces.insert(ja.clone(), i);
+        pieces.insert(jb.clone(), 100 + i);
+        joins_a.push(ja);
+        joins_b.push(jb);
+    }
+    let refs_a: Vec<&str> = joins_a.iter().map(String::as_str).collect();
+    let refs_b: Vec<&str> = joins_b.iter().map(String::as_str).collect();
+    let fa = fixed_box("u", "m2", "n", (0, 0, 100, 100), &refs_a);
+    let fb = fixed_box("v", "m2", "n", (500, 0, 600, 100), &refs_b);
+    let rail_sides = RailSides::new();
+    let check = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &continued, &sources, &held, &pieces, &rail_sides)
+    };
+    // 20 disjoint eligible joins on both sides (> 8 threshold -> HashSet path).
+    assert!(!check(&fa, &fb));
+    assert!(!check(&fb, &fa));
+
+    // Share one piece across the two large join sets.
+    pieces.insert("jb_19".to_string(), 7);
+    let check = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &continued, &sources, &held, &pieces, &rail_sides)
+    };
+    assert!(check(&fa, &fb));
+    assert!(check(&fb, &fa));
+
+    // Wrong layer does not match even with a shared piece id.
+    let fa_m3 = fixed_box("u", "m3", "n", (0, 0, 100, 100), &refs_a);
+    let fb_m3 = fixed_box("v", "m3", "n", (500, 0, 600, 100), &refs_b);
+    assert!(!check(&fa_m3, &fb_m3));
+
+    // Asymmetric small (<= 8) vs large (> 8) join sets.
+    let small_match = fixed_box("s", "m2", "n", (0, 0, 100, 100), &["ja_0", "ja_7", "ja_1"]);
+    let small_disjoint = fixed_box("s", "m2", "n", (0, 0, 100, 100), &["ja_0", "ja_1", "ja_2"]);
+    assert!(check(&small_match, &fb));
+    assert!(check(&fb, &small_match));
+    assert!(!check(&small_disjoint, &fb));
+
+    // Large balanced interleaved join sets (exercises `BTreeSet::intersection`
+    // linear merge in `shares_join`, including different-net pairs).
+    let even_joins: Vec<String> = (0..64).map(|i| format!("j_{:03}", 2 * i)).collect();
+    let odd_joins: Vec<String> = (0..64).map(|i| format!("j_{:03}", 2 * i + 1)).collect();
+    let even_refs: Vec<&str> = even_joins.iter().map(String::as_str).collect();
+    let odd_refs: Vec<&str> = odd_joins.iter().map(String::as_str).collect();
+    let f_even = fixed_box("e", "m1", "net_a", (0, 0, 100, 100), &even_refs);
+    let f_odd = fixed_box("o", "m1", "net_b", (200, 0, 300, 100), &odd_refs);
+    assert!(!check(&f_even, &f_odd));
+    let mut odd_with_match = odd_joins.clone();
+    odd_with_match.push("j_064".to_string());
+    let odd_match_refs: Vec<&str> = odd_with_match.iter().map(String::as_str).collect();
+    let f_odd_match = fixed_box("o", "m1", "net_b", (200, 0, 300, 100), &odd_match_refs);
+    assert!(check(&f_even, &f_odd_match));
+    assert!(check(&f_odd_match, &f_even));
+
+    // Large imbalanced (9:1) join sets: both disjoint ranges and interleaved
+    // disjoint sets go through `BTreeSet::intersection` (> 2 joins).
+    let small_9_1: Vec<String> = (0..16).map(|i| format!("r_{:04}", i * 9)).collect();
+    let large_interleaved: Vec<String> = (0..144).map(|i| format!("r_{:04}", i * 9 + 1)).collect();
+    let large_disjoint_range: Vec<String> = (0..144).map(|i| format!("z_{:04}", i)).collect();
+    let s_refs: Vec<&str> = small_9_1.iter().map(String::as_str).collect();
+    let li_refs: Vec<&str> = large_interleaved.iter().map(String::as_str).collect();
+    let ld_refs: Vec<&str> = large_disjoint_range.iter().map(String::as_str).collect();
+    let fs = fixed_box("s", "m1", "net_a", (0, 0, 100, 100), &s_refs);
+    let fli = fixed_box("li", "m1", "net_b", (200, 0, 300, 100), &li_refs);
+    let fld = fixed_box("ld", "m1", "net_b", (200, 0, 300, 100), &ld_refs);
+    assert!(!check(&fs, &fli));
+    assert!(!check(&fs, &fld));
+    let mut large_match = large_interleaved.clone();
+    large_match.push("r_0063".to_string());
+    let lm_refs: Vec<&str> = large_match.iter().map(String::as_str).collect();
+    let flm = fixed_box("lm", "m1", "net_b", (200, 0, 300, 100), &lm_refs);
+    assert!(check(&fs, &flm));
+}
+
+#[test]
 fn opposing_perpendicular_runs_on_a_rail_are_one_conductor_and_same_side_are_not() {
     // A horizontal tap rail on m1, 360 nm tall (-180 to 180) on gf180mcuD
     // (where m1 width is 230/240 nm and space is 230 nm, so two straps

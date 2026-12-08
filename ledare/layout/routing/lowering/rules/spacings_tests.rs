@@ -338,3 +338,51 @@ fn spacing_reasons_use_the_label_else_the_whole_literal_name() {
         assert_eq!(asked.by, reason);
     }
 }
+
+#[test]
+fn least_distance_and_asked_match_least_across_drawn_asked_and_relaxations() {
+    let gf = tech("gf180mcuD");
+    let sky = tech("sky130A");
+    // Exercise three regimes: (1) completely empty (`sky`, no spacings),
+    // (2) drawn-only fast path (`gf`, no spacings, no relaxations), and
+    // (3) cached `asked` + `drawn` + `least_spaces` (both cache miss and hit).
+    let cases = [
+        ("empty", spaces_asked(&sky, &[], &[]).expect("empty")),
+        ("drawn_only", spaces_asked(&gf, &[], &[]).expect("drawn")),
+        (
+            "asked_and_relaxed",
+            spaces_asked(&gf, &two(), &least_spaces()).expect("mixed"),
+        ),
+    ];
+    let layers = ["m1", "m2", "m3", "via1"];
+    let nets = ["", "a", "b", "c", "d"];
+    for (label, spaced) in &cases {
+        // Query twice per combination to exercise both cache miss and hit.
+        for pass in 0..2 {
+            for &l1 in &layers {
+                for &l2 in &layers {
+                    for &na in &nets {
+                        for &nb in &nets {
+                            let fa = footprint(l1, na);
+                            let fb = footprint(l2, nb);
+                            let expected = least(spaced, &fa, &fb).map_or(0, |l| l.distance);
+                            assert_eq!(
+                                least_distance(spaced, &fa, &fb),
+                                expected,
+                                "{label} pass {pass}: ({l1},{na}) vs ({l2},{nb})"
+                            );
+                            if l1 == l2 {
+                                assert_eq!(
+                                    asked(Some(spaced), l1, na, nb),
+                                    expected,
+                                    "{label} pass {pass}: asked({l1},{na},{nb})"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(asked(None, "m2", "a", "b"), 0);
+}

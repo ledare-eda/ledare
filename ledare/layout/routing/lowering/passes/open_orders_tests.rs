@@ -2024,6 +2024,114 @@ fn kept_spaces_reads_each_objects_spaces_once_for_each_layer() {
 }
 
 #[test]
+fn open_orders_evaluates_differences_once_for_forced_and_unique_options() {
+    use Direction::LEFT_TO_RIGHT;
+    // Set up constraints so A left of B is ruled out, both y-orders are ruled
+    // out, leaving B left of A as the sole holding option for pair (A, B),
+    // alongside a single forced order A left of C that holds.
+    let mut c = ruled_constraints(false, true);
+    c.add("B.x", "M.x", -30, "M at most 30 nm left of B", &[], "")
+        .expect("held");
+    c.add("M.x", "A.x", -20, "A at most 20 nm left of M", &[], "")
+        .expect("held");
+    let forced_order = order_of(LEFT_TO_RIGHT, ["A", "C"], "forced: A left of C".into());
+    let calls = std::cell::Cell::new(0_usize);
+    let counted = |o: &SpatialOrder| -> Result<Vec<Wide>, Error> {
+        calls.set(calls.get() + 1);
+        ruled_differences(o)
+    };
+    let Completed {
+        opened,
+        ruled,
+        explained,
+    } = open_orders(
+        &mut c,
+        std::slice::from_ref(&forced_order),
+        &[offered(Rule::Rule, "A", "B")],
+        &counted,
+        10_000,
+        true,
+        &|_| true,
+    )
+    .expect("opened");
+    assert!(ruled.is_empty() && explained.is_none());
+    assert!(opened.choices.is_empty());
+    assert_eq!(
+        opened.stated,
+        vec![
+            forced_order,
+            order_of(LEFT_TO_RIGHT, ["B", "A"], "completed: B left of A".into()),
+        ]
+    );
+    // 1 call for the forced order + 4 calls for the 4 offered relations of
+    // (A, B) = 5 total; neither stated order recomputes `differences`.
+    assert_eq!(calls.get(), 5);
+}
+
+#[test]
+fn order_candidates_skips_given_orders_with_empty_or_matching_layers() {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
+    let a = placing::fixed("a", &Shape::new("m2", Rect::new(0, 0, 200, 200), "n1"));
+    let b = placing::fixed("b", &Shape::new("m2", Rect::new(250, 0, 450, 200), "n2"));
+    let mut places = Places::default();
+    places.graph.insert("a".into(), 0);
+    places.graph.insert("b".into(), 0);
+    let relations = |lack: &Lack| {
+        Ok(vec![SpatialOrder {
+            direction: EnumValue::from(Direction::LEFT_TO_RIGHT),
+            items: vec![lack.first.clone(), lack.second.clone()],
+            layers: vec![lack.first_layer.clone()],
+            ..Default::default()
+        }])
+    };
+    for (given, expected_forced) in [
+        // Empty layers on a given order with matching item order covers m2.
+        (vec![order(Direction::LEFT_TO_RIGHT, ["a", "b"], &[])], 0),
+        // Reversed item order does not match ["a", "b"].
+        (vec![order(Direction::LEFT_TO_RIGHT, ["b", "a"], &[])], 1),
+        // Matching layer m2 covers the m2 lack.
+        (
+            vec![order(Direction::LEFT_TO_RIGHT, ["a", "b"], &["m1", "m2"])],
+            0,
+        ),
+        // Different layer m3 does not cover the m2 lack.
+        (
+            vec![order(Direction::LEFT_TO_RIGHT, ["a", "b"], &["m3"])],
+            1,
+        ),
+    ] {
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let (forced, choices) = order_candidates(
+            &mut c,
+            &[a.clone(), b.clone()],
+            &[],
+            &[],
+            &Candidating {
+                tech: &tech,
+                ways: &Ordered::new(),
+                room_ways: &Ordered::new(),
+                spaced: &Asked::default(),
+                clustered: &Clusters::default(),
+                one: &|_, _| false,
+                given: &given,
+                relations: &relations,
+                run_ends: &Ordered::new(),
+                places: &places,
+                objects: &Ordered::new(),
+                extents: &Ordered::new(),
+                object_joints: &Ordered::new(),
+                widths: &PieceWidths::default(),
+                deck: &[],
+                vias: &BTreeSet::new(),
+            },
+        )
+        .expect("candidates");
+        assert!(choices.is_empty());
+        assert_eq!(forced.len(), expected_forced, "given={given:?}");
+    }
+}
+
+#[test]
 fn opposing_rail_straps_need_no_order_while_same_side_straps_still_do() {
     // Three vertical m1 straps landing on one default-height (360 nm) tap
     // rail: top1 and top2 enter from above, bot enters from below.

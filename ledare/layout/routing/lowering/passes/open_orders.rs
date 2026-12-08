@@ -848,11 +848,11 @@ fn ruling<S: Solver + Clone>(
 /// grid units, exact.
 fn rules_out<S: Solver + Clone>(constraints: &mut Constraints<S>, d: &Wide) -> Result<bool, Error> {
     let grid = i128::from(constraints.grid);
-    let (ua, ub, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+    let (ua, ub, units) = constraints.unpinned_refs(&d.before, &d.after, d.distance);
     if ua == ub {
         return Ok(units > 0);
     }
-    let back = constraints.distance(&ub, &ua)?;
+    let back = constraints.distance(ub, ua)?;
     Ok(back.is_some_and(|back| back + units * grid > 0))
 }
 
@@ -939,9 +939,9 @@ fn open_orders<S: Solver + Clone>(
         opened.stated.push(order.clone());
     }
     for (i, options) in pairs.iter().enumerate() {
-        let mut taken: Vec<(String, SpatialOrder)> = Vec::new();
+        let mut taken: Vec<(String, SpatialOrder, Vec<Wide>)> = Vec::new();
         let mut rows_of: Vec<WideRow> = Vec::new();
-        let mut holds: Option<&SpatialOrder> = None;
+        let mut holds: Option<(&SpatialOrder, Vec<Wide>)> = None;
         // Each relation that the differences rule out, with the first of
         // its differences that they rule out.
         let mut out: Vec<(SpatialOrder, Wide)> = Vec::new();
@@ -954,18 +954,22 @@ fn open_orders<S: Solver + Clone>(
                 continue;
             }
             for d in &found {
-                let (ua, ub, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+                let (ua, ub, units) = constraints.unpinned_refs(&d.before, &d.after, d.distance);
                 if ua == ub {
                     continue;
                 }
-                let low = constraints.distance(&ua, &ub)?;
+                let low = constraints.distance(ua, ub)?;
                 let slack = match low {
                     None => units_big,
                     Some(low) => units_big.min(units - floor_div_wide(low, grid)),
                 };
                 if slack > 0 {
                     rows_k.push(WideRow::new(
-                        vec![(ub, 1), (ua, -1), (z.clone(), -slack)],
+                        vec![
+                            (ub.to_string(), 1),
+                            (ua.to_string(), -1),
+                            (z.clone(), -slack),
+                        ],
                         units - slack,
                         None,
                         &d.reason,
@@ -974,15 +978,21 @@ fn open_orders<S: Solver + Clone>(
                 }
             }
             if rows_k.is_empty() {
-                holds = Some(order);
+                holds = Some((order, found));
                 break;
             }
-            taken.push((z, order.clone()));
+            taken.push((z, order.clone(), found));
             rows_of.extend(rows_k);
         }
         if holds.is_some() || taken.len() == 1 {
-            let order = holds.cloned().unwrap_or_else(|| taken[0].1.clone());
-            add(constraints, &differences(&order)?)?;
+            let (order, diffs) = match holds {
+                Some((order, diffs)) => (order.clone(), diffs),
+                None => {
+                    let (_, order, diffs) = taken.pop().expect("one taken option");
+                    (order, diffs)
+                }
+            };
+            add(constraints, &diffs)?;
             opened.stated.push(order);
         } else if taken.is_empty() {
             // Every relation ruled out, none stated since: the differences
@@ -996,7 +1006,7 @@ fn open_orders<S: Solver + Clone>(
             opened.rows.extend(rows_of);
             let items = &taken[0].1.items;
             opened.rows.push(WideRow::new(
-                taken.iter().map(|(z, _)| (z.clone(), 1)).collect(),
+                taken.iter().map(|(z, _, _)| (z.clone(), 1)).collect(),
                 1,
                 None,
                 &format!(
@@ -1005,7 +1015,9 @@ fn open_orders<S: Solver + Clone>(
                 ),
                 items,
             ));
-            opened.choices.push(taken);
+            opened
+                .choices
+                .push(taken.into_iter().map(|(z, o, _)| (z, o)).collect());
         }
     }
     Ok(Completed {
@@ -1238,29 +1250,77 @@ fn order_candidates<S: Solver + Clone>(
         .map(|f| at_way(f, given.room_ways, None))
         .collect();
     constraints.check_differences()?;
-    let no_tight = BTreeSet::new();
+    let clustered_idx = given.clustered.index();
+    let mut layer_ids: HashMap<String, usize> = HashMap::new();
+    let mut layer_names: Vec<String> = Vec::new();
+    let mut layer_conductor: Vec<bool> = Vec::new();
+    let mut layer_id = |layer: &str| -> usize {
+        if let Some(&id) = layer_ids.get(layer) {
+            return id;
+        }
+        let id = layer_names.len();
+        layer_names.push(layer.to_string());
+        layer_conductor.push(tech.is_conductor(layer));
+        layer_ids.insert(layer.to_string(), id);
+        id
+    };
+    let routing_layers: Vec<usize> = routing.iter().map(|f| layer_id(&f.layer)).collect();
+    let room_layers: Vec<usize> = rooms.iter().map(|f| layer_id(&f.layer)).collect();
+    let base_layers: Vec<usize> = base.iter().map(|f| layer_id(&f.layer)).collect();
+    let wide_routing: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); routing.len()];
+    let wide_rooms: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); rooms.len()];
+    let wide_base: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); base.len()];
+    let mut shape_spaces: HashMap<(usize, usize), i64> = HashMap::new();
     // Exact, as the arrays' gap may pass 64 bits, which `proven` compares
     // in i128.
-    let gap_of = |a: &Footprint, b: &Footprint, drawn_before: bool| -> Result<i128, Error> {
-        let mut gap = spacing::shapes_space(tech, &a.layer, &b.layer)?;
-        if a.layer != b.layer && gap == 0 {
+    let mut gap_of = |a: &Footprint,
+                      b: &Footprint,
+                      la: usize,
+                      lb: usize,
+                      wa: &OnceCell<Option<i64>>,
+                      wb: &OnceCell<Option<i64>>,
+                      drawn_before: bool|
+     -> Result<i128, Error> {
+        let key = if la <= lb { (la, lb) } else { (lb, la) };
+        let mut gap = match shape_spaces.get(&key) {
+            Some(&space) => space,
+            None => {
+                let space = spacing::shapes_space(tech, &layer_names[la], &layer_names[lb])?;
+                shape_spaces.insert(key, space);
+                space
+            }
+        };
+        if la != lb && gap == 0 {
             return Ok(0);
         }
-        if a.layer == b.layer && tech.is_conductor(&a.layer) {
+        if la == lb && layer_conductor[la] {
             let pair = (a.owner.as_str(), b.owner.as_str());
-            gap = gap
-                .max(candidate_wide_space(tech, given.widths, a, pair)?)
-                .max(candidate_wide_space(tech, given.widths, b, pair)?);
+            let wide_of = |f: &Footprint, cell: &OnceCell<Option<i64>>| -> Result<i64, Error> {
+                if let Some(cached) = cell.get() {
+                    return match *cached {
+                        Some(space) => Ok(space),
+                        None => candidate_wide_space(tech, given.widths, f, pair),
+                    };
+                }
+                let width = given.widths.width(f);
+                let Ok(taken) = i64::try_from(width) else {
+                    let _ = cell.set(None);
+                    return candidate_wide_space(tech, given.widths, f, pair);
+                };
+                let space = tech.wide_space(&f.layer, taken)?;
+                let _ = cell.set(Some(space));
+                Ok(space)
+            };
+            gap = gap.max(wide_of(a, wa)?).max(wide_of(b, wb)?);
         }
-        if let Some(least) = spacings::least(given.spaced, a, b)
-            && least.distance > gap
-        {
-            gap = least.distance;
+        let spaced_dist = spacings::least_distance(given.spaced, a, b);
+        if spaced_dist > gap {
+            gap = spaced_dist;
         }
         Ok(i128::from(gap).max(if drawn_before {
-            given.clustered.before_gap(a, b, &no_tight)
+            clustered_idx.before_gap(a, b, None)
         } else {
-            given.clustered.gap(a, b, &no_tight)
+            clustered_idx.gap(a, b, None)
         }))
     };
     let mut found: Ordered<BTreeSet<String>, Merged> = Ordered::new();
@@ -1332,18 +1392,19 @@ fn order_candidates<S: Solver + Clone>(
         }
         Ok(())
     };
-    let mut consider = |constraints: &mut Constraints<S>,
-                        a: &Footprint,
-                        b: &Footprint,
-                        drawn_before: bool|
-     -> Result<(), Error> {
-        let gap = gap_of(a, b, drawn_before)?;
-        offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))
-    };
     for (i, j) in facing(tech, &routing, None)? {
         let (a, b) = (&routing[i], &routing[j]);
         if !(given.one)(a, b) {
-            consider(constraints, a, b, false)?;
+            let gap = gap_of(
+                a,
+                b,
+                routing_layers[i],
+                routing_layers[j],
+                &wide_routing[i],
+                &wide_routing[j],
+                false,
+            )?;
+            offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
         }
     }
     // A shape drawn before the routing, of another net or of the
@@ -1352,7 +1413,16 @@ fn order_candidates<S: Solver + Clone>(
     for (i, j) in facing(tech, &routing, Some(base))? {
         let (a, b) = (&routing[i], &base[j]);
         if a.net != b.net || !(given.one)(a, b) {
-            consider(constraints, a, b, true)?;
+            let gap = gap_of(
+                a,
+                b,
+                routing_layers[i],
+                base_layers[j],
+                &wide_routing[i],
+                &wide_base[j],
+                true,
+            )?;
+            offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
         }
     }
     if !rooms.is_empty() {
@@ -1365,13 +1435,29 @@ fn order_candidates<S: Solver + Clone>(
                 && given.spaced.room_kept(&a.net, &b.net)
                 && (j < routing.len() || j - routing.len() > i)
             {
-                consider(constraints, a, b, false)?;
+                let (lb, wb) = if j < routing.len() {
+                    (routing_layers[j], &wide_routing[j])
+                } else {
+                    let k = j - routing.len();
+                    (room_layers[k], &wide_rooms[k])
+                };
+                let gap = gap_of(a, b, room_layers[i], lb, &wide_rooms[i], wb, false)?;
+                offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
             }
         }
         for (i, j) in facing(tech, &rooms, Some(base))? {
             let (a, b) = (&rooms[i], &base[j]);
             if a.net != b.net && given.spaced.room_kept(&a.net, &b.net) {
-                consider(constraints, a, b, true)?;
+                let gap = gap_of(
+                    a,
+                    b,
+                    room_layers[i],
+                    base_layers[j],
+                    &wide_rooms[i],
+                    &wide_base[j],
+                    true,
+                )?;
+                offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
             }
         }
     }
@@ -1447,13 +1533,24 @@ fn order_candidates<S: Solver + Clone>(
             )
         },
     )?;
+    let mut given_by_items: HashMap<&[String], Vec<&SpatialOrder>> =
+        HashMap::with_capacity(given.given.len());
+    for o in given.given {
+        given_by_items
+            .entry(o.items.as_slice())
+            .or_default()
+            .push(o);
+    }
     let is_given = |order: &SpatialOrder| {
-        given.given.iter().any(|o| {
-            o.items == order.items
-                && (o.layers.is_empty()
-                    || (!order.layers.is_empty()
-                        && order.layers.iter().all(|l| o.layers.contains(l))))
-        })
+        given_by_items
+            .get(order.items.as_slice())
+            .is_some_and(|list| {
+                list.iter().any(|o| {
+                    o.layers.is_empty()
+                        || (!order.layers.is_empty()
+                            && order.layers.iter().all(|l| o.layers.contains(l)))
+                })
+            })
     };
     let (mut forced, mut choices) = (Vec::new(), Vec::new());
     for (_, merged) in found.iter() {

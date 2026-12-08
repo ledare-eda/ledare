@@ -338,3 +338,57 @@ fn a_reports_ways_are_each_vias_rooms_by_via_sorted() {
     );
     assert!(Choices::default().ways().is_empty());
 }
+
+#[test]
+fn clusters_index_matches_clusters_gap_and_before_gap() {
+    let empty = Clusters::default();
+    let empty_idx = empty.index();
+    assert_eq!(
+        empty_idx.gap(&footprint("u", "via1"), &footprint("v", "via1"), None),
+        0
+    );
+    assert_eq!(
+        empty_idx.before_gap(&footprint("v", "via1"), &footprint("row.upper", ""), None),
+        0
+    );
+
+    for crowded in [false, true] {
+        let rule = Clusters {
+            pairs: pairs(),
+            gaps: gaps(),
+            tight: held(&[("u", "via1")]),
+            before: before(crowded),
+        };
+        let idx = rule.index();
+        let owners = ["u", "v", "w", "row.upper", "other"];
+        let layers = ["", "m1", "via1", "via2"];
+        let tight_cases: [Option<(&str, &str)>; 3] =
+            [None, Some(("v", "via1")), Some(("w", "via1"))];
+        for extra in tight_cases {
+            let extra_set = match extra {
+                Some(pair) => held(&[pair]),
+                None => BTreeSet::new(),
+            };
+            for &oa in &owners {
+                for &la in &layers {
+                    let fa = footprint(oa, la);
+                    for &ob in &owners {
+                        for &lb in &layers {
+                            let fb = footprint(ob, lb);
+                            assert_eq!(
+                                idx.gap(&fa, &fb, extra),
+                                rule.gap(&fa, &fb, &extra_set),
+                                "gap crowded={crowded} ({oa},{la}) ({ob},{lb}) {extra:?}"
+                            );
+                            assert_eq!(
+                                idx.before_gap(&fa, &fb, extra),
+                                rule.before_gap(&fa, &fb, &extra_set),
+                                "before_gap crowded={crowded} ({oa},{la}) ({ob},{lb}) {extra:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

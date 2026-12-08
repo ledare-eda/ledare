@@ -39,7 +39,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, intent, match_group, module};
-use constraints::{Chooses, Constraints, Edge, Placing, in_64_bits};
+use constraints::{Chooses, Constraints, Placing, in_64_bits};
 use differences::Growing;
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
@@ -2030,16 +2030,19 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
     /// `Constraints::distance` refuses it.
     fn most(&mut self, a: &str, b: &str) -> Result<Option<i128>, Error> {
         let count = self.count;
+        let need_paths = self.paths.is_none();
         let closure = self.closure(count)?;
         let (a, b, offset) = closure.apart(a, b);
         if a == b {
             return Ok(Some(-offset));
         }
-        closure.check_differences()?;
-        let edges = &self.closures[&count].edges;
-        let paths = self
-            .paths
-            .get_or_insert_with(|| Growing::new(edges.iter().map(as_difference)));
+        if need_paths {
+            let grown = closure.growing()?;
+            self.paths = Some(grown);
+        } else {
+            closure.check_differences()?;
+        }
+        let paths = self.paths.as_mut().expect("paths");
         Ok(paths
             .distance(&b, &a, constraints::anchored(&a))
             .map(|h| -h - offset))
@@ -2047,11 +2050,10 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
 
     /// The paths kept grown by the differences of this round's closure,
     /// which its check found without a cycle that adds up to more than
-    /// nothing (`grow`).
+    /// nothing (`grow`), reusing the check's proved feasible potentials.
     fn grow(&mut self) {
         if let Some(paths) = &mut self.paths {
-            let edges = &self.closures[&self.count].edges;
-            paths.grow(edges.iter().map(as_difference));
+            self.closures[&self.count].grow_into(paths);
         }
     }
 
@@ -2245,11 +2247,6 @@ fn ruled_out<S: Solver + Clone>(
         }
     }
     Ok(false)
-}
-
-/// An edge as the kept paths take it (`Growing`).
-fn as_difference(e: &Edge) -> (&String, &String, i64) {
-    (&e.before, &e.after, e.distance)
 }
 
 /// `terms` without the origin, which is 0.

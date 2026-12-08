@@ -34,9 +34,11 @@
 //! distances lower; the crate's overflow checks make anything past that
 //! panic rather than wrap.
 
+use std::borrow::Borrow;
 use std::cmp::Reverse;
+use std::collections::hash_map::RandomState;
 use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
-use std::hash::Hash;
+use std::hash::{BuildHasher, Hash};
 
 use exact::{Ordered, floor_div_wide};
 
@@ -73,6 +75,19 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
     found
 }
 
+/// Result of a budgeted single-target longest-path query
+/// ([`Tied::distance_once`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DistanceOnce {
+    /// A path from `before` to `after` exists with this longest length.
+    Found(i128),
+    /// Proven unreachable within the work budget: no path leads from `before`
+    /// to `after`.
+    Unreachable,
+    /// The search exhausted the remaining work budget before completing.
+    BudgetExhausted,
+}
+
 /// The longest paths between the classes of variables that equalities tie,
 /// two differences `b - a >= d` and `a - b >= -d`: each class a variable of
 /// it, its root, and each variable its offset from its root, so that a path
@@ -97,13 +112,12 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 /// the solve ask them, every path asked is kept.
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
-    parent: HashMap<K, K>,
-    // By how much a variable is above its parent.
-    above: HashMap<K, i128>,
-    at: HashMap<K, (K, i128)>,
-    // The differences between the classes, by their roots.
-    classes: Growing<K>,
-    // The relaxations left to `distance_once` and `grow`.
+    // Each variable's class index in `classes` and its offset from the class root.
+    at: HashMap<K, (usize, i128)>,
+    // The differences between the classes, indexed directly by class id.
+    classes: IndexedGrowing,
+    // The relaxations left to `distance_once` and `grow` (including potential
+    // repair).
     work: usize,
 }
 
@@ -113,62 +127,160 @@ pub struct Tied<K> {
 const KEPT_PER_CLASS: usize = 64;
 const KEPT_LEAST: usize = 1 << 16;
 
+/// Union-find path compression on integer indices, returning `(root, offset_from_root)`.
+fn uf_root(parent: &mut [usize], above: &mut [i128], start: usize) -> (usize, i128) {
+    let mut root = start;
+    let mut total = 0_i128;
+    while parent[root] != root {
+        total += above[root];
+        root = parent[root];
+    }
+    let mut cur = start;
+    let mut rem = total;
+    while parent[cur] != root {
+        let next = parent[cur];
+        let step = above[cur];
+        parent[cur] = root;
+        above[cur] = rem;
+        rem -= step;
+        cur = next;
+    }
+    (root, total)
+}
+
 impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// The classes of `edges`, each `(before, after, distance)`, in their
     /// order; of two edges between the same variables the same way, the
     /// later's distance counts.
     pub fn new(edges: &[(K, K, i64)]) -> Self {
-        let mut distances: Ordered<(K, K), i64> = Ordered::new();
+        Self::from_edge_refs(edges.iter().map(|(a, b, d)| (a, b, *d)))
+    }
+
+    /// Like [`Tied::new`], borrowing keys from an iterator so callers do not
+    /// have to clone every edge's variable names into a temporary slice.
+    pub fn from_edge_refs<'e>(edges: impl IntoIterator<Item = (&'e K, &'e K, i64)>) -> Self
+    where
+        K: 'e,
+    {
+        let mut var_ids: HashMap<&K, usize> = HashMap::new();
+        let mut var_keys: Vec<&K> = Vec::new();
+        let mut edge_slot: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut unique: Vec<(usize, usize, i64)> = Vec::new();
         for (a, b, d) in edges {
-            distances.insert((a.clone(), b.clone()), *d);
-        }
-        let mut tied = Tied {
-            parent: HashMap::new(),
-            above: HashMap::new(),
-            at: HashMap::new(),
-            classes: Growing::new(std::iter::empty()),
-            work: 0,
-        };
-        for ((a, b), &d) in distances.iter() {
-            if a < b
-                && distances
-                    .get(&(b.clone(), a.clone()))
-                    .map(|&e| i128::from(e))
-                    == Some(-i128::from(d))
-            {
-                // b = a + d: the root of b's class is above a's by as much
-                // as ties them.
-                let (p, x) = tied.root(a);
-                let (q, y) = tied.root(b);
-                if p != q {
-                    tied.parent.insert(q.clone(), p);
-                    tied.above.insert(q, x + i128::from(d) - y);
+            let u = *var_ids.entry(a).or_insert_with(|| {
+                let id = var_keys.len();
+                var_keys.push(a);
+                id
+            });
+            let v = *var_ids.entry(b).or_insert_with(|| {
+                let id = var_keys.len();
+                var_keys.push(b);
+                id
+            });
+            match edge_slot.get(&(u, v)) {
+                Some(&slot) => unique[slot].2 = d,
+                None => {
+                    edge_slot.insert((u, v), unique.len());
+                    unique.push((u, v, d));
                 }
             }
         }
-        for ((a, b), _) in distances.iter() {
-            for n in [a, b] {
-                let found = tied.root(n);
-                tied.at.insert(n.clone(), found);
+        Self::build_from_indexed(&var_keys, &unique, &edge_slot, None)
+    }
+
+    /// The classes of `edges`, indexed into `names`, reusing feasible
+    /// `potentials` already proved by [`check_or_potentials`]. Of two edges
+    /// between the same variables the same way, the later's distance counts.
+    pub fn from_indexed(names: &[&K], edges: &[(usize, usize, i64)], potentials: &[i128]) -> Self {
+        let mut edge_slot: HashMap<(usize, usize), usize> = HashMap::with_capacity(edges.len());
+        let mut unique: Vec<(usize, usize, i64)> = Vec::with_capacity(edges.len());
+        for &(u, v, d) in edges {
+            match edge_slot.get(&(u, v)) {
+                Some(&slot) => unique[slot].2 = d,
+                None => {
+                    edge_slot.insert((u, v), unique.len());
+                    unique.push((u, v, d));
+                }
             }
         }
-        let mut between = Vec::new();
-        for ((a, b), &d) in distances.iter() {
-            let (p, x) = tied.at[a].clone();
-            let (q, y) = tied.at[b].clone();
+        Self::build_from_indexed(names, &unique, &edge_slot, Some(potentials))
+    }
+
+    fn build_from_indexed(
+        names: &[&K],
+        unique: &[(usize, usize, i64)],
+        edge_slot: &HashMap<(usize, usize), usize>,
+        potentials: Option<&[i128]>,
+    ) -> Self {
+        let n = names.len();
+        let mut parent: Vec<usize> = (0..n).collect();
+        let mut above: Vec<i128> = vec![0; n];
+        let mut seen: Vec<bool> = vec![false; n];
+        for &(u, v, d) in unique {
+            seen[u] = true;
+            seen[v] = true;
+            if u < v
+                && edge_slot
+                    .get(&(v, u))
+                    .is_some_and(|&rev| i128::from(unique[rev].2) == -i128::from(d))
+            {
+                let (p, x) = uf_root(&mut parent, &mut above, u);
+                let (q, y) = uf_root(&mut parent, &mut above, v);
+                if p != q {
+                    parent[q] = p;
+                    above[q] = x + i128::from(d) - y;
+                }
+            }
+        }
+        let mut class_of_root: Vec<Option<usize>> = vec![None; n];
+        let mut var_class: Vec<(usize, i128)> = vec![(0, 0); n];
+        let mut class_pots: Vec<i128> = Vec::new();
+        let mut num_classes = 0_usize;
+        let mut at: HashMap<K, (usize, i128)> = HashMap::with_capacity(n);
+        for i in 0..n {
+            if !seen[i] {
+                continue;
+            }
+            let (r, offset) = uf_root(&mut parent, &mut above, i);
+            let class_id = match class_of_root[r] {
+                Some(id) => id,
+                None => {
+                    let id = num_classes;
+                    num_classes += 1;
+                    class_of_root[r] = Some(id);
+                    if let Some(pots) = potentials {
+                        class_pots.push(pots[r]);
+                    }
+                    id
+                }
+            };
+            var_class[i] = (class_id, offset);
+            at.insert(names[i].clone(), (class_id, offset));
+        }
+        let mut classes = match potentials {
+            Some(_) => IndexedGrowing::with_nodes_and_potentials(class_pots),
+            None => IndexedGrowing::with_nodes(num_classes),
+        };
+        for &(u, v, d) in unique {
+            let (p, x) = var_class[u];
+            let (q, y) = var_class[v];
             if p != q {
-                // b >= a + d, as q + y >= p + x + d.
-                between.push((p, q, x + i128::from(d) - y));
+                classes.insert_initial_edge(p, q, x + i128::from(d) - y);
             }
         }
-        let mut unbounded = usize::MAX;
-        tied.classes.grow_wide(between, &mut unbounded);
+        let mut tied = Tied {
+            at,
+            classes,
+            work: 0,
+        };
         tied.work = tied.bound();
         tied
     }
 
     /// The relaxations, and the entries kept, that its classes allow
-    /// (`bound`).
+    /// (`bound`). Note: `classes.len()` includes isolated equality classes
+    /// (classes with no inter-class edges), which adds `KEPT_PER_CLASS` to
+    /// this soft budget per isolated class.
     fn bound(&self) -> usize {
         KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST
     }
@@ -180,9 +292,27 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// so that it holds already. False where growing them takes more
     /// relaxations than its work has left: its paths are then of no use, and
     /// its caller finds the classes again.
-    pub fn grow(&mut self, a: &K, b: &K, distance: i64) -> bool {
-        let (p, x) = self.at.get(a).cloned().unwrap_or((a.clone(), 0));
-        let (q, y) = self.at.get(b).cloned().unwrap_or((b.clone(), 0));
+    pub fn grow<Q>(&mut self, a: &Q, b: &Q, distance: i64) -> bool
+    where
+        K: Borrow<Q>,
+        Q: Eq + Hash + ToOwned<Owned = K> + ?Sized,
+    {
+        let (p, x) = match self.at.get(a) {
+            Some(&found) => found,
+            None => {
+                let id = self.classes.add_node();
+                self.at.insert(a.to_owned(), (id, 0));
+                (id, 0)
+            }
+        };
+        let (q, y) = match self.at.get(b) {
+            Some(&found) => found,
+            None => {
+                let id = self.classes.add_node();
+                self.at.insert(b.to_owned(), (id, 0));
+                (id, 0)
+            }
+        };
         // Before anything else, so that edges added within a class, which
         // grow no path, drop as many paths asked between them as any edge
         // does.
@@ -196,55 +326,419 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
             .grow_wide([(p, q, x + i128::from(distance) - y)], &mut self.work)
     }
 
-    /// The root of `name`'s class and its offset from it, each variable on
-    /// the way there tied to it directly.
-    fn root(&mut self, name: &K) -> (K, i128) {
-        let mut path = Vec::new();
-        let mut name = name.clone();
-        while let Some(parent) = self.parent.get(&name) {
-            path.push(name.clone());
-            name = parent.clone();
-        }
-        let mut offset = 0;
-        for n in path.into_iter().rev() {
-            offset += self.above[&n];
-            self.parent.insert(n.clone(), name.clone());
-            self.above.insert(n, offset);
-        }
-        (name, offset)
-    }
-
     /// The longest path from `before` to `after`, by the paths between
     /// their classes from `before`'s; or, where `after` is an anchor (the
     /// origin or a row's offset, which `Constraints::distance` tells by
     /// their names), into `after`'s class from all of them at once. None
     /// where none reaches it.
-    pub fn distance(&mut self, before: &K, after: &K, anchor: bool) -> Option<i128> {
-        let (p, x) = self.at.get(before).cloned().unwrap_or((before.clone(), 0));
-        let (q, y) = self.at.get(after).cloned().unwrap_or((after.clone(), 0));
+    pub fn distance<Q>(&mut self, before: &Q, after: &Q, anchor: bool) -> Option<i128>
+    where
+        K: Borrow<Q>,
+        Q: Eq + Hash + ?Sized,
+    {
+        if before == after {
+            return Some(0);
+        }
+        let &(p, x) = self.at.get(before)?;
+        let &(q, y) = self.at.get(after)?;
         if p == q {
             return Some(y - x);
         }
         self.classes
-            .distance(&p, &q, anchor)
+            .distance(p, q, anchor)
             .map(|found| found - x + y)
     }
 
     /// `distance`, by a path kept where one gives it, and else by a path
     /// found and not kept (`distance_once`): a caller that asks once, as
     /// `Constraints::add` asks the path back across each edge, keeps no
-    /// path that it won't ask again. None where the search takes more
-    /// relaxations than its work has left, which its caller takes as not
-    /// knowing, and finds the classes again.
-    pub fn distance_once(&mut self, before: &K, after: &K, anchor: bool) -> Option<Option<i128>> {
-        let (p, x) = self.at.get(before).cloned().unwrap_or((before.clone(), 0));
-        let (q, y) = self.at.get(after).cloned().unwrap_or((after.clone(), 0));
-        if p == q {
-            return Some(Some(y - x));
+    /// path that it won't ask again. Returns [`DistanceOnce::BudgetExhausted`]
+    /// where the search takes more relaxations than its work has left, which
+    /// its caller takes as not knowing and finds the classes again.
+    pub fn distance_once<Q>(&mut self, before: &Q, after: &Q, anchor: bool) -> DistanceOnce
+    where
+        K: Borrow<Q>,
+        Q: Eq + Hash + ?Sized,
+    {
+        if before == after {
+            return DistanceOnce::Found(0);
         }
-        self.classes
-            .distance_once(&p, &q, anchor, &mut self.work)
-            .map(|found| found.map(|found| found - x + y))
+        let (Some(&(p, x)), Some(&(q, y))) = (self.at.get(before), self.at.get(after)) else {
+            return DistanceOnce::Unreachable;
+        };
+        if p == q {
+            return DistanceOnce::Found(y - x);
+        }
+        match self.classes.distance_once(p, q, anchor, &mut self.work) {
+            DistanceOnce::Found(found) => DistanceOnce::Found(found - x + y),
+            other => other,
+        }
+    }
+}
+
+/// Per-instance randomized universal hash parameters for [`PathMap`],
+/// preventing deterministic linear-probing clusters on class IDs derived from
+/// variable order while keeping [`PathMap`] compact. Never affects results
+/// because [`PathMap`] does not expose iteration order.
+#[derive(Clone, Copy, Debug)]
+struct PathHash {
+    seed: u64,
+    mult: u64,
+}
+
+impl Default for PathHash {
+    fn default() -> Self {
+        Self::random()
+    }
+}
+
+impl PathHash {
+    fn random() -> Self {
+        let state = RandomState::new();
+        let seed = state.hash_one(0_u64);
+        let mult = state.hash_one(1_u64) | 1;
+        PathHash { seed, mult }
+    }
+
+    #[inline]
+    fn slot(self, key: usize, shift: u32) -> usize {
+        let x = (key as u64).wrapping_mul(self.mult).wrapping_add(self.seed);
+        let x = (x ^ (x >> 32)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        ((x ^ (x >> 27)) >> shift) as usize
+    }
+}
+
+/// Compact open-addressed map from class index to exact longest-path length
+/// (`PathMap`): stores `u32` keys and `i64` values in parallel arrays when
+/// every entry fits, promoting seamlessly to `usize`/`i128` whenever any key
+/// or value exceeds those bounds. Never exposes iteration order.
+#[derive(Clone, Debug)]
+enum PathMap {
+    Narrow {
+        keys: Vec<u32>,
+        vals: Vec<i64>,
+        len: usize,
+        shift: u32,
+        mask: usize,
+        hash: PathHash,
+    },
+    Wide {
+        keys: Vec<usize>,
+        vals: Vec<i128>,
+        len: usize,
+        shift: u32,
+        mask: usize,
+        hash: PathHash,
+    },
+}
+
+impl PathMap {
+    fn cap_for(expected: usize) -> usize {
+        expected
+            .saturating_mul(10)
+            .div_ceil(7)
+            .max(4)
+            .next_power_of_two()
+    }
+
+    fn new_narrow(cap: usize, hash: PathHash) -> Self {
+        let cap = cap.max(4).next_power_of_two();
+        PathMap::Narrow {
+            keys: vec![u32::MAX; cap],
+            vals: vec![0; cap],
+            len: 0,
+            shift: 64 - cap.trailing_zeros(),
+            mask: cap - 1,
+            hash,
+        }
+    }
+
+    fn new_wide(cap: usize, hash: PathHash) -> Self {
+        let cap = cap.max(4).next_power_of_two();
+        PathMap::Wide {
+            keys: vec![usize::MAX; cap],
+            vals: vec![0; cap],
+            len: 0,
+            shift: 64 - cap.trailing_zeros(),
+            mask: cap - 1,
+            hash,
+        }
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        match self {
+            PathMap::Narrow { len, .. } | PathMap::Wide { len, .. } => *len,
+        }
+    }
+
+    #[inline]
+    fn get(&self, key: usize) -> Option<i128> {
+        match self {
+            PathMap::Narrow {
+                keys,
+                vals,
+                shift,
+                mask,
+                hash,
+                ..
+            } => {
+                if key >= u32::MAX as usize {
+                    return None;
+                }
+                let target = key as u32;
+                let mut idx = hash.slot(key, *shift);
+                loop {
+                    let k = keys[idx];
+                    if k == target {
+                        return Some(i128::from(vals[idx]));
+                    }
+                    if k == u32::MAX {
+                        return None;
+                    }
+                    idx = (idx + 1) & *mask;
+                }
+            }
+            PathMap::Wide {
+                keys,
+                vals,
+                shift,
+                mask,
+                hash,
+                ..
+            } => {
+                let mut idx = hash.slot(key, *shift);
+                loop {
+                    let k = keys[idx];
+                    if k == key {
+                        return Some(vals[idx]);
+                    }
+                    if k == usize::MAX {
+                        return None;
+                    }
+                    idx = (idx + 1) & *mask;
+                }
+            }
+        }
+    }
+
+    fn promote_to_wide(&mut self) {
+        let PathMap::Narrow {
+            keys, vals, hash, ..
+        } = self
+        else {
+            return;
+        };
+        let mut wide = Self::new_wide(keys.len(), *hash);
+        for (&k, &v) in keys.iter().zip(vals.iter()) {
+            if k != u32::MAX {
+                wide.insert_wide_no_grow(k as usize, i128::from(v));
+            }
+        }
+        *self = wide;
+    }
+
+    fn insert_wide_no_grow(&mut self, key: usize, val: i128) {
+        let PathMap::Wide {
+            keys,
+            vals,
+            len,
+            shift,
+            mask,
+            hash,
+        } = self
+        else {
+            unreachable!();
+        };
+        let mut idx = hash.slot(key, *shift);
+        loop {
+            let k = keys[idx];
+            if k == key {
+                vals[idx] = val;
+                return;
+            }
+            if k == usize::MAX {
+                keys[idx] = key;
+                vals[idx] = val;
+                *len += 1;
+                return;
+            }
+            idx = (idx + 1) & *mask;
+        }
+    }
+
+    fn insert_narrow_no_grow(&mut self, key: u32, val: i64) {
+        let PathMap::Narrow {
+            keys,
+            vals,
+            len,
+            shift,
+            mask,
+            hash,
+        } = self
+        else {
+            unreachable!();
+        };
+        let mut idx = hash.slot(key as usize, *shift);
+        loop {
+            let k = keys[idx];
+            if k == key {
+                vals[idx] = val;
+                return;
+            }
+            if k == u32::MAX {
+                keys[idx] = key;
+                vals[idx] = val;
+                *len += 1;
+                return;
+            }
+            idx = (idx + 1) & *mask;
+        }
+    }
+
+    fn grow_table(&mut self) {
+        match self {
+            PathMap::Narrow {
+                keys, vals, hash, ..
+            } => {
+                let mut next = Self::new_narrow(keys.len() * 2, *hash);
+                for (&k, &v) in keys.iter().zip(vals.iter()) {
+                    if k != u32::MAX {
+                        next.insert_narrow_no_grow(k, v);
+                    }
+                }
+                *self = next;
+            }
+            PathMap::Wide {
+                keys, vals, hash, ..
+            } => {
+                let mut next = Self::new_wide(keys.len() * 2, *hash);
+                for (&k, &v) in keys.iter().zip(vals.iter()) {
+                    if k != usize::MAX {
+                        next.insert_wide_no_grow(k, v);
+                    }
+                }
+                *self = next;
+            }
+        }
+    }
+
+    #[inline]
+    fn insert(&mut self, key: usize, val: i128) {
+        match self {
+            PathMap::Narrow { keys, len, .. } => {
+                let Ok(val64) = i64::try_from(val) else {
+                    self.promote_to_wide();
+                    self.insert(key, val);
+                    return;
+                };
+                if key >= u32::MAX as usize {
+                    self.promote_to_wide();
+                    self.insert(key, val);
+                    return;
+                }
+                if (*len + 1) * 10 > keys.len() * 7 {
+                    self.grow_table();
+                }
+                self.insert_narrow_no_grow(key as u32, val64);
+            }
+            PathMap::Wide { keys, len, .. } => {
+                if (*len + 1) * 10 > keys.len() * 7 {
+                    self.grow_table();
+                }
+                self.insert_wide_no_grow(key, val);
+            }
+        }
+    }
+
+    /// Builds a `PathMap` directly from the unique nodes in `reached`,
+    /// computing each node's path length via `len_of`, skipping per-entry
+    /// duplicate and load checks.
+    fn from_reached(
+        reached: &[usize],
+        total_nodes: usize,
+        len_of: impl Fn(usize) -> i128,
+        hash: PathHash,
+    ) -> Self {
+        let cap = Self::cap_for(reached.len());
+        let shift = 64 - cap.trailing_zeros();
+        let mask = cap - 1;
+        if total_nodes < u32::MAX as usize {
+            let mut keys = vec![u32::MAX; cap];
+            let mut vals = vec![0_i64; cap];
+            let mut count = 0_usize;
+            for (pos, &at) in reached.iter().enumerate() {
+                let length = len_of(at);
+                if let Ok(v64) = i64::try_from(length) {
+                    let mut idx = hash.slot(at, shift);
+                    while keys[idx] != u32::MAX {
+                        idx = (idx + 1) & mask;
+                    }
+                    keys[idx] = at as u32;
+                    vals[idx] = v64;
+                    count += 1;
+                } else {
+                    let mut wide = PathMap::Narrow {
+                        keys,
+                        vals,
+                        len: count,
+                        shift,
+                        mask,
+                        hash,
+                    };
+                    wide.promote_to_wide();
+                    wide.insert_wide_no_grow(at, length);
+                    for &rest in &reached[pos + 1..] {
+                        wide.insert_wide_no_grow(rest, len_of(rest));
+                    }
+                    return wide;
+                }
+            }
+            PathMap::Narrow {
+                keys,
+                vals,
+                len: count,
+                shift,
+                mask,
+                hash,
+            }
+        } else {
+            let mut wide = Self::new_wide(cap, hash);
+            for &at in reached {
+                wide.insert_wide_no_grow(at, len_of(at));
+            }
+            wide
+        }
+    }
+
+    #[cfg(test)]
+    fn total_probe_count(&self) -> usize {
+        match self {
+            PathMap::Narrow {
+                keys,
+                shift,
+                mask,
+                hash,
+                ..
+            } => keys
+                .iter()
+                .enumerate()
+                .filter(|&(_, &k)| k != u32::MAX)
+                .map(|(idx, &k)| 1 + (idx.wrapping_sub(hash.slot(k as usize, *shift)) & *mask))
+                .sum(),
+            PathMap::Wide {
+                keys,
+                shift,
+                mask,
+                hash,
+                ..
+            } => keys
+                .iter()
+                .enumerate()
+                .filter(|&(_, &k)| k != usize::MAX)
+                .map(|(idx, &k)| 1 + (idx.wrapping_sub(hash.slot(k, *shift)) & *mask))
+                .sum(),
+        }
     }
 }
 
@@ -269,6 +763,18 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
 #[derive(Clone, Debug)]
 pub struct Growing<K> {
     index: HashMap<K, usize>,
+    inner: IndexedGrowing,
+    work: usize,
+}
+
+/// Dense integer-indexed core of [`Growing`] and [`Tied`], maintaining
+/// component-local Johnson feasible potentials `pot` (`pot[after] -
+/// pot[before] >= weight` for every edge in every `pot_valid` weakly connected
+/// component) so every longest-path search (`reached_dijkstra`) and kept-path
+/// growth (`lengthen_dijkstra`) runs with non-negative reduced costs and
+/// settles each node at most once.
+#[derive(Clone, Debug, Default)]
+struct IndexedGrowing {
     // Each variable's edges, out of it and into it, each the other
     // variable's index and the distance.
     out: Vec<Vec<(usize, i128)>>,
@@ -276,24 +782,47 @@ pub struct Growing<K> {
     // Where each edge, by its two variables' indices, stands in its two
     // variables' lists.
     places: HashMap<(usize, usize), (usize, usize)>,
+    // Feasible potentials closed over weakly connected components: for every
+    // edge `(b -> a, d)`, `pot_valid[b] == pot_valid[a]`, and when `true`,
+    // `pot[a] - pot[b] >= d`. Cached nodes in `pot_valid` components grow via
+    // `lengthen_dijkstra`; cached nodes from cold direction-limited searches
+    // (`!pot_valid`) grow via bounded-work `lengthen_spfa`.
+    pot: Vec<i128>,
+    pot_valid: Vec<bool>,
+    // Randomized hash parameters shared across `PathMap` caches in this graph.
+    path_hash: PathHash,
     // The longest paths from each variable asked about, by the variable
     // that each reaches; and into each anchor, by the variable that each
     // leaves.
     from: Kept,
     to: Kept,
-    // What a search keeps of each variable as it goes, by its index
-    // (`reached`), left empty between searches.
+    // Count of cached entries across `from` and `to` whose start node currently
+    // has `!pot_valid[at]`, kept in O(1) so disconnected growth never scans
+    // `from.kept` or `to.kept`.
+    unvalidated_kept: usize,
+    // What a search keeps of each variable as it goes, by its index, left
+    // empty between searches.
     scratch: Scratch,
+    // Local subgraph numbering buffer, kept separate from `scratch` so cold
+    // direction-limited searches can read `local_id` while mutably borrowing
+    // `scratch` for Dijkstra.
+    local: LocalScratch,
+    #[cfg(test)]
+    edge_visits: usize,
+    #[cfg(test)]
+    scc_heap_fallbacks: usize,
+    #[cfg(test)]
+    witness_checks: usize,
 }
 
-/// The paths that `Growing` keeps, each by the index of the variable that
-/// it leads from or into (`Kept`): found by that index, without hashing or
-/// searching a tree, and grown in the order kept, with the entries that
+/// The paths that `IndexedGrowing` keeps, each by the index of the variable
+/// that it leads from or into (`Kept`): found by that index, without hashing
+/// or searching a tree, and grown in the order kept, with the entries that
 /// they hold counted as they change.
 #[derive(Clone, Debug, Default)]
 struct Kept {
     // Each variable's path, by its index, where one is kept.
-    paths: Vec<Option<HashMap<usize, i128>>>,
+    paths: Vec<Option<PathMap>>,
     // The variables whose paths are kept, in the order kept.
     kept: Vec<usize>,
     // How many entries they hold.
@@ -302,12 +831,13 @@ struct Kept {
 
 impl Kept {
     /// The path kept of the variable `at`, if any.
-    fn get(&self, at: usize) -> Option<&HashMap<usize, i128>> {
+    #[inline]
+    fn get(&self, at: usize) -> Option<&PathMap> {
         self.paths.get(at)?.as_ref()
     }
 
     /// `paths` kept as the variable `at`'s, which has none.
-    fn keep(&mut self, at: usize, paths: HashMap<usize, i128>) {
+    fn keep(&mut self, at: usize, paths: PathMap) {
         if self.paths.len() <= at {
             self.paths.resize(at + 1, None);
         }
@@ -317,18 +847,25 @@ impl Kept {
     }
 
     /// How many paths it keeps (`len`).
+    #[inline]
     fn len(&self) -> usize {
         self.kept.len()
     }
 
     /// Each path kept grown by the edges `changed` along `edges`, in the
-    /// order kept, as `lengthen` grows it, in at most `work` relaxations
-    /// in all; false where they take more.
+    /// order kept, in at most `work` relaxations in all; false where they
+    /// take more.
+    #[allow(clippy::too_many_arguments)]
     fn lengthen(
         &mut self,
         changed: &[(usize, usize, i128)],
         edges: &[Vec<(usize, i128)>],
+        pot: &[i128],
+        pot_valid: &[bool],
+        forward: bool,
+        scratch: &mut Scratch,
         work: &mut usize,
+        #[cfg(test)] edge_visits: &mut usize,
     ) -> bool {
         let Kept {
             paths,
@@ -338,7 +875,29 @@ impl Kept {
         for &at in kept.iter() {
             let path = paths[at].as_mut().expect("a path kept");
             let before = path.len();
-            let held = lengthen(path, changed.iter().copied(), edges, work);
+            let held = if pot_valid[at] {
+                lengthen_dijkstra(
+                    at,
+                    path,
+                    changed,
+                    edges,
+                    pot,
+                    forward,
+                    scratch,
+                    work,
+                    #[cfg(test)]
+                    edge_visits,
+                )
+            } else {
+                lengthen_spfa(
+                    path,
+                    changed,
+                    edges,
+                    work,
+                    #[cfg(test)]
+                    edge_visits,
+                )
+            };
             *entries += path.len() - before;
             if !held {
                 return false;
@@ -356,14 +915,1364 @@ impl Kept {
     }
 }
 
-/// What `reached` keeps of each variable, by its index, as it searches:
-/// its path's length so far and whether it waits to be relaxed. Kept
-/// between searches, each of which empties what it filled, so that a
-/// search sets only the variables that it reaches.
+/// Reusable generation-stamped scratch buffers for Dijkstra searches,
+/// cold FIFO SPFA searches, and potential updates, avoiding per-search O(V)
+/// array clearing.
 #[derive(Clone, Debug, Default)]
 struct Scratch {
-    lengths: Vec<Option<i128>>,
-    queued: Vec<bool>,
+    dist: Vec<i128>,
+    state: Vec<u32>,
+    epoch: u32,
+    reached: Vec<usize>,
+    zero_stack: Vec<usize>,
+    queue: VecDeque<usize>,
+    heap: BinaryHeap<Reverse<(i128, usize)>>,
+}
+
+impl Scratch {
+    fn begin(&mut self, n: usize) -> (u32, u32) {
+        if self.dist.len() < n {
+            self.dist.resize(n, 0);
+            self.state.resize(n, 0);
+        }
+        if self.epoch >= u32::MAX - 2 {
+            self.state.fill(0);
+            self.epoch = 0;
+        }
+        self.epoch += 2;
+        self.reached.clear();
+        self.zero_stack.clear();
+        self.queue.clear();
+        self.heap.clear();
+        (self.epoch - 1, self.epoch)
+    }
+
+    fn begin_spfa(&mut self, n: usize) -> (u32, u32, u32) {
+        if self.dist.len() < n {
+            self.dist.resize(n, 0);
+            self.state.resize(n, 0);
+        }
+        if self.epoch >= u32::MAX - 3 {
+            self.state.fill(0);
+            self.epoch = 0;
+        }
+        self.epoch += 3;
+        self.reached.clear();
+        self.zero_stack.clear();
+        self.queue.clear();
+        self.heap.clear();
+        (self.epoch - 2, self.epoch - 1, self.epoch)
+    }
+}
+
+/// Runs direction-limited FIFO SPFA from `start` strictly along `edges`,
+/// returning `true` if it converges (with unique reached nodes in
+/// `scratch.reached` and exact longest paths in `scratch.dist`) or `false`
+/// once re-relaxation edge visits would exceed `first_edges.max(64)` so the
+/// caller can fall back to local `component_potentials` + Dijkstra.
+fn try_directed_spfa(
+    start: usize,
+    edges: &[Vec<(usize, i128)>],
+    scratch: &mut Scratch,
+    #[cfg(test)] edge_visits: &mut usize,
+) -> bool {
+    let (first_queued, settled, requeued) = scratch.begin_spfa(edges.len());
+    let Scratch {
+        dist,
+        state,
+        reached,
+        queue,
+        ..
+    } = scratch;
+    state[start] = first_queued;
+    dist[start] = 0;
+    reached.push(start);
+    queue.push_back(start);
+    let mut first_edges = 0_usize;
+    let mut reopen_edges = 0_usize;
+    while let Some(u) = queue.pop_front() {
+        let is_reopen = state[u] == requeued;
+        state[u] = settled;
+        let base = dist[u];
+        for &(v, w) in &edges[u] {
+            if is_reopen {
+                if reopen_edges >= first_edges.max(64) {
+                    return false;
+                }
+                reopen_edges += 1;
+            } else {
+                first_edges += 1;
+            }
+            #[cfg(test)]
+            {
+                *edge_visits += 1;
+            }
+            let cand = base + w;
+            let sv = state[v];
+            if sv < first_queued {
+                state[v] = first_queued;
+                dist[v] = cand;
+                reached.push(v);
+                queue.push_back(v);
+            } else if cand > dist[v] {
+                dist[v] = cand;
+                if sv == settled {
+                    state[v] = requeued;
+                    queue.push_back(v);
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Reusable O(|subgraph|)-cleared local node numbering for component and
+/// directed-reachability traversals.
+#[derive(Clone, Debug, Default)]
+struct LocalScratch {
+    local_id: Vec<usize>,
+    comp: Vec<usize>,
+}
+
+impl LocalScratch {
+    fn prepare(&mut self, n: usize) {
+        if self.local_id.len() < n {
+            self.local_id.resize(n, usize::MAX);
+        }
+        self.comp.clear();
+    }
+
+    fn clear(&mut self) {
+        for &u in &self.comp {
+            self.local_id[u] = usize::MAX;
+        }
+        self.comp.clear();
+    }
+}
+
+#[inline]
+fn charge_edge(work: &mut Option<&mut usize>, #[cfg(test)] edge_visits: &mut usize) -> bool {
+    #[cfg(test)]
+    {
+        *edge_visits += 1;
+    }
+    if let Some(left) = work.as_mut() {
+        match left.checked_sub(1) {
+            Some(next) => **left = next,
+            None => return false,
+        }
+    }
+    true
+}
+
+/// Computes feasible potentials on the weakly connected component `comp`
+/// (mapped into `0..comp.len()` via `local_id`) using iterative Tarjan SCC
+/// decomposition followed by topological-order relaxation (single pass per
+/// DAG edge, intra-SCC SPFA only inside multi-node SCCs). Returns `None` if
+/// `work` runs out; panics if a positive cycle exists inside `comp`.
+fn component_potentials(
+    comp: &[usize],
+    local_id: &[usize],
+    out: &[Vec<(usize, i128)>],
+    mut work: Option<&mut usize>,
+    #[cfg(test)] edge_visits: &mut usize,
+    #[cfg(test)] scc_heap_fallbacks: &mut usize,
+) -> Option<Vec<i128>> {
+    let m = comp.len();
+    let mut index = vec![u32::MAX; m];
+    let mut low = vec![0_u32; m];
+    let mut on_stack = vec![false; m];
+    let mut tarjan_stack: Vec<usize> = Vec::with_capacity(m);
+    let mut dfs_stack: Vec<(usize, usize)> = Vec::new();
+    let mut scc_id = vec![usize::MAX; m];
+    let mut sccs: Vec<Vec<usize>> = Vec::new();
+    let mut next_idx = 0_u32;
+
+    for start_l in 0..m {
+        if index[start_l] != u32::MAX {
+            continue;
+        }
+        index[start_l] = next_idx;
+        low[start_l] = next_idx;
+        next_idx += 1;
+        tarjan_stack.push(start_l);
+        on_stack[start_l] = true;
+        dfs_stack.push((start_l, 0));
+
+        while let Some((lu, ei)) = dfs_stack.last_mut() {
+            let u = comp[*lu];
+            let edges = &out[u];
+            if *ei < edges.len() {
+                let (v, _) = edges[*ei];
+                *ei += 1;
+                if !charge_edge(
+                    &mut work,
+                    #[cfg(test)]
+                    edge_visits,
+                ) {
+                    return None;
+                }
+                let lv = local_id[v];
+                debug_assert_ne!(lv, usize::MAX);
+                if index[lv] == u32::MAX {
+                    index[lv] = next_idx;
+                    low[lv] = next_idx;
+                    next_idx += 1;
+                    tarjan_stack.push(lv);
+                    on_stack[lv] = true;
+                    dfs_stack.push((lv, 0));
+                } else if on_stack[lv] {
+                    low[*lu] = low[*lu].min(index[lv]);
+                }
+            } else {
+                let lu = *lu;
+                dfs_stack.pop();
+                if let Some(&(parent_l, _)) = dfs_stack.last() {
+                    low[parent_l] = low[parent_l].min(low[lu]);
+                }
+                if low[lu] == index[lu] {
+                    let cid = sccs.len();
+                    let mut scc = Vec::new();
+                    while let Some(w) = tarjan_stack.pop() {
+                        on_stack[w] = false;
+                        scc_id[w] = cid;
+                        scc.push(w);
+                        if w == lu {
+                            break;
+                        }
+                    }
+                    sccs.push(scc);
+                }
+            }
+        }
+    }
+
+    let mut comp_pot = vec![0_i128; m];
+    // `sccs` are produced in reverse topological order by Tarjan; traverse in
+    // topological order so incoming inter-SCC bounds settle before each SCC.
+    for cid in (0..sccs.len()).rev() {
+        let scc = &sccs[cid];
+        if scc.len() == 1 {
+            let lu = scc[0];
+            let u = comp[lu];
+            let base = comp_pot[lu];
+            for &(v, w) in &out[u] {
+                if !charge_edge(
+                    &mut work,
+                    #[cfg(test)]
+                    edge_visits,
+                ) {
+                    return None;
+                }
+                let lv = local_id[v];
+                if lv == lu {
+                    assert!(
+                        w <= 0,
+                        "no cycle of differences that adds up to more than nothing, as checked"
+                    );
+                    continue;
+                }
+                let cand = base + w;
+                if comp_pot[lv] < cand {
+                    comp_pot[lv] = cand;
+                }
+            }
+        } else {
+            // Reuse `index` to map local component nodes in `scc` to `0..k`.
+            let k = scc.len();
+            for (pos, &lu) in scc.iter().enumerate() {
+                index[lu] = pos as u32;
+            }
+            let mut nonneg: Vec<Vec<(usize, i128)>> = vec![Vec::new(); k];
+            let mut neg: Vec<Vec<(usize, i128)>> = vec![Vec::new(); k];
+            let mut inter: Vec<(usize, usize, i128)> = Vec::new();
+            for (pos, &lu) in scc.iter().enumerate() {
+                let u = comp[lu];
+                for &(v, w) in &out[u] {
+                    if !charge_edge(
+                        &mut work,
+                        #[cfg(test)]
+                        edge_visits,
+                    ) {
+                        return None;
+                    }
+                    let lv = local_id[v];
+                    if scc_id[lv] == cid {
+                        let target = index[lv] as usize;
+                        if w >= 0 {
+                            nonneg[pos].push((target, w));
+                        } else {
+                            neg[pos].push((target, w));
+                        }
+                    } else {
+                        inter.push((lu, lv, w));
+                    }
+                }
+            }
+            // In any feasible graph, every strongly connected component of the
+            // non-negative (`w >= 0`) subgraph has only zero-weight internal
+            // edges, and strictly positive edges go strictly forward in
+            // topological order. Settling `nonneg` in topological order first
+            // resolves chains of non-negative edges in one linear pass.
+            let mut nn_index = vec![u32::MAX; k];
+            let mut nn_low = vec![0_u32; k];
+            let mut nn_on_stack = vec![false; k];
+            let mut nn_stack: Vec<usize> = Vec::with_capacity(k);
+            let mut nn_dfs: Vec<(usize, usize)> = Vec::new();
+            let mut nn_id = vec![usize::MAX; k];
+            let mut nn_sccs: Vec<Vec<usize>> = Vec::new();
+            let mut nn_next = 0_u32;
+            for start_p in 0..k {
+                if nn_index[start_p] != u32::MAX {
+                    continue;
+                }
+                nn_index[start_p] = nn_next;
+                nn_low[start_p] = nn_next;
+                nn_next += 1;
+                nn_stack.push(start_p);
+                nn_on_stack[start_p] = true;
+                nn_dfs.push((start_p, 0));
+                while let Some((p, ei)) = nn_dfs.last_mut() {
+                    let edges = &nonneg[*p];
+                    if *ei < edges.len() {
+                        let (q, _) = edges[*ei];
+                        *ei += 1;
+                        if !charge_edge(
+                            &mut work,
+                            #[cfg(test)]
+                            edge_visits,
+                        ) {
+                            return None;
+                        }
+                        if nn_index[q] == u32::MAX {
+                            nn_index[q] = nn_next;
+                            nn_low[q] = nn_next;
+                            nn_next += 1;
+                            nn_stack.push(q);
+                            nn_on_stack[q] = true;
+                            nn_dfs.push((q, 0));
+                        } else if nn_on_stack[q] {
+                            nn_low[*p] = nn_low[*p].min(nn_index[q]);
+                        }
+                    } else {
+                        let p = *p;
+                        nn_dfs.pop();
+                        if let Some(&(parent_p, _)) = nn_dfs.last() {
+                            nn_low[parent_p] = nn_low[parent_p].min(nn_low[p]);
+                        }
+                        if nn_low[p] == nn_index[p] {
+                            let nn_cid = nn_sccs.len();
+                            let mut nn = Vec::new();
+                            while let Some(w) = nn_stack.pop() {
+                                nn_on_stack[w] = false;
+                                nn_id[w] = nn_cid;
+                                nn.push(w);
+                                if w == p {
+                                    break;
+                                }
+                            }
+                            nn_sccs.push(nn);
+                        }
+                    }
+                }
+            }
+            for nn_cid in (0..nn_sccs.len()).rev() {
+                let nn = &nn_sccs[nn_cid];
+                if nn.len() == 1 {
+                    let p = nn[0];
+                    let base = comp_pot[scc[p]];
+                    for &(q, w) in &nonneg[p] {
+                        if !charge_edge(
+                            &mut work,
+                            #[cfg(test)]
+                            edge_visits,
+                        ) {
+                            return None;
+                        }
+                        if q == p {
+                            assert!(
+                                w == 0,
+                                "no cycle of differences that adds up to more than nothing, as checked"
+                            );
+                            continue;
+                        }
+                        let cand = base + w;
+                        if comp_pot[scc[q]] < cand {
+                            comp_pot[scc[q]] = cand;
+                        }
+                    }
+                } else {
+                    let shared = nn
+                        .iter()
+                        .map(|&p| comp_pot[scc[p]])
+                        .max()
+                        .expect("non-empty SCC");
+                    for &p in nn {
+                        comp_pot[scc[p]] = shared;
+                    }
+                    for &p in nn {
+                        for &(q, w) in &nonneg[p] {
+                            if !charge_edge(
+                                &mut work,
+                                #[cfg(test)]
+                                edge_visits,
+                            ) {
+                                return None;
+                            }
+                            if nn_id[q] == nn_cid {
+                                assert!(
+                                    w == 0,
+                                    "no cycle of differences that adds up to more than nothing, as checked"
+                                );
+                            } else {
+                                let cand = shared + w;
+                                if comp_pot[scc[q]] < cand {
+                                    comp_pot[scc[q]] = cand;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Check negative edges once; only if any is violated, propagate
+            // improvements in descending potential order (settling negative-edge
+            // chains in O(E log V) while still detecting positive cycles).
+            let mut heap: BinaryHeap<(i128, usize)> = BinaryHeap::new();
+            for (p, neg_edges) in neg.iter().enumerate() {
+                let base = comp_pot[scc[p]];
+                for &(q, w) in neg_edges {
+                    if !charge_edge(
+                        &mut work,
+                        #[cfg(test)]
+                        edge_visits,
+                    ) {
+                        return None;
+                    }
+                    let cand = base + w;
+                    if comp_pot[scc[q]] < cand {
+                        comp_pot[scc[q]] = cand;
+                        heap.push((cand, q));
+                    }
+                }
+            }
+            if !heap.is_empty() {
+                let mut heap_pops = 0_usize;
+                let heap_limit = k.saturating_mul(4);
+                let mut overflowed_heap = false;
+                while let Some((val, p)) = heap.pop() {
+                    let base = comp_pot[scc[p]];
+                    if val != base {
+                        continue;
+                    }
+                    heap_pops += 1;
+                    if heap_pops > heap_limit {
+                        overflowed_heap = true;
+                        break;
+                    }
+                    for &(q, w) in nonneg[p].iter().chain(&neg[p]) {
+                        if !charge_edge(
+                            &mut work,
+                            #[cfg(test)]
+                            edge_visits,
+                        ) {
+                            return None;
+                        }
+                        let cand = base + w;
+                        if comp_pot[scc[q]] < cand {
+                            comp_pot[scc[q]] = cand;
+                            heap.push((cand, q));
+                        }
+                    }
+                }
+                if overflowed_heap {
+                    #[cfg(test)]
+                    {
+                        *scc_heap_fallbacks += 1;
+                    }
+                    // Mixed-sign diamonds can re-open vertices in a priority
+                    // queue past O(k) pops on feasible graphs. Fall back to
+                    // FIFO SPFA from the current potentials, which has a
+                    // strict Bellman-Ford bound of at most k^2 pops on every
+                    // feasible SCC and panics only on a real positive cycle.
+                    let mut queue: VecDeque<usize> = (0..k).collect();
+                    let mut queued = vec![true; k];
+                    let mut left = k.saturating_mul(k).saturating_add(k);
+                    while let Some(p) = queue.pop_front() {
+                        left = left.checked_sub(1).expect(
+                            "no cycle of differences that adds up to more than nothing, as checked",
+                        );
+                        queued[p] = false;
+                        let base = comp_pot[scc[p]];
+                        for &(q, w) in nonneg[p].iter().chain(&neg[p]) {
+                            if !charge_edge(
+                                &mut work,
+                                #[cfg(test)]
+                                edge_visits,
+                            ) {
+                                return None;
+                            }
+                            let cand = base + w;
+                            if comp_pot[scc[q]] < cand {
+                                comp_pot[scc[q]] = cand;
+                                if !queued[q] {
+                                    queued[q] = true;
+                                    queue.push_back(q);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (lu, lv, w) in inter {
+                if !charge_edge(
+                    &mut work,
+                    #[cfg(test)]
+                    edge_visits,
+                ) {
+                    return None;
+                }
+                let cand = comp_pot[lu] + w;
+                if comp_pot[lv] < cand {
+                    comp_pot[lv] = cand;
+                }
+            }
+        }
+    }
+    Some(comp_pot)
+}
+
+/// Cap on incremental edge visits tried before switching a multi-edge batch
+/// to a single component-local linear pass.
+const BATCH_INCREMENTAL_CAP: usize = 384;
+
+impl IndexedGrowing {
+    fn with_nodes(n: usize) -> Self {
+        IndexedGrowing {
+            out: vec![Vec::new(); n],
+            into: vec![Vec::new(); n],
+            places: HashMap::new(),
+            pot: vec![0; n],
+            pot_valid: vec![false; n],
+            path_hash: PathHash::random(),
+            from: Kept::default(),
+            to: Kept::default(),
+            unvalidated_kept: 0,
+            scratch: Scratch::default(),
+            local: LocalScratch::default(),
+            #[cfg(test)]
+            edge_visits: 0,
+            #[cfg(test)]
+            scc_heap_fallbacks: 0,
+            #[cfg(test)]
+            witness_checks: 0,
+        }
+    }
+
+    fn with_nodes_and_potentials(pot: Vec<i128>) -> Self {
+        let n = pot.len();
+        IndexedGrowing {
+            out: vec![Vec::new(); n],
+            into: vec![Vec::new(); n],
+            places: HashMap::new(),
+            pot,
+            pot_valid: vec![true; n],
+            path_hash: PathHash::random(),
+            from: Kept::default(),
+            to: Kept::default(),
+            unvalidated_kept: 0,
+            scratch: Scratch::default(),
+            local: LocalScratch::default(),
+            #[cfg(test)]
+            edge_visits: 0,
+            #[cfg(test)]
+            scc_heap_fallbacks: 0,
+            #[cfg(test)]
+            witness_checks: 0,
+        }
+    }
+
+    fn add_node(&mut self) -> usize {
+        let id = self.out.len();
+        self.out.push(Vec::new());
+        self.into.push(Vec::new());
+        self.pot.push(0);
+        self.pot_valid.push(false);
+        id
+    }
+
+    #[inline]
+    fn already_holds(&self, b: usize, a: usize, distance: i128) -> bool {
+        self.places
+            .get(&(b, a))
+            .is_some_and(|&(o, _)| self.out[b][o].1 >= distance)
+    }
+
+    fn insert_edge_raw(&mut self, b: usize, a: usize, distance: i128) {
+        match self.places.get(&(b, a)) {
+            Some(&(o, i)) => {
+                self.out[b][o].1 = distance;
+                self.into[a][i].1 = distance;
+            }
+            None => {
+                self.places
+                    .insert((b, a), (self.out[b].len(), self.into[a].len()));
+                self.out[b].push((a, distance));
+                self.into[a].push((b, distance));
+            }
+        }
+    }
+
+    /// Inserts an initial edge `(b -> a, distance)` during construction (when
+    /// no paths are kept and any precomputed `pot` already satisfies it).
+    fn insert_initial_edge(&mut self, b: usize, a: usize, distance: i128) {
+        debug_assert!(
+            self.pot_valid[b] == self.pot_valid[a]
+                && (!self.pot_valid[b] || self.pot[a] - self.pot[b] >= distance)
+        );
+        match self.places.get(&(b, a)) {
+            Some(&(o, _)) if self.out[b][o].1 >= distance => {}
+            _ => self.insert_edge_raw(b, a, distance),
+        }
+    }
+
+    /// Computes longest paths from `start` strictly along `edges` (`self.out`
+    /// if `forward`, `self.into` otherwise) without touching edges outside
+    /// `start`'s directed reachable subgraph. Used for cold queries when
+    /// `!self.pot_valid[start]`.
+    fn directed_reached(&mut self, start: usize, forward: bool) -> PathMap {
+        let edges = if forward { &self.out } else { &self.into };
+        let n = edges.len();
+        if try_directed_spfa(
+            start,
+            edges,
+            &mut self.scratch,
+            #[cfg(test)]
+            &mut self.edge_visits,
+        ) {
+            return PathMap::from_reached(
+                &self.scratch.reached,
+                n,
+                |at| self.scratch.dist[at],
+                self.path_hash,
+            );
+        }
+        self.local.prepare(n);
+        self.local.local_id[start] = 0;
+        self.local.comp.push(start);
+        let mut head = 0_usize;
+        while head < self.local.comp.len() {
+            let u = self.local.comp[head];
+            head += 1;
+            for &(v, _) in &edges[u] {
+                #[cfg(test)]
+                {
+                    self.edge_visits += 1;
+                }
+                if self.local.local_id[v] == usize::MAX {
+                    self.local.local_id[v] = self.local.comp.len();
+                    self.local.comp.push(v);
+                }
+            }
+        }
+        let local_pot = component_potentials(
+            &self.local.comp,
+            &self.local.local_id,
+            edges,
+            None,
+            #[cfg(test)]
+            &mut self.edge_visits,
+            #[cfg(test)]
+            &mut self.scc_heap_fallbacks,
+        )
+        .expect("unbudgeted component_potentials");
+        let found = reached_dijkstra(
+            start,
+            edges,
+            n,
+            |u| local_pot[self.local.local_id[u]],
+            true,
+            self.path_hash,
+            &mut self.scratch,
+            #[cfg(test)]
+            &mut self.edge_visits,
+        );
+        self.local.clear();
+        found
+    }
+
+    /// Computes a single-target longest path from `start` to `target` strictly
+    /// along `edges` (`self.out` if `forward`, `self.into` otherwise) via
+    /// budgeted FIFO SPFA, charging every visited edge against `work` and
+    /// never traversing edges outside `start`'s directed reachable subgraph.
+    fn directed_distance_target(
+        &mut self,
+        start: usize,
+        target: usize,
+        forward: bool,
+        work: &mut usize,
+    ) -> DistanceOnce {
+        let edges = if forward { &self.out } else { &self.into };
+        let (queued_mark, settled_mark) = self.scratch.begin(edges.len());
+        let Scratch {
+            dist, state, queue, ..
+        } = &mut self.scratch;
+        state[start] = queued_mark;
+        dist[start] = 0;
+        queue.push_back(start);
+        let mut budget = Some(work);
+        while let Some(u) = queue.pop_front() {
+            state[u] = settled_mark;
+            let base = dist[u];
+            for &(v, w) in &edges[u] {
+                if !charge_edge(
+                    &mut budget,
+                    #[cfg(test)]
+                    &mut self.edge_visits,
+                ) {
+                    return DistanceOnce::BudgetExhausted;
+                }
+                let cand = base + w;
+                let sv = state[v];
+                if sv < queued_mark {
+                    state[v] = queued_mark;
+                    dist[v] = cand;
+                    queue.push_back(v);
+                } else if cand > dist[v] {
+                    dist[v] = cand;
+                    if sv == settled_mark {
+                        state[v] = queued_mark;
+                        queue.push_back(v);
+                    }
+                }
+            }
+        }
+        if state[target] >= queued_mark {
+            DistanceOnce::Found(dist[target])
+        } else {
+            DistanceOnce::Unreachable
+        }
+    }
+
+    /// Invalidates `pot_valid` on the weakly connected component of `root`
+    /// (following edges while `pot_valid` holds), charging `work`. Used when
+    /// no cached paths exist and an unqueried component merges with a valid
+    /// one so the unqueried side does not need to be scanned.
+    fn invalidate_valid_component(&mut self, root: usize, work: &mut usize) -> bool {
+        debug_assert!(self.pot_valid[root]);
+        debug_assert_eq!(self.from.len() + self.to.len(), 0);
+        let n = self.out.len();
+        self.local.prepare(n);
+        self.local.local_id[root] = 0;
+        self.local.comp.push(root);
+        let mut head = 0_usize;
+        let mut ok = true;
+        let mut budget = Some(work);
+        while head < self.local.comp.len() {
+            let u = self.local.comp[head];
+            head += 1;
+            for &(v, _) in &self.out[u] {
+                if !charge_edge(
+                    &mut budget,
+                    #[cfg(test)]
+                    &mut self.edge_visits,
+                ) {
+                    ok = false;
+                    break;
+                }
+                if self.pot_valid[v] && self.local.local_id[v] == usize::MAX {
+                    self.local.local_id[v] = self.local.comp.len();
+                    self.local.comp.push(v);
+                }
+            }
+            if !ok {
+                break;
+            }
+            for &(v, _) in &self.into[u] {
+                if !charge_edge(
+                    &mut budget,
+                    #[cfg(test)]
+                    &mut self.edge_visits,
+                ) {
+                    ok = false;
+                    break;
+                }
+                if self.pot_valid[v] && self.local.local_id[v] == usize::MAX {
+                    self.local.local_id[v] = self.local.comp.len();
+                    self.local.comp.push(v);
+                }
+            }
+            if !ok {
+                break;
+            }
+        }
+        if ok {
+            for &u in &self.local.comp {
+                self.pot_valid[u] = false;
+            }
+        }
+        self.local.clear();
+        ok
+    }
+
+    /// Re-establishes component-local potential invariants for every weakly
+    /// connected component touched by `roots` after batch edge insertions:
+    /// components holding no cached path simply drop `pot_valid` in one BFS,
+    /// while components with cached paths rebuild potentials once in linear
+    /// Tarjan SCC + topological order. Returns `false` on `work` exhaustion.
+    fn repair_dirty_components(&mut self, roots: &[usize], work: &mut usize) -> bool {
+        let n = self.out.len();
+        let (seen_mark, _) = self.scratch.begin(n);
+        for &root in roots {
+            if self.scratch.state[root] == seen_mark {
+                continue;
+            }
+            self.local.prepare(n);
+            self.scratch.state[root] = seen_mark;
+            self.local.local_id[root] = 0;
+            self.local.comp.push(root);
+            let mut has_cached = self.from.get(root).is_some() || self.to.get(root).is_some();
+            let mut head = 0_usize;
+            let mut ok = true;
+            {
+                let mut budget = Some(&mut *work);
+                while head < self.local.comp.len() {
+                    let u = self.local.comp[head];
+                    head += 1;
+                    for &(v, _) in &self.out[u] {
+                        if !charge_edge(
+                            &mut budget,
+                            #[cfg(test)]
+                            &mut self.edge_visits,
+                        ) {
+                            ok = false;
+                            break;
+                        }
+                        if self.local.local_id[v] == usize::MAX {
+                            self.scratch.state[v] = seen_mark;
+                            self.local.local_id[v] = self.local.comp.len();
+                            self.local.comp.push(v);
+                            if !has_cached
+                                && (self.from.get(v).is_some() || self.to.get(v).is_some())
+                            {
+                                has_cached = true;
+                            }
+                        }
+                    }
+                    if !ok {
+                        break;
+                    }
+                    for &(v, _) in &self.into[u] {
+                        if !charge_edge(
+                            &mut budget,
+                            #[cfg(test)]
+                            &mut self.edge_visits,
+                        ) {
+                            ok = false;
+                            break;
+                        }
+                        if self.local.local_id[v] == usize::MAX {
+                            self.scratch.state[v] = seen_mark;
+                            self.local.local_id[v] = self.local.comp.len();
+                            self.local.comp.push(v);
+                            if !has_cached
+                                && (self.from.get(v).is_some() || self.to.get(v).is_some())
+                            {
+                                has_cached = true;
+                            }
+                        }
+                    }
+                    if !ok {
+                        break;
+                    }
+                }
+            }
+            if !ok {
+                self.local.clear();
+                return false;
+            }
+            if !has_cached {
+                for &u in &self.local.comp {
+                    self.pot_valid[u] = false;
+                }
+                self.local.clear();
+                continue;
+            }
+            let computed = component_potentials(
+                &self.local.comp,
+                &self.local.local_id,
+                &self.out,
+                Some(&mut *work),
+                #[cfg(test)]
+                &mut self.edge_visits,
+                #[cfg(test)]
+                &mut self.scc_heap_fallbacks,
+            );
+            match computed {
+                Some(comp_pot) => {
+                    for (local, &u) in self.local.comp.iter().enumerate() {
+                        if !self.pot_valid[u] {
+                            let cached = usize::from(self.from.get(u).is_some())
+                                + usize::from(self.to.get(u).is_some());
+                            self.unvalidated_kept -= cached;
+                        }
+                        self.pot[u] = comp_pot[local];
+                        self.pot_valid[u] = true;
+                    }
+                    self.local.clear();
+                }
+                None => {
+                    self.local.clear();
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Updates feasible potentials `pot` before inserting or strengthening
+    /// edge `(b -> a, w)` (both endpoints `pot_valid`) so `pot[a] - pot[b] >= w`
+    /// and all existing edges keep non-negative reduced costs, charging each
+    /// inspected edge against `work`. Returns `false` without mutating `pot`
+    /// if `work` runs out; panics if `(b -> a, w)` would close a positive cycle.
+    fn update_potential(&mut self, b: usize, a: usize, w: i128, work: &mut usize) -> bool {
+        debug_assert!(self.pot_valid[b] && self.pot_valid[a]);
+        let delta = (self.pot[b] + w) - self.pot[a];
+        if delta <= 0 {
+            return true;
+        }
+        assert!(
+            a != b,
+            "no cycle of differences that adds up to more than nothing, as checked"
+        );
+        let (reached_mark, settled_mark) = self.scratch.begin(self.out.len());
+        let Scratch {
+            dist,
+            state,
+            reached,
+            zero_stack,
+            heap,
+            ..
+        } = &mut self.scratch;
+        state[a] = reached_mark;
+        dist[a] = 0;
+        reached.push(a);
+        zero_stack.push(a);
+        let mut cur_d = 0_i128;
+        loop {
+            let u = if let Some(u) = zero_stack.pop() {
+                u
+            } else {
+                match heap.pop() {
+                    Some(Reverse((d, u))) => {
+                        if d >= delta {
+                            break;
+                        }
+                        if state[u] == settled_mark {
+                            continue;
+                        }
+                        cur_d = d;
+                        u
+                    }
+                    None => break,
+                }
+            };
+            if state[u] == settled_mark {
+                continue;
+            }
+            state[u] = settled_mark;
+            assert!(
+                u != b,
+                "no cycle of differences that adds up to more than nothing, as checked"
+            );
+            let pu = self.pot[u];
+            for &(v, ew) in &self.out[u] {
+                #[cfg(test)]
+                {
+                    self.edge_visits += 1;
+                }
+                let Some(left) = work.checked_sub(1) else {
+                    return false;
+                };
+                *work = left;
+                let s = state[v];
+                if s == settled_mark {
+                    continue;
+                }
+                let rc = (self.pot[v] - pu) - ew;
+                debug_assert!(rc >= 0);
+                let nd = cur_d + rc;
+                if nd < delta {
+                    let improved = if s != reached_mark {
+                        state[v] = reached_mark;
+                        reached.push(v);
+                        true
+                    } else {
+                        nd < dist[v]
+                    };
+                    if improved {
+                        dist[v] = nd;
+                        if rc == 0 {
+                            zero_stack.push(v);
+                        } else {
+                            heap.push(Reverse((nd, v)));
+                        }
+                    }
+                }
+            }
+        }
+        for &x in reached.iter() {
+            self.pot[x] += delta - dist[x];
+        }
+        true
+    }
+
+    #[inline]
+    fn has_unvalidated_kept(&self) -> bool {
+        self.unvalidated_kept > 0
+    }
+
+    fn lengthen_valid_grown(&mut self, grown: &[(usize, usize, i128)], work: &mut usize) -> bool {
+        if grown.is_empty() || self.from.len() + self.to.len() == 0 {
+            return true;
+        }
+        // Every edge is in place before any path grows, so that a path
+        // grown through one changed edge goes on through the others. Each
+        // path kept is visited, and each changed edge looked for in it,
+        // each as much work as a relaxation, even where it grows none: at
+        // least one for each path visited, which only the return above
+        // for no edge changed spares.
+        let probes = (self.from.len() + self.to.len()).saturating_mul(grown.len());
+        let held = match work.checked_sub(probes) {
+            None => false,
+            Some(left) => {
+                *work = left;
+                let mut ok = true;
+                if self.from.len() > 0 {
+                    ok = self.from.lengthen(
+                        grown,
+                        &self.out,
+                        &self.pot,
+                        &self.pot_valid,
+                        true,
+                        &mut self.scratch,
+                        work,
+                        #[cfg(test)]
+                        &mut self.edge_visits,
+                    );
+                }
+                if ok && self.to.len() > 0 {
+                    let back: Vec<_> = grown.iter().map(|&(b, a, d)| (a, b, d)).collect();
+                    ok = self.to.lengthen(
+                        &back,
+                        &self.into,
+                        &self.pot,
+                        &self.pot_valid,
+                        false,
+                        &mut self.scratch,
+                        work,
+                        #[cfg(test)]
+                        &mut self.edge_visits,
+                    );
+                }
+                ok
+            }
+        };
+        if !held {
+            self.forget();
+        }
+        held
+    }
+
+    fn grow_wide(
+        &mut self,
+        edges: impl IntoIterator<Item = (usize, usize, i128)>,
+        work: &mut usize,
+    ) -> bool {
+        let mut pending: Vec<(usize, usize, i128)> = Vec::new();
+        for (b, a, distance) in edges {
+            if let Some(&(o, _)) = self.places.get(&(b, a))
+                && self.out[b][o].1 >= distance
+            {
+                continue;
+            }
+            pending.push((b, a, distance));
+        }
+        // An edge that changes none, no longer than one held between its
+        // variables, grows no path and looks at none.
+        if pending.is_empty() {
+            return true;
+        }
+
+        // Single-edge fast path (always taken by `Tied::grow`).
+        if pending.len() == 1 {
+            let (b, a, d) = pending[0];
+            match (self.pot_valid[b], self.pot_valid[a]) {
+                (false, false) => {
+                    assert!(
+                        b != a || d <= 0,
+                        "no cycle of differences that adds up to more than nothing, as checked"
+                    );
+                    self.insert_edge_raw(b, a, d);
+                    if self.has_unvalidated_kept() {
+                        return self.lengthen_valid_grown(&[(b, a, d)], work);
+                    }
+                    return true;
+                }
+                (true, true) => {
+                    if !self.update_potential(b, a, d, work) {
+                        self.insert_edge_raw(b, a, d);
+                        self.pot_valid.fill(false);
+                        self.forget();
+                        return false;
+                    }
+                    self.insert_edge_raw(b, a, d);
+                    return self.lengthen_valid_grown(&[(b, a, d)], work);
+                }
+                (true, false) if self.out[a].is_empty() && self.into[a].is_empty() => {
+                    debug_assert!(self.from.get(a).is_none() && self.to.get(a).is_none());
+                    self.pot[a] = self.pot[b] + d;
+                    self.pot_valid[a] = true;
+                    self.insert_edge_raw(b, a, d);
+                    return self.lengthen_valid_grown(&[(b, a, d)], work);
+                }
+                (false, true) if self.out[b].is_empty() && self.into[b].is_empty() => {
+                    debug_assert!(self.from.get(b).is_none() && self.to.get(b).is_none());
+                    self.pot[b] = self.pot[a] - d;
+                    self.pot_valid[b] = true;
+                    self.insert_edge_raw(b, a, d);
+                    return self.lengthen_valid_grown(&[(b, a, d)], work);
+                }
+                (b_valid, _) => {
+                    if self.from.len() + self.to.len() == 0 {
+                        let valid_root = if b_valid { b } else { a };
+                        if !self.invalidate_valid_component(valid_root, work) {
+                            self.insert_edge_raw(b, a, d);
+                            self.pot_valid.fill(false);
+                            self.forget();
+                            return false;
+                        }
+                        self.insert_edge_raw(b, a, d);
+                        return true;
+                    }
+                    self.insert_edge_raw(b, a, d);
+                    if !self.repair_dirty_components(&[b], work) {
+                        self.pot_valid.fill(false);
+                        self.forget();
+                        return false;
+                    }
+                    if self.pot_valid[b] || self.has_unvalidated_kept() {
+                        return self.lengthen_valid_grown(&[(b, a, d)], work);
+                    }
+                    return true;
+                }
+            }
+        }
+
+        // Multi-edge batch path: try bounded incremental updates while cheap,
+        // then switch to inserting the remaining edges and repairing each
+        // affected component once in linear time (invalidating uncached
+        // components in one BFS).
+        let mut grown: Vec<(usize, usize, i128)> = Vec::with_capacity(pending.len());
+        let mut dirty_roots: Vec<usize> = Vec::new();
+        let mut inc_budget = (*work).min(BATCH_INCREMENTAL_CAP);
+        let inc_start = inc_budget;
+        let mut batch_mode = false;
+
+        for (b, a, d) in pending {
+            if let Some(&(o, _)) = self.places.get(&(b, a))
+                && self.out[b][o].1 >= d
+            {
+                continue;
+            }
+            if !batch_mode {
+                match (self.pot_valid[b], self.pot_valid[a]) {
+                    (false, false) => {
+                        assert!(
+                            b != a || d <= 0,
+                            "no cycle of differences that adds up to more than nothing, as checked"
+                        );
+                        self.insert_edge_raw(b, a, d);
+                        grown.push((b, a, d));
+                        continue;
+                    }
+                    (true, true) => {
+                        if self.update_potential(b, a, d, &mut inc_budget) {
+                            self.insert_edge_raw(b, a, d);
+                            grown.push((b, a, d));
+                            continue;
+                        }
+                        batch_mode = true;
+                    }
+                    (true, false) if self.out[a].is_empty() && self.into[a].is_empty() => {
+                        debug_assert!(self.from.get(a).is_none() && self.to.get(a).is_none());
+                        self.pot[a] = self.pot[b] + d;
+                        self.pot_valid[a] = true;
+                        self.insert_edge_raw(b, a, d);
+                        grown.push((b, a, d));
+                        continue;
+                    }
+                    (false, true) if self.out[b].is_empty() && self.into[b].is_empty() => {
+                        debug_assert!(self.from.get(b).is_none() && self.to.get(b).is_none());
+                        self.pot[b] = self.pot[a] - d;
+                        self.pot_valid[b] = true;
+                        self.insert_edge_raw(b, a, d);
+                        grown.push((b, a, d));
+                        continue;
+                    }
+                    _ => {
+                        batch_mode = true;
+                    }
+                }
+            }
+            assert!(
+                b != a || d <= 0,
+                "no cycle of differences that adds up to more than nothing, as checked"
+            );
+            self.insert_edge_raw(b, a, d);
+            grown.push((b, a, d));
+            if self.pot_valid[b] != self.pot_valid[a]
+                || (self.pot_valid[b] && self.pot[a] - self.pot[b] < d)
+            {
+                dirty_roots.push(b);
+            }
+        }
+        *work -= inc_start - inc_budget;
+
+        if !dirty_roots.is_empty() && !self.repair_dirty_components(&dirty_roots, work) {
+            self.pot_valid.fill(false);
+            self.forget();
+            return false;
+        }
+        if grown.is_empty() || self.from.len() + self.to.len() == 0 {
+            return true;
+        }
+        if self.has_unvalidated_kept() {
+            self.lengthen_valid_grown(&grown, work)
+        } else {
+            let valid_grown: Vec<(usize, usize, i128)> = grown
+                .into_iter()
+                .filter(|&(b, _, _)| self.pot_valid[b])
+                .collect();
+            self.lengthen_valid_grown(&valid_grown, work)
+        }
+    }
+
+    fn distance(&mut self, b: usize, a: usize, anchor: bool) -> Option<i128> {
+        if b == a {
+            return Some(0);
+        }
+        let (start, end, forward) = if anchor { (a, b, false) } else { (b, a, true) };
+        if let Some(paths) = if anchor {
+            self.to.get(start)
+        } else {
+            self.from.get(start)
+        } {
+            return paths.get(end);
+        }
+        if self.out[b].is_empty() || self.into[a].is_empty() {
+            return None;
+        }
+        let found = if self.pot_valid[start] {
+            // `pot_valid` is closed over weakly connected components, so an
+            // invalid endpoint cannot lie in `start`'s component.
+            if !self.pot_valid[end] {
+                return None;
+            }
+            let edges = if forward { &self.out } else { &self.into };
+            reached_dijkstra(
+                start,
+                edges,
+                edges.len(),
+                |u| self.pot[u],
+                forward,
+                self.path_hash,
+                &mut self.scratch,
+                #[cfg(test)]
+                &mut self.edge_visits,
+            )
+        } else {
+            self.directed_reached(start, forward)
+        };
+        let result = found.get(end);
+        if anchor {
+            self.to.keep(start, found);
+        } else {
+            self.from.keep(start, found);
+        }
+        if !self.pot_valid[start] {
+            self.unvalidated_kept += 1;
+        }
+        result
+    }
+
+    fn distance_once(
+        &mut self,
+        b: usize,
+        a: usize,
+        anchor: bool,
+        work: &mut usize,
+    ) -> DistanceOnce {
+        if b == a {
+            return DistanceOnce::Found(0);
+        }
+        if let Some(paths) = self.from.get(b) {
+            return match paths.get(a) {
+                Some(len) => DistanceOnce::Found(len),
+                None => DistanceOnce::Unreachable,
+            };
+        }
+        if let Some(paths) = self.to.get(a) {
+            return match paths.get(b) {
+                Some(len) => DistanceOnce::Found(len),
+                None => DistanceOnce::Unreachable,
+            };
+        }
+        // No path `b -> ... -> a` (`b != a`) can leave `b` if `out[b]` is
+        // empty, enter `a` along an anchor search if `into[a]` is empty, or
+        // reach an isolated class with no incident edges at all.
+        if self.out[b].is_empty()
+            || (anchor && self.into[a].is_empty())
+            || (self.out[a].is_empty() && self.into[a].is_empty())
+        {
+            return DistanceOnce::Unreachable;
+        }
+        let (start, target, forward) = if anchor { (a, b, false) } else { (b, a, true) };
+        if self.pot_valid[start] {
+            if !self.pot_valid[target] {
+                return DistanceOnce::Unreachable;
+            }
+            let edges = if forward { &self.out } else { &self.into };
+            return reached_dijkstra_target(
+                start,
+                target,
+                edges,
+                |u| self.pot[u],
+                forward,
+                &mut self.scratch,
+                work,
+                #[cfg(test)]
+                &mut self.edge_visits,
+            );
+        }
+        self.directed_distance_target(start, target, forward, work)
+    }
+
+    /// How many entries the paths kept hold (`kept`).
+    fn kept(&self) -> usize {
+        self.from.entries + self.to.entries
+    }
+
+    /// How many variables it indexes (`len`).
+    fn len(&self) -> usize {
+        self.out.len()
+    }
+
+    /// Every path kept dropped (`forget`), each found again as asked.
+    fn forget(&mut self) {
+        self.from.clear();
+        self.to.clear();
+        self.unvalidated_kept = 0;
+    }
 }
 
 impl<K: Clone + Eq + Hash> Growing<K> {
@@ -375,15 +2284,50 @@ impl<K: Clone + Eq + Hash> Growing<K> {
     {
         let mut growing = Growing {
             index: HashMap::new(),
-            out: Vec::new(),
-            into: Vec::new(),
-            places: HashMap::new(),
-            from: Kept::default(),
-            to: Kept::default(),
-            scratch: Scratch::default(),
+            inner: IndexedGrowing::default(),
+            work: KEPT_LEAST,
         };
-        growing.grow(edges);
+        for (b, a, d) in edges {
+            let bi = growing.at(b);
+            let ai = growing.at(a);
+            growing.inner.insert_initial_edge(bi, ai, i128::from(d));
+        }
+        growing.work = growing.bound();
         growing
+    }
+
+    /// The differences `edges`, indexed into `names`, reusing feasible
+    /// `potentials` already proved by [`check_or_potentials`]. Of two edges
+    /// between the same variables the same way, the larger distance counts.
+    pub fn from_indexed(names: &[&K], edges: &[(usize, usize, i64)], potentials: &[i128]) -> Self {
+        let n = names.len();
+        let mut seen = vec![false; n];
+        for &(u, v, _) in edges {
+            seen[u] = true;
+            seen[v] = true;
+        }
+        let mut remap = vec![usize::MAX; n];
+        let mut index = HashMap::with_capacity(n);
+        let mut dense_pots = Vec::with_capacity(n);
+        for i in 0..n {
+            if !seen[i] {
+                continue;
+            }
+            let id = dense_pots.len();
+            remap[i] = id;
+            dense_pots.push(potentials[i]);
+            index.insert(names[i].clone(), id);
+        }
+        let mut inner = IndexedGrowing::with_nodes_and_potentials(dense_pots);
+        for &(u, v, d) in edges {
+            inner.insert_initial_edge(remap[u], remap[v], i128::from(d));
+        }
+        let work = KEPT_PER_CLASS * inner.len() + KEPT_LEAST;
+        Growing { index, inner, work }
+    }
+
+    fn bound(&self) -> usize {
+        KEPT_PER_CLASS * self.inner.len() + KEPT_LEAST
     }
 
     /// Adds `edges`, each `(before, after, distance)`: an edge between two
@@ -396,136 +2340,136 @@ impl<K: Clone + Eq + Hash> Growing<K> {
     where
         K: 'e,
     {
-        let mut unbounded = usize::MAX;
-        self.grow_wide(
-            edges
-                .into_iter()
-                .map(|(b, a, d)| (b.clone(), a.clone(), i128::from(d))),
-            &mut unbounded,
-        );
+        let mut pending: Vec<(usize, usize, i128)> = Vec::new();
+        for (b, a, d) in edges {
+            let bi = self.at(b);
+            let ai = self.at(a);
+            let wide = i128::from(d);
+            if !self.inner.already_holds(bi, ai, wide) {
+                pending.push((bi, ai, wide));
+            }
+        }
+        if self.inner.kept() > self.bound() {
+            self.inner.forget();
+        }
+        if !pending.is_empty() && !self.inner.grow_wide(pending, &mut self.work) {
+            self.work = self.bound();
+        }
     }
 
-    /// `grow`, of edges whose distances, as the paths between `Tied`'s
-    /// classes add them up, may pass 64 bits; the paths kept grown by at
-    /// most `work` relaxations in all, each edge out of a variable whose
-    /// path grew, and each changed edge looked for in each path kept, past
-    /// which every path kept is dropped instead (`forget`), the edges held
-    /// all the same, and false.
-    fn grow_wide(
+    /// Adds `edges`, indexed into `names`, reusing feasible `potentials` when
+    /// `names` covers every indexed variable and `potentials` satisfies every
+    /// retained edge and every edge in `edges`; falls back to incremental
+    /// potential repair otherwise.
+    pub fn grow_indexed(
         &mut self,
-        edges: impl IntoIterator<Item = (K, K, i128)>,
-        work: &mut usize,
-    ) -> bool {
-        let mut grown: Vec<(usize, usize, i128)> = Vec::new();
-        for (before, after, distance) in edges {
-            let (b, a) = (self.at(&before), self.at(&after));
-            match self.places.get(&(b, a)) {
-                Some(&(o, _)) if self.out[b][o].1 >= distance => continue,
-                Some(&(o, i)) => {
-                    self.out[b][o].1 = distance;
-                    self.into[a][i].1 = distance;
-                }
+        names: &[&K],
+        edges: &[(usize, usize, i64)],
+        potentials: &[i128],
+    ) {
+        let mut id_of: Vec<Option<usize>> = names
+            .iter()
+            .map(|name| self.index.get(*name).copied())
+            .collect();
+        let mut pending: Vec<(usize, usize, i128)> = Vec::new();
+        for &(u, v, d) in edges {
+            let wide = i128::from(d);
+            if let (Some(bi), Some(ai)) = (id_of[u], id_of[v])
+                && self.inner.already_holds(bi, ai, wide)
+            {
+                continue;
+            }
+            let bi = match id_of[u] {
+                Some(id) => id,
                 None => {
-                    self.places
-                        .insert((b, a), (self.out[b].len(), self.into[a].len()));
-                    self.out[b].push((a, distance));
-                    self.into[a].push((b, distance));
+                    let id = self.at(names[u]);
+                    id_of[u] = Some(id);
+                    id
                 }
+            };
+            let ai = match id_of[v] {
+                Some(id) => id,
+                None => {
+                    let id = self.at(names[v]);
+                    id_of[v] = Some(id);
+                    id
+                }
+            };
+            pending.push((bi, ai, wide));
+        }
+        if self.inner.kept() > self.bound() {
+            self.inner.forget();
+        }
+        if pending.is_empty() {
+            return;
+        }
+        let n = self.inner.len();
+        let mut witness = vec![0_i128; n];
+        let mut covered = vec![false; n];
+        let mut covered_count = 0_usize;
+        for (i, id) in id_of.iter().copied().enumerate() {
+            if let Some(id) = id
+                && !covered[id]
+            {
+                covered[id] = true;
+                witness[id] = potentials[i];
+                covered_count += 1;
             }
-            grown.push((b, a, distance));
         }
-        // An edge that changes none, no longer than one held between its
-        // variables, grows no path and looks at none.
-        if grown.is_empty() {
-            return true;
-        }
-        // Every edge is in place before any path grows, so that a path
-        // grown through one changed edge goes on through the others. Each
-        // path kept is visited, and each changed edge looked for in it,
-        // each as much work as a relaxation, even where it grows none: at
-        // least one for each path visited, which only the return above
-        // for no edge changed spares.
-        let probes = (self.from.len() + self.to.len()).saturating_mul(grown.len().max(1));
-        let held = match work.checked_sub(probes) {
-            None => false,
-            Some(left) => {
-                *work = left;
-                let back: Vec<_> = grown.iter().map(|&(b, a, d)| (a, b, d)).collect();
-                self.from.lengthen(&grown, &self.out, work)
-                    && self.to.lengthen(&back, &self.into, work)
+        let witness_valid = covered_count == n
+            && self.inner.out.iter().enumerate().all(|(b, out)| {
+                out.iter().all(|&(a, w)| {
+                    #[cfg(test)]
+                    {
+                        self.inner.witness_checks += 1;
+                    }
+                    witness[a] - witness[b] >= w
+                })
+            })
+            && pending.iter().all(|&(b, a, w)| {
+                #[cfg(test)]
+                {
+                    self.inner.witness_checks += 1;
+                }
+                witness[a] - witness[b] >= w
+            });
+        if !witness_valid {
+            if !self.inner.grow_wide(pending, &mut self.work) {
+                self.work = self.bound();
             }
-        };
-        if !held {
-            self.forget();
+            return;
         }
-        held
+        self.inner.pot = witness;
+        self.inner.pot_valid.fill(true);
+        self.inner.unvalidated_kept = 0;
+        let mut grown: Vec<(usize, usize, i128)> = Vec::with_capacity(pending.len());
+        for (b, a, d) in pending {
+            if !self.inner.already_holds(b, a, d) {
+                self.inner.insert_edge_raw(b, a, d);
+                grown.push((b, a, d));
+            }
+        }
+        if !self.inner.lengthen_valid_grown(&grown, &mut self.work) {
+            self.work = self.bound();
+        }
     }
 
     /// The longest path from `before` to `after`, as `Tied::distance`
     /// gives it: by the paths from `before`, or, where `after` is an
     /// anchor, by the paths into `after` from all of them at once, which
     /// it keeps from then on. None where none reaches it.
-    pub fn distance(&mut self, before: &K, after: &K, anchor: bool) -> Option<i128> {
+    pub fn distance<Q>(&mut self, before: &Q, after: &Q, anchor: bool) -> Option<i128>
+    where
+        K: Borrow<Q>,
+        Q: Eq + Hash + ?Sized,
+    {
+        if before == after {
+            return Some(0);
+        }
         let (Some(&b), Some(&a)) = (self.index.get(before), self.index.get(after)) else {
-            // A variable of no edge reaches itself alone.
-            return (before == after).then_some(0);
+            return None;
         };
-        let (kept, start, end, edges) = if anchor {
-            (&mut self.to, a, b, &self.into)
-        } else {
-            (&mut self.from, b, a, &self.out)
-        };
-        if kept.get(start).is_none() {
-            let found = reached(start, edges, &mut self.scratch, None);
-            kept.keep(start, found.expect("a search without a bound"));
-        }
-        kept.get(start).and_then(|paths| paths.get(&end).copied())
-    }
-
-    /// `distance`, by a path kept from `before` or into `after`, either,
-    /// and else by one found as `distance` finds it, in at most `work`
-    /// relaxations, and not kept; None where it takes more.
-    fn distance_once(
-        &mut self,
-        before: &K,
-        after: &K,
-        anchor: bool,
-        work: &mut usize,
-    ) -> Option<Option<i128>> {
-        let (Some(&b), Some(&a)) = (self.index.get(before), self.index.get(after)) else {
-            return Some((before == after).then_some(0));
-        };
-        if let Some(paths) = self.from.get(b) {
-            return Some(paths.get(&a).copied());
-        }
-        if let Some(paths) = self.to.get(a) {
-            return Some(paths.get(&b).copied());
-        }
-        let scratch = &mut self.scratch;
-        let found = if anchor {
-            reached(a, &self.into, scratch, Some(work))?
-                .get(&b)
-                .copied()
-        } else {
-            reached(b, &self.out, scratch, Some(work))?.get(&a).copied()
-        };
-        Some(found)
-    }
-
-    /// How many entries the paths kept hold (`kept`).
-    fn kept(&self) -> usize {
-        self.from.entries + self.to.entries
-    }
-
-    /// How many variables it indexes (`len`).
-    fn len(&self) -> usize {
-        self.index.len()
-    }
-
-    /// Every path kept dropped (`forget`), each found again as asked.
-    fn forget(&mut self) {
-        self.from.clear();
-        self.to.clear();
+        self.inner.distance(b, a, anchor)
     }
 
     /// `name`'s index, a new one, without edges, where it has none.
@@ -533,72 +2477,409 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         if let Some(&i) = self.index.get(name) {
             return i;
         }
-        let i = self.out.len();
+        let i = self.inner.add_node();
         self.index.insert(name.clone(), i);
-        self.out.push(Vec::new());
-        self.into.push(Vec::new());
         i
     }
 }
 
-/// The longest paths from the variable `start` along `edges`, each
-/// variable's edges by its index, by the index of the variable that each
-/// reaches: relaxed as `relax` relaxes them, by each variable's index in
-/// `scratch` rather than by hashing it, and kept of the variables reached
-/// alone, so that a path of one component doesn't keep the rest. It sets
-/// only the variables that it reaches in `scratch`, and empties them
-/// again, so that, once `scratch` is as long as the variables, which the
-/// first search makes it, a search of a small component costs no more than
-/// it. Each edge relaxed takes one of `work`, where given; None, `scratch`
-/// emptied all the same, where none is left. Without `work`, a cycle that
-/// adds up to more than nothing panics once the queue passes Bellman-Ford's
-/// bound, as `relax` does, rather than relaxing it without end.
-fn reached(
+/// Longest paths from `start` along `edges` using Johnson feasible potentials
+/// `pot_of` and a 0-slack-first Dijkstra search, settling each reachable node
+/// at most once.
+#[allow(clippy::too_many_arguments)]
+fn reached_dijkstra(
     start: usize,
     edges: &[Vec<(usize, i128)>],
+    total_nodes: usize,
+    pot_of: impl Fn(usize) -> i128,
+    forward: bool,
+    hash: PathHash,
     scratch: &mut Scratch,
-    mut work: Option<&mut usize>,
-) -> Option<HashMap<usize, i128>> {
-    if scratch.lengths.len() < edges.len() {
-        scratch.lengths.resize(edges.len(), None);
-        scratch.queued.resize(edges.len(), false);
+    #[cfg(test)] edge_visits: &mut usize,
+) -> PathMap {
+    let (reached_mark, settled_mark) = scratch.begin(edges.len());
+    let Scratch {
+        dist,
+        state,
+        reached,
+        zero_stack,
+        heap,
+        ..
+    } = scratch;
+    state[start] = reached_mark;
+    dist[start] = 0;
+    reached.push(start);
+    zero_stack.push(start);
+    let mut cur_d = 0_i128;
+    loop {
+        let u = if let Some(u) = zero_stack.pop() {
+            u
+        } else {
+            match heap.pop() {
+                Some(Reverse((d, u))) => {
+                    if state[u] == settled_mark {
+                        continue;
+                    }
+                    cur_d = d;
+                    u
+                }
+                None => break,
+            }
+        };
+        if state[u] == settled_mark {
+            continue;
+        }
+        state[u] = settled_mark;
+        let pu = pot_of(u);
+        for &(v, w) in &edges[u] {
+            #[cfg(test)]
+            {
+                *edge_visits += 1;
+            }
+            let s = state[v];
+            if s == settled_mark {
+                continue;
+            }
+            let pv = pot_of(v);
+            let rc = if forward {
+                (pv - pu) - w
+            } else {
+                (pu - pv) - w
+            };
+            debug_assert!(rc >= 0);
+            let nd = cur_d + rc;
+            let improved = if s != reached_mark {
+                state[v] = reached_mark;
+                reached.push(v);
+                true
+            } else {
+                nd < dist[v]
+            };
+            if improved {
+                dist[v] = nd;
+                if rc == 0 {
+                    zero_stack.push(v);
+                } else {
+                    heap.push(Reverse((nd, v)));
+                }
+            }
+        }
     }
-    let Scratch { lengths, queued } = scratch;
-    lengths[start] = Some(0);
-    let mut reached = vec![start];
-    let mut queue = VecDeque::from([start]);
-    queued[start] = true;
+    let p_start = pot_of(start);
+    PathMap::from_reached(
+        reached,
+        total_nodes,
+        |at| {
+            let d = dist[at];
+            let p_at = pot_of(at);
+            if forward {
+                (p_at - p_start) - d
+            } else {
+                (p_start - p_at) - d
+            }
+        },
+        hash,
+    )
+}
+
+/// Single-target longest path from `start` to `target` along `edges` using
+/// Johnson feasible potentials `pot_of`, stopping as soon as `target` is
+/// settled or `work` runs out.
+#[allow(clippy::too_many_arguments)]
+fn reached_dijkstra_target(
+    start: usize,
+    target: usize,
+    edges: &[Vec<(usize, i128)>],
+    pot_of: impl Fn(usize) -> i128,
+    forward: bool,
+    scratch: &mut Scratch,
+    work: &mut usize,
+    #[cfg(test)] edge_visits: &mut usize,
+) -> DistanceOnce {
+    let (reached_mark, settled_mark) = scratch.begin(edges.len());
+    let Scratch {
+        dist,
+        state,
+        zero_stack,
+        heap,
+        ..
+    } = scratch;
+    state[start] = reached_mark;
+    dist[start] = 0;
+    zero_stack.push(start);
+    let mut cur_d = 0_i128;
+    loop {
+        let u = if let Some(u) = zero_stack.pop() {
+            u
+        } else {
+            match heap.pop() {
+                Some(Reverse((d, u))) => {
+                    if state[u] == settled_mark {
+                        continue;
+                    }
+                    cur_d = d;
+                    u
+                }
+                None => break,
+            }
+        };
+        if state[u] == settled_mark {
+            continue;
+        }
+        state[u] = settled_mark;
+        if u == target {
+            let p_start = pot_of(start);
+            let p_target = pot_of(target);
+            let length = if forward {
+                (p_target - p_start) - cur_d
+            } else {
+                (p_start - p_target) - cur_d
+            };
+            return DistanceOnce::Found(length);
+        }
+        let pu = pot_of(u);
+        for &(v, w) in &edges[u] {
+            #[cfg(test)]
+            {
+                *edge_visits += 1;
+            }
+            let Some(left) = work.checked_sub(1) else {
+                return DistanceOnce::BudgetExhausted;
+            };
+            *work = left;
+            let s = state[v];
+            if s == settled_mark {
+                continue;
+            }
+            let pv = pot_of(v);
+            let rc = if forward {
+                (pv - pu) - w
+            } else {
+                (pu - pv) - w
+            };
+            debug_assert!(rc >= 0);
+            let nd = cur_d + rc;
+            let improved = if s != reached_mark {
+                state[v] = reached_mark;
+                true
+            } else {
+                nd < dist[v]
+            };
+            if improved {
+                dist[v] = nd;
+                if rc == 0 {
+                    zero_stack.push(v);
+                } else {
+                    heap.push(Reverse((nd, v)));
+                }
+            }
+        }
+    }
+    DistanceOnce::Unreachable
+}
+
+/// Bounded-work SPFA path growth used for cached paths produced by cold
+/// direction-limited searches (`!pot_valid[at]`).
+fn lengthen_spfa(
+    paths: &mut PathMap,
+    changed: &[(usize, usize, i128)],
+    edges: &[Vec<(usize, i128)>],
+    work: &mut usize,
+    #[cfg(test)] edge_visits: &mut usize,
+) -> bool {
+    let mut queue: VecDeque<usize> = VecDeque::new();
+    let mut queued: HashSet<usize> = HashSet::new();
+    for &(before, after, distance) in changed {
+        let Some(base) = paths.get(before) else {
+            continue;
+        };
+        let length = base + distance;
+        if paths.get(after).is_none_or(|known| known < length) {
+            paths.insert(after, length);
+            if queued.insert(after) {
+                queue.push_back(after);
+            }
+        }
+    }
+    if queue.is_empty() {
+        return true;
+    }
     let mut left = edges
         .len()
         .saturating_mul(edges.len())
         .saturating_add(edges.len());
-    while let Some(before) = queue.pop_front() {
-        if work.is_none() {
-            left = left
-                .checked_sub(1)
-                .expect("no cycle of differences that adds up to more than nothing, as checked");
-        }
-        queued[before] = false;
-        let base = lengths[before].expect("a queued variable has a path");
-        for &(after, distance) in &edges[before] {
-            if let Some(work) = work.as_deref_mut() {
-                let Some(left) = work.checked_sub(1) else {
-                    for at in reached {
-                        lengths[at] = None;
-                    }
-                    for at in queue {
-                        queued[at] = false;
-                    }
-                    return None;
-                };
-                *work = left;
+    while let Some(u) = queue.pop_front() {
+        left = left
+            .checked_sub(1)
+            .expect("no cycle of differences that adds up to more than nothing, as checked");
+        queued.remove(&u);
+        let base = paths.get(u).expect("a queued node has a path");
+        for &(v, w) in &edges[u] {
+            #[cfg(test)]
+            {
+                *edge_visits += 1;
             }
-            let length = base + distance;
-            if lengths[after].is_none_or(|known| known < length) {
-                if lengths[after].is_none() {
-                    reached.push(after);
+            let Some(next) = work.checked_sub(1) else {
+                return false;
+            };
+            *work = next;
+            let length = base + w;
+            if paths.get(v).is_none_or(|known| known < length) {
+                paths.insert(v, length);
+                if queued.insert(v) {
+                    queue.push_back(v);
                 }
-                lengths[after] = Some(length);
+            }
+        }
+    }
+    true
+}
+
+/// Grows `paths`, the longest paths from `start` along `edges`, by `changed`
+/// using Johnson feasible potentials `pot`: returns immediately if no changed
+/// edge lengthens `paths`, and otherwise propagates improvements in reduced-
+/// cost order so each affected node is settled at most once.
+#[allow(clippy::too_many_arguments)]
+fn lengthen_dijkstra(
+    start: usize,
+    paths: &mut PathMap,
+    changed: &[(usize, usize, i128)],
+    edges: &[Vec<(usize, i128)>],
+    pot: &[i128],
+    forward: bool,
+    scratch: &mut Scratch,
+    work: &mut usize,
+    #[cfg(test)] edge_visits: &mut usize,
+) -> bool {
+    let mut any = false;
+    for &(before, after, distance) in changed {
+        if let Some(base) = paths.get(before) {
+            let length = base + distance;
+            if paths.get(after).is_none_or(|known| known < length) {
+                any = true;
+                break;
+            }
+        }
+    }
+    if !any {
+        return true;
+    }
+    let (reached_mark, settled_mark) = scratch.begin(edges.len());
+    let Scratch {
+        dist,
+        state,
+        zero_stack,
+        heap,
+        ..
+    } = scratch;
+    let p_start = pot[start];
+    for &(before, after, distance) in changed {
+        let Some(base) = paths.get(before) else {
+            continue;
+        };
+        let length = base + distance;
+        if paths.get(after).is_none_or(|known| known < length) {
+            paths.insert(after, length);
+            let d = if forward {
+                (pot[after] - p_start) - length
+            } else {
+                (p_start - pot[after]) - length
+            };
+            debug_assert!(d >= 0);
+            let s = state[after];
+            if s != reached_mark || d < dist[after] {
+                state[after] = reached_mark;
+                dist[after] = d;
+                heap.push(Reverse((d, after)));
+            }
+        }
+    }
+    let mut cur_d = 0_i128;
+    loop {
+        let u = if let Some(u) = zero_stack.pop() {
+            u
+        } else {
+            match heap.pop() {
+                Some(Reverse((d, u))) => {
+                    if state[u] == settled_mark {
+                        continue;
+                    }
+                    cur_d = d;
+                    u
+                }
+                None => break,
+            }
+        };
+        if state[u] == settled_mark {
+            continue;
+        }
+        state[u] = settled_mark;
+        let pu = pot[u];
+        let base = if forward {
+            (pu - p_start) - cur_d
+        } else {
+            (p_start - pu) - cur_d
+        };
+        for &(v, w) in &edges[u] {
+            #[cfg(test)]
+            {
+                *edge_visits += 1;
+            }
+            let Some(left) = work.checked_sub(1) else {
+                return false;
+            };
+            *work = left;
+            let s = state[v];
+            if s == settled_mark {
+                continue;
+            }
+            let length = base + w;
+            if paths.get(v).is_none_or(|known| known < length) {
+                paths.insert(v, length);
+                let rc = if forward {
+                    (pot[v] - pu) - w
+                } else {
+                    (pu - pot[v]) - w
+                };
+                debug_assert!(rc >= 0);
+                let nd = cur_d + rc;
+                if s != reached_mark || nd < dist[v] {
+                    state[v] = reached_mark;
+                    dist[v] = nd;
+                    if rc == 0 {
+                        zero_stack.push(v);
+                    } else {
+                        heap.push(Reverse((nd, v)));
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Computes feasible potentials `pot` starting from all zeros (`pot[after] -
+/// pot[before] >= distance` for every edge in `edges`), panicking past
+/// Bellman-Ford's bound if a positive cycle exists.
+fn feasible_potentials(edges: &[Vec<(usize, i128)>]) -> Vec<i128> {
+    let n = edges.len();
+    let mut pot = vec![0_i128; n];
+    if n == 0 {
+        return pot;
+    }
+    let mut queue: VecDeque<usize> = (0..n).collect();
+    let mut queued = vec![true; n];
+    let mut left = n.saturating_mul(n).saturating_add(n);
+    while let Some(before) = queue.pop_front() {
+        left = left
+            .checked_sub(1)
+            .expect("no cycle of differences that adds up to more than nothing, as checked");
+        queued[before] = false;
+        let base = pot[before];
+        for &(after, distance) in &edges[before] {
+            let length = base + distance;
+            if pot[after] < length {
+                pot[after] = length;
                 if !queued[after] {
                     queued[after] = true;
                     queue.push_back(after);
@@ -606,60 +2887,17 @@ fn reached(
             }
         }
     }
-    Some(
-        reached
-            .into_iter()
-            .map(|at| {
-                let length = lengths[at].take().expect("a reached variable has a path");
-                (at, length)
-            })
-            .collect(),
-    )
+    pot
 }
 
-/// Grows `paths`, the longest paths from one variable along `edges`, by
-/// the edges `changed`, each `(before, after, distance)`, which are in
-/// `edges` already, added or with their distances grown: each that
-/// lengthens the path to its `after`, or reaches it first, from a path to
-/// its `before`, and then on from there; false, the paths part grown,
-/// where that takes more relaxations than `work` has left.
-fn lengthen(
-    paths: &mut HashMap<usize, i128>,
-    changed: impl Iterator<Item = (usize, usize, i128)>,
-    edges: &[Vec<(usize, i128)>],
-    work: &mut usize,
-) -> bool {
-    let mut queue = VecDeque::new();
-    let mut queued = HashSet::new();
-    for (before, after, distance) in changed {
-        let Some(&base) = paths.get(&before) else {
-            continue;
-        };
-        let length = base + distance;
-        if paths.get(&after).is_none_or(|&known| known < length) {
-            paths.insert(after, length);
-            if queued.insert(after) {
-                queue.push_back(after);
-            }
-        }
-    }
-    relax(paths, queue, edges, work)
-}
-
-/// Relaxes the edges out of each variable in `queue`, whose paths grew, as
-/// `longest` does, until no edge lengthens a path. Without a cycle that
-/// adds up to more than nothing, the queue goes through each variable at
-/// most once in each of at most as many passes as there are variables
-/// (Bellman-Ford's bound), so that one past that many is such a cycle,
-/// which its caller checked that the edges don't have. Each edge relaxed
-/// takes one of `work`; false, the paths part relaxed, where none is left.
-fn relax(
-    paths: &mut HashMap<usize, i128>,
-    mut queue: VecDeque<usize>,
-    edges: &[Vec<(usize, i128)>],
-    work: &mut usize,
-) -> bool {
-    let mut queued: HashSet<usize> = queue.iter().copied().collect();
+/// SPFA longest paths from `start`, used by [`least_holding`] where a positive
+/// cycle must panic once the queue passes Bellman-Ford's bound.
+fn reached_spfa(start: usize, edges: &[Vec<(usize, i128)>]) -> Vec<Option<i128>> {
+    let mut lengths: Vec<Option<i128>> = vec![None; edges.len()];
+    let mut queued: Vec<bool> = vec![false; edges.len()];
+    lengths[start] = Some(0);
+    let mut queue = VecDeque::from([start]);
+    queued[start] = true;
     let mut left = edges
         .len()
         .saturating_mul(edges.len())
@@ -668,23 +2906,20 @@ fn relax(
         left = left
             .checked_sub(1)
             .expect("no cycle of differences that adds up to more than nothing, as checked");
-        queued.remove(&before);
-        let base = *paths.get(&before).expect("a queued variable has a path");
+        queued[before] = false;
+        let base = lengths[before].expect("a queued variable has a path");
         for &(after, distance) in &edges[before] {
-            let Some(left) = work.checked_sub(1) else {
-                return false;
-            };
-            *work = left;
             let length = base + distance;
-            if paths.get(&after).is_none_or(|&known| known < length) {
-                paths.insert(after, length);
-                if queued.insert(after) {
+            if lengths[after].is_none_or(|known| known < length) {
+                lengths[after] = Some(length);
+                if !queued[after] {
+                    queued[after] = true;
                     queue.push_back(after);
                 }
             }
         }
     }
-    true
+    lengths
 }
 
 /// What a linear objective's least over differences is (`optimum`): the
@@ -823,9 +3058,7 @@ pub fn least_holding(
         let (before, after, distance) = edges[k];
         adjacency[after].push((before, -i128::from(distance)));
     }
-    let paths =
-        reached(zero, &adjacency, &mut Scratch::default(), None).expect("a search without a bound");
-    (0..variables).map(|v| paths.get(&v).copied()).collect()
+    reached_spfa(zero, &adjacency)
 }
 
 /// A flow on differences as `optimum` finds it: each edge's flow, and the
@@ -859,10 +3092,7 @@ impl<'e> Flow<'e> {
             into[after].push(k);
             adjacency[before].push((after, i128::from(distance)));
         }
-        let mut paths: HashMap<usize, i128> = (0..variables).map(|v| (v, 0)).collect();
-        let mut work = usize::MAX;
-        relax(&mut paths, (0..variables).collect(), &adjacency, &mut work);
-        let point = (0..variables).map(|v| paths[&v]).collect();
+        let point = feasible_potentials(&adjacency);
         Flow {
             edges,
             out,
@@ -1071,9 +3301,8 @@ pub type Cycle = (Vec<Option<usize>>, usize);
 /// The longest period of the passes that the cycle check recognises.
 pub const PERIOD: usize = 32;
 
-/// A pass's values as it started, the edges that it relaxed, and each
-/// edge's margin there: by how much it raised its end, or failed to.
-type Pass = (Vec<i128>, Vec<usize>, Vec<i128>);
+/// A pass's values as it started and the edges that it relaxed.
+type Pass = (Vec<i128>, Vec<usize>);
 
 /// Bellman-Ford's passes over `edges`, each `(before, after, distance)` by
 /// the variables' indices, from every one of `variables` at 0: as many
@@ -1090,7 +3319,18 @@ pub fn positive_cycle(
     edges: &[(usize, usize, i64)],
     zero: usize,
 ) -> Option<Cycle> {
-    checked(variables, edges, zero).0
+    checked_potentials(variables, edges, zero).0.err()
+}
+
+/// Like [`positive_cycle`], returning the feasible potentials `values` (where
+/// `values[after] - values[before] >= distance` for every edge) when no
+/// positive cycle exists, or the cycle when one does.
+pub fn check_or_potentials(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    zero: usize,
+) -> Result<Vec<i128>, Cycle> {
+    checked_potentials(variables, edges, zero).0
 }
 
 /// What a run of the cycle check did, which its result doesn't show, for its
@@ -1103,13 +3343,24 @@ struct Run {
 }
 
 /// [`positive_cycle`]'s result, and what its run did.
+#[cfg(test)]
 fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Option<Cycle>, Run) {
+    let (res, run) = checked_potentials(variables, edges, zero);
+    (res.err(), run)
+}
+
+/// [`check_or_potentials`]'s result, and what its run did.
+fn checked_potentials(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    zero: usize,
+) -> (Result<Vec<i128>, Cycle>, Run) {
     let mut run = Run::default();
     let passes = variables;
     let mut values = vec![0_i128; passes];
     let mut parents = vec![None; passes];
     let mut last = zero;
-    let mut history: Vec<Pass> = Vec::new();
+    let mut history: VecDeque<Pass> = VecDeque::with_capacity(3 * PERIOD + 1);
     let mut settled: Option<usize> = None;
     // The periods whose passes repeat but some margin of which changes its
     // sign before the last pass, each with the pass at which the first
@@ -1117,12 +3368,16 @@ fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Opt
     let mut waiting: Ordered<usize, i128> = Ordered::new();
     for p in 0..passes {
         run.passes += 1;
-        let start = values.clone();
-        let mut relaxed = Vec::new();
-        let mut margins = Vec::with_capacity(edges.len());
+        let (start, mut relaxed) = if history.len() == 3 * PERIOD {
+            let (mut s, mut r) = history.pop_front().expect("full history");
+            s.copy_from_slice(&values);
+            r.clear();
+            (s, r)
+        } else {
+            (values.clone(), Vec::new())
+        };
         for (k, &(before, after, distance)) in edges.iter().enumerate() {
             let margin = values[before] + i128::from(distance) - values[after];
-            margins.push(margin);
             if margin > 0 {
                 values[after] += margin;
                 parents[after] = Some(k);
@@ -1131,17 +3386,14 @@ fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Opt
             }
         }
         if relaxed.is_empty() {
-            return (None, run);
+            return (Ok(values), run);
         }
         if settled == Some(p) {
             break;
         }
-        history.push((start, relaxed, margins));
-        if history.len() > 3 * PERIOD {
-            history.drain(..history.len() - 3 * PERIOD);
-        }
+        history.push_back((start, relaxed));
         if settled.is_none() {
-            let found = period(&history, passes, p, &mut waiting, &mut run.waited);
+            let found = period(&history, edges, passes, p, &mut waiting, &mut run.waited);
             if found > 0 {
                 let stop = p + (passes - 1 - p) % found;
                 settled = Some(stop);
@@ -1151,7 +3403,22 @@ fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Opt
             }
         }
     }
-    (Some((parents, last)), run)
+    (Err((parents, last)), run)
+}
+
+/// Replays one Bellman-Ford pass from `start` over `edges`, returning each
+/// edge's margin as seen during that pass.
+fn replay_margins(start: &[i128], edges: &[(usize, usize, i64)]) -> Vec<i128> {
+    let mut values = start.to_vec();
+    let mut margins = Vec::with_capacity(edges.len());
+    for &(before, after, distance) in edges {
+        let margin = values[before] + i128::from(distance) - values[after];
+        margins.push(margin);
+        if margin > 0 {
+            values[after] += margin;
+        }
+    }
+    margins
 }
 
 /// The period with which the last passes of `history` repeat, the last of
@@ -1164,7 +3431,8 @@ fn checked(variables: usize, edges: &[(usize, usize, i64)], zero: usize) -> (Opt
 /// which neither it nor its multiples are tried again, and in `waited`,
 /// with `p`, for the tests.
 fn period(
-    history: &[Pass],
+    history: &VecDeque<Pass>,
+    edges: &[(usize, usize, i64)],
     passes: usize,
     p: usize,
     waiting: &mut Ordered<usize, i128>,
@@ -1180,15 +3448,19 @@ fn period(
         {
             continue;
         }
-        let h = &history[history.len() - 3 * period..];
-        if (0..period).any(|i| h[i].1 != h[i + period].1 || h[i].1 != h[i + 2 * period].1) {
+        let base = history.len() - 3 * period;
+        if (0..period).any(|i| {
+            history[base + i].1 != history[base + i + period].1
+                || history[base + i].1 != history[base + i + 2 * period].1
+        }) {
             continue;
         }
         if (0..period).any(|i| {
-            h[i].0
+            history[base + i]
+                .0
                 .iter()
-                .zip(&h[i + period].0)
-                .zip(&h[i + 2 * period].0)
+                .zip(&history[base + i + period].0)
+                .zip(&history[base + i + 2 * period].0)
                 .any(|((a, b), c)| c - b != b - a)
         }) {
             continue;
@@ -1202,8 +3474,9 @@ fn period(
             // passes left of its phase after it.
             let q = p + 1 + i - period;
             let left = ((passes - 1 - q) / period) as i128;
-            let (now, then) = (&h[i + 2 * period].2, &h[i + period].2);
-            for (&m, &n) in now.iter().zip(then) {
+            let now = replay_margins(&history[base + i + 2 * period].0, edges);
+            let then = replay_margins(&history[base + i + period].0, edges);
+            for (&m, &n) in now.iter().zip(&then) {
                 if (m > 0) != (m + left * (m - n) > 0) {
                     changes = true;
                     // The periods after which it does: m - n is negative

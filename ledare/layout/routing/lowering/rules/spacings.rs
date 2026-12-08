@@ -14,6 +14,67 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
+use std::hash::{Hash, Hasher};
+
+/// Borrowable `(layer, a, b)` lookup key for [`Asked::found`] so cache hits
+/// allocate no `String`s.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FoundKey(String, String, String);
+
+trait FoundKeyRef {
+    fn triple(&self) -> (&str, &str, &str);
+}
+
+impl FoundKeyRef for FoundKey {
+    #[inline]
+    fn triple(&self) -> (&str, &str, &str) {
+        (self.0.as_str(), self.1.as_str(), self.2.as_str())
+    }
+}
+
+struct FoundRef<'a>(&'a str, &'a str, &'a str);
+
+impl FoundKeyRef for FoundRef<'_> {
+    #[inline]
+    fn triple(&self) -> (&str, &str, &str) {
+        (self.0, self.1, self.2)
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn FoundKeyRef + 'a> for FoundKey {
+    #[inline]
+    fn borrow(&self) -> &(dyn FoundKeyRef + 'a) {
+        self
+    }
+}
+
+impl PartialEq for dyn FoundKeyRef + '_ {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.triple() == other.triple()
+    }
+}
+
+impl Eq for dyn FoundKeyRef + '_ {}
+
+impl Hash for dyn FoundKeyRef + '_ {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let (l, a, b) = self.triple();
+        l.hash(state);
+        a.hash(state);
+        b.hash(state);
+    }
+}
+
+impl Hash for FoundKey {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.as_str().hash(state);
+        self.1.as_str().hash(state);
+        self.2.as_str().hash(state);
+    }
+}
 
 use exact::{Ordered, floor_div_wide};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
@@ -87,7 +148,7 @@ pub struct Asked {
     pub shields: Vec<(String, String)>,
     // What `least` finds between two nets on a layer: the proof asks it of
     // millions of pairs.
-    found: RefCell<HashMap<(String, String, String), Option<Least>>>,
+    found: RefCell<HashMap<FoundKey, Option<Least>>>,
 }
 
 impl Asked {
@@ -105,6 +166,9 @@ impl Asked {
 
     /// What a spacing asks between `a` and `b` on `layer`, where one does.
     pub fn get(&self, a: &str, b: &str, layer: &str) -> Option<&Least> {
+        if self.asked.is_empty() {
+            return None;
+        }
         self.asked.get(&key(a, b, layer))
     }
 
@@ -127,7 +191,7 @@ impl Asked {
     /// The space at which the layout draws nets `a`'s and `b`'s shapes
     /// apart on `layer` (`between`).
     pub fn between(&self, tech: &Tech, layer: &str, a: &str, b: &str) -> Result<i64, Error> {
-        match self.drawn.get(&layer.to_string()) {
+        match self.drawn.get(layer) {
             Some(&drawn)
                 if !a.is_empty()
                     && !b.is_empty()
@@ -250,29 +314,104 @@ fn relaxed_held(tech: &Tech, layer: &str) -> Result<(), Error> {
 /// keeps apart, or the drawn space between two nets where that is more
 /// (`least`).
 pub fn least(spaced: &Asked, a: &Footprint, b: &Footprint) -> Option<Least> {
-    if a.layer != b.layer {
+    if a.layer != b.layer || spaced.is_empty() {
         return None;
     }
     between(spaced, &a.layer, &a.net, &b.net)
 }
 
+/// The distance that [`least`] asks between `a` and `b`, or 0 where it asks
+/// nothing, without cloning [`Least::by`].
+#[inline]
+pub fn least_distance(spaced: &Asked, a: &Footprint, b: &Footprint) -> i64 {
+    if a.layer != b.layer {
+        return 0;
+    }
+    between_distance(spaced, &a.layer, &a.net, &b.net)
+}
+
 /// How far apart `least` keeps nets `a`'s and `b`'s shapes on `layer`, 0
 /// where it asks nothing (`asked`).
 pub fn asked(spaced: Option<&Asked>, layer: &str, a: &str, b: &str) -> i64 {
-    spaced
-        .and_then(|spaced| between(spaced, layer, a, b))
-        .map_or(0, |l| l.distance)
+    spaced.map_or(0, |spaced| between_distance(spaced, layer, a, b))
+}
+
+/// Looks up `layer`'s drawn space, scanning directly for the usual handful of
+/// PDK metals without hashing.
+#[inline]
+fn drawn_space(spaced: &Asked, layer: &str) -> Option<i64> {
+    if spaced.drawn.len() <= 8 {
+        spaced
+            .drawn
+            .iter()
+            .find_map(|(k, &v)| (k.as_str() == layer).then_some(v))
+    } else {
+        spaced.drawn.get(layer).copied()
+    }
 }
 
 /// What `least` finds between nets `a` and `b` on `layer`, once.
 fn between(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
-    let k = (layer.to_string(), a.to_string(), b.to_string());
-    if let Some(found) = spaced.found.borrow().get(&k) {
+    if spaced.is_empty() {
+        return None;
+    }
+    if spaced.asked.is_empty() && spaced.least.is_empty() {
+        if a.is_empty() || b.is_empty() || a == b {
+            return None;
+        }
+        return drawn_space(spaced, layer).map(|distance| Least {
+            distance,
+            by: DRAWN.into(),
+        });
+    }
+    if spaced.asked.is_empty() && (a.is_empty() || b.is_empty() || a == b) {
+        return None;
+    }
+    if let Some(found) = spaced
+        .found
+        .borrow()
+        .get(&FoundRef(layer, a, b) as &dyn FoundKeyRef)
+    {
         return found.clone();
     }
     let found = what(spaced, layer, a, b);
-    spaced.found.borrow_mut().insert(k, found.clone());
+    spaced.found.borrow_mut().insert(
+        FoundKey(layer.to_string(), a.to_string(), b.to_string()),
+        found.clone(),
+    );
     found
+}
+
+/// The distance of [`between`], without allocating on cache hits or cloning
+/// [`Least::by`].
+#[inline]
+fn between_distance(spaced: &Asked, layer: &str, a: &str, b: &str) -> i64 {
+    if spaced.is_empty() {
+        return 0;
+    }
+    if spaced.asked.is_empty() && spaced.least.is_empty() {
+        if a.is_empty() || b.is_empty() || a == b {
+            return 0;
+        }
+        return drawn_space(spaced, layer).unwrap_or(0);
+    }
+    if spaced.asked.is_empty() && (a.is_empty() || b.is_empty() || a == b) {
+        return 0;
+    }
+    if let Some(found) = spaced
+        .found
+        .borrow()
+        .get(&FoundRef(layer, a, b) as &dyn FoundKeyRef)
+    {
+        return found.as_ref().map_or(0, |l| l.distance);
+    }
+    let found = what(spaced, layer, a, b);
+    let distance = found.as_ref().map_or(0, |l| l.distance);
+    spaced.found.borrow_mut().insert(
+        FoundKey(layer.to_string(), a.to_string(), b.to_string()),
+        found,
+    );
+    distance
 }
 
 /// What a spacing asks, or the drawn space between two nets where that is
@@ -282,7 +421,7 @@ fn what(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
     if a.is_empty() || b.is_empty() || a == b {
         return found;
     }
-    match spaced.drawn.get(&layer.to_string()) {
+    match spaced.drawn.get(layer) {
         Some(&drawn)
             if found.as_ref().is_none_or(|f| f.distance < drawn)
                 && !spaced.least.iter().any(|s| s.covers(a, b, layer)) =>

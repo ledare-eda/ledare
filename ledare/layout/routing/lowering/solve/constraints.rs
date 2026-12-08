@@ -33,14 +33,73 @@
 //! the variables' indices changes neither check's result.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{Hash, Hasher};
 
-use differences::{Adjacency, Tied};
+use differences::{Adjacency, DistanceOnce, Growing, Tied};
 use exact::{Ordered, floor_div, floor_div_wide};
 use metric::{
     CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver, Spent, listed,
 };
 use num_bigint::BigInt;
 use placing::Wide;
+
+/// Borrowable `(before, after)` edge key so lookups in `Constraints::edge`
+/// take `(&str, &str)` without allocating temporary `String`s.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct EdgeKey(String, String);
+
+trait PairKey {
+    fn pair(&self) -> (&str, &str);
+}
+
+impl PairKey for EdgeKey {
+    #[inline]
+    fn pair(&self) -> (&str, &str) {
+        (self.0.as_str(), self.1.as_str())
+    }
+}
+
+struct PairRef<'a>(&'a str, &'a str);
+
+impl PairKey for PairRef<'_> {
+    #[inline]
+    fn pair(&self) -> (&str, &str) {
+        (self.0, self.1)
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn PairKey + 'a> for EdgeKey {
+    #[inline]
+    fn borrow(&self) -> &(dyn PairKey + 'a) {
+        self
+    }
+}
+
+impl PartialEq for dyn PairKey + '_ {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.pair() == other.pair()
+    }
+}
+
+impl Eq for dyn PairKey + '_ {}
+
+impl Hash for dyn PairKey + '_ {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let (a, b) = self.pair();
+        a.hash(state);
+        b.hash(state);
+    }
+}
+
+impl Hash for EdgeKey {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.as_str().hash(state);
+        self.1.as_str().hash(state);
+    }
+}
 
 /// `after - before >= distance`, in nm, a multiple of the grid, with its
 /// reason, the routing objects that it names and the graph's object that it
@@ -454,11 +513,12 @@ pub struct Constraints<S: Solver + Clone> {
     pub pinned: BTreeMap<String, i64>,
     added: Vec<Added>,
     pub edges: Vec<Edge>,
-    edge: HashMap<(String, String), usize>,
+    edge: HashMap<EdgeKey, usize>,
     pub variables: BTreeSet<String>,
     paths: HashMap<String, Ordered<String, i128>>,
     tied: Option<Tied<String>>,
     differences_checked: bool,
+    potentials: Option<Vec<i128>>,
     sums: Vec<Row>,
     sum_ids: Vec<usize>,
     next_id: usize,
@@ -498,6 +558,8 @@ pub struct Constraints<S: Solver + Clone> {
     solver: S,
 }
 
+type IndexedDifferences<'a> = (Vec<&'a String>, usize, Vec<(usize, usize, i64)>);
+
 fn terms_of(map: &Ordered<String, i64>) -> Vec<(String, i64)> {
     map.iter().map(|(n, k)| (n.clone(), *k)).collect()
 }
@@ -514,6 +576,7 @@ impl<S: Solver + Clone> Constraints<S> {
             paths: HashMap::new(),
             tied: None,
             differences_checked: false,
+            potentials: None,
             sums: Vec::new(),
             sum_ids: Vec::new(),
             next_id: 0,
@@ -555,9 +618,9 @@ impl<S: Solver + Clone> Constraints<S> {
     /// of two between the same variables the same way, the larger. Refused
     /// where the distance as the edge would hold it, past the pinned
     /// variables' values, passes its 64 bits, before it holds or drops it.
-    /// The differences stay checked, their paths grown by the edge, where
-    /// it keeps them so (`still_checked`); else both are found again when
-    /// next asked.
+    /// The differences stay checked where the edge keeps them so
+    /// (`keep_checked`), growing their paths while within budget; else they
+    /// are found again when next asked.
     pub fn add(
         &mut self,
         a: &str,
@@ -576,13 +639,13 @@ impl<S: Solver + Clone> Constraints<S> {
             source: source.into(),
         });
         let (given_a, given_b) = (a, b);
-        let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
-        if let Some(&at) = self.pinned.get(&a) {
-            a = "$zero".into();
+        let (mut a, mut b, mut distance) = (a, b, distance);
+        if let Some(&at) = self.pinned.get(a) {
+            a = "$zero";
             distance += i128::from(at);
         }
-        if let Some(&at) = self.pinned.get(&b) {
-            b = "$zero".into();
+        if let Some(&at) = self.pinned.get(b) {
+            b = "$zero";
             distance -= i128::from(at);
         }
         // The distance as the edge holds it, refused past its 64 bits
@@ -594,72 +657,105 @@ impl<S: Solver + Clone> Constraints<S> {
         if a == b && distance <= 0 {
             return Ok(());
         }
-        self.variables.insert(a.clone());
-        self.variables.insert(b.clone());
-        let edge = Edge {
-            before: a.clone(),
-            after: b.clone(),
-            distance: narrow(kept),
-            reason: reason.into(),
-            names: names.to_vec(),
-            source: source.into(),
-        };
-        let held = edge.distance;
-        match self.edge.get(&(a.clone(), b.clone())) {
-            None => {
-                self.edge.insert((a.clone(), b.clone()), self.edges.len());
-                self.edges.push(edge);
+        let held = narrow(kept);
+        match self.edge.get(&PairRef(a, b) as &dyn PairKey) {
+            Some(&i) if held <= self.edges[i].distance => {
+                if !self.variables.contains(a) && self.variables.insert(a.to_string()) {
+                    self.potentials = None;
+                }
+                if !self.variables.contains(b) && self.variables.insert(b.to_string()) {
+                    self.potentials = None;
+                }
+                return Ok(());
             }
-            Some(&i) if edge.distance > self.edges[i].distance => self.edges[i] = edge,
-            Some(_) => return Ok(()),
+            Some(&i) => {
+                if !self.variables.contains(a) {
+                    self.variables.insert(a.to_string());
+                }
+                if !self.variables.contains(b) {
+                    self.variables.insert(b.to_string());
+                }
+                self.edges[i] = Edge {
+                    before: a.to_string(),
+                    after: b.to_string(),
+                    distance: held,
+                    reason: reason.into(),
+                    names: names.to_vec(),
+                    source: source.into(),
+                };
+            }
+            None => {
+                if !self.variables.contains(a) {
+                    self.variables.insert(a.to_string());
+                }
+                if !self.variables.contains(b) {
+                    self.variables.insert(b.to_string());
+                }
+                let a_owned = a.to_string();
+                let b_owned = b.to_string();
+                self.edge
+                    .insert(EdgeKey(a_owned.clone(), b_owned.clone()), self.edges.len());
+                self.edges.push(Edge {
+                    before: a_owned,
+                    after: b_owned,
+                    distance: held,
+                    reason: reason.into(),
+                    names: names.to_vec(),
+                    source: source.into(),
+                });
+            }
         }
         self.paths.clear();
-        if !self.still_checked(&a, &b, held) {
-            self.tied = None;
-            self.differences_checked = false;
-        }
+        self.potentials = None;
+        self.keep_checked(a, b, held);
         Ok(())
     }
 
-    /// Whether the differences, checked and tied before the edge `b >= a +
-    /// distance` was added, are so with it (`still_checked`), the paths
-    /// between their classes grown by it (`Tied::grow`): where the longest
-    /// path back from `b` to `a` and the edge add up to no more than
-    /// nothing, so that it closes no cycle that adds up to more, and the
-    /// edge back from `b` to `a`, if any, and it add up to less, so that
-    /// they make no tie, which `Tied::new` takes of two such edges by as
-    /// much, whether or not it joins two classes. The path back is asked
-    /// once and kept only where a path kept gives it already
-    /// (`Tied::distance_once`). Where that search, or growing the paths
-    /// kept, runs past the work that the classes allow between two
-    /// buildings of them, they aren't kept either. Otherwise the check of
-    /// all of the differences and their classes are found again where next
-    /// asked, and a cycle that adds up to more is refused there
-    /// (`check_differences`), with the cycle that it finds, as of
-    /// differences never checked; as they are where no distance was asked
-    /// since the check, which keeps no classes to grow.
-    fn still_checked(&mut self, a: &str, b: &str, distance: i64) -> bool {
+    /// Updates `self.differences_checked` and `self.tied` after adding or
+    /// strengthening `b >= a + distance` (`keep_checked`): where the
+    /// differences were checked and tied before it, the edge back from `b` to
+    /// `a`, if any, and it add up to less than nothing (making no new tie),
+    /// and the longest path back from `b` to `a` (asked once via
+    /// `Tied::distance_once`) and it add up to no more than nothing, no
+    /// positive cycle was closed. Feasibility (`differences_checked`) is then
+    /// preserved even if `Tied::grow` exhausts its cache-maintenance budget;
+    /// in that case only `self.tied` is dropped so the next query rebuilds
+    /// classes without re-running a full Bellman-Ford check. Otherwise both
+    /// are cleared so the check and classes are found again when next asked.
+    fn keep_checked(&mut self, a: &str, b: &str, distance: i64) {
         if !self.differences_checked {
-            return false;
+            self.tied = None;
+            return;
         }
         let back_edge = self
             .edge
-            .get(&(b.to_string(), a.to_string()))
+            .get(&PairRef(b, a) as &dyn PairKey)
             .map(|&k| i128::from(self.edges[k].distance));
         if back_edge.is_some_and(|back| back + i128::from(distance) >= 0) {
-            return false;
+            self.tied = None;
+            self.differences_checked = false;
+            return;
         }
         let Some(tied) = self.tied.as_mut() else {
-            return false;
+            self.differences_checked = false;
+            return;
         };
-        let (a, b) = (a.to_string(), b.to_string());
-        let Some(back) = tied.distance_once(&b, &a, anchored(&a)) else {
-            return false;
-        };
-        if back.is_some_and(|back| back + i128::from(distance) > 0) {
-            return false;
+        match tied.distance_once(b, a, anchored(a)) {
+            DistanceOnce::BudgetExhausted => {
+                self.tied = None;
+                self.differences_checked = false;
+                return;
+            }
+            DistanceOnce::Found(back) if back + i128::from(distance) > 0 => {
+                self.tied = None;
+                self.differences_checked = false;
+                return;
+            }
+            DistanceOnce::Found(_) | DistanceOnce::Unreachable => {}
         }
-        tied.grow(&a, &b, distance)
+        if !tied.grow(a, b, distance) {
+            self.tied = None;
+        }
     }
 
     /// `a = b` (`equal`), two differences, each refused as `add` refuses it.
@@ -794,7 +890,9 @@ impl<S: Solver + Clone> Constraints<S> {
             source: source.into(),
         });
         for n in [a, b, centre] {
-            self.variables.insert(n.into());
+            if self.variables.insert(n.into()) {
+                self.potentials = None;
+            }
         }
         let mut terms = sum(a, b);
         terms.push((centre.into(), -2));
@@ -986,13 +1084,24 @@ impl<S: Solver + Clone> Constraints<S> {
     /// `b >= a + distance` as the edges state it (`unpinned`), the
     /// distance in grid units, exact.
     pub fn unpinned(&self, a: &str, b: &str, distance: i128) -> (String, String, i128) {
-        let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
-        if let Some(&at) = self.pinned.get(&a) {
-            a = "$zero".into();
+        let (a, b, units) = self.unpinned_refs(a, b, distance);
+        (a.to_string(), b.to_string(), units)
+    }
+
+    /// Borrowed variant of [`Self::unpinned`] avoiding `String` allocations.
+    pub fn unpinned_refs<'a>(
+        &self,
+        a: &'a str,
+        b: &'a str,
+        distance: i128,
+    ) -> (&'a str, &'a str, i128) {
+        let (mut a, mut b, mut distance) = (a, b, distance);
+        if let Some(&at) = self.pinned.get(a) {
+            a = "$zero";
             distance += i128::from(at);
         }
-        if let Some(&at) = self.pinned.get(&b) {
-            b = "$zero".into();
+        if let Some(&at) = self.pinned.get(b) {
+            b = "$zero";
             distance -= i128::from(at);
         }
         (a, b, up(distance, self.grid))
@@ -1042,13 +1151,19 @@ impl<S: Solver + Clone> Constraints<S> {
     /// pinned one the origin, and by how much `b - a` is less than the
     /// difference of the two, the pinned values', exact.
     pub fn apart(&self, a: &str, b: &str) -> (String, String, i128) {
-        let (mut a, mut b, mut offset) = (a.to_string(), b.to_string(), 0_i128);
-        if let Some(&at) = self.pinned.get(&a) {
-            a = "$zero".into();
+        let (a, b, offset) = self.apart_refs(a, b);
+        (a.to_string(), b.to_string(), offset)
+    }
+
+    /// Borrowed variant of [`Self::apart`] avoiding `String` allocations.
+    pub fn apart_refs<'a>(&self, a: &'a str, b: &'a str) -> (&'a str, &'a str, i128) {
+        let (mut a, mut b, mut offset) = (a, b, 0_i128);
+        if let Some(&at) = self.pinned.get(a) {
+            a = "$zero";
             offset += i128::from(at);
         }
-        if let Some(&at) = self.pinned.get(&b) {
-            b = "$zero".into();
+        if let Some(&at) = self.pinned.get(b) {
+            b = "$zero";
             offset -= i128::from(at);
         }
         (a, b, offset)
@@ -1057,12 +1172,12 @@ impl<S: Solver + Clone> Constraints<S> {
     /// The least and the greatest that the differences let `b - a` be
     /// (`between`), exact.
     pub fn between(&mut self, a: &str, b: &str) -> Result<(Option<i128>, Option<i128>), Error> {
-        let (a, b, offset) = self.apart(a, b);
+        let (a, b, offset) = self.apart_refs(a, b);
         if a == b {
             return Ok((Some(-offset), Some(-offset)));
         }
-        let low = self.distance(&a, &b)?;
-        let high = self.distance(&b, &a)?;
+        let low = self.distance(a, b)?;
+        let high = self.distance(b, a)?;
         Ok((low.map(|l| l - offset), high.map(|h| -h - offset)))
     }
 
@@ -1070,11 +1185,11 @@ impl<S: Solver + Clone> Constraints<S> {
     /// `between`'s upper bound alone, the longest path from `b` to `a`,
     /// without the path from `a` to `b` that its lower bound would take.
     pub fn most(&mut self, a: &str, b: &str) -> Result<Option<i128>, Error> {
-        let (a, b, offset) = self.apart(a, b);
+        let (a, b, offset) = self.apart_refs(a, b);
         if a == b {
             return Ok(Some(-offset));
         }
-        Ok(self.distance(&b, &a)?.map(|h| -h - offset))
+        Ok(self.distance(b, a)?.map(|h| -h - offset))
     }
 
     /// The choices that the solve made, each replaced by the first of its
@@ -1133,7 +1248,9 @@ impl<S: Solver + Clone> Constraints<S> {
         self.placings.clear();
         self.retain_sums(|id| !rows.contains(&id));
         for b in &binaries {
-            self.variables.remove(b);
+            if self.variables.remove(b) {
+                self.potentials = None;
+            }
         }
         for d in &held {
             self.add(
@@ -1757,7 +1874,9 @@ impl<S: Solver + Clone> Constraints<S> {
         let gone: BTreeSet<&String> = auxiliary.iter().collect();
         for n in &gone {
             self.auxiliary.remove(*n);
-            self.variables.remove(*n);
+            if self.variables.remove(*n) {
+                self.potentials = None;
+            }
         }
         self.determined
             .retain(|(before, _)| !before.iter().any(|n| gone.contains(n)));
@@ -1788,7 +1907,9 @@ impl<S: Solver + Clone> Constraints<S> {
             source: source.into(),
         });
         for n in [gap, a, b] {
-            self.variables.insert(n.into());
+            if self.variables.insert(n.into()) {
+                self.potentials = None;
+            }
         }
         for sign in [-1, 1] {
             self.push_sum(Row {
@@ -2104,12 +2225,9 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(values.iter().map(|(n, v)| (n.clone(), *v)).collect())
     }
 
-    /// Refuses a cycle of differences whose distances add up to more than
-    /// nothing, with the cycle as its conflict (`check_differences`).
-    pub fn check_differences(&mut self) -> Result<(), Error> {
-        if self.differences_checked {
-            return Ok(());
-        }
+    /// Indexes `self.variables` in sorted order and maps `self.edges` and
+    /// `"$zero"` onto those indices.
+    fn indexed_differences(&self) -> IndexedDifferences<'_> {
         let names: Vec<&String> = self.variables.iter().collect();
         let index: HashMap<&str, usize> = names
             .iter()
@@ -2127,19 +2245,82 @@ impl<S: Solver + Clone> Constraints<S> {
                 )
             })
             .collect();
-        if let Some((parents, last)) =
-            differences::positive_cycle(names.len(), &edges, index["$zero"])
-        {
-            let parents: HashMap<String, usize> = parents
-                .iter()
-                .enumerate()
-                .filter_map(|(i, k)| k.map(|k| (names[i].clone(), k)))
-                .collect();
-            let last = names[last].clone();
-            return Err(Error::of(self.cycle(&parents, last)));
+        let zero = index["$zero"];
+        (names, zero, edges)
+    }
+
+    /// Refuses a cycle of differences whose distances add up to more than
+    /// nothing, with the cycle as its conflict (`check_differences`).
+    pub fn check_differences(&mut self) -> Result<(), Error> {
+        if self.differences_checked {
+            return Ok(());
         }
-        self.differences_checked = true;
-        Ok(())
+        let (names, zero, edges) = self.indexed_differences();
+        match differences::check_or_potentials(names.len(), &edges, zero) {
+            Err((parents, last)) => {
+                let parents: HashMap<String, usize> = parents
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, k)| k.map(|k| (names[i].clone(), k)))
+                    .collect();
+                let last = names[last].clone();
+                Err(Error::of(self.cycle(&parents, last)))
+            }
+            Ok(potentials) => {
+                self.differences_checked = true;
+                self.potentials = Some(potentials);
+                Ok(())
+            }
+        }
+    }
+
+    /// The differences' longest-path cache (`growing`), checking for a
+    /// positive cycle if not yet checked and reusing the feasible potentials
+    /// proved by [`check_differences`].
+    pub fn growing(&mut self) -> Result<Growing<String>, Error> {
+        if !self.differences_checked {
+            let (names, zero, edges) = self.indexed_differences();
+            match differences::check_or_potentials(names.len(), &edges, zero) {
+                Err((parents, last)) => {
+                    let parents: HashMap<String, usize> = parents
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, k)| k.map(|k| (names[i].clone(), k)))
+                        .collect();
+                    let last = names[last].clone();
+                    return Err(Error::of(self.cycle(&parents, last)));
+                }
+                Ok(potentials) => {
+                    let growing = Growing::from_indexed(&names, &edges, &potentials);
+                    self.differences_checked = true;
+                    self.potentials = Some(potentials);
+                    return Ok(growing);
+                }
+            }
+        }
+        if let Some(potentials) = self.potentials.as_deref()
+            && potentials.len() == self.variables.len()
+        {
+            let (names, _, edges) = self.indexed_differences();
+            return Ok(Growing::from_indexed(&names, &edges, potentials));
+        }
+        Ok(Growing::new(
+            self.edges.iter().map(|e| (&e.before, &e.after, e.distance)),
+        ))
+    }
+
+    /// Grows `paths` by this system's checked differences (`grow_into`),
+    /// passing the feasible potentials proved by [`check_differences`] when
+    /// present so `paths` does not have to recompute them from scratch.
+    pub fn grow_into(&self, paths: &mut Growing<String>) {
+        if let Some(potentials) = self.potentials.as_deref()
+            && potentials.len() == self.variables.len()
+        {
+            let (names, _, edges) = self.indexed_differences();
+            paths.grow_indexed(&names, &edges, potentials);
+            return;
+        }
+        paths.grow(self.edges.iter().map(|e| (&e.before, &e.after, e.distance)));
     }
 
     /// The cycle that the predecessors lead to from `last`, each edge a
@@ -2161,7 +2342,9 @@ impl<S: Solver + Clone> Constraints<S> {
         let rows: Vec<Row> = cycle
             .iter()
             .map(|e| {
-                let back = self.edge.get(&(e.after.clone(), e.before.clone()));
+                let back = self
+                    .edge
+                    .get(&PairRef(e.after.as_str(), e.before.as_str()) as &dyn PairKey);
                 let units = floor_div(e.distance, self.grid);
                 // Exact: a distance of -2^63 has no negation of 64 bits.
                 let equal = back.is_some_and(|&b| {
@@ -2289,17 +2472,43 @@ impl<S: Solver + Clone> Constraints<S> {
     /// The longest path from `before` to `after` by the differences, by the
     /// classes that equalities tie (`distance`), exact.
     pub fn distance(&mut self, before: &str, after: &str) -> Result<Option<i128>, Error> {
-        self.check_differences()?;
-        if self.tied.is_none() {
-            let edges: Vec<(String, String, i64)> = self
-                .edges
-                .iter()
-                .map(|e| (e.before.clone(), e.after.clone(), e.distance))
-                .collect();
-            self.tied = Some(Tied::new(&edges));
+        if !self.differences_checked {
+            let (names, zero, edges) = self.indexed_differences();
+            match differences::check_or_potentials(names.len(), &edges, zero) {
+                Err((parents, last)) => {
+                    let parents: HashMap<String, usize> = parents
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, k)| k.map(|k| (names[i].clone(), k)))
+                        .collect();
+                    let last = names[last].clone();
+                    return Err(Error::of(self.cycle(&parents, last)));
+                }
+                Ok(potentials) => {
+                    let tied = Tied::from_indexed(&names, &edges, &potentials);
+                    self.differences_checked = true;
+                    self.tied = Some(tied);
+                    self.potentials = Some(potentials);
+                }
+            }
+        } else if self.tied.is_none() {
+            if let Some(potentials) = self.potentials.as_deref()
+                && potentials.len() == self.variables.len()
+            {
+                let (names, _, edges) = self.indexed_differences();
+                let tied = Tied::from_indexed(&names, &edges, potentials);
+                self.tied = Some(tied);
+            } else {
+                self.tied = Some(Tied::from_edge_refs(
+                    self.edges.iter().map(|e| (&e.before, &e.after, e.distance)),
+                ));
+            }
+        }
+        if before == after {
+            return Ok(Some(0));
         }
         let tied = self.tied.as_mut().expect("tied");
-        Ok(tied.distance(&before.to_string(), &after.to_string(), anchored(after)))
+        Ok(tied.distance(before, after, anchored(after)))
     }
 }
 
