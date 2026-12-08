@@ -136,16 +136,16 @@ def _refuse_options(reading: model_cards.Reading, name: str) -> None:
 _RESERVED_SUBCIRCUIT_PREFIX = "ledare_cards__"
 
 
-def _refuse_reserved_subcircuits(reading: model_cards.Reading, name: str) -> None:
-    """Refuses a `.subckt` card of `reading`, of the file `name`, whose name
-    starts with `_RESERVED_SUBCIRCUIT_PREFIX` (ignoring ASCII case)."""
-    for card in reading.cards:
+def _refuse_reserved_subcircuits(cards: Sequence[model_cards.Card]) -> None:
+    """Refuses any `.subckt` card in `cards` whose name starts with
+    `_RESERVED_SUBCIRCUIT_PREFIX` (ignoring ASCII case)."""
+    for card in cards:
         if card.command != ".subckt":
             continue
         words = card.text.split()
         if len(words) > 1 and words[1].lower().startswith(_RESERVED_SUBCIRCUIT_PREFIX):
             raise ModelsError(
-                f"{name}: subcircuit {words[1]} uses the reserved prefix "
+                f"{card.file}: subcircuit {words[1]} uses the reserved prefix "
                 f"{_RESERVED_SUBCIRCUIT_PREFIX!r}, which Ledare reserves for "
                 "cloned modules of cards"
             )
@@ -204,7 +204,6 @@ def copy(
         target = output / name
         reading = model_cards.read_file(target, behaviour)
         _refuse_options(reading, name)
-        _refuse_reserved_subcircuits(reading, name)
         text = original = reading.text
         # A file whose cards hold no library directive is read once: an edit
         # writes none, so that its split is None before and after it.
@@ -265,6 +264,19 @@ def copy(
             raise ModelsError(
                 f"the descriptor includes {include}, which isn't a model file"
             )
+    if names:
+        # Read every copied model file with `own=False` after section splits and
+        # reference checks so `.subckt` definitions reached through relative or
+        # absolute `.include` directives (even outside `model_files()`) are
+        # checked too.
+        _refuse_reserved_subcircuits(
+            model_cards.read(
+                [output / name for name in names],
+                behaviour,
+                kinds=(".subckt",),
+                own=False,
+            )
+        )
 
 
 def main(argv: Sequence[str]) -> int:

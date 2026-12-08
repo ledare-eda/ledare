@@ -184,6 +184,31 @@ class CopyTest(unittest.TestCase):
             (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
             (self.spice / "devices.spice").write_text(_DEVICES)
 
+        # A reserved helper outside the copied model globs reached only via an
+        # absolute `.include` (at top level or inside a `.lib` section) is also
+        # refused.
+        outside = self.root / "outside_helper.spice"
+        outside.write_text(
+            ".SUBCKT LEDARE_CARDS__inverter__dut a y\nR0 a y 2k\n.ends\n"
+        )
+        for rel, card in (
+            ("corners/tt.spice", f'.include "{outside}"\n'),
+            (
+                "lib.spice",
+                f'.lib tt\n.include "{outside}"\n.endl tt\n',
+            ),
+        ):
+            with self.subTest(outside_via=rel):
+                (self.spice / rel).write_text(card)
+                with self.assertRaisesRegex(
+                    ModelsError,
+                    r"outside_helper\.spice: subcircuit ledare_cards__inverter__dut "
+                    r"uses the reserved prefix 'ledare_cards__'",
+                ):
+                    copy(self.root, "pdk", self.output)
+            (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
+            (self.spice / "lib.spice").write_text(_LIBRARY)
+
         # Subcircuits not starting with `ledare_cards__` are still accepted.
         (self.spice / "corners" / "tt.spice").write_text(
             ".subckt ledare_other a y\n.ends\n.subckt ledare_cards_other a y\n.ends\n"
