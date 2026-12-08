@@ -426,6 +426,25 @@ cc_binary(
     ],
 )
 
+# Direct SMP/KLU unit test binary for klu_refactor_rgrowth.patch, run by
+# //third_party/ngspice:klu_refactor_rgrowth_test.
+cc_binary(
+    name = "klu_refactor_rgrowth_unit_test",
+    testonly = True,
+    srcs = ["@ledare//third_party/ngspice:klu_refactor_rgrowth_unit_test.c"],
+    copts = COPTS,
+    local_defines = [
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+    ],
+    visibility = ["@ledare//third_party/ngspice:__pkg__"],
+    deps = [
+        ":executable_files",
+        ":headers",
+        ":libngspice",
+    ],
+)
+
 # ---------------------------------------------------------------------------
 # XSPICE code models
 # ---------------------------------------------------------------------------

@@ -376,34 +376,56 @@ inside the examined 14-device allowlist. Like `op_soundness.patch`, this patch
 changes the simulator binary; not upstreamed.
 
 [`klu_refactor_rgrowth.patch`](klu_refactor_rgrowth.patch) checks KLU's
-reciprocal pivot growth (`klu_rgrowth`) after `klu_refactor` in `SMPluFac`
-(`src/maths/KLU/klusmp.c`, `src/include/ngspice/klu.h`, `src/maths/ni/niiter.c`)
-and factors anew with fresh pivoting (`klu_factor`) when pivots grow beyond a
-per-matrix floor. In stock ngspice 47, `SMPreorder` calls `klu_factor` once at
-`Common->tol = pivrel` (`1e-3` by default), and subsequent iterations call
-`SMPluFac` -> `klu_refactor` keeping that pivot order. On extracted RC networks
-whose Jacobian shifts across time steps, keeping the initial pivot order can
-drive `klu_rgrowth` down by orders of magnitude, causing Newton iterations to
-stall or abort with `Timestep too small`. After each `SMPreorder` outside an
-active `klu_refine` DC solve, the patch initializes `KLUrgrowthFloor` to
-`max(1e-4, 1e-2 * rg_initial)`; after each successful `klu_refactor`, if
-`KLUskipRgrowth` is clear (i.e. not an active `klu_refine=apply` real DC solve,
-where double-double GMRES refinement already guards accuracy and dynamic gmin
-stepping produces small `rgrowth` values) and `klu_rgrowth` is non-finite or
-below `KLUrgrowthFloor`, `SMPluFac` frees `KLUmatrixNumeric` and calls
-`klu_factor` at the saved `Common->tol`. If the fresh factorization still has
-`rgrowth < 1e-2`, it escalates `Common->tol` through `{0.1, 0.5, 1.0}` (skipping
-values `<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted,
-always restoring `Common->tol`, and updates `KLUrgrowthFloor` to
-`max(1e-4, 1e-2 * rg_post)` (or `1e-2 * rg_post` when `rg_post < 1e-4` to
-prevent per-iteration thrashing).
-[`klu_refactor_rgrowth_test`](klu_refactor_rgrowth_test.py), which fails without
-the patch, exercises decaying-diagonal recovery at stock `pivrel`, each rung of
-the `{0.1, 0.5, 1.0}` escalation ladder against SPARSE, `Common->tol`
-restoration and explicit `pivrel` preservation, `klu_refine` DC isolation and
-unrefined DC protection, singular-matrix error handling, and healthy RC
-transient parity. Like `op_soundness.patch` and `klu_refine.patch`, this patch
-changes the simulator binary, so every simulation reruns; not upstreamed.
+reciprocal pivot growth (`klu_rgrowth`) after `klu_refactor` in `SMPluFac` and
+after `klu_factor` in `SMPreorder` (`src/maths/KLU/klusmp.c`,
+`src/include/ngspice/klu.h`, `src/maths/ni/niiter.c`, carrying dated Lumiary AB
+modification notices in the patched LGPL files) and factors anew with fresh
+pivoting (`klu_factor`) when pivots grow beyond a per-matrix floor. In stock
+ngspice 47, `SMPreorder` calls `klu_factor` once at `Common->tol = pivrel`
+(`1e-3` by default), and subsequent iterations call `SMPluFac` -> `klu_refactor`
+keeping that pivot order. On extracted RC networks whose Jacobian shifts across
+time steps, keeping the initial pivot order can drive `klu_rgrowth` down by
+orders of magnitude, causing Newton iterations to stall or abort with
+`Timestep too small`. Outside an active `klu_refine=apply` real DC solve (where
+`KLUskipRgrowth` is set so dynamic gmin stepping's small `rgrowth` values do not
+trip re-factorization, relying on `klu_refine`'s best-effort double-double GMRES
+and `klu_refine_kcl=on` in Ledare's decks to catch unconverged nonlinear
+residuals rather than guaranteeing accuracy for every bare `klu_refine=apply`
+solve), `SMPreorder` initializes `KLUrgrowthFloor` to
+`max(1e-4, 1e-2 * rg_initial)` (escalating immediately if `rg_initial < 1e-4` or
+the diagnostic fails) and `SMPluFac` compares `klu_rgrowth` against
+`KLUrgrowthFloor` after each successful `klu_refactor`. Diagnostic failures and
+non-finite or non-positive `rgrowth` values are kept distinct from positive
+measured growth and never lower `KLUrgrowthFloor` to `0.0`. When `rgrowth` drops
+below `KLUrgrowthFloor` (or the diagnostic fails), the patch allocates each
+candidate `klu_factor` before freeing the previous `KLUmatrixNumeric` so an
+allocation failure (`KLU_OUT_OF_MEMORY` -> `E_NOMEM`) or singular replacement
+(`KLU_SINGULAR` -> `E_SINGULAR`) never leaves `KLUmatrixNumeric` null (and
+`NIiter` sets `NISHOULDREORDER` on KLU `SMPluFac` errors), retains the highest
+measured `rgrowth` across `saved_tol` and `{0.1, 0.5, 1.0}` (skipping values
+`<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted, and always
+restores `Common->tol`. If no valid positive `rgrowth` is obtained, `SMPluFac`
+or `SMPreorder` returns `E_BADMATRIX`. If the ladder is exhausted with severe
+growth remaining (`0 < rgrowth < 1e-4`), the patch updates `KLUrgrowthFloor` to
+`max(DBL_MIN, 1e-2 * rg_post)` and arms a `long double` componentwise residual
+check in `SMPsolve` (`|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i`, kept armed on
+subsequent refactors whose `rgrowth` stays `< 1e-4`), rejecting corrupted solves
+with `E_BADMATRIX` and `NISHOULDREORDER` in `NIiter` instead of silently
+accepting a wrong solution.
+[`klu_refactor_rgrowth_test`](klu_refactor_rgrowth_test.py) (together with its
+direct SMP/KLU unit test
+[`klu_refactor_rgrowth_unit_test.c`](klu_refactor_rgrowth_unit_test.c)), which
+fails without the patch, exercises immediate `Common->tol` restoration on
+success and error paths, `KLU_OUT_OF_MEMORY` fault injection preserving
+`KLUmatrixNumeric` and reporting `E_NOMEM`, singular replacement factorization
+inside `klu_refactor_check_rgrowth`, diagnostic-failure and zero-growth floor
+invariants, equal-pivot exhausted-ladder rejection (`N = 56, eps = 1.0`) versus
+accurate acceptance (`N = 26, eps = 1.0`), decaying-diagonal recovery at stock
+`pivrel`, each rung of the `{0.1, 0.5, 1.0}` escalation ladder against SPARSE
+(including mid-transient ramped diagonals and explicit `pivrel`), `klu_refine`
+DC isolation and unrefined DC protection, and healthy RC transient parity. Like
+`op_soundness.patch` and `klu_refine.patch`, this patch changes the simulator
+binary, so every simulation reruns; not upstreamed.
 
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,

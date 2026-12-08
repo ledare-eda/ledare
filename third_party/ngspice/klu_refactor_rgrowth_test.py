@@ -5,37 +5,48 @@
 
 Verifies that ngspice's KLU interface (`src/maths/KLU/klusmp.c`,
 `src/maths/ni/niiter.c`, `src/include/ngspice/klu.h`) checks reciprocal pivot
-growth (`klu_rgrowth`) after `klu_refactor` and factors anew with `klu_factor`
-when pivots grow beyond the per-matrix floor, escalating `Common->tol` through
-`{0.1, 0.5, 1.0}` if the fresh factorization still shows pivot growth (`rgrowth
-< 1e-2`), and always restoring `Common->tol`:
+growth (`klu_rgrowth`) after `klu_refactor` and `SMPreorder`, factors anew with
+`klu_factor` while keeping the previous `Numeric` object alive until a
+replacement succeeds, escalates `Common->tol` through `{0.1, 0.5, 1.0}` when
+growth persists, restores `Common->tol` on every return path, keeps diagnostic
+failures distinct from measured growth, and verifies the linear residual if
+severe growth remains after exhausting the ladder:
 
-1. Decaying-diagonal 2x2 transient: at `t = 0` (`MODEINITTRAN`), the diagonal
-   entry is `20` and KLU chooses diagonal pivots; by `t = 2 ns`, the diagonal
-   decays to `1e-17` while off-diagonals stay `10`. Without the patch,
-   `klu_refactor` keeps the stale pivot (`rgrowth = 1e-18`) and loses all
-   precision (`v(a) = 0.0 V` instead of `1.0 V`). With the patch, fresh
-   `klu_factor` at stock `pivrel = 1e-3` re-pivots cleanly and recovers `1.0 V`.
-2. Structurally dense Wilkinson-like transients exercising every rung of the
-   `Common->tol` escalation ladder (`0.1`, `0.5`, `1.0`):
-   - `N = 10, eps = 2e-3` (`> 1e-3`, `< 0.1`): stock KLU aborts with
-     `Timestep too small`; patched KLU escalates to `tol = 0.1` and matches
-     SPARSE to `< 1e-10 V`.
-   - `N = 26, eps = 0.15` (`> 0.1`, `< 0.5`): stock KLU gives `v(n25) = 0.0 V`
-     instead of `-2.155 V`; patched KLU escalates to `tol = 0.5` and matches
-     SPARSE.
-   - `N = 56, eps = 0.55` (`> 0.5`, `< 1.0`): stock KLU corrupts `v(n55)` to
-     `-3.75e8 V` instead of `-1.020 V`; patched KLU escalates to `tol = 1.0`
-     and matches SPARSE.
-   - Explicit `.options klu pivrel=0.5` on `N = 56, eps = 0.55` skips lower
-     rungs and still escalates to `1.0`.
-3. `Common->tol` restoration across repeated analyses in one session.
-4. Unrefined DC protection (plain `op` without `klu_refine` on the `N = 26`
-   Wilkinson circuit fails on stock KLU with `v(n25) = 0.0 V` and recovers
-   `-2.155 V` with the patch) and `klu_refine=apply` DC isolation (zero stderr
-   output without debug; exact solution on floating-chain DC).
-5. Singular-matrix handling (`E_SINGULAR` during transient fails cleanly) and
-   healthy RC transient parity with SPARSE.
+1. Direct SMP/KLU unit tests (`@ngspice//:klu_refactor_rgrowth_unit_test`):
+   - `Common->tol` restored immediately after `SMPluFac` and `SMPreorder` return
+     (before any later `SMPreorder` reloads `pivrel`), on both success and
+     error paths and with explicit non-default `pivrel`.
+   - `KLU_OUT_OF_MEMORY` fault injection inside replacement `klu_factor` (on
+     rung 0 and on escalated rung `tol = 0.5`): `KLUmatrixNumeric` stays
+     non-NULL, `E_NOMEM` and `Common->status == KLU_OUT_OF_MEMORY` are
+     preserved, `Common->tol` is restored, and a retry recovers cleanly.
+   - Replacement-factorization singularity: 3x3 matrix passing `klu_refactor`
+     with severe growth (`rgrowth < 1e-4`), entering
+     `klu_refactor_check_rgrowth`, and failing with `KLU_SINGULAR` (`E_SINGULAR`)
+     inside replacement `klu_factor` while preserving `KLUmatrixNumeric` and
+     restoring `Common->tol`.
+   - Exhausted ladder (`N = 56, eps = 1.0` vs `N = 26, eps = 1.0`): corrupted
+     solves fail `SMPsolve`'s residual check (`E_BADMATRIX`) including on
+     repeated `SMPluFac` calls where `rg >= KLUrgrowthFloor`, while accurate
+     solves with small `rgrowth` pass.
+   - Diagnostic failure (non-finite `rgrowth`) and overflowed `U`
+     (`rgrowth == 0.0`): kept distinct from positive measured growth and never
+     lower `KLUrgrowthFloor` to `0.0`.
+2. Decaying-diagonal 2x2 transient (stock `pivrel` recovery).
+3. Structurally dense Wilkinson transients ramping from healthy `eps = 2.0` at
+   `t = 0` (`SMPreorder` sees `rgrowth = 1.0`) down to `eps` mid-transient so
+   `SMPluFac` climbs every rung of `{0.1, 0.5, 1.0}` (`2e-3`, `0.15`, `0.55`,
+   plus explicit `pivrel=0.5` escalating to `1.0`) and matches SPARSE.
+4. Equal-pivot exhausted-ladder OP regression: `N = 56, eps = 1.0` fails cleanly
+   (`status=1`) instead of silently returning `status=0` with `v(n55) = 0 V`,
+   while `N = 26, eps = 1.0` (small `rgrowth` but exact residual) succeeds and
+   matches SPARSE.
+5. Unrefined DC protection (`N = 26, eps = 0.15` OP) and `klu_refine=apply` DC
+   isolation (zero stderr output without debug; exact solution on floating-chain
+   DC).
+6. Singular-matrix handling (including a 3x3 transient whose stale-pivot
+   `klu_refactor` succeeds with severe growth and whose replacement `klu_factor`
+   hits `KLU_SINGULAR`) and healthy RC transient parity with SPARSE.
 
 No test depends on PDK files.
 """
@@ -148,6 +159,67 @@ def _wilkinson_transient_deck(
     return "\n".join(lines) + "\n"
 
 
+def _wilkinson_ramped_body(n: int, eps: float) -> list[str]:
+    """Return a time-varying Wilkinson network ramping diagonal from 100 to eps.
+
+    At `t = 0` (`v(s) = 0`), every diagonal entry is `100.0`, so `SMPreorder`
+    chooses diagonal pivots with healthy `rgrowth > 0.5` and does not escalate.
+    By `t = 2 ns` (`v(s) = 1`), the diagonal drops to `eps`, driving
+    `SMPluFac -> klu_refactor` into `klu_refactor_check_rgrowth` mid-transient.
+    """
+    lines = [
+        "Vstep s 0 PWL(0 0 1n 0 2n 1 5n 1)",
+        *(
+            f"Bdiag{i} n{i} 0 I=({eps} + ({100.0 - eps})*(1 - v(s)))*v(n{i})"
+            for i in range(1, n + 1)
+        ),
+    ]
+    for i in range(1, n + 1):
+        for j in range(1, n + 1):
+            if i == j:
+                continue
+            if j == n:
+                g = 1.0
+            elif i > j:
+                g = -1.0
+            else:
+                g = 1e-25
+            lines.append(f"G_{i}_{j} n{i} 0 n{j} 0 {g}")
+    lines.append("Bnl n1 0 I=1e-6*v(n1)*v(n1)")
+    return lines
+
+
+def _wilkinson_ramped_transient_deck(
+    n: int,
+    eps: float,
+    *,
+    solver_options: str,
+) -> str:
+    """Build a time-varying N-node Wilkinson transient exercising SMPluFac."""
+    lines = [
+        f"* Ramped Wilkinson transient N={n} eps={eps}",
+        solver_options,
+        *_wilkinson_ramped_body(n, eps),
+        "I1 n1 0 -2",
+        f"In n{n} 0 -1",
+        "Rdum s d 1k",
+        "Cdum d 0 0.1p",
+        ".control",
+        "set numdgt=15",
+        "optran 1 1 1 0 0 0",
+        "tran 0.5n 5n",
+        "echo status=$sim_status > ./status.txt",
+        "let last_idx = length(time) - 1",
+        "let v1 = v(n1)[last_idx]",
+        f"let vm = v(n{n - 1})[last_idx]",
+        f"let vn = v(n{n})[last_idx]",
+        "print v1 vm vn > ./out.txt",
+        ".endc",
+        ".end",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def _wilkinson_op_deck(n: int, eps: float, *, solver_options: str) -> str:
     """Build an N-node structurally dense Wilkinson operating-point deck."""
     lines = [
@@ -211,15 +283,25 @@ print v(n5) > ./out.txt
 .end
 """
 
-_SINGULAR_TRAN_DECK = """* Matrix becomes singular mid-transient
-.options klu
-Vs s 0 PWL(0 0 1n 1 2n 1)
-Rs s 0 1k
-B1 a 0 I = (1 - v(s))*v(a) + (1 - v(s))*v(b) - 1
-B2 b 0 I = (1 - v(s))*v(a) + (1 - v(s))*v(b) - 2
+# Starts diagonally dominant [[10, 1, 1], [1, 10, 1], [1, 1, 10]] at t = 0 so
+# SMPreorder picks diagonal pivots, then jumps to the rank-2 matrix
+# [[3e-17, 1, 1], [1, 0, 1], [1, 1, 2]] where stale-pivot klu_refactor passes
+# with severe pivot growth, enters klu_refactor_check_rgrowth, and hits
+# KLU_SINGULAR in replacement klu_factor.
+_SINGULAR_REPLACEMENT_TRAN_DECK = """* Matrix jumps directly to replacement-singular state mid-transient
+.options klu gmin=0
+Vstep s 0 PWL(0 0 0.5n 0 0.501n 1 3n 1)
+B1 a 0 I=(v(s) > 0.5 ? 3e-17 : 10)*v(a) + v(b) + v(c)
+B2 b 0 I=v(a) + (v(s) > 0.5 ? 0 : 10)*v(b) + v(c)
+B3 c 0 I=v(a) + v(b) + (v(s) > 0.5 ? 2 : 10)*v(c)
+I1 a 0 -1
+I2 b 0 -2
+I3 c 0 -4
+Rdum s d 1k
+Cdum d 0 0.1p
 .control
 optran 1 1 1 0 0 0
-tran 0.1n 2n
+tran 0.1n 3n
 echo status=$sim_status > ./status.txt
 .endc
 .end
@@ -247,6 +329,21 @@ print vmid vout > ./out.txt
 
 
 class KluRefactorRgrowthTest(unittest.TestCase):
+    def test_direct_smp_klu_invariants(self) -> None:
+        files = Runfiles.Create()
+        assert files is not None
+        unit_test = files.Rlocation(os.environ["UNIT_TEST_RLOCATION"])
+        assert unit_test is not None
+        ran = subprocess.run(
+            [unit_test],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("ALL_KLU_RGROWTH_UNIT_TESTS_PASSED", ran.stdout)
+
     def test_decaying_diagonal_recovers_at_stock_tol(self) -> None:
         ran_klu, out_klu = _run_ngspice(
             _DECAYING_DIAGONAL_DECK.format(solver_options=".options klu")
@@ -294,32 +391,73 @@ class KluRefactorRgrowthTest(unittest.TestCase):
                         msg=f"{name} {key}: klu={vals_klu[key]} sparse={vals_sp[key]}",
                     )
 
-    def test_common_tol_restored_across_repeated_analyses(self) -> None:
-        # First transient escalates Common->tol to 0.1; a second transient in
-        # the same session must still succeed and match the first run.
-        extra = "\n".join(
-            [
-                "tran 0.5n 5n",
-                "echo status2=$sim_status > ./status2.txt",
-                "let last2 = length(time) - 1",
-                "let v1_2 = v(n1)[last2]",
-                "let vm_2 = v(n9)[last2]",
-                "let vn_2 = v(n10)[last2]",
-                "print v1_2 vm_2 vn_2 > ./out2.txt",
-            ]
+        # Mid-transient diagonal ramp from healthy 100.0 down to eps forces
+        # SMPluFac (not SMPreorder) to climb the ladder; compare end state
+        # against the static SPARSE OP solution at the final eps.
+        for name, n, eps in (
+            ("ramped_esc_0.1", 10, 2e-3),
+            ("ramped_esc_0.5", 26, 0.15),
+        ):
+            with self.subTest(case=name, n=n, eps=eps):
+                ran_op, out_op = _run_ngspice(
+                    _wilkinson_op_deck(n, eps, solver_options="* sparse")
+                )
+                self.assertEqual(ran_op.returncode, 0, ran_op.stdout + ran_op.stderr)
+                vals_op = _printed_values(out_op["out.txt"])
+
+                ran_klu, out_klu = _run_ngspice(
+                    _wilkinson_ramped_transient_deck(
+                        n, eps, solver_options=".options klu"
+                    )
+                )
+                self.assertEqual(ran_klu.returncode, 0, ran_klu.stdout + ran_klu.stderr)
+                self.assertEqual(
+                    out_klu["status.txt"].strip(), "status=0", ran_klu.stderr
+                )
+                vals_klu = _printed_values(out_klu["out.txt"])
+                for k_tr, k_op in (
+                    ("v1", "v(n1)"),
+                    ("vm", f"v(n{n - 1})"),
+                    ("vn", f"v(n{n})"),
+                ):
+                    self.assertAlmostEqual(
+                        vals_klu[k_tr],
+                        vals_op[k_op],
+                        delta=1e-10,
+                        msg=f"{name} {k_tr}: klu={vals_klu[k_tr]} op={vals_op[k_op]}",
+                    )
+
+    def test_equal_pivot_exhausted_ladder_rejects_corrupted_op_and_accepts_accurate_op(
+        self,
+    ) -> None:
+        # At N = 56, eps = 1.0, diagonal and subdiagonal pivots tie at 1.0, so
+        # KLU keeps the diagonal even at tol = 1.0 (rgrowth = 2.78e-17) and
+        # computes v(n55) = 0 V instead of SPARSE's -0.5 V. The residual check
+        # must reject the corrupted solve rather than accepting status=0.
+        ran_bad, out_bad = _run_ngspice(
+            _wilkinson_op_deck(56, 1.0, solver_options=".options klu")
         )
-        ran_klu, out_klu = _run_ngspice(
-            _wilkinson_transient_deck(
-                10, 2e-3, solver_options=".options klu", extra_control=extra
-            )
+        self.assertEqual(
+            out_bad["status.txt"].strip(), "status=1", ran_bad.stdout + ran_bad.stderr
         )
-        self.assertEqual(ran_klu.returncode, 0, ran_klu.stdout + ran_klu.stderr)
-        self.assertEqual(out_klu["status.txt"].strip(), "status=0", ran_klu.stderr)
-        self.assertEqual(out_klu["status2.txt"].strip(), "status2=0", ran_klu.stderr)
-        vals1 = _printed_values(out_klu["out.txt"])
-        vals2 = _printed_values(out_klu["out2.txt"])
-        for k1, k2 in (("v1", "v1_2"), ("vm", "vm_2"), ("vn", "vn_2")):
-            self.assertAlmostEqual(vals1[k1], vals2[k2], delta=1e-12)
+
+        # At N = 26, eps = 1.0, the ladder is also exhausted with small rgrowth
+        # (2.98e-8 < 1e-4), but double precision retains full accuracy
+        # (residual == 0.0), so the solve succeeds and matches SPARSE.
+        ran_sp, out_sp = _run_ngspice(
+            _wilkinson_op_deck(26, 1.0, solver_options="* sparse")
+        )
+        self.assertEqual(ran_sp.returncode, 0, ran_sp.stdout + ran_sp.stderr)
+        vals_sp = _printed_values(out_sp["out.txt"])
+
+        ran_ok, out_ok = _run_ngspice(
+            _wilkinson_op_deck(26, 1.0, solver_options=".options klu")
+        )
+        self.assertEqual(ran_ok.returncode, 0, ran_ok.stdout + ran_ok.stderr)
+        self.assertEqual(out_ok["status.txt"].strip(), "status=0", ran_ok.stderr)
+        vals_ok = _printed_values(out_ok["out.txt"])
+        for key in ("v(n1)", "v(n25)", "v(n26)"):
+            self.assertAlmostEqual(vals_ok[key], vals_sp[key], delta=1e-10)
 
     def test_unrefined_dc_protected_and_klu_refine_dc_isolated(self) -> None:
         ran_sp, out_sp = _run_ngspice(
@@ -344,9 +482,10 @@ class KluRefactorRgrowthTest(unittest.TestCase):
         vals_ref = _printed_values(out_ref["out.txt"])
         self.assertAlmostEqual(vals_ref["v(n5)"], 3.3, delta=1e-10)
 
-    def test_singular_transient_fails_cleanly(self) -> None:
-        ran, out = _run_ngspice(_SINGULAR_TRAN_DECK)
-        self.assertEqual(out["status.txt"].strip(), "status=1", ran.stderr)
+    def test_singular_replacement_transient_fails_cleanly(self) -> None:
+        ran, out = _run_ngspice(_SINGULAR_REPLACEMENT_TRAN_DECK)
+        self.assertEqual(out["status.txt"].strip(), "status=1", ran.stdout + ran.stderr)
+        self.assertIn("singular matrix", ran.stderr)
 
     def test_healthy_rc_transient_matches_sparse(self) -> None:
         ran_sp, out_sp = _run_ngspice(

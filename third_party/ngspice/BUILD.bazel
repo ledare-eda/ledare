@@ -31,6 +31,7 @@ exports_files([
     "cards.c",
     "keep_lines.patch",
     "klu_refactor_rgrowth.patch",
+    "klu_refactor_rgrowth_unit_test.c",
     "klu_refine.patch",
     "ngspice.sh.tpl",
     "numparse_int_range.patch",
@@ -111,18 +112,29 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# Regression tests of klu_refactor_rgrowth.patch: fresh KLU re-factorization on
-# pivot growth after klu_refactor (decaying-diagonal recovery at stock pivrel,
-# Wilkinson-matrix tolerance escalation across 0.1 / 0.5 / 1.0, Common->tol
-# restoration and explicit pivrel preservation, klu_refine DC isolation and
-# unrefined DC protection, singular-matrix error handling, and healthy RC
-# transient parity). Measured < 2 s uncached on Linux x86_64.
+# Regression tests of klu_refactor_rgrowth.patch: direct SMP/KLU unit tests
+# (immediate Common->tol restoration on success and error paths, OOM fault
+# injection keeping KLUmatrixNumeric non-NULL and reporting E_NOMEM, singular
+# replacement factorization inside klu_refactor_check_rgrowth, exhausted-ladder
+# residual rejection and repeated-refactor check, and diagnostic failure /
+# zero-growth floor invariants) plus end-to-end ngspice CLI tests (decaying-
+# diagonal recovery at stock pivrel, time-varying Wilkinson ladder escalation
+# across 0.1 / 0.5 / 1.0, equal-pivot N=56 eps=1.0 OP rejection vs N=26 eps=1.0
+# exact OP acceptance, klu_refine DC isolation and unrefined DC protection,
+# replacement-factorization singular transient, and healthy RC parity).
+# Measured < 3 s uncached on Linux x86_64.
 py_test(
     name = "klu_refactor_rgrowth_test",
     size = "small",
     srcs = ["klu_refactor_rgrowth_test.py"],
-    data = [":ngspice"],
-    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    data = [
+        ":ngspice",
+        "@ngspice//:klu_refactor_rgrowth_unit_test",
+    ],
+    env = {
+        "NGSPICE_RLOCATION": "$(rlocationpath :ngspice)",
+        "UNIT_TEST_RLOCATION": "$(rlocationpath @ngspice//:klu_refactor_rgrowth_unit_test)",
+    },
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )

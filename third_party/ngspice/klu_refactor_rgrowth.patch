@@ -8,8 +8,9 @@ SPDX-License-Identifier: BSD-3-Clause AND LGPL-2.1-or-later
 
 Source: ngspice 47.
 
-Factors KLU anew with fresh pivoting when klu_refactor shows pivot growth
-(klu_rgrowth).
+Factors KLU anew with fresh pivoting when klu_refactor or SMPreorder shows
+pivot growth (klu_rgrowth), and verifies the linear residual if severe growth
+remains after exhausting the pivot-tolerance ladder.
 
 In ngspice's KLU interface (src/maths/KLU/klusmp.c), SMPreorder calls
 klu_factor once with Common->tol = pivrel (1e-3 by default), and subsequent
@@ -20,27 +21,45 @@ initial pivots can cause severe pivot growth (reciprocal pivot growth rgrowth
 dropping orders of magnitude below 1), which degrades linear-solve accuracy and
 causes Newton iterations to stall or abort with "Timestep too small".
 
-After each successful klu_refactor (unless klu_refine is active on the current
-real DC solve, where double-double GMRES refinement already guards accuracy and
-dynamic gmin stepping naturally drives small rgrowth values), SMPluFac checks
-klu_rgrowth against a per-matrix floor initialized by SMPreorder to
-max(1e-4, 1e-2 * rg_initial). When rgrowth is non-finite or drops below the
-floor, SMPluFac frees the numeric object and calls klu_factor at the saved
-Common->tol. If the fresh factorization still has rgrowth < 1e-2 (the old pivot
-tolerance itself accepting poor diagonal pivots), it escalates Common->tol
-through {0.1, 0.5, 1.0} (skipping values <= saved_tol) until rgrowth >= 1e-2 or
-the ladder is exhausted, then always restores Common->tol and updates the floor
-to max(1e-4, 1e-2 * rg_post) (or 1e-2 * rg_post if rg_post < 1e-4, preventing
-per-iteration thrashing).
+Outside an active klu_refine real DC solve (where KLUskipRgrowth is set and
+Ledare's decks rely on best-effort double-double GMRES refinement plus
+klu_refine_kcl=on), SMPreorder initializes KLUrgrowthFloor to
+max(1e-4, 1e-2 * rg_initial) (escalating immediately if rg_initial < 1e-4 or
+the diagnostic fails) and SMPluFac checks klu_rgrowth after each successful
+klu_refactor. Diagnostic failures and non-finite or non-positive rgrowth values
+are kept distinct from measured positive growth and never lower the floor to
+zero. When rgrowth drops below KLUrgrowthFloor (or the diagnostic fails),
+klu_escalate_factor allocates each candidate klu_factor before freeing the
+previous KLUmatrixNumeric so an allocation failure (KLU_OUT_OF_MEMORY ->
+E_NOMEM) or singular replacement (KLU_SINGULAR -> E_SINGULAR) never leaves
+KLUmatrixNumeric NULL, always restores Common->tol, and retains the highest
+measured rgrowth across saved_tol and {0.1, 0.5, 1.0} (skipping rungs
+<= saved_tol) until rgrowth >= 1e-2 or the ladder is exhausted. If no valid
+positive rgrowth is obtained, SMPluFac/SMPreorder returns E_BADMATRIX; if the
+ladder is exhausted with severe growth still present (0 < rgrowth < 1e-4),
+KLUrgrowthCheckResidual triggers a long-double componentwise residual check in
+SMPsolve (|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i) and NIiter rejects the step
+with E_BADMATRIX (and sets NISHOULDREORDER) if the solve was corrupted.
 
 diff --git a/src/include/ngspice/klu.h b/src/include/ngspice/klu.h
 --- a/src/include/ngspice/klu.h
 +++ b/src/include/ngspice/klu.h
-@@ -986,6 +986,8 @@
+@@ -3,6 +3,8 @@
+ /* ========================================================================== */
+ 
+ /* Include file for user programs that call klu_* routines */
++/* Modified 2026-12-08 by Lumiary AB: add reciprocal pivot growth floor and
++ * post-solve residual check state to KLUmatrix. */
+ 
+ #ifndef _KLU_H
+ #define _KLU_H
+@@ -986,6 +988,10 @@
      double *KLUmatrixTrashCOO ;                     /* KLU COO Trash Pointer for Ground Node not Stored in the Matrix */
      double **KLUmatrixDiag ;                        /* KLU pointer to diagonal element to perform Gmin */
      unsigned int KLUloadDiagGmin:1 ;                /* KLU flag to load Diag Gmin */
 +    unsigned int KLUskipRgrowth:1 ;                 /* KLU flag to skip rgrowth check under klu_refine */
++    unsigned int KLUrgrowthCheckResidual:1 ;        /* KLU flag to verify solve residual after severe growth */
++    int KLUsolveError ;                             /* Non-zero error code from post-solve residual check */
 +    double KLUrgrowthFloor ;                        /* KLU reciprocal pivot growth floor for refactor */
  
  #ifdef CIDER
@@ -48,102 +67,258 @@ diff --git a/src/include/ngspice/klu.h b/src/include/ngspice/klu.h
 diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 --- a/src/maths/KLU/klusmp.c
 +++ b/src/maths/KLU/klusmp.c
-@@ -25,6 +25,94 @@
+@@ -1,12 +1,18 @@
+ /* KLU to SMP Interface
+  * Francesco Lannutti
+  * July 2020
++ * Modified 2026-12-08 by Lumiary AB: check klu_rgrowth after klu_refactor and
++ * SMPreorder, re-factoring with tolerance escalation while preserving the
++ * previous Numeric object until a replacement succeeds, and verifying the
++ * linear residual when severe pivot growth remains after exhausting the ladder.
+ */
+ 
+ #include "ngspice/config.h"
+ #include <assert.h>
+ #include <stdio.h>
++#include <float.h>
+ #include <math.h>
++#include <string.h>
+ #include "ngspice/spmatrix.h"
+ #include "../sparse/spdefs.h"
+ #include "ngspice/smpdefs.h"
+@@ -25,6 +31,212 @@
  #include "ngspice/mif.h"
  #include "ngspice/evt.h"
  
-+/* Thresholds for re-factoring with fresh pivoting after klu_refactor. */
-+#define KLU_RGROWTH_ABS_THRESH    1.0e-4
-+#define KLU_RGROWTH_REL_THRESH    1.0e-2
-+#define KLU_RGROWTH_FACTOR_TARGET 1.0e-2
++/* Thresholds for re-factoring with fresh pivoting on pivot growth. */
++#define KLU_RGROWTH_ABS_THRESH     1.0e-4
++#define KLU_RGROWTH_REL_THRESH     1.0e-2
++#define KLU_RGROWTH_FACTOR_TARGET  1.0e-2
++#define KLU_RGROWTH_RESID_REL_TOL  1.0e-6L
++
++static int
++klu_check_rgrowth_diag (KLUmatrix *klu, klu_numeric *numeric, double *rg_out)
++{
++    int rg_ok ;
++    double rg ;
++
++    *rg_out = 0.0 ;
++    rg_ok = klu_rgrowth (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
++                         klu->KLUmatrixSymbolic, numeric, klu->KLUmatrixCommon) ;
++    if (!rg_ok || klu->KLUmatrixCommon->status != KLU_OK) {
++        return 0 ;
++    }
++    rg = klu->KLUmatrixCommon->rgrowth ;
++    if (!isfinite (rg) || rg < 0.0) {
++        return 0 ;
++    }
++    *rg_out = rg ;
++    return 1 ;
++}
 +
 +static double
 +klu_compute_rgrowth_floor (double rg, int escalated)
 +{
++    double rel ;
++
 +    if (!isfinite (rg) || rg <= 0.0) {
-+        return escalated ? 0.0 : KLU_RGROWTH_ABS_THRESH ;
++        return KLU_RGROWTH_ABS_THRESH ;
 +    }
++    rel = KLU_RGROWTH_REL_THRESH * rg ;
 +    if (rg >= KLU_RGROWTH_ABS_THRESH) {
-+        double rel = KLU_RGROWTH_REL_THRESH * rg ;
 +        return (rel > KLU_RGROWTH_ABS_THRESH) ? rel : KLU_RGROWTH_ABS_THRESH ;
 +    }
-+    return escalated ? (KLU_RGROWTH_REL_THRESH * rg) : KLU_RGROWTH_ABS_THRESH ;
++    if (!escalated) {
++        return KLU_RGROWTH_ABS_THRESH ;
++    }
++    return (rel > DBL_MIN) ? rel : DBL_MIN ;
++}
++
++static int
++klu_escalate_factor (KLUmatrix *klu, int try_saved_first,
++                     int initial_rg_valid, double initial_rg)
++{
++    static const double tol_ladder[] = { 0.1, 0.5, 1.0 } ;
++    double trials[4] ;
++    size_t ntrials = 0 ;
++    size_t step, t ;
++    double saved_tol ;
++    int best_rg_valid = initial_rg_valid ;
++    double best_rg = initial_rg_valid ? initial_rg : 0.0 ;
++    int best_replaced = !try_saved_first ;
++
++    saved_tol = klu->KLUmatrixCommon->tol ;
++    if (try_saved_first) {
++        trials[ntrials++] = saved_tol ;
++    }
++    for (step = 0 ; step < sizeof (tol_ladder) / sizeof (tol_ladder[0]) ; step++) {
++        if (tol_ladder[step] > saved_tol) {
++            trials[ntrials++] = tol_ladder[step] ;
++        }
++    }
++
++    for (t = 0 ; t < ntrials ; t++) {
++        klu_numeric *cand ;
++        double cand_rg = 0.0 ;
++        int cand_rg_valid ;
++
++        klu->KLUmatrixCommon->tol = trials[t] ;
++        cand = klu_factor (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
++                           klu->KLUmatrixSymbolic, klu->KLUmatrixCommon) ;
++        if (cand == NULL) {
++            int klu_status = klu->KLUmatrixCommon->status ;
++            klu->KLUmatrixCommon->tol = saved_tol ;
++            klu->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
++            klu->KLUrgrowthCheckResidual = 0 ;
++            if (klu_status == KLU_SINGULAR) {
++                return E_SINGULAR ;
++            }
++            if (klu_status == KLU_OUT_OF_MEMORY) {
++                return E_NOMEM ;
++            }
++            return E_BADMATRIX ;
++        }
++
++        cand_rg_valid = klu_check_rgrowth_diag (klu, cand, &cand_rg) ;
++        if (cand_rg_valid &&
++            (!best_rg_valid ||
++             (!best_replaced && cand_rg >= best_rg) ||
++             cand_rg > best_rg)) {
++            klu_free_numeric (&(klu->KLUmatrixNumeric), klu->KLUmatrixCommon) ;
++            klu->KLUmatrixNumeric = cand ;
++            best_rg_valid = 1 ;
++            best_rg = cand_rg ;
++            best_replaced = 1 ;
++        } else {
++            klu_free_numeric (&cand, klu->KLUmatrixCommon) ;
++        }
++
++        if (best_rg_valid && best_rg >= KLU_RGROWTH_FACTOR_TARGET) {
++            break ;
++        }
++    }
++
++    klu->KLUmatrixCommon->tol = saved_tol ;
++    if (!best_rg_valid || best_rg <= 0.0) {
++        klu->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
++        klu->KLUrgrowthCheckResidual = 0 ;
++        return E_BADMATRIX ;
++    }
++    klu->KLUmatrixCommon->status = KLU_OK ;
++    klu->KLUrgrowthFloor = klu_compute_rgrowth_floor (best_rg, 1) ;
++    klu->KLUrgrowthCheckResidual = (best_rg < KLU_RGROWTH_ABS_THRESH) ? 1 : 0 ;
++    return 0 ;
 +}
 +
 +static int
 +klu_refactor_check_rgrowth (KLUmatrix *klu)
 +{
-+    static const double tol_ladder[] = { 0.1, 0.5, 1.0 } ;
-+    int rg_ok ;
-+    double rg ;
-+    double saved_tol ;
-+    double rg2 ;
-+    int ok2 ;
-+    size_t step ;
++    double rg = 0.0 ;
++    int rg_valid ;
 +
++    klu->KLUrgrowthCheckResidual = 0 ;
 +    if (klu->KLUskipRgrowth) {
 +        return 0 ;
 +    }
 +
-+    rg_ok = klu_rgrowth (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
-+                         klu->KLUmatrixSymbolic, klu->KLUmatrixNumeric,
-+                         klu->KLUmatrixCommon) ;
-+    rg = (rg_ok && isfinite (klu->KLUmatrixCommon->rgrowth)) ? klu->KLUmatrixCommon->rgrowth : 0.0 ;
-+
-+    if (rg_ok && isfinite (klu->KLUmatrixCommon->rgrowth) && rg >= klu->KLUrgrowthFloor) {
++    rg_valid = klu_check_rgrowth_diag (klu, klu->KLUmatrixNumeric, &rg) ;
++    if (rg_valid && rg > 0.0 && rg >= klu->KLUrgrowthFloor) {
++        klu->KLUrgrowthCheckResidual = (rg < KLU_RGROWTH_ABS_THRESH) ? 1 : 0 ;
 +        return 0 ;
 +    }
 +
-+    /* Pivots grew beyond floor: factor anew with fresh pivoting, escalating
-+     * partial-pivoting tolerance if the fresh factor still shows growth. */
-+    saved_tol = klu->KLUmatrixCommon->tol ;
-+    klu_free_numeric (&(klu->KLUmatrixNumeric), klu->KLUmatrixCommon) ;
-+    klu->KLUmatrixNumeric = klu_factor (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
-+                                        klu->KLUmatrixSymbolic, klu->KLUmatrixCommon) ;
-+    if (klu->KLUmatrixNumeric == NULL) {
-+        klu->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
-+        if (klu->KLUmatrixCommon->status == KLU_SINGULAR) {
-+            return E_SINGULAR ;
-+        }
-+        return 1 ;
-+    }
-+    ok2 = klu_rgrowth (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
-+                       klu->KLUmatrixSymbolic, klu->KLUmatrixNumeric,
-+                       klu->KLUmatrixCommon) ;
-+    rg2 = (ok2 && isfinite (klu->KLUmatrixCommon->rgrowth)) ? klu->KLUmatrixCommon->rgrowth : 0.0 ;
++    /* Pivots grew beyond floor (or diagnostic failed): factor anew with fresh
++     * pivoting, escalating partial-pivoting tolerance if growth persists. */
++    return klu_escalate_factor (klu, 1, rg_valid, rg) ;
++}
 +
-+    for (step = 0 ;
-+         step < sizeof (tol_ladder) / sizeof (tol_ladder[0]) && rg2 < KLU_RGROWTH_FACTOR_TARGET ;
-+         step++) {
-+        if (tol_ladder[step] <= saved_tol) {
-+            continue ;
-+        }
-+        klu->KLUmatrixCommon->tol = tol_ladder[step] ;
-+        klu_free_numeric (&(klu->KLUmatrixNumeric), klu->KLUmatrixCommon) ;
-+        klu->KLUmatrixNumeric = klu_factor (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
-+                                            klu->KLUmatrixSymbolic, klu->KLUmatrixCommon) ;
-+        if (klu->KLUmatrixNumeric == NULL) {
-+            klu->KLUmatrixCommon->tol = saved_tol ;
-+            klu->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
-+            if (klu->KLUmatrixCommon->status == KLU_SINGULAR) {
-+                return E_SINGULAR ;
-+            }
-+            return 1 ;
-+        }
-+        ok2 = klu_rgrowth (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
-+                           klu->KLUmatrixSymbolic, klu->KLUmatrixNumeric,
-+                           klu->KLUmatrixCommon) ;
-+        rg2 = (ok2 && isfinite (klu->KLUmatrixCommon->rgrowth)) ? klu->KLUmatrixCommon->rgrowth : 0.0 ;
++static int
++klu_verify_solve_residual (KLUmatrix *klu, const double *rhs_b)
++{
++    int n = (int) klu->KLUmatrixN ;
++    int i, j, p ;
++    long double *res ;
++    long double *scale ;
++    int err = 0 ;
++
++    res = (long double *) malloc ((size_t) n * sizeof (long double)) ;
++    scale = (long double *) malloc ((size_t) n * sizeof (long double)) ;
++    if (res == NULL || scale == NULL) {
++        free (res) ;
++        free (scale) ;
++        return E_NOMEM ;
 +    }
-+    klu->KLUmatrixCommon->tol = saved_tol ;
-+    klu->KLUrgrowthFloor = klu_compute_rgrowth_floor (rg2, 1) ;
-+    return 0 ;
++
++    for (i = 0 ; i < n ; i++) {
++        if (!isfinite (rhs_b[i])) {
++            err = E_BADMATRIX ;
++            goto done ;
++        }
++        res[i] = -(long double) rhs_b[i] ;
++        scale[i] = fabsl ((long double) rhs_b[i]) ;
++    }
++
++    for (j = 0 ; j < n ; j++) {
++        double xj = klu->KLUmatrixIntermediate[j] ;
++        long double lxj, abs_xj ;
++        int pend ;
++
++        if (!isfinite (xj)) {
++            err = E_BADMATRIX ;
++            goto done ;
++        }
++        lxj = (long double) xj ;
++        abs_xj = fabsl (lxj) ;
++        pend = klu->KLUmatrixAp[j + 1] ;
++        for (p = klu->KLUmatrixAp[j] ; p < pend ; p++) {
++            int row = klu->KLUmatrixAi[p] ;
++            long double aij = (long double) klu->KLUmatrixAx[p] ;
++            res[row] += aij * lxj ;
++            scale[row] += fabsl (aij) * abs_xj ;
++        }
++    }
++
++    for (i = 0 ; i < n ; i++) {
++        long double abs_r = fabsl (res[i]) ;
++        if (!isfinite (res[i]) || !isfinite (scale[i])) {
++            err = E_BADMATRIX ;
++            goto done ;
++        }
++        if (abs_r > KLU_RGROWTH_RESID_REL_TOL * scale[i]) {
++            err = E_BADMATRIX ;
++            goto done ;
++        }
++    }
++
++done:
++    free (res) ;
++    free (scale) ;
++    return err ;
 +}
 +
  static int
  CircuitIsDigital (void)
  {
-@@ -616,7 +704,7 @@
+@@ -579,6 +791,8 @@
+ 
+     if (Matrix->CKTkluMODE)
+     {
++        Matrix->SMPkluMatrix->KLUrgrowthCheckResidual = 0 ;
++        Matrix->SMPkluMatrix->KLUsolveError = 0 ;
+         if (CircuitIsDigital() && Matrix->SMPkluMatrix->KLUmatrixN == 0) {
+           // XSPICE pure digital circuits produce empty KLU matrix
+           return 0 ;
+@@ -605,6 +819,9 @@
+                 }
+                 return E_SINGULAR ;
+             }
++            if (Matrix->SMPkluMatrix->KLUmatrixCommon->status == KLU_OUT_OF_MEMORY) {
++                return E_NOMEM ;
++            }
+             if (Matrix->SMPkluMatrix->KLUmatrixCommon->status == KLU_EMPTY_MATRIX)
+             {
+                 fprintf (stderr, "Error (ReFactor): KLU Matrix is empty\n") ;
+@@ -616,7 +833,7 @@
              }
              return 1;
          } else {
@@ -152,16 +327,88 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
          }
      } else {
          spSetReal (Matrix->SPmatrix) ;
-@@ -801,6 +889,16 @@
+@@ -758,49 +975,67 @@
+ {
+     if (Matrix->CKTkluMODE)
+     {
+-        if (CircuitIsDigital() && Matrix->SMPkluMatrix->KLUmatrixN == 0) {
++        KLUmatrix *klu = Matrix->SMPkluMatrix ;
++        klu_numeric *cand ;
++
++        klu->KLUrgrowthCheckResidual = 0 ;
++        klu->KLUsolveError = 0 ;
++        if (CircuitIsDigital() && klu->KLUmatrixN == 0) {
+           // XSPICE pure digital circuits produce empty KLU matrix
+           return 0 ;
+         }
+ 
+-        if (Matrix->SMPkluMatrix->KLUloadDiagGmin) {
+-            LoadGmin_CSC (Matrix->SMPkluMatrix->KLUmatrixDiag, Matrix->SMPkluMatrix->KLUmatrixN, Gmin) ;
+-        }
+-        Matrix->SMPkluMatrix->KLUmatrixCommon->tol = PivRel ;
+-
+-        if (Matrix->SMPkluMatrix->KLUmatrixNumeric != NULL) {
+-            klu_free_numeric (&(Matrix->SMPkluMatrix->KLUmatrixNumeric), Matrix->SMPkluMatrix->KLUmatrixCommon) ;
++        if (klu->KLUloadDiagGmin) {
++            LoadGmin_CSC (klu->KLUmatrixDiag, klu->KLUmatrixN, Gmin) ;
+         }
++        klu->KLUmatrixCommon->tol = PivRel ;
+ 
+-        Matrix->SMPkluMatrix->KLUmatrixNumeric = klu_factor (Matrix->SMPkluMatrix->KLUmatrixAp, Matrix->SMPkluMatrix->KLUmatrixAi,
+-                                                             Matrix->SMPkluMatrix->KLUmatrixAx, Matrix->SMPkluMatrix->KLUmatrixSymbolic,
+-                                                             Matrix->SMPkluMatrix->KLUmatrixCommon) ;
++        cand = klu_factor (klu->KLUmatrixAp, klu->KLUmatrixAi,
++                           klu->KLUmatrixAx, klu->KLUmatrixSymbolic,
++                           klu->KLUmatrixCommon) ;
+ 
+-        if (Matrix->SMPkluMatrix->KLUmatrixNumeric == NULL)
++        if (cand == NULL)
+         {
+-            if (Matrix->SMPkluMatrix->KLUmatrixCommon->status == KLU_SINGULAR) {
++            if (klu->KLUmatrixCommon == NULL) {
++                fprintf (stderr, "Error (Factor): KLUnumeric object is NULL. A problem occurred\n") ;
++                fprintf (stderr, "Error (Factor): KLUcommon object is NULL. A problem occurred\n") ;
++                return 1;
++            }
++            if (klu->KLUmatrixCommon->status == KLU_SINGULAR) {
+                 if (ft_ngdebug) {
+                     fprintf(stderr, "Warning (Factor): KLU Matrix is SINGULAR\n");
+-                    fprintf(stderr, "  Numerical Rank: %d\n", Matrix->SMPkluMatrix->KLUmatrixCommon->numerical_rank);
+-                    fprintf(stderr, "  Singular Node: %d\n", Matrix->SMPkluMatrix->KLUmatrixCommon->singular_col + 1);
++                    fprintf(stderr, "  Numerical Rank: %d\n", klu->KLUmatrixCommon->numerical_rank);
++                    fprintf(stderr, "  Singular Node: %d\n", klu->KLUmatrixCommon->singular_col + 1);
+                 }
+                 return E_SINGULAR ;
+             }
+-            if (Matrix->SMPkluMatrix->KLUmatrixCommon == NULL) {
+-                fprintf (stderr, "Error (Factor): KLUnumeric object is NULL. A problem occurred\n") ;
+-                fprintf (stderr, "Error (Factor): KLUcommon object is NULL. A problem occurred\n") ;
+-                return 1;
++            if (klu->KLUmatrixCommon->status == KLU_OUT_OF_MEMORY) {
++                return E_NOMEM ;
+             }
+-            if (Matrix->SMPkluMatrix->KLUmatrixCommon->status == KLU_EMPTY_MATRIX) {
++            if (klu->KLUmatrixCommon->status == KLU_EMPTY_MATRIX) {
+                 fprintf (stderr, "Error (Factor): KLU Matrix is empty\n") ;
+                 return 0 ;
+             }
+-            if (Matrix->SMPkluMatrix->KLUmatrixSymbolic == NULL) {
++            if (klu->KLUmatrixSymbolic == NULL) {
+                 fprintf (stderr, "Error (Factor): KLUnumeric object is NULL. A problem occurred\n") ;
+                 fprintf (stderr, "Error (Factor): KLUsymbolic object is NULL. A problem occurred\n") ;
              }
              return 1 ;
          } else {
-+            KLUmatrix *klu = Matrix->SMPkluMatrix ;
++            if (klu->KLUmatrixNumeric != NULL) {
++                klu_free_numeric (&(klu->KLUmatrixNumeric), klu->KLUmatrixCommon) ;
++            }
++            klu->KLUmatrixNumeric = cand ;
 +            if (!klu->KLUskipRgrowth) {
-+                int rg_ok = klu_rgrowth (klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
-+                                         klu->KLUmatrixSymbolic, klu->KLUmatrixNumeric,
-+                                         klu->KLUmatrixCommon) ;
-+                double rg = (rg_ok && isfinite (klu->KLUmatrixCommon->rgrowth)) ? klu->KLUmatrixCommon->rgrowth : 0.0 ;
++                double rg = 0.0 ;
++                int rg_valid = klu_check_rgrowth_diag (klu, klu->KLUmatrixNumeric, &rg) ;
++                if (!rg_valid || rg <= 0.0 || rg < KLU_RGROWTH_ABS_THRESH) {
++                    return klu_escalate_factor (klu, 0, rg_valid, rg) ;
++                }
 +                klu->KLUrgrowthFloor = klu_compute_rgrowth_floor (rg, 0) ;
 +            } else {
 +                klu->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
@@ -169,11 +416,120 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
              return 0 ;
          }
      } else {
-@@ -1111,6 +1209,8 @@
+@@ -964,52 +1199,81 @@
+ 
+     if (Matrix->CKTkluMODE)
+     {
+-        if (CircuitIsDigital() && Matrix->SMPkluMatrix->KLUmatrixN == 0) {
++        KLUmatrix *klu = Matrix->SMPkluMatrix ;
++        double *saved_rhs = NULL ;
++
++        klu->KLUsolveError = 0 ;
++        if (CircuitIsDigital() && klu->KLUmatrixN == 0) {
+           // XSPICE pure digital circuits produce empty KLU matrix
+           return ;
+         }
+ 
+-        for (i = 0 ; i < Matrix->SMPkluMatrix->KLUmatrixN ; i++) {
+-            if (Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld [i + 1] != 0) {
+-                Matrix->SMPkluMatrix->KLUmatrixIntermediate [i] = RHS [Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld [i + 1]] ;
++        for (i = 0 ; i < klu->KLUmatrixN ; i++) {
++            if (klu->KLUmatrixNodeCollapsingNewToOld [i + 1] != 0) {
++                klu->KLUmatrixIntermediate [i] = RHS [klu->KLUmatrixNodeCollapsingNewToOld [i + 1]] ;
+             }
+         }
+ 
+-        ret = klu_solve (Matrix->SMPkluMatrix->KLUmatrixSymbolic, Matrix->SMPkluMatrix->KLUmatrixNumeric, (int)Matrix->SMPkluMatrix->KLUmatrixN, 1,
+-                         Matrix->SMPkluMatrix->KLUmatrixIntermediate, Matrix->SMPkluMatrix->KLUmatrixCommon) ;
++        if (klu->KLUrgrowthCheckResidual && klu->KLUmatrixN > 0) {
++            saved_rhs = (double *) malloc ((size_t) klu->KLUmatrixN * sizeof (double)) ;
++            if (saved_rhs != NULL) {
++                memcpy (saved_rhs, klu->KLUmatrixIntermediate,
++                        (size_t) klu->KLUmatrixN * sizeof (double)) ;
++            } else {
++                klu->KLUsolveError = E_NOMEM ;
++            }
++        }
++
++        ret = klu_solve (klu->KLUmatrixSymbolic, klu->KLUmatrixNumeric, (int)klu->KLUmatrixN, 1,
++                         klu->KLUmatrixIntermediate, klu->KLUmatrixCommon) ;
+ 
+         if (ret == 0)
+         {
+-            if (Matrix->SMPkluMatrix->KLUmatrixCommon->status == KLU_SINGULAR) {
+-                if (ft_ngdebug) {
+-                    fprintf(stderr, "Warning (Solve): KLU Matrix is SINGULAR\n");
+-                    fprintf(stderr, "  Numerical Rank: %d\n", Matrix->SMPkluMatrix->KLUmatrixCommon->numerical_rank);
+-                    fprintf(stderr, "  Singular Node: %d\n", Matrix->SMPkluMatrix->KLUmatrixCommon->singular_col + 1);
+-                }
+-                /* FIXME: Do we need a 'return E_SINGULAR' here? */
+-            }
+-            if (Matrix->SMPkluMatrix->KLUmatrixCommon == NULL) {
++            if (klu->KLUmatrixCommon == NULL) {
+                 fprintf (stderr, "Error (Solve): KLUcommon object is NULL. A problem occurred\n") ;
++            } else {
++                if (klu->KLUmatrixCommon->status == KLU_SINGULAR) {
++                    if (ft_ngdebug) {
++                        fprintf(stderr, "Warning (Solve): KLU Matrix is SINGULAR\n");
++                        fprintf(stderr, "  Numerical Rank: %d\n", klu->KLUmatrixCommon->numerical_rank);
++                        fprintf(stderr, "  Singular Node: %d\n", klu->KLUmatrixCommon->singular_col + 1);
++                    }
++                    /* FIXME: Do we need a 'return E_SINGULAR' here? */
++                }
++                if (klu->KLUmatrixCommon->status == KLU_EMPTY_MATRIX)
++                {
++                    fprintf (stderr, "Error (Solve): KLU Matrix is empty\n") ;
++                }
+             }
+-            if (Matrix->SMPkluMatrix->KLUmatrixCommon->status == KLU_EMPTY_MATRIX)
+-            {
+-                fprintf (stderr, "Error (Solve): KLU Matrix is empty\n") ;
+-            }
+-            if (Matrix->SMPkluMatrix->KLUmatrixNumeric == NULL) {
++            if (klu->KLUmatrixNumeric == NULL) {
+                 fprintf (stderr, "Error (Solve): KLUnumeric object is NULL. A problem occurred\n") ;
+             }
+-            if (Matrix->SMPkluMatrix->KLUmatrixSymbolic == NULL) {
++            if (klu->KLUmatrixSymbolic == NULL) {
+                 fprintf (stderr, "Error (Solve): KLUsymbolic object is NULL. A problem occurred\n") ;
+             }
++            if (klu->KLUrgrowthCheckResidual) {
++                if (klu->KLUmatrixCommon != NULL &&
++                    klu->KLUmatrixCommon->status == KLU_SINGULAR) {
++                    klu->KLUsolveError = E_SINGULAR ;
++                } else if (klu->KLUmatrixCommon != NULL &&
++                           klu->KLUmatrixCommon->status == KLU_OUT_OF_MEMORY) {
++                    klu->KLUsolveError = E_NOMEM ;
++                } else {
++                    klu->KLUsolveError = E_BADMATRIX ;
++                }
++            }
++        } else if (saved_rhs != NULL) {
++            klu->KLUsolveError = klu_verify_solve_residual (klu, saved_rhs) ;
+         }
++        free (saved_rhs) ;
+ 
+-        for (i = 0 ; i < Matrix->SMPkluMatrix->KLUmatrixNrhs ; i++) {
++        for (i = 0 ; i < klu->KLUmatrixNrhs ; i++) {
+             RHS [i] = 0 ;
+         }
+ 
+-        for (i = 0 ; i < Matrix->SMPkluMatrix->KLUmatrixN ; i++) {
+-            if (Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld [i + 1] != 0) {
+-                RHS [Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld [i + 1]] = Matrix->SMPkluMatrix->KLUmatrixIntermediate [i] ;
++        for (i = 0 ; i < klu->KLUmatrixN ; i++) {
++            if (klu->KLUmatrixNodeCollapsingNewToOld [i + 1] != 0) {
++                RHS [klu->KLUmatrixNodeCollapsingNewToOld [i + 1]] = klu->KLUmatrixIntermediate [i] ;
+             }
+         }
+     } else {
+@@ -1111,6 +1375,10 @@
  //        Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingOldToNew = NULL ;
          Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld = NULL ;
          Matrix->SMPkluMatrix->KLUmatrixDiag = NULL ;
 +        Matrix->SMPkluMatrix->KLUskipRgrowth = 0 ;
++        Matrix->SMPkluMatrix->KLUrgrowthCheckResidual = 0 ;
++        Matrix->SMPkluMatrix->KLUsolveError = 0 ;
 +        Matrix->SMPkluMatrix->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
  
          /* Initialize the KLU Common Data Structure */
@@ -190,6 +546,15 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  }
  #endif
  
+@@ -141,7 +143,7 @@
+                      * wrong - so we ask for the troublesome entry
+                      * Limit the number of messages to 6, if not 'set ngdebug'.
+                      */
+-                    if (ft_ngdebug || msgcount < 6) {
++                    if (error == E_SINGULAR && (ft_ngdebug || msgcount < 6)) {
+                         SMPgetError(ckt->CKTmatrix, &i, &j);
+                         if(eq(NODENAME(ckt, i), NODENAME(ckt, j)))
+                             SPfrontEnd->IFerrorf(ERR_WARNING, "singular matrix:  check node %s\n", NODENAME(ckt, i));
 @@ -169,6 +171,8 @@
                  if (ckt->CKTkluMODE) {
                      ckt->CKTmatrix->SMPkluMatrix->KLUloadDiagGmin =
@@ -199,3 +564,42 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  }
  #endif
  
+@@ -196,8 +200,7 @@
+                             NIkluRefineFallback(ckt, KLU_REFINE_FB_SING);
+                             klu_fallback = 1;
+                         } else {
+-                        SMPgetError(ckt->CKTmatrix, &i, &j);
+-                        if (ft_ngdebug || msgcount < 6) {
++                        if (error == E_SINGULAR && (ft_ngdebug || msgcount < 6)) {
+                             SMPgetError(ckt->CKTmatrix, &i, &j);
+                             if (eq(NODENAME(ckt, i), NODENAME(ckt, j)))
+                                 SPfrontEnd->IFerrorf(ERR_WARNING, "singular matrix:  check node %s\n", NODENAME(ckt, i));
+@@ -230,6 +233,9 @@
+                         DEBUGMSG(" forced reordering....\n");
+                         continue;
+                     }
++                    if (ckt->CKTkluMODE) {
++                        ckt->CKTniState |= NISHOULDREORDER;
++                    }
+                     /* CKTload(ckt); */
+                     /* SMPprint(ckt->CKTmatrix, stdout); */
+                     /* seems to be singular - pass the bad news up */
+@@ -288,6 +294,18 @@
+             SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
+             ckt->CKTstat->STATsolveTime +=
+                 SPfrontEnd->IFseconds() - startTime;
++#ifdef KLU
++            if (ckt->CKTkluMODE &&
++                ckt->CKTmatrix->SMPkluMatrix->KLUsolveError != 0) {
++                error = ckt->CKTmatrix->SMPkluMatrix->KLUsolveError;
++                ckt->CKTmatrix->SMPkluMatrix->KLUsolveError = 0;
++                ckt->CKTniState |= NISHOULDREORDER;
++                ckt->CKTstat->STATnumIter += iterno;
++                FREE(OldCKTstate0);
++                *out_iters = iterno;
++                return(error);
++            }
++#endif
+ #ifdef STEPDEBUG
+             /*XXXX*/
+             if (ckt->CKTrhs[0] != 0.0)

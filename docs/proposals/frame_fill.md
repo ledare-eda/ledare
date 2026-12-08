@@ -124,12 +124,16 @@ and of the reports cited. Built so far across these pull requests:
 
 - **#332 (step 15):** ngspice's KLU interface
   (`third_party/ngspice/klu_refactor_rgrowth.patch`) checks `klu_rgrowth` after
-  `klu_refactor` outside active `klu_refine` real DC solves and factors anew
-  with `klu_factor` (escalating `Common->tol` through `{0.1, 0.5, 1.0}` until
-  `rgrowth >= 1e-2` and restoring `Common->tol`) where `rgrowth` falls below
-  `max(1e-4, 1e-2 * rg_initial)`, unblocking `fd_ota`'s post-layout transients
-  while leaving existing healthy blocks bit-identical with zero trips. Regressed
-  by `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
+  `klu_refactor` and `SMPreorder` outside active `klu_refine` real DC solves,
+  factors anew with `klu_factor` while keeping the prior `Numeric` object until
+  a replacement succeeds (escalating `Common->tol` through `{0.1, 0.5, 1.0}`
+  until `rgrowth >= 1e-2` and restoring `Common->tol`) where `rgrowth` falls
+  below `max(1e-4, 1e-2 * rg_initial)`, and verifies the linear residual if
+  severe growth remains after exhausting the ladder. Unblocks `fd_ota`'s
+  post-layout transients while leaving the measured healthy decks (60 sampled
+  extracted post-layout decks across 9 blocks and 3 full Bazel post-layout
+  specs) bit-identical with zero trips. Regressed by
+  `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
   `ledare/toolbox/ngspice/docs/decisions.md`.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
@@ -1769,23 +1773,30 @@ it, but the diagram's rows and tracks are fixed in its text.
 
 15. **ngspice's KLU refactors anew where pivots grow.** Carries
     `third_party/ngspice/klu_refactor_rgrowth.patch` on ngspice 47 so `SMPluFac`
-    checks KLU's reciprocal pivot growth (`klu_rgrowth`) after each
-    `klu_refactor` outside an active `klu_refine` real DC solve and calls
-    `klu_factor` anew with fresh pivoting whenever `rgrowth` falls below a
-    per-matrix floor initialized by `SMPreorder` to
-    `max(1e-4, 1e-2 * rg_initial)`. Where the fresh factorization at the saved
-    `Common->tol` still has `rgrowth < 1e-2`, it escalates `Common->tol` through
-    `{0.1, 0.5, 1.0}` (skipping values `<= saved_tol`) until `rgrowth >= 1e-2`
-    or the ladder is exhausted, always restores `Common->tol`, and updates the
-    floor from the post-factor `rgrowth`. Unblocks `fd_ota`'s post-layout
-    transients (step 4b), where stock KLU stalled on `gf180mcuD` (~1,527–1,774 s
-    for 225 ns; now 2.97–3.30 s across 6 corners, within 6.2e-8 V of SPARSE) and
-    aborted with `Timestep too small` on `sky130A` (now 6/6 corners solve
-    cleanly within 1.33e-6 V of SPARSE; full 225 ns takes ~425 s per deck on
-    `sky130A` because `tol = 0.5` expands LU fill-in to ~1.1 M non-zeros, a
-    separate runtime concern). Leaves existing healthy blocks bit-identical with
-    zero trips. Regressed by `//third_party/ngspice:klu_refactor_rgrowth_test`
-    and recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
+    and `SMPreorder` check KLU's reciprocal pivot growth (`klu_rgrowth`) outside
+    active `klu_refine` real DC solves and call `klu_factor` anew with fresh
+    pivoting (allocating each candidate before freeing the prior `Numeric`
+    object) whenever `rgrowth` falls below a per-matrix floor initialized by
+    `SMPreorder` to `max(1e-4, 1e-2 * rg_initial)`. Where the fresh
+    factorization at the saved `Common->tol` still has `rgrowth < 1e-2`, it
+    escalates `Common->tol` through `{0.1, 0.5, 1.0}` (skipping values
+    `<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted, always
+    restores `Common->tol`, updates the floor from the best positive post-factor
+    `rgrowth`, and verifies the linear residual in `SMPsolve` (rejecting
+    corrupted solves with `E_BADMATRIX`) if severe growth (`< 1e-4`) remains
+    after exhausting the ladder. Unblocks `fd_ota`'s post-layout transients
+    (step 4b), where stock KLU stalled on `gf180mcuD` (~1,527–1,774 s for 225
+    ns; now 2.97–3.30 s across 6 full 225 ns corners, within 6.2e-8 V of SPARSE)
+    and aborted with `Timestep too small` on `sky130A` (now 6/6 corners solve
+    the 2 ns comparison cleanly within 1.33e-6 V of SPARSE, and 1 full 225 ns
+    corner, `sf_ll 27 °C 1.8 V`, solves in ~425 s within 1.23e-6 V of SPARSE;
+    that runtime — because `tol = 0.5` expands LU fill-in to ~1.1 M non-zeros —
+    is a separate concern). Across the measured healthy decks (60 sampled
+    extracted post-layout decks from 9 existing blocks and 3 full Bazel
+    post-layout specs: `miller_ota` on both PDKs and `mirror_bank` on
+    `sky130A`), it took zero trips and produced bit-identical outputs. Regressed
+    by `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
+    `ledare/toolbox/ngspice/docs/decisions.md`.
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
