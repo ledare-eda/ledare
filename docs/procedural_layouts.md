@@ -254,40 +254,41 @@ capacitor units or of resistors uses `|` for a vertical axis), unknown rows,
 rows of different or non-passive kinds, a resistor row paired with itself, with
 a `|`, or two resistor rows with the same `tap` side (naming which row's `tap`
 to flip for inward or outward taps), duplicate or conflicting pairs, and pairing
-two different rows inside a subcell are refused at the call. Each pair is held
-as two rows that are images of each other as drawn, about their own midline: the
-keyword places no row, holds no gap equal, and states nothing of a frame-wide
-axis, wires, or cell fill. Where rows either side of a rail must stand at equal
-distances the script states `alike`, its wires' symmetry with `image` or
-`correspondence`, and top-to-bottom fill with `top_to_bottom()`, or of a frame
-among several with `frame(..., top_to_bottom = True, axis = ...)`, which may
-take the frame's `images` as its axis height. The host writes
-declarations.proto's frames, each named, with the frames' `gaps` and `align`,
-each stated gap with its source, the script's file and the line of its word's
-call, as Stick's front end writes a diagram's, and each frame's name and place,
-so that a report of the lowering places a frame's offset, `$frame.<name>`, at
-its `frame`'s call and the calls of the script's functions that made it
-(`drawing/frames_conflict.stk.star`); a diagram's index of its frames' tracks
-and columns is its own, as a script has none. A row's name is the rows' own
-across the frames, a frame's the frames' own, so a frame may be named as one of
-its rows, as a diagram's front end names a frame without a label by its top
-labelled band. One frame, rows and frames in one list, a row in two frames or in
-a frame and the list, `align` left out of frames or given of rows, a frame that
-no `place_rows` takes, and `top_to_bottom()` of frames, which a frame among
-several states of itself instead (`frame(..., top_to_bottom = True)`), are
-refused, at their calls or once the script has run; a frame's name and its rows
-the rows' crate checks, as Python's `frame` does. **A matched group's
-centroids** are held as Stick's expansion holds a diagram's, by the one check
-that both make, once the script has run: a group that asks for a common centroid
-or equal second moments, whose members stand on the two sides of a gap that the
-lowering derives, between rows or between frames, in unequal shares, is refused
-at its first member's row, as the gap could move their centroids apart, but
-where the gaps that `alike` holds equal move them back together (Holds). A row
-counts a row of transistors' places, a row of capacitor units' and a row of a
-capacitor's units, and a row of cells' subcells' units of each capacitor and
-fingers of each MOSFET (Subcells). It counts no row of resistors, so it holds no
-group of resistors, in one layout or across subcells. The host's fixture
-`frames.stk.star` places two:
+two different rows inside a multi-frame subcell or a single-frame subcell that
+has not called `top_to_bottom(...)` before `place_rows(...)` are refused at the
+call. Each pair is held as two rows that are images of each other as drawn,
+about their own midline: the keyword places no row, holds no gap equal, and
+states nothing of a frame-wide axis, wires, or cell fill. Where rows either side
+of a rail must stand at equal distances the script states `alike`, its wires'
+symmetry with `image` or `correspondence`, and top-to-bottom fill with
+`top_to_bottom()`, or of a frame among several with
+`frame(..., top_to_bottom = True, axis = ...)`, which may take the frame's
+`images` as its axis height. The host writes declarations.proto's frames, each
+named, with the frames' `gaps` and `align`, each stated gap with its source, the
+script's file and the line of its word's call, as Stick's front end writes a
+diagram's, and each frame's name and place, so that a report of the lowering
+places a frame's offset, `$frame.<name>`, at its `frame`'s call and the calls of
+the script's functions that made it (`drawing/frames_conflict.stk.star`); a
+diagram's index of its frames' tracks and columns is its own, as a script has
+none. A row's name is the rows' own across the frames, a frame's the frames'
+own, so a frame may be named as one of its rows, as a diagram's front end names
+a frame without a label by its top labelled band. One frame, rows and frames in
+one list, a row in two frames or in a frame and the list, `align` left out of
+frames or given of rows, a frame that no `place_rows` takes, and
+`top_to_bottom()` of frames, which a frame among several states of itself
+instead (`frame(..., top_to_bottom = True)`), are refused, at their calls or
+once the script has run; a frame's name and its rows the rows' crate checks, as
+Python's `frame` does. **A matched group's centroids** are held as Stick's
+expansion holds a diagram's, by the one check that both make, once the script
+has run: a group that asks for a common centroid or equal second moments, whose
+members stand on the two sides of a gap that the lowering derives, between rows
+or between frames, in unequal shares, is refused at its first member's row, as
+the gap could move their centroids apart, but where the gaps that `alike` holds
+equal move them back together (Holds). A row counts a row of transistors'
+places, a row of capacitor units' and a row of a capacitor's units, and a row of
+cells' subcells' units of each capacitor and fingers of each MOSFET (Subcells).
+It counts no row of resistors, so it holds no group of resistors, in one layout
+or across subcells. The host's fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
@@ -320,9 +321,13 @@ height, which the placement moves into the frame; one that turns its subcell a
 quarter, which lays the subcell's axis across, or places none or other cells
 beside it, is refused at the call. A subcell's script of one frame's
 `top_to_bottom()` takes `axis` alike, a rail, a `mirror_y` correspondence or a
-row of cells, held to the rows once the script has run: so it states the height
-about which it is its own image, which its cell records for a frame of its
-placer that relies on it (see [layout.md, Fill](layout.md#fill)). The block's
+row of cells, held to the rows once the script has run — or, when `axis` is
+omitted, takes the single frame's `images` (each pair's midpoint) — so it states
+the height about which it is its own image, which its cell records for a frame
+of its placer that relies on it (see [layout.md, Fill](layout.md#fill)). Call
+`top_to_bottom(...)` before `place_rows(...)` when the subcell owns a paired
+device or pairs passive rows with `images` so the plan records its top-to-bottom
+symmetry (`Part.top_to_bottom` and `Part.top_to_bottom_devices`). The block's
 own layout of one frame mirrors its fill about its drawn box's middle row, which
 reads no source, and refuses `axis` once the script has run, as Stick refuses a
 `mirror_y`'s `axis` there.
@@ -774,25 +779,29 @@ def layout():
   one that none draws is refused at `def layout():`; no pair of the schematic's
   is split between two layouts, but one that rows of units alone draw, in tiles
   (above); a subcell that draws a pair, itself or through those that it places,
-  has a real axis at its x = 0, in its one frame (a subcell of frames side by
-  side has no one axis), through a row whose pattern has a `|` (a row of
-  capacitor units' included, whose vertical axis the cut carries and whose pairs
-  its parent's check credits, as of a mirrored row of resistors) or a row of
-  cells that places a subcell with one, turned no quarter, and is turned no
-  quarter itself (while pairing two different capacitor rows via `images` inside
-  a subcell is refused, as a subcell's cut carries only its x = 0 axis); a
-  subcell is named after no device or instance of the circuit, states no
-  `pins_at`, as its pins are its placer's to join, at no edge of the block's,
-  waives (`allow_unrelated_conductors`) only a matched group that it draws whole
-  itself, and states the same metal (`same_metal`) of its own rows' devices
-  alone, of the devices that it names directly, where the block's own layout may
-  name any: of a group whole, or, at `"none"`, of every member that its rows
-  draw of a group that other layouts draw too, as a diagram's subcell may
-  ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
-  is refused at its statement, and one that leaves out a member that its rows
-  draw after its run. A subcell's run doesn't see the block's own layout's
-  statements, which the plan stops at its rows, so that the block's own layout
-  states such a group whole at `"none"` is its `finish` check, from the
+  has either a real vertical axis at its x = 0, in its one frame (a subcell of
+  frames side by side has no one axis), through a row whose pattern has a `|` (a
+  row of capacitor units' included, whose vertical axis the cut carries and
+  whose pairs its parent's check credits, as of a mirrored row of resistors) or
+  a row of cells that places a subcell with one, turned no quarter, or — for
+  pairs that the subcell owns whole — `top_to_bottom(...)` called before
+  single-frame `place_rows(...)` (or a row of cells placing a `top_to_bottom`
+  subcell, turned no quarter), which sets `Part.top_to_bottom` and lets
+  single-frame `place_rows(..., images = ...)` pair two passive rows top to
+  bottom (`Part.top_to_bottom_devices`); a paired subcell is turned no quarter
+  itself (a quarter turn lays a vertical axis across or a horizontal axis
+  upright); a subcell is named after no device or instance of the circuit,
+  states no `pins_at`, as its pins are its placer's to join, at no edge of the
+  block's, waives (`allow_unrelated_conductors`) only a matched group that it
+  draws whole itself, and states the same metal (`same_metal`) of its own rows'
+  devices alone, of the devices that it names directly, where the block's own
+  layout may name any: of a group whole, or, at `"none"`, of every member that
+  its rows draw of a group that other layouts draw too, as a diagram's subcell
+  may ([stick_format.md, Subcells](stick_format.md#subcells)); a part at
+  `"equal"` is refused at its statement, and one that leaves out a member that
+  its rows draw after its run. A subcell's run doesn't see the block's own
+  layout's statements, which the plan stops at its rows, so that the block's own
+  layout states such a group whole at `"none"` is its `finish` check, from the
   subcell's cell's record of its statement and of the groups that it may mean,
   as the call tree's checks find them (`Geometry.partial_same_metal`), of which
   the block states any one whole
@@ -1434,8 +1443,11 @@ states itself,** as it states its images:
   [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
   is refused: a frame among several states it of its own strip. Its `axis` is a
   subcell's alone, the height about which the subcell's own layout is its own
-  image, which its cell records for a frame of its placer that relies on it; the
-  block's own layout refuses it, as its fill reads no source.
+  image, which its cell records for a frame of its placer that relies on it (a
+  subcell omitting `axis` uses its single-frame `images` when present; calling
+  `top_to_bottom(...)` before `place_rows(...)` also marks `Part.top_to_bottom`
+  for cut checks and allows single-frame `images` to pair passive rows); the
+  block's own layout refuses `axis`, as its fill reads no source.
 - **`frame(..., top_to_bottom = True, axis = ...)`** asks for that frame's strip
   of the fill to be mirrored top to bottom about its axis height, as a diagram's
   frame does by its `mirror_y` without `within` (`Cell.strips`;

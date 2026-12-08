@@ -306,6 +306,12 @@ pub(crate) struct Recorder {
     pub unpaired: Vec<UnpairedPin>,
     /// The frames that `frame` declared, in the order of its calls.
     pub frames: Vec<FrameStated>,
+    /// The pairs of rows of a single-frame `place_rows(..., images = ...)`
+    /// call, each `(upper, lower)` as indices into `rows`, recorded before
+    /// `Mode::Plan` returns so `plan::cut_of` reads `top_to_bottom_devices`
+    /// and [`Recorder::top_to_bottom_axes`] populates `AxisHeight.images`
+    /// when `top_to_bottom()` omits `axis`.
+    pub images: Vec<(usize, usize)>,
 }
 
 /// A frame of rows as `frame` declared it, which states nothing until
@@ -394,6 +400,7 @@ impl Recorder {
             planned: None,
             unpaired: Vec::new(),
             frames: Vec::new(),
+            images: Vec::new(),
         }
     }
 
@@ -419,7 +426,9 @@ impl Recorder {
 
     /// Of a script of one frame of rows that states `top_to_bottom`, the
     /// statement with what establishes its axis height
-    /// (`Expanded.top_to_bottom_axes`): what its `axis` names, or nothing,
+    /// (`Expanded.top_to_bottom_axes`): what its `axis` names, or, where
+    /// `axis` is left out and `place_rows` stated `images`, those pairs'
+    /// midpoints (matching multi-frame `FrameAxis::Images`), or nothing,
     /// which gives no height. None of frames side by side, and where the
     /// script states no `top_to_bottom`.
     fn top_to_bottom_axes(&self) -> Vec<AxisHeight> {
@@ -440,6 +449,17 @@ impl Recorder {
             Some(Ok(FrameAxis::Rail(rail))) => height.rails = vec![rail],
             Some(Ok(FrameAxis::Correspondence(named))) => height.correspondence = named,
             Some(Ok(FrameAxis::Cells(row))) => height.cells = vec![row],
+            None if !self.images.is_empty() => {
+                height.images = self
+                    .images
+                    .iter()
+                    .map(|&(upper, lower)| RowPair {
+                        upper: self.rows[upper].name.clone(),
+                        lower: self.rows[lower].name.clone(),
+                        ..Default::default()
+                    })
+                    .collect();
+            }
             _ => {}
         }
         vec![height]

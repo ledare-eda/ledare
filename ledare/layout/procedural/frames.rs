@@ -114,10 +114,10 @@ fn gaps_in(call: &Call, value: Option<Value>) -> starlark::Result<Vec<usize>> {
 /// `mirror_y` (`across = false`) or `(a, b, kind)` with `kind` `"mirror_y"`
 /// or `"half_turn"` (`across = true`), normalised with the upper row first.
 /// Refused at the call: a bad shape or kind, a name that isn't a row of
-/// `list`, a row that isn't of a capacitor or of capacitor units, a pair
-/// stated twice or a row paired with two rows, and a pair of two different
-/// rows inside a subcell (`subcell`), whose cut carries one axis across at
-/// x = 0 and can't carry each pair's top to bottom to its parent.
+/// `list`, a row that isn't of a capacitor, of capacitor units or of
+/// resistors, a pair stated twice or a row paired with two rows, and a pair
+/// of two different rows inside a subcell (`subcell`) unless it is in a
+/// single-frame `place_rows` (`!in_frame`) after `top_to_bottom(...)`.
 fn images_in(
     call: &Call,
     value: Option<Value>,
@@ -125,6 +125,7 @@ fn images_in(
     row_indices: &[usize],
     list: &str,
     subcell: bool,
+    in_frame: bool,
 ) -> starlark::Result<Vec<RowImage>> {
     let Some(given) = value else {
         return Ok(Vec::new());
@@ -255,22 +256,30 @@ fn images_in(
                 )));
             }
         }
-        if subcell && upper != lower {
-            let (kind, extra) = if is_resistor(row_a) {
-                ("resistor", "or use an axis (`|`) in a row of resistors")
+        if subcell && upper != lower && (in_frame || recorder.top_to_bottom.is_none()) {
+            let extra = if is_resistor(row_a) {
+                "or use an axis (`|`) in a row of resistors"
             } else {
-                (
-                    "capacitor",
-                    "or use an axis (`|`) in a row of capacitor units",
+                "or use an axis (`|`) in a row of capacitor units"
+            };
+            let message = if in_frame {
+                format!(
+                    "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
+                     subcell of frames side by side: a subcell with several frames has no single \
+                     top-to-bottom axis; draw the two rows in a single-frame subcell with \
+                     `top_to_bottom()` before `place_rows(...)`, in the block's own layout, {extra}"
+                )
+            } else {
+                format!(
+                    "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
+                     subcell without `top_to_bottom()`: pairing passive rows top to bottom in a \
+                     subcell requires calling `top_to_bottom(...)` before `place_rows(...)` so \
+                     its fill and recorded axis height mirror top to bottom; call \
+                     `top_to_bottom()` before `place_rows(...)`, draw the two rows in the block's \
+                     own layout, {extra}"
                 )
             };
-            return Err(call.fail(format!(
-                "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
-                 subcell, which can't picture a pair of {kind} rows top to bottom yet: a \
-                 subcell's cut carries one axis, across at its x = 0, which its parent credits \
-                 with every pair that it owns, not each pair's top to bottom; draw the two rows \
-                 in the block's own layout, {extra}"
-            )));
+            return Err(call.fail(message));
         }
         if found.iter().any(|img| img.a == upper && img.b == lower) {
             return Err(call.fail(if upper == lower {
@@ -523,6 +532,7 @@ pub(crate) fn placing(
             &taken,
             "`place_rows`' list",
             layout.subcell,
+            false,
         )?;
         return Ok(Placing {
             frames: vec![Laid {
@@ -780,6 +790,7 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
                 &taken,
                 &format!("the frame `{name}`'s list"),
                 layout.subcell,
+                true,
             )?;
             let top_to_bottom = axis_in(
                 &call,

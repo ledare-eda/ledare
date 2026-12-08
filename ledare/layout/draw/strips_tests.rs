@@ -507,7 +507,7 @@ fn a_subcells_own_axis_that_gives_no_height_is_refused_saying_why() {
     let none = placing("stage", subcell(None, ""), 0, 0, 0, false);
     assert!(subcells(&axis, &none).unwrap_err().ends_with(
         "a diagram's `mirror_y` without `within` in its one frame, or a script's \
-                        `top_to_bottom(axis = ...)`, says it"
+         `top_to_bottom(axis = ...)` (or `top_to_bottom()` with `images`), says it"
     ));
 }
 

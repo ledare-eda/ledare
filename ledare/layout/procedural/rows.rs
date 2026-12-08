@@ -825,6 +825,14 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     recorder.frames[frame.index].taken = true;
                 }
             }
+            if placing.frames.len() == 1 {
+                let frame = &placing.frames[0];
+                recorder.images = frame
+                    .images
+                    .iter()
+                    .map(|img| (frame.rows[img.a], frame.rows[img.b]))
+                    .collect();
+            }
             // A plan reads the rows that the cut takes, its devices, its
             // instances and the subcells that it places, and runs no
             // further: its rows of cells' cells aren't drawn yet (plan.rs).

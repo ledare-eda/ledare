@@ -662,7 +662,7 @@ def layout():
 }
 
 #[test]
-fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
+fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows() {
     let via_place = "def cap():\n    \"\"\"Two rows paired top to bottom.\"\"\"\n    \
                      place_rows([capacitor_units(\"upper\", \"C0\", legs = \"up\"), \
                      capacitor_units(\"lower\", \"C0\", legs = \"down\")], \
@@ -674,12 +674,92 @@ fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
     let planned = shown(via_place, 1);
     assert!(
         planned.contains(
-            "`images` makes `upper` and `lower` each other's images in a subcell, which can't \
-             picture a pair of capacitor rows top to bottom yet"
+            "`images` makes `upper` and `lower` each other's images in a subcell without \
+             `top_to_bottom()`"
         ),
         "{planned}"
     );
-    // In `frame(...)` inside a subcell too.
+
+    // Calling `top_to_bottom()` before single-frame `place_rows(..., images = ...)`
+    // is accepted, sets `Part.top_to_bottom = true` and `Part.top_to_bottom_devices`,
+    // and populates `Expanded.top_to_bottom_axes` from `images` when `axis` is omitted.
+    let with_t2b = "def cap():\n    \"\"\"Two rows paired top to bottom.\"\"\"\n    \
+                    top_to_bottom()\n    \
+                    place_rows([capacitors(\"c1\", \"C1\", contacts = \"left\"), \
+                    capacitors(\"c2\", \"C2\", contacts = \"left\")], \
+                    images = [(\"c1\", \"c2\")])\n    \
+                    export(\"outn\", contacts(\"c1\", \"outn\")[0])\n    \
+                    export(\"outp\", contacts(\"c2\", \"outp\")[0])\n    \
+                    export(\"vss\", contacts(\"c1\", \"vss\")[0])\n\n\
+                    def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
+                    \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
+                    row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
+                    capacitors(\"cap\", \"C0\", contacts = \"left\"), \
+                    cells(\"sub\", cap)])\n";
+    let base = capacitor_pair_inputs(with_t2b).with_depth(1);
+    let planned_t2b = plan(&base).unwrap_or_else(|e| panic!("plan failed: {e:?}"));
+    let (_, cap_part) = planned_t2b
+        .subcells
+        .iter()
+        .find(|(_, p)| p.name == "cap")
+        .expect("cap subcell");
+    assert!(!cap_part.axis);
+    assert!(cap_part.top_to_bottom);
+    assert_eq!(cap_part.top_to_bottom_devices, ["C1", "C2"]);
+    let outputs = crate::run(&base.of_subcell(cap_part.clone()))
+        .unwrap_or_else(|e| panic!("subcell run failed: {e:?}"));
+    assert_eq!(outputs.expanded.top_to_bottom_axes.len(), 1);
+    let axis_h = &outputs.expanded.top_to_bottom_axes[0];
+    assert_eq!(axis_h.images.len(), 1);
+    assert_eq!(
+        (&axis_h.images[0].upper, &axis_h.images[0].lower),
+        (&"c1".to_string(), &"c2".to_string())
+    );
+
+    // Calling `top_to_bottom()` AFTER `place_rows` on a paired transistor
+    // subcell leaves `Part.top_to_bottom = false`, so `cuts` refuses it and
+    // tells the author to call `top_to_bottom(...)` before `place_rows(...)`.
+    let after_place = r#"def core():
+    place_rows([row("upper", "M1", sd = "up"), row("lower", "M2", sd = "down")])
+    top_to_bottom()
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
+        capacitors("cap", "C0", contacts = "left"),
+        cells("sub", core),
+    ])
+"#;
+    let refused = shown(after_place, 1);
+    assert!(
+        refused.contains("`top_to_bottom(...)` called before `place_rows(...)`"),
+        "{refused}"
+    );
+    let before_place = r#"def core():
+    top_to_bottom()
+    place_rows([row("upper", "M1", sd = "up"), row("lower", "M2", sd = "down")])
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
+        capacitors("cap", "C0", contacts = "left"),
+        cells("sub", core),
+    ])
+"#;
+    let planned_mos =
+        plan(&inputs(before_place).with_depth(1)).unwrap_or_else(|e| panic!("plan failed: {e:?}"));
+    let (_, core_part) = &planned_mos.subcells[0];
+    assert!(!core_part.axis);
+    assert!(core_part.top_to_bottom);
+    assert!(core_part.top_to_bottom_devices.is_empty());
+
+    // In `frame(...)` inside a multi-frame subcell, `images` is still refused.
     let via_frame = "def cap():\n    \"\"\"Two rows in a frame.\"\"\"\n    \
                      f = frame(\"f\", [capacitor_units(\"upper\", \"C0\", legs = \"up\"), \
                      capacitor_units(\"lower\", \"C0\", legs = \"down\")], \
@@ -692,7 +772,10 @@ fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
                      cells(\"sub\", cap)])\n";
     let planned = shown(via_frame, 1);
     assert!(
-        planned.contains("`images` makes `upper` and `lower` each other's images in a subcell"),
+        planned.contains(
+            "`images` makes `upper` and `lower` each other's images in a subcell of frames side \
+             by side"
+        ),
         "{planned}"
     );
     // A row paired with itself in a subcell is allowed, as Stick's front end
@@ -710,7 +793,8 @@ fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
     );
 
     // Inside a one-frame subcell whose unrelated mirrored row supplies an axis,
-    // an unpaired capacitor pair's refusal must not suggest `images` there.
+    // an unpaired capacitor pair's refusal names both `|` and `top_to_bottom()`
+    // before single-frame `place_rows(..., images = ...)`.
     let subcell_unpaired = r#"def core():
     place_rows([
         row("pair", "M1 | M2", sd = "up"),
@@ -739,15 +823,12 @@ def layout():
     let errors = crate::run(&base.of_subcell(part.clone())).expect_err("unpaired pair refused");
     let message = &errors[0].message;
     assert!(
-        message.contains(
-            "a subcell can't pair two different capacitor rows with `images`: put C1 and C2 in \
-             one row with an axis (`|`), their units opposite each other"
-        ),
+        message.contains("`top_to_bottom()` before single-frame `place_rows(..., images = ...)`"),
         "{message}"
     );
     assert!(
         !message.contains("`images` on `frame`"),
-        "subcell refusal must not offer `images`: {message}"
+        "subcell refusal must not offer `images` on `frame`: {message}"
     );
 }
 

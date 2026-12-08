@@ -359,6 +359,12 @@ pub struct Cut<S> {
     /// pattern has a `|`, or a row of cells that calls a subcell with one and
     /// turns it no quarter; a script's from its declarations alike.
     pub axis: bool,
+    /// Whether its layout of one frame is its own image top to bottom
+    /// (`Part.top_to_bottom`), distinct from vertical [`Cut::axis`]: a
+    /// diagram's whole-frame `mirror_y` (without `within`), a script's
+    /// `top_to_bottom(...)` before `place_rows(...)`, or a lone callee with
+    /// `top_to_bottom` turned 0 or 180.
+    pub top_to_bottom: bool,
     /// Its statements that the rules read, in the order of its layout.
     pub statements: Vec<Statement<S>>,
 }
@@ -510,8 +516,9 @@ impl<S: Clone> Tree<S> {
     ///   subcell that a subcell calls is its placer's to join, as one that
     ///   the block calls is the block's;
     /// - a subcell that draws a pair, itself or through the subcells that it
-    ///   calls, has a real axis ([`Cut::axis`]), composed level by level, as
-    ///   the rows' check of its pairs is silent without one;
+    ///   calls, has a real vertical axis ([`Cut::axis`]) or top-to-bottom
+    ///   symmetry ([`Cut::top_to_bottom`]), composed level by level, as the
+    ///   rows' check of its pairs is silent without one;
     /// - a subcell states no `pins_at`, as its pins are its placer's to
     ///   join, at no edge of the block's, and it waives, by
     ///   `allow_unrelated_conductors`, only a matched group that it draws
@@ -750,6 +757,7 @@ impl<S: Clone> Tree<S> {
             }
             if scope.planned()
                 && !cut.axis
+                && !cut.top_to_bottom
                 && let Some((a, b)) = self.pair_in(&self.owns(index))
             {
                 // Drawn by a subcell that it calls, at some level, rather
@@ -764,13 +772,17 @@ impl<S: Clone> Tree<S> {
                     Words::Diagram => " or a row of cells that calls a subcell with one",
                     Words::Script => " or a row of cells that places a subcell with one",
                 };
+                let top_to_bottom = match words {
+                    Words::Diagram => "or a whole-frame `mirror_y` (without `within`)",
+                    Words::Script => "or `top_to_bottom(...)` called before `place_rows(...)`",
+                };
                 found.push(Refusal::new(
                     at.clone(),
                     format!(
                         "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
-                         axis: a subcell that draws a pair has a real one, at its x = 0, in its \
-                         one frame, through a row whose pattern has a `|`{}, as the rows check its \
-                         pairs about it",
+                         axis: a subcell that draws a pair has a real vertical axis at its x = 0, \
+                         in its one frame, through a row whose pattern has a `|`{}, \
+                         {top_to_bottom} for top-to-bottom symmetry",
                         cut.name,
                         if through == "," { "" } else { calls }
                     ),
@@ -785,9 +797,10 @@ impl<S: Clone> Tree<S> {
         // passives' turns composed with its own by its placer
         // (layout/subcells.py), but one that draws a pair of the
         // schematic's, itself or through the subcells that it calls, as it
-        // owns what they own, is refused for good, as the turn would lay the
-        // axis that it mirrors the pair about across the row's
-        // (proposals/done/stick_hierarchy.md, "Symmetry across a cut").
+        // owns what they own, is refused for good, as the turn would lay its
+        // vertical axis across the row's or its horizontal axis upright
+        // (proposals/done/stick_hierarchy.md, "Symmetry across a cut";
+        // proposals/frame_fill.md, step 9).
         let calls = drawings
             .iter()
             .flat_map(|drawing| &drawing.calls)
@@ -804,9 +817,9 @@ impl<S: Clone> Tree<S> {
                     call.at.clone(),
                     format!(
                         "the subcell `{}` is turned {}, but draws a pair of the schematic's about \
-                         its axis: a quarter turn would lay its axis across the row's, where it \
-                         stands with that axis on the row's, about which the block's pairs and its \
-                         fill are mirrored, so turn it 180, or not at all",
+                         its axis: a quarter turn would lay its vertical axis across the row's or \
+                         its horizontal axis upright, where the block's pairs and its fill are \
+                         mirrored about those axes, so turn it 180, or not at all",
                         call.subcell, call.turn
                     ),
                 ));

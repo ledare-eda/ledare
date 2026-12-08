@@ -77,9 +77,6 @@ and of the reports cited. Built so far across these pull requests:
   its cell, is a fourth axis source that a frame relies on by naming the row.
   The fixtures `cells_pairs` and `cells_axis` pass on both PDKs; no layout
   golden moved.
-
-<!-- #302 (step 7) lands from its own branch. -->
-
 - **#306 (step 8):** resistor rows as top-to-bottom images with required
   `tap = "down" | "up"` (no default) across Stick, procedural scripts, the rows
   crate, and Python's `passives.resistors`. Drawing `tap = "up"` reflects the
@@ -94,9 +91,22 @@ and of the reports cited. Built so far across these pull requests:
   strip's horizontal axis height. Fixtures in ledare/tests/resistor_images_test
   pass DRC, LVS, matching, symmetry and `strips_test` on both PDKs (plus
   `half_turn_odd_width` at 1,005 nm on `gf180mcuD`).
-
-<!-- step 9 lands from its own branch. -->
-
+- **#325 (step 9):** subcells mirrored top to bottom: `Part.top_to_bottom` and
+  `Part.top_to_bottom_devices` (part.proto) keep vertical `Part.axis` separate
+  from top-to-bottom symmetry; `cuts::Tree::rules` accepts
+  `axis || top_to_bottom` for whole-owned pairs while keeping quarter-turn
+  refusals for both axes; `stick/frontend/symmetry.rs::subcell_capacitor_pairs`
+  and `procedural/frames.rs::images_in` lift subcell refusals under whole-frame
+  `mirror_y` or `top_to_bottom(...)` called before single-frame
+  `place_rows(...)` (with `recorder.rs::top_to_bottom_axes` populating
+  `AxisHeight.images` from single-frame `images` when `top_to_bottom()` omits
+  `axis`); `rows/inputs.rs::check_pairs_for` credits top-to-bottom subcell pairs
+  after `let axis = ...`, and `frames_mirroring_pairs` reads `part.axis` alone
+  while skipping pairs in `part.top_to_bottom_devices`. Fixtures in
+  `ledare/tests/frame_fill_test` (`subcell_mirror_y_mos`,
+  `subcell_mirror_y_caps`, `subcell_mirror_y_caps_script`, and
+  `subcell_mirror_y_res`) pass DRC, LVS, matching, symmetry (zero waivers) and
+  `strips_test` on both PDKs; no layout golden moved.
 - **#310 (step 10):** `mirror_y(columns = {a: b})` in Stick's front end and
   expansion to pair two distinct columns at one x while unwritten columns stay
   their own images, with `{c: c}` refusal, effective bound/order/transitive
@@ -605,209 +615,218 @@ it, but the diagram's rows and tracks are fixed in its text.
 
 ## Steps
 
-1. **The fill reads strips.** The cell's list, the fill program's strips and
-   their pass order, pruning with each strip run's frame, and the count. No
-   layout writes a list yet, so every block's and fixture's filled GDS stays
-   byte-identical. Tests in fill_pattern_test.rs, fill_generators_test.rs,
-   mirrored_tests.rs and pruned_tests.rs on synthetic cells with several strips,
-   on both PDKs' generators: squares in each strip's parts are images about its
-   axes, none stand within half the space of a seam, and each strip's rings are
-   blocked; with shapes and boundaries that cross a seam, unequal bands, a strip
-   narrower than a square, and a placed block pruned under its placer's metal.
-   The fill action's time on the largest specimen is reported.
-2. **The drawing writes each frame's strip.** Stick's expansion per frame,
-   carrying each qualifying statement's self-image rail and row images; the
-   script's `frame(..., top_to_bottom = True, axis = ...)`; the drawing
-   program's list, its `mark` reading the lowering's result and the placed rows
-   for the axis sources and refusing where they disagree or are missing; the
-   expansion's exemption of a whole-frame `mirror_y` whose correspondence comes
-   out empty, now in any frame; and docs and decisions. A fixture package,
-   `ledare/tests/frame_fill_test`, through DRC, LVS, extraction and the symmetry
-   test on both PDKs, of: two frames each with a left-right pair (R1); two
-   `mirror_y` frames aligned at rails on their axes beside an unmirrored frame
-   (R2, R3); two `mirror_y` frames of different heights aligned at their tops,
-   each mirrored about its own axis; a frame whose wiring a whole-frame
-   `mirror_x` states mirrored though it holds no pair of devices, in a module
-   that passes the fill's gate; a frame of capacitors beside transistors, as
-   capacitor_pairs_test's `beside` draws them; a `mirror_y` frame whose axis a
-   self-image rail alone establishes, with no correspondence; and a
-   `c1, tie, c2` frame whose statement pairs no routing, its gaps equal. Refusal
-   tests cover a frame whose `mirror_y` has no axis source, a `c1, tie, c2`
-   frame whose gaps differ so that its sources disagree, a script's frame
-   stating `top_to_bottom` with neither `axis` nor `images`, and two `mirror_y`
-   statements of one frame about two heights. Script fixtures state
-   `frame(..., top_to_bottom = True)` with `axis` naming a rail and naming a
-   correspondence, as no block's layout does. Each fixture is first run on step
-   1's fill, and the pull request gives its couplings before and after. The
-   Miller OTA and `beside` run again, and the pull request gives how much of the
-   Miller OTA's whole fill moved. As built, the `c1, tie, c2` frame with equal
-   gaps was dropped: neither PDK can draw it, as the wires between its frames
-   conflict with the capacitors' terminals. Nor can a frame whose sources
-   disagree be drawn, or one whose statements stand about two heights: the
-   lowering refuses the first as contradictory constraints before the drawing
-   reads a height, and the refusal fixture asserts that, so the drawing's own
-   two refusals are unit-tested.
-3. **Stick's `capacitor_units`.** The word, its terminals, halves and
-   `exclude_fill`, its refusals (a net that is both pads' and feet's, a layout
-   with subcells), the feet's stubs, vias and per-foot orders, the feet's rule
-   moved from feet.rs's `Recorder` to the graph, the symmetry statements' points
-   and unpaired list, row images of rows of units, the row's axis kept, and the
-   centroid guard's count of units, in the front end, the expansion, the
-   formatter and `stick_edit`; docs and decisions. `procedural_comparisons_test`
-   compares diagrams to capacitor_units_test's scripts of the same rows:
-   `pair_units.stk.star`'s `pair_single`, and `units.stk.star`, whose channel
-   holds several tracks with feet. It compares their rows, their connectivity,
-   their correspondences, and the clearances that the per-foot orders hold, with
-   the generated names normalized, rather than the graphs' lists as they stand.
-   Further fixtures cover rows of units with opposite legs paired by a
-   `mirror_y`, and members in unequal shares across a derived gap, which the
-   centroid guard pins. Each passes DRC, LVS and its symmetry test on both PDKs.
-   It needs nothing of steps 1 and 2 and can land beside them.
-4. **The block.** `fd_ota` with both layouts, passing with no known violation
-   that the fill causes. Each layout met a gap of Ledare's:
-   - **4a, top to bottom, was held.** Rows of resistors can't be top-to-bottom
-     images, as each draws its tap on one side. A paired resistor must then
-     stand in a row with an axis, and a row with an axis anywhere turns on the
-     pairs check for every transistor row, which counts a `mirror_y`'s
-     transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
-     Probes of both resistor arrangements were refused on both PDKs. Resistor
-     rows as top-to-bottom images, which step 8 draws, unblock it; 4a is drawn
-     with a subcell per frame too, as its frames also stand side by side.
-   - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
-     its five frames lowers alone, but two together exhaust the decide pass's
-     budget, and the full diagram left thousands of choices open, mostly tracks
-     and columns of neighbouring frames in the gaps, after two hours of raised
-     limits per PDK. Subcells, the remedy for a large layout, can't help yet:
-     frames side by side place no row of cells (layout/rows/native.rs,
-     `place_frames`), which step 7 addresses. A simpler diagram, joining the
-     frames only in the gaps rather than by a bus under every frame, is tried
-     first. It didn't fit either: each frame lowers alone, and so do three of
-     the four pairs of neighbouring frames, but the input and output frames
-     together leave about 990 open orders, against about 600 for the pairs that
-     lower, and every three frames together fail on both PDKs
-     (notes/fd_ota_lowering/README.md on branch `t3/fd-ota-left-to-right-wip`).
-     So both layouts are drawn with a subcell per frame once step 7 lands.
-5. **Diagnosability of frames side by side.** Two problems that step 4b met,
-   reproduced on branch `t3/fd-ota-left-to-right-wip` (its
-   notes/fd_ota_lowering/README.md and the two diagrams beside it):
-   - **(a) A contradiction that names nothing.** Where the lowering's narrowing
-     of a contradiction stops at its work limit, the message lists the kept
-     rows' first 30 in their native order: of three frames, 30 of 199,510 rows
-     of an unrelated pin's via pads. The narrowing's own limit
-     (`NARROW_WORK_LIMIT`, solve/metric.rs) doesn't follow the work limit asked
-     for. The message names the conflicting items in the diagram's words where
-     it finds them, and otherwise the frames and items that most kept rows
-     belong to; a narrowing by whole frames and items first finds a two-frame
-     form cheaply, as a bisection by hand did.
-   - **(b) A rail's end and a strap left unjoined.** A strap lands at a bottom
-     rail's end as the rows place it, while the rail's metal 1 runs on past that
-     end to a column in the gap. The two are one net, joined only through the
-     strap's metal 2, so the proof finds them within metal 1's space and
-     unjoined, and no order parts them. Its message names both shapes but not
-     why they meet or what to write. The diagram is told so where it writes it,
-     with the fix (list the column in the strap, or don't take the rail on to
-     it), or the routing joins them.
-6. **Subcells hold rows of capacitor units.** A diagram's subcell may draw some
-   of a capacitor's units, as a script's may, so that subcells, the remedy for a
-   layout too large to lower flat, may hold a capacitor pair drawn as one row of
-   units with an axis, as `fd_ota`'s compensation pair is drawn left to right
-   (the user's decision 12). Stick's front end counts each subcell's share of
-   each capacitor that rows of units draw in part, its own rows' occupied places
-   and its callees' counts, where they are fewer than the multiplier
-   (`Part.units`), and the pairs that it pictures about its axis so
-   (`Part.pictured`), as the host's plan counts a script's (procedural/plan.rs);
-   the capacitor stands outside the cut too, so both of its nets cross it. A row
-   of units' `|` gives a subcell of one frame its axis, which the front end read
-   already. The summary that it gives the crate `cuts` carries each diagram's
-   rows of units, their counts, turns and places, and the block's capacitors, so
-   that the tree's rules hold a diagram's units as a script's: every diagram's
-   count together the multiplier, one quarter turn's parity of a capacitor that
-   isn't square, no capacitor whole in one diagram and in units in another, and
-   a pair in tiles of as many units of each member in each. The parent's pairs
-   check credits a tile with the pairs that its part pictures, and Stick's
-   centroid guard counts a row of cells by its subcell's part's count of a
-   capacitor drawn in part, as the host's guard does. The front end's refusal of
-   a row of units in a diagram with subcells goes; a `mirror_y`, or a
-   `half_turn` without `about`, that makes two rows of units images in a subcell
-   is refused, as two rows of a capacitor are there and as a script's subcell's
-   `images` is. The units' feet, stubs, vias and orders work inside a subcell as
-   at the top level (step 3). Fixtures in ledare/tests/paired_tiles_test,
-   diagrams of the script's `paired` and `paired_through`: two tiles, each a
-   subcell of one unit of each member of a symmetric pair in a mirrored row of
-   units, standing on the block's axis, and placed by a subcell that does,
-   through DRC, LVS and the symmetry test, which compares the pair's parasitics,
-   on both PDKs (the schematic asks for no matched group);
-   procedural_comparisons_test holds their parts byte for byte, and each tile's
-   rows, to the script's on gf180mcuD, the script's `tile(g)` named by the
-   diagram's def at its place. Each tile's pins are one of each net, bn's and
-   bp's columns at its sides and its pads' strap, top's, and its placer stands a
-   column of each net on its pins in both tiles, on their own layers, as the
-   script joins its tiles' columns straight down. A first draft joined each tile
-   by tracks below it on m4, which neither PDK lowered: m4 is gf180mcuD's bottom
-   plates' layer and sky130A's pads', and a tile's pins reach no farther than
-   its box. Front-end tests cover the parts' counts and what stays refused, and
-   an expansion test the centroid guard's count. Frames side by side still place
-   no row of cells (`place_frames`), so a tile still stands in no frame among
-   several.
-7. **Frames side by side place rows of cells, and so subcells.** Today
-   `place_frames` (layout/rows/native.rs) refuses a frame that holds a row of
-   cells, as the frames' facing (layout/rows/facing.rs) reads the rows' shapes
-   and a row of cells has none; so subcells, which rows of cells place, stand in
-   one frame alone, each alone in its row on the block's one axis. This step
-   lets a large layout of frames side by side be cut into subcells, each frame
-   holding one, each lowered apart, and keep its per-frame fill.
-   - **Placement reuses what places blocks and cells today.** A frame's facing
-     reads a row of cells' cells' shapes as the row's own stacking and
-     `beside_cells` read them (layout/rows/instances.rs, stacking.rs), owned by
-     the row of cells, with the rules that the rows' placement keeps already:
-     where a frame's cells face another frame's, what `beside_cells` keeps
-     between two cells side by side (the seams' table and the via arrays'
-     reach), and where they face another frame's rows, what the stacking keeps
-     between a row of cells and other rows (`stacked_shapes` and its rules); one
-     implementation that both share, no new spacing rule. The fill markers'
-     grouping waiver stays within a frame: an `exclude_fill`'s members stand in
-     one frame, and a group's areas in two rows of a frame are a band across,
-     which the other frames' fill exclusions keep their space from, as what box
-     a statement draws would turn on gaps and heights that the lowering moves,
-     which the placement, its replay, the lowering and `finish` would each read
-     apart (#302's reviews). They read every shape at every depth, so the step
-     first measures how many frame-clearance pairs a layout like `fd_ota`'s
-     cells make, and merges shapes per layer only if the count is what costs.
-   - **The lowering moves each frame's cells with it**, their objects and pins
-     as a frame's rows' are, and its frame-clearance pairs include the cells'
-     shapes that face a neighbouring frame.
-   - **A frame that holds only cells** aligns at a tap row that it holds, as a
-     frame of rows of cells may hold today, or at its top or bottom.
-   - **Still refused:** a meet across frames, and cells abutting across frames.
-     A script's frames get the same, as the refusal is the shared rows engine's.
-   - **Pairs and symmetry across a cut, per frame.** The expansion's statements
-     already take each row's frame's axis, a row of cells' pins among its
-     contacts (stick/expansion/contacts.rs, `axis`, `select`), and the pairs
-     check mirrors each frame's rows about its own axis and credits a subcell's
-     part with its pairs where its axis stands on its row's
-     (layout/rows/inputs.rs, `check_pairs_for`). So a frame's statement pairs
-     its subcell's pins about that frame's axis, and the subcell's own
-     statements hold its pins at the cut as images, as in one frame. What this
-     step adds is coverage of paths that no layout could reach, and step 2's
-     `frames_mirroring_pairs` counting a subcell's pairs credited to its axis,
-     so that its frame's strip is mirrored left to right.
-   - **A subcell's own top-to-bottom axis is a fourth axis source.** A subcell
-     whose diagram is its own image top to bottom (a whole-frame `mirror_y`)
-     records the height it is mirrored about in its cell, which its placement
-     moves into the parent (a quarter turn lays it across, which no height can
-     use, so the parent refuses it). A parent frame's `mirror_y` that relies on
-     it says so, naming the row of cells (a diagram's statement; a script's
-     `frame(..., axis = ...)`), in keeping with the user's decision 6: the
-     height is established, never guessed. It must agree with the frame's other
-     sources, as they agree with each other.
-   - **Fixtures:** two frames side by side each holding a subcell with a pair
-     about its own axis; a frame of a subcell beside a frame of plain rows; a
-     frame relying on its subcell's top-to-bottom axis; each through DRC, LVS,
-     the symmetry test and the strips' check on both PDKs, with refusals for a
-     meet across frames, a quarter-turned subcell's axis, and an axis that
-     disagrees.
+01. **The fill reads strips.** The cell's list, the fill program's strips and
+    their pass order, pruning with each strip run's frame, and the count. No
+    layout writes a list yet, so every block's and fixture's filled GDS stays
+    byte-identical. Tests in fill_pattern_test.rs, fill_generators_test.rs,
+    mirrored_tests.rs and pruned_tests.rs on synthetic cells with several
+    strips, on both PDKs' generators: squares in each strip's parts are images
+    about its axes, none stand within half the space of a seam, and each strip's
+    rings are blocked; with shapes and boundaries that cross a seam, unequal
+    bands, a strip narrower than a square, and a placed block pruned under its
+    placer's metal. The fill action's time on the largest specimen is reported.
 
-<!-- Step 7 (frames side by side placing rows of cells, PR #302) lands from its own branch. -->
+02. **The drawing writes each frame's strip.** Stick's expansion per frame,
+    carrying each qualifying statement's self-image rail and row images; the
+    script's `frame(..., top_to_bottom = True, axis = ...)`; the drawing
+    program's list, its `mark` reading the lowering's result and the placed rows
+    for the axis sources and refusing where they disagree or are missing; the
+    expansion's exemption of a whole-frame `mirror_y` whose correspondence comes
+    out empty, now in any frame; and docs and decisions. A fixture package,
+    `ledare/tests/frame_fill_test`, through DRC, LVS, extraction and the
+    symmetry test on both PDKs, of: two frames each with a left-right pair (R1);
+    two `mirror_y` frames aligned at rails on their axes beside an unmirrored
+    frame (R2, R3); two `mirror_y` frames of different heights aligned at their
+    tops, each mirrored about its own axis; a frame whose wiring a whole-frame
+    `mirror_x` states mirrored though it holds no pair of devices, in a module
+    that passes the fill's gate; a frame of capacitors beside transistors, as
+    capacitor_pairs_test's `beside` draws them; a `mirror_y` frame whose axis a
+    self-image rail alone establishes, with no correspondence; and a
+    `c1, tie, c2` frame whose statement pairs no routing, its gaps equal.
+    Refusal tests cover a frame whose `mirror_y` has no axis source, a
+    `c1, tie, c2` frame whose gaps differ so that its sources disagree, a
+    script's frame stating `top_to_bottom` with neither `axis` nor `images`, and
+    two `mirror_y` statements of one frame about two heights. Script fixtures
+    state `frame(..., top_to_bottom = True)` with `axis` naming a rail and
+    naming a correspondence, as no block's layout does. Each fixture is first
+    run on step 1's fill, and the pull request gives its couplings before and
+    after. The Miller OTA and `beside` run again, and the pull request gives how
+    much of the Miller OTA's whole fill moved. As built, the `c1, tie, c2` frame
+    with equal gaps was dropped: neither PDK can draw it, as the wires between
+    its frames conflict with the capacitors' terminals. Nor can a frame whose
+    sources disagree be drawn, or one whose statements stand about two heights:
+    the lowering refuses the first as contradictory constraints before the
+    drawing reads a height, and the refusal fixture asserts that, so the
+    drawing's own two refusals are unit-tested.
+
+03. **Stick's `capacitor_units`.** The word, its terminals, halves and
+    `exclude_fill`, its refusals (a net that is both pads' and feet's, a layout
+    with subcells), the feet's stubs, vias and per-foot orders, the feet's rule
+    moved from feet.rs's `Recorder` to the graph, the symmetry statements'
+    points and unpaired list, row images of rows of units, the row's axis kept,
+    and the centroid guard's count of units, in the front end, the expansion,
+    the formatter and `stick_edit`; docs and decisions.
+    `procedural_comparisons_test` compares diagrams to capacitor_units_test's
+    scripts of the same rows: `pair_units.stk.star`'s `pair_single`, and
+    `units.stk.star`, whose channel holds several tracks with feet. It compares
+    their rows, their connectivity, their correspondences, and the clearances
+    that the per-foot orders hold, with the generated names normalized, rather
+    than the graphs' lists as they stand. Further fixtures cover rows of units
+    with opposite legs paired by a `mirror_y`, and members in unequal shares
+    across a derived gap, which the centroid guard pins. Each passes DRC, LVS
+    and its symmetry test on both PDKs. It needs nothing of steps 1 and 2 and
+    can land beside them.
+
+04. **The block.** `fd_ota` with both layouts, passing with no known violation
+    that the fill causes. Each layout met a gap of Ledare's:
+
+    - **4a, top to bottom, was held.** Rows of resistors can't be top-to-bottom
+      images, as each draws its tap on one side. A paired resistor must then
+      stand in a row with an axis, and a row with an axis anywhere turns on the
+      pairs check for every transistor row, which counts a `mirror_y`'s
+      transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
+      Probes of both resistor arrangements were refused on both PDKs. Resistor
+      rows as top-to-bottom images, which step 8 draws, unblock it; 4a is drawn
+      with a subcell per frame too, as its frames also stand side by side.
+    - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
+      its five frames lowers alone, but two together exhaust the decide pass's
+      budget, and the full diagram left thousands of choices open, mostly tracks
+      and columns of neighbouring frames in the gaps, after two hours of raised
+      limits per PDK. Subcells, the remedy for a large layout, can't help yet:
+      frames side by side place no row of cells (layout/rows/native.rs,
+      `place_frames`), which step 7 addresses. A simpler diagram, joining the
+      frames only in the gaps rather than by a bus under every frame, is tried
+      first. It didn't fit either: each frame lowers alone, and so do three of
+      the four pairs of neighbouring frames, but the input and output frames
+      together leave about 990 open orders, against about 600 for the pairs that
+      lower, and every three frames together fail on both PDKs
+      (notes/fd_ota_lowering/README.md on branch `t3/fd-ota-left-to-right-wip`).
+      So both layouts are drawn with a subcell per frame once step 7 lands.
+
+05. **Diagnosability of frames side by side.** Two problems that step 4b met,
+    reproduced on branch `t3/fd-ota-left-to-right-wip` (its
+    notes/fd_ota_lowering/README.md and the two diagrams beside it):
+
+    - **(a) A contradiction that names nothing.** Where the lowering's narrowing
+      of a contradiction stops at its work limit, the message lists the kept
+      rows' first 30 in their native order: of three frames, 30 of 199,510 rows
+      of an unrelated pin's via pads. The narrowing's own limit
+      (`NARROW_WORK_LIMIT`, solve/metric.rs) doesn't follow the work limit asked
+      for. The message names the conflicting items in the diagram's words where
+      it finds them, and otherwise the frames and items that most kept rows
+      belong to; a narrowing by whole frames and items first finds a two-frame
+      form cheaply, as a bisection by hand did.
+    - **(b) A rail's end and a strap left unjoined.** A strap lands at a bottom
+      rail's end as the rows place it, while the rail's metal 1 runs on past
+      that end to a column in the gap. The two are one net, joined only through
+      the strap's metal 2, so the proof finds them within metal 1's space and
+      unjoined, and no order parts them. Its message names both shapes but not
+      why they meet or what to write. The diagram is told so where it writes it,
+      with the fix (list the column in the strap, or don't take the rail on to
+      it), or the routing joins them.
+
+06. **Subcells hold rows of capacitor units.** A diagram's subcell may draw some
+    of a capacitor's units, as a script's may, so that subcells, the remedy for
+    a layout too large to lower flat, may hold a capacitor pair drawn as one row
+    of units with an axis, as `fd_ota`'s compensation pair is drawn left to
+    right (the user's decision 12). Stick's front end counts each subcell's
+    share of each capacitor that rows of units draw in part, its own rows'
+    occupied places and its callees' counts, where they are fewer than the
+    multiplier (`Part.units`), and the pairs that it pictures about its axis so
+    (`Part.pictured`), as the host's plan counts a script's
+    (procedural/plan.rs); the capacitor stands outside the cut too, so both of
+    its nets cross it. A row of units' `|` gives a subcell of one frame its
+    axis, which the front end read already. The summary that it gives the crate
+    `cuts` carries each diagram's rows of units, their counts, turns and places,
+    and the block's capacitors, so that the tree's rules hold a diagram's units
+    as a script's: every diagram's count together the multiplier, one quarter
+    turn's parity of a capacitor that isn't square, no capacitor whole in one
+    diagram and in units in another, and a pair in tiles of as many units of
+    each member in each. The parent's pairs check credits a tile with the pairs
+    that its part pictures, and Stick's centroid guard counts a row of cells by
+    its subcell's part's count of a capacitor drawn in part, as the host's guard
+    does. The front end's refusal of a row of units in a diagram with subcells
+    goes; a `mirror_y`, or a `half_turn` without `about`, that makes two rows of
+    units images in a subcell is refused, as two rows of a capacitor are there
+    and as a script's subcell's `images` is. The units' feet, stubs, vias and
+    orders work inside a subcell as at the top level (step 3). Fixtures in
+    ledare/tests/paired_tiles_test, diagrams of the script's `paired` and
+    `paired_through`: two tiles, each a subcell of one unit of each member of a
+    symmetric pair in a mirrored row of units, standing on the block's axis, and
+    placed by a subcell that does, through DRC, LVS and the symmetry test, which
+    compares the pair's parasitics, on both PDKs (the schematic asks for no
+    matched group); procedural_comparisons_test holds their parts byte for byte,
+    and each tile's rows, to the script's on gf180mcuD, the script's `tile(g)`
+    named by the diagram's def at its place. Each tile's pins are one of each
+    net, bn's and bp's columns at its sides and its pads' strap, top's, and its
+    placer stands a column of each net on its pins in both tiles, on their own
+    layers, as the script joins its tiles' columns straight down. A first draft
+    joined each tile by tracks below it on m4, which neither PDK lowered: m4 is
+    gf180mcuD's bottom plates' layer and sky130A's pads', and a tile's pins
+    reach no farther than its box. Front-end tests cover the parts' counts and
+    what stays refused, and an expansion test the centroid guard's count. Frames
+    side by side still place no row of cells (`place_frames`), so a tile still
+    stands in no frame among several.
+
+07. **Frames side by side place rows of cells, and so subcells.** Today
+    `place_frames` (layout/rows/native.rs) refuses a frame that holds a row of
+    cells, as the frames' facing (layout/rows/facing.rs) reads the rows' shapes
+    and a row of cells has none; so subcells, which rows of cells place, stand
+    in one frame alone, each alone in its row on the block's one axis. This step
+    lets a large layout of frames side by side be cut into subcells, each frame
+    holding one, each lowered apart, and keep its per-frame fill.
+
+    - **Placement reuses what places blocks and cells today.** A frame's facing
+      reads a row of cells' cells' shapes as the row's own stacking and
+      `beside_cells` read them (layout/rows/instances.rs, stacking.rs), owned by
+      the row of cells, with the rules that the rows' placement keeps already:
+      where a frame's cells face another frame's, what `beside_cells` keeps
+      between two cells side by side (the seams' table and the via arrays'
+      reach), and where they face another frame's rows, what the stacking keeps
+      between a row of cells and other rows (`stacked_shapes` and its rules);
+      one implementation that both share, no new spacing rule. The fill markers'
+      grouping waiver stays within a frame: an `exclude_fill`'s members stand in
+      one frame, and a group's areas in two rows of a frame are a band across,
+      which the other frames' fill exclusions keep their space from, as what box
+      a statement draws would turn on gaps and heights that the lowering moves,
+      which the placement, its replay, the lowering and `finish` would each read
+      apart (#302's reviews). They read every shape at every depth, so the step
+      first measures how many frame-clearance pairs a layout like `fd_ota`'s
+      cells make, and merges shapes per layer only if the count is what costs.
+    - **The lowering moves each frame's cells with it**, their objects and pins
+      as a frame's rows' are, and its frame-clearance pairs include the cells'
+      shapes that face a neighbouring frame.
+    - **A frame that holds only cells** aligns at a tap row that it holds, as a
+      frame of rows of cells may hold today, or at its top or bottom.
+    - **Still refused:** a meet across frames, and cells abutting across frames.
+      A script's frames get the same, as the refusal is the shared rows
+      engine's.
+    - **Pairs and symmetry across a cut, per frame.** The expansion's statements
+      already take each row's frame's axis, a row of cells' pins among its
+      contacts (stick/expansion/contacts.rs, `axis`, `select`), and the pairs
+      check mirrors each frame's rows about its own axis and credits a subcell's
+      part with its pairs where its axis stands on its row's
+      (layout/rows/inputs.rs, `check_pairs_for`). So a frame's statement pairs
+      its subcell's pins about that frame's axis, and the subcell's own
+      statements hold its pins at the cut as images, as in one frame. What this
+      step adds is coverage of paths that no layout could reach, and step 2's
+      `frames_mirroring_pairs` counting a subcell's pairs credited to its axis,
+      so that its frame's strip is mirrored left to right.
+    - **A subcell's own top-to-bottom axis is a fourth axis source.** A subcell
+      whose diagram is its own image top to bottom (a whole-frame `mirror_y`)
+      records the height it is mirrored about in its cell, which its placement
+      moves into the parent (a quarter turn lays it across, which no height can
+      use, so the parent refuses it). A parent frame's `mirror_y` that relies on
+      it says so, naming the row of cells (a diagram's statement; a script's
+      `frame(..., axis = ...)`), in keeping with the user's decision 6: the
+      height is established, never guessed. It must agree with the frame's other
+      sources, as they agree with each other.
+    - **Fixtures:** two frames side by side each holding a subcell with a pair
+      about its own axis; a frame of a subcell beside a frame of plain rows; a
+      frame relying on its subcell's top-to-bottom axis; each through DRC, LVS,
+      the symmetry test and the strips' check on both PDKs, with refusals for a
+      meet across frames, a quarter-turned subcell's axis, and an axis that
+      disagrees.
 
 08. **Resistor rows as top-to-bottom images.** A row of resistors draws its
     substrate tap on the side named by required `tap = "down" | "up"` (with no

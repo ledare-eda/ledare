@@ -1057,10 +1057,14 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
 - A procedural layout states the same row pairs with `images` on `frame` or
   single-frame `place_rows`
   ([procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); a
-  subcell's layout pictures none: its cut carries one axis, across, which its
-  parent credits with every pair that it owns, so the statement that would
-  picture one in a subcell is refused; draw the two rows in the block's own
-  layout.
+  single-frame subcell may pair passive rows top to bottom when its layout
+  states a whole-frame `mirror_y` (without `within`) or calls
+  `top_to_bottom(...)` before `place_rows(...)`, which records
+  `Part.top_to_bottom` and `Part.top_to_bottom_devices` alongside the subcell's
+  horizontal axis height (`Geometry.twice_axis_y`), while scoped
+  `mirror_y(within = ...)`, `half_turn` without whole-frame `mirror_y`,
+  multi-frame subcells, and scripts calling `top_to_bottom(...)` after
+  `place_rows(...)` remain refused.
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
@@ -1526,7 +1530,9 @@ placed = place_rows([first, second, compensation], align = "top")
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
-  axis, a subcell's pairs credited where its axis stands on its frame's.
+  axis, a subcell's pairs credited where its vertical axis stands on its frame's
+  or where its whole-frame `mirror_y` / `top_to_bottom` mirrors them top to
+  bottom (leaving left-to-right fill to vertical axes alone).
 - A symmetry statement speaks of its frame, so a pair that it pictures, two rows
   of a capacitor among them, is its frame's image and no more: the rows' order
   under that frame's statement is what states the pair, and two capacitors in

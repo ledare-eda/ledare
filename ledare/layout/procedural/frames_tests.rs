@@ -523,9 +523,8 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
              f2 = frame(\"f2\", [capacitor_units(\"l2\", \"CV CV\", legs = \"down\")])\n\
              place_rows([f1, f2], align = \"bottom\")",
             "CU and CV stand in different frames: put CU and CV in one row with an axis (`|`), \
-             their units opposite each other, or put their rows in one frame of the block's own \
-             layout (not a subcell's) and pair those two different rows with `images` on `frame` \
-             or single-frame `place_rows`",
+             their units opposite each other, or put their rows in one frame and pair those two \
+             different rows with `images` on `frame` or single-frame `place_rows`",
         ),
         (
             "place_rows([u, l], images = 1)",

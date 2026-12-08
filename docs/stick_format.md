@@ -343,11 +343,15 @@ layout(
     drawing as many of the other, refused at its row otherwise, naming both
     counts;
   - a subcell that draws a pair, itself or through the subcells that it calls,
-    some units of each member among it, has a real axis at its x = 0, which its
-    rows align on: one frame, with a row, a passive row or a row of capacitor
-    units whose pattern has a `|`, or a row of cells that calls a subcell with
-    one, not turned a quarter, which the row stands on its own axis, so that a
-    callee's axis is its caller's, level by level up to the block's;
+    some units of each member among it, has either a real vertical axis at its x
+    = 0, which its rows align on — one frame, with a row, a passive row or a row
+    of capacitor units whose pattern has a `|`, or a row of cells that calls a
+    subcell with one, not turned a quarter, which the row stands on its own
+    axis, so that a callee's axis is its caller's, level by level up to the
+    block's — or, for pairs that the subcell owns whole, top-to-bottom symmetry
+    on its one frame: a whole-frame `mirror_y` (without `within`), or a row of
+    cells calling a `top_to_bottom` subcell not turned a quarter
+    (`Part.top_to_bottom` and `Part.top_to_bottom_devices`);
   - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
     subcell's, stands as a turned child block does: its pins and its bound turn
@@ -365,9 +369,9 @@ layout(
     quarter in the block, as Magic reads it, and the extraction gives it its own
     back. One is refused a quarter turn, by what it draws itself or through its
     callees: one that draws a pair of the schematic's, for good, as the turn
-    would lay the axis that it mirrors the pair about across the row's, where it
-    stands with that axis on the row's (one with an axis and no pair,
-    `"M0 | M0"`, isn't refused so);
+    would lay its vertical axis across the row's or its horizontal axis upright,
+    where the block's pairs and its fill are mirrored about those axes (one with
+    an axis and no pair, `"M0 | M0"`, isn't refused so);
   - a subcell's `allow_unrelated_conductors` waives only a matched group that it
     draws whole itself, or a group of a block that its rows of cells place, or
     those of a subcell that it calls, by its members' paths
@@ -1234,11 +1238,14 @@ points alone. The statements read a row of units' pads and feet as its contacts,
 a foot at the via at its stub's end, and list a unit's terminal that has no
 image with their unpaired points. A subcell's rows of units are drawn, joined
 and stated as the block's own are, and may draw some of a capacitor's units, the
-rest of it drawn by other diagrams (see [Subcells](#subcells)); but in a subcell
-each variant refuses a statement that makes two rows of units each other's
-images, as it refuses one of two rows of a capacitor (see
-[Symmetry](#symmetry)): draw such a pair about the subcell's axis in a row with
-a `|`, or its two rows in the block's own layout.
+rest of it drawn by other diagrams (see [Subcells](#subcells)). In a subcell, a
+statement may pair two rows of units top to bottom when its one frame has a
+whole-frame `mirror_y` (without `within`), which mirrors the subcell's fill and
+records its axis height (see [Symmetry](#symmetry)); pairing rows of units only
+under a scoped `mirror_y(within = ...)` or a `half_turn` without a whole-frame
+`mirror_y`, or in a multi-frame subcell, is refused — add a whole-frame
+`mirror_y`, draw such a pair about the subcell's vertical axis in a row with a
+`|`, or draw its two rows in the block's own layout.
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
@@ -2757,10 +2764,14 @@ What follows from the statements:
   capacitor's own image. A `half_turn` with `about` turns about two contacts'
   midpoint, which needn't be the frame's axis on which a passive row is centred,
   and pictures no pair; a `mirror_x` pictures none, as every band is its own
-  image under it. A subcell's layout pictures no top-to-bottom pair: its cut
-  carries one axis, across, which its parent credits with every pair that it
-  owns, so each variant refuses a statement there that pairs two rows of a
-  capacitor, two rows of capacitor units, or two rows of resistors.
+  image under it. A single-frame subcell with a whole-frame `mirror_y` (without
+  `within`) may pair two rows of a capacitor, two rows of capacitor units, or
+  two rows of resistors top to bottom (`Part.top_to_bottom` and
+  `Part.top_to_bottom_devices`), so its fill mirrors top to bottom, its cell
+  records its own axis height, and its parent credits those pairs without
+  triggering left-to-right fill. A subcell without a whole-frame `mirror_y`
+  (only `mirror_y(within = ...)` or `half_turn`), or a multi-frame subcell, is
+  refused when a statement pairs two passive rows.
 - A `mirror_y` without `within` in a layout of one frame asks for the block's
   fill to be mirrored across the drawn box's middle row as well as across its
   axis (`Cell.top_to_bottom`), for a block whose schematic declares mirror

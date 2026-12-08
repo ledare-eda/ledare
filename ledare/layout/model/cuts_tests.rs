@@ -49,6 +49,7 @@ fn cut(name: &str, drawing: Drawing<At>) -> Cut<At> {
         pins: Vec::new(),
         pass_throughs: Vec::new(),
         axis: true,
+        top_to_bottom: false,
         statements: Vec::new(),
     }
 }
@@ -389,19 +390,39 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_has_an_axis() {
             (
                 "def s",
                 "the subcell `s` draws the pair \"M1\" and \"M2\", but has no axis: a subcell that \
-                 draws a pair has a real one, at its x = 0, in its one frame, through a row whose \
-                 pattern has a `|`, as the rows check its pairs about it"
+                 draws a pair has a real vertical axis at its x = 0, in its one frame, through a \
+                 row whose pattern has a `|`, or a whole-frame `mirror_y` (without `within`) for \
+                 top-to-bottom symmetry"
                     .to_string()
             ),
             (
                 "def t",
                 "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, \
-                 but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its \
-                 one frame, through a row whose pattern has a `|` or a row of cells that calls a \
-                 subcell with one, as the rows check its pairs about it"
+                 but has no axis: a subcell that draws a pair has a real vertical axis at its x = \
+                 0, in its one frame, through a row whose pattern has a `|` or a row of cells that \
+                 calls a subcell with one, or a whole-frame `mirror_y` (without `within`) for \
+                 top-to-bottom symmetry"
                     .to_string()
             ),
         ]
+    );
+
+    // Top-to-bottom symmetry alone (`top_to_bottom = true`, `axis = false`)
+    // qualifies a paired subcell, while a quarter turn is still refused.
+    tree.subcells[0].top_to_bottom = true;
+    tree.subcells[1].top_to_bottom = true;
+    assert_eq!(refusals(&tree), []);
+    tree.block.calls[0].turn = 90;
+    assert_eq!(
+        refusals(&tree),
+        [(
+            "s's cells",
+            "the subcell `s` is turned 90, but draws a pair of the schematic's about its axis: a \
+             quarter turn would lay its vertical axis across the row's or its horizontal axis \
+             upright, where the block's pairs and its fill are mirrored about those axes, so turn \
+             it 180, or not at all"
+                .to_string()
+        )]
     );
 }
 
@@ -513,9 +534,9 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_is_turned_no_quarter()
     let turned = |subcell: &str, angle: i64| {
         format!(
             "the subcell `{subcell}` is turned {angle}, but draws a pair of the schematic's about \
-             its axis: a quarter turn would lay its axis across the row's, where it stands with \
-             that axis on the row's, about which the block's pairs and its fill are mirrored, so \
-             turn it 180, or not at all"
+             its axis: a quarter turn would lay its vertical axis across the row's or its \
+             horizontal axis upright, where the block's pairs and its fill are mirrored about \
+             those axes, so turn it 180, or not at all"
         )
     };
     assert_eq!(
@@ -730,8 +751,9 @@ fn a_scripts_refusals_speak_its_words() {
     assert_eq!(
         planned[5],
         "the subcell `s` draws the pair \"M5\" and \"M6\", but has no axis: a subcell that draws \
-         a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a \
-         `|`, as the rows check its pairs about it"
+         a pair has a real vertical axis at its x = 0, in its one frame, through a row whose \
+         pattern has a `|`, or `top_to_bottom(...)` called before `place_rows(...)` for \
+         top-to-bottom symmetry"
     );
     let ran: Vec<String> = tree
         .check_ran(0, Words::Script)
@@ -775,9 +797,10 @@ fn a_scripts_axis_refusal_names_a_row_of_cells_that_places_a_subcell() {
         planned,
         [
             "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, but \
-          has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, \
-          through a row whose pattern has a `|` or a row of cells that places a subcell with one, \
-          as the rows check its pairs about it"
+          has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its \
+          one frame, through a row whose pattern has a `|` or a row of cells that places a subcell \
+          with one, or `top_to_bottom(...)` called before `place_rows(...)` for top-to-bottom \
+          symmetry"
         ]
     );
 }

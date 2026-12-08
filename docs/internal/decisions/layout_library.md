@@ -3842,9 +3842,11 @@ height, naming the row of cells that places it; the height is established in the
 subcell and moved by its placement, never guessed.** A subcell's layout of one
 frame whose `mirror_y` without `within` gives one height by the sources that a
 frame among several reads (its correspondence's centre, its rows of a
-capacitor's images, a rail on its axis, a subcell that it relies on in turn), or
-a script of one frame whose `top_to_bottom(axis = ...)` names one, has the
-expansion or the host write the statement and its sources
+capacitor's or resistors' images, a rail on its axis, a subcell that it relies
+on in turn), or a script of one frame whose `top_to_bottom(axis = ...)` names
+one or whose `top_to_bottom()` pairs passive rows with single-frame `images`
+(`procedural/recorder.rs::top_to_bottom_axes`, proposals/frame_fill.md, step 9),
+has the expansion or the host write the statement and its sources
 (`Expanded.top_to_bottom_axes`, of a layout of one frame alone, which the
 expansion's text leaves out, as nothing of a block's own drawing reads them),
 and its own drawing writes the height, twice over, in its own coordinates

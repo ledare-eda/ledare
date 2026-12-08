@@ -7,7 +7,7 @@ use circuit_rust_proto::ledare::{
     SymmetryPair, intent,
 };
 use part_rust_proto::ledare::stick::Part;
-use rows::declarations::{Capacitors, Taps, Transistors};
+use rows::declarations::{Capacitors, Instances, Taps, Transistors};
 use rows::messages::row_message;
 use rows::text::Value;
 use statements::{NoMatchedEnclosures, Relaxation, SingleCuts};
@@ -447,14 +447,12 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
              order pairs the two rows; in a script, `images` on `frame` or single-frame \
-             `place_rows` for two different rows in one frame of the block's own layout, not a \
-             subcell's); \
+             `place_rows`); \
              capacitors('C2', name='c2', contacts='left'): the schematic pairs C2 with C1, but \
              nothing makes their rows each other's images: a row of a capacitor has no axis, so \
              its frame must make its row the image of the row that draws C1 (in a stick diagram, \
              a mirror_y, or a half_turn without about, of the frame whose band order pairs the \
-             two rows; in a script, `images` on `frame` or single-frame `place_rows` for two \
-             different rows in one frame of the block's own layout, not a subcell's)"
+             two rows; in a script, `images` on `frame` or single-frame `place_rows`)"
                 .to_string()
         ))
     );
@@ -620,8 +618,7 @@ fn an_order_that_pairs_a_capacitors_row_with_another_row_pictures_nothing() {
              axis, so its frame must make its row the image of the row that draws C2 (in a \
              stick diagram, a mirror_y, or a half_turn without about, of the frame whose band \
              order pairs the two rows; in a script, `images` on `frame` or single-frame \
-             `place_rows` for two different rows in one frame of the block's own layout, not a \
-             subcell's)"
+             `place_rows`)"
         ),
         "{words}"
     );
@@ -2012,9 +2009,8 @@ fn a_paired_capacitor_in_unit_rows_without_an_axis_suggests_giving_its_row_an_ax
         words.contains(
             "the schematic pairs C1 with C2, but C1 is in no row with an axis, and nothing makes \
              its row another's image: put C1 and C2 in one row with an axis (`|`), their units \
-             opposite each other, or draw them in two different rows in one frame of the block's \
-             own layout (not a subcell's) and pair those rows with `images` on `frame` or \
-             single-frame `place_rows`"
+             opposite each other, or draw them in two different rows in one frame and pair those \
+             rows with `images` on `frame` or single-frame `place_rows`"
         ),
         "{words}"
     );
@@ -2031,9 +2027,8 @@ fn a_paired_capacitor_in_unit_rows_without_an_axis_suggests_giving_its_row_an_ax
         words.contains(
             "the schematic pairs C1 with C2, but C1 is in no row with an axis, and nothing makes \
              its row another's image: put C1 and C2 in one row with an axis (`|`), their units \
-             opposite each other, or have their frame make those two different rows in one frame \
-             of the block's own layout (not a subcell's) each other's images (`images` on `frame` \
-             or single-frame `place_rows`)"
+             opposite each other, or have their frame make those two different rows each other's \
+             images (`images` on `frame` or single-frame `place_rows`)"
         ),
         "{words}"
     );
@@ -2102,13 +2097,13 @@ fn missing_pair_hints_qualify_split_frames_and_subcells() {
         words.contains(
             "the schematic pairs C1 with C2, but C1 and C2 stand in different frames: put C1 and \
              C2 in one row with an axis (`|`), their units opposite each other, or put their rows \
-             in one frame of the block's own layout (not a subcell's) and pair those two \
-             different rows with `images` on `frame` or single-frame `place_rows`"
+             in one frame and pair those two different rows with `images` on `frame` or \
+             single-frame `place_rows`"
         ),
         "{words}"
     );
 
-    // Split across two frames (`capacitors`): require one frame of the block's own layout.
+    // Split across two frames (`capacitors`): require one frame.
     let f1_c = [capacitor_row("C1", "a.stk:1")];
     let f2_c = [capacitor_row("C2", "a.stk:2")];
     let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&f1_c, &[]), (&f2_c, &[])]) else {
@@ -2117,13 +2112,12 @@ fn missing_pair_hints_qualify_split_frames_and_subcells() {
     assert!(
         words.contains(
             "the schematic pairs C1 with C2, but C1 and C2 stand in different frames: a row of a \
-             capacitor has no axis, and row images pair two different rows within one frame of \
-             the block's own layout (not a subcell's)"
+             capacitor has no axis, and row images pair two different rows within one frame"
         ),
         "{words}"
     );
 
-    // Inside a subcell (units): offer only one row with `|`, never `images` in the subcell.
+    // Inside a subcell (units): offer `|` or single-frame top-to-bottom pairing, never `frame`.
     let sub_rows = [
         row("pair", "M1", Some("M2"), "a.stk.star:1"),
         units_row("upper", "C1", "a.stk.star:2"),
@@ -2136,18 +2130,18 @@ fn missing_pair_hints_qualify_split_frames_and_subcells() {
     };
     assert!(
         words.contains(
-            "the schematic pairs C1 with C2, but C1 is in no row with an axis, and a subcell \
-             can't pair two different capacitor rows with `images`: put C1 and C2 in one row with \
-             an axis (`|`), their units opposite each other"
+            "pair their two rows top to bottom in this subcell's one frame (a whole-frame \
+             mirror_y in a diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+             images = ...)` in a script)"
         ),
         "{words}"
     );
     assert!(
         !words.contains("`images` on `frame`"),
-        "subcell message must not offer `images` in the subcell: {words}"
+        "subcell message must not offer `images` on `frame`: {words}"
     );
 
-    // Inside a subcell (`capacitors`): state a subcell can't picture two capacitor rows top to bottom.
+    // Inside a subcell (`capacitors`): offer single-frame top-to-bottom pairing.
     let sub_caps = [
         row("pair", "M1", Some("M2"), "a.stk:1"),
         capacitor_row("C1", "a.stk:2"),
@@ -2160,8 +2154,9 @@ fn missing_pair_hints_qualify_split_frames_and_subcells() {
     };
     assert!(
         words.contains(
-            "a subcell can't picture two capacitor rows top to bottom: draw C1 and C2 in one \
-             frame of the block's own layout"
+            "pair the two rows top to bottom in this subcell's one frame (in a stick diagram, a \
+             whole-frame mirror_y without within; in a script, `top_to_bottom()` before \
+             single-frame `place_rows(..., images = ...)`)"
         ),
         "{words}"
     );
@@ -2375,7 +2370,7 @@ fn top_to_bottom_resistor_image_refusals_and_hints() {
         "{words}"
     );
 
-    // Subcell missing-pair hint does not suggest `images` inside a subcell.
+    // Subcell missing-pair hint names `|` and single-frame top-to-bottom pairing, never `frame`.
     let sub_rows = [
         resistor_row("top", "R1", "down", &[], &[], "r.stk:1"),
         resistor_row("bot", "R2", "up", &["R2"], &[], "r.stk:2"),
@@ -2386,8 +2381,171 @@ fn top_to_bottom_resistor_image_refusals_and_hints() {
         panic!("unpaired resistors in subcell pass");
     };
     assert!(
-        words.contains("a subcell can't pair two different resistor rows with `images`"),
+        words.contains(
+            "pair their two rows with opposite `tap` sides top to bottom in this subcell's one \
+             frame"
+        ),
         "{words}"
     );
     assert!(!words.contains("`images` on `frame`"), "{words}");
+}
+
+#[test]
+fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() {
+    // 1. A `mirror_y`-only subcell (`top_to_bottom = true`, `axis = false`)
+    //    owning (M1, M2) is credited by its placer without switching on the
+    //    parent's `|` check for unmirrored transistor rows (M3, M4), and
+    //    `frames_mirroring_pairs` does not mirror its frame left to right.
+    let cell = module(
+        &["inp", "inn", "outp", "outn", "vb", "vss"],
+        vec![
+            mos("M1", ["outn", "inp", "tail", "vss"]),
+            mos("M2", ["outp", "inn", "tail", "vss"]),
+            mos("M3", ["outn", "vb", "vss", "vss"]),
+            mos("M4", ["outp", "vb", "vss", "vss"]),
+        ],
+        vec![sym("M1", "M2"), sym("M3", "M4")],
+    );
+    let stage_part = Part {
+        name: "stage".to_string(),
+        devices: vec!["M1".to_string(), "M2".to_string()],
+        axis: false,
+        top_to_bottom: true,
+        ..Default::default()
+    };
+    let subcells = vec![message::Subcell {
+        part: MessageField::some(stage_part),
+        ..Default::default()
+    }];
+    let left_rows = [Native::Instances(Instances {
+        name: Value::from("s"),
+        left: names("stage"),
+        right: None,
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: Some("cut.stk:1".to_string()),
+    })];
+    let right_rows = [
+        row("u", "M3", None, "cut.stk:2"),
+        row("l", "M4", None, "cut.stk:3"),
+    ];
+    let decls = message::Declarations {
+        frames: vec![
+            message::DeclaredFrame {
+                name: "left".to_string(),
+                rows: left_rows.iter().map(row_message).collect(),
+                ..Default::default()
+            },
+            message::DeclaredFrame {
+                name: "right".to_string(),
+                rows: right_rows.iter().map(row_message).collect(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    check_pairs_for(&package(&cell), &cell, &decls, &subcells, false)
+        .expect("mirror_y-only subcell credits its pair without triggering | check");
+    let mirrored = frames_mirroring_pairs(&cell, &decls, &subcells).expect("frames check");
+    assert!(
+        mirrored.is_empty(),
+        "mirror_y-only subcell must not trigger left-to-right fill: {mirrored:?}"
+    );
+
+    // 2. A subcell combining an unpaired vertical axis (`M0 | M0`, `axis = true`)
+    //    with a top-to-bottom passive pair (`C1`, `C2` in `top_to_bottom_devices`)
+    //    credits (C1, C2) without switching on `|` or triggering left-to-right fill.
+    let cap_cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let mixed_part = Part {
+        name: "mixed".to_string(),
+        devices: vec!["M0".to_string(), "C1".to_string(), "C2".to_string()],
+        axis: true,
+        top_to_bottom: true,
+        top_to_bottom_devices: vec!["C1".to_string(), "C2".to_string()],
+        ..Default::default()
+    };
+    let mixed_subcells = vec![message::Subcell {
+        part: MessageField::some(mixed_part),
+        ..Default::default()
+    }];
+    let mixed_left = [Native::Instances(Instances {
+        name: Value::from("s"),
+        left: names("mixed"),
+        right: None,
+        mirrored: Vec::new(),
+        turned: Vec::new(),
+        source: Some("cut.stk:1".to_string()),
+    })];
+    let mixed_right = [
+        row("u", "M1", None, "cut.stk:2"),
+        row("l", "M2", None, "cut.stk:3"),
+    ];
+    let mixed_decls = message::Declarations {
+        frames: vec![
+            message::DeclaredFrame {
+                name: "left".to_string(),
+                rows: mixed_left.iter().map(row_message).collect(),
+                ..Default::default()
+            },
+            message::DeclaredFrame {
+                name: "right".to_string(),
+                rows: mixed_right.iter().map(row_message).collect(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    check_pairs_for(
+        &package(&cap_cell),
+        &cap_cell,
+        &mixed_decls,
+        &mixed_subcells,
+        false,
+    )
+    .expect("M0 | M0 + top-to-bottom (C1, C2) subcell does not trigger | check");
+    let mirrored_mixed =
+        frames_mirroring_pairs(&cap_cell, &mixed_decls, &mixed_subcells).expect("frames check");
+    assert!(
+        mirrored_mixed.is_empty(),
+        "M0 | M0 + top-to-bottom passive pair must not trigger left-to-right fill: {mirrored_mixed:?}"
+    );
+
+    // 3. When the same subcell ALSO owns a vertical pair `(M1, M2)` not in
+    //    `top_to_bottom_devices`, `frames_mirroring_pairs` still mirrors its frame.
+    let both_part = Part {
+        name: "both".to_string(),
+        devices: vec![
+            "M0".to_string(),
+            "M1".to_string(),
+            "M2".to_string(),
+            "C1".to_string(),
+            "C2".to_string(),
+        ],
+        axis: true,
+        top_to_bottom: true,
+        top_to_bottom_devices: vec!["C1".to_string(), "C2".to_string()],
+        ..Default::default()
+    };
+    let both_subcells = vec![message::Subcell {
+        part: MessageField::some(both_part),
+        ..Default::default()
+    }];
+    let both_decls = message::Declarations {
+        frames: vec![message::DeclaredFrame {
+            name: "left".to_string(),
+            rows: vec![row_message(&Native::Instances(Instances {
+                name: Value::from("s"),
+                left: names("both"),
+                right: None,
+                mirrored: Vec::new(),
+                turned: Vec::new(),
+                source: Some("cut.stk:1".to_string()),
+            }))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mirrored_both =
+        frames_mirroring_pairs(&cap_cell, &both_decls, &both_subcells).expect("frames check");
+    assert_eq!(mirrored_both, BTreeSet::from(["left".to_string()]));
 }

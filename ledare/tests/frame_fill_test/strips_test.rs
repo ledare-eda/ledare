@@ -80,6 +80,25 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         "cells_axis",
         &[("left", true, true), ("bias", false, false)],
     ),
+    // Step 9's: frames holding `mirror_y`-only subcells (no `|`) beside an
+    // unmirrored neighbour frame: each mirrored strip records `twice_axis_y`
+    // and no `axis_x`.
+    (
+        "subcell_mirror_y_mos",
+        &[("left", false, true), ("bias", false, false)],
+    ),
+    (
+        "subcell_mirror_y_caps",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    (
+        "subcell_mirror_y_caps_script",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    (
+        "subcell_mirror_y_res",
+        &[("left", false, true), ("side", false, false)],
+    ),
     // Step 11's: aligning frames side by side at their horizontal axes,
     // including subcells of different heights, different-net axis rails,
     // self-image passive rows, and procedural scripts.

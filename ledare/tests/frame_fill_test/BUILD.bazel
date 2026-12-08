@@ -16,7 +16,7 @@ package(
 )
 
 # Ledare's fixtures of each frame's fill mirrored about its own axes in a
-# layout of several frames (docs/proposals/frame_fill.md, steps 2 and 7,
+# layout of several frames (docs/proposals/frame_fill.md, steps 2, 7 and 9,
 # frames that place subcells among them): the
 # drawing cuts the drawn box into a strip for each frame (`Cell.strips`),
 # mirrored left to right where the frame's rows mirror a pair or a whole
@@ -81,6 +81,15 @@ _FIXTURES = {
     # A transistor frame with a rail axis beside a capacitor frame whose axis
     # is a self-image capacitor row (`a == b`), aligned by `align_axes`.
     "self_image_cap_axis": "self_image_cap.schi.star",
+    # Step 9's: a `mirror_y`-only capacitor-pair subcell (two `capacitors` rows,
+    # no middle rail, no `|`) beside an unmirrored frame.
+    "subcell_mirror_y_caps": "subcell_caps.schi.star",
+    # Step 9's: a `mirror_y`-only transistor-pair subcell (no `|`) beside an
+    # unmirrored bias frame.
+    "subcell_mirror_y_mos": "subcell_mos.schi.star",
+    # Step 9's: a `mirror_y`-only resistor-pair subcell (`tap = "down"` and
+    # `tap = "up"`, no middle rail, no `|`) beside an unmirrored frame.
+    "subcell_mirror_y_res": "subcell_res.schi.star",
     # Two subcells of deliberately different heights aligned by
     # `align_axes(left, right)`, beside an unmirrored bias frame aligned at the
     # bottom (`align = "bottom"`).
@@ -99,12 +108,15 @@ _FIXTURES = {
 # correspondence of its lower half's image (axis.stk.star), or a free
 # `mirror_y` correspondence that pairs the vss rail's end at the right edge
 # with itself, a boundary whose height the lowering holds on the free
-# centre (edge_axis.stk.star); plus step 11's procedural script aligning
-# two subcells of different heights with an unmirrored bias frame's rail
-# via `place_rows(..., align = ("stage_a", "stage_b", "ground_c"))`.
+# centre (edge_axis.stk.star); step 9's script counterpart of
+# `subcell_mirror_y_caps`, whose subcell calls `top_to_bottom()` before
+# `place_rows` with `images` and no middle rail; and step 11's procedural
+# script aligning two subcells of different heights with an unmirrored bias
+# frame's rail via `place_rows(..., align = ("stage_a", "stage_b", "ground_c"))`.
 _SCRIPTS = {
     "axis_script": ("axis.stk.star", "units.schi.star"),
     "edge_script": ("edge_axis.stk.star", "units.schi.star"),
+    "subcell_mirror_y_caps_script": ("subcell_mirror_y_caps_script.stk.star", "subcell_caps.schi.star"),
     "subcells_aligned_script": ("subcells_aligned_script.stk.star", "aligned_subcells.schi.star"),
 }
 

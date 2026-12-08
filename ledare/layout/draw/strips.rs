@@ -294,7 +294,7 @@ fn subcells(axis: &AxisHeight, drawing: &Drawing) -> Result<Vec<Source>, String>
             let why = if unsettled.is_empty() {
                 "its layout says of no height that it is its own image about it: a diagram's \
                  `mirror_y` without `within` in its one frame, or a script's \
-                 `top_to_bottom(axis = ...)`, says it"
+                 `top_to_bottom(axis = ...)` (or `top_to_bottom()` with `images`), says it"
                     .to_string()
             } else {
                 unsettled.clone()

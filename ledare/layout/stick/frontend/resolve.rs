@@ -408,6 +408,8 @@ pub fn resolve_derived(
                         p.axis,
                         p.units.clone(),
                         p.pictured.clone(),
+                        p.top_to_bottom,
+                        p.top_to_bottom_devices.clone(),
                     )
                 };
                 if owned(&drawn) != owned(part) {

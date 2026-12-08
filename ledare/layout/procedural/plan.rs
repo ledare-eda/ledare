@@ -90,6 +90,12 @@ struct Cut {
     /// Whether a row of its own (of transistors, resistors, capacitor units
     /// or cells) has a `|`, an axis at its x = 0, in its one frame.
     axis: bool,
+    /// Whether `top_to_bottom(...)` was called before `place_rows(...)` in
+    /// its one frame (proposals/frame_fill.md, step 9).
+    top_to_bottom: bool,
+    /// Owned devices of paired passive rows in a single-frame
+    /// `place_rows(..., images = ...)` call (`upper != lower`).
+    top_to_bottom_devices: BTreeSet<String>,
     /// The capacitors that its own rows of capacitor units without an axis
     /// draw units of, which those rows picture as no pair's.
     unmirrored: BTreeSet<String>,
@@ -619,6 +625,7 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
                 pins: Vec::new(),
                 pass_throughs: Vec::new(),
                 axis: parts[*name].axis,
+                top_to_bottom: parts[*name].top_to_bottom,
                 statements: Vec::new(),
             })
             .collect(),
@@ -691,6 +698,22 @@ fn cut_of(
         return Err(vec![Diagnostic::at(&place, words)]);
     }
     let one_frame = recorder.frames.iter().filter(|f| f.taken).count() <= 1;
+    let mut top_to_bottom_devices = BTreeSet::new();
+    if one_frame {
+        for &(upper, lower) in &recorder.images {
+            if upper == lower {
+                continue;
+            }
+            for idx in [upper, lower] {
+                match &recorder.rows[idx].row {
+                    Native::Capacitors(c) => top_to_bottom_devices.extend(c.names.iter().cloned()),
+                    Native::CapacitorUnits(u) => top_to_bottom_devices.extend(u.names()),
+                    Native::Resistors(r) => top_to_bottom_devices.extend(r.names()),
+                    _ => {}
+                }
+            }
+        }
+    }
     let mut cut = Cut {
         at,
         devices: Vec::new(),
@@ -704,6 +727,8 @@ fn cut_of(
         transistors: BTreeSet::new(),
         one_frame,
         axis: false,
+        top_to_bottom: one_frame && recorder.top_to_bottom.is_some(),
+        top_to_bottom_devices,
         unmirrored: BTreeSet::new(),
     };
     for row in recorder.rows.iter().filter(|row| row.taken) {
@@ -955,6 +980,12 @@ fn parts_of(
             }
         }
         let mut axis = cut.one_frame && cut.axis;
+        let mut top_to_bottom = cut.one_frame && cut.top_to_bottom;
+        let mut top_to_bottom_devices: BTreeSet<String> = if cut.one_frame {
+            cut.top_to_bottom_devices.clone()
+        } else {
+            BTreeSet::new()
+        };
         for call in &cut.calls {
             let callee = &parts[&call.subcell];
             devices.extend(callee.devices.iter().cloned());
@@ -963,9 +994,21 @@ fn parts_of(
             // A callee with an axis, turned no quarter, stands on its row's,
             // alone in it: among other cells, the plan refuses it. A layout of
             // frames side by side has no one axis, so neither a row of its own
-            // nor a callee gives it one (Stick's `parts::axis`).
+            // nor a callee gives it one (Stick's `parts::axis`). Top-to-bottom
+            // symmetry composes across levels alike.
             let alone = !cut.among.iter().any(|a| a.subcells.contains(&call.subcell));
             axis |= cut.one_frame && callee.axis && call.turn % 180 == 0 && alone;
+            top_to_bottom |= cut.one_frame && callee.top_to_bottom && call.turn % 180 == 0 && alone;
+            if cut.one_frame && call.turn % 180 == 0 && alone {
+                top_to_bottom_devices.extend(callee.top_to_bottom_devices.iter().cloned());
+                if callee.top_to_bottom && !callee.axis {
+                    top_to_bottom_devices.extend(callee.devices.iter().cloned());
+                    top_to_bottom_devices.extend(callee.instances.iter().cloned());
+                }
+            }
+        }
+        if !top_to_bottom {
+            top_to_bottom_devices.clear();
         }
         for list in [&mut devices, &mut instances, &mut subcells] {
             list.sort();
@@ -993,6 +1036,8 @@ fn parts_of(
             axis,
             units,
             pictured,
+            top_to_bottom,
+            top_to_bottom_devices: top_to_bottom_devices.into_iter().collect(),
             ..Default::default()
         };
         // Its call, which its own run calls again.
