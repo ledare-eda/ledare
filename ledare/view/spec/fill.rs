@@ -1072,6 +1072,12 @@ impl Filler<'_> {
             format!("worst({inner})")
         } else if found.sum {
             format!("sum({inner})")
+        } else if found.greatest {
+            format!("greatest({inner})")
+        } else if found.least {
+            format!("least({inner})")
+        } else if found.peak_to_peak {
+            format!("peak_to_peak({inner})")
         } else {
             inner
         };

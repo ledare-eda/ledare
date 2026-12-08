@@ -632,8 +632,9 @@ message Expectation {
   // "at_least", "at_most", "between", "within", "within_relative",
   // "is_true", as the file's word.
   string kind = 3;
-  // The value as written, `dc_gain.dc_gain`, with `each(...)`, `worst(...)`
-  // or `sum(...)` around it where it is several figures.
+  // The value as written, `dc_gain.dc_gain`, with `each(...)`, `worst(...)`,
+  // `sum(...)`, `greatest(...)`, `least(...)` or `peak_to_peak(...)` around it
+  // where it reads across a collection.
   string value = 4;
   // The limit's bounds, in the word's order: one of at_least and at_most,
   // two of the others, none of is_true.

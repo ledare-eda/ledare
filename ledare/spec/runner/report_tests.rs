@@ -21,7 +21,7 @@ use expectations::gradients::sensitivity;
 use expectations::recording::Expectation;
 use expectations::statistics::{mean, samples, sigma};
 use expectations::values::Given;
-use measurement_rust_proto::ledare::{Measurement, limit};
+use measurement_rust_proto::ledare::{CollectionReduction, Measurement, ReductionKind, limit};
 use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::{
     CapacitorClass, Pdk, ResistorClass, VoltageFigure, voltage_figure, voltages,
@@ -660,6 +660,520 @@ fn each_and_worst_read_across_a_collection_by_its_keys_in_its_order() {
         .map(|m| (m.key.as_str(), m.value, m.estimate))
         .collect();
     assert_eq!(members, [("1", 6.0, None), ("2", 9.0, None)]);
+}
+
+#[test]
+fn greatest_least_and_peak_to_peak_evaluate_collections_and_record_members() {
+    let pool = pool();
+    let coupling_block = |entries: &[(&str, f64)]| BlockUnderTest {
+        coupling: [(
+            "ibias".to_string(),
+            Coupling {
+                aggressors: entries
+                    .iter()
+                    .map(|(net, farads)| (net.to_string(), q(*farads, "F")))
+                    .collect(),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..reported()
+    };
+    let coupling_report = |prefix: &str, expectation: &str, block: &BlockUnderTest| {
+        let text = format!(
+            "{prefix}{}",
+            crate::tests::spec_text(&format!(r#""c": test(expect = [{expectation}]),"#))
+        );
+        report_of(
+            &spec_format::read_spec(&text).expect("the spec reads"),
+            &protocol::Responses::default(),
+            block,
+            &Preparation::default(),
+            no_stages(),
+            Shard::WHOLE,
+        )
+        .expect("a report")
+    };
+    let reduction = |kind: ReductionKind,
+                     count: i32,
+                     greatest: Option<&str>,
+                     least: Option<&str>,
+                     nan: Option<&str>| {
+        CollectionReduction {
+            kind: EnumValue::from(kind),
+            count,
+            greatest: greatest.map(str::to_string),
+            least: least.map(str::to_string),
+            nan: nan.map(str::to_string),
+            ..Default::default()
+        }
+    };
+
+    // 1. Maps (Unicode code-point order), lists, slices (whole-list indices)
+    // and repeated named messages (list order, NOT alphabetical: "load" before
+    // "bias").
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            concat!(
+                r#"at_most(greatest(gain.errors[1:]), q("10 V"), label = "slice_hi"),"#,
+                "\n",
+                r#"at_least(least(gain.errors[1:]), q("1 V"), label = "slice_lo"),"#,
+                "\n",
+                r#"at_most(peak_to_peak(gain.errors[1:]), q("10 V"), label = "slice_pp"),"#,
+                "\n",
+                r#"at_most(greatest(gain.tracks.voltages["tail"]), q("10 V"), label = "map_hi"),"#,
+                "\n",
+                r#"at_least(least(gain.groups.voltages["tail"]), q("1 V"), label = "group_lo"),"#,
+                "\n",
+                r#"at_most(peak_to_peak(gain.groups.voltages["tail"]), q("10 V"), label = "group_pp"),"#,
+                "\n",
+                r#"at_most(peak_to_peak(gain.fractions), q("1 1"), label = "frac_pp"),"#,
+                "\n",
+                r#"at_most(peak_to_peak(ln(gain.fractions)), q("2 1"), label = "num_pp"),"#,
+                "\n",
+                r#"at_most(peak_to_peak(to(gain.tracks.voltages["tail"], "dBV")), q("20 dB"), label = "dbv_pp"),"#,
+                "\n",
+                r#"at_most(greatest(to(gain.tracks.voltages["tail"], "dBV")), q("30 dBV"), label = "dbv_hi"),"#,
+                "\n",
+                r#"at_most(peak_to_peak(condition().temperature + gain.fractions * q("10 K")), q("10 K"), label = "temp_pp"),"#,
+                "\n",
+                r#"at_most(greatest(condition().temperature + gain.fractions * q("10 K")), q("50 degC"), label = "temp_hi"),"#,
+                "\n",
+            ),
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let first_of = |label: &str| {
+        found
+            .measurements
+            .iter()
+            .find(|m| m.label == label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+    };
+    // First condition has gain = 3:
+    // errors = [3 V, 6 V, 9 V] -> errors[1:] = [("1", 6), ("2", 9)]
+    // tracks.voltages["tail"] = [("a", 3 V), ("b", 9 V)]
+    // groups.voltages["tail"] = [("load", 6 V), ("bias", 1.5 V)]
+    let slice_hi = first_of("slice_hi");
+    assert_eq!((slice_hi.value, slice_hi.unit.as_str()), (9.0, "V"));
+    assert_eq!(
+        slice_hi.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::GREATEST,
+            2,
+            Some("2"),
+            None,
+            None
+        ))
+    );
+    let slice_lo = first_of("slice_lo");
+    assert_eq!((slice_lo.value, slice_lo.unit.as_str()), (6.0, "V"));
+    assert_eq!(
+        slice_lo.collection_reduction.as_option(),
+        Some(&reduction(ReductionKind::LEAST, 2, None, Some("1"), None))
+    );
+    let slice_pp = first_of("slice_pp");
+    assert_eq!((slice_pp.value, slice_pp.unit.as_str()), (3.0, "V"));
+    assert_eq!(
+        slice_pp.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            2,
+            Some("2"),
+            Some("1"),
+            None
+        ))
+    );
+    // Summary preserves collection_reduction on worst.
+    let pp_summary = found
+        .expectations
+        .iter()
+        .find(|e| e.label == "slice_pp")
+        .expect("slice_pp summary");
+    assert!(pp_summary.worst.collection_reduction.is_set());
+    // Plain expectation leaves collection_reduction unset.
+    assert!(first_of("area").collection_reduction.is_unset());
+
+    let map_hi = first_of("map_hi");
+    assert_eq!((map_hi.value, map_hi.unit.as_str()), (9.0, "V"));
+    assert_eq!(
+        map_hi.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::GREATEST,
+            2,
+            Some("b"),
+            None,
+            None
+        ))
+    );
+    let group_lo = first_of("group_lo");
+    assert_eq!((group_lo.value, group_lo.unit.as_str()), (1.5, "V"));
+    assert_eq!(
+        group_lo.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::LEAST,
+            2,
+            None,
+            Some("bias"),
+            None
+        ))
+    );
+    let group_pp = first_of("group_pp");
+    assert_eq!((group_pp.value, group_pp.unit.as_str()), (4.5, "V"));
+    assert_eq!(
+        group_pp.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            2,
+            Some("load"),
+            Some("bias"),
+            None
+        ))
+    );
+    // Dimensionless quantity (1) and bare number (Figure::Number).
+    let frac_pp = first_of("frac_pp");
+    assert_eq!((frac_pp.value, frac_pp.unit.as_str()), (0.5, "1"));
+    assert_eq!(
+        frac_pp.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            2,
+            Some("1"),
+            Some("0"),
+            None
+        ))
+    );
+    let num_pp = first_of("num_pp");
+    assert!((num_pp.value - 2.0_f64.ln()).abs() < 1e-12);
+    assert_eq!(num_pp.unit, "1");
+    assert_eq!(
+        num_pp.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            2,
+            Some("1"),
+            Some("0"),
+            None
+        ))
+    );
+    // Levels (dBV): peak_to_peak is in dB with no_relative_margin; greatest keeps dBV.
+    let dbv_pp = first_of("dbv_pp");
+    let expected_db = 20.0 * (9.0_f64).log10() - 20.0 * (3.0_f64).log10();
+    assert!(
+        (dbv_pp.value - expected_db).abs() < 1e-12,
+        "{}",
+        dbv_pp.value
+    );
+    assert_eq!(dbv_pp.unit, "dB");
+    assert!(dbv_pp.no_relative_margin);
+    assert_eq!(
+        dbv_pp.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            2,
+            Some("b"),
+            Some("a"),
+            None
+        ))
+    );
+    let dbv_hi = first_of("dbv_hi");
+    assert!((dbv_hi.value - 20.0 * (9.0_f64).log10()).abs() < 1e-12);
+    assert_eq!(dbv_hi.unit, "dBV");
+    assert!(dbv_hi.no_relative_margin);
+    // Absolute temperature (degC): peak_to_peak is in K with relative margin; greatest keeps degC.
+    let temp_pp = first_of("temp_pp");
+    assert_eq!((temp_pp.value, temp_pp.unit.as_str()), (5.0, "K"));
+    assert!(!temp_pp.no_relative_margin);
+    assert!((temp_pp.relative_margin - 0.5).abs() < 1e-12);
+    let temp_hi = first_of("temp_hi");
+    assert_eq!((temp_hi.value, temp_hi.unit.as_str()), (37.0, "degC"));
+    assert!(temp_hi.no_relative_margin);
+
+    // 2. Ties: first in members' order (map sorted by Unicode code points,
+    // repeated named messages in list order, signed zeros -0.0 vs +0.0).
+    let tied = coupling_block(&[("b", 5.0), ("a", 5.0), ("c", 1.0), ("d", 1.0)]);
+    let r = coupling_report(
+        "",
+        r#"at_most(peak_to_peak(layout().coupling["ibias"]), q("10 F"), label = "pp")"#,
+        &tied,
+    );
+    assert_eq!(r.errors, Vec::new());
+    assert_eq!(r.measurements[0].value, 4.0);
+    assert_eq!(
+        r.measurements[0].collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            4,
+            Some("a"),
+            Some("c"),
+            None
+        ))
+    );
+    // Signed zero tie: -0.0 at "a" before +0.0 at "b" keeps "a" and -0.0.
+    let signed_zeros = coupling_block(&[("b", 0.0), ("a", -0.0)]);
+    let r_g = coupling_report(
+        "",
+        r#"at_most(greatest(layout().coupling["ibias"]), q("1 F"), label = "g")"#,
+        &signed_zeros,
+    );
+    assert!(r_g.measurements[0].value == 0.0 && r_g.measurements[0].value.is_sign_negative());
+    assert_eq!(
+        r_g.measurements[0].collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::GREATEST,
+            2,
+            Some("a"),
+            None,
+            None
+        ))
+    );
+    let r_l = coupling_report(
+        "",
+        r#"at_least(least(layout().coupling["ibias"]), q("-1 F"), label = "l")"#,
+        &signed_zeros,
+    );
+    assert!(r_l.measurements[0].value == 0.0 && r_l.measurements[0].value.is_sign_negative());
+    assert_eq!(
+        r_l.measurements[0].collection_reduction.as_option(),
+        Some(&reduction(ReductionKind::LEAST, 2, None, Some("a"), None))
+    );
+    // Repeated named messages tie: "load" appears before "bias" in list order
+    // (despite "bias" < "load" alphabetically); tie picks "load".
+    let tie_group = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_most(greatest(gain.groups.voltages["tail"] * 0), q("1 V"), label = "tied_group"),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    let tg = tie_group
+        .measurements
+        .iter()
+        .find(|m| m.label == "tied_group")
+        .expect("tied_group");
+    assert_eq!(
+        tg.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::GREATEST,
+            2,
+            Some("load"),
+            None,
+            None
+        ))
+    );
+
+    // 3. Single-member collection: finite -> 0.0 for peak_to_peak; +inf -> NaN
+    // with both greatest and least naming that member and nan unset.
+    let one_finite = coupling_block(&[("only", 3.5)]);
+    for (expr, expected_val, expected_rec) in [
+        (
+            r#"at_most(greatest(layout().coupling["ibias"]), q("5 F"), label = "g")"#,
+            3.5,
+            reduction(ReductionKind::GREATEST, 1, Some("only"), None, None),
+        ),
+        (
+            r#"at_least(least(layout().coupling["ibias"]), q("1 F"), label = "l")"#,
+            3.5,
+            reduction(ReductionKind::LEAST, 1, None, Some("only"), None),
+        ),
+        (
+            r#"at_most(peak_to_peak(layout().coupling["ibias"]), q("1 F"), label = "p")"#,
+            0.0,
+            reduction(
+                ReductionKind::PEAK_TO_PEAK,
+                1,
+                Some("only"),
+                Some("only"),
+                None,
+            ),
+        ),
+    ] {
+        let r = coupling_report("", expr, &one_finite);
+        assert_eq!(r.errors, Vec::new());
+        assert_eq!(r.measurements[0].value, expected_val);
+        assert!(r.measurements[0].passed);
+        assert_eq!(
+            r.measurements[0].collection_reduction.as_option(),
+            Some(&expected_rec)
+        );
+    }
+
+    // 4. Empty collection: refused with TestError, matching sum.
+    let empty = coupling_block(&[]);
+    for (expr, why) in [
+        (
+            r#"at_most(greatest(layout().coupling["ibias"]), q("1 F"), label = "g")"#,
+            r#"greatest(...) reduces the figures of layout().coupling["ibias"], which has none"#,
+        ),
+        (
+            r#"at_least(least(layout().coupling["ibias"]), q("1 F"), label = "l")"#,
+            r#"least(...) reduces the figures of layout().coupling["ibias"], which has none"#,
+        ),
+        (
+            r#"at_most(peak_to_peak(layout().coupling["ibias"]), q("1 F"), label = "p")"#,
+            r#"peak_to_peak(...) reduces the figures of layout().coupling["ibias"], which has none"#,
+        ),
+    ] {
+        let r = coupling_report("", expr, &empty);
+        assert!(r.measurements.is_empty());
+        assert!(
+            r.errors.iter().any(|e| e.message.contains(why)),
+            "{expr}: {:?}",
+            r.errors
+        );
+    }
+
+    // 5. NaN member: all three return NaN, passed == false, margin is NaN,
+    // nan names the FIRST NaN member in members' order, greatest/least unset.
+    let with_nan = coupling_block(&[("a", 1.0), ("c", f64::NAN), ("b", f64::NAN)]);
+    for (expr, kind) in [
+        (
+            r#"at_most(greatest(layout().coupling["ibias"]), q("5 F"), label = "g")"#,
+            ReductionKind::GREATEST,
+        ),
+        (
+            r#"at_least(least(layout().coupling["ibias"]), q("0 F"), label = "l")"#,
+            ReductionKind::LEAST,
+        ),
+        (
+            r#"at_most(peak_to_peak(layout().coupling["ibias"]), q("5 F"), label = "p")"#,
+            ReductionKind::PEAK_TO_PEAK,
+        ),
+    ] {
+        let r = coupling_report("", expr, &with_nan);
+        assert_eq!(r.errors, Vec::new(), "{expr}");
+        let m = &r.measurements[0];
+        assert!(m.value.is_nan(), "{expr}: {}", m.value);
+        assert!(m.margin.is_nan(), "{expr}: {}", m.margin);
+        assert!(!m.passed, "{expr}");
+        assert_eq!(
+            m.collection_reduction.as_option(),
+            Some(&reduction(kind, 3, None, None, Some("b")))
+        );
+    }
+
+    // 6. Infinities: opposite infinities -> +inf; same infinities -> NaN with
+    // both greatest and least named and nan unset.
+    let opp_inf = coupling_block(&[("a", f64::NEG_INFINITY), ("b", 1.0), ("c", f64::INFINITY)]);
+    let r_opp = coupling_report(
+        "",
+        r#"at_most(peak_to_peak(layout().coupling["ibias"]), q("5 F"), label = "p")"#,
+        &opp_inf,
+    );
+    assert_eq!(r_opp.errors, Vec::new());
+    assert!(r_opp.measurements[0].value.is_infinite() && r_opp.measurements[0].value > 0.0);
+    assert!(!r_opp.measurements[0].passed);
+    assert_eq!(
+        r_opp.measurements[0].collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            3,
+            Some("c"),
+            Some("a"),
+            None
+        ))
+    );
+    for same_inf in [
+        coupling_block(&[("a", f64::INFINITY), ("b", f64::INFINITY)]),
+        coupling_block(&[("a", f64::NEG_INFINITY), ("b", f64::NEG_INFINITY)]),
+        coupling_block(&[("a", f64::INFINITY)]),
+    ] {
+        let count = same_inf.coupling["ibias"].aggressors.len() as i32;
+        let r_same = coupling_report(
+            "",
+            r#"at_most(peak_to_peak(layout().coupling["ibias"]), q("5 F"), label = "p")"#,
+            &same_inf,
+        );
+        assert_eq!(r_same.errors, Vec::new());
+        let m = &r_same.measurements[0];
+        assert!(m.value.is_nan());
+        assert!(!m.passed);
+        assert_eq!(
+            m.collection_reduction.as_option(),
+            Some(&reduction(
+                ReductionKind::PEAK_TO_PEAK,
+                count,
+                Some("a"),
+                Some("a"),
+                None
+            ))
+        );
+    }
+
+    // 7. Empty map key "" preserved distinctly from unset via optional string.
+    let empty_key = coupling_block(&[("", 2.0), ("a", 1.0)]);
+    let r_empty_key = coupling_report(
+        "",
+        r#"at_most(greatest(layout().coupling["ibias"]), q("5 F"), label = "g")"#,
+        &empty_key,
+    );
+    assert_eq!(r_empty_key.errors, Vec::new());
+    assert_eq!(r_empty_key.measurements[0].value, 2.0);
+    assert_eq!(
+        r_empty_key.measurements[0].collection_reduction.as_option(),
+        Some(&reduction(ReductionKind::GREATEST, 2, Some(""), None, None))
+    );
+
+    // 8. Keyed dict with mixed units (mV and V; dBm and dBW) converts into the
+    // first member's unit before comparing and takes difference_unit for
+    // peak_to_peak.
+    let two = coupling_block(&[("a", 1.0), ("b", 1.0)]);
+    let r_mixed = coupling_report(
+        "swings = {\"a\": q(\"500 mV\"), \"b\": q(\"1 V\")}\n\n",
+        r#"at_most(peak_to_peak(layout().coupling["ibias"] * swings), q("1 C"), label = "q")"#,
+        &two,
+    );
+    assert_eq!(r_mixed.errors, Vec::new());
+    assert!((r_mixed.measurements[0].value - 0.5).abs() < 1e-12);
+    assert_eq!(
+        r_mixed.measurements[0].collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            2,
+            Some("b"),
+            Some("a"),
+            None
+        ))
+    );
+    let mixed_levels_spec = format!(
+        "powers = {{\"a\": q(\"0 dBm\"), \"b\": q(\"-27 dBW\")}}\n\n{}",
+        crate::tests::spec_text(&TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_most(peak_to_peak(powers + to(gain.tracks.voltages["tail"] / q("1 V") - gain.tracks.voltages["tail"] / q("1 V") + q("1 V/V"), "dB")), q("5 dB"), label = "p"),"#,
+        ))
+    );
+    let r_mixed_levels = report_of(
+        &spec_format::read_spec(&mixed_levels_spec).expect("the spec reads"),
+        &extracted(&pool, &gains()),
+        &reported(),
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("a report");
+    assert_eq!(r_mixed_levels.errors, Vec::new());
+    // -27 dBW = +3 dBm; spread is 3 dB.
+    let mixed_p = r_mixed_levels
+        .measurements
+        .iter()
+        .find(|m| m.label == "p")
+        .expect("p");
+    assert!((mixed_p.value - 3.0).abs() < 1e-12);
+    assert_eq!(mixed_p.unit, "dB");
+    assert!(mixed_p.no_relative_margin);
+    assert_eq!(
+        mixed_p.collection_reduction.as_option(),
+        Some(&reduction(
+            ReductionKind::PEAK_TO_PEAK,
+            2,
+            Some("b"),
+            Some("a"),
+            None
+        ))
+    );
 }
 
 #[test]

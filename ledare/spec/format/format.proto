@@ -640,9 +640,25 @@ message Expectation {
   // `sum(abs(layout().coupling["ibias"]))`, an expression of one path
   // across a collection's elements, read at each element and added in the
   // collection's order, a map's keys sorted by their code points, as a
-  // Python spec adds a comprehension's. Neither `each` nor `every` is set
-  // beside it.
+  // Python spec adds a comprehension's. None of `each`, `every`, `greatest`,
+  // `least` or `peak_to_peak` is set beside it.
   bool sum = 15;
+  // Whether the value is the greatest of several figures, one measurement:
+  // `greatest(abs(cycles.cycles[1:].kickback))`, of `sum`'s operands; its
+  // report records the member that set it (`CollectionReduction`), the first
+  // in the collection's order on a tie or a NaN member.
+  bool greatest = 16;
+  // Whether the value is the least of several figures, one measurement:
+  // `least(cycles.cycles[1:].kickback)`, of `sum`'s operands; its report
+  // records the member that set it (`CollectionReduction`), the first in the
+  // collection's order on a tie or a NaN member.
+  bool least = 17;
+  // Whether the value is the greatest less the least of several figures, one
+  // measurement: `peak_to_peak(cycles.cycles[1:].kickback)`, of `sum`'s
+  // operands, in the unit of its operand's differences (`difference_unit`:
+  // `K` of `degC`, `dB` of a level); its report records the two members that
+  // set it (`CollectionReduction`), or the first NaN member.
+  bool peak_to_peak = 18;
   // The figures of `each` written as a dict in the file,
   // `each({"low": low.dc_gain, "high": high.dc_gain})`, each key a name and
   // its value an expression as an expectation's value is, by their keys in

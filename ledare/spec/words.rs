@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use estimates::Resting;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
-use measurement_rust_proto::ledare::{Condition, Limit, Measurement};
+use measurement_rust_proto::ledare::{
+    CollectionReduction, Condition, Limit, Measurement, ReductionKind,
+};
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -97,11 +99,37 @@ pub fn describe_value(measurement: &Measurement) -> String {
     if let Some(every) = measurement.every.as_option() {
         notes.push(format!("the worst of {}, at [{}]", every.count, every.key));
     }
+    if let Some(reduction) = measurement.collection_reduction.as_option() {
+        notes.push(describe_collection_reduction(reduction));
+    }
     let text = joined(format_general(measurement.value, 6), unit);
     if notes.is_empty() {
         text
     } else {
         format!("{text} ({})", notes.join("; "))
+    }
+}
+
+/// Which member or members of a collection set a measurement's value for
+/// `greatest`, `least` or `peak_to_peak`: "the greatest of 8, at [3]",
+/// "the peak-to-peak of 8, [outa] to [outb]", or "the greatest of 8, NaN at [2]".
+fn describe_collection_reduction(reduction: &CollectionReduction) -> String {
+    let kind = match reduction.kind.as_known() {
+        Some(ReductionKind::GREATEST) => "greatest",
+        Some(ReductionKind::LEAST) => "least",
+        Some(ReductionKind::PEAK_TO_PEAK) => "peak-to-peak",
+        _ => "reduction",
+    };
+    let count = reduction.count;
+    if let Some(nan) = reduction.nan.as_deref() {
+        return format!("the {kind} of {count}, NaN at [{nan}]");
+    }
+    match (reduction.least.as_deref(), reduction.greatest.as_deref()) {
+        (Some(least), Some(greatest)) => {
+            format!("the {kind} of {count}, [{least}] to [{greatest}]")
+        }
+        (None, Some(key)) | (Some(key), None) => format!("the {kind} of {count}, at [{key}]"),
+        (None, None) => format!("the {kind} of {count}"),
     }
 }
 

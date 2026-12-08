@@ -3813,6 +3813,29 @@ spec(
     let sum_scalar_ok = sum_scalar.replace(r#"q("10 mV")"#, r#"q("0.01 V")"#);
     assert!(plan_with(&sum_scalar_ok, &msgs_target_v, &base_block, &[], false).is_ok());
 
+    for word in ["greatest", "least", "peak_to_peak"] {
+        let reduced = spec_text(&format!(
+            r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within({word}(gain.levels), r().target, q("10 mV"), label = "{word}_lvl")],
+        ),
+        "#
+        ));
+        assert_eq!(
+            plan_with(&reduced, &msgs_target_v, &base_block, &[], false).unwrap_err(),
+            [placed_err(
+                &reduced,
+                &format!("{word}_lvl"),
+                &format!(
+                    "{word}_lvl: a tolerance about a target in V is in V, the unit of its differences, not in mV (r().target is in V)"
+                )
+            )]
+        );
+        let reduced_ok = reduced.replace(r#"q("10 mV")"#, r#"q("0.01 V")"#);
+        assert!(plan_with(&reduced_ok, &msgs_target_v, &base_block, &[], false).is_ok());
+    }
+
     // 11. `--defer-layout` and `unsimulated` skip non-planned tests.
     let deferred_and_unsimulated = spec_text(
         r#"

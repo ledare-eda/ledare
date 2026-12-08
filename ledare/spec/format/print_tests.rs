@@ -2059,6 +2059,19 @@ impl Maker {
                 // And after them, sum(...) in place of each(...) and
                 // worst(...).
                 let sum = !each && !every && self.chance(10);
+                // And after it, greatest(...), least(...) or
+                // peak_to_peak(...) in place of each(...), worst(...) and
+                // sum(...).
+                let (greatest, least, peak_to_peak) = if !each && !every && !sum && self.chance(15)
+                {
+                    match self.below(3) {
+                        0 => (true, false, false),
+                        1 => (false, true, false),
+                        _ => (false, false, true),
+                    }
+                } else {
+                    (false, false, false)
+                };
                 Expectation {
                     label,
                     place,
@@ -2073,6 +2086,9 @@ impl Maker {
                     each,
                     every,
                     sum,
+                    greatest,
+                    least,
+                    peak_to_peak,
                     entries,
                     ..Default::default()
                 }

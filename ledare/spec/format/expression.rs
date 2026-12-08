@@ -392,6 +392,7 @@ fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
         }
         Py::Call(call) => {
             matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()
+                || collection_reduction(name.id.as_str()).is_some()
                 || (statistics && statistic(name.id.as_str()).is_some()))
                 || call.arguments.args.iter().any(own)
         }
@@ -431,6 +432,19 @@ fn word(name: &str) -> Option<&'static str> {
     WORDS
         .iter()
         .find(|word| word.strip_suffix("()") == Some(name))
+        .copied()
+}
+
+/// The words that reduce a collection to one figure (`sum`, `greatest`,
+/// `least`, `peak_to_peak`), which stand as an expectation's whole value
+/// alone, never inside arithmetic, another reduction, a statistic, a limit
+/// or a formula.
+const COLLECTION_REDUCTIONS: &[&str] = &["sum", "greatest", "least", "peak_to_peak"];
+
+fn collection_reduction(name: &str) -> Option<&'static str> {
+    COLLECTION_REDUCTIONS
+        .iter()
+        .find(|word| **word == name)
         .copied()
 }
 
@@ -787,6 +801,14 @@ impl Converter<'_> {
                     return self.fail(
                         call.range(),
                         format!("{root} is read by its fields, as {}", example(root)),
+                    );
+                }
+                if let Some(reduction) = collection_reduction(function) {
+                    return self.fail(
+                        call.range(),
+                        format!(
+                            "{reduction}(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula"
+                        ),
                     );
                 }
                 if self.statistics

@@ -3873,6 +3873,248 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
 }
 
 #[test]
+fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let with = |expectation: &str| spec_with(kick, expectation);
+    // Accepted across maps, lists, slices, repeated named messages, layout
+    // coupling, expressions of an element, levels and absolute temperatures.
+    for taken in [
+        "at_most(greatest(step.levels), r().max_offset, label = \"high_level\")",
+        "at_least(least(step.levels), q(\"0 V\"), label = \"low_level\")",
+        "at_most(peak_to_peak(step.levels), r().max_offset, label = \"level_spread\")",
+        "at_most(greatest(abs(step.errors[1:])), q(\"1 1\"), label = \"high_error\")",
+        "at_least(least(step.errors[1:]), q(\"-1 1\"), label = \"low_error\")",
+        "at_most(peak_to_peak(step.errors[1:]), q(\"1 1\"), label = \"error_spread\")",
+        "at_most(greatest(step.groups.level), r().max_offset, label = \"group_high\")",
+        "at_most(peak_to_peak(step.steps[-1].settling[1:]), q(\"1 ns\"), label = \"settling_spread\")",
+        "at_most(greatest(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"max_coupling\")",
+        "at_most(least(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"min_coupling\")",
+        "at_most(peak_to_peak(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"coupling_spread\")",
+        // greatest and least keep their operand's unit (levels and degC).
+        "at_most(greatest(to(step.levels, \"dBV\")), q(\"0 dBV\"), label = \"high_dbv\")",
+        "at_least(least(to(step.levels, \"dBV\")), q(\"-20 dBV\"), label = \"low_dbv\")",
+        "at_most(greatest(condition().temperature + step.errors * q(\"1 K\")), q(\"85 degC\"), label = \"high_temp\")",
+        "at_least(least(condition().temperature + step.errors * q(\"1 K\")), q(\"-40 degC\"), label = \"low_temp\")",
+        // peak_to_peak is typed by difference_unit: dB for levels, K for degC.
+        "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), label = \"dbv_spread\")",
+        "within(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), q(\"0.5 dB\"), label = \"dbv_spread\")",
+        "at_most(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 K\"), label = \"temp_spread\")",
+        "within_relative(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 K\"), 0.1, label = \"temp_spread\")",
+        // Guidelines: SUPPLY_WIRING accepts a voltage reduction.
+        "at_most(greatest(step.levels), r().max_offset, label = \"drop\", holds = \"SUPPLY_WIRING\")",
+        "at_most(peak_to_peak(step.levels), r().max_offset, label = \"drop\", holds = \"SUPPLY_WIRING\")",
+    ] {
+        assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
+    }
+    let refused = [
+        // One measurement, whose label names no key.
+        (
+            "at_most(greatest(step.levels), r().max_offset, label = \"{}_levels\")",
+            "spec:48:78: {}_levels: greatest(...)'s expectation is one measurement, of its figures' greatest figure: a label without {}, as \"spread\"",
+        ),
+        (
+            "at_most(least(step.levels), r().max_offset, label = \"{}_levels\")",
+            "spec:48:75: {}_levels: least(...)'s expectation is one measurement, of its figures' least figure: a label without {}, as \"spread\"",
+        ),
+        (
+            "at_most(peak_to_peak(step.levels), r().max_offset, label = \"{}_levels\")",
+            "spec:48:82: {}_levels: peak_to_peak(...)'s expectation is one measurement, of its figures' peak-to-peak spread: a label without {}, as \"spread\"",
+        ),
+        // Across nothing, two paths, a dict, wrong arity, keywords, or an estimate.
+        (
+            "at_most(greatest(step.kick), r().max_offset, label = \"kick\")",
+            "spec:48:40: greatest(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as greatest(curve.current_budget) or greatest(cycles.cycles[1:].decision_time), each element's figure, or an expression of it",
+        ),
+        (
+            "at_most(least(step.kick), r().max_offset, label = \"kick\")",
+            "spec:48:37: least(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as least(curve.current_budget) or least(cycles.cycles[1:].decision_time), each element's figure, or an expression of it",
+        ),
+        (
+            "at_most(peak_to_peak(step.kick), r().max_offset, label = \"kick\")",
+            "spec:48:44: peak_to_peak(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as peak_to_peak(curve.current_budget) or peak_to_peak(cycles.cycles[1:].decision_time), each element's figure, or an expression of it",
+        ),
+        (
+            "at_most(greatest(step.levels + step.groups.level), r().max_offset, label = \"levels\")",
+            "spec:48:40: greatest(...) reads one path across one collection, and this reads step.groups.level and step.levels: each element's figure is named by its key, which two paths would each give",
+        ),
+        (
+            "at_most(greatest({\"a\": step.kick}), r().max_offset, label = \"kick\")",
+            "spec:48:31: greatest(...) takes the greatest of the figures of one path across a collection's elements, or of an expression of it, as greatest(abs(cycles.cycles[1:].kickback)) or greatest(curve.current_budget)",
+        ),
+        (
+            "at_most(least(step.levels, step.levels), r().max_offset, label = \"kick\")",
+            "spec:48:31: least(...) takes the least of the figures of one path across a collection's elements, or of an expression of it, as least(cycles.cycles[1:].kickback) or least(curve.current_budget)",
+        ),
+        (
+            "at_most(peak_to_peak(step.levels, over = \"temperature\"), r().max_offset, label = \"kick\")",
+            "spec:48:31: peak_to_peak(...) takes the greatest less the least of the figures of one path across a collection's elements, or of an expression of it, as peak_to_peak(cycles.cycles[1:].kickback) or peak_to_peak(curve.current_budget)",
+        ),
+        (
+            "at_most(greatest(3 * sigma(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:40: greatest(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)",
+        ),
+        (
+            "at_most(least(mean(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:37: least(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)",
+        ),
+        (
+            "at_most(peak_to_peak(sigma(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:44: peak_to_peak(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)",
+        ),
+        // peak_to_peak unit checking: difference_unit refuses level/degC limits.
+        (
+            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 dBV\"), label = \"spread\")",
+            "spec:48:69: spread's value is in dB and its limit in dBV, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+        (
+            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 V\"), label = \"spread\")",
+            "spec:48:69: spread's value is in dB and its limit in V, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+        (
+            "at_most(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 degC\"), label = \"spread\")",
+            "spec:48:95: spread's value is in K and its limit in degC, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+        (
+            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 dB\"), label = \"drop\", holds = \"SUPPLY_WIRING\")",
+            "spec:48:104: drop holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in dB",
+        ),
+        (
+            "at_most(greatest(step.levels), r().max_offset, label = \"spread\", holds = \"RESISTOR_SIZE\")",
+            "spec:48:96: spread holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value",
+        ),
+        // Refused in is_true.
+        (
+            "is_true(greatest(step.steps.settled), label = \"settled\")",
+            "spec:48:69: settled: is_true holds every condition true, worst(...), not a reduction of figures, greatest(...): as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        (
+            "is_true(least(step.steps.settled), label = \"settled\")",
+            "spec:48:66: settled: is_true holds every condition true, worst(...), not a reduction of figures, least(...): as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        (
+            "is_true(peak_to_peak(step.steps.settled), label = \"settled\")",
+            "spec:48:73: settled: is_true holds every condition true, worst(...), not a reduction of figures, peak_to_peak(...): as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        // Refused inside arithmetic, another reduction, a statistic or a limit.
+        (
+            "at_most(2 * greatest(step.levels), r().max_offset, label = \"levels\")",
+            "spec:48:35: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(abs(least(step.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:35: least(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(step.kick, peak_to_peak(step.levels), label = \"kick\")",
+            "spec:48:42: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(greatest(least(step.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:40: least(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(each(greatest(step.levels)), r().max_offset, label = \"{}_levels\")",
+            "spec:48:36: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(worst(peak_to_peak(step.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:37: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(sigma(greatest(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:37: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(sum(step.levels) + q(\"1 V\"), r().max_offset, label = \"levels\")",
+            "spec:48:31: sum(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+    ];
+    for (expectation, why) in refused {
+        assert_eq!(with(expectation), [why], "{expectation}");
+    }
+    // Also refused in a formula.
+    let in_formula = format!("spread = peak_to_peak(q(\"1 V\"))\n\n{SPEC}");
+    assert_eq!(
+        diagnostics(BENCH, &in_formula),
+        [
+            "spec:1:10: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula"
+        ]
+    );
+    // Stick's rule: the names are not reserved as measure names.
+    let named_measure = SPEC
+        .replace("levels := bench().levels", "greatest := bench().levels")
+        .replace("levels.currents", "greatest.currents")
+        .replace("levels.voltages", "greatest.voltages");
+    assert_eq!(diagnostics(BENCH, &named_measure), Vec::<String>::new());
+    // Each prints as it is written and reads back with its own flag.
+    for (written, expected_flags) in [
+        (
+            "at_most(greatest(step.levels), r().max_offset, label = \"high_level\")",
+            (true, false, false),
+        ),
+        (
+            "at_least(least(step.levels), q(\"0 V\"), label = \"low_level\")",
+            (false, true, false),
+        ),
+        (
+            "at_most(peak_to_peak(step.levels), r().max_offset, label = \"level_spread\")",
+            (false, false, true),
+        ),
+    ] {
+        let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
+        assert!(formatted.contains(written), "{formatted}");
+        let read = read_spec(&formatted).expect("reads");
+        let found = &read.tests[3].expectations[0];
+        assert_eq!(
+            (found.greatest, found.least, found.peak_to_peak),
+            expected_flags
+        );
+        assert!(!found.each && !found.every && !found.sum);
+        assert_eq!(found.value.text, "step.levels");
+    }
+    // A model, as a GUI edits the proto, holds at most one collection form
+    // and no entries beside greatest/least/peak_to_peak.
+    let base = read_spec(&replaced(
+        SPEC,
+        kick,
+        "at_most(greatest(step.levels), r().max_offset, label = \"high_level\")",
+    ))
+    .expect("reads");
+    let mut two = base.clone();
+    two.tests[3].expectations[0].least = true;
+    assert_eq!(
+        crate::structure::spec(&two)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>(),
+        [
+            "an expectation's value takes at most one collection form, not greatest and least: keep one"
+        ]
+    );
+    let mut with_entries = base;
+    with_entries.tests[3].expectations[0]
+        .entries
+        .push(crate::model::Binding {
+            name: "a".to_string(),
+            value: crate::model::Expression {
+                text: "step.kick".to_string(),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        });
+    assert_eq!(
+        crate::structure::spec(&with_entries)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>(),
+        [
+            "greatest(...) reads a path across a collection, its value, and no entries: unset the entries"
+        ]
+    );
+}
+
+#[test]
 fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
     let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
     let with = |new: &str| bench_with(samples, new);

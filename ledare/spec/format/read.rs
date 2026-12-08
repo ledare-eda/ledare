@@ -2785,11 +2785,14 @@ impl<'t> Reader<'t> {
         // A value written `each(...)`, several figures, each held to the
         // limit apart: a path across a collection, or a dict written here,
         // its entries in their order; `worst(...)` of such a path, every
-        // figure held to it; or `sum(...)` of one, its figures added; and
-        // the flag.
+        // figure held to it; or `sum(...)`, `greatest(...)`, `least(...)` or
+        // `peak_to_peak(...)` of one, its figures reduced to one; and the flag.
         let mut each = false;
         let mut every = false;
         let mut sum = false;
+        let mut greatest = false;
+        let mut least = false;
+        let mut peak_to_peak = false;
         let mut entries = Some(Vec::new());
         let mut operands = Vec::new();
         for (index, arg) in bound.positional.iter().enumerate() {
@@ -2829,6 +2832,39 @@ impl<'t> Reader<'t> {
                         return self.fail(call.range(), SUM_READS);
                     }
                     sum = true;
+                    path
+                }
+                Py::Call(call) if index == 0 && word_of(call) == Some(GREATEST) => {
+                    let read = &call.arguments;
+                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                        return self.fail(call.range(), GREATEST_READS);
+                    };
+                    if let Py::Dict(_) = path {
+                        return self.fail(call.range(), GREATEST_READS);
+                    }
+                    greatest = true;
+                    path
+                }
+                Py::Call(call) if index == 0 && word_of(call) == Some(LEAST) => {
+                    let read = &call.arguments;
+                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                        return self.fail(call.range(), LEAST_READS);
+                    };
+                    if let Py::Dict(_) = path {
+                        return self.fail(call.range(), LEAST_READS);
+                    }
+                    least = true;
+                    path
+                }
+                Py::Call(call) if index == 0 && word_of(call) == Some(PEAK_TO_PEAK) => {
+                    let read = &call.arguments;
+                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                        return self.fail(call.range(), PEAK_TO_PEAK_READS);
+                    };
+                    if let Py::Dict(_) = path {
+                        return self.fail(call.range(), PEAK_TO_PEAK_READS);
+                    }
+                    peak_to_peak = true;
                     path
                 }
                 // A bound of each key's own, of a path across a collection
@@ -2891,6 +2927,9 @@ impl<'t> Reader<'t> {
             each,
             every,
             sum,
+            greatest,
+            least,
+            peak_to_peak,
             entries,
             ..Default::default()
         })
@@ -2935,8 +2974,29 @@ pub(crate) const WORST: &str = "worst";
 /// measurement: `sum(abs(layout().coupling["ibias"]))`.
 pub(crate) const SUM: &str = "sum";
 
+/// The word of an expectation's value of the greatest of several figures, one
+/// measurement: `greatest(abs(cycles.cycles[1:].kickback))`.
+pub(crate) const GREATEST: &str = "greatest";
+
+/// The word of an expectation's value of the least of several figures, one
+/// measurement: `least(cycles.cycles[1:].kickback)`.
+pub(crate) const LEAST: &str = "least";
+
+/// The word of an expectation's value of the greatest less the least of
+/// several figures, one measurement: `peak_to_peak(cycles.cycles[1:].kickback)`.
+pub(crate) const PEAK_TO_PEAK: &str = "peak_to_peak";
+
 /// What `sum(...)` reads, as its refusals say.
 const SUM_READS: &str = "sum(...) adds the figures of one path across a collection's elements, or of an expression of it, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget)";
+
+/// What `greatest(...)` reads, as its refusals say.
+const GREATEST_READS: &str = "greatest(...) takes the greatest of the figures of one path across a collection's elements, or of an expression of it, as greatest(abs(cycles.cycles[1:].kickback)) or greatest(curve.current_budget)";
+
+/// What `least(...)` reads, as its refusals say.
+const LEAST_READS: &str = "least(...) takes the least of the figures of one path across a collection's elements, or of an expression of it, as least(cycles.cycles[1:].kickback) or least(curve.current_budget)";
+
+/// What `peak_to_peak(...)` reads, as its refusals say.
+const PEAK_TO_PEAK_READS: &str = "peak_to_peak(...) takes the greatest less the least of the figures of one path across a collection's elements, or of an expression of it, as peak_to_peak(cycles.cycles[1:].kickback) or peak_to_peak(curve.current_budget)";
 
 /// What `worst(...)` reads, as its refusals say.
 const WORST_READS: &str = "worst(...) reads one path of a measure's result across a collection's elements, as worst(curve.current_budget) or worst(cycles.cycles[1:].decision_time)";
