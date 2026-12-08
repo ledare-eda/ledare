@@ -696,6 +696,89 @@ fn the_summary_is_printed_line_by_line() {
 }
 
 #[test]
+fn a_groups_expectation_says_its_reductions_back_in_words() {
+    use measurement_rust_proto::ledare::{ConditionMember, ConditionReduction, Group};
+    let member = |conditions: i32, reads: &[i32]| ConditionMember {
+        conditions: vec![conditions],
+        reads: reads.to_vec(),
+        ..Default::default()
+    };
+    // A spread over the supply at each corner, read by the widest over the
+    // corners, which the expectation reads itself: its first record.
+    let group = Group {
+        reductions: vec![
+            ConditionReduction {
+                kind: EnumValue::from(ReductionKind::GREATEST),
+                derived: "widest".to_owned(),
+                over: vec!["corner".to_owned()],
+                members: vec![member(0, &[1]), member(2, &[2])],
+                ..Default::default()
+            },
+            ConditionReduction {
+                kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+                derived: "spread".to_owned(),
+                over: vec!["supply".to_owned()],
+                per: vec!["corner".to_owned()],
+                members: vec![member(0, &[]), member(1, &[])],
+                ..Default::default()
+            },
+            ConditionReduction {
+                kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+                derived: "spread".to_owned(),
+                over: vec!["supply".to_owned()],
+                per: vec!["corner".to_owned()],
+                members: vec![member(2, &[]), member(3, &[])],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_group(&group, 1),
+        [
+            "of the whole test (1 group)",
+            "widest, the greatest over 2 points of corner"
+        ]
+    );
+    let kept = Group {
+        kept: vec!["passive_corner".to_owned(), "supply".to_owned()],
+        reductions: vec![ConditionReduction {
+            over: vec!["corner".to_owned(), "temperature".to_owned()],
+            members: vec![member(0, &[]); 3],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_group(&kept, 15),
+        [
+            "at each passive corner and supply (15 groups)",
+            "the peak-to-peak over 3 points of corner and temperature"
+        ]
+    );
+    // The spec test's summary says it in place of its conditions' count.
+    let mut found = report(Netlist::SCHEMATIC);
+    found.errors.clear();
+    found.expectations.truncate(1);
+    found.expectations[0].evaluations = 15;
+    found.expectations[0]
+        .worst
+        .as_option_mut()
+        .expect("a worst")
+        .group = MessageField::some(kept);
+    let mut lines = Vec::new();
+    let printed = print_summary(&found, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    });
+    assert_eq!(printed, Ok(()));
+    assert_eq!(
+        lines[1],
+        "  PASS test_gain/gain: worst 40 dB (>= 30, margin +10 dB) at each passive corner and \
+         supply (15 groups): the peak-to-peak over 3 points of corner and temperature"
+    );
+}
+
+#[test]
 fn a_test_that_needs_the_drawn_layout_is_a_line_of_its_own() {
     let mut before = report(Netlist::SCHEMATIC);
     before.errors.clear();
@@ -1048,7 +1131,10 @@ fn a_label_held_at_groups_counts_its_groups_in_every_line() {
         .iter()
         .find(|l| l.contains("test_offset/offset"))
         .expect("the offset's line");
-    assert!(offset.ends_with(" over 1 group"), "{offset}");
+    assert!(
+        offset.contains(") at each corner (1 group): ") && !offset.contains("conditions"),
+        "{offset}"
+    );
     // A gain held at conditions keeps its words.
     assert!(
         lines

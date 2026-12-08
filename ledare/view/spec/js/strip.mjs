@@ -24,6 +24,7 @@ import {
   place,
   rows,
   valueText,
+  worstCellOf,
 } from "./model.mjs";
 import { quiet } from "./state.mjs";
 
@@ -36,17 +37,21 @@ export function stripDescription(row) {
   // None of a line whose evaluations are of different quantities, which
   // stand on no one scale.
   if (!view || view.mixed) return { mode, tip };
-  const n = view.cells.length;
-  const dots = view.cells.map((cell, i) =>
+  // Of a line of groups of its test's conditions, a dot a group, by its
+  // name; no condition's.
+  const grouped = !!view.groups;
+  const own = grouped ? view.groups.map((g) => g.cell) : view.cells;
+  const n = grouped ? 0 : view.cells.length;
+  const dots = own.map((cell, i) =>
     measured(cell)
       ? {
           id: i,
           value: place(row, cell),
           failing: !cell.ok,
-          worst: i === view.worst,
+          worst: i === (grouped ? view.worstGroup : view.worst),
           typical: n > 1 && i === row.nominal,
           tip:
-            conditionName(row.test, i) +
+            (grouped ? view.groups[i].name : conditionName(row.test, i)) +
             ": " +
             valueText(row, cell, view.unit) +
             (row.mode === "margin"
@@ -102,7 +107,7 @@ export function stripDescription(row) {
         tip: otherName + ": " + shown(worst),
       };
   }
-  const worst = view.cells[view.worst];
+  const worst = worstCellOf(view);
   const estimate =
     row.mode === "value" && measured(worst) && worst.est !== undefined
       ? {

@@ -20,6 +20,7 @@ import {
   rows,
   stageHasError,
   unsimulatedOf,
+  worstCellOf,
 } from "./model.mjs";
 import { R, memo, unwatched } from "./state.mjs";
 
@@ -461,7 +462,7 @@ export function tableTextOf(row) {
   if (tableTexts.has(row)) return tableTexts.get(row);
   const { c: view } = row;
   const limitView = view || row.o;
-  const worst = view && view.worst >= 0 ? view.cells[view.worst] : null;
+  const worst = worstCellOf(view);
   const measured =
     worst && !view.mixed && (view.status === "pass" || view.status === "fail");
   const quantity =

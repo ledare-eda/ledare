@@ -1076,6 +1076,9 @@ impl Filler<'_> {
                 .collect();
             format!("{{{}}}", entries.join(", "))
         };
+        // Of a reduction over the test's conditions, its `over` and `per`,
+        // as the format writes them.
+        let over = over_written(found.over.as_option(), found.per.as_option());
         let value = if found.each {
             format!("each({inner})")
         } else if found.every {
@@ -1083,11 +1086,11 @@ impl Filler<'_> {
         } else if found.sum {
             format!("sum({inner})")
         } else if found.greatest {
-            format!("greatest({inner})")
+            format!("greatest({inner}{over})")
         } else if found.least {
-            format!("least({inner})")
+            format!("least({inner}{over})")
         } else if found.peak_to_peak {
-            format!("peak_to_peak({inner})")
+            format!("peak_to_peak({inner}{over})")
         } else {
             inner
         };
@@ -2080,6 +2083,34 @@ pub fn written(expression: &Expression) -> String {
     } else {
         printed
     }
+}
+
+/// A reduction over the test's conditions' keywords as the format writes
+/// them, `, over = "temperature", per = ["corner", "supply"]`; nothing of a
+/// reduction across a collection.
+fn over_written(over: Option<&format::AxisNames>, per: Option<&format::AxisNames>) -> String {
+    let names = |axes: &format::AxisNames| match axes.formula.as_option() {
+        Some(formula) => formula.name.clone(),
+        None => match axes.names.as_slice() {
+            [one] => spec_format::quote(&one.name),
+            several => format!(
+                "[{}]",
+                several
+                    .iter()
+                    .map(|name| spec_format::quote(&name.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        },
+    };
+    let mut found = String::new();
+    if let Some(over) = over {
+        found.push_str(&format!(", over = {}", names(over)));
+    }
+    if let Some(per) = per {
+        found.push_str(&format!(", per = {}", names(per)));
+    }
+    found
 }
 
 fn formula_text(formula: &Formula) -> String {

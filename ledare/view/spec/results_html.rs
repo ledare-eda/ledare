@@ -1260,13 +1260,11 @@ fn line_json(
             format!("\"mx\":{},", js(&line.mixed))
         }
     );
-    for (j, c) in line.cells.iter().enumerate() {
-        if j > 0 {
-            out.push(',');
-        }
+    // A cell's data, a condition's or a group's.
+    let cell_json = |c: &proto::Cell, out: &mut String| {
         if !c.measured {
             let _ = write!(out, "{{\"e\":{}}}", js(&c.error));
-            continue;
+            return;
         }
         let shown = value(c.value);
         let unit_margin = margin(c.unit_margin);
@@ -1358,8 +1356,41 @@ fn line_json(
             }
         }
         out.push('}');
+    };
+    for (j, c) in line.cells.iter().enumerate() {
+        if j > 0 {
+            out.push(',');
+        }
+        cell_json(c, out);
     }
     out.push(']');
+    // Of a line of groups: each group's place, its name, the conditions
+    // whose calls it reads and its cell; its worst; and what it reduces,
+    // in words. None of any other line, whose data keeps its bytes.
+    if !line.groups.is_empty() {
+        out.push_str(",\"gr\":[");
+        for (j, group) in line.groups.iter().enumerate() {
+            if j > 0 {
+                out.push(',');
+            }
+            let conditions: Vec<String> = group.conditions.iter().map(u32::to_string).collect();
+            let _ = write!(
+                out,
+                "{{\"n\":{},\"cs\":[{}],\"c\":",
+                js(&group.name),
+                conditions.join(",")
+            );
+            cell_json(&group.cell, out);
+            out.push('}');
+        }
+        let reduced: Vec<String> = line.reduced.iter().map(|r| js(r)).collect();
+        let _ = write!(
+            out,
+            "],\"wg\":{},\"rd\":[{}]",
+            line.worst_group,
+            reduced.join(",")
+        );
+    }
     let line_expectation = view
         .tests
         .iter()

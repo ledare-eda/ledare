@@ -94,6 +94,58 @@ fn identity(
     key
 }
 
+/// Each group's place of a line of `grouped`, its group's measurements in
+/// the report's order, of `conditions`, its test's: its condition in
+/// words, its measurement's cell, in `unit`, and the test's conditions
+/// whose calls its reductions' members read, directly or through earlier
+/// reductions, by the page's indices of them (`Condition.indices`).
+fn group_cells(
+    grouped: &[&Measurement],
+    unit: &str,
+    ratio: &str,
+    conditions: &[proto::Condition],
+) -> Vec<proto::GroupCell> {
+    let ranked = worst_first(grouped);
+    let mut found: Vec<proto::GroupCell> = grouped
+        .iter()
+        .map(|measurement| {
+            let group = &*measurement.group;
+            let mut read: BTreeSet<u32> = BTreeSet::new();
+            for index in group.conditions.iter().chain(
+                group
+                    .reductions
+                    .iter()
+                    .flat_map(|r| r.members.iter().flat_map(|m| m.conditions.iter())),
+            ) {
+                let Ok(index) = u32::try_from(*index) else {
+                    continue;
+                };
+                if let Some(at) = conditions.iter().position(|c| c.indices.contains(&index)) {
+                    read.insert(u32::try_from(at).unwrap_or(u32::MAX));
+                }
+            }
+            let mut cell = cell_of(measurement, 0, unit, ratio);
+            cell.condition = 0;
+            proto::GroupCell {
+                name: measurement
+                    .condition
+                    .as_option()
+                    .and_then(|c| reading::words::describe_condition(c).ok())
+                    .unwrap_or_default(),
+                cell: buffa::MessageField::some(cell),
+                conditions: read.into_iter().collect(),
+                ..Default::default()
+            }
+        })
+        .collect();
+    for (rank, at) in ranked.into_iter().enumerate() {
+        if let Some(cell) = found[at].cell.as_option_mut() {
+            cell.rank = u32::try_from(rank + 1).unwrap_or(u32::MAX);
+        }
+    }
+    found
+}
+
 /// The identity of `condition`, a recorded one (`identity`).
 pub(crate) fn recorded_identity(condition: &Recorded) -> Option<String> {
     let temperature = quantity::value_in(&condition.temperature, "degC").ok()?;
@@ -1398,18 +1450,21 @@ impl Filler<'_> {
                 labels.push((&measurement.label, expectation, found));
             }
             for (label, expectation, found) in &labels {
-                let measurements: Vec<&Measurement> = report
+                // A group's measurements, of an expectation that reads a
+                // reduction over conditions, told by their mark before any
+                // joins a condition: each a place of its own (`groups`).
+                let (grouped, measurements): (Vec<&Measurement>, Vec<&Measurement>) = report
                     .measurements
                     .iter()
                     .filter(|m| same_test(&m.test, &test.name) && m.label == *label)
-                    .collect();
+                    .partition(|m| m.group.is_set());
                 let summary = report
                     .expectations
                     .iter()
                     .find(|s| same_test(&s.test, &test.name) && s.label == *label);
                 // A line of measurements and no summary: of different
                 // quantities, each in its own unit, no worst, no rank.
-                let mixed = summary.is_none() && !measurements.is_empty();
+                let mixed = summary.is_none() && !measurements.is_empty() && grouped.is_empty();
                 // Of a line that the report holds nothing of, nor any error
                 // of its test, as of a test that it left to the check after
                 // layout or out, its expectation's own limit, where it is
@@ -1430,6 +1485,8 @@ impl Filler<'_> {
                     String::new()
                 } else if let Some((_, unit)) = &stated {
                     unit.clone()
+                } else if !grouped.is_empty() {
+                    line_unit(&grouped)
                 } else {
                     line_unit(&measurements)
                 };
@@ -1530,6 +1587,28 @@ impl Filler<'_> {
                     .unwrap_or_default();
                 let differences = difference_unit(&unit);
                 let failing = measurements.iter().filter(|m| !m.passed).count();
+                // Of a line of groups: each group's place, which no condition's
+                // cell is; its worst, the report's; and what it reduces, in
+                // words.
+                let groups = group_cells(&grouped, &unit, &ratio, conditions);
+                let worst_group = summary
+                    .and_then(|s| s.worst.as_option())
+                    .filter(|w| w.group.is_set())
+                    .and_then(|w| grouped.iter().position(|m| same_record(m, w)))
+                    .map_or(-1, |i| i32::try_from(i).unwrap_or(-1));
+                let reduced = match (grouped.first(), summary) {
+                    (Some(first), Some(summary)) => {
+                        reading::words::describe_group(&first.group, summary.evaluations)
+                    }
+                    (Some(first), None) => reading::words::describe_group(
+                        &first.group,
+                        i32::try_from(grouped.len()).unwrap_or(i32::MAX),
+                    ),
+                    (None, _) => Vec::new(),
+                };
+                if !groups.is_empty() {
+                    cells.clear();
+                }
                 lines.push(proto::Line {
                     test: test.name.clone(),
                     label: (*label).to_string(),
@@ -1578,6 +1657,9 @@ impl Filler<'_> {
                     },
                     stated_low: stated.as_ref().and_then(|(s, _)| s.low),
                     stated_high: stated.as_ref().and_then(|(s, _)| s.high),
+                    groups,
+                    worst_group,
+                    reduced,
                     ..Default::default()
                 });
                 let found = expectation.and_then(|e| {

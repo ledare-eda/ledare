@@ -1059,6 +1059,83 @@ mod join {
     }
 
     #[test]
+    fn a_groups_measurement_is_told_by_its_mark_and_has_a_place_of_its_own() {
+        use buffa::EnumValue;
+        use measurement_rust_proto::ledare::{
+            ConditionMember, ConditionReduction, Group, ReductionKind,
+        };
+        // A spread over the temperature at each corner: a measurement a
+        // group, its condition the corner and the supply alone, of the
+        // runner's conditions 0, 1 and 4 (tt, -40 °C stated twice) and 2
+        // and 3 (ss).
+        let at = |corner: &str, value: f64, conditions: &[&[i32]]| {
+            let mut m = measured("response", "gain", corner, -40.0, value, 30.0);
+            m.condition
+                .as_option_mut()
+                .expect("a condition")
+                .temperature = buffa::MessageField::none();
+            m.group = buffa::MessageField::some(Group {
+                kept: vec!["corner".into()],
+                conditions: conditions.concat(),
+                reductions: vec![ConditionReduction {
+                    kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+                    over: vec!["temperature".into()],
+                    per: vec!["corner".into()],
+                    members: conditions
+                        .iter()
+                        .map(|c| ConditionMember {
+                            conditions: c.to_vec(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            m
+        };
+        let mut report = shard(&[("tt", -40.0, 34.0)]);
+        report.measurements = vec![
+            at("tt", 34.0, &[&[0, 4], &[1]]),
+            at("ss", 31.0, &[&[2], &[3]]),
+        ];
+        report.expectations[0].worst = buffa::MessageField::some(report.measurements[1].clone());
+        report.expectations[0].evaluations = 2;
+        let view = view_of(vec![report]).expect("a view: no group joins a condition");
+        let line = view
+            .schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .find(|l| l.label == "gain")
+            .expect("gain");
+        assert!(line.cells.is_empty(), "{:?}", line.cells);
+        assert_eq!(line.worst, -1);
+        assert_eq!(line.worst_group, 1);
+        let groups: Vec<(&str, &[u32], f64)> = line
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.conditions.as_slice(), g.cell.value))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("tt, vdd 1.8 V, over temperature", &[0, 1][..], 34.0),
+                ("ss, vdd 1.8 V, over temperature", &[2, 3][..], 31.0),
+            ]
+        );
+        assert_eq!((line.groups[0].cell.rank, line.groups[1].cell.rank), (2, 1));
+        assert_eq!(
+            line.reduced,
+            [
+                "at each corner (2 groups)",
+                "the peak-to-peak over 2 points of temperature"
+            ]
+        );
+    }
+
+    #[test]
     fn measurements_differing_only_in_every_members_are_distinct_and_legacy_every_reads() {
         let with_every = |second_value: f64, include_members: bool| {
             let mut m = measured("response", "gain", "tt", -40.0, 34.0, 30.0);

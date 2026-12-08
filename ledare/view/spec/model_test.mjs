@@ -113,6 +113,60 @@ test("a line of `each({...})` judges its own member: its claim, its measurement,
   );
 });
 
+test("a line held at groups of its test's conditions shows its worst group and each group, a place of its own", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  // response's gain spread over the supply at each corner, a reduction
+  // over conditions, which the report holds a measurement a group of
+  // (results_html.rs, `gr`).
+  data.tests.response.e.spread = expectation(
+    ["gain"],
+    "at_most",
+    'peak_to_peak(gain.gain, over = "supply", per = "corner") at most 2 dB',
+  );
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    const measuredCell = gain.c.find((c) => "v" in c);
+    lines.push({
+      ...gain,
+      l: "spread",
+      e: "spread",
+      rk: lines.length,
+      w: -1,
+      p: 0,
+      c: [],
+      gr: [
+        { n: "tt, over supply", cs: [0, 1], c: { ...measuredCell, ok: 1 } },
+        {
+          n: "ss, over supply",
+          cs: [2, 3],
+          c: { ...measuredCell, t: "3", mt: "-1 dB", ok: 0, or: 1 },
+        },
+      ],
+      wg: 1,
+      rd: [
+        "at each corner (2 groups)",
+        "the peak-to-peak over 2 points of supply",
+      ],
+    });
+  }
+  const dom = await load(specView("a", "response/spread@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  // Its row reads its worst group's measurement, its value and margin.
+  const shown = cells(row(root, "response/spread")).map((c) => c.textContent);
+  assert.ok(shown.includes("3"), shown.join(" | "));
+  assert.ok(shown.includes("✕ -1"), shown.join(" | "));
+  const said = pane(root).querySelector(".repeats").textContent;
+  assert.ok(
+    said.startsWith(
+      "At each corner (2 groups): the peak-to-peak over 2 points of supply.",
+    ),
+    said,
+  );
+  assert.ok(said.includes("Worst, ss, over supply: "), said);
+  assert.ok(said.includes(", of the calls at "), said);
+});
+
 // The report's order of nearest failing, as the page's data carries it
 // (each cell's `or`, results.rs's `worst_first`).
 unitView();
@@ -233,5 +287,45 @@ test("omitted post-layout cells are calm, ordered last, and not errors", async (
   assert.ok(
     !detail.textContent.includes("✕ " + NOT_RUN_AFTER_LAYOUT),
     "skipped cell must not render a red cross: " + detail.textContent,
+  );
+});
+
+test("a line of groups draws a dot a group in its strip, the worst the group's", async () => {
+  const { stripDescription } = await import("./js/strip.mjs");
+  const cell = (v, ok) => ({
+    v,
+    t: String(v),
+    lo: null,
+    hi: 3,
+    mg: 3 - v,
+    mt: String(3 - v),
+    ok,
+  });
+  const row = {
+    mode: "value",
+    test: "response",
+    lo: null,
+    hi: 3,
+    nominal: -1,
+    o: null,
+    c: {
+      cells: [],
+      worst: -1,
+      groups: [
+        { name: "tt, over supply", conditions: [0, 1], cell: cell(1, 1) },
+        { name: "ss, over supply", conditions: [2, 3], cell: cell(4, 0) },
+      ],
+      worstGroup: 1,
+      unit: "dB",
+      mixed: "",
+    },
+  };
+  const strip = stripDescription(row);
+  assert.deepEqual(
+    strip.dots.map((d) => [d.tip.split(":")[0], d.worst, d.failing]),
+    [
+      ["tt, over supply", false, false],
+      ["ss, over supply", true, true],
+    ],
   );
 });

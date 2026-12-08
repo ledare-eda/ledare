@@ -267,6 +267,67 @@ pub fn describe_group_condition(condition: &Condition, group: &Group) -> Result<
     Ok(parts.join(", "))
 }
 
+/// What an expectation held at groups of its test's conditions reduces, of
+/// its measurement's `group`, of `groups` groups, said back in words: the
+/// axes that it keeps, "at each corner and supply (15 groups)", "of the
+/// whole test (1 group)", then each reduction over conditions that the
+/// expectation reads itself, "spread, the peak-to-peak over 3 points of
+/// temperature", "the greatest over 4 points of corner and supply".
+pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
+    let counted = if groups == 1 {
+        "1 group".to_owned()
+    } else {
+        format!("{groups} groups")
+    };
+    let axis = |name: &str| name.replace('_', " ");
+    let listed = |names: &[String]| -> String {
+        let names: Vec<String> = names.iter().map(|name| axis(name)).collect();
+        match names.as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        }
+    };
+    let mut found = vec![if group.kept.is_empty() {
+        format!("of the whole test ({counted})")
+    } else {
+        format!("at each {} ({counted})", listed(&group.kept))
+    }];
+    // The reductions that it reads itself: those that no member reads.
+    let read: HashSet<i32> = group
+        .reductions
+        .iter()
+        .flat_map(|reduction| {
+            reduction
+                .members
+                .iter()
+                .flat_map(|m| m.reads.iter().copied())
+        })
+        .collect();
+    for (position, reduction) in group.reductions.iter().enumerate() {
+        if i32::try_from(position).is_ok_and(|position| read.contains(&position)) {
+            continue;
+        }
+        let kind = match reduction.kind.as_known() {
+            Some(ReductionKind::GREATEST) => "greatest",
+            Some(ReductionKind::LEAST) => "least",
+            _ => "peak-to-peak",
+        };
+        let points = reduction.members.len();
+        let said = format!(
+            "the {kind} over {points} point{} of {}",
+            if points == 1 { "" } else { "s" },
+            listed(&reduction.over)
+        );
+        found.push(if reduction.derived.is_empty() {
+            said
+        } else {
+            format!("{}, {said}", reduction.derived)
+        });
+    }
+    found
+}
+
 /// The cap on the supplies that `report`'s tests state, and the tests
 /// whose supplies it lowered, grouped by the scales that they state, as a
 /// dict of tuples of floats groups them, -0.0 with 0.0 and no NaN with
@@ -1201,17 +1262,24 @@ pub fn print_summary(
             .get(&(summary.test.clone(), summary.label.clone()))
             .map(|why| format!("; known: {why}"))
             .unwrap_or_default();
-        // Of a label held at groups, its groups, each whole after layout,
-        // as the subset's line says the conditions that it ran; else its
-        // conditions, of a subset of the conditions that it ran.
-        let counted = match (evaluated(summary), subset_full.get(summary.test.as_str())) {
-            ("group", _) if summary.evaluations == 1 => "1 group".to_owned(),
-            ("group", _) => format!("{} groups", summary.evaluations),
-            (_, Some(&full)) => format!("{}/{full} conditions", summary.evaluations),
-            (_, None) => format!("{} conditions", summary.evaluations),
+        // Of an expectation held at groups of its test's conditions, what it
+        // reduces, said back in words, which count its groups, each whole
+        // after layout, as the subset's line says the conditions that it
+        // ran; else its conditions, of a subset of the conditions that it
+        // ran.
+        let over = match (
+            worst.group.as_option(),
+            subset_full.get(summary.test.as_str()),
+        ) {
+            (Some(group), _) => {
+                let said = describe_group(group, summary.evaluations);
+                format!("{}: {}", said[0], said[1..].join("; "))
+            }
+            (None, Some(&full)) => format!("over {}/{full} conditions", summary.evaluations),
+            (None, None) => format!("over {} conditions", summary.evaluations),
         };
         out(format!(
-            "  {status} {}/{}: worst {} ({}, margin {}) over {counted}{known}",
+            "  {status} {}/{}: worst {} ({}, margin {}) {over}{known}",
             summary.test,
             summary.label,
             describe_value(worst),

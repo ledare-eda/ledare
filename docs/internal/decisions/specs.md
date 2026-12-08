@@ -4116,21 +4116,22 @@ own nothing, which the error's message names; the datasheet counts a group's
 evaluations as groups, "5 groups", and says what its worst is in a sentence of
 its legend where a row is a group's, and a sweep's table in a sentence of its
 legend where a column is, "'!n': fails at n groups", so that a table of none
-keeps its bytes; the spec test's summary counts them as groups, "over 1 group",
-beside its line of an `after_layout` subset's conditions, and its diagnostics
-too, "falls short at 1 of 3 group(s)", "meets its limit at all its 3 group(s)",
-whose words of a label of conditions keep their bytes. A label's evaluations are
-of one kind, at each of its test's conditions or at groups of them: the checker
-refuses a label that an expectation held at conditions and one held at groups
-share, at the later, and keeps one that two of one kind share, so that a label's
-count is of one noun and its line in the view of one kind; of `each(...)` it
-holds each label that its keys give where they are known before a run, the keys
-of a dict that it writes or of a dict by key that it reads, whose keys are the
-collection's (`labels_known`), and of keys that only the measurements know the
-run refuses a label of two kinds before it summarizes it, its test's error and
-no summary, as it refuses one of two units (`summaries::unit_problems`), in
-every shard's report and every merge's. A refusal of either, whose line is its
-label's, records the label, and of one expectation held at groups alone that
+keeps its bytes; the spec test's summary counts them as groups, in its words of
+what it reduces, "at each corner (1 group): ...", beside its line of an
+`after_layout` subset's conditions, and its diagnostics too, "falls short at 1
+of 3 group(s)", "meets its limit at all its 3 group(s)", whose words of a label
+of conditions keep their bytes. A label's evaluations are of one kind, at each
+of its test's conditions or at groups of them: the checker refuses a label that
+an expectation held at conditions and one held at groups share, at the later,
+and keeps one that two of one kind share, so that a label's count is of one noun
+and its line in the view of one kind; of `each(...)` it holds each label that
+its keys give where they are known before a run, the keys of a dict that it
+writes or of a dict by key that it reads, whose keys are the collection's
+(`labels_known`), and of keys that only the measurements know the run refuses a
+label of two kinds before it summarizes it, its test's error and no summary, as
+it refuses one of two units (`summaries::unit_problems`), in every shard's
+report and every merge's. A refusal of either, whose line is its label's,
+records the label, and of one expectation held at groups alone that
 expectation's position (`TestError.label`, `TestError.expectation`), and is made
 again of a merge's measurements, keyed by test and label, its units in their
 sorted order, so that shards that each refused it, merged in any order, say it
@@ -5431,12 +5432,16 @@ compiled to binary by binary_proto's compiler of `ledare.SpecReport` and merged
 as the check's test merges them (the reading crate's `merges`); a cell is the
 measurement of its test's condition, the condition's index the runner's, by
 which a call is named, so that what the call returned, decoded by the types'
-descriptors, stands beside it; what the results rest on is in the words of the
-spec test and the tables (`words`). Each line is drawn on its own scale, as a
-designer reads a corner sweep against its limit, and the table puts the tightest
-line first by one rule in Rust that its header and the summary's "Tightest" read
-too (results.rs, `tightest_first`): the report's relative margin; of a margin in
-dB, which the report gives none of, the ratio that it stands for less 1, as the
+descriptors, stands beside it; a group's measurement of a reduction over the
+test's conditions, told by its mark (`Measurement.group`) before any joins a
+condition, has a place of its own in its line, which then has no condition's
+cell ("A line of an expectation held at groups of its test's conditions is its
+groups, ..."); what the results rest on is in the words of the spec test and the
+tables (`words`). Each line is drawn on its own scale, as a designer reads a
+corner sweep against its limit, and the table puts the tightest line first by
+one rule in Rust that its header and the summary's "Tightest" read too
+(results.rs, `tightest_first`): the report's relative margin; of a margin in dB,
+which the report gives none of, the ratio that it stands for less 1, as the
 quantities' library converts a level of the judged field's dimension (20 log10
 of V/V, 10 log10 of W/W), which the page writes beside other lines' percentages
 as "≈ +6.7%", the margin itself still in dB; a line with neither after those
@@ -5664,6 +5669,48 @@ while rarely being needed beside type figures), while `--fragment`,
 `--saved-curves`, and `--all-curves` combine freely on the `bench_view` command
 line. _Rejected:_ adding extra pages as outputs of `LedareBenchView` (would run
 them even when only the default standalone page is requested).
+
+**A line of an expectation held at groups of its test's conditions is its
+groups, each a place of its own, its identity, its measurement's cell and the
+conditions whose calls its members read; its worst is a group's; and the view,
+as the spec test's summary, says what it reduces back in words
+(proposals/spec_reductions.md, step 5).** A line's cells are indexed by its
+test's conditions and its worst found by a condition, so a group, which no
+condition is, has none of them: the view tells a group's measurement by its mark
+before it joins a condition (results.rs), so that the view's action, which fails
+on a measurement of none of its test's conditions, takes it, and gives the line
+`Line.groups` (`GroupCell`, bench_view.proto), in the report's order, each its
+name, the group's condition as `describe_condition` says it, "ss, vdd 1.98 V,
+over temperature", its cell, ranked among the groups by the report's own order,
+and the page's indices of the test's conditions whose calls its group and its
+reductions' members read, directly or through earlier reductions
+(`ConditionMember.conditions`), which link it to the conditions' calls, and
+`Line.worst_group`, the summary's worst's group, its condition's cells left
+empty and `worst` none. The page's data (results_html.rs) gives a line of groups
+its groups, `gr`, each its name, its conditions and its cell as a condition's is
+written, its worst group, `wg`, and what it reduces, `rd`, and no other line any
+of them, so that every view of no such line keeps its bytes; the page
+(js/model.mjs) reads a line of groups as no condition's cells, its `worst` none
+and its worst group apart, so that what draws a line by its conditions draws
+none of it, while its row, its readout and its limit read its worst group, its
+strip draws a dot a group, and its pane says what it reduces and each group, its
+value, its margin and the conditions of the calls that it reads. What it reduces
+is said back in words (reading::words, `describe_group`), by its group's record:
+the axes that it keeps and its groups' count, "at each corner and supply (15
+groups)", "of the whole test (1 group)", then each reduction that the
+expectation reads itself, those that no member reads, "spread, the peak-to-peak
+over 3 points of temperature"; the spec test's summary says them in place of its
+conditions' count. An expectation's value as the view writes it keeps a
+reduction's `over` and `per`. framework_tests' spec_view_blocks_test holds a
+group's measurement to a place of its line's groups and its summary's worst to
+the line's worst group. *Rejected:* a group's value in each of its conditions'
+cells (a reader would take a condition's cell for the group's, as the proposal's
+"What a report keeps" refuses, and the report's order would rank a group once a
+condition); a line's cells indexed by its groups (what draws a line by its
+conditions, its grid, its strip and its values across them, would name a group
+by a condition); the argument's expression in the words (the report records the
+reduction and its derived value's name, not the expression, and the line's claim
+writes it).
 
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it

@@ -1023,15 +1023,19 @@ spec(
   collapse, `ss, vdd 1.98 V, over temperature`, `over input`; an error at a
   group's condition, which holds no record, is said by the corner, the
   temperature and the supply that its condition lacks, as the datasheet and the
-  sign-off table say it; and the datasheet, a sweep's table and the spec test's
-  summary count a group's expectation's evaluations in groups, `over 1 group`,
-  its diagnostics `falls short at 1 of 3 group(s)`. A label is of one kind: one
-  that an expectation held at groups has labels no expectation held at each
-  condition, as its evaluations would be counted as neither. The checker refuses
-  it of every label that it knows, an `each(...)`'s too, its label with each key
-  in its `{}`, of a dict that it writes, `each({"span": ...})`, or of a dict by
-  key that it reads, whose keys are the collection's; of an `each(...)` over
-  keys that only the run's measurements know, the run refuses the label,
+  sign-off table say it; and the datasheet and a sweep's table count a group's
+  expectation's evaluations in groups, its diagnostics too,
+  `falls short at 1 of 3 group(s)`; the spec test's summary and the verification
+  view say what it reduces back in words, which count its groups,
+  `at each corner and supply (15 groups): the peak-to-peak over 3 points of temperature`,
+  and the view gives each group a place of its own in its line, named by its
+  record, with the conditions whose calls its members read. A label is of one
+  kind: one that an expectation held at groups has labels no expectation held at
+  each condition, as its evaluations would be counted as neither. The checker
+  refuses it of every label that it knows, an `each(...)`'s too, its label with
+  each key in its `{}`, of a dict that it writes, `each({"span": ...})`, or of a
+  dict by key that it reads, whose keys are the collection's; of an `each(...)`
+  over keys that only the run's measurements know, the run refuses the label,
   recording its test's error with the label, once however its shards came and in
   whatever order, and no summary of it. A test's
   `after_layout(conditions = ...)` runs each group of its reductions over
