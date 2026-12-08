@@ -1197,10 +1197,11 @@ and `after` are). A report records each column of the row in `Condition.swept`
 in its written unit, with no record of the table's axis name.
 
 - The axis's name and each column's name follow the same naming rules as
-  `sweep(...)`: named as a test is, and none of the condition's own. `columns`
-  lists at least one distinct column name, and `rows` lists at least one row,
-  each with one written quantity (`q(...)`) per column. `points(...)` takes no
-  `doc`.
+  `sweep(...)`: named as a test is, and none of the condition's own, but a
+  column may be named `supply`, which names an axis alone, as `over` and `per`
+  read a table by its axis's name, never by a column. `columns` lists at least
+  one distinct column name, and `rows` lists at least one row, each with one
+  written quantity (`q(...)`) per column. `points(...)` takes no `doc`.
 - A column is read, and the axis's name is not: `condition()["transition"]` is
   refused, naming the table's columns, and a column may not share a `points`
   axis's name.

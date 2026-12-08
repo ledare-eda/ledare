@@ -265,16 +265,29 @@ pub fn axis_refusal(name: &str) -> Option<String> {
     })
 }
 
+/// The condition's own names that a column of `points(...)` takes all the
+/// same: `supply`, an axis's name that a reduction over conditions names,
+/// which a column never is, as a points table is an axis by its own name
+/// alone, so that `condition()["supply"]` of a column named so reads it, as
+/// before a reduction named the supply.
+const COLUMN_TAKES: &[&str] = &["supply"];
+
 /// Why `name` can't be a column of `points(...)`, if it can't: it is a name,
-/// as an axis's is, and none of the condition's own.
+/// as an axis's is, and none of the condition's own dimensions and fields
+/// (`CONDITION_OWN` but `COLUMN_TAKES`).
 pub fn column_refusal(name: &str) -> Option<String> {
     if let Some(why) = refusal(name, "a column", Key::Name, true) {
         return Some(why);
     }
-    CONDITION_OWN.contains(&name).then(|| {
+    let own: Vec<&str> = CONDITION_OWN
+        .iter()
+        .copied()
+        .filter(|own| !COLUMN_TAKES.contains(own))
+        .collect();
+    own.contains(&name).then(|| {
         format!(
             "{q_name} is the condition's own: a column of points is named apart from the condition's dimensions and fields, {}",
-            crate::diagnostic::listed(CONDITION_OWN),
+            crate::diagnostic::listed(&own),
             q_name = crate::print::quote(name)
         )
     })

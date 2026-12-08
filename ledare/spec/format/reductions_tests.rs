@@ -411,6 +411,28 @@ fn a_reduction_over_conditions_names_each_axis_of_its_argument_once() {
             "spec:42:32: \"supply\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd, temperature and supply"
         ]
     );
+    // So is a points table, an axis by its own name; but a column, which no
+    // reduction names, takes the name as it did before reductions named the
+    // supply, and condition()["supply"] reads it.
+    let table = |name: &str| {
+        spec_with_test(
+            "",
+            &format!(
+                "        \"rails\": test(\n            conditions = points(\"{name}\", columns = [\"supply\"], rows = [[q(\"1.1 V\")], [q(\"1.2 V\")]]),\n            expect = [at_most(condition()[\"supply\"], q(\"1.3 V\"), label = \"rail_max\")],\n        ),"
+            ),
+        )
+    };
+    assert_eq!(
+        diagnostics(BENCH, &table("rail_state")),
+        Vec::<String>::new()
+    );
+    let refused = diagnostics(BENCH, &table("supply"));
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0]
+            .contains("\"supply\" is the condition's own: an axis of the block's is named apart"),
+        "{refused:?}"
+    );
 }
 
 #[test]
