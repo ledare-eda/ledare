@@ -8,10 +8,11 @@
 // exercise binary64 `long double` as on Apple arm64.
 //
 // Exercises invariants that high-level SPICE decks alone can mask:
-// 1. Exact ladder rung sequences (`{1e-3}`, `{1e-3, 0.1}`, `{1e-3, 0.1, 0.5}`,
-//    `{1e-3, 0.1, 0.5, 1.0}`, explicit `pivrel=0.5 -> {0.5, 1.0}`) and
-//    immediate `Common->tol` restoration after `SMPluFac` / `SMPreorder`
-//    returns (before any later `SMPreorder` reloads `pivrel`).
+// 1. Exact ladder rung sequences (`{1e-3}`, `{1e-3, 0.5}`, `{1e-3, 0.5, 1.0}`,
+//    explicit `pivrel=0.05 -> {0.05, 0.5}`, `pivrel=0.1 -> {0.1, 0.5}`,
+//    `pivrel=0.5 -> {0.5, 1.0}` — verifying `0.1` is skipped as an escalation
+//    rung) and immediate `Common->tol` restoration after `SMPluFac` /
+//    `SMPreorder` returns (before any later `SMPreorder` reloads `pivrel`).
 // 2. OOM (`KLU_OUT_OF_MEMORY`) fault injection inside replacement `klu_factor`
 //    (on rung 0 and on escalated rung `0.5`): `KLUmatrixNumeric` stays
 //    non-NULL, `E_NOMEM` and `Common->status == KLU_OUT_OF_MEMORY` are
@@ -241,10 +242,11 @@ static int TestLadderRungsAndImmediateTolRestore(void) {
     SMPdestroy(&mat);
   }
 
-  // 2. Rung 0.1 (N = 10, eps = 2e-3): tries {1e-3, 0.1} and stops at 0.1.
+  // 2. Small-eps escalation (N = 10, eps = 2e-3): skips marginal 0.1 and
+  //    escalates directly from 1e-3 to 0.5.
   {
     const int n = 10;
-    const double want[2] = {1e-3, 0.1};
+    const double want[2] = {1e-3, 0.5};
     SMPmatrix mat;
     double* a = (double*)malloc((size_t)(n * n) * sizeof(double));
     CHECK(a != NULL);
@@ -263,17 +265,23 @@ static int TestLadderRungsAndImmediateTolRestore(void) {
     CHECK(TraceEquals(want, 2));
     CHECK(klu->KLUmatrixCommon->tol == 1e-3);
     CHECK(klu->KLUrgrowthCheckResidual == 0);
+    CHECK(klu_rgrowth(klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
+                      klu->KLUmatrixSymbolic, klu->KLUmatrixNumeric,
+                      klu->KLUmatrixCommon) != 0);
+    CHECK(klu->KLUmatrixCommon->rgrowth >= 1e-2);
     SMPdestroy(&mat);
     free(a);
   }
 
-  // 3. Rung 0.5 (N = 26, eps = 0.15): tries {1e-3, 0.1, 0.5}, plus explicit
-  //    pivrel = 0.05 -> {0.05, 0.1, 0.5}, and direct SMPreorder -> {1e-3, 0.1,
-  //    0.5}, restoring Common->tol immediately on return each time.
+  // 3. Rung 0.5 (N = 26, eps = 0.15): tries {1e-3, 0.5}, explicit
+  //    pivrel = 0.05 -> {0.05, 0.5}, explicit pivrel = 0.1 -> {0.1, 0.5}, and
+  //    direct SMPreorder -> {1e-3, 0.5}, restoring Common->tol immediately on
+  //    return each time.
   {
     const int n = 26;
-    const double want_stock[3] = {1e-3, 0.1, 0.5};
-    const double want_explicit[3] = {0.05, 0.1, 0.5};
+    const double want_stock[2] = {1e-3, 0.5};
+    const double want_piv005[2] = {0.05, 0.5};
+    const double want_piv01[2] = {0.1, 0.5};
     SMPmatrix mat;
     double* a = (double*)malloc((size_t)(n * n) * sizeof(double));
     CHECK(a != NULL);
@@ -291,7 +299,7 @@ static int TestLadderRungsAndImmediateTolRestore(void) {
     InstallHooks(klu, 1, -1.0, 0);
     CHECK(SMPluFac(&mat, 1e-13, 0.0) == 0);
     RemoveHooks(klu);
-    CHECK(TraceEquals(want_stock, 3));
+    CHECK(TraceEquals(want_stock, 2));
     CHECK(klu->KLUmatrixCommon->tol == 1e-3);
     CHECK(klu->KLUrgrowthCheckResidual == 0);
     CHECK(klu_rgrowth(klu->KLUmatrixAp, klu->KLUmatrixAi, klu->KLUmatrixAx,
@@ -308,15 +316,27 @@ static int TestLadderRungsAndImmediateTolRestore(void) {
     InstallHooks(klu, 1, -1.0, 0);
     CHECK(SMPluFac(&mat, 1e-13, 0.0) == 0);
     RemoveHooks(klu);
-    CHECK(TraceEquals(want_explicit, 3));
+    CHECK(TraceEquals(want_piv005, 2));
     CHECK(klu->KLUmatrixCommon->tol == 0.05);
+
+    FillWilkinson(a, n, 100.0);
+    FillDense(&mat, n, a);
+    CHECK(SMPreorder(&mat, 1e-13, 0.1, 0.0) == 0);
+    CHECK(klu->KLUmatrixCommon->tol == 0.1);
+    FillWilkinson(a, n, 0.15);
+    FillDense(&mat, n, a);
+    InstallHooks(klu, 1, -1.0, 0);
+    CHECK(SMPluFac(&mat, 1e-13, 0.0) == 0);
+    RemoveHooks(klu);
+    CHECK(TraceEquals(want_piv01, 2));
+    CHECK(klu->KLUmatrixCommon->tol == 0.1);
 
     FillWilkinson(a, n, 0.15);
     FillDense(&mat, n, a);
     InstallHooks(klu, 1, -1.0, 0);
     CHECK(SMPreorder(&mat, 1e-13, 1e-3, 0.0) == 0);
     RemoveHooks(klu);
-    CHECK(TraceEquals(want_stock, 3));
+    CHECK(TraceEquals(want_stock, 2));
     CHECK(klu->KLUmatrixCommon->tol == 1e-3);
     CHECK(klu->KLUrgrowthCheckResidual == 0);
 
@@ -324,11 +344,11 @@ static int TestLadderRungsAndImmediateTolRestore(void) {
     free(a);
   }
 
-  // 4. Rung 1.0 (N = 56, eps = 0.55): stock tries {1e-3, 0.1, 0.5, 1.0}, and
+  // 4. Rung 1.0 (N = 56, eps = 0.55): stock tries {1e-3, 0.5, 1.0}, and
   //    explicit pivrel = 0.5 skips <= 0.5 and tries {0.5, 1.0}.
   {
     const int n56 = 56;
-    const double want_stock[4] = {1e-3, 0.1, 0.5, 1.0};
+    const double want_stock[3] = {1e-3, 0.5, 1.0};
     const double want_piv05[2] = {0.5, 1.0};
     SMPmatrix mat56;
     double* a56 = (double*)malloc((size_t)(n56 * n56) * sizeof(double));
@@ -344,7 +364,7 @@ static int TestLadderRungsAndImmediateTolRestore(void) {
     InstallHooks(klu56, 1, -1.0, 0);
     CHECK(SMPluFac(&mat56, 1e-13, 0.0) == 0);
     RemoveHooks(klu56);
-    CHECK(TraceEquals(want_stock, 4));
+    CHECK(TraceEquals(want_stock, 3));
     CHECK(klu56->KLUmatrixCommon->tol == 1e-3);
 
     FillWilkinson(a56, n56, 100.0);
@@ -408,8 +428,8 @@ static int TestOomDuringReplacementKeepsNumericAndReportsEnomem(void) {
     SMPdestroy(&mat);
   }
 
-  // Subtest B: OOM on escalated rung tol = 0.5 (after saved_tol and 0.1
-  // succeeded on N = 26, eps = 0.15).
+  // Subtest B: OOM on escalated rung tol = 0.5 (after saved_tol succeeded on
+  // N = 26, eps = 0.15).
   {
     const int n = 26;
     SMPmatrix mat;
@@ -481,13 +501,13 @@ static int TestSingularDuringReplacementFactorization(void) {
 }
 
 static int TestExhaustedLadderChecksResidual(void) {
-  // Subtest A: N = 56, eps = 1.0 exhausts the ladder across all 4 rungs and
+  // Subtest A: N = 56, eps = 1.0 exhausts the ladder across all 3 rungs and
   // produces a corrupted solve; SMPsolve must return E_BADMATRIX before
   // touching RHS (leaving errMsg NULL) on both the initial exhausted-ladder
   // solve and on a repeated SMPluFac call where rg >= KLUrgrowthFloor.
   {
     const int n = 56;
-    const double want[4] = {1e-3, 0.1, 0.5, 1.0};
+    const double want[3] = {1e-3, 0.5, 1.0};
     SMPmatrix mat;
     double* a = (double*)malloc((size_t)(n * n) * sizeof(double));
     double* rhs = (double*)calloc((size_t)(n + 1), sizeof(double));
@@ -505,7 +525,7 @@ static int TestExhaustedLadderChecksResidual(void) {
     InstallHooks(klu, 1, -1.0, 0);
     CHECK(SMPluFac(&mat, 1e-13, 0.0) == 0);
     RemoveHooks(klu);
-    CHECK(TraceEquals(want, 4));
+    CHECK(TraceEquals(want, 3));
     CHECK(klu->KLUmatrixCommon->tol == 1e-3);
     CHECK(klu->KLUrgrowthCheckResidual == 1);
     CHECK(klu->KLUrgrowthFloor > 0.0);

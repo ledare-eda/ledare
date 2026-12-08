@@ -9,7 +9,8 @@ Verifies that ngspice's KLU interface (`src/maths/KLU/klusmp.c`,
 `src/spicelib/analysis/tfanal.c`) checks reciprocal pivot growth (`klu_rgrowth`)
 after `klu_refactor` and `SMPreorder`, factors anew with `klu_factor` while
 keeping the previous `Numeric` object alive until a replacement succeeds,
-escalates `Common->tol` through `{0.1, 0.5, 1.0}` when growth persists,
+escalates `Common->tol` through `{0.5, 1.0}` when growth persists (skipping the
+marginal `0.1` tolerance),
 restores `Common->tol` on every return path, keeps diagnostic failures distinct
 from measured growth, verifies the row-normalized linear residual if severe
 growth remains after exhausting the ladder, and returns solve status from
@@ -18,9 +19,10 @@ growth remains after exhausting the ladder, and returns solve status from
 
 1. Direct SMP/KLU unit tests (`@ngspice//:klu_refactor_rgrowth_unit_test` and
    binary64 `long double` variant `@ngspice//:klu_refactor_rgrowth_unit_test_ld64`):
-   - Exact ladder rung sequences (`{1e-3}`, `{1e-3, 0.1}`, `{1e-3, 0.1, 0.5}`,
-     `{1e-3, 0.1, 0.5, 1.0}`, explicit `pivrel=0.5 -> {0.5, 1.0}`) and immediate
-     `Common->tol` restoration after `SMPluFac` and `SMPreorder` return.
+   - Exact ladder rung sequences (`{1e-3}`, `{1e-3, 0.5}`, `{1e-3, 0.5, 1.0}`,
+     explicit `pivrel=0.05 -> {0.05, 0.5}`, `pivrel=0.1 -> {0.1, 0.5}`,
+     `pivrel=0.5 -> {0.5, 1.0}`) and immediate `Common->tol` restoration after
+     `SMPluFac` and `SMPreorder` return.
    - `KLU_OUT_OF_MEMORY` fault injection inside replacement `klu_factor` (on
      rung 0 and on escalated rung `tol = 0.5`): `KLUmatrixNumeric` stays
      non-NULL, `E_NOMEM` and `Common->status == KLU_OUT_OF_MEMORY` are
@@ -50,8 +52,8 @@ growth remains after exhausting the ladder, and returns solve status from
    at `t = 4.0379e-10 s` with `Timestep too small`).
 3. Decaying-diagonal 2x2 transient (stock `pivrel` recovery).
 4. Structurally dense Wilkinson transients (static and mid-transient step-jump
-   from `100.0` to `eps`, verified to climb the exact claimed rungs `0.1`,
-   `0.5`, and `1.0`, plus explicit `pivrel=0.5 -> 1.0`) matching SPARSE.
+   from `100.0` to `eps`, verified to climb the exact claimed rungs `0.5` and
+   `1.0`, plus explicit `pivrel=0.5 -> 1.0`) matching SPARSE.
 5. Equal-pivot exhausted-ladder OP (`N = 56, eps = 1.0` with stepping on and
    off, plus `N = 56` step-jump transient) rejecting corrupted solves with
    `status=1`, while `N = 26, eps = 1.0` (unscaled and scaled by `6e307`)
@@ -481,11 +483,12 @@ class KluRefactorRgrowthTest(unittest.TestCase):
     def test_wilkinson_escalation_ladder_matches_sparse(self) -> None:
         cases = [
             # (name, N, eps, klu_options)
-            ("esc_0.1", 10, 2e-3, ".options klu"),
+            # N=10, eps=2e-3 skips marginal 0.1 and escalates straight to 0.5.
+            ("skip_0.1_to_0.5", 10, 2e-3, ".options klu"),
             ("esc_0.5", 26, 0.15, ".options klu"),
             ("esc_1.0", 56, 0.55, ".options klu"),
-            # Explicit pivrel=0.5 skips the 0.1 and 0.5 ladder rungs and still
-            # escalates to 1.0 when eps=0.55.
+            # Explicit pivrel=0.5 skips <= 0.5 and still escalates to 1.0 when
+            # eps=0.55.
             ("explicit_pivrel_0.5_esc_1.0", 56, 0.55, ".options klu pivrel=0.5"),
         ]
         for name, n, eps, klu_opts in cases:
@@ -517,7 +520,7 @@ class KluRefactorRgrowthTest(unittest.TestCase):
         # SMPluFac (never SMPreorder) to climb the exact claimed ladder rung;
         # compare end state against the static SPARSE OP solution at `eps`.
         for name, n, eps, klu_opts in (
-            ("step_esc_0.1", 10, 2e-3, ".options klu"),
+            ("step_skip_0.1_to_0.5", 10, 2e-3, ".options klu"),
             ("step_esc_0.5", 26, 0.15, ".options klu"),
             ("step_esc_1.0", 56, 0.55, ".options klu"),
             ("step_pivrel_0.5_esc_1.0", 56, 0.55, ".options klu pivrel=0.5"),
