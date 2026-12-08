@@ -277,6 +277,13 @@ pub(crate) fn own_statements(
     Ok(found)
 }
 
+/// Full slash-separated path of a planned subcell from the block's own layout
+/// down (as [`subcell_paths`] computes it).
+pub(crate) fn own_path((planned, index): &(Planned, usize)) -> String {
+    let paths = subcell_paths(&planned.parts);
+    paths[&planned.parts[*index].1.name].clone()
+}
+
 /// The parameters' statements, `stated`, that the run of `inputs` states:
 /// those of its own drawing ([`own_statements`]), a subcell's, planned as
 /// `planned`, or the block's own layout's, whose run plans the tree only
@@ -312,14 +319,6 @@ pub(crate) fn drawn_statements(
     };
     let paths: BTreeSet<&str> = paths.values().map(String::as_str).collect();
     own_statements(stated, &own, &paths).map_err(|words| vec![Diagnostic::nowhere(words)])
-}
-
-/// The path of the subcell whose run is planned as `planned`, the names of
-/// the subcells that place it from the block's own layout down and its own,
-/// as the parameters' `at` names a subcell's via or head before its `/`.
-pub(crate) fn own_path(planned: &(Planned, usize)) -> String {
-    let (planned, index) = planned;
-    subcell_paths(&planned.parts)[&planned.parts[*index].1.name].clone()
 }
 
 /// The subcells of the plan of the script of `inputs`, each its level and

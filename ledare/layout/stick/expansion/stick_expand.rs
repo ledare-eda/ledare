@@ -360,15 +360,21 @@ fn run() -> Result<bool, String> {
                 println!("The cells' pins that no symmetry statement gives an image:");
                 for unpaired in &expanded.unpaired {
                     let line = line_of(&text, unpaired.statement_start);
-                    let listed = Diagnostic::new(
-                        Span::new(unpaired.start, unpaired.end),
+                    let message = if unpaired.reason.is_empty() {
                         format!(
                             "{} has no image under the symmetry statement at line {line} that \
                              compares it, as the rows place it",
                             unpaired.pin
-                        ),
-                    )
-                    .in_variant(&label);
+                        )
+                    } else {
+                        format!(
+                            "{} has no image under the symmetry statement at line {line} that \
+                             compares it, as the rows place it: {}",
+                            unpaired.pin, unpaired.reason
+                        )
+                    };
+                    let listed = Diagnostic::new(Span::new(unpaired.start, unpaired.end), message)
+                        .in_variant(&label);
                     print!("{}", listed.render(name, &text));
                 }
             }

@@ -49,6 +49,9 @@ pub mod request;
 #[path = "applied.rs"]
 pub mod applied;
 
+#[path = "cell_cuts.rs"]
+mod cell_cuts;
+
 #[path = "strips.rs"]
 pub mod strips;
 
@@ -413,6 +416,7 @@ fn prepare(
     let given = if heads { placed.clone() } else { given };
     named_alike(drawing, &graph, &module.name)?;
     heads_paired(drawing, &graph, &module.name)?;
+    cell_cuts::check(expanded, &placed, inputs, module)?;
     Ok(Prepared {
         graph,
         given,

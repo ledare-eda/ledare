@@ -983,6 +983,11 @@ correspondences:
 withins:
   left_end(strips), up_left, right_end(strips)/up_left/strips-top: up_left/strips-top within row.strips, by its points, labelled left_end(strips), up_left, right_end(strips)
   left_end(strips), up_right, right_end(strips)/up_right/strips-top: up_right/strips-top within row.strips, by its points, labelled left_end(strips), up_right, right_end(strips)
+paired cell pins:
+  mirror_x(columns = {up_left: up_right}):
+    strips.XS.h ~ strips.XU.h
+    strips.XS.d ~ strips.XU.d
+    strips.XS.s ~ strips.XU.s
 provenance:
   up_left.top: cells_flush_pair.stk:9:17: the end of `up_left` at the cell's top edge
   up_right.top: cells_flush_pair.stk:10:17: the end of `up_right` at the cell's top edge
@@ -1183,6 +1188,11 @@ correspondences:
 withins:
   left_end(upper), b, right_end(upper)/b/t_low-top: b/t_low-top within row.upper, by its points, labelled left_end(upper), b, right_end(upper)
   left_end(lower), a, right_end(lower)/a/bottom-t_up: a/bottom-t_up within row.lower, by its points, labelled left_end(lower), a, right_end(lower)
+paired cell pins:
+  half_turn(columns = {a: b}):
+    upper.XV.h ~ lower.XW.h
+    upper.XV.d ~ lower.XW.d
+    upper.XV.s ~ lower.XW.s
 provenance:
   b.top: cells_half_turn_unordered.stk:9:17: the end of `b` at the cell's top edge
   a.bottom: cells_half_turn_unordered.stk:10:17: the end of `a` at the cell's bottom edge
@@ -1359,6 +1369,9 @@ correspondences:
 unpaired pins:
   lone.X7.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}), taken at cells_layers.stk:22:30
   lone.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}), taken at cells_layers.stk:19:34
+paired cell pins:
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}):
+    lone.X7.r ~ lone.X7.l
 provenance:
   ci.top: cells_layers.stk:8:17: the end of `ci` at the cell's top edge
   co.top: cells_layers.stk:9:17: the end of `co` at the cell's top edge
@@ -1434,6 +1447,9 @@ orders:
 correspondences:
   mirror_x(nets = {"outp": "outn"}, columns = {cl: cr}): mirror_x about lone.X7.r, lone.X7.l
     cl@t_b ~ cr@t_b
+paired cell pins:
+  mirror_x(nets = {"outp": "outn"}, columns = {cl: cr}):
+    lone.X7.r ~ lone.X7.l
 provenance:
   cl.top: cells_lone_centre.stk:9:17: the end of `cl` at the cell's top edge
   cr.top: cells_lone_centre.stk:10:17: the end of `cr` at the cell's top edge
@@ -1604,6 +1620,13 @@ correspondences:
     t_in.inn/pair.XN.a.via ~ t_in.inp/pair.XP.a.via
     t_out.outn/pair.XN.y.0.via ~ t_out.outp/pair.XP.y.0.via
     t_out.outn/pair.XN.y.1.via ~ t_out.outp/pair.XP.y.1.via
+paired cell pins:
+  mirror_x(nets = schematic()):
+    pair.XP.a ~ pair.XN.a
+    pair.XP.y.1 ~ pair.XN.y.1
+    pair.XP.y.0 ~ pair.XN.y.0
+    pair.XP.vdd ~ pair.XN.vdd
+    pair.XP.vss ~ pair.XN.vss
 provenance:
   pair.XP.a: cells_mirror.stk:17:41: one of `pair`'s pins of "inp"
   t_in.inp/pair.XP.a.via: cells_mirror.stk:17:41: the via of the wire of "inp" on `t_in` on one of `pair`'s pins of "inp"
@@ -2062,6 +2085,10 @@ unpaired pins:
   other.X9.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:23:9
   other.X9.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:23:9
   axis.XT.c under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_passed.stk:24:9
+paired cell pins:
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}):
+    lone.X7.r ~ lone.X7.l
+    other.X9.r ~ other.X9.l
 provenance:
   native.lone.X7.l: cells_passed.stk:12:17: the support of one of `lone`'s pins of "outp", as the rows place it
   native.lone.X7.r: cells_passed.stk:12:17: the support of one of `lone`'s pins of "outn", as the rows place it
@@ -2107,6 +2134,10 @@ unpaired pins:
   lone.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]), taken at cells_passed_within.stk:28:9
   other.X9.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]), taken at cells_passed_within.stk:29:9
   other.X9.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]), taken at cells_passed_within.stk:29:9
+paired cell pins:
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]):
+    lone.X7.r ~ lone.X7.l
+    other.X9.r ~ other.X9.l
 provenance:
   native.lone.X7.l: cells_passed_within.stk:18:17: the support of one of `lone`'s pins of "outp", as the rows place it
   native.lone.X7.r: cells_passed_within.stk:18:17: the support of one of `lone`'s pins of "outn", as the rows place it
@@ -3317,6 +3348,10 @@ unpaired pins:
   top.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical.stk:18:30
   bottom.X9.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical.stk:19:52
   bottom.X9.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}), taken at cells_vertical.stk:18:52
+paired cell pins:
+  mirror_x(nets = {"inp": "inn", "outp": "outn"}):
+    top.X7.r ~ top.X7.l
+    bottom.X9.r ~ bottom.X9.l
 provenance:
   top.X7.l: cells_vertical.stk:16:31: one of `top`'s pins of "outp"
   strap.outp.top-bottom/top.X7.l.via: cells_vertical.stk:16:31: the via of the strap strap.outp.top-bottom on one of `top`'s pins of "outp"

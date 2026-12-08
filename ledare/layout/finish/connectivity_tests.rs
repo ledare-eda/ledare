@@ -2648,3 +2648,29 @@ fn klayout_answers_the_boundaries_that_it_takes_as_the_crate_does() {
     );
     assert_eq!(meetings(&[Rect::new(0, 0, 10, 10)], (1 << 32) - 1, 5), []);
 }
+
+#[test]
+fn components_joins_touching_conductors_and_overlapping_cuts() {
+    let tech = sky130();
+    let conductors = vec![
+        s("m1", 0, 0, 200, 200, "a"),
+        s("m1", 200, 0, 400, 200, "a"),   // touches conductor 0
+        s("li", 0, 0, 400, 200, "a"),     // joined by mcon cut 0
+        s("m1", 5000, 0, 5200, 200, "a"), // separate component
+    ];
+    let cuts = vec![s("mcon", 50, 50, 150, 150, "a")];
+    let comps = components(&conductors, &cuts, &tech).expect("components");
+    assert_eq!(comps.root(0), 0);
+    assert_eq!(comps.root(1), 0);
+    assert_eq!(comps.root(2), 0);
+    assert_eq!(comps.root(4), 0); // cut index = conductors.len() + 0
+    assert_eq!(comps.root(3), 3);
+    assert_eq!(
+        comps.roots_overlapping("m1", &Rect::new(0, 0, 50, 50)),
+        BTreeSet::from([0])
+    );
+    assert_eq!(
+        comps.roots_overlapping("m1", &Rect::new(5050, 50, 5150, 150)),
+        BTreeSet::from([3])
+    );
+}

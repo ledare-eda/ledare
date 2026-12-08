@@ -137,6 +137,33 @@ message Expanded {
   // that end to a column that the strap doesn't list, ..."). In the order of
   // the straps, then of their landings.
   repeated RunOnUnder run_on = 16;
+  // The pins of rows of cells' cells that each pairing pairs as mirror
+  // images, in the order of the pairings (`CellPinPairs`); the lowering
+  // reads none of it, and the drawing step compares the placed cells' stated
+  // cut choices across them (draw/cell_cuts.rs).
+  repeated CellPinPairs cell_pin_pairs = 18;
+  // Full slash-separated path of this subcell from the block's own layout
+  // down (`"outer/mid"` for `mid` placed inside `outer`; empty for the
+  // block's own layout and for stick diagrams), as `procedural/plan.rs`
+  // computes it. Used by `draw/cell_cuts.rs` to quote full `single_cuts.at`
+  // paths from the parameters' root at any nesting depth.
+  string subcell_path = 19;
+}
+
+// The pins of rows of cells' cells that one pairing pairs as mirror images,
+// each pair by its two pins' names in the placed rows (`<row>.<instance>.<port>`
+// or `<row>.<instance>.<port>.<k>`), as what wrote the expansion paired them:
+// a diagram's symmetry statement the pins of two sets of rows of cells that it
+// pairs, each with the image set's at its mirror place on its layer as placed,
+// whether joined through a via, on its own metal, or passed through, and
+// whether or not the statement pairs any node of the routing; a script's
+// `correspondence` or `image` the cell-pin terminals that it pairs, or the
+// vias that stand at those; never `about`, the centre.
+message CellPinPairs {
+  // The pairing's name: its correspondence's, or, of a diagram's statement
+  // that pairs no node, the statement's.
+  string name = 1;
+  repeated ledare.routing.Pair pins = 2;
 }
 
 // A strap's landing on a rail's end beyond which the rail is taken on to
@@ -250,6 +277,10 @@ message UnpairedPin {
   // Where the statement's text starts, in bytes of the diagram's file,
   // whose line names it, as `stick_check` names a statement.
   uint32 statement_start = 6;
+  // Optional reason why this pin was left unpaired when multiple stacked pins
+  // share `(layer, x)` and cannot be uniquely paired at expansion (empty for
+  // ordinary pins with no image as placed).
+  string reason = 7;
 }
 
 // A port of this cell that a `pass_through` passes, and the rows' contacts
