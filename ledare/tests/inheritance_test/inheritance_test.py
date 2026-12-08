@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""End-to-end Step 2 sign-off inheritance tests across judge, signoff_tree,
-signoff_table, and signoff_view for redundant_cuts, well_bias, and
-matched_cuts."""
+"""End-to-end Step 2 and Step 3 sign-off inheritance tests across judge,
+signoff_tree, signoff_table, and signoff_view for redundant_cuts, well_bias,
+matched_cuts, tap_contacts, contact_coverage, mos_capacitor_area,
+speed_critical_fanout, and routing_over_resistors."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from typing import Any
 from python.runfiles import runfiles
 
 from ledare.layout import cell_pb2
+from ledare.signoff import report_pb2
 
 _ARGS: argparse.Namespace | None = None
 
@@ -459,6 +461,216 @@ class InheritanceTest(unittest.TestCase):
             all(it.get("accepted_label") == "inherited" for it in mc_row["items"])
         )
 
+    def test_step_3_tap_contacts_joined_vs_separate_mirrored_and_pruned_fill(
+        self,
+    ) -> None:
+        assert _ARGS is not None
+        # Verify X2 is genuinely mirrored in tc_parent's cells.binpb.
+        library = cell_pb2.Library.FromString(
+            _runfile(_ARGS.tc_parent_cells).read_bytes()
+        )
+        (top,) = [c for c in library.cells if c.name == library.top]
+        placements = {pl.name: pl for pl in top.geometry.placements}
+        self.assertIn("X1", placements)
+        self.assertIn("X2", placements)
+        self.assertFalse(placements["X1"].mirror)
+        self.assertTrue(
+            placements["X2"].mirror,
+            f"expected X2 to be mirrored in tc_parent: {placements['X2']}",
+        )
+
+        # Verify SignoffReport.removed_fill is genuinely non-empty for mirrored X2.
+        report = report_pb2.SignoffReport.FromString(
+            _runfile(_ARGS.tc_parent_report).read_bytes()
+        )
+        pruned_paths = {rf.path for rf in report.removed_fill if rf.layers}
+        self.assertIn(
+            "X2",
+            pruned_paths,
+            f"expected tc_parent's m4 tracks to prune X2's fill: {report.removed_fill}",
+        )
+
+        # Parent passes judge + tree, inheriting mirrored X2's n-well even with
+        # pruned fill while owning the joined MP_TOP + X1 n-well.
+        rc, out, err, _ = _run_judge(_ARGS.tc_parent_args)
+        self.assertEqual(rc, 0, f"tc_parent stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn(
+            "tap_contacts: takes `//ledare/tests/inheritance_test:tc_leaf` (X2)",
+            out,
+        )
+        rc, out, err, _ = _run_judge(_ARGS.tc_parent_tree_args)
+        self.assertEqual(rc, 0, f"tc_parent tree stdout:\n{out}\nstderr:\n{err}")
+
+        # Table consistency and sign-off view agree: both own declined joined well
+        # and inherited X2 well appear cleanly.
+        rc, out, err = _run_consistency(
+            "//ledare/tests/inheritance_test:tc_parent_signoff_table",
+            _ARGS.tc_parent_table,
+            _ARGS.tc_parent_table_args,
+        )
+        self.assertEqual(rc, 0, f"tc_parent consistency failed:\n{out}\n{err}")
+        html, page = _read_view_json(_ARGS.tc_parent_view)
+        self.assertIn("<dt>Inherited</dt>", html)
+        tc_row = _find_row(page, "Tap contacts")
+        self.assertEqual(tc_row["rating"], "Not followed")
+        labels = {it.get("accepted_label") for it in tc_row["items"]}
+        self.assertIn("inherited", labels)
+        self.assertIn("declined", labels)
+
+        # Restating mirrored X2's inherited n-well fails naming tc_leaf.
+        rc, out, err, _ = _run_judge(_ARGS.tc_parent_restates_args)
+        self.assertNotEqual(rc, 0, f"tc_parent_restates must fail:\n{out}")
+        self.assertIn(
+            "which is `//ledare/tests/inheritance_test:tc_leaf`'s, as its own sign-off finds it; remove it",
+            out,
+        )
+
+        # Omitting the joined MP_TOP + X1 n-well fails Unlisted.
+        rc, out, err, _ = _run_judge(_ARGS.tc_parent_joined_unlisted_args)
+        self.assertNotEqual(rc, 0, f"tc_parent_joined_unlisted must fail:\n{out}")
+        self.assertIn("n-well of MP_TOP", out)
+
+    def test_step_3_contact_coverage_wholly_inherited_and_mixed_port_net(self) -> None:
+        assert _ARGS is not None
+        rc, out, err, _ = _run_judge(_ARGS.cc_parent_args)
+        self.assertEqual(rc, 0, f"cc_parent stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn(
+            "contact_coverage: takes `//ledare/tests/inheritance_test:cc_leaf` (X1, X2)",
+            out,
+        )
+        rc, out, err, _ = _run_judge(_ARGS.cc_parent_tree_args)
+        self.assertEqual(rc, 0, f"cc_parent tree stdout:\n{out}\nstderr:\n{err}")
+
+        rc, out, err = _run_consistency(
+            "//ledare/tests/inheritance_test:cc_parent_signoff_table",
+            _ARGS.cc_parent_table,
+            _ARGS.cc_parent_table_args,
+        )
+        self.assertEqual(rc, 0, f"cc_parent consistency failed:\n{out}\n{err}")
+        html, page = _read_view_json(_ARGS.cc_parent_view)
+        self.assertIn("<dt>Inherited</dt>", html)
+        cc_row = _find_row(page, "Contact coverage")
+        self.assertEqual(cc_row["rating"], "Not followed")
+        labels = {it.get("accepted_label") for it in cc_row["items"]}
+        self.assertIn("inherited", labels)
+        self.assertIn("declined", labels)
+
+        # Restating wholly-inherited d_only: diff fails naming cc_leaf.
+        rc, out, err, _ = _run_judge(_ARGS.cc_parent_restates_args)
+        self.assertNotEqual(rc, 0, f"cc_parent_restates must fail:\n{out}")
+        self.assertIn(
+            "which is `//ledare/tests/inheritance_test:cc_leaf`'s, as its own sign-off finds it; remove it",
+            out,
+        )
+
+        # Omitting mixed d_shared: diff fails Unlisted on parent's own residual run.
+        rc, out, err, _ = _run_judge(_ARGS.cc_parent_mixed_unlisted_args)
+        self.assertNotEqual(rc, 0, f"cc_parent_mixed_unlisted must fail:\n{out}")
+        self.assertIn("d_shared: diff", out)
+
+    def test_step_3_mos_capacitor_area_and_speed_critical_fanout(self) -> None:
+        assert _ARGS is not None
+        rc, out, err, _ = _run_judge(_ARGS.cap_fan_parent_args)
+        self.assertEqual(rc, 0, f"cap_fan_parent stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn(
+            "mos_capacitor_area: takes `//ledare/tests/inheritance_test:cap_fan_leaf` (X1)",
+            out,
+        )
+        self.assertIn(
+            "speed_critical_fanout: takes `//ledare/tests/inheritance_test:cap_fan_leaf` (X1)",
+            out,
+        )
+        rc, out, err, _ = _run_judge(_ARGS.cap_fan_parent_tree_args)
+        self.assertEqual(rc, 0, f"cap_fan_parent tree stdout:\n{out}\nstderr:\n{err}")
+
+        rc, out, err = _run_consistency(
+            "//ledare/tests/inheritance_test:cap_fan_parent_signoff_table",
+            _ARGS.cap_fan_parent_table,
+            _ARGS.cap_fan_parent_table_args,
+        )
+        self.assertEqual(rc, 0, f"cap_fan_parent consistency failed:\n{out}\n{err}")
+        html, page = _read_view_json(_ARGS.cap_fan_parent_view)
+        self.assertIn("<dt>Inherited</dt>", html)
+        for row_name in ("MOS capacitors' gate area", "Speed-critical fanout"):
+            row = _find_row(page, row_name)
+            self.assertEqual(row["rating"], "Not followed", row_name)
+            self.assertTrue(
+                any(it.get("accepted_label") == "inherited" for it in row["items"]),
+                f"expected inherited item on {row_name}: {row}",
+            )
+
+        # Restating both fails StaleListing naming cap_fan_leaf for both checks.
+        rc, out, err, _ = _run_judge(_ARGS.cap_fan_parent_restates_args)
+        self.assertNotEqual(rc, 0, f"cap_fan_parent_restates must fail:\n{out}")
+        self.assertIn("mos_capacitor_area's MOS capacitors", out)
+        self.assertIn("speed_critical_fanout's X1/clk", out)
+        self.assertIn(
+            "which is `//ledare/tests/inheritance_test:cap_fan_leaf`'s, as its own sign-off finds it; remove it",
+            out,
+        )
+
+        # Mismatched estimate_override (0.5 vs child's 1.0) rejects mos_capacitor_area
+        # baseline under Rule 4 while speed_critical_fanout still inherits.
+        rc, out, err, _ = _run_judge(_ARGS.cap_fan_parent_mismatch_override_args)
+        self.assertNotEqual(
+            rc, 0, f"cap_fan_parent_mismatch_override must fail:\n{out}"
+        )
+        self.assertIn("MOS capacitors", out)
+        self.assertNotIn("mos_capacitor_area: takes `", out)
+        self.assertIn(
+            "speed_critical_fanout: takes `//ledare/tests/inheritance_test:cap_fan_leaf` (X1)",
+            out,
+        )
+
+    def test_step_3_routing_over_resistors_sky130a_mirrored_and_parent_crossing(
+        self,
+    ) -> None:
+        assert _ARGS is not None
+        rc, out, err, _ = _run_judge(_ARGS.rr_parent_args)
+        self.assertEqual(rc, 0, f"rr_parent stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn(
+            "routing_over_resistors: takes `//ledare/tests/inheritance_test:rr_leaf` (X1)",
+            out,
+        )
+        rc, out, err, _ = _run_judge(_ARGS.rr_parent_tree_args)
+        self.assertEqual(rc, 0, f"rr_parent tree stdout:\n{out}\nstderr:\n{err}")
+
+        rc, out, err = _run_consistency(
+            "//ledare/tests/inheritance_test:rr_parent_signoff_table",
+            _ARGS.rr_parent_table,
+            _ARGS.rr_parent_table_args,
+        )
+        self.assertEqual(rc, 0, f"rr_parent consistency failed:\n{out}\n{err}")
+        html, page = _read_view_json(_ARGS.rr_parent_view)
+        self.assertIn("<dt>Inherited</dt>", html)
+        rr_row = _find_row(page, "Routing over resistors")
+        self.assertEqual(rr_row["rating"], "Not followed")
+        self.assertTrue(
+            all(it.get("accepted_label") == "inherited" for it in rr_row["items"]),
+            f"expected inherited item on Routing over resistors: {rr_row}",
+        )
+
+        # Restating X1:R1 fails StaleListing naming rr_leaf.
+        rc, out, err, _ = _run_judge(_ARGS.rr_parent_restates_args)
+        self.assertNotEqual(rc, 0, f"rr_parent_restates must fail:\n{out}")
+        self.assertIn(
+            "which is `//ledare/tests/inheritance_test:rr_leaf`'s, as its own sign-off finds it; remove it",
+            out,
+        )
+
+        # Adding a parent-owned m4 crossing over X1:R1 makes X1:R1 parent-owned
+        # while keeping DRC rule-clean (only routing_over_resistors fails).
+        rc, out, err, root = _run_judge(_ARGS.rr_parent_adds_crossing_args)
+        self.assertNotEqual(rc, 0, f"rr_parent_adds_crossing must fail:\n{out}")
+        self.assertIn("X1:R1", out)
+        self.assertNotIn("routing_over_resistors: takes `", out)
+        failed_checks = [
+            tc.attrib["name"]
+            for tc in root.iter("testcase")
+            if tc.find("failure") is not None
+        ]
+        self.assertEqual(failed_checks, ["routing_over_resistors"], out)
+
 
 def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser()
@@ -504,6 +716,36 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         "--wb-parent-gf180-view",
         "--wb-parent-sky130-view",
         "--mc-top-view",
+        "--tc-parent-args",
+        "--tc-parent-tree-args",
+        "--tc-parent-cells",
+        "--tc-parent-report",
+        "--tc-parent-table",
+        "--tc-parent-table-args",
+        "--tc-parent-view",
+        "--tc-parent-restates-args",
+        "--tc-parent-joined-unlisted-args",
+        "--cc-parent-args",
+        "--cc-parent-tree-args",
+        "--cc-parent-table",
+        "--cc-parent-table-args",
+        "--cc-parent-view",
+        "--cc-parent-restates-args",
+        "--cc-parent-mixed-unlisted-args",
+        "--cap-fan-parent-args",
+        "--cap-fan-parent-tree-args",
+        "--cap-fan-parent-table",
+        "--cap-fan-parent-table-args",
+        "--cap-fan-parent-view",
+        "--cap-fan-parent-restates-args",
+        "--cap-fan-parent-mismatch-override-args",
+        "--rr-parent-args",
+        "--rr-parent-tree-args",
+        "--rr-parent-table",
+        "--rr-parent-table-args",
+        "--rr-parent-view",
+        "--rr-parent-restates-args",
+        "--rr-parent-adds-crossing-args",
     ):
         parser.add_argument(flag, required=True)
     return parser.parse_known_args(argv)

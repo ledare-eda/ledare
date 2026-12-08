@@ -5768,3 +5768,145 @@ fn postlayout_subset_resting_populates_row_subset_clause_and_page_flag() {
     assert!(json["parts"][0]["rows"][0].get("subset_clause").is_some());
     assert!(json["parts"][0]["rows"][1].get("subset_clause").is_none());
 }
+
+#[test]
+fn step_3_inherited_cell_geometry_rows_map_places_focus_and_labels() {
+    use signoff_table_rust_proto::ledare::signoff::table::{Inherited, Place};
+
+    // Inherited tap_contacts substrate item (no x_um/y_um, no devices/nets -> focuses cell X1).
+    let tap_line = make_line(
+        "tap_contacts",
+        "Tap contacts",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "substrate".to_owned(),
+            held: true,
+            value: 2.5,
+            limit: 3.0,
+            ratio: 1.2,
+            unit: "%".to_owned(),
+            least: true,
+            over: true,
+            accepted_by: "inherited".to_owned(),
+            places: vec![Place {
+                cell: "X1".to_owned(),
+                child: "//blocks/leaf:leaf".to_owned(),
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Inherits from [`//blocks/leaf:leaf`](../leaf/leaf_signoff.md) (X1), as its own sign-off judges it: 1 finding".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/leaf:leaf".to_owned(),
+                instances: vec!["X1".to_owned()],
+                count: 1,
+                table: "../leaf/leaf_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    // Mixed contact_coverage row: own accepted run + inherited child run with point.
+    let cc_line = make_line(
+        "contact_coverage",
+        "Contact coverage",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            Item {
+                item: "vdd: diff".to_owned(),
+                held: true,
+                value: 0.4,
+                limit: 0.305,
+                ratio: 0.4 / 0.305,
+                unit: "um".to_owned(),
+                over: true,
+                accepted_by: "guideline_decline".to_owned(),
+                accepted: "parent diffusion".to_owned(),
+                places: vec![Place {
+                    x_um: Some(3.1),
+                    y_um: Some(0.2),
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+            Item {
+                item: "vdd: diff".to_owned(),
+                held: true,
+                value: 0.5,
+                limit: 0.305,
+                ratio: 0.5 / 0.305,
+                unit: "um".to_owned(),
+                over: true,
+                accepted_by: "inherited".to_owned(),
+                places: vec![Place {
+                    x_um: Some(1.1),
+                    y_um: Some(0.25),
+                    cell: "X1".to_owned(),
+                    child: "//blocks/leaf:leaf".to_owned(),
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+        ],
+        vec![Sentence {
+            words: "Inherits from [`//blocks/leaf:leaf`](../leaf/leaf_signoff.md) (X1), as its own sign-off judges it: 1 finding".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/leaf:leaf".to_owned(),
+                instances: vec!["X1".to_owned()],
+                count: 1,
+                table: "../leaf/leaf_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    let table = SignoffTable {
+        target: "//blocks/top:top_signoff_table".to_owned(),
+        block: "//blocks/top:top".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![tap_line],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![cc_line],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    assert!(model.has_inherited);
+    let tap_row = &model.parts[0].rows[0];
+    assert_eq!(tap_row.items[0].accepted_label, "inherited");
+    assert_eq!(
+        tap_row.items[0].places_first,
+        "cell X1 (//blocks/leaf:leaf)"
+    );
+    assert_eq!(
+        tap_row.items[0]
+            .focus
+            .as_ref()
+            .map(|f| f.devices.as_slice()),
+        Some(&["X1".to_owned()][..])
+    );
+
+    let cc_row = &model.parts[1].rows[0];
+    assert_eq!(cc_row.items.len(), 2);
+    // Items are sorted by share descending (inherited 0.5 um before own 0.4 um).
+    assert_eq!(cc_row.items[0].accepted_label, "inherited");
+    assert_eq!(cc_row.items[1].accepted_label, "declined");
+    assert_eq!(cc_row.share.as_ref().unwrap().over_unaccepted_count, 0);
+}

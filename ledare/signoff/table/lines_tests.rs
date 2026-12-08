@@ -1993,3 +1993,129 @@ fn matched_cut_deck_disagreements_surface_with_and_without_drc_in_list() {
     };
     assert_eq!(crate::gate::consistent(&t3), Vec::<String>::new());
 }
+
+#[test]
+fn step_3_inherited_tap_contacts_with_pruned_fill_is_consistent_in_full_table() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use report_rust_proto::ledare::{
+        CellTransform, FindingPart, RemovedFill, RemovedLayer, SignoffFinding, SignoffReport,
+        TapContactsPart, TestedChild, finding_part::Detail,
+    };
+    use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+
+    let mut on = inputs("gf180mcuD");
+    let contact = Rect {
+        x0: 10,
+        y0: 20,
+        x1: 230,
+        y1: 240,
+        ..Rect::default()
+    };
+    let child_report = SignoffReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["tap_contacts".into()],
+        findings: vec![SignoffFinding {
+            hazard: "tap_contacts".into(),
+            item: "n-well of MP1".into(),
+            value: 2.5,
+            limit: 3.0,
+            ratio: 3.0 / 2.5,
+            unit: "%".into(),
+            at_least: true,
+            x_um: Some(1.0),
+            y_um: Some(2.0),
+            parts: vec![FindingPart {
+                local_item: "n-well of MP1".into(),
+                detail: Some(Detail::TapContacts(Box::new(TapContactsPart {
+                    devices: vec!["MP1".into()],
+                    contacts: vec![contact.clone()],
+                    tap_contact_area_nm2: "250".into(),
+                    channel_area_nm2: "10000".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_report = SignoffReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["tap_contacts".into()],
+        tested_children: vec![TestedChild {
+            instance: "X1".into(),
+            field: "c".into(),
+            target: "//blocks/child:child".into(),
+            ..Default::default()
+        }],
+        removed_fill: vec![RemovedFill {
+            path: "X1".into(),
+            layers: vec![RemovedLayer {
+                layer: "m2".into(),
+                polygons: 5,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        findings: vec![SignoffFinding {
+            hazard: "tap_contacts".into(),
+            item: "n-well of X1:MP1".into(),
+            value: 2.5,
+            limit: 3.0,
+            ratio: 3.0 / 2.5,
+            unit: "%".into(),
+            at_least: true,
+            x_um: Some(11.0),
+            y_um: Some(2.0),
+            parts: vec![FindingPart {
+                instance: "X1".into(),
+                field: "c".into(),
+                child: "//blocks/child:child".into(),
+                local_item: "n-well of MP1".into(),
+                transform: MessageField::some(CellTransform {
+                    x: 10_000,
+                    ..Default::default()
+                }),
+                detail: Some(Detail::TapContacts(Box::new(TapContactsPart {
+                    devices: vec!["MP1".into()],
+                    contacts: vec![contact],
+                    tap_contact_area_nm2: "250".into(),
+                    channel_area_nm2: "10000".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    on.reports.signoff = Some(parent_report);
+    on.self_inputs = Some(EffectiveInputs::default());
+    on.child_baselines = vec![crate::inputs::ChildBaselineInputs {
+        field: "c".into(),
+        target: "//blocks/child:child".into(),
+        inputs: EffectiveInputs::default(),
+        signoff: Some(child_report),
+    }];
+    let found = slots(&block(true, false), &on).expect("slots");
+    let processes = vec![crate::table::process_table("gf180mcuD", &found)];
+    let table = SignoffTable {
+        target: "//blocks/parent:parent_signoff_table".into(),
+        block: "//blocks/parent:parent".into(),
+        introduction: crate::render::introduction(&processes),
+        processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+    let tap = found
+        .iter()
+        .filter_map(Slot::listed)
+        .find(|l| l.key == "tap_contacts")
+        .expect("tap_contacts line");
+    assert_eq!(tap.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(tap.result.contains("Inherits from"), "{}", tap.result);
+}

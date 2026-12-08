@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two NMOS rows sharing a vss rail: MC1 and M_DRV above, MF1..MF11 below, with internal net clk
+    wiring M_DRV's drain to all 11 gates of MF1..MF11.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                clk_col := column("clk"),
+                left_end(r_top, vss_rail, r_bot),
+                g_cap_col := column("g_cap", width = 1000, to = "top", pin = "top"),
+                clk_in_col := column("clk_in", width = 1000, to = "top", pin = "top"),
+                d_col := column("d", width = 1000, to = "bottom", pin = "bottom"),
+                right_end(r_top, vss_rail, r_bot),
+                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                t_g_cap := track(wire("g_cap", gate(r_top, "g_cap"), g_cap_col)),
+                t_clk_in := track(wire("clk_in", gate(r_top, "clk_in"), clk_in_col)),
+                r_top := row("MC1 M_DRV", sd = "down"),
+                t_clk_top := track(wire("clk", clk_col, contacts(r_top, "clk"))),
+                vss_rail := rail("vss", contacts(r_top, "vss"), contacts(r_bot, "vss"), vss_col),
+                t_d := track(wire("d", contacts(r_bot, "d"), d_col)),
+                r_bot := row("MF1 MF2 MF3 MF4 MF5 MF6 MF7 MF8 MF9 MF10 MF11", sd = "up"),
+                t_clk_bot := track(wire("clk", clk_col, gate(r_bot, "clk"))),
+            ],
+        ),
+    ],
+)

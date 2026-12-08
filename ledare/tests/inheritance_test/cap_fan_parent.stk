@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Places X1 (`cap_fan_leaf`) mirrored and passes its pins straight through."""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(x1),
+                right_end(x1),
+            ],
+            rows = [
+                x1 := cells("X1", mirrored = ["X1"]),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(x1),
+    ],
+)

@@ -17,6 +17,14 @@ target: "wb_parent_restates_child"
 target: "wb_parent_port_unlisted"
 target: "wb_child_declined"
 target: "wb_parent_of_declined"
+target: "tc_parent_restates"
+target: "tc_parent_joined_unlisted"
+target: "cc_parent_restates"
+target: "cc_parent_mixed_unlisted"
+target: "cap_fan_parent_restates"
+target: "cap_fan_parent_mismatch_override"
+target: "rr_parent_restates"
+target: "rr_parent_adds_crossing"
 
 unchecked {
   check: "electromigration"
@@ -113,4 +121,80 @@ guideline_decline {
   target: "wb_parent_of_declined"
   why: "parent lists only its own X1:MP_PORT while child declined estimated_well_bias"
   item { name: "X1:MP_PORT" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "tc_parent_restates"
+  target: "tc_parent_joined_unlisted"
+  why: "top PMOS row in tc_parent stands below its tap rail"
+  item { name: "MP_TOP" }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "tc_parent_restates"
+  why: "deliberately restates mirrored X2's inherited n-well beside joined MP_TOP well"
+  item { name: "n-well of MP_TOP" at_most: 2.0 }
+  item { name: "n-well of X2:MP1" at_most: 2.0 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cc_parent_restates"
+  target: "cc_parent_mixed_unlisted"
+  why: "parent's single-finger NMOS stands above its tap rail"
+  item { name: "M_OWN" }
+}
+
+guideline_decline {
+  check: "contact_coverage"
+  pdk: "gf180mcuD"
+  target: "cc_parent_restates"
+  why: "deliberately restates wholly-inherited d_only: diff beside mixed d_shared: diff"
+  item { name: "d_only: diff" at_most: 4.5 }
+  item { name: "d_shared: diff" at_most: 2.5 }
+}
+
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_mos_capacitor_area"
+  target: "cap_fan_parent_restates"
+  value: 1.0
+  why: "matching override so cap_fan_parent_restates inherits and triggers stale listing"
+}
+
+guideline_decline {
+  check: "mos_capacitor_area"
+  pdk: "gf180mcuD"
+  target: "cap_fan_parent_restates"
+  why: "deliberately restates inherited MOS capacitors"
+  item { name: "MOS capacitors" at_most: 2.1 }
+}
+
+guideline_decline {
+  check: "speed_critical_fanout"
+  pdk: "gf180mcuD"
+  target: "cap_fan_parent_restates"
+  why: "deliberately restates inherited X1/clk"
+  item { name: "X1/clk" at_most: 1.1 }
+}
+
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_mos_capacitor_area"
+  target: "cap_fan_parent_mismatch_override"
+  value: 0.5
+  why: "mismatched override (0.5 vs child's 1.0) so Rule 4 refuses mos_capacitor_area baseline"
+}
+
+guideline_decline {
+  check: "routing_over_resistors"
+  pdk: "sky130A"
+  target: "rr_parent_restates"
+  why: "deliberately restates inherited X1:R1"
+  item { name: "X1:R1" }
 }

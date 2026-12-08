@@ -112,6 +112,7 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
         } else {
             Vec::new()
         },
+        removed_fill: report.removed_fill.clone(),
         tested_children: report.tested_children.clone(),
         ..Default::default()
     }

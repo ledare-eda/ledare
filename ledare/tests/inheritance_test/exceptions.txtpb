@@ -14,6 +14,14 @@ target: "mc_leaf"
 target: "mc_middle_agree"
 target: "mc_middle_listed"
 target: "mc_top"
+target: "tc_leaf"
+target: "tc_parent"
+target: "cc_leaf"
+target: "cc_parent"
+target: "cap_fan_leaf"
+target: "cap_fan_parent"
+target: "rr_leaf"
+target: "rr_parent"
 
 unchecked {
   check: "electromigration"
@@ -131,4 +139,130 @@ guideline_decline {
   target: "mc_middle_listed"
   why: "middle level adds a 60 nm via1 on X1:M1's Metal1, worse than mc_leaf's 80 nm"
   item { name: "X1:M1: via1" at_most: 2.0 }
+}
+
+# Step 3 fixtures: tap_contacts, contact_coverage, mos_capacitor_area,
+# speed_critical_fanout, routing_over_resistors.
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "tc_leaf"
+  why: "wide PMOS fixture whose subject is tap_contacts"
+  item { name: "MP1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "tc_parent"
+  why: "top PMOS row in tc_parent stands below its tap rail"
+  item { name: "MP_TOP" }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "tc_leaf"
+  why: "wide 24-finger PMOS beside one tap rail for tap_contacts inheritance fixture"
+  item { name: "n-well of MP1" at_most: 2.0 }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "tc_parent"
+  why: "parent joins MP_TOP's n-well to X1's n-well, leaving mirrored X2's well inherited"
+  item { name: "n-well of MP_TOP" at_most: 2.0 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cc_leaf"
+  why: "single-finger NMOS fixture whose subject is contact_coverage"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cc_parent"
+  why: "parent's single-finger NMOS fixture whose subject is mixed contact_coverage"
+  item { name: "M_OWN" }
+}
+
+guideline_decline {
+  check: "contact_coverage"
+  pdk: "gf180mcuD"
+  target: "cc_leaf"
+  why: "interior contacts of drain d removed to trigger diffusion contact_coverage"
+  item { name: "d: diff" at_most: 4.5 }
+}
+
+guideline_decline {
+  check: "contact_coverage"
+  pdk: "gf180mcuD"
+  target: "cc_parent"
+  why: "M_OWN removes its middle drain contact on d_shared; X1's wider span and X2's d_only are inherited"
+  item { name: "d_shared: diff" at_most: 2.5 }
+}
+
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_mos_capacitor_area"
+  target: "cap_fan_leaf"
+  target: "cap_fan_parent"
+  value: 1.0
+  why: "tightened figure for compact MOS capacitor area inheritance fixture"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cap_fan_leaf"
+  why: "compact MOS cap and fanout row fixture whose subject is circuit checks"
+  item { name: "M_DRV" }
+  item { name: "MF1" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "cap_fan_leaf"
+  why: "series fanout chain stands below the drain track t_d from vss_rail"
+  item { name: "MF2" }
+  item { name: "MF3" }
+  item { name: "MF4" }
+  item { name: "MF5" }
+  item { name: "MF6" }
+  item { name: "MF7" }
+  item { name: "MF8" }
+  item { name: "MF9" }
+  item { name: "MF10" }
+  item { name: "MF11" }
+}
+
+guideline_decline {
+  check: "mos_capacitor_area"
+  pdk: "gf180mcuD"
+  target: "cap_fan_leaf"
+  why: "2 um^2 MOS capacitor MC1 exceeds the 1.0 um^2 fixture override"
+  item { name: "MOS capacitors" at_most: 2.1 }
+}
+
+guideline_decline {
+  check: "speed_critical_fanout"
+  pdk: "gf180mcuD"
+  target: "cap_fan_leaf"
+  why: "internal speed-critical net clk drives 11 gates MF1..MF11"
+  item { name: "clk" at_most: 1.1 }
+}
+
+guideline_decline {
+  check: "routing_over_resistors"
+  pdk: "sky130A"
+  target: "rr_leaf"
+  why: "m3 stub on sig crosses R1's poly_high body for routing_over_resistors fixture"
+  item { name: "R1" }
 }
