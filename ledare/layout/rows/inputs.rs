@@ -503,28 +503,30 @@ pub fn check_pairs_for(
                     part.top_to_bottom_devices.iter().any(|d| d == a)
                         && part.top_to_bottom_devices.iter().any(|d| d == b)
                 };
-                if part.axis {
-                    for (a, b) in pairs.iter().chain(&mirrors) {
-                        if pictures(part, a, b) {
-                            if is_t2b_pair(a, b) {
-                                top_to_bottom_credits
-                                    .push((a.clone(), (b.clone(), cells.len() + k)));
-                            } else {
-                                credits.push((a.clone(), (b.clone(), cells.len() + k)));
-                            }
-                        }
+                let is_l2r_pair = |a: &str, b: &str| {
+                    if !part.axis || !pictures(part, a, b) {
+                        return false;
                     }
-                } else {
-                    // Without a vertical `|` axis, credit only pairs verified
-                    // top to bottom in `part.top_to_bottom_devices` (`part.top_to_bottom`
-                    // describes fill mirroring alone and carries no pair credit
-                    // by itself). Added after `let axis`, so a top-to-bottom
-                    // subcell never switches on the parent's `|` check.
-                    // Partial-unit pairs split across subcells keep `Part.pictured` / `|`.
-                    for (a, b) in pairs.iter().chain(&mirrors) {
-                        if !in_part(part, a) && !in_part(part, b) && is_t2b_pair(a, b) {
-                            top_to_bottom_credits.push((a.clone(), (b.clone(), cells.len() + k)));
-                        }
+                    if !part.left_to_right_devices.is_empty() {
+                        part.left_to_right_devices.iter().any(|d| d == a)
+                            && part.left_to_right_devices.iter().any(|d| d == b)
+                    } else {
+                        // Backwards-compatible fallback for hand-built Part
+                        // fixtures in unit tests that set `axis: true` without
+                        // `left_to_right_devices`: skip pairs exclusively in
+                        // `top_to_bottom_devices`.
+                        !is_t2b_pair(a, b)
+                    }
+                };
+                for (a, b) in pairs.iter().chain(&mirrors) {
+                    if is_l2r_pair(a, b) {
+                        credits.push((a.clone(), (b.clone(), cells.len() + k)));
+                    } else if !in_part(part, a) && !in_part(part, b) && is_t2b_pair(a, b) {
+                        // Top-to-bottom-only pairs are added after `let axis`,
+                        // so a top-to-bottom subcell never switches on the
+                        // parent's `|` check; partial-unit pairs split across
+                        // subcells keep `Part.pictured` / `|`.
+                        top_to_bottom_credits.push((a.clone(), (b.clone(), cells.len() + k)));
                     }
                 }
             }
@@ -544,6 +546,7 @@ pub fn check_pairs_for(
         && credits.is_empty()
         && top_to_bottom_credits.is_empty()
         && passive.is_empty()
+        && frames.iter().all(|frame| frame.images.is_empty())
     {
         return Ok(());
     }
@@ -600,6 +603,23 @@ pub fn check_pairs_for(
             }
         };
     for (device, image, k) in &resistor_stated {
+        pictured
+            .entry(device.clone())
+            .or_insert((image.clone(), *k));
+    }
+    // The transistors pictured top to bottom by a subcell's whole-frame
+    // `mirror_y` (`DeclaredFrame.images`), added after `axis` so they don't
+    // switch on the `|` check when alone, yet still satisfy the check when
+    // another row of the subcell has a `|` axis.
+    let transistor_stated = match statement_transistor_images(&frames, &rows, &listed, cells.len())
+    {
+        Ok(found) => found,
+        Err(conflicts) => {
+            let words: Vec<String> = conflicts.iter().map(|(k, text)| at(*k, text)).collect();
+            return Err(Failure::Rows(words.join("; ")));
+        }
+    };
+    for (device, image, k) in &transistor_stated {
         pictured
             .entry(device.clone())
             .or_insert((image.clone(), *k));
@@ -1106,10 +1126,15 @@ pub fn frames_mirroring_pairs(
                             continue;
                         };
                         for (a, b) in pairs.iter().chain(&mirrors) {
-                            let top_to_bottom_only =
-                                part.top_to_bottom_devices.iter().any(|d| d == a)
+                            let is_l2r = if !part.left_to_right_devices.is_empty() {
+                                part.left_to_right_devices.iter().any(|d| d == a)
+                                    && part.left_to_right_devices.iter().any(|d| d == b)
+                            } else {
+                                let t2b = part.top_to_bottom_devices.iter().any(|d| d == a)
                                     && part.top_to_bottom_devices.iter().any(|d| d == b);
-                            if pictures(part, a, b) && !top_to_bottom_only {
+                                !t2b
+                            };
+                            if pictures(part, a, b) && is_l2r {
                                 images.push((a.clone(), b.clone()));
                             }
                         }
@@ -1243,6 +1268,118 @@ fn statement_resistor_images(
     }
     if problems.is_empty() {
         Ok((pictured, row_pairs))
+    } else {
+        Err(problems)
+    }
+}
+
+/// The transistors that a subcell's whole-frame `mirror_y` (`DeclaredFrame.images`
+/// with `!across`) pictures top to bottom: each device at slot `i` of the upper
+/// row with the device at slot `i` of the lower row (per half where both rows
+/// have `|`). Added after `let axis` in [`check_pairs_for`] so a top-to-bottom
+/// pair does not trigger the `|` check on its own, while still being credited
+/// when another row of the subcell has a `|` axis.
+fn statement_transistor_images(
+    frames: &[&message::DeclaredFrame],
+    rows: &[Native],
+    listed: &[Native],
+    cells: usize,
+) -> Result<StatementPairs, RowProblems> {
+    let numbers = listed_numbers(rows, cells);
+    let mut row_pairs: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0;
+    for frame in frames {
+        for image in &frame.images {
+            if image.across {
+                continue;
+            }
+            let (a, b) = (image.a as usize, image.b as usize);
+            if a < frame.rows.len()
+                && b < frame.rows.len()
+                && let (Some(ka), Some(kb)) = (numbers[start + a], numbers[start + b])
+                && matches!(listed[ka], Native::Cell(CellRow::Transistors(_)))
+                && matches!(listed[kb], Native::Cell(CellRow::Transistors(_)))
+            {
+                row_pairs.push((ka, kb));
+            }
+        }
+        start += frame.rows.len();
+    }
+    if row_pairs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut problems: RowProblems = Vec::new();
+    let mut seen: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    let mut pictured: StatementPairs = Vec::new();
+    for &(ka, kb) in &row_pairs {
+        let (Native::Cell(CellRow::Transistors(ta)), Native::Cell(CellRow::Transistors(tb))) =
+            (&listed[ka], &listed[kb])
+        else {
+            continue;
+        };
+        if ka == kb {
+            problems.push((
+                ka,
+                "is its own image under its frame's symmetry statement, but a row of transistors' \
+                 sources and drains stand on one side"
+                    .to_string(),
+            ));
+            continue;
+        }
+        let slices: Option<Vec<(&String, &String)>> = match (&ta.right, &tb.right) {
+            (None, None) if ta.left.len() == tb.left.len() => {
+                Some(ta.left.iter().zip(&tb.left).collect())
+            }
+            (Some(ra), Some(rb)) if ta.left.len() == tb.left.len() && ra.len() == rb.len() => Some(
+                ta.left
+                    .iter()
+                    .zip(&tb.left)
+                    .chain(ra.iter().zip(rb))
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let Some(slots) = slices else {
+            problems.push((
+                ka,
+                format!(
+                    "draws {} and {} draws {}, so their transistor rows can't be top-to-bottom \
+                     images",
+                    ta.left.len() + ta.right.as_ref().map_or(0, Vec::len),
+                    listed[kb].code(),
+                    tb.left.len() + tb.right.as_ref().map_or(0, Vec::len),
+                ),
+            ));
+            continue;
+        };
+        for (a, b) in slots {
+            for (from, to, k) in [(a, b, ka), (b, a, kb)] {
+                match seen.get(from) {
+                    Some((prev, other)) if prev != to => {
+                        let there = if *other == k {
+                            "here too".to_string()
+                        } else {
+                            format!("in {}", listed[*other].code())
+                        };
+                        problems.push((
+                            k,
+                            format!(
+                                "{from} is mirrored to {prev} {there} and to {to} here: each \
+                                 transistor has one mirror image"
+                            ),
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        seen.insert(from.clone(), (to.clone(), k));
+                        pictured.push((from.clone(), to.clone(), k));
+                    }
+                }
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(pictured)
     } else {
         Err(problems)
     }

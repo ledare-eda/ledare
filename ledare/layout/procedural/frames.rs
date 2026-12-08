@@ -256,7 +256,7 @@ fn images_in(
                 )));
             }
         }
-        if subcell && upper != lower && (in_frame || recorder.top_to_bottom.is_none()) {
+        if subcell && upper != lower && (in_frame || across || recorder.top_to_bottom.is_none()) {
             let extra = if is_resistor(row_a) {
                 "or use an axis (`|`) in a row of resistors"
             } else {
@@ -268,6 +268,15 @@ fn images_in(
                      subcell of frames side by side: a subcell with several frames has no single \
                      top-to-bottom axis; draw the two rows in a single-frame subcell with \
                      `top_to_bottom()` before `place_rows(...)`, in the block's own layout, {extra}"
+                )
+            } else if across {
+                format!(
+                    "`images` makes `{upper_name}` and `{lower_name}` each other's images under \
+                     `half_turn` in a subcell: a `half_turn` turns the two rows across the \
+                     vertical axis as well as top to bottom, not a horizontal reflection \
+                     (`mirror_y`); pair them with `mirror_y` (the default 2-tuple) after calling \
+                     `top_to_bottom(...)` before `place_rows(...)`, draw the two rows in the \
+                     block's own layout, {extra}"
                 )
             } else {
                 format!(
@@ -367,6 +376,14 @@ fn axis_in(
                  establishes the height about which the frame's fill is mirrored: name a rail of \
                  the frame on its axis, or a `mirror_y` correspondence, as `axis`, or pair its \
                  rows of a capacitor or of resistors as `images`, whose midpoints give it",
+            ));
+        }
+        if images.iter().all(|image| image.across) {
+            return Err(call.fail(
+                "`top_to_bottom = True` is given without `axis` and only `half_turn` `images`, \
+                 which turn across the vertical axis as well as top to bottom, not a horizontal \
+                 reflection (`mirror_y`): name a rail, a `mirror_y` correspondence, or a \
+                 `top_to_bottom` subcell as `axis`, or pair rows with `mirror_y` `images`",
             ));
         }
         return Ok(Some(FrameAxis::Images));

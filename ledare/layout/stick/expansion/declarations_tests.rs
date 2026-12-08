@@ -1570,3 +1570,60 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
         "{errs:?}"
     );
 }
+
+#[test]
+fn transistor_row_images_emitted_only_for_subcells_claiming_top_to_bottom_credit() {
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_col := column(\"vss\"),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                upper := row(\"M1\", sd = \"up\"),
+                t_gp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
+                tie := rail(\"vss\", vss_col, pin = True),
+                t_gn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
+                lower := row(\"M2\", sd = \"down\"),
+                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let mut variant = resolved(text).unwrap();
+
+    // 1. Flat layout (`variant.part == None`): NO transistor RowImage emitted.
+    let flat = declarations(&variant, "sub.stk", text).unwrap();
+    assert!(
+        flat.frames[0].images.is_empty(),
+        "flat layout must not emit transistor RowImages: {:?}",
+        flat.frames[0].images
+    );
+
+    // 2. Subcell claiming top-to-bottom credit for (M1, M2): emits RowImage { a: 0, b: 2, across: false }.
+    variant.part = Some(stick_frontend::Part {
+        name: "pair".to_string(),
+        devices: vec!["M1".to_string(), "M2".to_string()],
+        ports: vec![
+            "inn".to_string(),
+            "inp".to_string(),
+            "outn".to_string(),
+            "outp".to_string(),
+            "vss".to_string(),
+        ],
+        top_to_bottom: true,
+        top_to_bottom_devices: vec!["M1".to_string(), "M2".to_string()],
+        ..Default::default()
+    });
+    let sub = declarations(&variant, "sub.stk", text).unwrap();
+    assert_eq!(sub.frames[0].images.len(), 1, "{:?}", sub.frames[0].images);
+    let img = &sub.frames[0].images[0];
+    assert_eq!((img.a, img.b, img.across), (0, 2, false));
+}

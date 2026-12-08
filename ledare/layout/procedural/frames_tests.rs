@@ -906,3 +906,80 @@ fn a_scripts_top_to_bottom_names_its_axis_as_a_frames_does() {
         ]
     );
 }
+
+#[test]
+fn half_turn_images_refused_in_subcell_and_without_axis_in_top_to_bottom_frame() {
+    // 1. In a subcell, `images = [("c1", "c2", "half_turn")]` under
+    //    `top_to_bottom()` is refused at `place_rows` (`half_turn` is not a
+    //    horizontal reflection).
+    let subcell_half_turn = r#"def caps():
+    top_to_bottom()
+    place_rows(
+        [
+            capacitor_units("c1", "CU", legs = "up"),
+            capacitor_units("c2", "CV", legs = "down"),
+        ],
+        images = [("c1", "c2", "half_turn")],
+    )
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 | M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
+        capacitors("cap", "C0", contacts = "left"),
+        cells("c", caps),
+    ])
+"#;
+    let err = crate::plan::plan(&symmetric_units_inputs(subcell_half_turn).with_depth(1))
+        .expect_err("half_turn images in a subcell must be refused");
+    let joined: String = err
+        .iter()
+        .map(|d| d.message.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        joined.contains(
+            "`images` makes `c1` and `c2` each other's images under `half_turn` in a subcell"
+        ),
+        "{joined}"
+    );
+
+    // 2. In a multi-frame block layout, `frame(..., images = [(_, _, "half_turn")],
+    //    top_to_bottom = True)` without `axis` is refused because `half_turn` is
+    //    not a horizontal-reflection (`mirror_y`) axis source.
+    let frame_half_turn = r#"def layout():
+    left = frame(
+        "left",
+        [
+            capacitor_units("c1", "CU", legs = "up"),
+            capacitor_units("c2", "CV", legs = "down"),
+        ],
+        images = [("c1", "c2", "half_turn")],
+        top_to_bottom = True,
+    )
+    right = frame(
+        "right",
+        [
+            rail("top", "vdd"),
+            row("loads", "M3 M4", sd = "down"),
+            row("pair", "M1 | M2", sd = "up"),
+            row("tail", "M0", sd = "up"),
+            resistors("bias", "R0 R1 R2", tap = "down"),
+            capacitors("cap", "C0", contacts = "left"),
+        ],
+    )
+    place_rows([left, right], align = "bottom")
+"#;
+    let err = run(&symmetric_units_inputs(frame_half_turn)).expect_err(
+        "frame with top_to_bottom = True and only half_turn images needs explicit axis",
+    );
+    let joined: String = err
+        .iter()
+        .map(|d| d.message.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(joined.contains("only `half_turn` `images`"), "{joined}");
+}

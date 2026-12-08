@@ -307,11 +307,13 @@ pub(crate) struct Recorder {
     /// The frames that `frame` declared, in the order of its calls.
     pub frames: Vec<FrameStated>,
     /// The pairs of rows of a single-frame `place_rows(..., images = ...)`
-    /// call, each `(upper, lower)` as indices into `rows`, recorded before
-    /// `Mode::Plan` returns so `plan::cut_of` reads `top_to_bottom_devices`
-    /// and [`Recorder::top_to_bottom_axes`] populates `AxisHeight.images`
-    /// when `top_to_bottom()` omits `axis`.
-    pub images: Vec<(usize, usize)>,
+    /// call, each `(upper, lower, across)` as indices into `rows` plus
+    /// whether the pair is a `half_turn` (`across == true`) rather than a
+    /// horizontal reflection `mirror_y` (`across == false`), recorded before
+    /// `Mode::Plan` returns so `plan::cut_of` grants top-to-bottom credit
+    /// only for `mirror_y` evidence and [`Recorder::top_to_bottom_axes`]
+    /// populates `AxisHeight.images` only from `mirror_y` pairs.
+    pub images: Vec<(usize, usize, bool)>,
 }
 
 /// A frame of rows as `frame` declared it, which states nothing until
@@ -455,7 +457,8 @@ impl Recorder {
         height.images = self
             .images
             .iter()
-            .map(|&(upper, lower)| RowPair {
+            .filter(|&&(_, _, across)| !across)
+            .map(|&(upper, lower, _)| RowPair {
                 upper: self.rows[upper].name.clone(),
                 lower: self.rows[lower].name.clone(),
                 ..Default::default()
@@ -515,6 +518,7 @@ impl Recorder {
                         FrameAxis::Images => {}
                     }
                     height.images = (frame.images.iter())
+                        .filter(|image| !image.across)
                         .map(|image| RowPair {
                             upper: name(image.a),
                             lower: name(image.b),

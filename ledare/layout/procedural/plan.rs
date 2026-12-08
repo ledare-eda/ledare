@@ -91,18 +91,26 @@ struct Cut {
     /// or cells) has a `|`, an axis at its x = 0, in its one frame.
     axis: bool,
     /// Whether `top_to_bottom(...)` was called before `place_rows(...)` in
-    /// its one frame with an explicit axis source (`axis = ...` or passive row
-    /// `images`; proposals/frame_fill.md, step 9).
+    /// its one frame with an explicit horizontal-reflection axis source
+    /// (`axis = ...` or `mirror_y` passive row `images`; proposals/frame_fill.md,
+    /// step 9).
     top_to_bottom: bool,
-    /// Distinct passive row pairs `(upper, lower)` from single-frame
-    /// `place_rows(..., images = ...)`, each side its drawn device names,
-    /// which `parts_of` intersects with `circuit.pairs` to populate
-    /// `Part.top_to_bottom_devices`.
-    image_rows: Vec<(BTreeSet<String>, BTreeSet<String>)>,
+    /// Distinct `mirror_y` (`!across`) passive row pairs `(upper, lower)` from
+    /// single-frame `place_rows(..., images = ...)`, each side its ordered
+    /// `(left, right)` slots, which `parts_of` matches slot-by-slot against
+    /// `circuit.pairs` to populate `Part.top_to_bottom_devices`.
+    image_rows: Vec<(RowSlots, RowSlots)>,
+    /// Device/instance pairs `(x, y)` mirrored left to right across `|` in
+    /// single-frame rows (transistors, resistors, capacitor units, or
+    /// non-subcell instances), which `parts_of` intersects with `circuit.pairs`
+    /// to populate `Part.left_to_right_devices`.
+    axis_pairs: Vec<(String, String)>,
     /// The capacitors that its own rows of capacitor units without an axis
     /// draw units of, which those rows picture as no pair's.
     unmirrored: BTreeSet<String>,
 }
+
+type RowSlots = (Vec<String>, Option<Vec<String>>);
 
 /// What the plan found of a script's call tree in the variant: the tree, as
 /// the crate `cuts` reads it, each cut's pins and statements empty, as a
@@ -701,24 +709,29 @@ fn cut_of(
         return Err(vec![Diagnostic::at(&place, words)]);
     }
     let one_frame = recorder.frames.iter().filter(|f| f.taken).count() <= 1;
-    let row_devices = |idx: usize| -> BTreeSet<String> {
+    let row_slots = |idx: usize| -> RowSlots {
         match &recorder.rows[idx].row {
-            Native::Capacitors(c) => c.names.iter().cloned().collect(),
-            Native::CapacitorUnits(u) => u.names().into_iter().collect(),
-            Native::Resistors(r) => r.names().into_iter().collect(),
-            _ => BTreeSet::new(),
+            Native::Capacitors(c) => (c.names.clone(), None),
+            Native::CapacitorUnits(u) => (u.places.clone(), u.right.clone()),
+            Native::Resistors(r) => (r.left.clone(), r.right.clone()),
+            _ => (Vec::new(), None),
         }
     };
     let mut image_rows = Vec::new();
+    let mut has_mirror_y_images = false;
     if one_frame {
-        for &(upper, lower) in &recorder.images {
+        for &(upper, lower, across) in &recorder.images {
+            if across {
+                continue;
+            }
+            has_mirror_y_images = true;
             if upper == lower {
                 continue;
             }
-            image_rows.push((row_devices(upper), row_devices(lower)));
+            image_rows.push((row_slots(upper), row_slots(lower)));
         }
     }
-    let has_axis_source = recorder.top_to_bottom_axis.is_some() || !recorder.images.is_empty();
+    let has_axis_source = recorder.top_to_bottom_axis.is_some() || has_mirror_y_images;
     let mut cut = Cut {
         at,
         devices: Vec::new(),
@@ -734,7 +747,21 @@ fn cut_of(
         axis: false,
         top_to_bottom: one_frame && recorder.top_to_bottom.is_some() && has_axis_source,
         image_rows,
+        axis_pairs: Vec::new(),
         unmirrored: BTreeSet::new(),
+    };
+    let mut record_axis = |left: &[String], right: &[String]| {
+        if left.len() != right.len() {
+            return;
+        }
+        for (x, y) in left.iter().zip(right.iter().rev()) {
+            if x != rows::declarations::EMPTY_PLACE
+                && y != rows::declarations::EMPTY_PLACE
+                && x != y
+            {
+                cut.axis_pairs.push((x.clone(), y.clone()));
+            }
+        }
     };
     for row in recorder.rows.iter().filter(|row| row.taken) {
         let place = &row.place;
@@ -749,6 +776,9 @@ fn cut_of(
                 cut.devices.extend(items(t.names().cloned().collect()));
                 cut.transistors.extend(t.names().cloned());
                 cut.axis |= t.right.is_some();
+                if let Some(right) = &t.right {
+                    record_axis(&t.left, right);
+                }
             }
             Native::Cell(CellRow::Taps(taps)) => {
                 cut.rails.insert(taps.net.clone());
@@ -756,6 +786,9 @@ fn cut_of(
             Native::Resistors(r) => {
                 cut.devices.extend(items(r.names()));
                 cut.axis |= r.right.is_some();
+                if let Some(right) = &r.right {
+                    record_axis(&r.left, right);
+                }
             }
             Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
             Native::CapacitorUnits(u) => {
@@ -773,7 +806,9 @@ fn cut_of(
                     }
                 }
                 cut.axis |= u.right.is_some();
-                if u.right.is_none() {
+                if let Some(right) = &u.right {
+                    record_axis(&u.places, right);
+                } else {
                     cut.unmirrored.extend(u.names());
                 }
             }
@@ -803,6 +838,11 @@ fn cut_of(
                     .filter(|n| !row.subcells.iter().any(|c| c.name == *n));
                 cut.instances.extend(items(others.collect()));
                 cut.axis |= cells.right.is_some();
+                if row.subcells.is_empty()
+                    && let Some(right) = &cells.right
+                {
+                    record_axis(&cells.left, right);
+                }
             }
             Native::Other(_) => {}
         }
@@ -987,20 +1027,51 @@ fn parts_of(
         let mut axis = cut.one_frame && cut.axis;
         // `Part.top_to_bottom` records only this subcell's own top-to-bottom
         // declaration (never inherited from a callee, and carrying no pair
-        // credit by itself); `top_to_bottom_devices` holds only verified pairs
-        // from own `images` plus verified credits composed device-by-device
-        // from lone callees turned 0 or 180.
+        // credit by itself); `top_to_bottom_devices` holds only verified
+        // `mirror_y` pairs from own `images` (matched slot-by-slot) plus
+        // verified credits composed device-by-device from lone callees turned
+        // 0 or 180; `left_to_right_devices` tracks vertical `|` pairs apart.
         let top_to_bottom = cut.one_frame && cut.top_to_bottom;
+        let is_pair = |x: &str, y: &str| {
+            x != y
+                && circuit
+                    .pairs
+                    .iter()
+                    .any(|(a, b)| (a == x && b == y) || (a == y && b == x))
+        };
         let mut top_to_bottom_devices: BTreeSet<String> = BTreeSet::new();
         if cut.one_frame && cut.top_to_bottom {
-            for (upper, lower) in &cut.image_rows {
-                for (a, b) in &circuit.pairs {
-                    if (upper.contains(a) && lower.contains(b))
-                        || (upper.contains(b) && lower.contains(a))
+            let mut record_slots = |ua: &[String], ub: &[String]| {
+                if ua.len() != ub.len() {
+                    return;
+                }
+                for (x, y) in ua.iter().zip(ub) {
+                    if x != rows::declarations::EMPTY_PLACE
+                        && y != rows::declarations::EMPTY_PLACE
+                        && is_pair(x, y)
                     {
-                        top_to_bottom_devices.insert(a.clone());
-                        top_to_bottom_devices.insert(b.clone());
+                        top_to_bottom_devices.insert(x.clone());
+                        top_to_bottom_devices.insert(y.clone());
                     }
+                }
+            };
+            for ((ul, ur), (ll, lr)) in &cut.image_rows {
+                match (ur, lr) {
+                    (None, None) => record_slots(ul, ll),
+                    (Some(ra), Some(rb)) => {
+                        record_slots(ul, ll);
+                        record_slots(ra, rb);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut left_to_right_devices: BTreeSet<String> = BTreeSet::new();
+        if cut.one_frame {
+            for (x, y) in &cut.axis_pairs {
+                if !cut.unmirrored.contains(x) && !cut.unmirrored.contains(y) && is_pair(x, y) {
+                    left_to_right_devices.insert(x.clone());
+                    left_to_right_devices.insert(y.clone());
                 }
             }
         }
@@ -1013,11 +1084,13 @@ fn parts_of(
             // alone in it: among other cells, the plan refuses it. A layout of
             // frames side by side has no one axis, so neither a row of its own
             // nor a callee gives it one (Stick's `parts::axis`). Verified
-            // top-to-bottom pair credits compose device-by-device alike.
+            // top-to-bottom and left-to-right pair credits compose
+            // device-by-device alike.
             let alone = !cut.among.iter().any(|a| a.subcells.contains(&call.subcell));
             axis |= cut.one_frame && callee.axis && call.turn % 180 == 0 && alone;
             if cut.one_frame && call.turn % 180 == 0 && alone {
                 top_to_bottom_devices.extend(callee.top_to_bottom_devices.iter().cloned());
+                left_to_right_devices.extend(callee.left_to_right_devices.iter().cloned());
             }
         }
         for list in [&mut devices, &mut instances, &mut subcells] {
@@ -1048,6 +1121,7 @@ fn parts_of(
             pictured,
             top_to_bottom,
             top_to_bottom_devices: top_to_bottom_devices.into_iter().collect(),
+            left_to_right_devices: left_to_right_devices.into_iter().collect(),
             ..Default::default()
         };
         // Its call, which its own run calls again.

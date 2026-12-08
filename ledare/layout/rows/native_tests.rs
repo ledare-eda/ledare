@@ -4762,8 +4762,10 @@ mod resistor_row_images {
             )
             .unwrap_err();
             assert!(
-                format!("{mix_err:?}")
-                    .contains("both are rows of a capacitor or of capacitor units, or both are rows of resistors"),
+                format!("{mix_err:?}").contains(
+                    "both are rows of a capacitor or of capacitor units, both are rows of \
+                     resistors, or both are rows of transistors"
+                ),
                 "{pdk}: {mix_err:?}"
             );
         }
@@ -5657,4 +5659,207 @@ fn forbidden_nested_guard_ring_precedes_narrow_finger_advice() {
         words.contains("n-well with a hole in it") && words.contains("nwell.6"),
         "unexpected error: {words}"
     );
+}
+
+/// Transistor row pairs in `DeclaredFrame.images` (emitted for subcells
+/// claiming top-to-bottom transistor credit under whole-frame `mirror_y`) are
+/// checked against their placed geometry (`check_transistor_images`) on both
+/// PDKs: valid opposite-`sd` mirrored rows pass; differing diffusion sharing
+/// (`L1 . M1 . R1` vs `L2 / M2 / R2`), same `sd`, differing finger counts,
+/// differing transistor kind/polarity, and self-pairing are all refused.
+#[test]
+fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let make = |pdk: &str, polarity: Polarity, d: &str, g: &str, fingers: i32| {
+        let bulk = if polarity == Polarity::NMOS {
+            "vss"
+        } else {
+            "vdd"
+        };
+        let (cell, width, length) = match (pdk, polarity) {
+            ("gf180mcuD", Polarity::NMOS) => ("nfet_03v3", 1000, 500),
+            ("gf180mcuD", Polarity::PMOS) => ("pfet_03v3", 1000, 500),
+            ("sky130A", Polarity::NMOS) => ("sky130_fd_pr__nfet_01v8", 1000, 500),
+            ("sky130A", Polarity::PMOS) => ("sky130_fd_pr__pfet_01v8", 1000, 500),
+            _ => unreachable!(),
+        };
+        Mosfet {
+            d: d.into(),
+            g: g.into(),
+            s: bulk.into(),
+            b: bulk.into(),
+            cell: cell.into(),
+            device_class: "core".into(),
+            polarity: polarity.into(),
+            finger_width_nm: width,
+            length_nm: length,
+            fingers,
+            multiplier: 1,
+            ..Default::default()
+        }
+    };
+    let mos_row = |name: &str, left: &[&str], marks: &[&str], sd: &str| {
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: name.into(),
+            left: left.iter().map(|s| (*s).into()).collect(),
+            right: None,
+            marks: marks.iter().map(|s| (*s).into()).collect(),
+            sd: Value::from(sd),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("sub.stk:1".into()),
+        }))
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let t = tech(pdk);
+        let devices: Devices = [
+            ("M1".into(), make(pdk, Polarity::NMOS, "outn", "inp", 2)),
+            ("M2".into(), make(pdk, Polarity::NMOS, "outp", "inn", 2)),
+            ("L1".into(), make(pdk, Polarity::NMOS, "vss", "inp", 2)),
+            ("R1".into(), make(pdk, Polarity::NMOS, "vss", "inp", 2)),
+            ("L2".into(), make(pdk, Polarity::NMOS, "vss", "inn", 2)),
+            ("R2".into(), make(pdk, Polarity::NMOS, "vss", "inn", 2)),
+            ("L2W".into(), make(pdk, Polarity::NMOS, "vss", "inn", 4)),
+            ("MP2".into(), make(pdk, Polarity::PMOS, "outp", "inn", 2)),
+        ]
+        .into_iter()
+        .collect();
+        let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+        let empty_res = BTreeMap::new();
+        let empty_cap = BTreeMap::new();
+        let empty_dio = BTreeMap::new();
+        let empty_inst = BTreeMap::new();
+        let empty_cells = BTreeMap::new();
+        let empty_mods = BTreeMap::new();
+        let empty_sub = BTreeMap::new();
+        let empty_units = BTreeMap::new();
+        let empty_set = BTreeSet::new();
+        let empty_untaken = BTreeMap::new();
+        let empty_uncontacted = uncontacted::Circuit::default();
+        let given = Given {
+            tech: &t,
+            least: LeastRows::default(),
+            devices: &devices,
+            resistors: &empty_res,
+            capacitors: &empty_cap,
+            diodes: &empty_dio,
+            grounds: &grounds,
+            matched: &empty_set,
+            current: &[],
+            single: &[],
+            single_at: &[],
+            untaken: &empty_untaken,
+            uncontacted: &empty_uncontacted,
+            rows: (0, 0),
+            children: Children {
+                instances: &empty_inst,
+                cells: &empty_cells,
+                differing: &empty_set,
+                modules: &empty_mods,
+                subcells: &empty_sub,
+            },
+            fill_groups: &[],
+            units: &empty_units,
+            script: false,
+        };
+        let tie = Native::Cell(CellRow::Taps(Taps {
+            name: "tie".into(),
+            ..Taps::on("vss")
+        }));
+        let pair_img = [RowImage {
+            a: 0,
+            b: 2,
+            across: false,
+        }];
+
+        // 1. Valid opposite-sd mirrored pair (`L1 . M1 . R1` over `L2 . M2 . R2`).
+        let valid = [
+            mos_row("upper", &["L1", "M1", "R1"], &[".", "."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2", "M2", "R2"], &[".", "."], "down"),
+        ];
+        place(&given, &valid, &[], None, &[], &[], &pair_img)
+            .unwrap_or_else(|e| panic!("{pdk}: valid transistor images refused: {e:?}"));
+
+        // 2. Refusal: different diffusion sharing (`L1 . M1 . R1` vs `L2 / M2 / R2`).
+        let diff_sharing = [
+            mos_row("upper", &["L1", "M1", "R1"], &[".", "."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2", "M2", "R2"], &["/", "/"], "down"),
+        ];
+        let err = place(&given, &diff_sharing, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("not as drawn on")
+                && format!("{err:?}").contains("turned top to bottom aren't"),
+            "{pdk}: {err:?}"
+        );
+
+        // 3. Refusal: same `sd` side (`up` and `up`).
+        let same_sd = [
+            mos_row("upper", &["M1"], &[], "up"),
+            tie.clone(),
+            mos_row("lower", &["M2"], &[], "up"),
+        ];
+        let err = place(&given, &same_sd, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("where their `sd` sides are opposite"),
+            "{pdk}: {err:?}"
+        );
+
+        // 4. Refusal: differing finger counts under identical diffusion marks (`.`).
+        let diff_fingers = [
+            mos_row("upper", &["L1", "M1"], &["."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2W", "M2"], &["."], "down"),
+        ];
+        let err = place(&given, &diff_fingers, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("not as drawn on")
+                && format!("{err:?}").contains("turned top to bottom aren't"),
+            "{pdk}: {err:?}"
+        );
+
+        // 5. Refusal: differing polarity (`NMOS` vs `PMOS`).
+        let vdd_tap = Native::Cell(CellRow::Taps(Taps {
+            name: "vdd_tap".into(),
+            ..Taps::on("vdd")
+        }));
+        let diff_kind = [
+            mos_row("upper", &["M1"], &[], "up"),
+            tie.clone(),
+            mos_row("lower", &["MP2"], &[], "down"),
+            vdd_tap,
+        ];
+        let err = place(&given, &diff_kind, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("so their rows can't be images"),
+            "{pdk}: {err:?}"
+        );
+
+        // 6. Refusal: self-pairing (`a == b`) on a transistor row.
+        let self_pair = [mos_row("upper", &["M1"], &[], "up"), tie];
+        let err = place(
+            &given,
+            &self_pair,
+            &[],
+            None,
+            &[],
+            &[],
+            &[RowImage {
+                a: 0,
+                b: 0,
+                across: false,
+            }],
+        )
+        .unwrap_err();
+        assert!(
+            format!("{err:?}").contains("can't be its own top-to-bottom image"),
+            "{pdk}: {err:?}"
+        );
+    }
 }

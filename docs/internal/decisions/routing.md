@@ -8979,21 +8979,27 @@ function that a row of cells places, ...", under Procedural layouts).
   single-frame layout declares top-to-bottom fill / an explicit horizontal axis
   height (a whole-frame `mirror_y` without `within` in Stick, or
   `top_to_bottom(...)` before single-frame `place_rows(...)` with an explicit
-  `axis` or passive `images` in a script); it is never inherited from callees
-  and confers no pair credit by itself. Verified top-to-bottom pair credit lives
-  exclusively in `Part.top_to_bottom_devices` (sorted): in Stick
+  `axis` or `mirror_y` passive `images` in a script); it is never inherited from
+  callees and confers no pair credit by itself. Verified top-to-bottom pair
+  credit lives exclusively in `Part.top_to_bottom_devices` (sorted): in Stick
   (`symmetry.rs::top_to_bottom_devices`, finalized bottom-up in `resolve.rs`
   after checking each variant), devices paired by checked whole-frame `mirror_y`
-  correspondences (passive rows, transistor rows with opposite `sd`, matching
-  structure, and paired terminal sets, and non-subcell instance rows); in
-  scripts (`plan.rs`), passive row pairs from single-frame
-  `place_rows(..., images = ...)` intersected with `circuit.pairs`; composed
-  device-by-device across lone 0°/180° callees (so neither a script calling
-  `top_to_bottom(axis = "top")` over unmirrored transistors nor a wrapper
-  placing a rail-only `top_to_bottom` callee beside unmirrored transistors gets
-  pair credit, while a caller combining `M0 | M0` with verified top-to-bottom
-  pairs never conflates its vertical axis with them; proposals/frame_fill.md,
-  step 9).
+  correspondences — passive rows and transistor rows (pre-checked for opposite
+  `sd`, matching slots and diffusion-sharing marks, and paired terminal sets,
+  then verified authoritatively on placed geometry via `DeclaredFrame.images` in
+  `rows/native.rs::check_transistor_images` for subcells only, never altering
+  flat layouts; non-subcell instance rows keep their vertical `|` rule); in
+  scripts (`plan.rs`), `mirror_y` (`!across`, never `half_turn`) passive row
+  pairs from single-frame `place_rows(..., images = ...)` intersected with
+  `circuit.pairs`; composed device-by-device across lone 0°/180° callees.
+  Vertical pair membership is tracked separately in `Part.left_to_right_devices`
+  (sorted, composed across lone 0°/180° callees), so a pair mirrored both ways
+  (such as `C1 | C2` over `C2 | C1` with `images`) keeps its parent's
+  left-to-right fill and `|` check while neither a script calling
+  `top_to_bottom(axis = "top")` over unmirrored transistors, a wrapper placing a
+  rail-only `top_to_bottom` callee beside unmirrored transistors, nor a subcell
+  combining `M0 | M0` with a top-to-bottom-only pair conflates vertical and
+  horizontal credit (proposals/frame_fill.md, step 9).
 - **Its level** is its depth in the call tree, 1 where the block's own layout
   calls it, which the variant's levels and the file's agree on, as each subcell
   is called once. The block bounds it, `ledare_block(subcell_depth = ...)`, as

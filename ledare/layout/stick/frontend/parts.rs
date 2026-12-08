@@ -103,11 +103,17 @@ pub struct Part {
     /// fill / axis height (`Part.top_to_bottom`): a whole-frame `mirror_y`
     /// (without `within`), never inherited from a callee ([`top_to_bottom`]).
     pub top_to_bottom: bool,
-    /// Owned devices and instances verified to be pictured top to bottom
+    /// Owned devices verified to be pictured top to bottom under `mirror_y`
     /// (`Part.top_to_bottom_devices`), sorted: own pairs pictured by a checked
-    /// whole-frame `mirror_y`, plus verified `top_to_bottom_devices` composed
+    /// whole-frame `mirror_y` (passive rows and transistor rows verified on
+    /// placed geometry), plus verified `top_to_bottom_devices` composed
     /// device-by-device from lone callees turned 0 or 180.
     pub top_to_bottom_devices: Vec<String>,
+    /// Owned devices and instances pictured left to right about vertical `|`
+    /// (`Part.left_to_right_devices`), sorted: own pairs mirrored across `|`
+    /// in single-frame rows, plus `left_to_right_devices` composed
+    /// device-by-device from lone callees turned 0 or 180.
+    pub left_to_right_devices: Vec<String>,
 }
 
 impl Part {
@@ -182,6 +188,7 @@ impl Part {
         let pictured = pictured(variant, &drawn, axis, &units, &called, facts);
         let top_to_bottom = top_to_bottom(variant);
         let top_to_bottom_devices = top_to_bottom_devices(variant, &called, facts);
+        let left_to_right_devices = left_to_right_devices(variant, &called, facts);
         Part {
             name: name.to_string(),
             devices,
@@ -193,6 +200,7 @@ impl Part {
             pictured,
             top_to_bottom,
             top_to_bottom_devices,
+            left_to_right_devices,
         }
     }
 
@@ -275,6 +283,7 @@ impl Part {
             pictured: self.pictured.clone(),
             top_to_bottom: self.top_to_bottom,
             top_to_bottom_devices: self.top_to_bottom_devices.clone(),
+            left_to_right_devices: self.left_to_right_devices.clone(),
             ..Default::default()
         }
     }
@@ -296,6 +305,7 @@ impl Part {
             pictured: message.pictured,
             top_to_bottom: message.top_to_bottom,
             top_to_bottom_devices: message.top_to_bottom_devices,
+            left_to_right_devices: message.left_to_right_devices,
         })
     }
 
@@ -663,6 +673,82 @@ pub(crate) fn checked_top_to_bottom_devices(
         })
         .collect();
     top_to_bottom_devices(variant, &called, facts)
+}
+
+/// Owned devices and instances pictured left to right about vertical `|`
+/// (`Part.left_to_right_devices`), sorted: pairs of `facts.pairs` mirrored
+/// across `|` in `variant`'s single-frame rows (transistors, resistors,
+/// capacitor units not drawn unmirrored, or non-subcell instances), plus
+/// `left_to_right_devices` composed device-by-device from any lone callee
+/// turned 0 or 180.
+fn left_to_right_devices(variant: &Variant, called: &[(&Part, i64)], facts: &Facts) -> Vec<String> {
+    if variant.frames.len() != 1 {
+        return Vec::new();
+    }
+    let unmirrored_units: BTreeSet<&str> = variant
+        .things
+        .iter()
+        .filter_map(|thing| match &thing.def {
+            Def::CapacitorUnits(u) if u.pattern.right.is_none() => Some(u),
+            _ => None,
+        })
+        .flat_map(|u| u.pattern.devices().map(String::as_str))
+        .collect();
+    let is_pair = |x: &str, y: &str| {
+        x != y
+            && facts
+                .pairs
+                .iter()
+                .any(|(a, b)| (a == x && b == y) || (a == y && b == x))
+    };
+    let mut found = BTreeSet::new();
+    let mut record = |left: &[String], right: &[String], units: bool| {
+        if left.len() != right.len() {
+            return;
+        }
+        for (x, y) in left.iter().zip(right.iter().rev()) {
+            if units
+                && (x == rows::declarations::EMPTY_PLACE
+                    || y == rows::declarations::EMPTY_PLACE
+                    || unmirrored_units.contains(x.as_str())
+                    || unmirrored_units.contains(y.as_str()))
+            {
+                continue;
+            }
+            if is_pair(x, y) {
+                found.insert(x.clone());
+                found.insert(y.clone());
+            }
+        }
+    };
+    for thing in &variant.things {
+        match &thing.def {
+            Def::Row(variant::Row { pattern, .. })
+            | Def::Resistors(variant::Resistors { pattern, .. }) => {
+                if let Some(right) = &pattern.right {
+                    record(&pattern.left, right, false);
+                }
+            }
+            Def::CapacitorUnits(units) => {
+                if let Some(right) = &units.pattern.right {
+                    record(&units.pattern.left, right, true);
+                }
+            }
+            Def::Cells(cells) if cells.subcell.is_none() => {
+                if let Some(right) = &cells.pattern.right {
+                    record(&cells.pattern.left, right, false);
+                }
+            }
+            _ => {}
+        }
+    }
+    for (callee, turn) in called {
+        if turn % 180 != 0 {
+            continue;
+        }
+        found.extend(callee.left_to_right_devices.iter().cloned());
+    }
+    found.into_iter().collect()
 }
 
 /// The subcells that `layout`, the block's own or a subcell's, calls in the

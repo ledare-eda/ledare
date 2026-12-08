@@ -830,7 +830,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 recorder.images = frame
                     .images
                     .iter()
-                    .map(|img| (frame.rows[img.a], frame.rows[img.b]))
+                    .map(|img| (frame.rows[img.a], frame.rows[img.b], img.across))
                     .collect();
             }
             // A plan reads the rows that the cut takes, its devices, its

@@ -2703,23 +2703,23 @@ fn matching_mirror_y_halves(
     Some((a_in_pa, b_in_pa))
 }
 
-/// Owned devices and instances of `variant`'s single frame that a checked
-/// whole-frame `mirror_y` (without `within`) pictures top to bottom as pairs
-/// of `facts.pairs` (`Part.top_to_bottom_devices`):
+/// Owned devices of `variant`'s single frame that a checked whole-frame
+/// `mirror_y` (without `within`) pictures top to bottom as pairs of
+/// `facts.pairs` (`Part.top_to_bottom_devices`):
 ///
 /// - passive rows (`Capacitors`, `CapacitorUnits`, `Resistors`) paired as
 ///   distinct rows in `s.judged.lines` (which placement checks as
 ///   `DeclaredFrame.images`), where a schematic pair `(a, b)` stands across
 ///   the two rows;
 /// - transistor rows (`Row`) paired as distinct rows in `s.judged.lines` with
-///   opposite `sd` sides, matching `dummies`/`butted` and pattern slots for
-///   `(a, b)`, `s.partner` mapping `a`'s terminal nets to `b`'s, and
-///   `s.judged.images` pairing every contact/gate set of `a` with its partner
-///   set of `b`;
-/// - instance rows (`Cells`, not subcells) paired as distinct rows in
-///   `s.judged.lines` with matching pattern slots for `(a, b)`, `s.partner`
-///   mapping `a`'s port nets to `b`'s, and `s.judged.images` pairing every
-///   contact set of `a` with its partner set of `b`.
+///   opposite `sd` sides, matching `dummies`/`butted`, matching diffusion
+///   marks and pattern slots for `(a, b)`, `s.partner` mapping `a`'s terminal
+///   nets to `b`'s, and `s.judged.images` pairing every contact/gate set of
+///   `a` with its partner set of `b` (and verified on placed geometry via
+///   `DeclaredFrame.images` during the subcell's placement).
+///
+/// Schematic child-block instance rows (`Cells` without `subcell`) are not
+/// credited top to bottom here and keep their vertical `|` row-axis rule.
 pub(crate) fn top_to_bottom_devices(variant: &Variant, facts: &Facts) -> BTreeSet<String> {
     let [frame_id] = variant.frames[..] else {
         return BTreeSet::new();
@@ -2808,6 +2808,19 @@ pub(crate) fn top_to_bottom_devices(variant: &Variant, facts: &Facts) -> BTreeSe
                 (Def::Row(ra), Def::Row(rb))
                     if ra.sd != rb.sd && ra.dummies == rb.dummies && ra.butted == rb.butted =>
                 {
+                    // Structural pre-check on diffusion marks (`.` / `/` / `~` / space):
+                    // `L1 . M1 . R1` and `L2 / M2 / R2` differ in diffusion sharing;
+                    // the authoritative check runs on the placed MOSFET geometry via
+                    // `DeclaredFrame.images` in `rows/native.rs`.
+                    let (Ok(parsed_a), Ok(parsed_b)) = (
+                        rows::declarations::parse_row(&ra.pattern.text),
+                        rows::declarations::parse_row(&rb.pattern.text),
+                    ) else {
+                        continue;
+                    };
+                    if parsed_a.marks != parsed_b.marks {
+                        continue;
+                    }
                     for (a, b) in &facts.pairs {
                         let Some((a_halves, b_halves)) =
                             matching_mirror_y_halves(&ra.pattern, &rb.pattern, a, b)
@@ -2851,51 +2864,6 @@ pub(crate) fn top_to_bottom_devices(variant: &Variant, facts: &Facts) -> BTreeSe
                                     if !paired_sets.contains(&(
                                         (band_x, half, net, gate),
                                         (band_y, half, partner, gate),
-                                    )) {
-                                        ok = false;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        if ok {
-                            found.insert(a.clone());
-                            found.insert(b.clone());
-                        }
-                    }
-                }
-                (Def::Cells(ca), Def::Cells(cb))
-                    if ca.subcell.is_none() && cb.subcell.is_none() =>
-                {
-                    for (a, b) in &facts.pairs {
-                        let Some((a_halves, b_halves)) =
-                            matching_mirror_y_halves(&ca.pattern, &cb.pattern, a, b)
-                        else {
-                            continue;
-                        };
-                        let (Some(da), Some(db)) = (facts.devices.get(a), facts.devices.get(b))
-                        else {
-                            continue;
-                        };
-                        if da.terminals.len() != db.terminals.len()
-                            || da.terminals.is_empty()
-                            || !da
-                                .terminals
-                                .iter()
-                                .all(|(port, net)| db.net(port) == Some(s.partner(net)))
-                        {
-                            continue;
-                        }
-                        let mut ok = true;
-                        for (band_x, band_y, halves) in
-                            [(row_a, row_b, &a_halves), (row_b, row_a, &b_halves)]
-                        {
-                            for &half in halves {
-                                for net in da.terminals.values() {
-                                    let partner = s.partner(net);
-                                    if !paired_sets.contains(&(
-                                        (band_x, half, net.as_str(), false),
-                                        (band_y, half, partner, false),
                                     )) {
                                         ok = false;
                                         break;

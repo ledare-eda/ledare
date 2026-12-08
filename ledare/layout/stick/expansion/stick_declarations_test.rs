@@ -424,6 +424,7 @@ fn main() {
             pictured: Vec::new(),
             top_to_bottom: false,
             top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     assert_eq!(
@@ -439,6 +440,7 @@ fn main() {
             pictured: Vec::new(),
             top_to_bottom: false,
             top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     // A derived source is its scope printed apart, without notes, whose
@@ -643,6 +645,7 @@ fn main() {
             pictured: Vec::new(),
             top_to_bottom: false,
             top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     assert_eq!(at("subcells/level_2/load/part.binpb"), part("load"));

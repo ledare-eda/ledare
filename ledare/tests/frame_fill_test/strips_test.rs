@@ -96,6 +96,10 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         &[("left", false, true), ("side", false, false)],
     ),
     (
+        "subcell_mirror_y_both_axes_caps",
+        &[("left", true, true), ("side", false, false)],
+    ),
+    (
         "subcell_mirror_y_nested_caps_script",
         &[("left", false, true), ("side", false, false)],
     ),
@@ -169,6 +173,7 @@ const UNFILLED: &[(&str, &str, &str)] = &[
     ("capacitors_beside", "gf180mcuD", "rail_u"),
     ("rail_axis", "gf180mcuD", "pair_frame"),
     ("rail_axis", "gf180mcuD", "loads"),
+    ("subcell_mirror_y_both_axes_caps", "gf180mcuD", "left"),
 ];
 
 /// A rectangle on a GDS layer and datatype, its corners in nm.

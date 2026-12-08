@@ -66,17 +66,27 @@ message Part {
   // a recorded `Geometry.twice_axis_y`), while pair credits live in
   // `top_to_bottom_devices`.
   bool top_to_bottom = 11;
-  // Owned devices and instances verified to be pictured top to bottom,
-  // sorted: pairs from checked `mirror_y` correspondences (in a diagram,
-  // whole-frame `mirror_y` pairing their rows and contacts/gates), passive
-  // row pairs checked as `DeclaredFrame.images` (two rows of a capacitor, of
-  // capacitor units, or of resistors), and `top_to_bottom_devices` composed
-  // device-by-device from any lone callee turned 0 or 180. Without vertical
-  // `axis`, a parent's rows check credits a pair only when both members stand
-  // here; with vertical `axis`, `frames_mirroring_pairs` skips pairs whose
-  // members stand here so a subcell combining `M0 | M0` with a top-to-bottom
-  // pair does not falsely mirror its parent frame's fill left to right.
+  // Owned devices verified to be pictured top to bottom under `mirror_y`
+  // (never `half_turn`), sorted: pairs from checked whole-frame `mirror_y`
+  // transistor rows (verified on placed geometry via `DeclaredFrame.images`),
+  // passive row pairs checked as `DeclaredFrame.images` with `across == false`
+  // (two rows of a capacitor, of capacitor units, or of resistors), and
+  // `top_to_bottom_devices` composed device-by-device from any lone callee
+  // turned 0 or 180. Without vertical `axis`, a parent's rows check credits a
+  // pair only when both members stand here; left-to-right fill and vertical
+  // pair credits are tracked separately in `left_to_right_devices`.
   repeated string top_to_bottom_devices = 12;
+  // Owned devices and instances pictured left to right about this subcell's
+  // vertical axis (`|`), sorted: pairs from single-frame rows with `|`
+  // (transistors, resistors, capacitor units, or non-subcell instances) plus
+  // `left_to_right_devices` composed device-by-device from any lone callee
+  // turned 0 or 180. Keeping vertical (`left_to_right_devices`) and horizontal
+  // (`top_to_bottom_devices`) evidence separate ensures a pair mirrored both
+  // ways (such as `C1 | C2` over `C2 | C1` with `images`) keeps its parent's
+  // `axis_x` left-to-right fill and `|` check, while a subcell combining
+  // `M0 | M0` with a top-to-bottom-only pair does not falsely mirror left to
+  // right.
+  repeated string left_to_right_devices = 13;
 }
 
 // A count of a capacitor's units (`Part.units`, `PlaceRequest.units`).

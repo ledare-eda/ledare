@@ -350,12 +350,15 @@ layout(
     axis, so that a callee's axis is its caller's, level by level up to the
     block's — or, for pairs that the subcell owns whole, verified top-to-bottom
     symmetry on its one frame (`Part.top_to_bottom_devices`): a whole-frame
-    `mirror_y` (without `within`) that pairs those devices' rows or passive rows
-    as images, or a row of cells calling a subcell with verified
+    `mirror_y` (without `within`) that pairs those devices' transistor rows
+    (checked on placed geometry as images top to bottom) or passive rows as
+    images, or a row of cells calling a subcell with verified
     `top_to_bottom_devices` not turned a quarter (distinct from
     `Part.top_to_bottom`, which records only that the subcell's own one-frame
     layout states a whole-frame `mirror_y`, is never inherited from callees, and
-    confers no pair credit by itself);
+    confers no pair credit by itself; schematic child-block instance pairs keep
+    their vertical `|` rule, and vertical `|` pairs are tracked separately in
+    `Part.left_to_right_devices`);
   - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
     subcell's, stands as a turned child block does: its pins and its bound turn

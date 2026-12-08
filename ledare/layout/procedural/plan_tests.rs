@@ -1249,3 +1249,40 @@ fn a_subcells_run_refuses_a_net_of_a_capacitor_in_part_that_it_doesnt_export() {
          (`export`), and it doesn't"
     );
 }
+
+#[test]
+fn both_axes_subcell_populates_left_to_right_and_top_to_bottom_devices() {
+    let text = r#"def caps():
+    """C1 | C2 over C2 | C1: mirrored both left to right and top to bottom."""
+    top_to_bottom()
+    place_rows(
+        [
+            capacitor_units("upper", "C1 | C2", legs = "up"),
+            rail("tie", "vss"),
+            capacitor_units("lower", "C2 | C1", legs = "down"),
+        ],
+        images = [("upper", "lower")],
+    )
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 | M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
+        capacitors("cap", "C0", contacts = "left"),
+        cells("stage", caps),
+    ])
+"#;
+    let planned = plan(&pair_inputs(text, Some(2)).with_depth(1)).expect("plan succeeds");
+    let (_, part) = planned
+        .subcells
+        .iter()
+        .find(|(_, p)| p.name == "caps")
+        .expect("caps part");
+    assert!(part.axis);
+    assert!(part.top_to_bottom);
+    assert_eq!(part.left_to_right_devices, vec!["C1", "C2"]);
+    assert_eq!(part.top_to_bottom_devices, vec!["C1", "C2"]);
+}

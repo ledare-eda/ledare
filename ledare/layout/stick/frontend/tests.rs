@@ -2613,6 +2613,7 @@ layout(
             pictured: Vec::new(),
             top_to_bottom: false,
             top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     // Its message reads back as itself.
@@ -2808,6 +2809,7 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
                     pictured: Vec::new(),
                     top_to_bottom: false,
                     top_to_bottom_devices: Vec::new(),
+                    left_to_right_devices: strings(&["M1", "M2"]),
                 }
             ),
             (
@@ -2824,6 +2826,7 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
                     pictured: Vec::new(),
                     top_to_bottom: false,
                     top_to_bottom_devices: Vec::new(),
+                    left_to_right_devices: strings(&["M1", "M2"]),
                 }
             ),
         ]
@@ -3808,6 +3811,7 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
         pictured: strings(&["C1", "C2"]),
         top_to_bottom: false,
         top_to_bottom_devices: Vec::new(),
+        left_to_right_devices: strings(&["C1", "C2"]),
     };
     let found: Vec<&Part> = variant.subcells.iter().map(|s| &s.part).collect();
     assert_eq!(found, [&tile_part("t0"), &tile_part("t1")]);
@@ -3862,6 +3866,7 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
             pictured: Vec::new(),
             top_to_bottom: false,
             top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: strings(&["C1", "C2"]),
         }
     );
     assert_eq!(placer.part.holds("C1", 2), 2);
@@ -6023,4 +6028,172 @@ fn align_axes_parses_round_trips_and_checks_structure() {
             .any(|m| m.contains("can't stand level at two different rows")),
         "{errs:?}"
     );
+}
+
+#[test]
+fn subcell_top_to_bottom_devices_checks_diffusion_marks_excludes_instances_and_tracks_l2r() {
+    let make_dev = |kind: DeviceKind, terminals: &[(&str, &str)]| Device {
+        kind,
+        terminals: terminals
+            .iter()
+            .map(|(t, n)| ((*t).to_string(), (*n).to_string()))
+            .collect(),
+    };
+    let empty_metal: std::collections::BTreeMap<String, String> = Default::default();
+    let add_images = |f: &mut Facts| {
+        f.images = [
+            ("inp", "inn"),
+            ("inn", "inp"),
+            ("outn", "outp"),
+            ("outp", "outn"),
+        ]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .into();
+    };
+
+    // 1. Different diffusion sharing (`L1 . M1 . R1` over `L2 / M2 / R2`):
+    //    `Part::of` must grant no `top_to_bottom_devices` credit.
+    let mut diff_facts = pair_facts();
+    add_images(&mut diff_facts);
+    let nmos = |d: &str, g: &str| {
+        make_dev(
+            DeviceKind::Mosfet,
+            &[("d", d), ("g", g), ("s", "vss"), ("b", "vss")],
+        )
+    };
+    for (name, g) in [("L1", "inp"), ("R1", "inp"), ("L2", "inn"), ("R2", "inn")] {
+        diff_facts.devices.insert(name.into(), nmos("vss", g));
+    }
+    diff_facts.pairs.push(("M1".into(), "M2".into()));
+    diff_facts.pairs.push(("L1".into(), "L2".into()));
+    diff_facts.pairs.push(("R1".into(), "R2".into()));
+    let diff_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                upper := row(\"L1 . M1 . R1\", sd = \"up\"),
+                t_gp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
+                tie := rail(\"vss\", vss_a, pin = True),
+                t_gn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
+                lower := row(\"L2 / M2 / R2\", sd = \"down\"),
+                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let v_diff = resolved_with(diff_text, &diff_facts).unwrap();
+    let part_diff = Part::of("pair", &v_diff, &[], &diff_facts, &empty_metal);
+    assert!(part_diff.top_to_bottom);
+    assert!(
+        part_diff.top_to_bottom_devices.is_empty(),
+        "different diffusion sharing must get no top_to_bottom_devices credit: {:?}",
+        part_diff.top_to_bottom_devices
+    );
+
+    // 2. Non-subcell instance rows (`cells("X1")` over `cells("X2")`): narrowed
+    //    to keep vertical `|` rule, so `top_to_bottom_devices` stays empty.
+    let mut inst_facts = pair_facts();
+    add_images(&mut inst_facts);
+    inst_facts.devices.insert(
+        "X1".into(),
+        make_dev(
+            DeviceKind::Instance,
+            &[("in", "inp"), ("out", "outn"), ("vss", "vss")],
+        ),
+    );
+    inst_facts.devices.insert(
+        "X2".into(),
+        make_dev(
+            DeviceKind::Instance,
+            &[("in", "inn"), ("out", "outp"), ("vss", "vss")],
+        ),
+    );
+    inst_facts.pairs.push(("X1".into(), "X2".into()));
+    let inst_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                upper := cells(\"X1\"),
+                t_gp := track(wire(\"inp\", contacts(upper, \"inp\"), to = \"left\", pin = True)),
+                tie := rail(\"vss\", vss_a, pin = True),
+                t_gn := track(wire(\"inn\", contacts(lower, \"inn\"), to = \"left\", pin = True)),
+                lower := cells(\"X2\"),
+                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let v_inst = resolved_with(inst_text, &inst_facts).unwrap();
+    let part_inst = Part::of("stages", &v_inst, &[], &inst_facts, &empty_metal);
+    assert!(
+        part_inst.top_to_bottom_devices.is_empty(),
+        "instance rows must not earn top_to_bottom_devices credit: {:?}",
+        part_inst.top_to_bottom_devices
+    );
+
+    // 3. Pair mirrored BOTH ways (`C1 | C2` over `C2 | C1` under `mirror_y`)
+    //    populates BOTH `left_to_right_devices` AND `top_to_bottom_devices`.
+    let mut cap_facts = pair_facts();
+    add_images(&mut cap_facts);
+    cap_facts.devices.insert(
+        "C1".into(),
+        make_dev(DeviceKind::Capacitor, &[("a", "outn"), ("b", "vss")]),
+    );
+    cap_facts.devices.insert(
+        "C2".into(),
+        make_dev(DeviceKind::Capacitor, &[("a", "outp"), ("b", "vss")]),
+    );
+    cap_facts.pairs.push(("C1".into(), "C2".into()));
+    let unit_cap = cuts::Capacitor {
+        multiplier: 2,
+        square: true,
+    };
+    cap_facts.capacitors.insert("C1".into(), unit_cap);
+    cap_facts.capacitors.insert("C2".into(), unit_cap);
+    let dual_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                upper := capacitor_units(\"C1 | C2\", legs = \"up\"),
+                tie := rail(\"vss\", vss_a, pin = True),
+                lower := capacitor_units(\"C2 | C1\", legs = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let v_dual = resolved_with(dual_text, &cap_facts).unwrap();
+    let part_dual = Part::of("caps", &v_dual, &[], &cap_facts, &empty_metal);
+    assert!(part_dual.axis);
+    assert!(part_dual.top_to_bottom);
+    assert_eq!(part_dual.left_to_right_devices, vec!["C1", "C2"]);
+    assert_eq!(part_dual.top_to_bottom_devices, vec!["C1", "C2"]);
 }

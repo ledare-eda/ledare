@@ -2585,4 +2585,198 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
     let mirrored_both =
         frames_mirroring_pairs(&cap_cell, &both_decls, &both_subcells).expect("frames check");
     assert_eq!(mirrored_both, BTreeSet::from(["left".to_string()]));
+
+    // 4. A subcell whose pair `(C1, C2)` is mirrored BOTH ways (e.g. `C1 | C2`
+    //    over `C2 | C1` with `images` and `top_to_bottom()`) records `(C1, C2)`
+    //    in both `left_to_right_devices` and `top_to_bottom_devices`: its parent
+    //    frame keeps left-to-right fill (`frames_mirroring_pairs`) AND switches
+    //    on the parent's `|` check for unmirrored transistor rows (`M1`, `M2`).
+    let dual_axis_part = Part {
+        name: "caps".to_string(),
+        devices: vec!["C1".to_string(), "C2".to_string()],
+        axis: true,
+        top_to_bottom: true,
+        top_to_bottom_devices: vec!["C1".to_string(), "C2".to_string()],
+        left_to_right_devices: vec!["C1".to_string(), "C2".to_string()],
+        ..Default::default()
+    };
+    let dual_subcells = vec![message::Subcell {
+        part: MessageField::some(dual_axis_part),
+        ..Default::default()
+    }];
+    let dual_decls = message::Declarations {
+        frames: vec![
+            message::DeclaredFrame {
+                name: "left".to_string(),
+                rows: vec![row_message(&Native::Instances(Instances {
+                    name: Value::from("stage"),
+                    left: names("caps"),
+                    right: None,
+                    mirrored: Vec::new(),
+                    turned: Vec::new(),
+                    source: Some("cut.stk.star:1".to_string()),
+                }))],
+                ..Default::default()
+            },
+            message::DeclaredFrame {
+                name: "right".to_string(),
+                rows: vec![
+                    row_message(&row("u", "M1", None, "cut.stk.star:2")),
+                    row_message(&row("l", "M2", None, "cut.stk.star:3")),
+                ],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mirrored_dual =
+        frames_mirroring_pairs(&cap_cell, &dual_decls, &dual_subcells).expect("frames check");
+    assert_eq!(mirrored_dual, BTreeSet::from(["left".to_string()]));
+    let dual_err = check_pairs_for(
+        &package(&cap_cell),
+        &cap_cell,
+        &dual_decls,
+        &dual_subcells,
+        false,
+    )
+    .expect_err("dual-axis subcell switches on parent | check for unmirrored M1/M2");
+    assert!(
+        format!("{dual_err}").contains("M1 is in no row with an axis"),
+        "{dual_err}"
+    );
+}
+
+#[test]
+fn local_instance_pairs_keep_vertical_axis_and_local_mos_images_credit_after_axis() {
+    // Finding 4 probe 1: schematic child-block instance pairs keep their
+    // vertical `|` row-axis rule (not credited top to bottom without `|`).
+    let instances_cell = module(&["a", "b"], Vec::new(), vec![sym("X1", "X2")]);
+    let inst_row = |name: &str| {
+        Native::Instances(Instances {
+            name: Value::from(name),
+            left: names(name),
+            right: None,
+            mirrored: Vec::new(),
+            turned: Vec::new(),
+            source: Some("sub.stk:1".to_string()),
+        })
+    };
+    let local_insts = message::Declarations {
+        frames: vec![message::DeclaredFrame {
+            rows: vec![row_message(&inst_row("X1")), row_message(&inst_row("X2"))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let inst_err = check_pairs_for(
+        &package(&instances_cell),
+        &instances_cell,
+        &local_insts,
+        &[],
+        true,
+    )
+    .expect_err("local paired instance rows without `|` must be refused");
+    assert!(
+        format!("{inst_err}").contains("X1 is in no row with an axis"),
+        "{inst_err}"
+    );
+
+    // Finding 4 probe 2: a subcell with a local top-to-bottom transistor pair
+    // `(M1, M2)` alongside a local left-to-right pair `(M3 | M4)` passes once
+    // `DeclaredFrame.images` carries the verified `mirror_y` transistor row pair
+    // (and is still refused without `DeclaredFrame.images`).
+    let two_pairs = module(
+        &["inp", "inn", "outp", "outn", "vb", "vss"],
+        vec![
+            mos("M1", ["outn", "inp", "tail", "vss"]),
+            mos("M2", ["outp", "inn", "tail", "vss"]),
+            mos("M3", ["outn", "vb", "vss", "vss"]),
+            mos("M4", ["outp", "vb", "vss", "vss"]),
+        ],
+        vec![sym("M1", "M2"), sym("M3", "M4")],
+    );
+    let mos_sd = |name: &str, left: &str, right: Option<&str>, sd: &str| {
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: name.to_string(),
+            left: names(left),
+            right: right.map(names),
+            marks: Vec::new(),
+            sd: Value::from(sd),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("sub.stk:1".to_string()),
+        }))
+    };
+    let mixed_rows = [
+        mos_sd("upper", "M1", None, "up"),
+        mos_sd("mid", "M3", Some("M4"), "up"),
+        mos_sd("lower", "M2", None, "down"),
+    ];
+    let without_images = message::Declarations {
+        frames: vec![message::DeclaredFrame {
+            rows: mixed_rows.iter().map(row_message).collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let no_img_err = check_pairs_for(&package(&two_pairs), &two_pairs, &without_images, &[], true)
+        .expect_err("without DeclaredFrame.images, local M1/M2 is refused when M3 | M4 sets axis");
+    assert!(
+        format!("{no_img_err}").contains("M1 is in no row with an axis"),
+        "{no_img_err}"
+    );
+
+    let with_images = message::Declarations {
+        frames: vec![message::DeclaredFrame {
+            rows: mixed_rows.iter().map(row_message).collect(),
+            images: vec![message::RowImage {
+                a: 0,
+                b: 2,
+                across: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    check_pairs_for(&package(&two_pairs), &two_pairs, &with_images, &[], true)
+        .expect("verified transistor DeclaredFrame.images satisfies local M1/M2 beside M3 | M4");
+
+    // And when alone (no `|`), transistor `DeclaredFrame.images` does NOT switch
+    // on `axis` for unmirrored transistor rows (`M3`, `M4`) or trigger
+    // left-to-right fill in `frames_mirroring_pairs`.
+    let alone_rows = [
+        mos_sd("upper", "M1", None, "up"),
+        mos_sd("u2", "M3", None, "up"),
+        mos_sd("l2", "M4", None, "down"),
+        mos_sd("lower", "M2", None, "down"),
+    ];
+    let alone_with_images = message::Declarations {
+        frames: vec![message::DeclaredFrame {
+            name: "only".to_string(),
+            rows: alone_rows.iter().map(row_message).collect(),
+            images: vec![message::RowImage {
+                a: 0,
+                b: 3,
+                across: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    check_pairs_for(
+        &package(&two_pairs),
+        &two_pairs,
+        &alone_with_images,
+        &[],
+        true,
+    )
+    .expect("transistor DeclaredFrame.images alone must not turn on `|` check for M3/M4");
+    assert!(
+        frames_mirroring_pairs(&two_pairs, &alone_with_images, &[])
+            .expect("frames check")
+            .is_empty(),
+        "transistor DeclaredFrame.images alone must not mirror frame left to right"
+    );
 }

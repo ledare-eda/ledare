@@ -1061,11 +1061,15 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
   states a whole-frame `mirror_y` (without `within`) or calls
   `top_to_bottom(...)` before `place_rows(...)`, which records its own
   top-to-bottom fill/axis flag (`Part.top_to_bottom`, never inherited from
-  callees and conferring no pair credit by itself), verified top-to-bottom
-  paired devices (`Part.top_to_bottom_devices`, composed device-by-device across
-  lone 0°/180° callees), and horizontal axis height (`Geometry.twice_axis_y`,
-  refusing disagreeing sources before writing a height), while scoped
-  `mirror_y(within = ...)`, `half_turn` without whole-frame `mirror_y`,
+  callees and conferring no pair credit by itself), verified horizontal
+  `mirror_y` paired devices (`Part.top_to_bottom_devices`, never `half_turn` and
+  never schematic child-block instance rows, with Stick subcell transistor rows
+  verified on placed geometry and composed device-by-device across lone 0°/180°
+  callees), vertical `|` paired devices (`Part.left_to_right_devices`, kept
+  apart so a dual-axis subcell keeps left-to-right fill in its parent), and
+  horizontal axis height (`Geometry.twice_axis_y`, refusing disagreeing sources
+  before writing a height), while scoped `mirror_y(within = ...)`, `half_turn`
+  without whole-frame `mirror_y` (and `half_turn` `images` in scripts),
   multi-frame subcells, and scripts calling `top_to_bottom(...)` after
   `place_rows(...)` remain refused.
 
@@ -1533,9 +1537,11 @@ placed = place_rows([first, second, compensation], align = "top")
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
-  axis, a subcell's pairs credited where its vertical axis stands on its frame's
-  or where its members are verified in `Part.top_to_bottom_devices` (leaving
-  left-to-right fill to vertical axes alone).
+  axis, a subcell's pairs credited left to right where `Part.axis` and
+  `Part.left_to_right_devices` mirror them about its vertical axis, or top to
+  bottom where its members are verified in `Part.top_to_bottom_devices` (leaving
+  left-to-right fill to vertical pairs alone, while a pair mirrored both ways
+  keeps both left-to-right and top-to-bottom fill).
 - A symmetry statement speaks of its frame, so a pair that it pictures, two rows
   of a capacitor among them, is its frame's image and no more: the rows' order
   under that frame's statement is what states the pair, and two capacitors in

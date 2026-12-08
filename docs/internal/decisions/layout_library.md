@@ -3844,30 +3844,30 @@ frame whose `mirror_y` without `within` gives one height by the sources that a
 frame among several reads (its correspondence's centre, its rows of a
 capacitor's or resistors' images, a rail on its axis, a subcell that it relies
 on in turn), or a script of one frame whose `top_to_bottom(axis = ...)` names
-one or whose `top_to_bottom()` pairs passive rows with single-frame `images`
-(`procedural/recorder.rs::top_to_bottom_axes`, which always includes `images`
-alongside any explicit `axis` so both are checked; proposals/frame_fill.md, step
-9), has the expansion or the host write the statement and its sources
-(`Expanded.top_to_bottom_axes`, of a layout of one frame alone, which the
-expansion's text leaves out, as nothing of a block's own drawing reads them),
-and its own drawing writes the height, twice over, in its own coordinates
-(`Geometry.twice_axis_y`), refuses at the statement's place before writing a
-height where its sources actively disagree on distinct heights
-(`Unsettled.disagree`), or, where they give no source, records the words of the
-refusal that a frame among several would get (`axis_unsettled`), which a frame
-relying on it quotes (draw/strips.rs's `own_axis`). A block's cell records
-neither. A parent frame's statement that relies on it says so, naming the row of
-cells (a diagram's `mirror_y(..., axis = row)`, a script's
-`frame(..., axis = row)`), in keeping with the user's decision 6, and the
-drawing reads the subcell's cell where its row places it
-(draw_rows/row_cells.rs's `OwnAxis`): the height moved by the placement, turned
-180 or mirrored about x the other way up, a source beside the frame's others,
-which must agree with them, as they agree with each other. Refused, at the
-statement: a quarter turn, which lays the subcell's axis across, where no height
-can stand on it (by the front end and the script's host where they see the turn,
-and by the drawing where it places the cell); a subcell whose own layout
-declares no top-to-bottom axis (a wrapper without its own whole-frame `mirror_y`
-or `top_to_bottom(axis = ...)`, refused at Stick's front end in
+one or whose `top_to_bottom()` pairs passive rows with single-frame `mirror_y`
+`images` (`procedural/recorder.rs::top_to_bottom_axes`, which includes only
+`!across` `images` — never `half_turn` — alongside any explicit `axis` so both
+are checked; proposals/frame_fill.md, step 9), has the expansion or the host
+write the statement and its sources (`Expanded.top_to_bottom_axes`, of a layout
+of one frame alone, which the expansion's text leaves out, as nothing of a
+block's own drawing reads them), and its own drawing writes the height, twice
+over, in its own coordinates (`Geometry.twice_axis_y`), refuses at the
+statement's place before writing a height where its sources actively disagree on
+distinct heights (`Unsettled.disagree`), or, where they give no source, records
+the words of the refusal that a frame among several would get
+(`axis_unsettled`), which a frame relying on it quotes (draw/strips.rs's
+`own_axis`). A block's cell records neither. A parent frame's statement that
+relies on it says so, naming the row of cells (a diagram's
+`mirror_y(..., axis = row)`, a script's `frame(..., axis = row)`), in keeping
+with the user's decision 6, and the drawing reads the subcell's cell where its
+row places it (draw_rows/row_cells.rs's `OwnAxis`): the height moved by the
+placement, turned 180 or mirrored about x the other way up, a source beside the
+frame's others, which must agree with them, as they agree with each other.
+Refused, at the statement: a quarter turn, which lays the subcell's axis across,
+where no height can stand on it (by the front end and the script's host where
+they see the turn, and by the drawing where it places the cell); a subcell whose
+own layout declares no top-to-bottom axis (a wrapper without its own whole-frame
+`mirror_y` or `top_to_bottom(axis = ...)`, refused at Stick's front end in
 `frontend/checks.rs::axis_cells` and at the procedural host in
 `procedural/frames.rs::check` before drawing); a subcell whose cell records no
 height, quoting why; a row that places no subcell alone; and, by the front end,

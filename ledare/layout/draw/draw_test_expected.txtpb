@@ -14072,7 +14072,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "720706574ea41e84f54c3804653911bf815cb100ca571fcdce2cfe507ba5fcc2"
+    sha256: "99f5aaf00f8fbbde8f54f1fe73852dc793761a5350c223011f4d51072859d4e9"
     rows: "whole"
     cell { placed { name: "outer" cell: "drawn_nested_063a67a9072d/outer" } }
   }
@@ -14082,7 +14082,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "d6bbd0809e63c11b645d999eb55dec7be654fe0acfe4094b3b44c4218898b6bc"
+    sha256: "512fa5f48d3565789834b5e309a29d583eae6c5a72445b0c080665b1d3ec2b32"
     stated: 1
     rows: "whole"
     cell {
@@ -14099,7 +14099,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "bc684164c0ef5cb9c384f032b80df8e6fade6d3c47230b8fa71e8b655895dfaf"
+    sha256: "2b3f555ae389232bfb6d26b997f9ef2241b2cd5b63ffb97c8a1c8d0b662c474e"
     stated: 1
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14236,7 +14236,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "40b59d47c0b3b0873924be0d2de4d3092858bcfa5638c4494118ecc065c1f850"
+    sha256: "6d93e5802dcbe88d6d431503b303ec8bf017e0107c1b104b245b65f5f80849c3"
     rows: "core"
     cell {
       placed {
@@ -14254,7 +14254,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "79fe4c47b53c8ab50b78c2080422f7bfe9f620159e35d527ab79eb2d202fe04e"
+    sha256: "717c9ce9f09c1f5bc2fa1b0bf18837e9b25bf3d8d0ee953e3ac6c0df45f4b9f6"
     rows: "core"
     cell {
       shapes { name: "m3" count: 5 }
@@ -14276,7 +14276,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "42a16ac266d0f5baf7d1b635a18aa350432fd74c99ddb64b3c9fafefc526b18a"
+    sha256: "110a9e1525a7802dc717c0c53cb6235b305033e2c8e48fe05316bda9935effd2"
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
     rows: "core"

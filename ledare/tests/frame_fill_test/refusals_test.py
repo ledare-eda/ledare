@@ -39,6 +39,9 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.pdk import testing as pdk_testing
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Generator
 from ledare.tests.frame_fill_test.frame_fill_pb2 import FrameFillParameters
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -64,6 +67,9 @@ class _Files:
     borrowed_axis: Path
     nested_caps_no_axis: Path
     off_axis_caps: Path
+    different_diffusion: Path
+    different_mos_geometry: Path
+    half_turn_caps: Path
     loads_descriptors: Path
     heights_descriptors: Path
     caps_descriptors: Path
@@ -84,18 +90,69 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _refusal(path: Path, block: str, descriptors: Path, pdk: str) -> str:
+@schematic_script(parameters=FrameFillParameters)
+def different_diffusion_schematic(p: FrameFillParameters, pdk: Pdk) -> str:
+    """M1/M2, L1/L2, R1/R2 symmetric pairs plus bias M5 for the diffusion-sharing refusal."""
+    return """
+    ports([
+        inp("inp"),
+        inp("inn"),
+        out("outn"),
+        out("outp"),
+        inp("bias"),
+        ground("vss"),
+    ])
+    nmos("M1", "core", d = "outn", g = "inp", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("M2", "core", d = "outp", g = "inn", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("M5", "core", d = "bias", g = "bias", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("L1", "core", d = "vss", g = "inp", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("R1", "core", d = "vss", g = "inp", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("L2", "core", d = "vss", g = "inn", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("R2", "core", d = "vss", g = "inn", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    intents([symmetric("M1", "M2"), symmetric("L1", "L2"), symmetric("R1", "R2"), parasitic_symmetry()])
+    """
+
+
+@schematic_script(parameters=FrameFillParameters)
+def different_mos_geometry_schematic(p: FrameFillParameters, pdk: Pdk) -> str:
+    """Symmetric M1/M2 paired alongside unpaired L1 (2f) and L2 (4f) sharing `.` marks."""
+    return """
+    ports([
+        inp("inp"),
+        inp("inn"),
+        out("outn"),
+        out("outp"),
+        inp("bias"),
+        ground("vss"),
+    ])
+    nmos("M1", "core", d = "outn", g = "inp", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("M2", "core", d = "outp", g = "inn", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("M5", "core", d = "bias", g = "bias", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+    nmos("L1", "core", d = "vss", g = "vss", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 2)
+    nmos("L2", "core", d = "vss", g = "vss", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 4)
+    intents([symmetric("M1", "M2"), parasitic_symmetry()])
+    """
+
+
+def _refusal(
+    path: Path,
+    block: str,
+    descriptors: Path,
+    pdk: str,
+    *,
+    generator: Generator[FrameFillParameters] | None = None,
+) -> str:
     """The words with which the diagram at `path`, of `block`'s schematic,
     is refused on `pdk`."""
     layout = diagram_drawer.DiagramLayout(
-        block_lib.load(block).generator,
+        block_lib.load(block).generator if generator is None else generator,
         diagram.Diagram(path, descriptors, _PDKS, block),
         _Files.programs,
     )
     try:
         layout.draw(FrameFillParameters(), pdk_testing.load(pdk))
     except LayoutError as error:
-        return str(error)
+        return " ".join(str(error).split())
     raise AssertionError(f"{path.name} draws on {pdk}")
 
 
@@ -183,7 +240,11 @@ class RefusalsTest(unittest.TestCase):
                     _Files.cells_descriptors,
                     pdk,
                 )
-                self.assertIn("records no horizontal axis", words)
+                self.assertIn(
+                    "whose own layout has no whole-frame `mirror_y` (without "
+                    "`within`) on one frame, so its drawing records no axis height",
+                    words,
+                )
 
     def test_align_axes_refuses_off_axis_rail_in_mirrored_frame(self) -> None:
         for pdk in _PDKS:
@@ -284,6 +345,61 @@ class RefusalsTest(unittest.TestCase):
                     self.assertIn("y = 8980 nm", words)
                     self.assertIn("y = 5740 nm", words)
 
+    def test_stick_mirror_y_subcell_refuses_different_diffusion_sharing(
+        self,
+    ) -> None:
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _refusal(
+                    _Files.different_diffusion,
+                    _SUBCELL_MOS,
+                    _Files.subcell_mos_descriptors,
+                    pdk,
+                    generator=different_diffusion_schematic,
+                )
+                self.assertIn(
+                    "the subcell `pair` draws the pair",
+                    words,
+                )
+                self.assertIn("but has no axis", words)
+
+    def test_stick_mirror_y_subcell_refuses_different_placed_mos_geometry(
+        self,
+    ) -> None:
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _refusal(
+                    _Files.different_mos_geometry,
+                    _SUBCELL_MOS,
+                    _Files.subcell_mos_descriptors,
+                    pdk,
+                    generator=different_mos_geometry_schematic,
+                )
+                self.assertIn(
+                    "each other's images under a symmetry statement of their frame, "
+                    "but not as drawn on",
+                    words,
+                )
+                self.assertIn("turned top to bottom aren't", words)
+
+    def test_script_subcell_refuses_half_turn_images_under_top_to_bottom(
+        self,
+    ) -> None:
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _script_refusal(
+                    _Files.half_turn_caps,
+                    _SUBCELL_CAPS,
+                    _Files.subcell_caps_descriptors,
+                    pdk,
+                    expected=script_layout.ScriptError,
+                )
+                self.assertIn(
+                    "`images` makes `c1` and `c2` each other's images under "
+                    "`half_turn` in a subcell",
+                    words,
+                )
+
 
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
@@ -297,6 +413,9 @@ def main(argv: list[str]) -> None:
     p.add_argument("--borrowed-axis", required=True)
     p.add_argument("--nested-caps-no-axis", required=True)
     p.add_argument("--off-axis-caps", required=True)
+    p.add_argument("--different-diffusion", required=True)
+    p.add_argument("--different-mos-geometry", required=True)
+    p.add_argument("--half-turn-caps", required=True)
     p.add_argument("--loads-descriptors", required=True)
     p.add_argument("--heights-descriptors", required=True)
     p.add_argument("--caps-descriptors", required=True)
@@ -320,6 +439,9 @@ def main(argv: list[str]) -> None:
     _Files.borrowed_axis = _runfile(args.borrowed_axis)
     _Files.nested_caps_no_axis = _runfile(args.nested_caps_no_axis)
     _Files.off_axis_caps = _runfile(args.off_axis_caps)
+    _Files.different_diffusion = _runfile(args.different_diffusion)
+    _Files.different_mos_geometry = _runfile(args.different_mos_geometry)
+    _Files.half_turn_caps = _runfile(args.half_turn_caps)
     _Files.loads_descriptors = _runfile(args.loads_descriptors)
     _Files.heights_descriptors = _runfile(args.heights_descriptors)
     _Files.caps_descriptors = _runfile(args.caps_descriptors)

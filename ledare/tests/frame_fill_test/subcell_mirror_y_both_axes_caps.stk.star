@@ -1,0 +1,245 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A subcell whose capacitor pair is mirrored both left to right (`C1 | C2`
+over `C2 | C1`) and top to bottom (`top_to_bottom()` with
+`images = [("upper", "lower")]`), placed by the parent's `left` frame beside an
+unmirrored `side` frame (proposals/frame_fill.md, step 9). Keeping vertical
+(`Part.left_to_right_devices`) and horizontal (`Part.top_to_bottom_devices`)
+pair evidence apart ensures the parent's `left` strip keeps both `axis_x` and
+`twice_axis_y`."""
+
+plate = "m4" if pdk() == "gf180mcuD" else "m3"
+above_plate = "m5" if pdk() == "gf180mcuD" else "m4"
+column = "m3"
+
+def _join_top(row):
+    """Join `row`'s top plates across the row on `above_plate`."""
+    pads = contacts(row, "top")
+    for k in range(len(pads) - 1):
+        segment(
+            "%s.top.%d" % (row, k),
+            pads[k],
+            pads[k + 1],
+            layer = above_plate,
+            direction = "right",
+        )
+    return pads
+
+def _column_segments(prefix, stops):
+    """Vertical segments on `column` from bottom edge through `stops` to top edge."""
+    bot = boundary(prefix + ".bottom", layer = column, side = "bottom")
+    top = boundary(prefix + ".top", layer = column, side = "top")
+    points = [bot] + stops + [top]
+    segs = []
+    for k in range(len(points) - 1):
+        segs.append(
+            segment(
+                "%s.%d" % (prefix, k),
+                points[k],
+                points[k + 1],
+                layer = column,
+                direction = "up",
+            ),
+        )
+    return segs, bot, top
+
+def _foot_branch(name, foot, drop, direction):
+    """Stub from `foot` on `plate` to a via, then left to `drop` on `above_plate`."""
+    landing = via(name + ".via", bottom = plate, top = above_plate)
+    stub = segment(name + ".stub", foot, landing, layer = plate, direction = direction)
+    track = segment(name + ".track", drop, landing, layer = above_plate, direction = "right")
+    return landing, stub, track
+
+def _route_imaged_quad():
+    """`upper` (`C1 | C2`, legs up) and `lower` (`C2 | C1`, legs down) under `mirror_y`."""
+    upper_top = _join_top("upper")
+    lower_top = _join_top("lower")
+    [u_bn] = contacts("upper", "bn")
+    [u_bp] = contacts("upper", "bp")
+    [l_bn] = contacts("lower", "bn")
+    [l_bp] = contacts("lower", "bp")
+
+    bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
+    bp_l_drop = via("lower.bp.drop", bottom = column, top = above_plate)
+    u_via, u_stub, u_track = _foot_branch("upper.left", u_bn, bn_u_drop, "up")
+    l_via, l_stub, l_track = _foot_branch("lower.left", l_bp, bp_l_drop, "down")
+
+    top_u_drop = via("upper.top.drop", bottom = column, top = above_plate)
+    top_l_drop = via("lower.top.drop", bottom = column, top = above_plate)
+    top_u_run = segment("upper.top.run", top_u_drop, upper_top[0], layer = above_plate, direction = "right")
+    top_l_run = segment("lower.top.run", top_l_drop, lower_top[0], layer = above_plate, direction = "right")
+    top_segs, _, _ = _column_segments("top.col", [top_l_drop, top_u_drop])
+
+    vss_left = terminal("tie.left", source = "tie.rail")
+    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_drop = via("vss.drop", bottom = "m1", top = column)
+    vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
+    vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
+
+    made = [
+        bn_u_drop,
+        bp_l_drop,
+        u_via,
+        u_stub,
+        u_track,
+        l_via,
+        l_stub,
+        l_track,
+        top_u_drop,
+        top_l_drop,
+        top_u_run,
+        top_l_run,
+        vss_drop,
+        vss_rail,
+    ] + top_segs + vss_segs
+
+    side = image(
+        "right",
+        made,
+        kind = "mirror_x",
+        attach = {
+            u_bn: u_bp,
+            l_bp: l_bn,
+            upper_top[0]: upper_top[-1],
+            lower_top[0]: lower_top[-1],
+            vss_left: vss_right,
+        },
+        about = (upper_top[0], upper_top[-1]),
+    )
+
+    bp_u_drop_r = side.counterpart(bn_u_drop)
+    bn_l_drop_r = side.counterpart(bp_l_drop)
+
+    # Top and bottom bridge pairs joining left and right columns of bn and bp.
+    bn_top_br_l = via("bn.top_bridge.left", bottom = column, top = above_plate)
+    bn_top_br_r = via("bn.top_bridge.right", bottom = column, top = above_plate)
+    bn_top_br = segment("bn.top_bridge", bn_top_br_l, bn_top_br_r, layer = above_plate, direction = "right")
+
+    bp_top_br_l = via("bp.top_bridge.left", bottom = column, top = above_plate)
+    bp_top_br_r = via("bp.top_bridge.right", bottom = column, top = above_plate)
+    bp_top_br = segment("bp.top_bridge", bp_top_br_l, bp_top_br_r, layer = above_plate, direction = "right")
+
+    bp_bot_br_l = via("bp.bot_bridge.left", bottom = column, top = above_plate)
+    bp_bot_br_r = via("bp.bot_bridge.right", bottom = column, top = above_plate)
+    bp_bot_br = segment("bp.bot_bridge", bp_bot_br_l, bp_bot_br_r, layer = above_plate, direction = "right")
+
+    bn_bot_br_l = via("bn.bot_bridge.left", bottom = column, top = above_plate)
+    bn_bot_br_r = via("bn.bot_bridge.right", bottom = column, top = above_plate)
+    bn_bot_br = segment("bn.bot_bridge", bn_bot_br_l, bn_bot_br_r, layer = above_plate, direction = "right")
+
+    # Outer columns (bn_left, bp_right) run bottom edge to top edge (exported pins).
+    bn_bot_edge = boundary("bn.col.bottom", layer = column, side = "bottom")
+    bn_top_edge = boundary("bn.col.top", layer = column, side = "top")
+    bp_bot_edge = boundary("bp.col.bottom", layer = column, side = "bottom")
+    bp_top_edge = boundary("bp.col.top", layer = column, side = "top")
+
+    segment("bn.left.bot", bn_bot_edge, bn_bot_br_l, layer = column, direction = "up")
+    bn_left_mid = segment("bn.left.mid", bn_bot_br_l, bn_u_drop, layer = column, direction = "up")
+    bn_left_top = segment("bn.left.top", bn_u_drop, bn_top_br_l, layer = column, direction = "up")
+    segment("bn.left.end", bn_top_br_l, bn_top_edge, layer = column, direction = "up")
+
+    segment("bp.right.bot", bp_bot_edge, bp_bot_br_r, layer = column, direction = "up")
+    bp_right_mid = segment("bp.right.mid", bp_bot_br_r, bp_u_drop_r, layer = column, direction = "up")
+    bp_right_top = segment("bp.right.top", bp_u_drop_r, bp_top_br_r, layer = column, direction = "up")
+    segment("bp.right.end", bp_top_br_r, bp_top_edge, layer = column, direction = "up")
+
+    # Inner columns (bp_left, bn_right) run between their bottom and top bridges.
+    bp_left_bot = segment("bp.left.bot", bp_bot_br_l, bp_l_drop, layer = column, direction = "up")
+    bp_left_mid = segment("bp.left.mid", bp_l_drop, bp_top_br_l, layer = column, direction = "up")
+    bn_right_bot = segment("bn.right.bot", bn_bot_br_r, bn_l_drop_r, layer = column, direction = "up")
+    bn_right_mid = segment("bn.right.mid", bn_l_drop_r, bn_top_br_r, layer = column, direction = "up")
+
+    correspondence(
+        "channels_y",
+        [(u_via, l_via)],
+        kind = "mirror_y",
+        about = (upper_top[0], lower_top[0]),
+    )
+    correspondence(
+        "bridges_turn",
+        [
+            (bn_top_br_l, bp_bot_br_r),
+            (bn_top_br_r, bp_bot_br_l),
+            (bp_top_br_l, bn_bot_br_r),
+            (bp_top_br_r, bn_bot_br_l),
+            (bn_top_edge, bp_bot_edge),
+            (bn_bot_edge, bp_top_edge),
+        ],
+        kind = "half_turn",
+        about = (upper_top[0], lower_top[-1]),
+    )
+
+    export("bn", bn_left_mid, run = True)
+    export("bp", bp_right_mid, run = True)
+    export("top", top_segs[-1], run = True)
+    export("top", side.counterpart(top_segs[-1]), run = True)
+    export("vss", vss_segs[-1], run = True)
+    export("vss", side.counterpart(vss_segs[-1]), run = True)
+
+    above(u_track, bound("upper"), name = "u.l.held")
+    above(side.counterpart(u_track), bound("upper"), name = "u.r.held")
+    above(bound("lower"), l_track, name = "l.l.held")
+    above(bound("lower"), side.counterpart(l_track), name = "l.r.held")
+    above(bp_top_br, bn_top_br, u_track, bound("upper"), name = "upper.left.channel")
+    above(bp_top_br, bn_top_br, side.counterpart(u_track), bound("upper"), name = "upper.right.channel")
+    above(bound("lower"), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
+    above(bound("lower"), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
+
+    for row_name in ("upper", "tie", "lower"):
+        left_of(
+            vss_segs[0],
+            top_segs[0],
+            bn_left_mid,
+            bp_left_mid,
+            bound(row_name),
+            name = "left." + row_name,
+        )
+        left_of(
+            bound(row_name),
+            bn_right_mid,
+            bp_right_mid,
+            side.counterpart(top_segs[0]),
+            side.counterpart(vss_segs[0]),
+            name = "right." + row_name,
+        )
+    left_of(bn_left_top, bp_left_mid, name = "left.top.cols")
+    left_of(bn_left_mid, bp_left_bot, name = "left.bot.cols")
+    left_of(bn_right_mid, bp_right_top, name = "right.top.cols")
+    left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
+
+def caps():
+    """C1 and C2 mirrored both left to right (`|`) and top to bottom (`images`)."""
+    top_to_bottom()
+    upper = capacitor_units("upper", "C1 | C2", legs = "up")
+    lower = capacitor_units("lower", "C2 | C1", legs = "down")
+    exclude_fill("upper", "lower", why = "the paired rows share a fill exclusion")
+    place_rows([upper, rail("tie", "vss"), lower], images = [("upper", "lower")])
+    alike([("upper", "tie"), ("tie", "lower")], why = "symmetry")
+    _route_imaged_quad()
+
+def layout():
+    """Places the dual-axis capacitor subcell frame beside an unmirrored neighbour frame."""
+    left = frame(
+        "left",
+        [cells("stage", caps)],
+        top_to_bottom = True,
+        axis = "stage",
+    )
+    side = frame(
+        "side",
+        [
+            capacitors("cb", "CB", contacts = "right"),
+        ],
+    )
+    place_rows([left, side], gaps = [least_gap("left", "side", 6000)], align = "bottom")
+    for pin in contacts("stage", "top"):
+        export("top", pin)
+    for pin in contacts("stage", "bn"):
+        export("bn", pin)
+    for pin in contacts("stage", "bp"):
+        export("bp", pin)
+    export("cb_a", contacts("cb", "cb_a")[0])
+    export("cb_b", contacts("cb", "cb_b")[0])
+    for pin in contacts("stage", "vss"):
+        export("vss", pin)

@@ -427,6 +427,7 @@ pub fn resolve_derived(
                         p.pictured.clone(),
                         p.top_to_bottom,
                         p.top_to_bottom_devices.clone(),
+                        p.left_to_right_devices.clone(),
                     )
                 };
                 if owned(&drawn) != owned(part) {
