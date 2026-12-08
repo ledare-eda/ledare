@@ -54,6 +54,7 @@
 //! whose lines hold no band has its centre across them free (`free`, as
 //! `_free_y`). A statement that pairs nodes and has no centre is refused.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
@@ -68,7 +69,7 @@ use graph_rust_proto::ledare::routing::{
     node,
     segment::Direction as SegmentDir,
 };
-use placed_rust_proto::ledare::rows::{Contact, Rows, gap, object::Role};
+use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Span;
 use stick_frontend::variant::{
@@ -163,35 +164,33 @@ fn mirrored(a: &Rect, b: &Rect, mirror: Mirror) -> bool {
 }
 
 /// A placed cell pin candidate from one side of a paired set, for one-to-one
-/// reflected-placement matching (`match_cell_pins`).
+/// stacked-pin matching (`match_cell_pins`).
 struct CellPinCandidate<'a> {
     name: &'a str,
     window: Rect,
     layer: &'a str,
 }
 
-/// Diagnostic returned when multiple cell pins share `(layer, x)` and cannot
-/// be uniquely resolved one-to-one by reflected vertical placement.
+/// Diagnostic returned when two paired sets have different counts of stacked
+/// cell pins sharing `(layer, x)` and cannot be paired one-to-one.
 struct CellPinAmbiguity {
     names: BTreeSet<String>,
     message: String,
 }
 
-/// Matches cell pins of two paired sets one-to-one under `mirror`, using the
-/// reflected vertical placement (`bounds_y`: `(ay0, ay1, by0, by1)` of the two
-/// paired rows' bounds) whenever multiple candidates share `(layer, x)` under
-/// `mirror_y` or `half_turn`. Returns matched `(first, second)` contact names,
-/// or an ambiguity diagnostic if multiple candidates cannot be resolved
-/// one-to-one.
+/// Matches cell pins of two paired sets one-to-one under `mirror`. Within a
+/// bucket of stacked candidates sharing `(layer, x)`, a vertical reflection
+/// (`mirror_y` or `half_turn`) reverses vertical order: sort one side ascending
+/// by `(y0, y1)` and the other descending by `(y1, y0)` (the image of `(y0, y1)`
+/// under `y -> C - y`) and pair by index. Needs no centre (works even with a
+/// free axis or unequal row bounds) and refuses only when the two sides' bucket
+/// sizes differ.
 fn match_cell_pins<'a>(
     statement: &str,
     a_pins: &[CellPinCandidate<'a>],
     b_pins: &[CellPinCandidate<'a>],
     mirror: Mirror,
-    bounds_y: Option<(i64, i64, i64, i64)>,
 ) -> Result<Vec<(&'a str, &'a str)>, CellPinAmbiguity> {
-    // Partition `a_pins` by the coordinates that `images` compares, keeping
-    // the input's order.
     type BucketKey<'b> = (&'b str, i64, i64, Option<(i64, i64)>);
     let key_of = |c: &CellPinCandidate<'a>| -> BucketKey<'a> {
         (
@@ -216,23 +215,10 @@ fn match_cell_pins<'a>(
             })
             .push(p);
     }
-    let reflected_y = |p: &Rect, q: &Rect| -> bool {
-        if mirror.level {
-            return p.y0 == q.y0 && p.y1 == q.y1;
-        }
-        let Some((ay0, ay1, by0, by1)) = bounds_y else {
-            return false;
-        };
-        if ay1 - ay0 != by1 - by0 {
-            return false;
-        }
-        let twice_y = ay0 + by1;
-        p.y0 + q.y1 == twice_y && p.y1 + q.y0 == twice_y
-    };
     let mut out: Vec<(&'a str, &'a str)> = Vec::new();
     for key in keys {
-        let ps = &groups[&key];
-        let qs: Vec<&CellPinCandidate<'a>> = b_pins
+        let mut ps = groups[&key].clone();
+        let mut qs: Vec<&CellPinCandidate<'a>> = b_pins
             .iter()
             .filter(|q| {
                 !q.name.is_empty() && images(&ps[0].window, ps[0].layer, &q.window, q.layer, mirror)
@@ -241,35 +227,12 @@ fn match_cell_pins<'a>(
         if qs.is_empty() {
             continue;
         }
-        if ps.len() == 1 && qs.len() == 1 {
-            out.push((ps[0].name, qs[0].name));
-            continue;
-        }
-        let mut matched: Vec<(&'a str, &'a str)> = Vec::new();
-        let mut used_q: BTreeSet<&str> = BTreeSet::new();
-        let mut ambiguous = false;
-        for p in ps {
-            let hits: Vec<&&CellPinCandidate<'a>> = qs
+        if ps.len() != qs.len() {
+            let names: BTreeSet<String> = ps
                 .iter()
-                .filter(|q| reflected_y(&p.window, &q.window))
+                .chain(qs.iter())
+                .map(|c| c.name.to_string())
                 .collect();
-            match hits.as_slice() {
-                [] => {}
-                [q] => {
-                    if !used_q.insert(q.name) {
-                        ambiguous = true;
-                        break;
-                    }
-                    matched.push((p.name, q.name));
-                }
-                _ => {
-                    ambiguous = true;
-                    break;
-                }
-            }
-        }
-        if ambiguous || matched.is_empty() {
-            let mut names: BTreeSet<String> = BTreeSet::new();
             let list = |items: &[&CellPinCandidate<'_>]| -> String {
                 items
                     .iter()
@@ -277,22 +240,26 @@ fn match_cell_pins<'a>(
                     .collect::<Vec<_>>()
                     .join(", ")
             };
-            for c in ps.iter().chain(qs.iter()) {
-                names.insert(c.name.to_string());
-            }
             return Err(CellPinAmbiguity {
                 names,
                 message: format!(
                     "`{statement}` cannot pair the cell pins {} with {} one-to-one on {}: \
-                     multiple pins share the same mirrored x interval and layer and their \
-                     reflected vertical placements do not uniquely identify mirror partners",
-                    list(ps),
+                     the two sides have {} and {} pins at the same mirrored x interval and layer",
+                    list(&ps),
                     list(&qs),
                     ps[0].layer,
+                    ps.len(),
+                    qs.len(),
                 ),
             });
         }
-        out.extend(matched);
+        if ps.len() > 1 {
+            ps.sort_by_key(|c| (c.window.y0, c.window.y1, c.name));
+            qs.sort_by_key(|c| (Reverse((c.window.y1, c.window.y0)), c.name));
+        }
+        for (p, q) in ps.into_iter().zip(qs) {
+            out.push((p.name, q.name));
+        }
     }
     Ok(out)
 }
@@ -906,10 +873,9 @@ impl Expander<'_> {
                     }
                     // Two sets of rows of cells that it pairs: match their pins
                     // one-to-one at their mirror places on their layer as
-                    // placed (`match_cell_pins`), using the rows' reflected
-                    // vertical bounds when multiple pins share `(layer, x)`
-                    // under `mirror_y` or `half_turn`, and refusing if still
-                    // ambiguous (`Expanded.cell_pin_pairs`).
+                    // placed (`match_cell_pins`), pairing stacked pins on the
+                    // same `(layer, x)` in opposite vertical order and refusing
+                    // only when bucket sizes differ (`Expanded.cell_pin_pairs`).
                     let is_cell_band = |set: &Set| {
                         matches!(
                             self.variant.thing(self.lines.band(set.of.band)).def,
@@ -917,19 +883,6 @@ impl Expander<'_> {
                         )
                     };
                     if is_cell_band(set) && is_cell_band(other) {
-                        let bound_of = |set: &Set| -> Option<(i64, i64)> {
-                            let band = self.lines.band(set.of.band);
-                            let label = self.variant.thing(band).label.as_deref()?;
-                            let rect = self.placed.object(label, Role::BOUND)?.rect.as_option()?;
-                            Some((rect.y0, rect.y1))
-                        };
-                        let bounds_y = if mirror.level {
-                            None
-                        } else {
-                            bound_of(set)
-                                .zip(bound_of(other))
-                                .map(|((ay0, ay1), (by0, by1))| (ay0, ay1, by0, by1))
-                        };
                         let matched = if a.line == Line::Line(set.of.band)
                             && b.line == Line::Line(other.of.band)
                         {
@@ -951,7 +904,7 @@ impl Expander<'_> {
                                     layer: contacts::layer_of(q),
                                 })
                                 .collect();
-                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror, bounds_y))
+                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror))
                         } else if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b))
                         {
                             let a_cands: Vec<CellPinCandidate<'_>> = x
@@ -972,7 +925,7 @@ impl Expander<'_> {
                                     layer: q.layer.as_str(),
                                 })
                                 .collect();
-                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror, bounds_y))
+                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror))
                         } else {
                             None
                         };

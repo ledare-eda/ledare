@@ -1432,18 +1432,19 @@ class ScriptDrawerTest(unittest.TestCase):
             said,
         )
         self.assertIn(
-            "delete the parameters' `single_cuts` statement naming "
-            f'"{left_sub}/m.g1.gate.0" (removing its sole `at` entry would leave '
-            '`at` empty and state "g1" whole)',
+            f'remove "{left_sub}/m.g1.gate.0" from the parameters\' `single_cuts` `at` '
+            f'(or delete that statement if "{left_sub}/m.g1.gate.0" is its last `at` '
+            'entry, since an empty `at` states "g1" whole)',
             said,
         )
-        # When the statement carries another `at` entry (e.g. an unpaired drain
-        # via), removal advice keeps the rest rather than deleting the statement.
+        # When the statement carries another `at` entry in another drawing (split
+        # by planning), removal advice still removes only the mismatched entry
+        # and never tells the author to delete the whole statement unconditionally.
         shared_stmt = Stated(
             single_cuts=[
                 SingleCuts(
-                    nets=["g1", "d1"],
-                    at=[f"{left_sub}/m.g1.gate.0", f"{left_sub}/drain.via"],
+                    nets=["g1", "d2"],
+                    at=[f"{left_sub}/m.g1.gate.0", f"{right_sub}/drain.via"],
                     why="narrow",
                 )
             ]
@@ -1451,8 +1452,9 @@ class ScriptDrawerTest(unittest.TestCase):
         with self.assertRaises(LayoutError) as raised:
             paired.drawn(shared_stmt, pdk)
         self.assertIn(
-            f'remove "{left_sub}/m.g1.gate.0" from the parameters\' `single_cuts` '
-            "`at` (keeping its other `at` entries)",
+            f'remove "{left_sub}/m.g1.gate.0" from the parameters\' `single_cuts` `at` '
+            f'(or delete that statement if "{left_sub}/m.g1.gate.0" is its last `at` '
+            'entry, since an empty `at` states "g1" whole)',
             str(raised.exception),
         )
         both_heads = Stated(
@@ -1539,9 +1541,9 @@ class ScriptDrawerTest(unittest.TestCase):
             said,
         )
         self.assertIn(
-            "delete the parameters' `single_cuts` statement naming "
-            f'"{left_sub}/drain.via" (removing its sole `at` entry would leave '
-            '`at` empty and state "d1" whole)',
+            f'remove "{left_sub}/drain.via" from the parameters\' `single_cuts` `at` '
+            f'(or delete that statement if "{left_sub}/drain.via" is its last `at` '
+            'entry, since an empty `at` states "d1" whole)',
             said,
         )
         both_vias = Stated(
@@ -1639,6 +1641,86 @@ def layout():""",
                         SingleCuts(
                             nets=["g1", "g2"],
                             at=[left_nested, right_nested],
+                            why="narrow",
+                        )
+                    ]
+                ),
+                pdk,
+            )
+
+        # 6. Pairing inside a subcell nested at depth 2 (`layout -> outer -> mid`
+        #    pairing depth-3 leaves): quotes and advice carry the full path from
+        #    the parameters' root (`outer/mid/...`), never just `mid/...`.
+        deep_script = (
+            _Files.scripts["cut_paired_heads"]
+            .read_text()
+            .replace("def layout():", "def mid():")
+            + """
+def outer():
+    m = subcell(mid)
+    place_rows([cells("mid_row", m)])
+    for net in ("d1", "d2", "g1", "g2", "s"):
+        [p] = contacts("mid_row", net)
+        export(net, p)
+
+def layout():
+    o = subcell(outer)
+    place_rows([cells("outer_row", o)])
+    for net in ("d1", "d2", "g1", "g2", "s"):
+        [p] = contacts("outer_row", net)
+        export(net, p)
+"""
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "deep_paired_heads.stk.star"
+            path.write_text(deep_script)
+            deep_layout = script_drawer.ScriptLayout(
+                scripts.two_gates,
+                diagram.Diagram(
+                    path,
+                    _Files.stated,
+                    ("gf180mcuD",),
+                    scripts.BLOCK,
+                    script=True,
+                ),
+                _Files.host,
+                draw_program=_Files.programs.draw,
+                subcell_depth=3,
+            )
+            left_deep = f"outer/mid/{left_sub}/m.g1.gate.0"
+            right_deep = f"outer/mid/{right_sub}/m.g2.gate.0"
+            right_drain = f"outer/mid/{right_sub}/drain.via"
+            with self.assertRaises(LayoutError) as raised:
+                deep_layout.drawn(
+                    Stated(
+                        single_cuts=[
+                            SingleCuts(
+                                nets=["g1", "d2"],
+                                at=[left_deep, right_drain],
+                                why="narrow",
+                            )
+                        ]
+                    ),
+                    pdk,
+                )
+            said = str(raised.exception)
+            self.assertIn(f'at: ["{left_deep}"]', said)
+            self.assertIn(
+                f'at: ["outer/mid/{right_sub}/<head>"], why: "..."',
+                said,
+            )
+            self.assertIn(
+                f'remove "{left_deep}" from the parameters\' `single_cuts` `at` '
+                f'(or delete that statement if "{left_deep}" is its last `at` '
+                'entry, since an empty `at` states "g1" whole)',
+                said,
+            )
+            deep_layout.drawn(
+                Stated(
+                    single_cuts=[
+                        SingleCuts(
+                            nets=["g1", "g2"],
+                            at=[left_deep, right_deep],
                             why="narrow",
                         )
                     ]

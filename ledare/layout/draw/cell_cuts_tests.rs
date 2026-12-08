@@ -245,17 +245,7 @@ fn run_pair_check(
             &format!("right.half_b.{net_b}"),
         )],
     );
-    check_loaded(
-        "top",
-        "",
-        &TopStatementCounts::default(),
-        &pairings,
-        &cells,
-        &pins,
-        &tech,
-        &package,
-        &top,
-    )
+    check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
 }
 
 #[test]
@@ -372,7 +362,7 @@ fn stick_named_via_mismatch_layer_mismatch_and_alike() {
         "got: {msg}"
     );
     assert!(
-        msg.contains("remove `cuts = \"one\"` from the join in `half_a`"),
+        msg.contains("remove `cuts = \"one\"` from the join `v_left` in `half_a`"),
         "got: {msg}"
     );
 
@@ -444,37 +434,16 @@ fn procedural_named_via_mismatch_and_alike() {
         ),
         "got: {msg}"
     );
-    // Sole `at` entry: must advise deleting the whole statement, NOT removing
-    // from `at` (which would leave `at` empty and broaden into whole-net).
+    // Removal advice names the full `at` entry and warns to delete the whole
+    // statement if it was its last `at` entry (since empty `at` states the net
+    // whole), without risking dropping unrelated `at` entries in split statements.
     assert!(
         msg.contains(
-            "delete the parameters' `single_cuts` statement naming \"half_a/v1\" (removing its \
-             sole `at` entry would leave `at` empty and state \"g1\" whole)"
+            "remove \"half_a/v1\" from the parameters' `single_cuts` `at` (or delete that \
+             statement if \"half_a/v1\" is its last `at` entry, since an empty `at` states \"g1\" \
+             whole)"
         ),
         "got: {msg}"
-    );
-
-    // Multiple `at` entries in one statement: advises removing only "half_a/v1"
-    // and keeping the other `at` entries.
-    let mut geo_a_multi = simple_net_geo("g1", true);
-    geo_a_multi
-        .single_cuts
-        .push(single_cuts(&["g1"], &["v1", "v_other"]));
-    geo_a_multi
-        .named_cuts
-        .push(named_cut("v1", false, "mcon", "g1", (100, 15, 270, 185)));
-    let Failure::Refused(msg_multi) =
-        run_pair_check(geo_a_multi, geo_b.clone(), "g1", "g2", "gates", true)
-            .expect_err("multi-at via mismatch must be refused")
-    else {
-        panic!("expected Failure::Refused");
-    };
-    assert!(
-        msg_multi.contains(
-            "remove \"half_a/v1\" from the parameters' `single_cuts` `at` (keeping its other \
-             `at` entries)"
-        ),
-        "got: {msg_multi}"
     );
 
     let mut geo_b_alike = geo_b;
@@ -519,7 +488,7 @@ fn stick_named_head_mismatch_and_alike() {
         "got: {msg}"
     );
     assert!(
-        msg.contains("remove `head_cuts = \"one\"` from the `gate` join in `half_a`"),
+        msg.contains("remove `head_cuts = \"one\"` from the `gate` join `m.g1.gate.0` in `half_a`"),
         "got: {msg}"
     );
 
@@ -574,36 +543,11 @@ fn procedural_named_head_mismatch_and_alike() {
     );
     assert!(
         msg.contains(
-            "delete the parameters' `single_cuts` statement naming \"half_a/m.g1.gate.0\" \
-             (removing its sole `at` entry would leave `at` empty and state \"g1\" whole)"
+            "remove \"half_a/m.g1.gate.0\" from the parameters' `single_cuts` `at` (or delete \
+             that statement if \"half_a/m.g1.gate.0\" is its last `at` entry, since an empty `at` \
+             states \"g1\" whole)"
         ),
         "got: {msg}"
-    );
-
-    // Multi-entry `at` head statement advises removing only the one head.
-    let mut geo_a_multi = simple_net_geo("g1", true);
-    geo_a_multi
-        .single_cuts
-        .push(single_cuts(&["g1"], &["m.g1.gate.0", "m.other.gate.0"]));
-    geo_a_multi.named_cuts.push(named_cut(
-        "m.g1.gate.0",
-        true,
-        "contact",
-        "g1",
-        (600, 15, 770, 185),
-    ));
-    let Failure::Refused(msg_multi) =
-        run_pair_check(geo_a_multi, geo_b.clone(), "g1", "g2", "gates", true)
-            .expect_err("multi-at head mismatch must be refused")
-    else {
-        panic!("expected Failure::Refused");
-    };
-    assert!(
-        msg_multi.contains(
-            "remove \"half_a/m.g1.gate.0\" from the parameters' `single_cuts` `at` (keeping its \
-             other `at` entries)"
-        ),
-        "got: {msg_multi}"
     );
 
     let mut geo_b_alike = geo_b;
@@ -818,11 +762,9 @@ fn fast_paths_same_cell_same_port_and_same_component_pass_while_disconnected_fai
         block_pin("dacs", "XN", "cdac", "b2", "b2_n", 0),
     );
     let pairings = pairing("mirror_y", &[("dacs.XP.b2", "dacs.XN.b2")]);
-    let empty_counts = TopStatementCounts::default();
     check_loaded(
         "dac_comparator",
         "",
-        &empty_counts,
         &pairings,
         &cells,
         &pins,
@@ -832,8 +774,8 @@ fn fast_paths_same_cell_same_port_and_same_component_pass_while_disconnected_fai
     )
     .expect("XP | XN same block same port must pass via fast path");
 
-    // Fast path 3: two pins of one subcell on ONE connected component pass,
-    // even when that component has stated single cuts.
+    // Two pins of one subcell on ONE connected component pass, even when that
+    // component has stated single cuts.
     let mut shared_geo = simple_net_geo("g", true);
     shared_geo
         .pins
@@ -854,7 +796,6 @@ fn fast_paths_same_cell_same_port_and_same_component_pass_while_disconnected_fai
     check_loaded(
         "top",
         "",
-        &empty_counts,
         &pairings_shared,
         &cells_shared,
         &pins_shared,
@@ -865,7 +806,9 @@ fn fast_paths_same_cell_same_port_and_same_component_pass_while_disconnected_fai
     .expect("two pins on one connected component must pass");
 
     // Disconnected components of one subcell on the same net: pin 0 reaches
-    // single-cut via `v1`, pin 1 does not -> MUST BE REFUSED.
+    // single-cut via `v1`, pin 1 does not -> MUST BE REFUSED, and the header
+    // and body must distinguish the two pins by their contact names (with
+    // ordinals `.0` and `.1`, Finding 5).
     let mut split_geo = simple_net_geo("g", true);
     split_geo
         .pins
@@ -882,10 +825,9 @@ fn fast_paths_same_cell_same_port_and_same_component_pass_while_disconnected_fai
         CellKey::Subcell("one".into()),
         loaded_subcell("one", split_geo),
     );
-    let err = check_loaded(
+    let Failure::Refused(msg) = check_loaded(
         "top",
         "",
-        &empty_counts,
         &pairings_shared,
         &cells_split,
         &pins_shared,
@@ -893,8 +835,16 @@ fn fast_paths_same_cell_same_port_and_same_component_pass_while_disconnected_fai
         &package,
         &top,
     )
-    .expect_err("disconnected components with unequal cuts must be refused");
-    assert!(matches!(err, Failure::Refused(_)));
+    .expect_err("disconnected components with unequal cuts must be refused") else {
+        panic!("expected Failure::Refused");
+    };
+    assert!(
+        msg.contains("`r.one.g.0` (`r`'s pin of \"g\" in subcell `one`)")
+            && msg.contains("`r.one.g.1` (`r`'s pin of \"g\" in subcell `one`)")
+            && msg.contains("  - `r.one.g.0` (in `one`, \"g\")")
+            && msg.contains("  - `r.one.g.1` (in `one`, \"g\")"),
+        "expected distinct contact names with ordinals in header and body, got: {msg}"
+    );
 }
 
 #[test]
@@ -972,22 +922,14 @@ fn nested_child_block_inside_subcell_quotes_blocks_own_parameters() {
         ..Default::default()
     };
     let pairings = pairing("gates", &[("r.outer_a.g1", "r.outer_b.g2")]);
-    let Failure::Refused(msg) = check_loaded(
-        "top",
-        "",
-        &TopStatementCounts::default(),
-        &pairings,
-        &cells,
-        &pins,
-        &tech,
-        &package,
-        &top,
-    )
-    .expect_err("nested child block single-cut mismatch must be refused") else {
+    let Failure::Refused(msg) =
+        check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
+            .expect_err("nested child block single-cut mismatch must be refused")
+    else {
         panic!("expected Refused");
     };
     // Quotes `leaf_a`'s own `at: ["v_leaf"]` (NOT `"X_leaf/v_leaf"`), and
-    // advises deleting the sole-entry statement rather than leaving `at` empty.
+    // gives safe removal advice warning about deleting if it is the last `at`.
     assert!(
         msg.contains(
             "from block `leaf_a`'s parameters' `single_cuts { nets: [\"p\"], at: [\"v_leaf\"] }`"
@@ -996,8 +938,9 @@ fn nested_child_block_inside_subcell_quotes_blocks_own_parameters() {
     );
     assert!(
         msg.contains(
-            "delete block `leaf_a`'s parameters' `single_cuts` statement naming \"v_leaf\" \
-             (removing its sole `at` entry would leave `at` empty and state \"p\" whole)"
+            "remove \"v_leaf\" from block `leaf_a`'s parameters' `single_cuts` `at` (or delete \
+             that statement if \"v_leaf\" is its last `at` entry, since an empty `at` states \
+             \"p\" whole)"
         ),
         "got: {msg}"
     );
@@ -1120,17 +1063,7 @@ fn tied_child_ports_preserve_individual_whole_and_named_choices() {
             ..Default::default()
         };
         let pairings = pairing("mirror_y", &[("left.wa.g1", "right.wb.g2")]);
-        check_loaded(
-            "top",
-            "",
-            &TopStatementCounts::default(),
-            &pairings,
-            &cells,
-            &pins,
-            &tech,
-            &package,
-            &top,
-        )
+        check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
     };
 
     // 1a. `p` whole alone vs `p` AND `q` both whole -> MUST BE REFUSED.
@@ -1224,6 +1157,193 @@ fn partial_whole_net_equal_scope_counts_different_layers_is_refused() {
 
     // Matching partial coverage (`sub_c` on both sides) passes.
     let right_same = make_two_nested("g2", true, false);
-    run_pair_check(left, right_same, "g1", "g2", "gates", true)
+    run_pair_check(left.clone(), right_same.clone(), "g1", "g2", "gates", true)
         .expect("matching partial coverage over the same cut layer must pass");
+
+    // Regression: an extra cut-free nested drawing (`pass_metal`) that draws
+    // only metal on the component and carries a whole-net `single_cuts` must
+    // NOT add an empty layer set to `covered_layers` or break equal partial
+    // coverage.
+    let mut left_with_cut_free = left;
+    left_with_cut_free
+        .shapes
+        .push(shape("m1", "g1", (1500, 0, 2200, 200), "pass_metal"));
+    left_with_cut_free.subcells.push(SubcellScope {
+        path: "pass_metal".into(),
+        x: 1500,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+        r#box: proto_rect(0, 0, 700, 200),
+        single_cuts: vec![single_cuts(&["g1"], &[])],
+        ..Default::default()
+    });
+    run_pair_check(left_with_cut_free, right_same, "g1", "g2", "gates", true)
+        .expect("cut-free nested drawing carrying whole-net must not break equal partial coverage");
+}
+
+#[test]
+fn named_cut_advice_uses_multiset_difference_not_first_item() {
+    // Regression for Finding 4: left states both `mcon` (`v_shared`) and `via1`
+    // (`v_extra`), while right states `mcon` (`v_right`). The multiset
+    // difference cancels `mcon`, so the advice must name ONLY `v_extra` for
+    // removal and `via1` as the lacking layer—never `v_shared` or `mcon`.
+    let make_side = |net: &str, with_via1: bool, with_via2: bool, v_mcon: &str, v_hi: &str| {
+        let mut g = simple_net_geo(net, true);
+        let mut at = vec![v_mcon];
+        g.named_cuts
+            .push(named_cut(v_mcon, false, "mcon", net, (100, 15, 270, 185)));
+        if with_via1 {
+            g.shapes.push(shape("via1", net, (300, 15, 450, 165), ""));
+            g.shapes.push(shape("m2", net, (0, 0, 1000, 200), ""));
+            g.named_cuts
+                .push(named_cut(v_hi, false, "via1", net, (300, 15, 450, 165)));
+            at.push(v_hi);
+        }
+        if with_via2 {
+            g.shapes.push(shape("m2", net, (0, 0, 1000, 200), ""));
+            g.shapes.push(shape("via1", net, (300, 15, 450, 165), ""));
+            g.shapes.push(shape("via2", net, (500, 15, 700, 185), ""));
+            g.shapes.push(shape("m3", net, (0, 0, 1000, 200), ""));
+            g.named_cuts
+                .push(named_cut(v_hi, false, "via2", net, (500, 15, 700, 185)));
+            at.push(v_hi);
+        }
+        g.single_cuts.push(single_cuts(&[net], &at));
+        g
+    };
+
+    // One-sided excess: left has `mcon` + `via1`, right has `mcon`.
+    let left = make_side("g1", true, false, "a_shared", "z_extra");
+    let right = make_side("g2", false, false, "b_shared", "");
+    let Failure::Refused(msg) = run_pair_check(left.clone(), right, "g1", "g2", "gates", true)
+        .expect_err("mcon+via1 vs mcon must be refused")
+    else {
+        panic!("expected Refused");
+    };
+    let advice = msg.lines().last().unwrap_or("");
+    assert!(
+        advice.contains("(on via1)") && advice.contains("\"half_a/z_extra\""),
+        "expected excess `z_extra` and lacking layer `via1` in advice, got: {advice}"
+    );
+    assert!(
+        !advice.contains("a_shared") && !advice.contains("mcon"),
+        "shared `a_shared` / `mcon` must NOT appear in advice, got: {advice}"
+    );
+
+    // Two-sided excess: left has `mcon` + `via1`, right has `mcon` + `via2`.
+    let right_via2 = make_side("g2", false, true, "b_shared", "z_right");
+    let Failure::Refused(msg2) = run_pair_check(left, right_via2, "g1", "g2", "gates", true)
+        .expect_err("mcon+via1 vs mcon+via2 must be refused")
+    else {
+        panic!("expected Refused");
+    };
+    let advice2 = msg2.lines().last().unwrap_or("");
+    assert!(
+        advice2.contains("(on via1)")
+            && advice2.contains("(on via2)")
+            && advice2.contains("\"half_a/z_extra\"")
+            && advice2.contains("\"half_b/z_right\""),
+        "expected both sides' excess items and lacking layers in advice, got: {advice2}"
+    );
+    assert!(
+        !advice2.contains("a_shared") && !advice2.contains("b_shared") && !advice2.contains("mcon"),
+        "shared `mcon` items must NOT appear in advice, got: {advice2}"
+    );
+}
+
+#[test]
+fn nested_subcell_depth_two_quotes_full_path_from_parameters_root() {
+    // Regression for Finding 3: when checking a subcell nested at depth 2
+    // (`part_prefix = "outer/mid"`), procedural `at` quotes and advice must
+    // carry the full path from the parameters' root (`outer/mid/half_a/...`
+    // and `outer/mid/half_b/<head>`), even across a flattened nested subcell.
+    let tech = sky130_tech();
+    let geo_a = Geometry {
+        procedural: true,
+        pins: vec![proto_pin("m1", "g1", (0, 0, 200, 200), "")],
+        shapes: vec![
+            shape("m1", "g1", (0, 0, 1000, 200), ""),
+            shape("mcon", "g1", (100, 15, 270, 185), ""),
+            shape("li", "g1", (0, 0, 1000, 200), ""),
+            shape("contact", "g1", (600, 15, 770, 185), "inner"),
+            shape("poly", "g1", (550, 0, 820, 200), "inner"),
+        ],
+        subcells: vec![SubcellScope {
+            path: "inner".into(),
+            x: 0,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+            r#box: proto_rect(0, 0, 1000, 200),
+            single_cuts: vec![single_cuts(&["g1"], &["m.g1.gate.0"])],
+            named_cuts: vec![named_cut(
+                "m.g1.gate.0",
+                true,
+                "contact",
+                "g1",
+                (600, 15, 770, 185),
+            )],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let geo_b = simple_net_geo("g2", true);
+    let mut cells = BTreeMap::new();
+    cells.insert(
+        CellKey::Subcell("half_a".into()),
+        loaded_subcell("half_a", geo_a),
+    );
+    cells.insert(
+        CellKey::Subcell("half_b".into()),
+        loaded_subcell("half_b", geo_b),
+    );
+    let mut pins = BTreeMap::new();
+    pins.insert(
+        "left.half_a.g1".into(),
+        subcell_pin("left", "half_a", "g1", 0),
+    );
+    pins.insert(
+        "right.half_b.g2".into(),
+        subcell_pin("right", "half_b", "g2", 0),
+    );
+    let pairings = pairing("gates", &[("left.half_a.g1", "right.half_b.g2")]);
+    let top = Module {
+        name: "top".into(),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".into(),
+        modules: vec![top.clone()],
+        ..Default::default()
+    };
+    let Failure::Refused(msg) = check_loaded(
+        "top",
+        "outer/mid",
+        &pairings,
+        &cells,
+        &pins,
+        &tech,
+        &package,
+        &top,
+    )
+    .expect_err("depth-2 nested head mismatch must be refused") else {
+        panic!("expected Refused");
+    };
+    assert!(
+        msg.contains("at: [\"outer/mid/half_a/inner/m.g1.gate.0\"]"),
+        "expected full depth-2+ path in quote, got: {msg}"
+    );
+    assert!(
+        msg.contains("at: [\"outer/mid/half_b/<head>\"], why: \"...\""),
+        "expected full depth-2 path in add advice, got: {msg}"
+    );
+    assert!(
+        msg.contains(
+            "remove \"outer/mid/half_a/inner/m.g1.gate.0\" from the parameters' `single_cuts` \
+             `at` (or delete that statement if \"outer/mid/half_a/inner/m.g1.gate.0\" is its \
+             last `at` entry, since an empty `at` states \"g1\" whole)"
+        ),
+        "expected full depth-2+ path in removal advice, got: {msg}"
+    );
 }

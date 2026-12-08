@@ -277,6 +277,13 @@ pub(crate) fn own_statements(
     Ok(found)
 }
 
+/// Full slash-separated path of a planned subcell from the block's own layout
+/// down (as [`subcell_paths`] computes it).
+pub(crate) fn own_path((planned, index): &(Planned, usize)) -> String {
+    let paths = subcell_paths(&planned.parts);
+    paths[&planned.parts[*index].1.name].clone()
+}
+
 /// The parameters' statements, `stated`, that the run of `inputs` states:
 /// those of its own drawing ([`own_statements`]), a subcell's, planned as
 /// `planned`, or the block's own layout's, whose run plans the tree only

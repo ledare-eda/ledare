@@ -31,7 +31,6 @@ use geometry::{Rect, Transform};
 use parameters_rust_proto::ledare::SingleCuts;
 use placement_rust_proto::ledare::rows::Placed;
 use spacing::Shape as SpacingShape;
-use statements::Stated;
 use tech::Tech;
 
 /// Unique identity of a placed cell's `Geometry` tree.
@@ -89,40 +88,6 @@ struct PlacedPin {
     outer_net: String,
     /// Index of this pin in `Geometry.pins`.
     pin_index: usize,
-}
-
-/// Counts of entries in the placing procedural layout's own `parameters`
-/// `single_cuts` statements, used so removal advice knows whether an entry is
-/// the statement's last `at` item or last `nets` item even after `plan.rs`
-/// split a statement across subcells.
-#[derive(Default)]
-struct TopStatementCounts {
-    at_counts: HashMap<String, usize>,
-    whole_net_counts: HashMap<String, usize>,
-}
-
-impl TopStatementCounts {
-    fn from_inputs(inputs: &Inputs) -> TopStatementCounts {
-        let mut out = TopStatementCounts::default();
-        let Ok(Some(field)) = stated_parameters::single_cuts_field(&inputs.parameters) else {
-            return out;
-        };
-        for stated in &field.statements {
-            let Stated::SingleCuts(stmt) = stated else {
-                continue;
-            };
-            if stmt.at.is_empty() {
-                for net in &stmt.nets {
-                    out.whole_net_counts.insert(net.clone(), stmt.nets.len());
-                }
-            } else {
-                for entry in &stmt.at {
-                    out.at_counts.insert(entry.clone(), stmt.at.len());
-                }
-            }
-        }
-        out
-    }
 }
 
 /// One drawing scope collected while walking a cell's tree for a net.
@@ -206,7 +171,6 @@ struct NamedChoice {
     name: String,
     local_net: String,
     nets: Vec<String>,
-    at_count: usize,
     layers: BTreeSet<String>,
     procedural: bool,
     block_name: String,
@@ -294,12 +258,14 @@ pub(crate) fn check(
         return Ok(());
     }
     let (cells, pins) = load_placed_pins(placed, inputs, module)?;
-    let part_prefix = inputs.part.as_ref().map(|p| p.name.as_str()).unwrap_or("");
-    let top_counts = TopStatementCounts::from_inputs(inputs);
+    let part_prefix = if !expanded.subcell_path.is_empty() {
+        expanded.subcell_path.as_str()
+    } else {
+        inputs.part.as_ref().map(|p| p.name.as_str()).unwrap_or("")
+    };
     check_loaded(
         &module.name,
         part_prefix,
-        &top_counts,
         &expanded.cell_pin_pairs,
         &cells,
         &pins,
@@ -433,7 +399,6 @@ fn load_placed_pins<'a>(
 fn check_loaded(
     top_name: &str,
     part_prefix: &str,
-    top_counts: &TopStatementCounts,
     pairings: &[CellPinPairs],
     cells: &BTreeMap<CellKey, LoadedCell<'_>>,
     pins: &BTreeMap<String, PlacedPin>,
@@ -473,10 +438,9 @@ fn check_loaded(
             return Err(Failure::Refused(mismatch_words(
                 top_name,
                 part_prefix,
-                top_counts,
                 &paired.name,
-                (a, &profile_a),
-                (b, &profile_b),
+                (&pair.first, a, &profile_a),
+                (&pair.second, b, &profile_b),
             )));
         }
     }
@@ -798,16 +762,16 @@ fn build_profile(
     } else if cut_layers_by_scope.keys().all(|k| whole_scopes.contains(k)) {
         WholeCoverage::All
     } else {
-        let mut covered_layers: Vec<BTreeSet<String>> = whole_scopes
-            .iter()
-            .map(|k| cut_layers_by_scope.get(k).cloned().unwrap_or_default())
-            .collect();
+        let mut covered_layers: Vec<BTreeSet<String>> = Vec::new();
+        let mut uncovered_layers: Vec<BTreeSet<String>> = Vec::new();
+        for (k, layers) in cut_layers_by_scope {
+            if whole_scopes.contains(k) {
+                covered_layers.push(layers.clone());
+            } else {
+                uncovered_layers.push(layers.clone());
+            }
+        }
         covered_layers.sort();
-        let mut uncovered_layers: Vec<BTreeSet<String>> = cut_layers_by_scope
-            .iter()
-            .filter(|(k, _)| !whole_scopes.contains(*k))
-            .map(|(_, layers)| layers.clone())
-            .collect();
         uncovered_layers.sort();
         WholeCoverage::Partial {
             top_covered: whole_scopes.iter().any(|(path, _)| path.is_empty()),
@@ -843,7 +807,6 @@ fn build_profile(
                     name: nc.via.clone(),
                     local_net: sc.local_net.clone(),
                     nets: stmt.nets.clone(),
-                    at_count: stmt.at.len(),
                     layers: BTreeSet::new(),
                     procedural: sc.procedural,
                     block_name: sc.block_name.clone(),
@@ -869,16 +832,16 @@ fn format_layers(layers: &BTreeSet<String>) -> String {
     layers.iter().cloned().collect::<Vec<_>>().join(", ")
 }
 
-fn pin_header(pin: &PlacedPin) -> String {
+fn pin_header(contact: &str, pin: &PlacedPin) -> String {
     let kind = if pin.is_subcell { "subcell" } else { "block" };
     if pin.port == pin.outer_net {
         format!(
-            "`{}`'s pin of {:?} (in {kind} `{}`)",
+            "`{contact}` (`{}`'s pin of {:?} in {kind} `{}`)",
             pin.row, pin.outer_net, pin.instance
         )
     } else {
         format!(
-            "`{}`'s pin of {:?} (port {:?} of {kind} `{}`)",
+            "`{contact}` (`{}`'s pin of {:?}, port {:?} of {kind} `{}`)",
             pin.row, pin.outer_net, pin.port, pin.instance
         )
     }
@@ -952,7 +915,12 @@ fn describe_named(
     ))
 }
 
-fn describe_side(part_prefix: &str, pin: &PlacedPin, profile: &PinProfile) -> String {
+fn describe_side(
+    contact: &str,
+    part_prefix: &str,
+    pin: &PlacedPin,
+    profile: &PinProfile,
+) -> String {
     let mut clauses: Vec<String> = Vec::new();
     if !profile.whole.is_empty() {
         let partial = matches!(profile.whole_coverage, WholeCoverage::Partial { .. });
@@ -998,15 +966,14 @@ fn describe_side(part_prefix: &str, pin: &PlacedPin, profile: &PinProfile) -> St
     } else {
         clauses.join(", and ")
     };
-    format!("  - in `{}`, {:?} {body}", pin.instance, pin.port)
+    format!(
+        "  - `{contact}` (in `{}`, {:?}) {body}",
+        pin.instance, pin.port
+    )
 }
 
 /// Advice for whole-net coverage mismatches.
-fn whole_advice(
-    top_counts: &TopStatementCounts,
-    (a, pa): (&PlacedPin, &PinProfile),
-    (b, pb): (&PlacedPin, &PinProfile),
-) -> String {
+fn whole_advice((a, pa): (&PlacedPin, &PinProfile), (b, pb): (&PlacedPin, &PinProfile)) -> String {
     let one_whole_other_none = |whole_pin: &PlacedPin,
                                 whole_p: &PinProfile,
                                 none_pin: &PlacedPin,
@@ -1040,17 +1007,8 @@ fn whole_advice(
         };
         let remove = match whole_p.whole.first() {
             Some(w) if w.procedural => {
-                let count = if w.block_name.is_empty() {
-                    top_counts
-                        .whole_net_counts
-                        .get(&w.local_net)
-                        .copied()
-                        .unwrap_or(w.nets.len())
-                } else {
-                    w.nets.len()
-                };
                 let owner = params_owner(&w.block_name);
-                if count <= 1 {
+                if w.nets.len() <= 1 {
                     format!(
                         "delete {owner} `single_cuts` statement for {:?}",
                         w.local_net
@@ -1112,12 +1070,126 @@ fn whole_advice(
         .to_string()
 }
 
-/// Advice for named head or named via mismatches, ensuring every procedural
-/// creation example includes `why` and removing the sole `at` entry advises
-/// deleting the whole statement rather than leaving `at` empty.
+/// Items in `ours` whose cut-layer set has no matching partner in `theirs`
+/// (cancelling one item per matching layer set in deterministic order).
+fn excess_items<'a>(ours: &'a [NamedChoice], theirs: &[NamedChoice]) -> Vec<&'a NamedChoice> {
+    let mut matched: BTreeMap<&BTreeSet<String>, usize> = BTreeMap::new();
+    for item in theirs {
+        *matched.entry(&item.layers).or_insert(0) += 1;
+    }
+    let mut excess = Vec::new();
+    for item in ours {
+        if let Some(count) = matched.get_mut(&item.layers)
+            && *count > 0
+        {
+            *count -= 1;
+            continue;
+        }
+        excess.push(item);
+    }
+    excess
+}
+
+fn add_named_clause(
+    part_prefix: &str,
+    head: bool,
+    target_pin: &PlacedPin,
+    target_p: &PinProfile,
+    lacking: &[&NamedChoice],
+) -> String {
+    let plural = lacking.len() > 1;
+    let (noun, placeholder, stick_attr, stick_join) = if head {
+        (
+            if plural { "heads" } else { "head" },
+            "<head>",
+            "`head_cuts = \"one\"`",
+            if plural {
+                "`gate` joins"
+            } else {
+                "`gate` join"
+            },
+        )
+    } else {
+        (
+            if plural { "vias" } else { "via" },
+            "<via>",
+            "`cuts = \"one\"`",
+            if plural { "joins" } else { "join" },
+        )
+    };
+    let layers: Vec<String> = lacking.iter().map(|i| format_layers(&i.layers)).collect();
+    let layers_hint = if layers.is_empty() {
+        String::new()
+    } else {
+        format!(" (on {})", layers.join(", "))
+    };
+    if target_p.procedural {
+        if target_pin.is_subcell {
+            let at_hint = format!(
+                "{}/{placeholder}",
+                within(part_prefix, &target_pin.instance)
+            );
+            format!(
+                "add the matching {noun} of {:?} to the parameters' `single_cuts {{ nets: [{:?}], \
+                 at: [{at_hint:?}], why: \"...\" }}`{layers_hint}",
+                target_pin.port, target_pin.port
+            )
+        } else {
+            format!(
+                "add the matching {noun} of {:?} to `{}`'s parameters' `single_cuts {{ nets: \
+                 [{:?}], at: [{placeholder:?}], why: \"...\" }}`{layers_hint}",
+                target_pin.port, target_pin.instance, target_pin.port
+            )
+        }
+    } else {
+        format!(
+            "write {stick_attr} on the matching {stick_join} of {:?} in `{}`{layers_hint}",
+            target_pin.port, target_pin.instance
+        )
+    }
+}
+
+fn remove_named_clause(
+    part_prefix: &str,
+    head: bool,
+    pin: &PlacedPin,
+    excess: &[&NamedChoice],
+) -> String {
+    let (stick_attr, stick_join) = if head {
+        ("`head_cuts = \"one\"`", "`gate` join")
+    } else {
+        ("`cuts = \"one\"`", "join")
+    };
+    let clauses: Vec<String> = excess
+        .iter()
+        .map(|item| {
+            if item.procedural {
+                let at = procedural_at_entry(part_prefix, pin, item);
+                let owner = params_owner(&item.block_name);
+                format!(
+                    "remove {at:?} from {owner} `single_cuts` `at` (or delete that statement if \
+                     {at:?} is its last `at` entry, since an empty `at` states {:?} whole)",
+                    item.local_net
+                )
+            } else {
+                let shown = within(&item.scope, &item.name);
+                format!(
+                    "remove {stick_attr} from the {stick_join} `{shown}` in `{}`",
+                    pin.instance
+                )
+            }
+        })
+        .collect();
+    clauses.join(" and ")
+}
+
+/// Advice for named head or named via mismatches, computed from the multiset
+/// difference of cut-layer sets so shared items are never named for removal or
+/// duplication. Every procedural creation example includes `why`, and every
+/// procedural removal warns to delete the statement if removing its last `at`
+/// entry would leave `at` empty.
 fn named_advice(
     part_prefix: &str,
-    top_counts: &TopStatementCounts,
     head: bool,
     (a, pa): (&PlacedPin, &PinProfile),
     (b, pb): (&PlacedPin, &PinProfile),
@@ -1127,110 +1199,54 @@ fn named_advice(
     } else {
         (&pa.vias, &pb.vias)
     };
-    let ((more_pin, more_items), (less_pin, less_p)) = if items_a.len() >= items_b.len() {
-        ((a, items_a), (b, pb))
-    } else {
-        ((b, items_b), (a, pa))
-    };
-    let (noun, placeholder, stick_attr, stick_join) = if head {
-        ("head", "<head>", "`head_cuts = \"one\"`", "`gate` join")
-    } else {
-        ("via", "<via>", "`cuts = \"one\"`", "join")
-    };
-    let layers_hint = if !head {
-        more_items
-            .first()
-            .map(|v| format!(" (on {})", format_layers(&v.layers)))
-            .unwrap_or_default()
-    } else {
-        String::new()
-    };
-    let add = if less_p.procedural {
-        if less_pin.is_subcell {
-            let at_hint = format!("{}/{placeholder}", within(part_prefix, &less_pin.instance));
-            format!(
-                "add the matching {noun} of {:?} to the parameters' `single_cuts {{ nets: [{:?}], \
-                 at: [{at_hint:?}], why: \"...\" }}`{layers_hint}",
-                less_pin.port, less_pin.port
-            )
-        } else {
-            format!(
-                "add the matching {noun} of {:?} to `{}`'s parameters' `single_cuts {{ nets: \
-                 [{:?}], at: [{placeholder:?}], why: \"...\" }}`{layers_hint}",
-                less_pin.port, less_pin.instance, less_pin.port
-            )
-        }
-    } else {
-        format!(
-            "write {stick_attr} on the matching {stick_join} of {:?} in `{}`{layers_hint}",
-            less_pin.port, less_pin.instance
-        )
-    };
-    let remove = match more_items.first() {
-        Some(item) if item.procedural => {
-            let at = procedural_at_entry(part_prefix, more_pin, item);
-            let at_count = if item.block_name.is_empty() {
-                top_counts
-                    .at_counts
-                    .get(&at)
-                    .copied()
-                    .unwrap_or(item.at_count)
-            } else {
-                item.at_count
-            };
-            let owner = params_owner(&item.block_name);
-            if at_count <= 1 {
-                format!(
-                    "delete {owner} `single_cuts` statement naming {at:?} (removing its sole `at` \
-                     entry would leave `at` empty and state {:?} whole)",
-                    item.local_net
-                )
-            } else {
-                format!(
-                    "remove {at:?} from {owner} `single_cuts` `at` (keeping its other `at` entries)"
-                )
-            }
-        }
-        Some(item) => format!(
-            "remove {stick_attr} from the {stick_join} in `{}`",
-            within(&more_pin.instance, &item.scope)
-        ),
-        None => format!("remove {stick_attr} from `{}`", more_pin.instance),
-    };
-    format!("Mirror images keep their cuts alike: {add}, or {remove}.")
+    let excess_a = excess_items(items_a, items_b);
+    let excess_b = excess_items(items_b, items_a);
+    let mut adds = Vec::new();
+    let mut removes = Vec::new();
+    if !excess_a.is_empty() {
+        adds.push(add_named_clause(part_prefix, head, b, pb, &excess_a));
+        removes.push(remove_named_clause(part_prefix, head, a, &excess_a));
+    }
+    if !excess_b.is_empty() {
+        adds.push(add_named_clause(part_prefix, head, a, pa, &excess_b));
+        removes.push(remove_named_clause(part_prefix, head, b, &excess_b));
+    }
+    format!(
+        "Mirror images keep their cuts alike: {}, or {}.",
+        adds.join(" and "),
+        removes.join(" and ")
+    )
 }
 
 /// Actionable advice telling the designer what to write in their layout's own
 /// syntax to make the two sides agree.
 fn fix_advice(
     part_prefix: &str,
-    top_counts: &TopStatementCounts,
     first: (&PlacedPin, &PinProfile),
     second: (&PlacedPin, &PinProfile),
 ) -> String {
     if first.1.whole_coverage != second.1.whole_coverage {
-        return whole_advice(top_counts, first, second);
+        return whole_advice(first, second);
     }
     let head = layer_multiset(&first.1.heads) != layer_multiset(&second.1.heads);
-    named_advice(part_prefix, top_counts, head, first, second)
+    named_advice(part_prefix, head, first, second)
 }
 
 fn mismatch_words(
     top_name: &str,
     part_prefix: &str,
-    top_counts: &TopStatementCounts,
     pairing_name: &str,
-    first: (&PlacedPin, &PinProfile),
-    second: (&PlacedPin, &PinProfile),
+    first: (&str, &PlacedPin, &PinProfile),
+    second: (&str, &PlacedPin, &PinProfile),
 ) -> String {
     let header = format!(
         "{top_name}: `{pairing_name}` pairs {} and {} as mirror images, whose cut choices differ:",
-        pin_header(first.0),
-        pin_header(second.0)
+        pin_header(first.0, first.1),
+        pin_header(second.0, second.1)
     );
-    let side_a = describe_side(part_prefix, first.0, first.1);
-    let side_b = describe_side(part_prefix, second.0, second.1);
-    let advice = fix_advice(part_prefix, top_counts, first, second);
+    let side_a = describe_side(first.0, part_prefix, first.1, first.2);
+    let side_b = describe_side(second.0, part_prefix, second.1, second.2);
+    let advice = fix_advice(part_prefix, (first.1, first.2), (second.1, second.2));
     format!("{header}\n{side_a};\n{side_b}.\n{advice}")
 }
 

@@ -4366,7 +4366,7 @@ fn mirror_y_node_less_stacked_pins_match_one_to_one_by_reflected_y_and_refuse_am
     ],
 )
 ";
-    let run_with_pin_ys = |upper_ys: [(i64, i64); 2], lower_ys: [(i64, i64); 2]| {
+    let run_with_pin_ys = |upper_ys: &[(i64, i64)], lower_ys: &[(i64, i64)]| {
         let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
             found.into_iter().map(|d| d.message).collect()
         };
@@ -4391,17 +4391,7 @@ fn mirror_y_node_less_stacked_pins_match_one_to_one_by_reflected_y_and_refuse_am
             &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
         )
         .unwrap();
-        // Set explicit row bounds: `upper` at y=[2000, 3000], `lower` at y=[0, 1000].
-        for obj in &mut rows.objects {
-            if obj.role.as_known() == Some(Role::BOUND) {
-                if obj.row == "upper" {
-                    obj.rect = MessageField::some(make_rect(0, 2000, 1000, 3000));
-                } else if obj.row == "lower" {
-                    obj.rect = MessageField::some(make_rect(0, 0, 1000, 1000));
-                }
-            }
-        }
-        // Replace each row's `outp` contacts with two vertically stacked pins on
+        // Replace each row's `outp` contacts with vertically stacked pins on
         // the same `(layer, x)` at `upper_ys` / `lower_ys`.
         rows.objects.retain(|o| {
             !(o.role.as_known() == Some(Role::SUPPORT)
@@ -4410,68 +4400,30 @@ fn mirror_y_node_less_stacked_pins_match_one_to_one_by_reflected_y_and_refuse_am
         for row in &mut rows.rows {
             if row.name == "upper" {
                 row.contacts.retain(|c| c.name != "upper.X7.l");
-                row.contacts.push(make_contact(
-                    "upper.X7.l.0",
-                    "outp",
-                    "m3",
-                    upper_ys[0].0,
-                    upper_ys[0].1,
-                ));
-                row.contacts.push(make_contact(
-                    "upper.X7.l.1",
-                    "outp",
-                    "m3",
-                    upper_ys[1].0,
-                    upper_ys[1].1,
-                ));
-                rows.objects.push(make_support(
-                    "upper",
-                    "upper.X7.l.0",
-                    upper_ys[0].0,
-                    upper_ys[0].1,
-                ));
-                rows.objects.push(make_support(
-                    "upper",
-                    "upper.X7.l.1",
-                    upper_ys[1].0,
-                    upper_ys[1].1,
-                ));
+                for (k, &(y0, y1)) in upper_ys.iter().enumerate() {
+                    let cname = format!("upper.X7.l.{k}");
+                    row.contacts
+                        .push(make_contact(&cname, "outp", "m3", y0, y1));
+                    rows.objects.push(make_support("upper", &cname, y0, y1));
+                }
             } else if row.name == "lower" {
                 row.contacts.retain(|c| c.name != "lower.X9.l");
-                row.contacts.push(make_contact(
-                    "lower.X9.l.0",
-                    "outp",
-                    "m3",
-                    lower_ys[0].0,
-                    lower_ys[0].1,
-                ));
-                row.contacts.push(make_contact(
-                    "lower.X9.l.1",
-                    "outp",
-                    "m3",
-                    lower_ys[1].0,
-                    lower_ys[1].1,
-                ));
-                rows.objects.push(make_support(
-                    "lower",
-                    "lower.X9.l.0",
-                    lower_ys[0].0,
-                    lower_ys[0].1,
-                ));
-                rows.objects.push(make_support(
-                    "lower",
-                    "lower.X9.l.1",
-                    lower_ys[1].0,
-                    lower_ys[1].1,
-                ));
+                for (k, &(y0, y1)) in lower_ys.iter().enumerate() {
+                    let cname = format!("lower.X9.l.{k}");
+                    row.contacts
+                        .push(make_contact(&cname, "outp", "m3", y0, y1));
+                    rows.objects.push(make_support("lower", &cname, y0, y1));
+                }
             }
         }
         super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)
     };
 
-    // 1. Reflected heights: upper [2100,2200] <-> lower [800,900], upper [2800,2900] <-> lower [100,200].
-    let ok = run_with_pin_ys([(2100, 2200), (2800, 2900)], [(100, 200), (800, 900)])
-        .expect("reflected vertically stacked pins match one-to-one");
+    // 1. Equal bucket sizes: sort upper ascending and lower descending so
+    //    bottom-of-upper pairs with top-of-lower and top-of-upper with
+    //    bottom-of-lower (works without needing a vertical centre).
+    let ok = run_with_pin_ys(&[(2100, 2200), (2800, 2900)], &[(100, 200), (800, 900)])
+        .expect("vertically stacked pins match one-to-one in reverse vertical order");
     let outp_pairs: Vec<(&str, &str)> = ok
         .cell_pin_pairs
         .iter()
@@ -4488,13 +4440,187 @@ fn mirror_y_node_less_stacked_pins_match_one_to_one_by_reflected_y_and_refuse_am
         "must pair bottom-of-upper with top-of-lower and top-of-upper with bottom-of-lower"
     );
 
-    // 2. Unreflected / ambiguous stacked pins: upper [2100,2200] & [2300,2400]
-    //    vs lower [100,200] & [300,400] -> refused cleanly rather than guessing.
-    let err = run_with_pin_ys([(2100, 2200), (2300, 2400)], [(100, 200), (300, 400)])
-        .expect_err("unreflected ambiguous stacked pins must be refused");
+    // 2. Differing bucket sizes (2 stacked pins on `upper` vs 1 on `lower`)
+    //    cannot be paired one-to-one -> refused cleanly.
+    let err = run_with_pin_ys(&[(2100, 2200), (2800, 2900)], &[(100, 200)])
+        .expect_err("unequal stacked pin bucket sizes must be refused");
     assert!(
         err.iter()
-            .any(|m| m.contains("cannot pair the cell pins") && m.contains("one-to-one")),
-        "expected ambiguity diagnostic, got: {err:?}"
+            .any(|m| m.contains("cannot pair the cell pins") && m.contains("2 and 1 pins")),
+        "expected bucket-size ambiguity diagnostic, got: {err:?}"
+    );
+}
+
+#[test]
+fn half_turn_with_explicit_about_and_unequal_row_bounds_pairs_stacked_pins() {
+    // Regression for stacked-pin matching under `half_turn(..., about = ...)`
+    // when one row's bound is taller due to extra unrelated geometry: the
+    // stacked pins still reflect in opposite vertical order and must pair
+    // one-to-one without rejecting unequal row bounds.
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::{Rect as ProtoRect, Shape as ProtoShape};
+    use placed_rust_proto::ledare::rows::{Contact, Object, contact};
+
+    let make_rect = |x0: i64, y0: i64, x1: i64, y1: i64| ProtoRect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    let diagram = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                b := column(\"mid\", layer = \"m4\", unordered = [lower], to = \"top\"),
+                a := column(\"mid\", layer = \"m4\", unordered = [upper], to = \"bottom\"),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(
+                    \"XV\",
+                    above = [t_up := track(wire(\"mid\", [contacts(upper, \"mid\"), a], layer = \"m4\"))],
+                ),
+                lower := cells(
+                    \"XW\",
+                    turned = {\"XW\": 180},
+                    below = [
+                        t_low := track(wire(\"mid\", [contacts(lower, \"mid\"), b], layer = \"m4\")),
+                    ],
+                ),
+            ],
+            symmetry = [
+                half_turn(
+                    columns = {a: b},
+                    about = [contact_set(upper, \"mid\"), contact_set(lower, \"mid\")],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(diagram, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", diagram).unwrap();
+    let mut rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+
+    // Give `upper` a taller bound than `lower` (height 1500 vs 1000), as when
+    // extra unrelated geometry expands one row's bound, while the `about`
+    // contacts stay fixed.
+    for obj in &mut rows.objects {
+        if obj.role.as_known() == Some(Role::BOUND) {
+            if obj.row == "upper" {
+                obj.rect = MessageField::some(make_rect(0, 2000, 1000, 3500));
+            } else if obj.row == "lower" {
+                obj.rect = MessageField::some(make_rect(0, 0, 1000, 1000));
+            }
+        }
+    }
+
+    // Find the exact x interval of `upper.XV.d` and `lower.XW.d` (already
+    // mirrored about the `mid` contacts) and replace each with two vertically
+    // stacked pins at the same `(layer, x)` and reflected heights.
+    let find_contact = |row_name: &str, cname: &str| -> (String, String, i64, i64) {
+        let row = rows.rows.iter().find(|r| r.name == row_name).unwrap();
+        let c = row.contacts.iter().find(|c| c.name == cname).unwrap();
+        let s = c.shape.as_option().unwrap();
+        let r = s.rect.as_option().unwrap();
+        (s.net.clone(), s.layer.clone(), r.x0, r.x1)
+    };
+    let (up_net, up_layer, up_x0, up_x1) = find_contact("upper", "upper.XV.d");
+    let (lo_net, lo_layer, lo_x0, lo_x1) = find_contact("lower", "lower.XW.d");
+    assert_eq!(up_layer, lo_layer);
+
+    rows.objects.retain(|o| {
+        !(o.role.as_known() == Some(Role::SUPPORT)
+            && (o.name == "native.upper.XV.d" || o.name == "native.lower.XW.d"))
+    });
+    for row in &mut rows.rows {
+        if row.name == "upper" {
+            row.contacts.retain(|c| c.name != "upper.XV.d");
+            for (k, (y0, y1)) in [(2100, 2200), (2800, 2900)].into_iter().enumerate() {
+                let cname = format!("upper.XV.d.{k}");
+                row.contacts.push(Contact {
+                    name: cname.clone(),
+                    kind: buffa::EnumValue::from(contact::Kind::TERMINAL),
+                    shape: MessageField::some(ProtoShape {
+                        layer: up_layer.clone(),
+                        net: up_net.clone(),
+                        rect: MessageField::some(make_rect(up_x0, y0, up_x1, y1)),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                });
+                rows.objects.push(Object {
+                    name: format!("native.{cname}"),
+                    row: "upper".into(),
+                    role: buffa::EnumValue::from(Role::SUPPORT),
+                    rect: MessageField::some(make_rect(up_x0, y0, up_x1, y1)),
+                    ..Default::default()
+                });
+            }
+        } else if row.name == "lower" {
+            row.contacts.retain(|c| c.name != "lower.XW.d");
+            for (k, (y0, y1)) in [(100, 200), (800, 900)].into_iter().enumerate() {
+                let cname = format!("lower.XW.d.{k}");
+                row.contacts.push(Contact {
+                    name: cname.clone(),
+                    kind: buffa::EnumValue::from(contact::Kind::TERMINAL),
+                    shape: MessageField::some(ProtoShape {
+                        layer: lo_layer.clone(),
+                        net: lo_net.clone(),
+                        rect: MessageField::some(make_rect(lo_x0, y0, lo_x1, y1)),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                });
+                rows.objects.push(Object {
+                    name: format!("native.{cname}"),
+                    row: "lower".into(),
+                    role: buffa::EnumValue::from(Role::SUPPORT),
+                    rect: MessageField::some(make_rect(lo_x0, y0, lo_x1, y1)),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
+    let ok = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect("half_turn with explicit about and unequal row bounds must pair stacked pins");
+    let d_pairs: Vec<(&str, &str)> = ok
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|g| g.pins.iter())
+        .filter(|p| p.first.contains(".d.") || p.second.contains(".d."))
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert_eq!(
+        d_pairs,
+        vec![
+            ("upper.XV.d.0", "lower.XW.d.1"),
+            ("upper.XV.d.1", "lower.XW.d.0"),
+        ],
+        "must pair stacked pins in opposite vertical order regardless of unequal row bounds"
     );
 }

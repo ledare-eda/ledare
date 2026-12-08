@@ -142,6 +142,12 @@ message Expanded {
   // reads none of it, and the drawing step compares the placed cells' stated
   // cut choices across them (draw/cell_cuts.rs).
   repeated CellPinPairs cell_pin_pairs = 18;
+  // Full slash-separated path of this subcell from the block's own layout
+  // down (`"outer/mid"` for `mid` placed inside `outer`; empty for the
+  // block's own layout and for stick diagrams), as `procedural/plan.rs`
+  // computes it. Used by `draw/cell_cuts.rs` to quote full `single_cuts.at`
+  // paths from the parameters' root at any nesting depth.
+  string subcell_path = 19;
 }
 
 // The pins of rows of cells' cells that one pairing pairs as mirror images,

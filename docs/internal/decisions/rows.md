@@ -1198,12 +1198,15 @@ on `Expanded.cell_pin_pairs` (`expansion.proto`, `CellPinPairs`), excluding
 `about` (which places the axis alone). Stick expansion
 (`stick/expansion/symmetry.rs`) captures pairs directly from `Expander::pairs`'s
 existing `images(...)` matcher over placed-cell sets (covering vias, same-metal
-joins, rails, `pass_through`, and node-less statements), matching candidates
-one-to-one using the paired rows' reflected vertical placement when multiple
-pins share `(layer, x)` under `mirror_y` or `half_turn`, and refusing with an
-ambiguity diagnostic if multiple candidates still cannot be uniquely resolved;
-the procedural host (`procedural/correspondences.rs`, `images.rs`) captures
-pairs of direct cell terminals and vias chained via `via.at` to a cell terminal.
+joins, rails, `pass_through`, and node-less statements); within a bucket of
+stacked pins sharing `(layer, x)` under `mirror_y` or `half_turn`, it sorts one
+side ascending by `(y0, y1)` and the other descending by `(y1, y0)` and pairs
+them by index (requiring no vertical centre and working with unequal row bounds,
+explicit `about`, or free axes), refusing only when the two sides' bucket sizes
+differ. The procedural host (`procedural/correspondences.rs`, `images.rs`)
+captures pairs of direct cell terminals and vias chained via `via.at` to a cell
+terminal, and records the subcell's full slash-separated path from the
+parameters' root on `Expanded.subcell_path` (`procedural/plan.rs::own_path`).
 
 `draw/lowering.rs::prepare()` runs `cell_cuts::check()` beside `heads_paired`,
 before CP-SAT lowering, reading only the cells already available in
@@ -1215,22 +1218,25 @@ nested child-block `Placement`s, following port connections—and compares the
 **stated** single-cut choices reaching that component across all three statement
 kinds, keyed by `(scope_path, local_net)` so tied ports of one child block keep
 their individual choices: whole-net statements (`single_cuts` with empty `at`,
-comparing top-scope coverage and the cut-layer multisets of covered and
-uncovered drawings whenever coverage is partial), named gate heads
-(`single_cuts.at` matching `NamedCut.head == true`, compared by cut-layer
-multiset), and named routing vias (`single_cuts.at` matching
-`NamedCut.head == false`, compared by cut-layer multiset). Two fast paths avoid
-unnecessary work: two instances of the same cell at the same port and pin index
-(such as `dac_comparator`'s `XP | XN`), and cells with no `single_cuts` anywhere
-in their tree. Refusals name the pairing, both pins, and each side's choices in
-that layout's own authoring syntax—stick diagrams' `single_cuts([...])`,
-`cuts = "one"`, and `head_cuts = "one"`, and procedural layouts'
-`single_cuts { nets: [...], why: "..." }` and
-`single_cuts { nets: [...], at: ["<path>/<item>"], why: "..." }`—with
-copy-pasteable advice (advising deletion of the whole procedural statement
-rather than leaving `at` empty when removing its sole `at` entry, since an empty
-`at` broadens the statement to the whole net). Because paired pins are now
-checked where the placing layout pairs them, the coarse subcell-level refusal
+comparing the top-scope flag and the cut-layer multisets of covered and
+uncovered cut-bearing drawings whenever coverage is partial, ignoring cut-free
+drawings), named gate heads (`single_cuts.at` matching `NamedCut.head == true`,
+compared by cut-layer multiset), and named routing vias (`single_cuts.at`
+matching `NamedCut.head == false`, compared by cut-layer multiset). Two fast
+paths avoid unnecessary work: two instances of the same cell at the same port
+and pin index (such as `dac_comparator`'s `XP | XN`), and cells with no
+`single_cuts` anywhere in their tree. Refusals name the pairing, both pins by
+their exact placed contact names (preserving pin ordinals such as `.0`/`.1`),
+and each side's choices in that layout's own authoring syntax—stick diagrams'
+`single_cuts([...])`, `cuts = "one"`, and `head_cuts = "one"`, and procedural
+layouts' `single_cuts { nets: [...], why: "..." }` and
+`single_cuts { nets: [...], at: ["<path>/<item>"], why: "..." }` with the full
+path from the parameters' root at any nesting depth—with copy-pasteable advice
+computed from the multiset difference of cut-layer sets (naming only excess
+items and lacking layers, and for procedural removal advising removing that
+entry from `at`—or deleting the statement if it is its last `at` entry, since an
+empty `at` states the net whole). Because paired pins are now checked where the
+placing layout pairs them, the coarse subcell-level refusal
 `procedural/checks.rs::exported_heads` is removed: an unpaired subcell's head on
 an exported net may be named by its path without false refusal, while a paired
 one is held alike to its partner.

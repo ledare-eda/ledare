@@ -485,7 +485,11 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
     if !failures.is_empty() {
         return Err(failures);
     }
-    Ok(recorder.into_outputs())
+    let mut outputs = recorder.into_outputs();
+    if let Some(planned) = &planned {
+        outputs.expanded.subcell_path = crate::plan::own_path(planned);
+    }
+    Ok(outputs)
 }
 
 #[cfg(test)]
