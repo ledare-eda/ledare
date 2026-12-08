@@ -1989,3 +1989,147 @@ fn a_stated_line_after_layout_takes_the_unit_before_only_where_its_bounds_conver
     assert_eq!(shown_unit(&stated(None, None), Some(&before)), "dB");
     assert_eq!(shown_unit(&stated(Some(0.0), None), None), "V/V");
 }
+
+#[test]
+fn child_forms_are_omitted_for_plain_targets_and_emitted_recursively_when_present() {
+    use spec_report_rust_proto::ledare::{ChildForm, child_form};
+
+    // Plain target: no `"cf":`, no `"bcf":`, no static children-panel.
+    let plain = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+    );
+    let plain_page = html::render(&plain, &html::Options::default(), true, "results");
+    assert!(!plain_page.contains("\"cf\":"), "{plain_page}");
+    assert!(!plain_page.contains("\"bcf\":"), "{plain_page}");
+    let plain_fb = crate::live::fallback(&plain).into_string();
+    assert!(!plain_fb.contains("children-panel"), "{plain_fb}");
+
+    // Spliced target with nested schematic child + extracted child + unplaced child.
+    let mut spliced = check(Netlist::SCHEMATIC, "top_0123456789ab", [34.0, 31.0, 33.0]);
+    spliced.reports[0].child_forms = vec![
+        ChildForm {
+            field: "sub".into(),
+            target: "//pkg:buffer_stages_extracted".into(),
+            form: child_form::Form::SCHEMATIC.into(),
+            module: "buffer_112233445566".into(),
+            resting: vec![
+                "with first as extracted from its layout; the wiring between buffer's children isn't drawn"
+                    .into(),
+            ],
+            children: vec![ChildForm {
+                field: "first".into(),
+                target: "//blocks/inverter:inverter".into(),
+                form: child_form::Form::EXTRACTED.into(),
+                module: "inverter_aaaabbbbcccc_extracted".into(),
+                lvs_cell: "inverter".into(),
+                lvs_gds_sha256: "abcdef0123456789abcdef".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ChildForm {
+            field: "dac".into(),
+            target: "//blocks/cdac:cdac".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            module: "cdac_ddddeeeeffff_extracted".into(),
+            lvs_cell: "cdac".into(),
+            lvs_gds_sha256: "0123456789abcdef".into(),
+            ..Default::default()
+        },
+        ChildForm {
+            field: "spare".into(),
+            target: "//blocks/spare:spare".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            unplaced: true,
+            ..Default::default()
+        },
+    ];
+    spliced.reports[0].resting = vec![
+        "with dac as extracted from its layout (spare not placed); the wiring between top's children isn't drawn"
+            .into(),
+        "dac: extracted with resistance and capacitance".into(),
+    ];
+    let mut view = made_with(Some(spliced), None);
+    // Simulate block_child_fields as fill::view populates it for drawn blocks.
+    view.block_child_fields = vec![
+        crate::proto::LevelChildFields {
+            level: 0,
+            instances: vec![
+                crate::proto::InstanceField {
+                    instance: "XSUB".into(),
+                    field: "sub".into(),
+                    ..Default::default()
+                },
+                crate::proto::InstanceField {
+                    instance: "XDAC".into(),
+                    field: "dac".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        crate::proto::LevelChildFields {
+            level: 1,
+            instances: vec![crate::proto::InstanceField {
+                instance: "X1".into(),
+                field: "first".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ];
+
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    assert!(
+        page.contains(
+            "\"bcf\":{\"0\":{\"XSUB\":\"sub\",\"XDAC\":\"dac\"},\"1\":{\"X1\":\"first\"}}"
+        ),
+        "{page}"
+    );
+    assert!(
+        page.contains("\"cf\":{\"tally\":\"1 schematic, 1 extracted, 1 unplaced\",\"unwired\":\"the wiring between top's children isn't drawn\",\"list\":["),
+        "{page}"
+    );
+    assert!(
+        page.contains(
+            "\"uw\":\"the wiring between buffer's children isn't drawn\",\"ch\":[{\"f\":\"first\""
+        ),
+        "{page}"
+    );
+    assert!(page.contains("\"up\":1"), "{page}");
+    assert!(
+        page.contains("dac: extracted with resistance and capacitance"),
+        "{page}"
+    );
+
+    let fb = crate::live::fallback(&view).into_string();
+    assert!(
+        fb.contains("<details class=\"children-panel inspector\">"),
+        "{fb}"
+    );
+    assert!(
+        fb.contains("<span class=\"count\">1 schematic, 1 extracted, 1 unplaced</span>"),
+        "{fb}"
+    );
+    assert!(fb.contains("<ul class=\"clist nested\">"), "{fb}");
+    assert!(
+        fb.contains("LVS passes (cell inverter, GDS abcdef012345)"),
+        "{fb}"
+    );
+    assert!(
+        fb.contains("LVS passes (cell cdac, GDS 0123456789ab)"),
+        "{fb}"
+    );
+    assert!(fb.contains("not placed on test"), "{fb}");
+    assert!(
+        fb.contains("the wiring between buffer&#39;s children isn&#39;t drawn")
+            || fb.contains("the wiring between buffer's children isn't drawn"),
+        "{fb}"
+    );
+    assert!(
+        fb.contains("the wiring between top&#39;s children isn&#39;t drawn")
+            || fb.contains("the wiring between top's children isn't drawn"),
+        "{fb}"
+    );
+}

@@ -110,6 +110,20 @@ pub fn shadow_style() -> String {
     )
 }
 
+/// Shadow stylesheet for a rendered verification view: identical to
+/// [`shadow_style`] for targets without `child_forms`, and appends the
+/// Children toggle/box rules (`children.css`) only when `has_child_forms`.
+pub fn shadow_style_for(has_child_forms: bool) -> String {
+    if !has_child_forms {
+        return shadow_style();
+    }
+    format!(
+        "{}\n{}",
+        shadow_style(),
+        view_common::html::compact_css(CHILDREN_STYLE)
+    )
+}
+
 /// The top row's rules, taken from the layout's and the schematic's views'
 /// own stylesheet (`view_common::html::CHROME_CSS`, its toolbar, segmented
 /// controls and badge), so that the three views' switches can't drift
@@ -160,16 +174,20 @@ pub fn fragment(
     let host_style = height.map_or("display:block".to_string(), |h| {
         format!("display:block;height:{h}px")
     });
+    let has_child_forms = [view.schematic.as_option(), view.extracted.as_option()]
+        .into_iter()
+        .flatten()
+        .any(|r| !r.child_forms.is_empty());
     html! {
         div id=(id) class="ledare-view bench-view" style=(host_style) data-focus=(focus) data-page=[page.then_some("1")] data-natural=[height.is_none().then_some("1")] data-probe-group=[(!view.probe_group.is_empty()).then_some(view.probe_group.as_str())] {
             template shadowrootmode="open" {
-                style { (PreEscaped(shadow_style())) }
+                style { (PreEscaped(shadow_style_for(has_child_forms))) }
                 div.shell {
                     // What a host without Alpine shows, and the component's
                     // markup, which the script mounts where its host
                     // provides Alpine.
                     (crate::live::fallback(view))
-                    (crate::live::live())
+                    (crate::live::live_for(has_child_forms))
                     // Each measurement's account, which a line's "How it is
                     // measured" shows.
                     template.cards {
@@ -404,6 +422,30 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
                 json_string(&part.size),
                 pins.join(",")
             );
+        }
+        out.push('}');
+    }
+    if !view.block_child_fields.is_empty() {
+        // Per-level schematic instance -> child field map, written only when a
+        // check carries `child_forms` so plain targets emit identical JSON.
+        out.push_str(",\"bcf\":{");
+        for (i, level) in view.block_child_fields.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(out, "{}:{{", json_string(&level.level.to_string()));
+            for (j, inst) in level.instances.iter().enumerate() {
+                if j > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "{}:{}",
+                    json_string(&inst.instance),
+                    json_string(&inst.field)
+                );
+            }
+            out.push('}');
         }
         out.push('}');
     }
@@ -707,6 +749,9 @@ pub fn render(view: &BenchView, options: &Options, fragment_only: bool, focus: &
 /// The stylesheet (bench_view.css), its rules under `#ROOT`, which `style`
 /// names by the view's id.
 pub(crate) const STYLE: &str = include_str!("bench_view.css");
+
+/// Extra rules for views that carry `child_forms` (`children.css`).
+pub(crate) const CHILDREN_STYLE: &str = include_str!("children.css");
 
 #[cfg(test)]
 #[path = "html_tests.rs"]

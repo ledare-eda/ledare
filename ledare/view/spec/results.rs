@@ -1473,6 +1473,12 @@ impl Filler<'_> {
                 Some(outcome) if self.decoded(&expected, &id, Some(outcome)).is_ok()
             )
         });
+        let child_forms = crate::child_forms::from_report(&report.child_forms);
+        let child_forms_unwired = if child_forms.is_empty() {
+            String::new()
+        } else {
+            crate::child_forms::unwired_note(&report.resting, &report.module, &view.block)
+        };
         Ok(proto::Results {
             netlist: netlist.to_string(),
             module: report.module.clone(),
@@ -1487,6 +1493,8 @@ impl Filler<'_> {
                 .iter()
                 .map(|left| left.test.clone())
                 .collect(),
+            child_forms,
+            child_forms_unwired,
             ..Default::default()
         })
     }

@@ -128,6 +128,18 @@ pub fn render(view: &BenchView) -> String {
     if let Some(supply) = view.nominal_supply.as_option() {
         let _ = writeln!(out, "Nominal supply: {}", supply.text);
     }
+    if let Some(results) = view
+        .schematic
+        .as_option()
+        .filter(|r| !r.child_forms.is_empty())
+        .or_else(|| {
+            view.extracted
+                .as_option()
+                .filter(|r| !r.child_forms.is_empty())
+        })
+    {
+        write_child_forms(&mut out, view, results);
+    }
     if view.schematic.as_option().is_none() && view.extracted.as_option().is_none() {
         for sentence in crate::fill::unsimulated_sentences(view) {
             let _ = writeln!(out, "  Unsimulated: {sentence}");
@@ -323,6 +335,51 @@ pub fn render(view: &BenchView) -> String {
         }
     }
     out
+}
+
+/// The spliced variant's child-forms tree at the top of the summary: tally,
+/// each child by field (form, target, LVS pass or unplaced, recursive
+/// grandchildren for schematic children carrying forms), and what isn't drawn.
+fn write_child_forms(out: &mut String, view: &BenchView, results: &proto::Results) {
+    let tally = crate::child_forms::tally(&results.child_forms);
+    if tally.is_empty() {
+        let _ = writeln!(out, "\nChildren");
+    } else {
+        let _ = writeln!(out, "\nChildren ({tally})");
+    }
+    write_child_form_entries(out, &results.child_forms, &view.pdk, 2);
+    let unwired = crate::child_forms::results_unwired(results, &view.block);
+    let _ = writeln!(out, "  {unwired}");
+}
+
+fn write_child_form_entries(
+    out: &mut String,
+    forms: &[proto::ChildForm],
+    pdk: &str,
+    indent: usize,
+) {
+    let pad = " ".repeat(indent);
+    for entry in forms {
+        let mut details = Vec::new();
+        if !entry.form.is_empty() {
+            details.push(entry.form.clone());
+        }
+        if !entry.target.is_empty() {
+            details.push(entry.target.clone());
+        }
+        if entry.unplaced {
+            details.push(crate::child_forms::unplaced_detail(pdk));
+        } else if entry.form == "extracted" {
+            details.push(crate::child_forms::lvs_detail(entry));
+        }
+        let _ = writeln!(out, "{pad}{}: {}", entry.field, details.join(", "));
+        if !entry.unplaced && !entry.children.is_empty() {
+            write_child_form_entries(out, &entry.children, pdk, indent + 2);
+            let child_unwired =
+                crate::child_forms::unwired_note(&entry.resting, &entry.module, &entry.field);
+            let _ = writeln!(out, "{pad}  {child_unwired}");
+        }
+    }
 }
 
 /// `text`'s paragraphs on one line.

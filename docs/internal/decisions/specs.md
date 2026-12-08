@@ -6044,6 +6044,45 @@ outside-click handlers on the host page); views querying `.dot` elements or
 view-specific `data-*` attributes inside a strip (couples callers to internal
 DOM and breaks opaque ids for other views).
 
+**A spliced variant's verification view shows its `child_forms` via a top-row
+`"Children"` toggle with a compact per-form tally, an in-place recursive box,
+schematic instance badges, `"What the results rest on"`, and a matching tree at
+the start of the plain-text summary, leaving targets without forms unchanged.**
+When `SpecReport.child_forms` is non-empty (`ledare/view/spec/child_forms.rs`,
+`js/children.mjs`), the stage word stays `"before layout"` (the parent's own
+layout isn't read); the top row adds a one-button `.seg.children-seg` toggle
+patterned after the sign-off view's Legend button, showing `"Children"` and a
+tally by distinct form (`"2 extracted"`, `"1 schematic, 2 extracted"`,
+`"1 extracted, 1 unplaced"`) so the top row stays compact regardless of child
+count. Closed at first, clicking opens an in-place sliding `.children-box`
+directly under `.rtop` (and a closed static `<details class="children-panel">`
+in `fallback`) listing each child by parameter field: its form, target, LVS pass
+with cell and 12-character GDS SHA-256 prefix (full digest in hover text),
+recursive nested children for schematic children carrying forms (ready for Step
+6), unplaced status on the active PDK, and underneath the undrawn-wiring note
+(`"the wiring between <base>'s children isn't drawn"`). Spliced `report.resting`
+lines flow into `Results.notes` and `"What the results rest on"` and are counted
+with the rest. On drawn `.schi` blocks carrying `child_forms`, `fill.rs` records
+per-level `block_child_fields` (`instance -> field`) from `block_levels`, and
+`tab_schematic.mjs` / `embedded.mjs` annotate each placed child instance at root
+and nested levels (including fixture `DUT` drill-down without a solved operating
+point) using the contrast-tested `value` / `value strong` tag classes
+(`"schematic"` / `"extracted"`). Clicking any disclosure out of sight (line
+detail, Children box, test facts, `"more"`, or `<details>` such as
+`"What the results rest on"`) scrolls it into view via `revealElement`
+(`detail.mjs`, `IntersectionObserver` with bounding-rect fallback).
+`summary::render` prints the same recursive tree right after the header before
+`Results before layout`. When `child_forms` is empty, `Results.child_forms`,
+`child_forms_unwired`, `block_child_fields`, JSON `cf` / `bcf`, fallback markup,
+and summary text are omitted so plain targets emit identical data, fallback, and
+summary output. *Rejected:* listing children as chips in the top row (doesn't
+scale to converters with many children); putting `child_field` into
+`schematic_view`'s shared JSON for all blocks (would perturb plain blocks' views
+and leak spec-level state into `schematic_view`); adding a separate stage name
+besides `"before layout"` (would obscure that the parent's own layout is
+unread); a dedicated CSS tag color outside `schematic_view`'s contrast-verified
+`.note.value` states.
+
 **What the verification view defers: a bench shown on its own, all of a block's
 fixtures without going through a line, which the owner deferred.** A bench shown
 on its own, all of a block's fixtures without going through a line, is not

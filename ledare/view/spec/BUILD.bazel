@@ -47,6 +47,7 @@ buffa_rust_library(
 rust_library(
     name = "bench_view_library",
     srcs = [
+        "child_forms.rs",
         "curves.rs",
         "curves_tests.rs",
         "figures.rs",
@@ -73,6 +74,7 @@ rust_library(
     ],
     compile_data = [
         "bench_view.css",
+        "children.css",
         ":bench_view_bundle",
     ],
     crate_name = "bench_view",
@@ -330,6 +332,7 @@ rust_test(
 view_js_bundle(
     name = "bench_view_bundle",
     srcs = [
+        "js/children.mjs",
         "js/component.mjs",
         "js/conditions.mjs",
         "js/context.mjs",
@@ -367,6 +370,7 @@ js_library(
     testonly = True,
     srcs = [
         "bench_view_test.mjs",
+        "children_test.mjs",
         "component_test.mjs",
         "conditions_test.mjs",
         "data_test.mjs",
@@ -429,6 +433,7 @@ js_library(
     )
     for test in [
         "bench_view_test.mjs",
+        "children_test.mjs",
         "component_test.mjs",
         "conditions_test.mjs",
         "detail_test.mjs",

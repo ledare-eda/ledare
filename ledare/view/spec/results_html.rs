@@ -529,6 +529,11 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 .collect();
             let _ = write!(out, ",\"lt\":[{}]", left.join(","));
         }
+        // Spliced child forms (`SpecReport.child_forms`), omitted when empty so
+        // targets carrying no forms write identical JSON.
+        if !results.child_forms.is_empty() {
+            child_forms_json(view, results, out);
+        }
         // Calls whose type gave a figure with at least one panel: their saved
         // curves are omitted unless `saved_curves` is requested. A panel-less
         // figure draws no plot of its own, so its saved vectors stay.
@@ -556,6 +561,55 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
         out.push('}');
     }
     out.push('}');
+}
+
+/// Spliced child-forms record of `results`: `"cf":{"tally":...,"unwired":...,"list":[...]}`.
+fn child_forms_json(view: &BenchView, results: &proto::Results, out: &mut String) {
+    let tally = crate::child_forms::tally(&results.child_forms);
+    let unwired = crate::child_forms::results_unwired(results, &view.block);
+    let _ = write!(
+        out,
+        ",\"cf\":{{\"tally\":{},\"unwired\":{},\"list\":[",
+        js(&tally),
+        js(&unwired)
+    );
+    child_form_entries_json(&results.child_forms, out);
+    out.push_str("]}");
+}
+
+fn child_form_entries_json(forms: &[proto::ChildForm], out: &mut String) {
+    for (i, entry) in forms.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(
+            out,
+            "{{\"f\":{},\"t\":{},\"fm\":{}",
+            js(&entry.field),
+            js(&entry.target),
+            js(&entry.form)
+        );
+        if !entry.module.is_empty() {
+            let _ = write!(out, ",\"m\":{}", js(&entry.module));
+        }
+        if !entry.lvs_cell.is_empty() {
+            let _ = write!(out, ",\"cell\":{}", js(&entry.lvs_cell));
+        }
+        if !entry.lvs_gds_sha256.is_empty() {
+            let _ = write!(out, ",\"gds\":{}", js(&entry.lvs_gds_sha256));
+        }
+        if entry.unplaced {
+            out.push_str(",\"up\":1");
+        }
+        if !entry.children.is_empty() {
+            let child_unwired =
+                crate::child_forms::unwired_note(&entry.resting, &entry.module, &entry.field);
+            let _ = write!(out, ",\"uw\":{},\"ch\":[", js(&child_unwired));
+            child_form_entries_json(&entry.children, out);
+            out.push(']');
+        }
+        out.push('}');
+    }
 }
 
 /// A check's curves (`curves`): `"cv":{"axes":[...],"calls":{...},"om":{...},"note":...}`,

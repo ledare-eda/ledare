@@ -68,6 +68,23 @@ message BenchView {
   // What the target's spec checks leave out (`unsimulated` in BUILD.bazel):
   // each kind ("gradients", "monte_carlo") and its reason, sorted by kind.
   repeated Reason unsimulated = 19;
+  // Per-level mapping from schematic instance name to parameter child field,
+  // populated only when a check carries `child_forms` so the schematic views
+  // can badge each child instance with its form.
+  repeated LevelChildFields block_child_fields = 20;
+}
+
+// One level's instance-to-child-field mapping from the block's schematic
+// hierarchy (`level` 0 is the block's own drawing; `i + 1` matches
+// `shared_levels`'s `i`th child module).
+message LevelChildFields {
+  uint32 level = 1;
+  repeated InstanceField instances = 2;
+}
+
+message InstanceField {
+  string instance = 1;
+  string field = 2;
 }
 
 message BlockPart {
@@ -110,6 +127,32 @@ message Results {
   // "test_area" (`SpecReport.left_to_layout`): their lines are Unchecked
   // here, which a note says why.
   repeated string left_to_layout = 12;
+  // Of a variant's check before layout that splices children's forms
+  // (`SpecReport.child_forms`): each stated child's record; empty for targets
+  // that carry no forms.
+  repeated ChildForm child_forms = 13;
+  // What isn't drawn in this spliced check (e.g.
+  // "the wiring between buffer's children isn't drawn"); empty when
+  // `child_forms` is empty.
+  string child_forms_unwired = 14;
+}
+
+// One child's form in a spliced check before layout (`SpecReport.child_forms`):
+// its parameter field, its target, its form ("extracted" or "schematic"), the
+// module simulated, of an extracted child its LVS cell and GDS SHA-256, what
+// its netlist rests on, of a schematic child carrying forms its own children's
+// records, and whether the parent's schematic left the field unplaced on this
+// process.
+message ChildForm {
+  string field = 1;
+  string target = 2;
+  string form = 3;
+  string module = 4;
+  string lvs_cell = 5;
+  string lvs_gds_sha256 = 6;
+  repeated string resting = 7;
+  repeated ChildForm children = 8;
+  bool unplaced = 9;
 }
 
 // The operating points of a check's calls (op.rs; docs/simulations.md, "What

@@ -12,6 +12,7 @@
 #    `//blocks/buffer` with `buffer` extracted, whose bench probes internal net
 #    `DUT.XBUF.mid`.
 
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_test")
@@ -150,9 +151,41 @@ ledare_variant(
             name = "buffer_%s_postlayout_inspection" % pdk,
             pool = "//blocks/buffer:buffer_%s_postlayout_simulations" % pdk,
         ),
+        filegroup(
+            name = "buffer_stages_extracted_%s_view_data" % pdk,
+            srcs = [":buffer_stages_extracted_%s_verification_view" % pdk],
+            output_group = "data",
+        ),
+        filegroup(
+            name = "buffer_stages_extracted_%s_view_summary" % pdk,
+            srcs = [":buffer_stages_extracted_%s_verification_view" % pdk],
+            output_group = "summary",
+        ),
+        filegroup(
+            name = "buffer_parent_extracted_%s_view_data" % pdk,
+            srcs = [":buffer_parent_extracted_%s_verification_view" % pdk],
+            output_group = "data",
+        ),
+        filegroup(
+            name = "buffer_parent_extracted_%s_view_summary" % pdk,
+            srcs = [":buffer_parent_extracted_%s_verification_view" % pdk],
+            output_group = "summary",
+        ),
     )
     for pdk in _PDKS
 ]
+
+filegroup(
+    name = "buffer_parent_plain_sky130A_view_data",
+    srcs = [":buffer_parent_sky130A_verification_view"],
+    output_group = "data",
+)
+
+filegroup(
+    name = "buffer_parent_plain_sky130A_view_summary",
+    srcs = [":buffer_parent_sky130A_verification_view"],
+    output_group = "summary",
+)
 
 # Verifies both specimens on both PDKs against Step 4's acceptance criteria:
 # report records and summary wording, gf180mcuD stress read-back, line-for-line
@@ -187,19 +220,56 @@ rust_test(
     ] + [
         ":inverter_x3_%s_postlayout_inspection" % pdk
         for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_verification_view" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_view_data" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_view_summary" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_verification_view" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_view_data" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_view_summary" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_plain_sky130A_view_data",
+        ":buffer_parent_plain_sky130A_view_summary",
+        ":buffer_parent_sky130A_verification_view",
     ],
     edition = RUST_EDITION,
     env = {
         "BUFFER_GF180MCUD_POOL": "$(rlocationpath :buffer_gf180mcuD_postlayout_inspection)",
         "BUFFER_PARENT_GF180MCUD_POOL": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_inspection)",
         "BUFFER_PARENT_GF180MCUD_REPORT": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_report_binpb)",
+        "BUFFER_PARENT_GF180MCUD_VIEW_DATA": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_view_data)",
+        "BUFFER_PARENT_GF180MCUD_VIEW_HTML": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_verification_view)",
+        "BUFFER_PARENT_GF180MCUD_VIEW_SUMMARY": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_view_summary)",
+        "BUFFER_PARENT_PLAIN_SKY130A_VIEW_DATA": "$(rlocationpath :buffer_parent_plain_sky130A_view_data)",
+        "BUFFER_PARENT_PLAIN_SKY130A_VIEW_HTML": "$(rlocationpath :buffer_parent_sky130A_verification_view)",
+        "BUFFER_PARENT_PLAIN_SKY130A_VIEW_SUMMARY": "$(rlocationpath :buffer_parent_plain_sky130A_view_summary)",
         "BUFFER_PARENT_SKY130A_POOL": "$(rlocationpath :buffer_parent_extracted_sky130A_inspection)",
         "BUFFER_PARENT_SKY130A_REPORT": "$(rlocationpath :buffer_parent_extracted_sky130A_report_binpb)",
+        "BUFFER_PARENT_SKY130A_VIEW_DATA": "$(rlocationpath :buffer_parent_extracted_sky130A_view_data)",
+        "BUFFER_PARENT_SKY130A_VIEW_HTML": "$(rlocationpath :buffer_parent_extracted_sky130A_verification_view)",
+        "BUFFER_PARENT_SKY130A_VIEW_SUMMARY": "$(rlocationpath :buffer_parent_extracted_sky130A_view_summary)",
         "BUFFER_SKY130A_POOL": "$(rlocationpath :buffer_sky130A_postlayout_inspection)",
         "BUFFER_STAGES_GF180MCUD_POOL": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_inspection)",
         "BUFFER_STAGES_GF180MCUD_REPORT": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_report_binpb)",
+        "BUFFER_STAGES_GF180MCUD_VIEW_DATA": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_view_data)",
+        "BUFFER_STAGES_GF180MCUD_VIEW_HTML": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_verification_view)",
+        "BUFFER_STAGES_GF180MCUD_VIEW_SUMMARY": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_view_summary)",
         "BUFFER_STAGES_SKY130A_POOL": "$(rlocationpath :buffer_stages_extracted_sky130A_inspection)",
         "BUFFER_STAGES_SKY130A_REPORT": "$(rlocationpath :buffer_stages_extracted_sky130A_report_binpb)",
+        "BUFFER_STAGES_SKY130A_VIEW_DATA": "$(rlocationpath :buffer_stages_extracted_sky130A_view_data)",
+        "BUFFER_STAGES_SKY130A_VIEW_HTML": "$(rlocationpath :buffer_stages_extracted_sky130A_verification_view)",
+        "BUFFER_STAGES_SKY130A_VIEW_SUMMARY": "$(rlocationpath :buffer_stages_extracted_sky130A_view_summary)",
         "INVERTER_GF180MCUD_POOL": "$(rlocationpath :inverter_gf180mcuD_postlayout_inspection)",
         "INVERTER_SKY130A_POOL": "$(rlocationpath :inverter_sky130A_postlayout_inspection)",
         "INVERTER_X3_GF180MCUD_POOL": "$(rlocationpath :inverter_x3_gf180mcuD_postlayout_inspection)",
@@ -214,8 +284,35 @@ rust_test(
         "//ledare/spec/runner:dut_rust_proto",
         "//ledare/toolbox/ngspice:request_rust_proto",
         "//ledare/view/spec:bench_view_library",
+        "//ledare/view/spec:bench_view_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Loads the built verification-view HTML pages for `buffer_stages_extracted`
+# (spliced) and `buffer_parent` (plain) in jsdom with Alpine and verifies the
+# live Children toggle, expandable box, resting count, and schematic instance
+# badges end to end.
+js_test(
+    name = "view_e2e_test",
+    size = "small",
+    data = [
+        ":buffer_parent_sky130A_verification_view",
+        ":buffer_stages_extracted_sky130A_verification_view",
+        "//:node_modules/jsdom",
+        "//blocks/buffer:buffer_sky130A_prelayout_verification_view",
+    ],
+    entry_point = "view_e2e_test.mjs",
+    env = {
+        "PLAIN_DRAWN_VIEW_HTML": "$(rootpath //blocks/buffer:buffer_sky130A_prelayout_verification_view)",
+        "PLAIN_VIEW_HTML": "$(rootpath :buffer_parent_sky130A_verification_view)",
+        "SPLICED_VIEW_HTML": "$(rootpath :buffer_stages_extracted_sky130A_verification_view)",
+    },
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
     ],
 )
 
