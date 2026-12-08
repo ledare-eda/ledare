@@ -781,12 +781,12 @@ def _block_under_test_files_impl(ctx):
                 field,
                 child.info.block,
             ))
-        if children[field].block != child.info.block:
+        if children[field].label != child.info.label:
             fail("%s: child `%s`'s block_under_test_files is %s's, not %s's" % (
                 ctx.label,
                 field,
-                children[field].block,
-                child.info.block,
+                children[field].label,
+                child.info.label,
             ))
     ordered_children = {field: children[field] for field in info.children}
     own_files = [schematic[pdk] for pdk in info.processes if pdk in schematic] + [
@@ -810,6 +810,7 @@ def _block_under_test_files_impl(ctx):
             extracted = extracted,
             has_layout = bool(info.layout),
             has_spec = bool(info.spec),
+            label = info.label,
             processes = info.processes,
             schematic = schematic,
         ),
@@ -3365,6 +3366,9 @@ def _block_impl(ctx):
                     pdk_info.label,
                 ))
 
+    # Its `block` holds no repository, which this target's label does.
+    target_label = Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))
+
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
     # test gets the parameter files of the blocks that it knows as drawn by
@@ -3378,8 +3382,8 @@ def _block_impl(ctx):
         estimate_reasons = estimate_reasons,
         exceptions = exceptions_info.checks,
         guideline_files = exceptions_info.guidelines,
-        # Its `block` holds no repository, which this target's label does.
-        owner = base.owner if base else Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block)),
+        label = target_label,
+        owner = base.owner if base else target_label,
         generator = shared.generator,
         generator_identity = shared.generator_identity,
         layout = shared.layout,

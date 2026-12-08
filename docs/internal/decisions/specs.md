@@ -4688,17 +4688,21 @@ library visibility). The rule reads `RunnerPoolInfo.block_under_test` from each
 process's `name_<pdk>_simulations` (when the target has a spec) and
 `name_<pdk>_postlayout_simulations` (when it has both a spec and a layout),
 returning `LedareBlockUnderTestFilesInfo` (`ledare/block_info.bzl`) with
-`block`, `processes`, `has_spec`, `has_layout`, `carries_forms`, `schematic`,
-`extracted`, and `children`, and exposing only the target's own
-`block_under_test.binpb` files in `DefaultInfo` and in `OutputGroupInfo`
-(`schematic` and `extracted`, forwarding `_validation` from the block when
-present). Because Bazel builds only the actions that produce the requested
-artifacts, depending on a pool target for `RunnerPoolInfo.block_under_test`
-executes only layout, extraction, LVS, and `LedareBlockUnderTest` — zero
-`LedareSimulate`, `LedareCompile`, or `LedareRunnerPlan` actions — and leaves
-every existing check byte-for-byte unchanged. Each target also propagates its
-effective children's `LedareBlockUnderTestFilesInfo` (a block from its
-`children`, a variant merging its `children` overrides over its `base` block's
+`block`, `label` (the repository-qualified `Label` carried on both
+`LedareBlockInfo` and `LedareBlockUnderTestFilesInfo` so child alias matching
+cannot confuse two blocks sharing `//package:name` across repositories or a
+variant with its same-owner base block), `processes`, `has_spec`, `has_layout`,
+`carries_forms`, `schematic`, `extracted`, and `children`, and exposing only the
+target's own `block_under_test.binpb` files in `DefaultInfo` and in
+`OutputGroupInfo` (`schematic` and `extracted`, forwarding `_validation` from
+the block when present). Because Bazel builds only the actions that produce the
+requested artifacts, depending on a pool target for
+`RunnerPoolInfo.block_under_test` executes only layout, extraction, LVS, and
+`LedareBlockUnderTest` — zero `LedareSimulate`, `LedareCompile`, or
+`LedareRunnerPlan` actions — and leaves every existing check byte-for-byte
+unchanged. Each target also propagates its effective children's
+`LedareBlockUnderTestFilesInfo` (a block from its `children`, a variant merging
+its `children` overrides over its `base` block's
 `<base>_block_under_test_files`), so a variant that inherits children from a
 base block in another package still reaches their `testonly` `BlockUnderTest`
 files without widening their visibility or creating cycles; and a child named

@@ -138,6 +138,10 @@ variant's is its block's.""",
 `GuidelineDeclines` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
 of what depends on the block.""",
+        "label": """The repository-qualified Label of this block or variant
+(`Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))`), uniquely
+identifying it across repositories: unlike `block`, which omits the repository
+for reports, and unlike `owner`, which variants share with their base block.""",
         "layout": """The block's layout: for a block drawn from its stick
 diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
 with `diagram` set; for one drawn from its procedural layout, the
@@ -294,6 +298,8 @@ that check's `BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
 without a layout or without a spec.""",
         "has_layout": "Whether this target has a layout (`bool(info.layout)`).",
         "has_spec": "Whether this target has a spec (`bool(info.spec)`).",
+        "label": """The repository-qualified Label of this block or variant, as
+its LedareBlockInfo's `label`.""",
         "processes": """The target's processes, in the order of its
 `LedareBlockInfo.processes`.""",
         "schematic": """Dict from each process in `processes` on which this

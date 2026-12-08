@@ -2555,15 +2555,16 @@ A block with a layout places its children's cells, so each child must have a
 layout too; the build fails, naming the child, for one without.
 
 The parent's targets read more of a child than its target: what the child's own
-macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`, and
-`<child>_cells` for a parent with a layout and `<child>_schematic_views` for a
-drawn one, which the parent's macro names by labels that it derives from the
-child's. Bazel checks those labels from Ledare's package, where the macros are
-defined, which sees every target that they make. A child named through an alias
-of the BUILD file's own is then the alias's name: declare an alias of each of
-those beside it, visible to Ledare's package, as a variant or sweep whose
-`block` is an alias needs `<alias>_facts`, `<alias>_schematic` and
-`<alias>_measurement_types`:
+macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,
+`<child>_block_under_test_files`, and `<child>_cells` for a parent with a layout
+and `<child>_schematic_views` for a drawn one, which the parent's macro names by
+labels that it derives from the child's. Bazel checks those labels from Ledare's
+package, where the macros are defined, which sees every target that they make. A
+child named through an alias of the BUILD file's own is then the alias's name:
+declare an alias of each of those beside it, visible to Ledare's package (with
+`tags = ["manual"]` on `<alias>_block_under_test_files`), as a variant or sweep
+whose `block` is an alias needs `<alias>_facts`, `<alias>_schematic`,
+`<alias>_measurement_types`, and `<alias>_block_under_test_files`:
 
 ```python
 alias(
@@ -2580,6 +2581,13 @@ alias(
 alias(
     name = "leaf_alias_schematic_circuits",
     actual = ":leaf_schematic_circuits",
+    visibility = ["@ledare//ledare:__pkg__"],
+)
+
+alias(
+    name = "leaf_alias_block_under_test_files",
+    actual = ":leaf_block_under_test_files",
+    tags = ["manual"],
     visibility = ["@ledare//ledare:__pkg__"],
 )
 

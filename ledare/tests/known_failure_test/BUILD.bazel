@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "fake_block_under_test_files")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_layout_edit", "ledare_variant", "ledare_verification", "rules_for_tests")
@@ -4191,8 +4191,41 @@ rules_for_tests.block_under_test_files(
 
 fails_to_build_test(
     name = "mismatched_child_but_files_test",
-    message = "child `mismatched`'s block_under_test_files is //ledare/tests/known_failure_test:unfinished's, not //ledare/tests/known_failure_test:mismatched's",
+    message = "child `mismatched`'s block_under_test_files is @@//ledare/tests/known_failure_test:unfinished's, not @@//ledare/tests/known_failure_test:mismatched's",
     target_under_test = ":mismatched_child_but_files",
+)
+
+# Cross-repository alias mismatch: a target with the exact same report `block`
+# string (`//ledare/tests/known_failure_test:mismatched`) in a different
+# repository is refused by the repository-qualified `label` comparison.
+fake_block_under_test_files(
+    name = "other_repo_mismatched_but_files",
+    testonly = True,
+    block = "//ledare/tests/known_failure_test:mismatched",
+    label = "@@other_repo//ledare/tests/known_failure_test:mismatched",
+    tags = ["manual"],
+)
+
+alias(
+    name = "mismatched_cross_repo_alias_block_under_test_files",
+    actual = ":other_repo_mismatched_but_files",
+    tags = ["manual"],
+)
+
+rules_for_tests.block_under_test_files(
+    name = "cross_repo_mismatched_child_but_files",
+    testonly = True,
+    block = ":mismatched_parent",
+    children = {"mismatched": ":mismatched_cross_repo_alias_block_under_test_files"},
+    extracted_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_postlayout_simulations"},
+    schematic_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "cross_repo_mismatched_child_but_files_test",
+    message = "child `mismatched`'s block_under_test_files is @@other_repo//ledare/tests/known_failure_test:mismatched's, not @@//ledare/tests/known_failure_test:mismatched's",
+    target_under_test = ":cross_repo_mismatched_child_but_files",
 )
 
 rules_for_tests.block_under_test_files(

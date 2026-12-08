@@ -266,6 +266,8 @@ def _block_under_test_files_test_impl(ctx):
     target = analysistest.target_under_test(env)
     info = target[LedareBlockUnderTestFilesInfo]
     asserts.equals(env, ctx.attr.block, info.block)
+    if ctx.attr.label:
+        asserts.equals(env, ctx.attr.label, str(info.label))
     asserts.equals(env, ctx.attr.processes, info.processes)
     asserts.equals(env, ctx.attr.has_spec, info.has_spec)
     asserts.equals(env, ctx.attr.has_layout, info.has_layout)
@@ -334,10 +336,39 @@ block_under_test_files_test = analysistest.make(
         "extracted": attr.string_dict(),
         "has_layout": attr.bool(mandatory = True),
         "has_spec": attr.bool(mandatory = True),
+        # Optional expected stringified repository-qualified `info.label`.
+        "label": attr.string(),
         "processes": attr.string_list(mandatory = True),
         # Expected dict from process to schematic `block_under_test.binpb` short path.
         "schematic": attr.string_dict(),
         # Short paths expected in OutputGroupInfo._validation when set.
         "validations": attr.string_list(),
+    },
+)
+
+def _fake_block_under_test_files_impl(ctx):
+    return [
+        LedareBlockUnderTestFilesInfo(
+            block = ctx.attr.block,
+            carries_forms = False,
+            children = {},
+            extracted = {},
+            has_layout = False,
+            has_spec = False,
+            label = Label(ctx.attr.label),
+            processes = ctx.attr.processes,
+            schematic = {},
+        ),
+    ]
+
+# Test-only provider stub returning a `LedareBlockUnderTestFilesInfo` with an
+# explicit `block` report string and repository-qualified `label`, for testing
+# cross-repository alias refusals where two repositories share `//package:name`.
+fake_block_under_test_files = rule(
+    implementation = _fake_block_under_test_files_impl,
+    attrs = {
+        "block": attr.string(mandatory = True),
+        "label": attr.string(mandatory = True),
+        "processes": attr.string_list(default = ["gf180mcuD"]),
     },
 )

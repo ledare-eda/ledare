@@ -921,9 +921,28 @@ block_under_test_files_test(
     children = {"resistor": "//ledare/tests/estimates_test:resistor"},
     has_layout = False,
     has_spec = True,
+    label = "@@//ledare/tests/estimates_test:parent_aliased_child",
     processes = ["gf180mcuD"],
     schematic = {"gf180mcuD": "ledare/tests/estimates_test/parent_aliased_child_gf180mcuD_simulations/block_under_test.binpb"},
     target_under_test = ":parent_aliased_child_block_under_test_files",
+)
+
+# Same-owner variant vs base mismatch: `:parent`'s child `resistor` is the
+# variant `:resistor_overridden`, which shares `owner` with `:resistor`, so
+# passing `:resistor_block_under_test_files` must be refused by `label`.
+rules_for_tests.block_under_test_files(
+    name = "parent_wrong_variant_but_files",
+    testonly = True,
+    block = ":parent",
+    children = {"resistor": ":resistor_block_under_test_files"},
+    schematic_pools = {"gf180mcuD": ":parent_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "parent_wrong_variant_but_files_test",
+    message = "child `resistor`'s block_under_test_files is @@//ledare/tests/estimates_test:resistor's, not @@//ledare/tests/estimates_test:resistor_overridden's",
+    target_under_test = ":parent_wrong_variant_but_files",
 )
 
 # What a variant's child must be, each refused by the rule of a variant's
