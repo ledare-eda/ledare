@@ -7609,10 +7609,12 @@ fn wire_and_cut_array_local_shapes_in_mirrored_and_rotated_child_frame() {
     assert_eq!(contact.worst.instance_net, "child_a");
     assert_eq!(contact.worst.cuts, 4);
     assert_eq!(contact.worst.shapes.len(), 4);
-    assert_eq!(contact.worst.local_shapes, expected_cuts);
+    assert!(contact.worst.local_shapes.is_empty());
+    assert!(contact.worst.local_span.as_option().is_none());
     assert!(!contact.over.is_empty());
     assert_eq!(contact.over[0].shapes.len(), 4);
     assert_eq!(contact.over[0].local_shapes, expected_cuts);
+    assert!(contact.over[0].local_span.as_option().is_none());
 
     let m1 = net
         .layers
@@ -7628,12 +7630,14 @@ fn wire_and_cut_array_local_shapes_in_mirrored_and_rotated_child_frame() {
     }];
     assert_eq!(m1.worst.instance, "X1");
     assert_eq!(m1.worst.instance_net, "child_a");
-    assert_eq!(m1.worst.local_shapes, expected_m1);
+    assert!(m1.worst.local_shapes.is_empty());
+    assert!(m1.worst.local_span.as_option().is_none());
     assert!(!m1.over.is_empty());
     assert_eq!(m1.over[0].local_shapes, expected_m1);
+    assert!(m1.over[0].local_span.as_option().is_some());
 
     // Mixed holder on one cut of the 2x2 array: whole array belongs to parent (""),
-    // and local_shapes are recorded in the top-cell frame, sorted canonically.
+    // and local_shapes are recorded on `over` in the top-cell frame, sorted canonically.
     let mut mixed_held = held;
     mixed_held[2] = (String::new(), String::new());
     let (mixed_nets, _) = measure_states_with_transforms_and_groups(
@@ -7656,6 +7660,7 @@ fn wire_and_cut_array_local_shapes_in_mirrored_and_rotated_child_frame() {
         .expect("mixed contact layer");
     assert_eq!(mixed_contact.worst.instance, "");
     assert_eq!(mixed_contact.worst.instance_net, "");
+    assert!(mixed_contact.worst.local_shapes.is_empty());
     let expected_top_cuts: Vec<ProtoRect> = {
         let mut sorted: Vec<Rect> = local_cuts.iter().map(|r| transform.rect(r)).collect();
         sorted.sort_unstable();
@@ -7670,7 +7675,10 @@ fn wire_and_cut_array_local_shapes_in_mirrored_and_rotated_child_frame() {
             })
             .collect()
     };
-    assert_eq!(mixed_contact.worst.local_shapes, expected_top_cuts);
+    assert!(!mixed_contact.over.is_empty());
+    assert_eq!(mixed_contact.over[0].instance, "");
+    assert_eq!(mixed_contact.over[0].instance_net, "");
+    assert_eq!(mixed_contact.over[0].local_shapes, expected_top_cuts);
 }
 
 #[test]
@@ -7896,24 +7904,13 @@ fn tied_named_and_judged_across_child_and_parent_attribute_to_judged() {
     assert_eq!((w.x_um, w.y_um), (named_x / 1000.0, named_y / 1000.0));
     assert_eq!(w.figure, FIGURE_NAMES[0]);
     assert_eq!(w.shapes, vec![child_m1_top.to_string()]);
-    // Provenance, atoms, and judged_figure come from judged (index 1, parent "", RMS).
+    // Provenance and judged_figure come from judged (index 1, parent "", RMS);
+    // `local_shapes` and `local_span` are omitted on `worst` (emitted on `over` only).
     assert_eq!(w.instance, "");
     assert_eq!(w.instance_net, "");
     assert_eq!(w.judged_figure.as_deref(), Some(FIGURE_NAMES[1]));
-    assert_eq!(
-        w.local_shapes,
-        vec![ProtoRect {
-            x0: parent_m1_top.x0,
-            y0: parent_m1_top.y0,
-            x1: parent_m1_top.x1,
-            y1: parent_m1_top.y1,
-            ..Default::default()
-        }]
-    );
-    assert_eq!(
-        w.local_span.as_option().cloned(),
-        Some(span_proto(parent_sec_span))
-    );
+    assert!(w.local_shapes.is_empty());
+    assert!(w.local_span.as_option().is_none());
 
     let contact = found
         .iter()
@@ -7925,21 +7922,12 @@ fn tied_named_and_judged_across_child_and_parent_attribute_to_judged() {
     assert_eq!(cw.instance, "");
     assert_eq!(cw.instance_net, "");
     assert_eq!(cw.judged_figure.as_deref(), Some(FIGURE_NAMES[1]));
-    assert_eq!(
-        cw.local_shapes,
-        vec![ProtoRect {
-            x0: parent_cut_top.x0,
-            y0: parent_cut_top.y0,
-            x1: parent_cut_top.x1,
-            y1: parent_cut_top.y1,
-            ..Default::default()
-        }]
-    );
+    assert!(cw.local_shapes.is_empty());
     assert!(cw.local_span.as_option().is_none());
 
     // Over-limit straight run spanning child "X1" (left half) and parent ""
     // (right half): even when both named and judged are in child "X1", the
-    // whole run crosses the boundary so holder is "" and atoms are top-frame.
+    // whole run crosses the boundary so holder is "" and atoms on `over` are top-frame.
     let split_cell = Cell {
         shapes: vec![
             Shape {
@@ -7990,27 +7978,97 @@ fn tied_named_and_judged_across_child_and_parent_attribute_to_judged() {
     let split_found = layers(&split_net, &split_worst, &split_drawn, &held(&on())).expect("split");
     assert_eq!(split_found.len(), 1);
     assert_eq!(split_found[0].over.len(), 1);
-    for entry in [
-        split_found[0].worst.as_option().expect("worst"),
-        &split_found[0].over[0],
-    ] {
-        assert_eq!(entry.instance, "");
-        assert_eq!(entry.instance_net, "");
-        assert_eq!(
-            entry.local_shapes,
-            vec![ProtoRect {
-                x0: 0,
-                y0: 0,
-                x1: 1000,
-                y1: 400,
-                ..Default::default()
-            }]
-        );
-        assert_eq!(
-            entry.local_span.as_option().cloned(),
-            Some(span_proto(split_net.sections[0].span()))
-        );
-    }
+    let split_w = split_found[0].worst.as_option().expect("worst");
+    assert_eq!(split_w.instance, "");
+    assert_eq!(split_w.instance_net, "");
+    assert!(split_w.local_shapes.is_empty());
+    assert!(split_w.local_span.as_option().is_none());
+    let split_over = &split_found[0].over[0];
+    assert_eq!(split_over.instance, "");
+    assert_eq!(split_over.instance_net, "");
+    assert_eq!(
+        split_over.local_shapes,
+        vec![ProtoRect {
+            x0: 0,
+            y0: 0,
+            x1: 1000,
+            y1: 400,
+            ..Default::default()
+        }]
+    );
+    assert_eq!(
+        split_over.local_span.as_option().cloned(),
+        Some(span_proto(split_net.sections[0].span()))
+    );
+
+    // Over-limit near tie within a single straight run: named is section 0 (DC)
+    // and judged is section 1 (RMS); `over[0]` keeps named display fields while
+    // recording `judged`'s `local_shapes`, `local_span`, and `judged_figure`.
+    let mut tied_over_worst = Worst {
+        section: Store::of(2).expect("section store"),
+        cut: Store::of(0).expect("cut store"),
+        by: vec![
+            (0, "typical", "the pin".to_string(), 0),
+            (0, "typical", "the pin".to_string(), 1),
+        ],
+    };
+    let over_dc = [2.0, 0.0];
+    let over_rms = [0.0, 2.0 * (1.0 + 1e-7)];
+    tied_over_worst
+        .section
+        .record(
+            worst::Matrix {
+                values: &over_dc,
+                rows: 2,
+                columns: 1,
+            },
+            worst::Matrix {
+                values: &ones,
+                rows: 2,
+                columns: 1,
+            },
+            0,
+        )
+        .expect("over dc");
+    tied_over_worst
+        .section
+        .record(
+            worst::Matrix {
+                values: &over_rms,
+                rows: 2,
+                columns: 1,
+            },
+            worst::Matrix {
+                values: &ones,
+                rows: 2,
+                columns: 1,
+            },
+            1,
+        )
+        .expect("over rms");
+    let tied_over =
+        layers(&split_net, &tied_over_worst, &split_drawn, &held(&on())).expect("tied over");
+    assert_eq!(tied_over[0].over.len(), 1);
+    let to = &tied_over[0].over[0];
+    assert_eq!(to.figure, FIGURE_NAMES[0]);
+    assert_eq!(to.judged_figure.as_deref(), Some(FIGURE_NAMES[1]));
+    assert_eq!(to.shapes, vec![rect(0, 0, 1000, 400).to_string()]);
+    assert_eq!(
+        to.local_shapes,
+        vec![ProtoRect {
+            x0: 1000,
+            y0: 0,
+            x1: 2000,
+            y1: 400,
+            ..Default::default()
+        }]
+    );
+    assert_eq!(
+        to.local_span.as_option().cloned(),
+        Some(span_proto(split_net.sections[1].span()))
+    );
+    assert!(tied_over[0].worst.local_shapes.is_empty());
+    assert!(tied_over[0].worst.local_span.as_option().is_none());
 }
 
 /// Two distinct over-limit cross-sections passing through the same single drawn
@@ -8226,27 +8284,32 @@ fn missing_or_uninvertible_transform_clears_child_holder_and_keeps_top_frame() {
         assert!(problems.is_empty(), "{label}: {problems:?}");
         let m1 = nets[0].layers.iter().find(|l| l.layer == "m1").expect("m1");
         assert!(!m1.over.is_empty(), "{label}");
-        for w in [m1.worst.as_option().expect("m1 worst"), &m1.over[0]] {
-            assert_eq!(w.instance, "", "{label}");
-            assert_eq!(w.instance_net, "", "{label}");
-            assert_eq!(w.local_shapes, expected_top_m1, "{label}");
-            let span = w.local_span.as_option().expect("top-frame span");
-            assert_eq!(span.axis, "y", "{label}: rotated 90 degrees in top frame");
-        }
+        let m1_w = m1.worst.as_option().expect("m1 worst");
+        assert_eq!(m1_w.instance, "", "{label}");
+        assert_eq!(m1_w.instance_net, "", "{label}");
+        assert!(m1_w.local_shapes.is_empty(), "{label}");
+        assert!(m1_w.local_span.as_option().is_none(), "{label}");
+        let m1_o = &m1.over[0];
+        assert_eq!(m1_o.instance, "", "{label}");
+        assert_eq!(m1_o.instance_net, "", "{label}");
+        assert_eq!(m1_o.local_shapes, expected_top_m1, "{label}");
+        let span = m1_o.local_span.as_option().expect("top-frame span");
+        assert_eq!(span.axis, "y", "{label}: rotated 90 degrees in top frame");
+
         let contact = nets[0]
             .layers
             .iter()
             .find(|l| l.layer == "contact")
             .expect("contact");
         assert!(!contact.over.is_empty(), "{label}");
-        for c in [
-            contact.worst.as_option().expect("contact worst"),
-            &contact.over[0],
-        ] {
-            assert_eq!(c.instance, "", "{label}");
-            assert_eq!(c.instance_net, "", "{label}");
-            assert_eq!(c.local_shapes, expected_top_cut, "{label}");
-        }
+        let c_w = contact.worst.as_option().expect("contact worst");
+        assert_eq!(c_w.instance, "", "{label}");
+        assert_eq!(c_w.instance_net, "", "{label}");
+        assert!(c_w.local_shapes.is_empty(), "{label}");
+        let c_o = &contact.over[0];
+        assert_eq!(c_o.instance, "", "{label}");
+        assert_eq!(c_o.instance_net, "", "{label}");
+        assert_eq!(c_o.local_shapes, expected_top_cut, "{label}");
     }
 }
 
@@ -8369,8 +8432,9 @@ fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
                     &held(&on()),
                 )
                 .expect("standalone layers");
-                let standalone_span = standalone_layers[0]
-                    .worst
+                assert!(standalone_layers[0].worst.local_span.as_option().is_none());
+                assert!(standalone_layers[0].worst.local_shapes.is_empty());
+                let standalone_span = standalone_layers[0].over[0]
                     .local_span
                     .as_option()
                     .expect("standalone span")
@@ -8412,7 +8476,12 @@ fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
                 let placed_worst = placed_layers[0].worst.as_option().expect("placed worst");
                 assert_eq!(placed_worst.instance, "X1");
                 assert_eq!(placed_worst.instance_net, "child_a");
-                let placed_span = placed_worst
+                assert!(placed_worst.local_span.as_option().is_none());
+                assert!(placed_worst.local_shapes.is_empty());
+                let placed_over = &placed_layers[0].over[0];
+                assert_eq!(placed_over.instance, "X1");
+                assert_eq!(placed_over.instance_net, "child_a");
+                let placed_span = placed_over
                     .local_span
                     .as_option()
                     .expect("placed span")
@@ -8487,7 +8556,11 @@ fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
         let w = found[0].worst.as_option().expect("worst");
         assert_eq!(w.instance, "");
         assert_eq!(w.instance_net, "");
-        assert_eq!(w.local_span.as_option().expect("span").at_den, 0);
+        assert!(w.local_span.as_option().is_none());
+        let o = &found[0].over[0];
+        assert_eq!(o.instance, "");
+        assert_eq!(o.instance_net, "");
+        assert_eq!(o.local_span.as_option().expect("span").at_den, 0);
     }
 
     // 3. End-to-end meshed measurement translated by 2^50 nm (pure translation,
@@ -8576,10 +8649,15 @@ fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
             .find(|l| l.layer == "m1")
             .expect("p m1");
         assert_eq!(p_m1.worst.instance, "X1");
-        assert_eq!(p_m1.worst.local_shapes, s_m1.worst.local_shapes);
-        assert_eq!(p_m1.worst.local_span, s_m1.worst.local_span);
+        assert!(p_m1.worst.local_shapes.is_empty());
+        assert!(p_m1.worst.local_span.as_option().is_none());
+        assert!(!p_m1.over.is_empty());
+        assert!(!s_m1.over.is_empty());
+        assert_eq!(p_m1.over[0].instance, "X1");
+        assert_eq!(p_m1.over[0].local_shapes, s_m1.over[0].local_shapes);
+        assert_eq!(p_m1.over[0].local_span, s_m1.over[0].local_span);
         assert!(
-            p_m1.worst.local_span.as_option().expect("span").at_den >= 1,
+            p_m1.over[0].local_span.as_option().expect("span").at_den >= 1,
             "mesh-emitted orthogonal section must populate exact rational fields"
         );
     }

@@ -506,8 +506,6 @@ fn outside(terminals: &Terminals, supply_v: f64, reltol: f64) -> Result<HashSet<
 struct CauseFurthest {
     beyond_v: f64,
     volts: f64,
-    local_node: String,
-    on_port: bool,
     local: HashMap<String, (bool, f64, f64)>,
 }
 
@@ -576,15 +574,13 @@ fn causes(
                 None => {
                     let mut local = HashMap::new();
                     if !local_node.is_empty() {
-                        local.insert(local_node.clone(), (on_port, out[k], there[k]));
+                        local.insert(local_node, (on_port, out[k], there[k]));
                     }
                     furthest.insert(
                         node,
                         CauseFurthest {
                             beyond_v: out[k],
                             volts: there[k],
-                            local_node,
-                            on_port,
                             local,
                         },
                     );
@@ -593,8 +589,6 @@ fn causes(
                     if out[k] > existing.beyond_v {
                         existing.beyond_v = out[k];
                         existing.volts = there[k];
-                        existing.local_node = local_node.clone();
-                        existing.on_port = on_port;
                     }
                     if !local_node.is_empty() {
                         let farther_local = match existing.local.get(&local_node) {
@@ -632,8 +626,6 @@ fn causes(
                 node: node.clone(),
                 beyond_v: entry.beyond_v,
                 volts: entry.volts,
-                local_node: entry.local_node.clone(),
-                on_port: entry.on_port,
                 local_causes,
                 ..Default::default()
             }

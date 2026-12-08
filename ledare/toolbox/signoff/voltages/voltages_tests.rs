@@ -2120,8 +2120,8 @@ fn a_report_of_two_nans() {
 
 /// Child-owned `terminals` and `transients` record level-1 `instance`, `field`,
 /// `child`, `local_device`, `local_item`, `beyond_v` when over, and per-cause
-/// `local_node` + `on_port` (internal vs port net), while class-level `supplies`
-/// NEVER gets a child holder.
+/// `local_causes` (`node` + `on_port` for internal vs port nets), while
+/// class-level `supplies` NEVER gets a child holder.
 #[test]
 fn child_holders_local_nodes_and_supplies_without_holder() {
     use circuit_rust_proto::ledare::Port;
@@ -2259,8 +2259,6 @@ fn child_holders_local_nodes_and_supplies_without_holder() {
     assert!(x_gs.beyond_v > 0.0, "over DC PDK finding keeps beyond_v");
     assert_eq!(x_gs.causes.len(), 1);
     assert_eq!(x_gs.causes[0].node, "parent_in");
-    assert_eq!(x_gs.causes[0].local_node, "inp");
-    assert!(x_gs.causes[0].on_port);
     assert_eq!(x_gs.causes[0].local_causes.len(), 1);
     assert_eq!(x_gs.causes[0].local_causes[0].node, "inp");
     assert!(x_gs.causes[0].local_causes[0].on_port);
@@ -2274,8 +2272,6 @@ fn child_holders_local_nodes_and_supplies_without_holder() {
     assert!(x_ds.beyond_v > 0.0);
     assert_eq!(x_ds.causes.len(), 1);
     assert_eq!(x_ds.causes[0].node, "X1/X3:d");
-    assert_eq!(x_ds.causes[0].local_node, "X3:d");
-    assert!(!x_ds.causes[0].on_port);
     assert_eq!(x_ds.causes[0].local_causes.len(), 1);
     assert_eq!(x_ds.causes[0].local_causes[0].node, "X3:d");
     assert!(!x_ds.causes[0].local_causes[0].on_port);

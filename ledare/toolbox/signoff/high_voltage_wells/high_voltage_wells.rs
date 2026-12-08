@@ -17,7 +17,7 @@
 //! in the same order, by its class and its words (`Fault`).
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::convert::Infallible;
 
 use cell_rust_proto::ledare::Rect as ProtoRect;
@@ -110,6 +110,9 @@ impl<E> Drawn<E> for Library<'_> {
     }
 
     fn child_nets(&self) -> Result<HashMap<String, Box<dyn NetNames + '_>>, Fault<E>> {
+        if has_unsafe_placement_name(self.tree) {
+            return Ok(HashMap::new());
+        }
         let mut modules: HashMap<&str, &Module> =
             HashMap::with_capacity(self.package.modules.len());
         for module in &self.package.modules {
@@ -117,12 +120,10 @@ impl<E> Drawn<E> for Library<'_> {
         }
         let mut found: HashMap<String, Box<dyn NetNames + '_>> = HashMap::new();
         for inst in &self.tree.cells()[0].instances {
-            if !inst.name.is_empty() {
-                found.insert(
-                    inst.name.clone(),
-                    Box::new(Nets::with_modules(self.tree, inst.cell, &modules)),
-                );
-            }
+            found.insert(
+                inst.name.clone(),
+                Box::new(Nets::with_modules(self.tree, inst.cell, &modules)),
+            );
         }
         Ok(found)
     }
@@ -161,68 +162,67 @@ pub struct Peak {
     pub into_s: f64,
 }
 
+/// Whether any placement anywhere in `tree` has an empty name or contains `'/'`
+/// (real Ledare circuits forbid both; conservatively disables child attribution
+/// when synthetic layout data contains either).
+pub fn has_unsafe_placement_name(tree: &Tree) -> bool {
+    tree.cells().iter().any(|cell| {
+        cell.instances
+            .iter()
+            .any(|inst| inst.name.is_empty() || inst.name.contains('/'))
+    })
+}
+
 /// A shape of the drawn cells, flat, of a layer that the check reads: its
 /// layer, the path of the cell that it is in, as `Cell.flat` names it, its
-/// direct level-1 instance holder and path below it (resolved from the cell
-/// placement walk without splitting `path` on '/'), its rectangle where it is
-/// in the top cell, and its net.
+/// rectangle where it is in the top cell, and its net.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlatShape {
     pub layer: String,
     pub path: String,
-    pub segments: Vec<String>,
-    pub instance: String,
-    pub below: String,
     pub rect: Rect,
     pub net: String,
 }
 
 /// The drawn cells as the check reads them: the top cell's name, its shapes,
 /// flat, of the layers that it reads, in `Cell.flat`'s order, and each direct
-/// named level-1 instance's transform in the top cell. A program reads them of
-/// the layout action's library (`of_tree`); a binding is given them of the
-/// live cell, as cell.py's `Cell.flat` gives them.
+/// level-1 instance's transform in the top cell (empty when any placement name
+/// in the tree is empty or contains `'/'`). A program reads them of the layout
+/// action's library (`of_tree`); a binding is given them of the live cell, as
+/// cell.py's `Cell.flat` gives them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Flat {
     pub name: String,
     pub shapes: Vec<FlatShape>,
     pub transforms: HashMap<String, Transform>,
+    pub unsafe_placement_names: bool,
 }
 
 impl Flat {
     /// The shapes of `tree`'s top cell on `layers`, flat: an OverflowError
     /// of a shape placed past 64 bits, of any layer, as `Cell.flat` raised
-    /// it where it met it. Walks `tree.flat(0)` with structural instance
-    /// segments so level-1 holders and net lookups never split joined paths on
-    /// `'/'` or collide between `"A/B"` and `"A"` -> `"B"`.
+    /// it where it met it.
     pub fn of_tree(tree: &Tree, layers: &[&str]) -> Result<Flat, Raised> {
+        let unsafe_placement_names = has_unsafe_placement_name(tree);
+        let transforms: HashMap<String, Transform> = if unsafe_placement_names {
+            HashMap::new()
+        } else {
+            tree.cells()[0]
+                .instances
+                .iter()
+                .map(|inst| (inst.name.clone(), inst.transform))
+                .collect()
+        };
         let mut shapes = Vec::new();
-        let mut transforms: HashMap<String, Transform> = HashMap::new();
-        for inst in &tree.cells()[0].instances {
-            if !inst.name.is_empty() {
-                transforms.insert(inst.name.clone(), inst.transform);
-            }
-        }
-        let mut walk = tree.flat(0);
-        while let Some(local) = walk.next() {
-            let local = local
-                .map_err(|overflow| Raised::new(Class::OverflowError, overflow.to_string()))?;
-            let shape = local.message(tree);
+        for flat in tree.flat(0) {
+            let flat =
+                flat.map_err(|overflow| Raised::new(Class::OverflowError, overflow.to_string()))?;
+            let shape = flat.message(tree);
             if layers.contains(&shape.layer.as_str()) {
-                let segs = walk.current_segments();
-                let instance = segs.first().copied().unwrap_or("").to_string();
-                let below = if segs.len() > 1 {
-                    segs[1..].join("/")
-                } else {
-                    String::new()
-                };
                 shapes.push(FlatShape {
                     layer: shape.layer.clone(),
-                    path: local.path.to_string(),
-                    segments: segs.into_iter().map(str::to_string).collect(),
-                    instance,
-                    below,
-                    rect: local.rect,
+                    path: flat.path.to_string(),
+                    rect: flat.rect,
                     net: shape.net.clone(),
                 });
             }
@@ -231,7 +231,18 @@ impl Flat {
             name: tree.name(0).to_string(),
             shapes,
             transforms,
+            unsafe_placement_names,
         })
+    }
+
+    /// Direct level-1 instance holder and path below it for a shape at `path`,
+    /// or `("", "")` when `path` is empty or any placement name in the tree is
+    /// empty or contains `'/'`.
+    pub fn level1_holder<'a>(&self, path: &'a str) -> (&'a str, &'a str) {
+        if self.unsafe_placement_names || path.is_empty() {
+            return ("", "");
+        }
+        path.split_once('/').unwrap_or((path, ""))
     }
 
     /// The shapes on `layer`, in their order.
@@ -249,50 +260,11 @@ impl Flat {
 /// them: net `net` of the cell placed at `path`; "" for no net.
 pub trait NetNames {
     fn net(&self, path: &str, net: &str) -> String;
-
-    /// Like [`NetNames::net`], resolving structurally from instance-name
-    /// segments when supported so an instance named `"A/B"` never collides
-    /// with `"A"` placing `"B"`.
-    fn net_segments(&self, segments: &[&str], path: &str, net: &str) -> String {
-        let _ = segments;
-        self.net(path, net)
-    }
-
-    /// Like [`NetNames::net_segments`], also returning a canonical structural
-    /// origin `(origin_node, local_net)` when backed by `Nets` and whether
-    /// that origin node shares a rendered prefix with another distinct
-    /// placement in the hierarchy.
-    fn resolve_segments(
-        &self,
-        segments: &[&str],
-        path: &str,
-        net: &str,
-    ) -> (String, Option<(usize, String)>, bool) {
-        (self.net_segments(segments, path, net), None, false)
-    }
 }
 
 impl NetNames for Nets {
     fn net(&self, path: &str, net: &str) -> String {
         Nets::net(self, path, net)
-    }
-
-    fn net_segments(&self, segments: &[&str], path: &str, net: &str) -> String {
-        Nets::at_segments(self, segments, path).net(net)
-    }
-
-    fn resolve_segments(
-        &self,
-        segments: &[&str],
-        path: &str,
-        net: &str,
-    ) -> (String, Option<(usize, String)>, bool) {
-        let (rendered, origin, ambiguous) = Nets::at_segments(self, segments, path).resolve(net);
-        (
-            rendered,
-            origin.map(|(node, local)| (node, local.to_string())),
-            ambiguous,
-        )
     }
 }
 
@@ -383,56 +355,15 @@ pub fn wells_with_children(
     child_nets: &HashMap<String, Box<dyn NetNames + '_>>,
     layer: &str,
 ) -> Result<Vec<Well>, Fault> {
-    #[derive(PartialEq, Eq)]
-    enum OriginKey {
-        Visited(usize, String),
-        Unvisited(Vec<String>, String),
-    }
     let shapes: Vec<&FlatShape> = flat.on(layer).collect();
     let rects: Vec<Rect> = shapes.iter().map(|s| s.rect).collect();
-    // Resolve every tapped shape once so we detect any rendered top-level net
-    // name that is ambiguous across distinct placements (e.g. internal net `o`
-    // under both literal `A/B` and nested `A -> B`), and conservatively clear
-    // child attribution on wells tied to ambiguous rendered nets.
-    let mut shape_top_nets: Vec<String> = Vec::with_capacity(shapes.len());
-    let mut seen_top_origins: HashMap<String, OriginKey> = HashMap::new();
-    let mut ambiguous_top_nets: HashSet<String> = HashSet::new();
-    for s in &shapes {
-        if s.net.is_empty() {
-            shape_top_nets.push(String::new());
-            continue;
-        }
-        let (rendered, origin, amb_prefix) = if s.segments.is_empty() && !s.path.is_empty() {
-            (nets.net(&s.path, &s.net), None, false)
-        } else {
-            let segs: Vec<&str> = s.segments.iter().map(String::as_str).collect();
-            nets.resolve_segments(&segs, &s.path, &s.net)
-        };
-        if !rendered.is_empty() {
-            let key = match origin {
-                Some((node, local)) => OriginKey::Visited(node, local),
-                None => OriginKey::Unvisited(s.segments.clone(), s.net.clone()),
-            };
-            if amb_prefix {
-                ambiguous_top_nets.insert(rendered.clone());
-            } else if let Some(prev) = seen_top_origins.get(&rendered) {
-                if *prev != key {
-                    ambiguous_top_nets.insert(rendered.clone());
-                }
-            } else {
-                seen_top_origins.insert(rendered.clone(), key);
-            }
-        }
-        shape_top_nets.push(rendered);
-    }
-
     let mut found = Vec::new();
     for group in geometry::regions(&rects) {
         let members: Vec<Rect> = group.iter().map(|&i| rects[i]).collect();
         let mut tied: Vec<String> = group
             .iter()
             .filter(|&&i| !shapes[i].net.is_empty())
-            .map(|&i| shape_top_nets[i].clone())
+            .map(|&i| nets.net(&shapes[i].path, &shapes[i].net))
             .collect();
         // Python's `sorted` of a set of str, by their code points, as
         // Rust's order of str is.
@@ -454,16 +385,17 @@ pub fn wells_with_children(
                 tied.join(", ")
             )));
         }
-        let well_net = tied.remove(0);
         // Every n-well shape in the connected region must share one non-empty
-        // direct level-1 instance, the top net must not be ambiguous across
-        // distinct placements, and its tapped shapes must agree on one
-        // unambiguous non-empty net in that child's own frame.
-        let holder = if ambiguous_top_nets.contains(&well_net) {
-            None
-        } else {
-            let first = shapes[group[0]].instance.as_str();
-            if !first.is_empty() && group.iter().all(|&i| shapes[i].instance == first) {
+        // direct level-1 instance (when no placement name in the tree is empty
+        // or contains '/'), and its tapped shapes must agree on one non-empty
+        // net in that child's own frame.
+        let holder = {
+            let first = flat.level1_holder(&shapes[group[0]].path).0;
+            if !first.is_empty()
+                && group
+                    .iter()
+                    .all(|&i| flat.level1_holder(&shapes[i].path).0 == first)
+            {
                 Some(first)
             } else {
                 None
@@ -471,54 +403,19 @@ pub fn wells_with_children(
         };
         let (instance, local_net) = if let Some(inst) = holder {
             let mut local_tied: Option<Vec<String>> = Some(Vec::new());
-            let mut local_origin: Option<OriginKey> = None;
             for &i in &group {
                 if shapes[i].net.is_empty() {
                     continue;
                 }
-                let (resolved, origin_key, child_amb) = if let Some(cn) = child_nets.get(inst) {
-                    if shapes[i].segments.is_empty() {
-                        (
-                            cn.net(&shapes[i].below, &shapes[i].net),
-                            OriginKey::Unvisited(Vec::new(), shapes[i].net.clone()),
-                            false,
-                        )
-                    } else {
-                        let below_segs: Vec<&str> =
-                            shapes[i].segments[1..].iter().map(String::as_str).collect();
-                        let (name, origin, amb) =
-                            cn.resolve_segments(&below_segs, &shapes[i].below, &shapes[i].net);
-                        let key = match origin {
-                            Some((node, local)) => OriginKey::Visited(node, local),
-                            None => OriginKey::Unvisited(
-                                shapes[i].segments[1..].to_vec(),
-                                shapes[i].net.clone(),
-                            ),
-                        };
-                        (name, key, amb)
-                    }
-                } else if shapes[i].below.is_empty() && shapes[i].segments.len() <= 1 {
-                    (
-                        shapes[i].net.clone(),
-                        OriginKey::Unvisited(Vec::new(), shapes[i].net.clone()),
-                        false,
-                    )
+                let (_, below) = flat.level1_holder(&shapes[i].path);
+                let resolved = if let Some(cn) = child_nets.get(inst) {
+                    cn.net(below, &shapes[i].net)
+                } else if below.is_empty() {
+                    shapes[i].net.clone()
                 } else {
                     local_tied = None;
                     break;
                 };
-                if child_amb {
-                    local_tied = None;
-                    break;
-                }
-                match &local_origin {
-                    None => local_origin = Some(origin_key),
-                    Some(prev) if *prev == origin_key => {}
-                    Some(_) => {
-                        local_tied = None;
-                        break;
-                    }
-                }
                 if let Some(list) = local_tied.as_mut() {
                     list.push(resolved);
                 }
@@ -539,7 +436,7 @@ pub fn wells_with_children(
         };
         found.push(Well {
             rects: members,
-            net: well_net,
+            net: tied.remove(0),
             instance,
             local_net,
         });
@@ -704,7 +601,6 @@ pub fn on_nets<'d>(nets: &dyn NetNames, devices: &'d [Placed]) -> Result<Vec<OnN
     let mut found = Vec::new();
     for placed in devices {
         let path = placed.instances.join("/");
-        let segs: Vec<&str> = placed.instances.iter().map(String::as_str).collect();
         // `flat_devices` has refused a device without a kind, as
         // operating_point.py's did.
         let terminals = circuit::devices::terminals(&placed.device).map_err(|_| {
@@ -717,11 +613,7 @@ pub fn on_nets<'d>(nets: &dyn NetNames, devices: &'d [Placed]) -> Result<Vec<OnN
             )
         })?;
         for (terminal, net) in terminals {
-            found.push((
-                nets.net_segments(&segs, &path, net),
-                placed.flat.as_str(),
-                terminal,
-            ));
+            found.push((nets.net(&path, net), placed.flat.as_str(), terminal));
         }
     }
     Ok(found)
@@ -1173,7 +1065,10 @@ where
         wells_with_children(flat, &*nets, &child_nets, &rule.well).map_err(Fault::lift)?;
     let marker_shapes: Vec<&FlatShape> = flat.on(&rule.marker).collect();
     let markers: Vec<Rect> = marker_shapes.iter().map(|s| s.rect).collect();
-    let marker_holders: Vec<&str> = marker_shapes.iter().map(|s| s.instance.as_str()).collect();
+    let marker_holders: Vec<&str> = marker_shapes
+        .iter()
+        .map(|s| flat.level1_holder(&s.path).0)
+        .collect();
     let mut states: Vec<(&At, Dict<String, f64>)> = Vec::new();
     let mut periods: Vec<(&At, Dict<String, Peak>)> = Vec::new();
     let read;

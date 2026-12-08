@@ -942,23 +942,6 @@ pub struct Shapes<'t> {
 }
 
 impl Shapes<'_> {
-    /// The exact sequence of instance names from the walk's root cell down to
-    /// the most recently yielded shape's cell (empty only for shapes in the
-    /// root cell itself), preserving empty (`""`) placement segments as well
-    /// as names containing `'/'` so [`Nets::at_segments`] reaches the exact
-    /// placement node in the `Nets` tree without changing legacy `Flat::path`.
-    pub fn current_segments(&self) -> Vec<&str> {
-        let frames = self.walk.frames();
-        if frames.len() <= 1 {
-            return Vec::new();
-        }
-        frames[1..]
-            .iter()
-            .filter_map(|frame| frame.path)
-            .map(|path| self.tree.made[path.cell].instances[path.at].name.as_str())
-            .collect()
-    }
-
     /// The path of the shapes of the last of `frames`, the frames below
     /// the top down to it: their instances' names, up to the last that
     /// isn't "", joined by "/", as the Python's join from the bottom up left

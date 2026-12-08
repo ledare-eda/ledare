@@ -37,26 +37,6 @@ reports {
           shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
       }
       layers {
@@ -79,32 +59,6 @@ reports {
           judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.67
           judged_ratio: 3.967229904135693e-14
-          local_shapes {
-            x0: -985
-            y0: 9285
-            x1: -465
-            y1: 9300
-          }
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_shapes {
-            x0: -985
-            y0: 9580
-            x1: -465
-            y1: 9595
-          }
-          local_span {
-            axis: "x"
-            at_nm: -595.0
-            low_nm: 9285
-            high_nm: 9595
-            at_floor_nm: -595
-            at_den: 1
-          }
         }
       }
       layers {
@@ -124,32 +78,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 50.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 50
-            at_den: 1
-          }
         }
       }
       layers {
@@ -168,12 +96,6 @@ reports {
           shapes: "(-0.51, 5.115)-(-0.29, 5.335) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
       }
       layers {
@@ -192,12 +114,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
       layers {
@@ -216,12 +132,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
     }
@@ -246,38 +156,6 @@ reports {
           shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
       }
       layers {
@@ -301,44 +179,6 @@ reports {
           shapes: "(0.63, -0.095)-(1.01, 0.455) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -360,44 +200,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 490.0
-            low_nm: 925
-            high_nm: 1235
-            at_floor_nm: 490
-            at_den: 1
-          }
         }
       }
       layers {
@@ -416,12 +218,6 @@ reports {
           shapes: "(-0.51, 2.345)-(-0.29, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
       }
       layers {
@@ -440,12 +236,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
       layers {
@@ -464,12 +254,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
     }
@@ -492,26 +276,6 @@ reports {
           shapes: "(0.27, 5.02)-(0.53, 5.92) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
       }
       layers {
@@ -532,26 +296,6 @@ reports {
           shapes: "(0.2, 5.065)-(0.6, 5.41) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -574,50 +318,6 @@ reports {
           shapes: "(0.54, 2.01)-(0.555, 9.78) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
       }
       layers {
@@ -636,12 +336,6 @@ reports {
           shapes: "(0.29, 2.345)-(0.51, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
       }
       layers {
@@ -660,12 +354,6 @@ reports {
           shapes: "(0.27, 5.6)-(0.53, 5.86) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
       }
       layers {
@@ -684,12 +372,6 @@ reports {
           shapes: "(0.27, 5.08)-(0.53, 5.34) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
       }
     }
@@ -735,26 +417,6 @@ reports {
           shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
         over {
           value_ma: 86.95652173898064
@@ -868,32 +530,6 @@ reports {
           judged_value_ma: 4.476705744456277e-12
           judged_limit_ma: 0.67
           judged_ratio: 6.681650364860114e-12
-          local_shapes {
-            x0: -985
-            y0: 9285
-            x1: -465
-            y1: 9300
-          }
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_shapes {
-            x0: -985
-            y0: 9580
-            x1: -465
-            y1: 9595
-          }
-          local_span {
-            axis: "x"
-            at_nm: -855.0
-            low_nm: 9285
-            high_nm: 9595
-            at_floor_nm: -855
-            at_den: 1
-          }
         }
       }
       layers {
@@ -913,32 +549,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 50.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 50
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.51612903221091
@@ -999,12 +609,6 @@ reports {
           shapes: "(-0.51, 5.115)-(-0.29, 5.335) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
         over {
           value_ma: 2.499999999993771
@@ -1191,12 +795,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 19.9999999999562
@@ -1236,12 +834,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 19.999999999958455
@@ -1287,38 +879,6 @@ reports {
           shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
         over {
           value_ma: 78.43137254896874
@@ -1419,44 +979,6 @@ reports {
           shapes: "(0.63, -0.095)-(1.01, 0.455) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -1478,44 +1000,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 490.0
-            low_nm: 925
-            high_nm: 1235
-            at_floor_nm: 490
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.51612903225616
@@ -1694,12 +1178,6 @@ reports {
           shapes: "(-0.51, 2.345)-(-0.29, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
         over {
           value_ma: 4.999999999998099
@@ -1802,12 +1280,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         over {
           value_ma: 10.088124857036126
@@ -1868,12 +1340,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         over {
           value_ma: 10.000763794548721
@@ -1938,26 +1404,6 @@ reports {
           shapes: "(0.27, 5.02)-(0.53, 5.92) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
         over {
           value_ma: 57.69230769230988
@@ -2041,26 +1487,6 @@ reports {
           shapes: "(0.2, 5.065)-(0.6, 5.41) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -2083,50 +1509,6 @@ reports {
           shapes: "(0.54, 2.01)-(0.555, 9.78) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.51612903226334
@@ -2208,12 +1590,6 @@ reports {
           shapes: "(0.29, 2.345)-(0.51, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
         over {
           value_ma: 4.999999999998589
@@ -2484,12 +1860,6 @@ reports {
           shapes: "(0.27, 5.6)-(0.53, 5.86) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
         over {
           value_ma: 10.07099207603488
@@ -2592,12 +1962,6 @@ reports {
           shapes: "(0.27, 5.08)-(0.53, 5.34) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
         over {
           value_ma: 10.129397083600667
@@ -2717,26 +2081,6 @@ reports {
           shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
       }
       layers {
@@ -2759,32 +2103,6 @@ reports {
           judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.67
           judged_ratio: 3.967229904135693e-14
-          local_shapes {
-            x0: -985
-            y0: 9285
-            x1: -465
-            y1: 9300
-          }
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_shapes {
-            x0: -985
-            y0: 9580
-            x1: -465
-            y1: 9595
-          }
-          local_span {
-            axis: "x"
-            at_nm: -595.0
-            low_nm: 9285
-            high_nm: 9595
-            at_floor_nm: -595
-            at_den: 1
-          }
         }
       }
       layers {
@@ -2804,32 +2122,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 50.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 50
-            at_den: 1
-          }
         }
       }
       layers {
@@ -2848,12 +2140,6 @@ reports {
           shapes: "(-0.51, 5.115)-(-0.29, 5.335) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
       }
       layers {
@@ -2872,12 +2158,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
       layers {
@@ -2896,12 +2176,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
     }
@@ -2926,38 +2200,6 @@ reports {
           shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
       }
       layers {
@@ -2981,44 +2223,6 @@ reports {
           shapes: "(0.63, -0.095)-(1.01, 0.455) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -3040,44 +2244,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 490.0
-            low_nm: 925
-            high_nm: 1235
-            at_floor_nm: 490
-            at_den: 1
-          }
         }
       }
       layers {
@@ -3096,12 +2262,6 @@ reports {
           shapes: "(-0.51, 2.345)-(-0.29, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
       }
       layers {
@@ -3120,12 +2280,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
       layers {
@@ -3144,12 +2298,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
     }
@@ -3172,26 +2320,6 @@ reports {
           shapes: "(0.27, 5.02)-(0.53, 5.92) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
       }
       layers {
@@ -3212,26 +2340,6 @@ reports {
           shapes: "(0.2, 5.065)-(0.6, 5.41) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -3254,50 +2362,6 @@ reports {
           shapes: "(0.54, 2.01)-(0.555, 9.78) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
       }
       layers {
@@ -3316,12 +2380,6 @@ reports {
           shapes: "(0.29, 2.345)-(0.51, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
       }
       layers {
@@ -3340,12 +2398,6 @@ reports {
           shapes: "(0.27, 5.6)-(0.53, 5.86) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
       }
       layers {
@@ -3364,12 +2416,6 @@ reports {
           shapes: "(0.27, 5.08)-(0.53, 5.34) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
       }
     }
@@ -3443,26 +2489,6 @@ reports {
           shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
         over {
           value_ma: 0.4347826086949335
@@ -3521,32 +2547,6 @@ reports {
           judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.335
           judged_ratio: 7.934459808271386e-14
-          local_shapes {
-            x0: -985
-            y0: 9285
-            x1: -465
-            y1: 9300
-          }
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_shapes {
-            x0: -985
-            y0: 9580
-            x1: -465
-            y1: 9595
-          }
-          local_span {
-            axis: "x"
-            at_nm: -595.0
-            low_nm: 9285
-            high_nm: 9595
-            at_floor_nm: -595
-            at_den: 1
-          }
         }
         estimate: "estimated_column"
       }
@@ -3567,32 +2567,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 50.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 50
-            at_den: 1
-          }
         }
         estimate: "estimated_column"
       }
@@ -3612,12 +2586,6 @@ reports {
           shapes: "(-0.51, 5.115)-(-0.29, 5.335) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
         estimate: "estimated_column"
       }
@@ -3637,12 +2605,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 0.09999999999978088
@@ -3683,12 +2645,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 0.09999999999979214
@@ -3735,38 +2691,6 @@ reports {
           shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
         over {
           value_ma: 0.3921568627448406
@@ -3840,44 +2764,6 @@ reports {
           shapes: "(0.63, -0.095)-(1.01, 0.455) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
         estimate: "estimated_column"
       }
@@ -3900,44 +2786,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 490.0
-            low_nm: 925
-            high_nm: 1235
-            at_floor_nm: 490
-            at_den: 1
-          }
         }
         estimate: "estimated_column"
       }
@@ -3957,12 +2805,6 @@ reports {
           shapes: "(-0.51, 2.345)-(-0.29, 2.565) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
         estimate: "estimated_column"
       }
@@ -3982,12 +2824,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         estimate: "estimated_column"
       }
@@ -4007,12 +2843,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         estimate: "estimated_column"
       }
@@ -4036,26 +2866,6 @@ reports {
           shapes: "(0.27, 5.02)-(0.53, 5.92) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
         estimate: "estimated_column"
       }
@@ -4077,26 +2887,6 @@ reports {
           shapes: "(0.2, 5.065)-(0.6, 5.41) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
         estimate: "estimated_column"
       }
@@ -4120,50 +2910,6 @@ reports {
           shapes: "(0.54, 2.01)-(0.555, 9.78) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
         estimate: "estimated_column"
       }
@@ -4183,12 +2929,6 @@ reports {
           shapes: "(0.29, 2.345)-(0.51, 2.565) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
         estimate: "estimated_column"
       }
@@ -4208,12 +2948,6 @@ reports {
           shapes: "(0.27, 5.6)-(0.53, 5.86) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
         estimate: "estimated_column"
       }
@@ -4233,12 +2967,6 @@ reports {
           shapes: "(0.27, 5.08)-(0.53, 5.34) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
         estimate: "estimated_column"
       }
@@ -4299,26 +3027,6 @@ reports {
           shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4341,32 +3049,6 @@ reports {
           judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.67
           judged_ratio: 3.967229904135693e-14
-          local_shapes {
-            x0: -985
-            y0: 9285
-            x1: -465
-            y1: 9300
-          }
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_shapes {
-            x0: -985
-            y0: 9580
-            x1: -465
-            y1: 9595
-          }
-          local_span {
-            axis: "x"
-            at_nm: -595.0
-            low_nm: 9285
-            high_nm: 9595
-            at_floor_nm: -595
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4386,32 +3068,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 50.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 50
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4430,12 +3086,6 @@ reports {
           shapes: "(-0.51, 5.115)-(-0.29, 5.335) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
       }
       layers {
@@ -4454,12 +3104,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
       layers {
@@ -4478,12 +3122,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
     }
@@ -4508,38 +3146,6 @@ reports {
           shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4563,44 +3169,6 @@ reports {
           shapes: "(0.63, -0.095)-(1.01, 0.455) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4622,44 +3190,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 490.0
-            low_nm: 925
-            high_nm: 1235
-            at_floor_nm: 490
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4678,12 +3208,6 @@ reports {
           shapes: "(-0.51, 2.345)-(-0.29, 2.565) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
       }
       layers {
@@ -4702,12 +3226,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
       layers {
@@ -4726,12 +3244,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
     }
@@ -4754,26 +3266,6 @@ reports {
           shapes: "(0.27, 5.02)-(0.53, 5.92) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4794,26 +3286,6 @@ reports {
           shapes: "(0.2, 5.065)-(0.6, 5.41) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4836,50 +3308,6 @@ reports {
           shapes: "(0.54, 2.01)-(0.555, 9.78) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
       }
       layers {
@@ -4898,12 +3326,6 @@ reports {
           shapes: "(0.29, 2.345)-(0.51, 2.565) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
       }
       layers {
@@ -4922,12 +3344,6 @@ reports {
           shapes: "(0.27, 5.6)-(0.53, 5.86) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
       }
       layers {
@@ -4946,12 +3362,6 @@ reports {
           shapes: "(0.27, 5.08)-(0.53, 5.34) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
       }
     }
@@ -5008,26 +3418,6 @@ reports {
           shapes: "(-0.53, 5.045)-(-0.27, 5.405) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -530
-            y0: 5045
-            x1: -270
-            y1: 5405
-          }
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5335.0
-            low_nm: -530
-            high_nm: -270
-            at_floor_nm: 5335
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5047,32 +3437,6 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -985
-            y0: 9285
-            x1: -465
-            y1: 9300
-          }
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_shapes {
-            x0: -985
-            y0: 9580
-            x1: -465
-            y1: 9595
-          }
-          local_span {
-            axis: "x"
-            at_nm: -855.0
-            low_nm: 9285
-            high_nm: 9595
-            at_floor_nm: -855
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5094,50 +3458,6 @@ reports {
           judged_value_ma: 2.0005278795538987e-13
           judged_limit_ma: 0.67
           judged_ratio: 2.9858625067968634e-13
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -880
-            y0: 9250
-            x1: -865
-            y1: 9630
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: 9250
-            x1: -585
-            y1: 9630
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_shapes {
-            x0: -585
-            y0: 9250
-            x1: -570
-            y1: 9630
-          }
-          local_span {
-            axis: "y"
-            at_nm: 9290.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 9290
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5156,12 +3476,6 @@ reports {
           shapes: "(-0.51, 5.115)-(-0.29, 5.335) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
       }
       layers {
@@ -5183,12 +3497,6 @@ reports {
           judged_value_ma: 4.251427768858784e-14
           judged_limit_ma: 0.18
           judged_ratio: 2.361904316032658e-13
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
       layers {
@@ -5210,12 +3518,6 @@ reports {
           judged_value_ma: 3.642919299551295e-14
           judged_limit_ma: 0.18
           judged_ratio: 2.023844055306275e-13
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
     }
@@ -5240,38 +3542,6 @@ reports {
           shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5295,44 +3565,6 @@ reports {
           shapes: "(0.63, -0.095)-(1.01, 0.455) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5354,44 +3586,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 490.0
-            low_nm: 925
-            high_nm: 1235
-            at_floor_nm: 490
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5410,12 +3604,6 @@ reports {
           shapes: "(-0.51, 2.345)-(-0.29, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
       }
       layers {
@@ -5434,12 +3622,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
       layers {
@@ -5458,12 +3640,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
     }
@@ -5486,26 +3662,6 @@ reports {
           shapes: "(0.27, 5.02)-(0.53, 5.92) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5526,26 +3682,6 @@ reports {
           shapes: "(0.2, 5.065)-(0.6, 5.41) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5568,50 +3704,6 @@ reports {
           shapes: "(0.54, 2.01)-(0.555, 9.78) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5630,12 +3722,6 @@ reports {
           shapes: "(0.29, 2.345)-(0.51, 2.565) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
       }
       layers {
@@ -5654,12 +3740,6 @@ reports {
           shapes: "(0.27, 5.6)-(0.53, 5.86) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
       }
       layers {
@@ -5678,12 +3758,6 @@ reports {
           shapes: "(0.27, 5.08)-(0.53, 5.34) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
       }
     }
@@ -5740,26 +3814,6 @@ reports {
           shapes: "(-0.515, 8.455)-(-0.285, 9.48) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5782,20 +3836,6 @@ reports {
           judged_value_ma: 4.670409358399096e-14
           judged_limit_ma: 2.09
           judged_ratio: 2.2346456260282757e-14
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_span {
-            axis: "y"
-            at_nm: 9310.0
-            low_nm: -985
-            high_nm: -465
-            at_floor_nm: 9310
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5815,32 +3855,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 50.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 50
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5859,12 +3873,6 @@ reports {
           shapes: "(-0.51, 5.115)-(-0.29, 5.335) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
       }
       layers {
@@ -5883,12 +3891,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
       layers {
@@ -5907,12 +3909,6 @@ reports {
           shapes: "(-0.855, 9.31)-(-0.595, 9.57) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
     }
@@ -5937,38 +3933,6 @@ reports {
           shapes: "(-0.285, 0.14)-(-0.27, 1.105) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
       }
       layers {
@@ -5992,44 +3956,6 @@ reports {
           shapes: "(0.63, -0.095)-(1.01, 0.455) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6051,44 +3977,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 490.0
-            low_nm: 925
-            high_nm: 1235
-            at_floor_nm: 490
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6107,12 +3995,6 @@ reports {
           shapes: "(-0.51, 2.345)-(-0.29, 2.565) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
       }
       layers {
@@ -6131,12 +4013,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
       layers {
@@ -6155,12 +4031,6 @@ reports {
           shapes: "(0.69, 0.05)-(0.95, 0.31) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
     }
@@ -6183,26 +4053,6 @@ reports {
           shapes: "(0.27, 5.02)-(0.53, 5.92) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6223,26 +4073,6 @@ reports {
           shapes: "(0.2, 5.065)-(0.6, 5.41) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6265,50 +4095,6 @@ reports {
           shapes: "(0.54, 2.01)-(0.555, 9.78) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6327,12 +4113,6 @@ reports {
           shapes: "(0.29, 2.345)-(0.51, 2.565) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
       }
       layers {
@@ -6351,12 +4131,6 @@ reports {
           shapes: "(0.27, 5.6)-(0.53, 5.86) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
       }
       layers {
@@ -6375,12 +4149,6 @@ reports {
           shapes: "(0.27, 5.08)-(0.53, 5.34) um"
           condition: "tt, passives ll, 85 °C, vdd 3.96 V"
           figure: "average"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
       }
     }
@@ -6418,26 +4186,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6460,26 +4208,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6504,50 +4232,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6568,20 +4252,6 @@ reports {
           judged_value_ma: 4.77048955893622e-13
           judged_limit_ma: 0.67
           judged_ratio: 7.120133670054058e-13
-          local_shapes {
-            x0: 260
-            y0: 8755
-            x1: 4120
-            y1: 9035
-          }
-          local_span {
-            axis: "x"
-            at_nm: 3590.0
-            low_nm: 8755
-            high_nm: 9035
-            at_floor_nm: 3590
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6602,12 +4272,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
       }
       layers {
@@ -6628,12 +4292,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
       }
       layers {
@@ -6654,12 +4312,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
       }
       layers {
@@ -6681,12 +4333,6 @@ reports {
           judged_value_ma: 1.2534732366648038e-13
           judged_limit_ma: 0.18
           judged_ratio: 6.963740203693355e-13
-          local_shapes {
-            x0: 3850
-            y0: 8765
-            x1: 4110
-            y1: 9025
-          }
         }
       }
     }
@@ -6711,26 +4357,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vdd"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6755,20 +4381,6 @@ reports {
           judged_value_ma: 6.672013369141566e-14
           judged_limit_ma: 0.67
           judged_ratio: 9.958228909166516e-14
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_span {
-            axis: "y"
-            at_nm: 9310.0
-            low_nm: -985
-            high_nm: -465
-            at_floor_nm: 9310
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6789,38 +4401,6 @@ reports {
           shapes: "(5.035, -0.16)-(5.05, 9.78) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 4740
-            y0: -160
-            x1: 4755
-            y1: 9780
-          }
-          local_shapes {
-            x0: 4755
-            y0: -160
-            x1: 5035
-            y1: 9780
-          }
-          local_shapes {
-            x0: 4755
-            y0: 465
-            x1: 5035
-            y1: 985
-          }
-          local_shapes {
-            x0: 5035
-            y0: -160
-            x1: 5050
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 855.0
-            low_nm: 4740
-            high_nm: 5050
-            at_floor_nm: 855
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6838,20 +4418,6 @@ reports {
           shapes: "(-2.09, 0.585)-(7.15, 0.865) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -2090
-            y0: 585
-            x1: 7150
-            y1: 865
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: 585
-            high_nm: 865
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
       }
       layers {
@@ -6872,12 +4438,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vdd"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
       }
       layers {
@@ -6898,12 +4458,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vdd"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
       layers {
@@ -6924,12 +4478,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vdd"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
       }
       layers {
@@ -6948,12 +4496,6 @@ reports {
           shapes: "(4.765, 0.595)-(5.025, 0.855) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 4765
-            y0: 595
-            x1: 5025
-            y1: 855
-          }
         }
       }
     }
@@ -6980,38 +4522,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vss"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7037,44 +4547,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vss"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7098,55 +4570,6 @@ reports {
           shapes: "(6.77, -0.13)-(7.15, 0.49) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 6250
-            y0: -130
-            x1: 6630
-            y1: 490
-          }
-          local_shapes {
-            x0: 6300
-            y0: -10
-            x1: 7100
-            y1: 370
-          }
-          local_shapes {
-            x0: 6545
-            y0: -160
-            x1: 6560
-            y1: 9780
-          }
-          local_shapes {
-            x0: 6560
-            y0: -160
-            x1: 6840
-            y1: 9780
-          }
-          local_shapes {
-            x0: 6560
-            y0: -125
-            x1: 6840
-            y1: 395
-          }
-          local_shapes {
-            x0: 6770
-            y0: -130
-            x1: 7150
-            y1: 490
-          }
-          local_shapes {
-            x0: 6840
-            y0: -160
-            x1: 6855
-            y1: 9780
-          }
-          local_span {
-            axis: "diagonal"
-            x0_nm: 6545
-            y0_nm: -130
-            x1_nm: 6855
-            y1_nm: 490
-          }
         }
       }
       layers {
@@ -7164,20 +4587,6 @@ reports {
           shapes: "(-2.09, -0.005)-(7.15, 0.275) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -2090
-            y0: -5
-            x1: 7150
-            y1: 275
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: -5
-            high_nm: 275
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7198,12 +4607,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vss"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
       }
       layers {
@@ -7224,12 +4627,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vss"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
       layers {
@@ -7250,12 +4647,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vss"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
       }
       layers {
@@ -7274,12 +4665,6 @@ reports {
           shapes: "(6.57, 0.005)-(6.83, 0.265) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 6570
-            y0: 5
-            x1: 6830
-            y1: 265
-          }
         }
       }
     }
@@ -7304,26 +4689,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7346,26 +4711,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7390,50 +4735,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7454,20 +4755,6 @@ reports {
           judged_value_ma: 9.780407574651083e-13
           judged_limit_ma: 0.67
           judged_ratio: 1.4597623245747883e-12
-          local_shapes {
-            x0: -2090
-            y0: 8165
-            x1: 7150
-            y1: 8445
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: 8165
-            high_nm: 8445
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7488,12 +4775,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
       }
       layers {
@@ -7514,12 +4795,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
       }
       layers {
@@ -7540,12 +4815,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
       }
       layers {
@@ -7567,12 +4836,6 @@ reports {
           judged_value_ma: 2.7385141209025953e-13
           judged_limit_ma: 0.18
           judged_ratio: 1.5213967338347753e-12
-          local_shapes {
-            x0: 5890
-            y0: 8175
-            x1: 6150
-            y1: 8435
-          }
         }
       }
     }
@@ -7610,26 +4873,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
         over {
           value_ma: 57.69230769233721
@@ -7719,26 +4962,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7763,50 +4986,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.516129032184
@@ -7892,20 +5071,6 @@ reports {
           judged_value_ma: 1.8953093063243745e-10
           judged_limit_ma: 0.67
           judged_ratio: 2.8288198601856333e-10
-          local_shapes {
-            x0: 260
-            y0: 8755
-            x1: 4120
-            y1: 9035
-          }
-          local_span {
-            axis: "x"
-            at_nm: 3590.0
-            low_nm: 8755
-            high_nm: 9035
-            at_floor_nm: 3590
-            at_den: 1
-          }
         }
       }
       layers {
@@ -7926,12 +5091,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
         over {
           value_ma: 4.999999999976525
@@ -8228,12 +5387,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
         over {
           value_ma: 10.070992088832442
@@ -8346,12 +5499,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
         over {
           value_ma: 10.129395877157373
@@ -8465,12 +5612,6 @@ reports {
           judged_value_ma: 5.0143916796585586e-11
           judged_limit_ma: 0.18
           judged_ratio: 2.785773155365866e-10
-          local_shapes {
-            x0: 3850
-            y0: 8765
-            x1: 4110
-            y1: 9025
-          }
         }
       }
     }
@@ -8495,26 +5636,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
         over {
           value_ma: 86.95652173908708
@@ -8729,20 +5850,6 @@ reports {
           judged_value_ma: 1.3664283380001927e-11
           judged_limit_ma: 0.67
           judged_ratio: 2.0394452805973025e-11
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_span {
-            axis: "y"
-            at_nm: 9310.0
-            low_nm: -985
-            high_nm: -465
-            at_floor_nm: 9310
-            at_den: 1
-          }
         }
       }
       layers {
@@ -8763,38 +5870,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: 465
-            x1: -585
-            y1: 985
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 855.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 855
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.5161290321171
@@ -8910,20 +5985,6 @@ reports {
           shapes: "(-2.09, 0.585)-(7.15, 0.865) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -2090
-            y0: 585
-            x1: 7150
-            y1: 865
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: 585
-            high_nm: 865
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
         over {
           value_ma: 142.85714285659407
@@ -8972,12 +6033,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vdd"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
         over {
           value_ma: 2.4999999999954223
@@ -9366,12 +6421,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 19.999999999974005
@@ -9438,12 +6487,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 19.999999999972623
@@ -9508,12 +6551,6 @@ reports {
           shapes: "(-0.855, 0.595)-(-0.595, 0.855) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 595
-            x1: -595
-            y1: 855
-          }
         }
         over {
           value_ma: 19.999999999956803
@@ -9582,38 +6619,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
         over {
           value_ma: 78.43137254894043
@@ -9801,44 +6806,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -9862,55 +6829,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 680
-            y0: -10
-            x1: 1480
-            y1: 370
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -125
-            x1: 1220
-            y1: 395
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "diagonal"
-            x0_nm: 925
-            y0_nm: -130
-            x1_nm: 1235
-            y1_nm: 490
-          }
         }
         over {
           value_ma: 14.427348589549686
@@ -10164,20 +7082,6 @@ reports {
           shapes: "(-2.09, -0.005)-(7.15, 0.275) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -2090
-            y0: -5
-            x1: 7150
-            y1: 275
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: -5
-            high_nm: 275
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
         over {
           value_ma: 142.85714285707854
@@ -10226,12 +7130,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vss"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
         over {
           value_ma: 4.999999999998832
@@ -10436,12 +7334,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         over {
           value_ma: 10.088124867264396
@@ -10554,12 +7446,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         over {
           value_ma: 10.000764976213366
@@ -10670,12 +7556,6 @@ reports {
           shapes: "(0.95, 0.005)-(1.21, 0.265) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 950
-            y0: 5
-            x1: 1210
-            y1: 265
-          }
         }
         over {
           value_ma: 19.999999999993793
@@ -10742,26 +7622,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
         over {
           value_ma: 57.692307692306464
@@ -10851,26 +7711,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -10895,50 +7735,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.51612903227266
@@ -11024,20 +7820,6 @@ reports {
           judged_value_ma: 1.9554990070333653e-10
           judged_limit_ma: 0.67
           judged_ratio: 2.918655234378157e-10
-          local_shapes {
-            x0: -2090
-            y0: 8165
-            x1: 7150
-            y1: 8445
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: 8165
-            high_nm: 8445
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
       }
       layers {
@@ -11058,12 +7840,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
         over {
           value_ma: 5.00000000000541
@@ -11360,12 +8136,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
         over {
           value_ma: 10.070992088825266
@@ -11478,12 +8248,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
         over {
           value_ma: 10.12939587715149
@@ -11597,12 +8361,6 @@ reports {
           judged_value_ma: 5.4753972196940036e-11
           judged_limit_ma: 0.18
           judged_ratio: 3.0418873442744467e-10
-          local_shapes {
-            x0: 5890
-            y0: 8175
-            x1: 6150
-            y1: 8435
-          }
         }
       }
     }
@@ -11640,28 +8398,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
         over {
           value_ma: 57.69230769233721
@@ -11755,28 +8491,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -11801,52 +8515,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.516129032184
@@ -11934,20 +8602,6 @@ reports {
           judged_value_ma: 1.8953093063243745e-10
           judged_limit_ma: 0.67
           judged_ratio: 2.8288198601856333e-10
-          local_shapes {
-            x0: 260
-            y0: 8755
-            x1: 4120
-            y1: 9035
-          }
-          local_span {
-            axis: "x"
-            at_nm: 3590.0
-            low_nm: 8755
-            high_nm: 9035
-            at_floor_nm: 3590
-            at_den: 1
-          }
         }
       }
       layers {
@@ -11968,14 +8622,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
         over {
           value_ma: 4.999999999976525
@@ -12296,14 +8942,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
         over {
           value_ma: 10.070992088832442
@@ -12424,14 +9062,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
         over {
           value_ma: 10.129395877157373
@@ -12553,12 +9183,6 @@ reports {
           judged_value_ma: 5.0143916796585586e-11
           judged_limit_ma: 0.18
           judged_ratio: 2.785773155365866e-10
-          local_shapes {
-            x0: 3850
-            y0: 8765
-            x1: 4110
-            y1: 9025
-          }
         }
       }
     }
@@ -12583,28 +9207,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: -530
-            y0: 5055
-            x1: -270
-            y1: 8685
-          }
-          local_shapes {
-            x0: -515
-            y0: 8455
-            x1: -285
-            y1: 9480
-          }
-          local_span {
-            axis: "y"
-            at_nm: 8685.0
-            low_nm: -515
-            high_nm: -285
-            at_floor_nm: 8685
-            at_den: 1
-          }
         }
         over {
           value_ma: 86.95652173908708
@@ -12824,25 +9426,9 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vdd"
-          child: "//t:inverter"
           judged_value_ma: 1.3664283380001927e-11
           judged_limit_ma: 0.67
           judged_ratio: 2.0394452805973025e-11
-          field: "inv"
-          local_shapes {
-            x0: -985
-            y0: 9300
-            x1: -465
-            y1: 9580
-          }
-          local_span {
-            axis: "y"
-            at_nm: 9310.0
-            low_nm: -985
-            high_nm: -465
-            at_floor_nm: 9310
-            at_den: 1
-          }
         }
       }
       layers {
@@ -12863,38 +9449,6 @@ reports {
           shapes: "(-0.585, -0.16)-(-0.57, 9.78) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -880
-            y0: -160
-            x1: -865
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: -160
-            x1: -585
-            y1: 9780
-          }
-          local_shapes {
-            x0: -865
-            y0: 465
-            x1: -585
-            y1: 985
-          }
-          local_shapes {
-            x0: -585
-            y0: -160
-            x1: -570
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 855.0
-            low_nm: -880
-            high_nm: -570
-            at_floor_nm: 855
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.5161290321171
@@ -13010,20 +9564,6 @@ reports {
           shapes: "(-2.09, 0.585)-(7.15, 0.865) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -2090
-            y0: 585
-            x1: 7150
-            y1: 865
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: 585
-            high_nm: 865
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
         over {
           value_ma: 142.85714285659407
@@ -13072,14 +9612,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vdd"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: -510
-            y0: 5115
-            x1: -290
-            y1: 5335
-          }
         }
         over {
           value_ma: 2.4999999999954223
@@ -13500,14 +10032,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 19.999999999974005
@@ -13578,14 +10102,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: -855
-            y0: 9310
-            x1: -595
-            y1: 9570
-          }
         }
         over {
           value_ma: 19.999999999972623
@@ -13654,12 +10170,6 @@ reports {
           shapes: "(-0.855, 0.595)-(-0.595, 0.855) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -855
-            y0: 595
-            x1: -595
-            y1: 855
-          }
         }
         over {
           value_ma: 19.999999999956803
@@ -13728,40 +10238,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: -580
-            y0: -10
-            x1: 580
-            y1: 370
-          }
-          local_shapes {
-            x0: -525
-            y0: 140
-            x1: -515
-            y1: 1105
-          }
-          local_shapes {
-            x0: -515
-            y0: 140
-            x1: -285
-            y1: 1105
-          }
-          local_shapes {
-            x0: -285
-            y0: 140
-            x1: -270
-            y1: 1105
-          }
-          local_span {
-            axis: "y"
-            at_nm: 370.0
-            low_nm: -525
-            high_nm: -270
-            at_floor_nm: 370
-            at_den: 1
-          }
         }
         over {
           value_ma: 78.43137254894043
@@ -13957,46 +10433,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 620
-            y0: 25
-            x1: 1020
-            y1: 335
-          }
-          local_shapes {
-            x0: 630
-            y0: -95
-            x1: 1010
-            y1: 455
-          }
-          local_shapes {
-            x0: 630
-            y0: 25
-            x1: 1530
-            y1: 40
-          }
-          local_shapes {
-            x0: 630
-            y0: 40
-            x1: 1530
-            y1: 320
-          }
-          local_shapes {
-            x0: 630
-            y0: 320
-            x1: 1530
-            y1: 335
-          }
-          local_span {
-            axis: "x"
-            at_nm: 950.0
-            low_nm: -95
-            high_nm: 455
-            at_floor_nm: 950
-            at_den: 1
-          }
         }
       }
       layers {
@@ -14020,55 +10456,6 @@ reports {
           shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 630
-            y0: -130
-            x1: 1010
-            y1: 490
-          }
-          local_shapes {
-            x0: 680
-            y0: -10
-            x1: 1480
-            y1: 370
-          }
-          local_shapes {
-            x0: 925
-            y0: -160
-            x1: 940
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -160
-            x1: 1220
-            y1: 9780
-          }
-          local_shapes {
-            x0: 940
-            y0: -125
-            x1: 1220
-            y1: 395
-          }
-          local_shapes {
-            x0: 1150
-            y0: -130
-            x1: 1530
-            y1: 490
-          }
-          local_shapes {
-            x0: 1220
-            y0: -160
-            x1: 1235
-            y1: 9780
-          }
-          local_span {
-            axis: "diagonal"
-            x0_nm: 925
-            y0_nm: -130
-            x1_nm: 1235
-            y1_nm: 490
-          }
         }
         over {
           value_ma: 14.427348589549686
@@ -14322,20 +10709,6 @@ reports {
           shapes: "(-2.09, -0.005)-(7.15, 0.275) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -2090
-            y0: -5
-            x1: 7150
-            y1: 275
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: -5
-            high_nm: 275
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
         over {
           value_ma: 142.85714285707854
@@ -14384,14 +10757,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "vss"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: -510
-            y0: 2345
-            x1: -290
-            y1: 2565
-          }
         }
         over {
           value_ma: 4.999999999998832
@@ -14612,14 +10977,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         over {
           value_ma: 10.088124867264396
@@ -14740,14 +11097,6 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vss"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 690
-            y0: 50
-            x1: 950
-            y1: 310
-          }
         }
         over {
           value_ma: 10.000764976213366
@@ -14866,12 +11215,6 @@ reports {
           shapes: "(0.95, 0.005)-(1.21, 0.265) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 950
-            y0: 5
-            x1: 1210
-            y1: 265
-          }
         }
         over {
           value_ma: 19.999999999993793
@@ -14938,28 +11281,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 270
-            y0: 5020
-            x1: 530
-            y1: 5920
-          }
-          local_shapes {
-            x0: 270
-            y0: 5055
-            x1: 530
-            y1: 8685
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5860.0
-            low_nm: 270
-            high_nm: 530
-            at_floor_nm: 5860
-            at_den: 1
-          }
         }
         over {
           value_ma: 57.692307692306464
@@ -15053,28 +11374,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 200
-            y0: 5065
-            x1: 600
-            y1: 5410
-          }
-          local_shapes {
-            x0: 210
-            y0: 5070
-            x1: 590
-            y1: 5870
-          }
-          local_span {
-            axis: "y"
-            at_nm: 5340.0
-            low_nm: 200
-            high_nm: 600
-            at_floor_nm: 5340
-            at_den: 1
-          }
         }
       }
       layers {
@@ -15099,52 +11398,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 245
-            y0: 1700
-            x1: 260
-            y1: 2600
-          }
-          local_shapes {
-            x0: 245
-            y0: 2010
-            x1: 260
-            y1: 9780
-          }
-          local_shapes {
-            x0: 260
-            y0: 1700
-            x1: 540
-            y1: 2600
-          }
-          local_shapes {
-            x0: 260
-            y0: 2010
-            x1: 540
-            y1: 9780
-          }
-          local_shapes {
-            x0: 540
-            y0: 1700
-            x1: 555
-            y1: 2600
-          }
-          local_shapes {
-            x0: 540
-            y0: 2010
-            x1: 555
-            y1: 9780
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2540.0
-            low_nm: 245
-            high_nm: 555
-            at_floor_nm: 2540
-            at_den: 1
-          }
         }
         over {
           value_ma: 64.51612903227266
@@ -15232,20 +11485,6 @@ reports {
           judged_value_ma: 1.9554990070333653e-10
           judged_limit_ma: 0.67
           judged_ratio: 2.918655234378157e-10
-          local_shapes {
-            x0: -2090
-            y0: 8165
-            x1: 7150
-            y1: 8445
-          }
-          local_span {
-            axis: "x"
-            at_nm: -1810.0
-            low_nm: 8165
-            high_nm: 8445
-            at_floor_nm: -1810
-            at_den: 1
-          }
         }
       }
       layers {
@@ -15266,14 +11505,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 290
-            y0: 2345
-            x1: 510
-            y1: 2565
-          }
         }
         over {
           value_ma: 5.00000000000541
@@ -15594,14 +11825,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 270
-            y0: 5600
-            x1: 530
-            y1: 5860
-          }
         }
         over {
           value_ma: 10.070992088825266
@@ -15722,14 +11945,6 @@ reports {
           figure: "average"
           instance: "X2"
           instance_net: "y"
-          child: "//t:inverter"
-          field: "inv"
-          local_shapes {
-            x0: 270
-            y0: 5080
-            x1: 530
-            y1: 5340
-          }
         }
         over {
           value_ma: 10.12939587715149
@@ -15851,12 +12066,6 @@ reports {
           judged_value_ma: 5.4753972196940036e-11
           judged_limit_ma: 0.18
           judged_ratio: 3.0418873442744467e-10
-          local_shapes {
-            x0: 5890
-            y0: 8175
-            x1: 6150
-            y1: 8435
-          }
         }
       }
     }
@@ -15893,20 +12102,6 @@ reports {
           shapes: "(-0.93, 0.875)-(-0.67, 2.625) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -930
-            y0: 875
-            x1: -670
-            y1: 2625
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2095.0
-            low_nm: -930
-            high_nm: -670
-            at_floor_nm: 2095
-            at_den: 1
-          }
         }
       }
       layers {
@@ -15925,12 +12120,6 @@ reports {
           shapes: "(-0.91, 2.345)-(-0.69, 2.565) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -910
-            y0: 2345
-            x1: -690
-            y1: 2565
-          }
         }
       }
     }
@@ -15952,20 +12141,6 @@ reports {
           shapes: "(0.67, 0.875)-(0.93, 2.625) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 670
-            y0: 875
-            x1: 930
-            y1: 2625
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2095.0
-            low_nm: 670
-            high_nm: 930
-            at_floor_nm: 2095
-            at_den: 1
-          }
         }
       }
       layers {
@@ -15984,12 +12159,6 @@ reports {
           shapes: "(0.69, 2.345)-(0.91, 2.565) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: 690
-            y0: 2345
-            x1: 910
-            y1: 2565
-          }
         }
       }
     }
@@ -16010,20 +12179,6 @@ reports {
           shapes: "(-0.13, 0.875)-(0.13, 2.625) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -130
-            y0: 875
-            x1: 130
-            y1: 2625
-          }
-          local_span {
-            axis: "y"
-            at_nm: 2095.0
-            low_nm: -130
-            high_nm: 130
-            at_floor_nm: 2095
-            at_den: 1
-          }
         }
       }
       layers {
@@ -16041,12 +12196,6 @@ reports {
           shapes: "(-0.11, 2.345)-(0.11, 2.565) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          local_shapes {
-            x0: -110
-            y0: 2345
-            x1: 110
-            y1: 2565
-          }
         }
       }
     }

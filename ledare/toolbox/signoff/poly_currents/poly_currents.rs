@@ -537,10 +537,11 @@ where
         .collect::<Result<Vec<_>, Failure>>()?;
     let cell = cell_of(&flat, pdk, &found.faces)?;
     let rules = rules(&tech, &flat.shapes, true)?;
+    let transforms = signoff_electromigration::level1_transforms(target.tree);
     let (runs, problems) = em_poly::measure_poly_entering_with_transforms(
         &cell,
         &flat.held,
-        &flat.instance_transforms,
+        &transforms,
         &rules,
         &tech,
         &entering,

@@ -183,11 +183,11 @@ pub fn items(report: &ElectromigrationReport, entries: &Dict<Entry>) -> Vec<Item
 
 /// Which of a layer's wires over its limit (`LayerCurrent.over`) is the
 /// worst's own record: the first that is the worst's, field for field, but
-/// what the report gives of a wire over its limit alone, its child
-/// (`child`, `inner`). None where none is: a wire at the worst's place of
-/// another width or figure is a wire of its own, and a worst named among
-/// places tied with it, which the report names apart from its wire's,
-/// keeps that wire's item beside it.
+/// what the report gives of a wire over its limit alone (`child`, `field`,
+/// `inner`, `local_shapes`, `local_span`). None where none is: a wire at the
+/// worst's place of another width or figure is a wire of its own, and a worst
+/// named among places tied with it, which the report names apart from its
+/// wire's, keeps that wire's item beside it.
 fn worst_own(layer: &LayerCurrent) -> Option<usize> {
     // By their bytes, so that a NaN figure is its own copy's equal.
     let bare = |wire: &WireCurrent| {
@@ -195,6 +195,8 @@ fn worst_own(layer: &LayerCurrent) -> Option<usize> {
             child: String::new(),
             field: String::new(),
             inner: String::new(),
+            local_shapes: Vec::new(),
+            local_span: Default::default(),
             ..wire.clone()
         }
         .encode_to_vec()

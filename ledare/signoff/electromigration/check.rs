@@ -294,12 +294,33 @@ pub struct Flat {
     /// transformed into the top cell's coordinates, keyed by `(path, rect)`.
     pub turned_plates: HashSet<(String, Rect)>,
     pub held: Vec<(String, String)>,
-    /// Each direct level-1 instance's placement transform in the top cell, by
-    /// instance name, used to map holder-owned top-frame rectangles back into
-    /// the child's own top-cell frame via `Transform::checked_inverse()`.
-    pub instance_transforms: HashMap<String, geometry::Transform>,
     pub pins: Vec<Pin>,
     pub nets: Nets,
+}
+
+/// Whether any placement anywhere in `tree` has an empty name or contains `'/'`
+/// (real Ledare circuits forbid both; conservatively disables child attribution
+/// when synthetic layout data contains either).
+pub fn has_unsafe_placement_name(tree: &Tree) -> bool {
+    tree.cells().iter().any(|cell| {
+        cell.instances
+            .iter()
+            .any(|inst| inst.name.is_empty() || inst.name.contains('/'))
+    })
+}
+
+/// Each direct level-1 instance's placement transform in `tree`'s top cell, by
+/// instance name; empty if any placement in `tree` has an empty name or
+/// contains `'/'`.
+pub fn level1_transforms(tree: &Tree) -> HashMap<String, geometry::Transform> {
+    if has_unsafe_placement_name(tree) {
+        return HashMap::new();
+    }
+    tree.cells()[0]
+        .instances
+        .iter()
+        .map(|inst| (inst.name.clone(), inst.transform))
+        .collect()
 }
 
 impl Flat {
@@ -336,6 +357,14 @@ impl Flat {
             )));
         }
         let nets = Nets::with_modules(tree, 0, modules);
+        // Each instance of the top's nets, by its name, the last of a name.
+        let mut inner: HashMap<&str, Nets> = HashMap::new();
+        for instance in &tree.cells()[0].instances {
+            inner.insert(
+                &instance.name,
+                Nets::with_modules(tree, instance.cell, modules),
+            );
+        }
         let mut names: HashSet<Name> = HashSet::new();
         let mut name = |of: &str| -> Name {
             if let Some(found) = names.get(of) {
@@ -347,108 +376,33 @@ impl Flat {
         };
         let (mut shapes, mut paths, mut local_nets, mut held) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        let mut instance_transforms: HashMap<String, geometry::Transform> = HashMap::new();
-        let mut child_nets: HashMap<&str, Nets> = HashMap::new();
-        for instance in &tree.cells()[0].instances {
-            instance_transforms.insert(instance.name.clone(), instance.transform);
-            if !instance.name.is_empty() {
-                child_nets.insert(
-                    instance.name.as_str(),
-                    Nets::with_modules(tree, instance.cell, modules),
-                );
-            }
-        }
-        // Walk `tree.flat(0)` with structural instance segments so level-1
-        // holders and both top and child net lookups never split joined paths
-        // on '/' or collide between `"A/B"` and `"A"` -> `"B"`, and track any
-        // rendered net name that is ambiguous across distinct placements so
-        // child attribution is conservatively cleared on ambiguous nets.
-        #[derive(PartialEq, Eq)]
-        enum OriginKey {
-            Visited(usize, std::rc::Rc<str>),
-            Unvisited(Vec<String>, String),
-        }
-        let mut seen_top_origins: HashMap<String, OriginKey> = HashMap::new();
-        let mut ambiguous_top_nets: HashSet<String> = HashSet::new();
-        let mut seen_child_origins: HashMap<(String, String), OriginKey> = HashMap::new();
-        let mut ambiguous_child_nets: HashSet<(String, String)> = HashSet::new();
-
-        let mut walk = tree.flat(0);
-        while let Some(local) = walk.next() {
-            let local = local.map_err(overflow)?;
-            let message = local.message(tree);
-            let segs = walk.current_segments();
-            let path = local.path.to_string();
-            let (top_net, top_origin, top_amb_prefix) =
-                nets.at_segments(&segs, &path).resolve(&message.net);
-            if !top_net.is_empty() {
-                let key = match top_origin {
-                    Some((node, local_net)) => OriginKey::Visited(node, local_net),
-                    None => OriginKey::Unvisited(
-                        segs.iter().map(|s| (*s).to_string()).collect(),
-                        message.net.clone(),
-                    ),
-                };
-                if top_amb_prefix {
-                    ambiguous_top_nets.insert(top_net.clone());
-                } else if let Some(prev) = seen_top_origins.get(&top_net) {
-                    if *prev != key {
-                        ambiguous_top_nets.insert(top_net.clone());
-                    }
-                } else {
-                    seen_top_origins.insert(top_net.clone(), key);
-                }
-            }
-            let holder = match segs.first().copied() {
-                Some(inst) if !inst.is_empty() => {
-                    let below_segs = &segs[1..];
-                    let below_path = below_segs.join("/");
-                    let (child_net, child_origin, child_amb_prefix) = child_nets
-                        .get(inst)
-                        .map(|cn| {
-                            cn.at_segments(below_segs, &below_path)
-                                .resolve(&message.net)
-                        })
-                        .unwrap_or_else(|| (String::new(), None, false));
-                    if !child_net.is_empty() {
-                        let holder_key = (inst.to_string(), child_net.clone());
-                        let key = match child_origin {
-                            Some((node, local_net)) => OriginKey::Visited(node, local_net),
-                            None => OriginKey::Unvisited(
-                                below_segs.iter().map(|s| (*s).to_string()).collect(),
-                                message.net.clone(),
-                            ),
-                        };
-                        if child_amb_prefix {
-                            ambiguous_child_nets.insert(holder_key);
-                        } else if let Some(prev) = seen_child_origins.get(&holder_key) {
-                            if *prev != key {
-                                ambiguous_child_nets.insert(holder_key);
-                            }
-                        } else {
-                            seen_child_origins.insert(holder_key, key);
-                        }
-                    }
-                    (inst.to_string(), child_net)
-                }
-                _ => (String::new(), String::new()),
-            };
+        for flat in tree.flat(0) {
+            let flat = flat.map_err(overflow)?;
+            let message = flat.message(tree);
+            let path: &str = &flat.path;
             shapes.push(Shape {
                 layer: name(&message.layer),
-                rect: local.rect,
-                net: name(&top_net),
+                rect: flat.rect,
+                net: name(&nets.net(path, &message.net)),
             });
-            paths.push(path);
+            paths.push(path.to_string());
             local_nets.push(name(&message.net));
-            held.push(holder);
+            held.push(if path.is_empty() {
+                (String::new(), String::new())
+            } else {
+                let (instance, below) = path.split_once('/').unwrap_or((path, ""));
+                let net = inner
+                    .get(instance)
+                    .ok_or_else(|| Raised::key(instance))?
+                    .net(below, &message.net);
+                (instance.to_string(), net)
+            });
         }
-        if !ambiguous_top_nets.is_empty() || !ambiguous_child_nets.is_empty() {
-            for (shape, holder) in shapes.iter().zip(&mut held) {
-                if ambiguous_top_nets.contains(shape.net.as_ref())
-                    || (!holder.0.is_empty() && ambiguous_child_nets.contains(holder))
-                {
-                    *holder = (String::new(), String::new());
-                }
+        // Conservatively clear child attribution if any placement in the tree
+        // uses an empty name or contains '/' (forbidden by real circuits).
+        if has_unsafe_placement_name(tree) {
+            for holder in &mut held {
+                *holder = (String::new(), String::new());
             }
         }
         let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
@@ -492,7 +446,6 @@ impl Flat {
             quarter_cells,
             turned_plates,
             held,
-            instance_transforms,
             pins,
             nets,
         })
@@ -1348,10 +1301,11 @@ fn measure_entering(
     };
     let cell = cell_of(flat, check.pdk, &[])?;
     let rules = rules(tech, &flat.shapes, false)?;
+    let transforms = level1_transforms(check.tree);
     let (nets, problems) = measuring::measure_states_with_transforms_and_groups(
         &cell,
         &flat.held,
-        Some(&flat.instance_transforms),
+        Some(&transforms),
         &rules,
         tech,
         temperature_c,
@@ -1911,28 +1865,21 @@ fn mark_estimates(report: &mut ElectromigrationReport, limits: &Limits) {
     }
 }
 
-/// Marks `child` and `field` from `readings` on both `LayerCurrent.worst`
-/// and every wire/cut in `LayerCurrent.over` whose `instance` names a placed
-/// child.
+/// Marks `child` and `field` from `readings` on every wire/cut in
+/// `LayerCurrent.over` whose `instance` names a placed child.
 fn mark_children(report: &mut ElectromigrationReport, readings: &PoolReadings) {
-    let mark = |wire: &mut electromigration_report_rust_proto::ledare::WireCurrent| {
-        if wire.instance.is_empty() {
-            return;
-        }
-        if let Some(target) = readings.children.get(&wire.instance) {
-            wire.child = target.clone();
-        }
-        if let Some(field) = readings.child_fields.get(&wire.instance) {
-            wire.field = field.clone();
-        }
-    };
     for net in &mut report.nets {
         for measured in &mut net.layers {
-            if let Some(worst) = measured.worst.as_option_mut() {
-                mark(worst);
-            }
             for wire in &mut measured.over {
-                mark(wire);
+                if wire.instance.is_empty() {
+                    continue;
+                }
+                if let Some(target) = readings.children.get(&wire.instance) {
+                    wire.child = target.clone();
+                }
+                if let Some(field) = readings.child_fields.get(&wire.instance) {
+                    wire.field = field.clone();
+                }
             }
         }
     }

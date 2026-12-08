@@ -199,22 +199,24 @@ message WireCurrent {
   string instance = 15;
   string instance_net = 16;
   // The target of the child that the cell places as `instance`, by its
-  // exact declared field in `PoolReadings.children`, marked on both
-  // `LayerCurrent.worst` and `LayerCurrent.over`; empty where `instance`
-  // is empty or names no declared child.
+  // exact declared field in `PoolReadings.children`, marked on
+  // `LayerCurrent.over` only; empty on `LayerCurrent.worst` and where
+  // `instance` is empty or names no declared child.
   string child = 18;
   // The parent's declared child field name that `instance` fills, from
-  // `PoolReadings.child_fields`, marked on both `LayerCurrent.worst` and
-  // `LayerCurrent.over`; empty where `instance` is empty or names no
+  // `PoolReadings.child_fields`, marked on `LayerCurrent.over` only; empty
+  // on `LayerCurrent.worst` and where `instance` is empty or names no
   // declared child.
   string field = 22;
-  // The drawn shapes of the net crossed by the judged cross-section, or the
-  // cut rectangles of the judged cut / cut array, expressed in `instance`'s
+  // On `LayerCurrent.over` only (empty on `LayerCurrent.worst`): the drawn
+  // shapes of the net crossed by the judged cross-section, or the cut
+  // rectangles of the judged cut / cut array, expressed in `instance`'s
   // own top-cell frame via `inst.transform.checked_inverse()` when `instance`
   // is non-empty (or in this block's own top-cell frame when `instance` is
   // empty), canonically sorted by (x0, y0, x1, y1) and deduplicated.
   repeated Rect local_shapes = 23;
-  // For a wire cross-section (unset for cuts/cut arrays): the judged
+  // On `LayerCurrent.over` only for a wire cross-section (unset on
+  // `LayerCurrent.worst` and for cuts/cut arrays): the judged
   // cross-section's exact span in `instance`'s top-cell frame (or this
   // block's own top-cell frame when `instance` is empty), distinguishing
   // distinct cross-sections through the same drawn metal rectangle(s).

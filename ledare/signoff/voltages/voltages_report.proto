@@ -277,19 +277,11 @@ message VoltageCause {
   string node = 1;
   double beyond_v = 2;
   double volts = 3;
-  // For a finding held by a direct level-1 child `instance`: this node's
-  // name in `instance`'s own net terms (e.g. a port name of `instance`, an
-  // internal net of `instance`, or "X3:mid" for a sub-child's internal net),
-  // and whether the node is tied to one of `instance`'s ports (`true`) vs
-  // strictly internal to `instance` (`false`). Empty / false for top-cell
-  // devices.
-  string local_node = 4;
-  bool on_port = 5;
   // Every distinct child-local node of `instance` that maps to this parent
   // `node` and caused this finding, sorted by `node` (preserves all child
   // port identities when the parent shorts multiple child ports onto one
   // parent net). Empty for top-cell devices.
-  repeated LocalVoltageCause local_causes = 6;
+  repeated LocalVoltageCause local_causes = 4;
 }
 
 // One child-local net identity contributing to a parent `VoltageCause`.

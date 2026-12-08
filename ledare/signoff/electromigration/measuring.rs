@@ -4073,10 +4073,12 @@ fn layers(
             &measured.layer,
             planned_sections.saturating_add(2usize.saturating_mul(1 + places.len())),
         );
-        measured.worst = report.section(named, k, worst_run, zero).into();
+        measured.worst = report.section(named, k, worst_run, zero, false).into();
         for n in ordered(&places, &keyed, 0.0) {
             let (_, judged, ref wire) = worsts[place[&n]];
-            measured.over.push(report.section(n, judged, wire, zero));
+            measured
+                .over
+                .push(report.section(n, judged, wire, zero, true));
         }
         found.push(measured);
     }
@@ -4090,14 +4092,14 @@ fn layers(
             layer,
             ..Default::default()
         };
-        measured.worst = report.cut(named, k, zero).into();
+        measured.worst = report.cut(named, k, zero, false).into();
         let over: Vec<usize> = ks
             .iter()
             .copied()
             .filter(|&k| c.limit[k] > 0.0 && c.key[k] > 1.0)
             .collect();
         for k in ordered(&over, &c.key, 0.0) {
-            measured.over.push(report.cut(k, k, zero));
+            measured.over.push(report.cut(k, k, zero, true));
         }
         found.push(measured);
     }
@@ -5540,8 +5542,18 @@ impl Report<'_> {
     /// worst.py's `_section`: cross-section `k` named, by its own display
     /// figures, with what was judged at cross-section `judged` and provenance
     /// derived from `run` (every over-limit section of the straight run, or
-    /// `[judged]` for a non-over worst) and `judged`'s geometry atoms.
-    fn section(&self, k: usize, judged: usize, run: &[usize], zero: f64) -> WireCurrent {
+    /// `[judged]` for a non-over worst). `local_shapes` and `local_span` are
+    /// recorded only when `record_atoms` is true (`LayerCurrent.over`); inverse
+    /// transform validation still clears `instance` and `instance_net` on both
+    /// `worst` and `over` when a child transform is missing or uninvertible.
+    fn section(
+        &self,
+        k: usize,
+        judged: usize,
+        run: &[usize],
+        zero: f64,
+        record_atoms: bool,
+    ) -> WireCurrent {
         let store = &self.worst.section;
         let named_section = &self.network.sections[k];
         let judged_section = &self.network.sections[judged];
@@ -5556,13 +5568,26 @@ impl Report<'_> {
             self.drawn.crossed(judged_section)
         };
         let (mut instance, mut instance_net) = self.run_holder(run);
-        let (local_shapes, local_span) = self.drawn.resolve_section_atoms(
-            &judged_crossed,
-            judged_section.span(),
-            judged_section.exact_at,
-            &mut instance,
-            &mut instance_net,
-        );
+        let (local_shapes, local_span) = if record_atoms {
+            self.drawn.resolve_section_atoms(
+                &judged_crossed,
+                judged_section.span(),
+                judged_section.exact_at,
+                &mut instance,
+                &mut instance_net,
+            )
+        } else {
+            if !instance.is_empty() {
+                let _ = self.drawn.resolve_section_atoms(
+                    &judged_crossed,
+                    judged_section.span(),
+                    judged_section.exact_at,
+                    &mut instance,
+                    &mut instance_net,
+                );
+            }
+            (Vec::new(), None)
+        };
         let mut wire = WireCurrent {
             value_ma: value,
             limit_ma: limit,
@@ -5589,7 +5614,9 @@ impl Report<'_> {
 
     /// worst.py's `_cut`: cut `k` named, by its own display figures, with what
     /// was judged at cut `judged` and provenance derived from `judged`.
-    fn cut(&self, k: usize, judged: usize, zero: f64) -> WireCurrent {
+    /// `local_shapes` is recorded only when `record_atoms` is true
+    /// (`LayerCurrent.over`).
+    fn cut(&self, k: usize, judged: usize, zero: f64, record_atoms: bool) -> WireCurrent {
         let store = &self.worst.cut;
         let named_cut = &self.network.cuts[k];
         let judged_cut = &self.network.cuts[judged];
@@ -5611,9 +5638,17 @@ impl Report<'_> {
                 .collect()
         };
         let (mut instance, mut instance_net) = self.drawn.cut_holder(judged_cut.shapes.as_slice());
-        let local_shapes =
+        let local_shapes = if record_atoms {
             self.drawn
-                .resolve_rects(&judged_rects, &mut instance, &mut instance_net);
+                .resolve_rects(&judged_rects, &mut instance, &mut instance_net)
+        } else {
+            if !instance.is_empty() {
+                let _ = self
+                    .drawn
+                    .resolve_rects(&judged_rects, &mut instance, &mut instance_net);
+            }
+            Vec::new()
+        };
         let mut wire = WireCurrent {
             value_ma: value,
             limit_ma: limit,
