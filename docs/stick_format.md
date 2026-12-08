@@ -1532,13 +1532,19 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   (`Declarations.fill_groups`), neighbours or not, where no row of cells stands
   between them, as the merged markers keep none: so two capacitor rows either
   side of a rail stand as near as their other rules allow. Each row is named at
-  most once. Where a statement's named passive rows span another statement's
-  passive row in one frame, the front end refuses it at the statement before
-  drawing (mixed placed-block and passive spans and blocks-only bridges are left
-  to `finish`); `finish` refuses any statement area (box or bridge) that
-  overlaps or touches another statement's exclusion or an unnamed placed block's
-  stated exclusion. A row of a diode, a row of transistors, a rail and a track
-  are refused.
+  most once. Of frames side by side, a statement's rows stand in one frame: the
+  rows' placement refuses one whose rows stand in two, as its box would join the
+  frames across gaps that the routing moves; state one for each frame. The other
+  frames' fill exclusions keep their space from the box that a statement draws
+  over one row's cells, and across from the span of its cells' areas in two rows
+  or more, whatever the rows' heights
+  ([layout.md, Frames side by side](layout.md#frames-side-by-side)). Where a
+  statement's named passive rows span another statement's passive row in one
+  frame, the front end refuses it at the statement before drawing (mixed
+  placed-block and passive spans and blocks-only bridges are left to `finish`);
+  `finish` refuses any statement area (box or bridge) that overlaps or touches
+  another statement's exclusion or an unnamed placed block's stated exclusion. A
+  row of a diode, a row of transistors, a rail and a track are refused.
 
 | Written | Says |
 | -- | -- |

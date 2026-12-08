@@ -1500,19 +1500,21 @@ placed = place_rows([first, second, compensation], align = "top")
   each moving with its row, and the lowering keeps them so where it moves the
   frames, its frame-clearance pairs those of the cells' shapes that face a
   neighbouring frame. The seam's table between two facing shapes reads the
-  layers that their two rows draw, a row of cells' its cells'. The cells of one
-  `exclude_fill` in two frames keep their fill markers and stated areas the fill
-  exclusion's space apart (20 µm on GF180MCU), so that the statement's box never
-  joins two frames, where cells side by side in one row may merge theirs: across
-  frames, whether two areas join would turn on gaps and row heights that the
-  lowering moves. A box that a frame's own cells' areas draw keeps the other
-  frames' fill exclusions its space. So a large layout of frames side by side
-  can be cut into subcells, each frame holding one, each lowered apart (see
-  [Subcells](#subcells)). A frame of rows of cells aligns at a tap row that it
-  holds, a substrate tie spanning its cells, or at its top or bottom: a row of
-  cells has no rail of its own. A `meet` joins two rows of one frame; one whose
-  rows stand in two frames is refused, as frames stand as far apart as the rules
-  between their shapes ask, and so no cell abuts another frame's.
+  layers that their two rows draw, a row of cells' its cells'. An
+  `exclude_fill`'s members stand in one frame: one whose rows of cells or
+  passive rows stand in two is refused, as its box would join the frames across
+  gaps that the lowering moves; state one for each frame. The other frames' fill
+  exclusions keep their space (20 µm on GF180MCU) from the box that a statement
+  draws over one row's cells, which moves with the row, and across from the span
+  of a statement's cells' areas in two rows or more, whatever the rows' heights,
+  as its box grows as the lowering moves the rows apart. So a large layout of
+  frames side by side can be cut into subcells, each frame holding one, each
+  lowered apart (see [Subcells](#subcells)). A frame of rows of cells aligns at
+  a tap row that it holds, a substrate tie spanning its cells, or at its top or
+  bottom: a row of cells has no rail of its own. A `meet` joins two rows of one
+  frame; one whose rows stand in two frames is refused, as frames stand as far
+  apart as the rules between their shapes ask, and so no cell abuts another
+  frame's.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own

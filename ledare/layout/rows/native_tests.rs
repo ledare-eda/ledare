@@ -862,128 +862,172 @@ mod rows_of_cells {
         }
     }
 
-    /// Frames side by side on gf180mcuD, each one row of cells, `row_k`
-    /// in frame `frame_k`, of one cell, `X<k>`, of module `cell_<k>`, which
-    /// draws `cells[k]`, each a layer and a rectangle; the cells `grouped`,
-    /// by index, of one `exclude_fill`; `gaps` between the frames, and
-    /// placed again `apart` where a lowering's solve put them: the review
-    /// of step 7's repeat (scratch/pr302_rereview's `framed_placement`).
-    fn framed(
-        cells: &[&[(&str, Rect)]],
-        grouped: &[usize],
-        gaps: &[StatedGap],
-        apart: Option<&[i64]>,
-    ) -> Placing<Placement> {
-        use buffa::MessageField;
-        use cell_rust_proto::ledare as cell;
-        use circuit_rust_proto::ledare as circuit;
-        let tech = tech("gf180mcuD");
-        let instance = |k: usize| format!("X{k}");
-        let module = |k: usize| format!("cell_{k}");
-        let mut libraries = BTreeMap::new();
-        let mut modules = BTreeMap::new();
-        let mut instances = BTreeMap::new();
-        let mut frames = Vec::new();
-        for (k, drawn) in cells.iter().enumerate() {
-            let shapes = (drawn.iter())
-                .map(|(layer, r)| cell::Shape {
-                    layer: layer.to_string(),
-                    rect: MessageField::some(cell::Rect {
-                        x0: r.x0,
-                        y0: r.y0,
-                        x1: r.x1,
-                        y1: r.y1,
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                })
-                .collect();
-            libraries.insert(
-                module(k),
-                cell::Library {
-                    pdk: tech.name().into(),
-                    top: module(k),
-                    cells: vec![cell::Cell {
-                        name: module(k),
-                        body: Some(cell::cell::Body::Geometry(Box::new(cell::Geometry {
-                            shapes,
+    /// Frames side by side on gf180mcuD, bottoms aligned, of cells `X<k>` of
+    /// modules `cell_<k>`, each drawing `cells[k]`, each a layer and a
+    /// rectangle: frame `frame_<f>` holds a row of cells, `row_<k>`, of each
+    /// cell of `frames[f]`, top to bottom, at least 5 um apart, but the cell
+    /// `capacitor`, whose row is a row of a capacitor, `cap`, of C1, in its
+    /// stead; the cells `grouped`, by index, of one `exclude_fill`, the
+    /// capacitor's row among them; `gaps` between the frames, and placed
+    /// again where a lowering's solve put them, each frame's rows' gaps `at`
+    /// and the frames' gaps `apart`: the reviews of step 7's repeats
+    /// (scratch/pr302_round3's `framed_placement`).
+    struct Framed<'a> {
+        cells: &'a [&'a [(&'a str, Rect)]],
+        frames: &'a [&'a [usize]],
+        capacitor: Option<usize>,
+        grouped: &'a [usize],
+        gaps: &'a [StatedGap],
+    }
+
+    impl Framed<'_> {
+        fn placed(&self, at: Option<&[Vec<i64>]>, apart: Option<&[i64]>) -> Placing<Placement> {
+            use crate::declarations::Capacitors;
+            use buffa::MessageField;
+            use cell_rust_proto::ledare as cell;
+            use circuit_rust_proto::ledare as circuit;
+            let tech = tech("gf180mcuD");
+            let instance = |k: usize| format!("X{k}");
+            let module = |k: usize| format!("cell_{k}");
+            let mut libraries = BTreeMap::new();
+            let mut modules = BTreeMap::new();
+            let mut instances = BTreeMap::new();
+            for (k, drawn) in self.cells.iter().enumerate() {
+                if Some(k) == self.capacitor {
+                    continue;
+                }
+                let shapes = (drawn.iter())
+                    .map(|(layer, r)| cell::Shape {
+                        layer: layer.to_string(),
+                        rect: MessageField::some(cell::Rect {
+                            x0: r.x0,
+                            y0: r.y0,
+                            x1: r.x1,
+                            y1: r.y1,
                             ..Default::default()
-                        }))),
+                        }),
                         ..Default::default()
-                    }],
-                    ..Default::default()
-                },
-            );
-            modules.insert(
-                module(k),
-                circuit::Module {
-                    name: module(k),
-                    ..Default::default()
-                },
-            );
-            instances.insert(
-                instance(k),
-                circuit::Instance {
-                    name: instance(k),
-                    module: module(k),
-                    ..Default::default()
-                },
-            );
-            frames.push(Some(Frame {
-                name: format!("frame_{k}"),
-                rows: vec![Native::Instances(Instances {
+                    })
+                    .collect();
+                libraries.insert(
+                    module(k),
+                    cell::Library {
+                        pdk: tech.name().into(),
+                        top: module(k),
+                        cells: vec![cell::Cell {
+                            name: module(k),
+                            body: Some(cell::cell::Body::Geometry(Box::new(cell::Geometry {
+                                shapes,
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                );
+                modules.insert(
+                    module(k),
+                    circuit::Module {
+                        name: module(k),
+                        ..Default::default()
+                    },
+                );
+                instances.insert(
+                    instance(k),
+                    circuit::Instance {
+                        name: instance(k),
+                        module: module(k),
+                        ..Default::default()
+                    },
+                );
+            }
+            let row = |k: usize| {
+                if Some(k) == self.capacitor {
+                    return Native::Capacitors(Capacitors {
+                        names: vec!["C1".to_string()],
+                        name: Value::from("cap"),
+                        contacts: Value::from("left"),
+                        turned: Vec::new(),
+                        source: None,
+                    });
+                }
+                Native::Instances(Instances {
                     left: vec![instance(k)],
                     right: None,
                     name: Value::from(format!("row_{k}").as_str()),
                     mirrored: Vec::new(),
                     turned: Vec::new(),
                     source: None,
-                })],
-                gaps: Vec::new(),
-                images: Vec::new(),
-            }));
+                })
+            };
+            let frames: Vec<Option<Frame>> = (self.frames.iter().enumerate())
+                .map(|(f, held)| {
+                    Some(Frame {
+                        name: format!("frame_{f}"),
+                        rows: held.iter().map(|&k| row(k)).collect(),
+                        gaps: vec![StatedGap::AtLeast(5_000); held.len() - 1],
+                        images: Vec::new(),
+                    })
+                })
+                .collect();
+            let groups = [FillGroup {
+                instances: (self.grouped.iter())
+                    .filter(|&&k| Some(k) != self.capacitor)
+                    .map(|&k| instance(k))
+                    .collect(),
+                rows: (self.grouped.iter())
+                    .filter(|&&k| Some(k) == self.capacitor)
+                    .map(|_| "cap".to_string())
+                    .collect(),
+            }];
+            let given = Given {
+                tech: &tech,
+                least: LeastRows::default(),
+                devices: &Default::default(),
+                grounds: &Default::default(),
+                resistors: &Default::default(),
+                capacitors: &Default::default(),
+                diodes: &Default::default(),
+                children: Children {
+                    instances: &instances,
+                    cells: &libraries,
+                    differing: &Default::default(),
+                    modules: &modules,
+                    subcells: &Default::default(),
+                },
+                matched: &Default::default(),
+                current: &[],
+                single: &[],
+                single_at: &[],
+                untaken: &Default::default(),
+                uncontacted: &Default::default(),
+                script: false,
+                rows: (0x302, PLACED.fetch_add(1, Ordering::Relaxed)),
+                fill_groups: &groups,
+                units: &Default::default(),
+            };
+            let heights;
+            let at = match (at, apart) {
+                (Some(at), _) => Some(at),
+                (None, Some(_)) => {
+                    heights = (self.frames.iter())
+                        .map(|held| vec![5_000; held.len() - 1])
+                        .collect::<Vec<_>>();
+                    Some(heights.as_slice())
+                }
+                (None, None) => None,
+            };
+            place_frames(
+                &given,
+                &frames,
+                self.gaps,
+                &Value::from("bottom"),
+                &[],
+                at,
+                apart,
+                &[],
+            )
         }
-        let groups = [FillGroup {
-            instances: grouped.iter().map(|&k| instance(k)).collect(),
-            rows: Vec::new(),
-        }];
-        let given = Given {
-            tech: &tech,
-            least: LeastRows::default(),
-            devices: &Default::default(),
-            grounds: &Default::default(),
-            resistors: &Default::default(),
-            capacitors: &Default::default(),
-            diodes: &Default::default(),
-            children: Children {
-                instances: &instances,
-                cells: &libraries,
-                differing: &Default::default(),
-                modules: &modules,
-                subcells: &Default::default(),
-            },
-            matched: &Default::default(),
-            current: &[],
-            single: &[],
-            single_at: &[],
-            untaken: &Default::default(),
-            uncontacted: &Default::default(),
-            script: false,
-            rows: (0x302, PLACED.fetch_add(1, Ordering::Relaxed)),
-            fill_groups: &groups,
-            units: &Default::default(),
-        };
-        let heights = vec![Vec::new(); cells.len()];
-        place_frames(
-            &given,
-            &frames,
-            gaps,
-            &Value::from("bottom"),
-            &[],
-            apart.map(|_| heights.as_slice()),
-            apart,
-            &[],
-        )
     }
 
     /// The gaps between `placed`'s frames, between their envelopes.
@@ -994,74 +1038,105 @@ mod rows_of_cells {
     }
 
     #[test]
-    fn replaying_frames_where_they_were_placed_takes_their_gaps() {
-        // On gf180mcuD, whose NDMY shapes keep 20 um apart or merge (DE.4):
-        // frame_0's marker of no group high up, frame_1's 5 um square of an
-        // `exclude_fill` group and frame_2's tall one of the group, the
-        // second gap pinned at 0. One group's shapes in two frames keep the
-        // fill exclusion's space, so that no box joins the frames: frame_2
-        // stands 20 um from frame_1, and placed again there, the gap pinned
-        // at 0 holds what the rules ask, as the first placement read it.
-        // With the space between the group's markers waived, frame_2 stood
-        // 14 um from frame_1, where the box over their areas came 1 um from
-        // frame_0's marker, and fell back to the whole space only once
-        // placed; placed again, the gap read the waiver and asked exactly
-        // 14 um (the review of step 7's repeat).
-        let r = Rect::new;
-        let (foot, tall, high) = (
-            r(0, 0, 5_000, 5_000),
-            r(0, 0, 5_000, 55_000),
-            r(0, 50_000, 5_000, 55_000),
-        );
-        let cells: &[&[(&str, Rect)]] = &[
-            &[("ndmy", high), ("m1", foot)],
-            &[("ndmy", foot), ("pmndmy", foot)],
-            &[("ndmy", tall), ("pmndmy", tall)],
-        ];
-        let gaps = [StatedGap::Nm(1_000), StatedGap::Nm(0)];
-        let placed = framed(cells, &[1, 2], &gaps, None).expect("placed");
-        let apart = gaps_of(&placed);
-        assert_eq!(apart, [1_000, 20_000]);
-        assert!(placed.frames.iter().all(|f| f.bridges.is_empty()));
-        let again = framed(cells, &[1, 2], &gaps, Some(&apart)).expect("placed again");
-        assert_eq!(gaps_of(&again), apart);
+    fn an_exclude_fill_whose_members_stand_in_two_frames_is_refused() {
+        // A statement's members stand in one frame of frames side by side:
+        // its box would join the frames across the gaps that the routing
+        // moves, one box over every member where it names a passive row,
+        // whatever stands between (the review of step 7's third round: a row
+        // of a capacitor and a cell two frames apart, whose box overlapped
+        // the middle frame's cell's exclusion, which `finish` refuses). So
+        // is a statement of cells alone, whose box no rule can join two
+        // frames by, which a statement for each frame draws alike.
+        let r = Rect::new(0, 0, 5_000, 5_000);
+        let cell: &[(&str, Rect)] = &[("ndmy", r), ("pmndmy", r)];
+        let gaps = [StatedGap::AtLeast(30_000), StatedGap::AtLeast(30_000)];
+        for (capacitor, members) in [(Some(0), "'cap'"), (None, "'X0', 'X2'")] {
+            let found = Framed {
+                cells: &[cell, cell, cell],
+                frames: &[&[0], &[1], &[2]],
+                capacitor,
+                grouped: &[0, 2],
+                gaps: &gaps,
+            }
+            .placed(None, None);
+            let members = match capacitor {
+                Some(_) => format!("'X2', {members}"),
+                None => members.to_string(),
+            };
+            assert_eq!(
+                found,
+                Err(Failure::Error(Error::Rows(format!(
+                    "place_frames: an `exclude_fill` of {members} has members in frames \
+                     'frame_0' and 'frame_2', but a statement's members stand in one frame \
+                     of frames side by side: the fill exclusion that it draws over them would \
+                     join the frames across their gaps, which the routing moves; state one \
+                     `exclude_fill` for each frame"
+                ))))
+            );
+        }
     }
 
     #[test]
-    fn frames_keep_a_groups_fill_exclusions_apart_so_that_no_box_joins_them() {
-        // On gf180mcuD: frame_0's tall cell and frame_1's 5 um square, of one
-        // `exclude_fill` group, the gap between them at least 14 um, and
-        // frame_2's marker of no group high up, its gap pinned at 0. The
-        // group's shapes keep the fill exclusion's 20 um across the frames,
-        // so no frame holds a box over two frames' areas; placed again with
-        // the first gap widened, as a lowering's routing widens it, nothing
-        // that a narrower gap drew holds frame_2 off. Narrower than the
-        // 20 um, as a solve that waived the space could leave it, is
-        // refused. With the space waived, the first placement drew a box
-        // over the two frames' areas 14 um apart, which held frame_2 off
-        // where the widened gap left no box (the review of step 7's repeat).
+    fn a_groups_areas_in_two_rows_keep_the_other_frames_fill_exclusions_across() {
+        // On gf180mcuD, whose NDMY shapes keep 20 um apart or merge (DE.4):
+        // frame_0 holds a cell of an `exclude_fill` group in each of two
+        // rows, a 5 um square over a 40 um bar, at least 5 um apart, over
+        // which the group's statement draws one box; frame_1's marker of no
+        // group stands high up. The box grows up as a lowering raises the
+        // square's row, so frame_1's marker keeps the fill exclusion's
+        // space from the band of the group's areas across, whatever their
+        // heights: 20 um from the bar's end, where a box held by one row let
+        // it stand 2.5 um away, and the box that a raised row grew came
+        // 10.3 um from it, which `finish` refused (the review of step 7's
+        // third round). Placed again with the square's row raised 10 um,
+        // the gap holds, and the box that `finish` draws there keeps the
+        // space.
         let r = Rect::new;
-        let (foot, tall, high) = (
+        let (top, base, high) = (
             r(0, 0, 5_000, 5_000),
-            r(0, 0, 5_000, 55_000),
-            r(0, 50_000, 5_000, 55_000),
+            r(0, 0, 40_000, 5_000),
+            r(0, 35_000, 5_000, 40_000),
         );
         let cells: &[&[(&str, Rect)]] = &[
-            &[("ndmy", tall), ("pmndmy", tall)],
-            &[("ndmy", foot), ("pmndmy", foot)],
-            &[("ndmy", high), ("m1", foot)],
+            &[("ndmy", top), ("pmndmy", top)],
+            &[("ndmy", base), ("pmndmy", base)],
+            &[("ndmy", high), ("m1", top)],
         ];
-        let gaps = [StatedGap::AtLeast(14_000), StatedGap::Nm(0)];
-        let placed = framed(cells, &[0, 1], &gaps, None).expect("placed");
-        assert_eq!(gaps_of(&placed), [20_000, 0]);
+        let gaps = [StatedGap::AtLeast(2_500)];
+        let framed = Framed {
+            cells,
+            frames: &[&[0, 1], &[2]],
+            capacitor: None,
+            grouped: &[0, 1],
+            gaps: &gaps,
+        };
+        let placed = framed.placed(None, None).expect("placed");
+        assert_eq!(gaps_of(&placed), [20_000]);
         assert!(placed.frames.iter().all(|f| f.bridges.is_empty()));
-        let widened = framed(cells, &[0, 1], &gaps, Some(&[26_000, 0])).expect("placed again");
-        assert_eq!(gaps_of(&widened), [26_000, 0]);
-        let narrowed = framed(cells, &[0, 1], &gaps, Some(&[14_000, 0]));
+        let raised = [vec![15_000], Vec::new()];
+        let again = framed
+            .placed(Some(&raised), Some(&[20_000]))
+            .expect("placed again with the square's row raised");
+        assert_eq!(gaps_of(&again), [20_000]);
+        // The box that `finish` draws over the areas where they stand, and
+        // frame_1's marker.
+        let tech = tech("gf180mcuD");
+        let areas: Vec<(usize, Rect)> = (again.cell_shapes.iter())
+            .filter(|c| c.shape.layer == "pmndmy")
+            .map(|c| (0, c.shape.rect))
+            .collect();
+        let [(_, drawn)] = placed::cell_rules::bridges(&tech, &areas)[..] else {
+            panic!("one box over {areas:?}");
+        };
+        let marker = (again.cell_shapes.iter())
+            .find(|c| c.row == "row_2" && c.shape.layer == "ndmy")
+            .expect("frame_1's marker")
+            .shape
+            .rect;
+        let square = u128::from(20_000_u64).pow(2);
         assert!(
-            matches!(&narrowed, Err(Failure::Error(Error::Rows(words)))
-                if words.contains("ask at least 20000 nm")),
-            "{narrowed:?}"
+            drawn.squared_distance(&marker).is_some_and(|d| d >= square),
+            "{drawn:?} and {marker:?}"
         );
     }
 

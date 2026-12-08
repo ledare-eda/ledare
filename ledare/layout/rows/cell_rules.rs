@@ -29,7 +29,8 @@
 //!   by side waive the space between two markers of one group, which the
 //!   layout merges (`instances::beside_cells`); frames side by side keep a
 //!   group's boxes, which they hold within each frame (`native::held_bridges`),
-//!   and waive nothing across frames (facing.rs, `facing_groups`).
+//!   a group's areas in two rows as a band across (facing.rs, `facing_bands`),
+//!   and a statement's members in one frame (`native::one_frame_each`).
 
 use geometry::Rect;
 use std::collections::{BTreeMap, BTreeSet};

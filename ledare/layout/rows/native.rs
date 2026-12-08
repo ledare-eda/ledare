@@ -688,8 +688,8 @@ pub struct Placement {
 /// ([`Placement::cell_shapes`]): the shape, its row of cells, and of a fill
 /// marker of a cell of an `exclude_fill` group within its cell's stated
 /// areas, its stated areas among them, its group (`instances::fill_tags`),
-/// whose shapes in another frame it keeps the fill exclusion's space from
-/// (`placed::facing`, `facing_groups`).
+/// whose areas in two rows of the frame the facing keeps as a band across
+/// (`placed::facing`, `facing_bands`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CellShape {
     pub shape: Shape,
@@ -4951,6 +4951,7 @@ fn frames_placed(
     // An instance is one cell, placed once across the frames too.
     let every_row: Vec<Native> = frames.iter().flat_map(|f| f.rows.iter().cloned()).collect();
     placed_once(&every_row, "place_frames")?;
+    one_frame_each(given.fill_groups, &frames)?;
     let stated: Vec<StatedGap> = if gaps.is_empty() {
         vec![StatedGap::AtLeast(0); frames.len() - 1]
     } else {
@@ -5157,6 +5158,48 @@ fn frames_placed(
     merged(&frames, moved, bridges, &offsets, &stated, aligned, &words)
 }
 
+/// Refuse an `exclude_fill` group of `groups` whose members, rows of cells'
+/// instances and passive rows, stand in two of `frames` or more: the fill
+/// exclusion that its statement draws over them, one box over every member
+/// where it names a passive row, would join the frames across the gaps
+/// between them, which a lowering moves, and cover whatever stands there
+/// (decisions/layout_library.md, "Frames side by side keep each
+/// `exclude_fill`'s members in one frame, ...").
+fn one_frame_each(groups: &[FillGroup], frames: &[Frame]) -> Placing<()> {
+    for group in groups {
+        let holds = |f: &Frame| {
+            f.rows.iter().any(|r| match r {
+                Native::Instances(i) => (i.left.iter())
+                    .chain(i.right.iter().flatten())
+                    .any(|n| group.instances.contains(n)),
+                other => other
+                    .name_value()
+                    .str()
+                    .is_some_and(|n| group.rows.iter().any(|g| g == n)),
+            })
+        };
+        let found: Vec<String> = (frames.iter())
+            .filter(|f| holds(f))
+            .map(|f| quoted(&f.name))
+            .collect();
+        if found.len() > 1 {
+            let members: Vec<String> = (group.instances.iter())
+                .chain(&group.rows)
+                .map(|m| quoted(m))
+                .collect();
+            return refused(format!(
+                "place_frames: an `exclude_fill` of {} has members in frames {}, but a \
+                 statement's members stand in one frame of frames side by side: the fill \
+                 exclusion that it draws over them would join the frames across their gaps, \
+                 which the routing moves; state one `exclude_fill` for each frame",
+                members.join(", "),
+                found.join(" and ")
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Refuse a row's name or a passive device in two of `frames` (native.py's
 /// `_unique_rows`).
 fn unique_rows(frames: &[Frame]) -> Placing<()> {
@@ -5325,10 +5368,9 @@ fn envelope(rows: &[Row]) -> Result<Rect> {
 /// decisions/routing.md, "Frames of rows stand side by side, ..."). Then
 /// the boxes that its groups' statements draw over its cells' stated areas
 /// (`bridges`), each owned by its row, with its group: the facing keeps the
-/// other frames' fill exclusions their space from them, and a group's shapes
-/// in two frames the fill exclusion's space, so that no box joins two frames
-/// (layout_library.md, "Frames side by side keep an `exclude_fill` group's
-/// fill exclusions apart across them, ...").
+/// other frames' fill exclusions their space from them, and from the band
+/// across of a group's areas in two rows (layout_library.md, "Frames side by
+/// side keep each `exclude_fill`'s members in one frame, ...").
 fn facing_frame<'a>(native: &'a Placement, bridges: &'a [Bridge]) -> placed::facing::Frame<'a> {
     fn spaced(s: &Shape) -> spacing::Shape<'_> {
         spacing::Shape {
@@ -5400,10 +5442,13 @@ fn clearance(given: &Given<'_>, left: &[Placement], right: &Placement) -> Placin
 
 /// The boxes that the `exclude_fill` groups' statements draw over the
 /// stated areas of `frame`'s cells, as they stand (`placed::cell_rules::bridges`),
-/// each owned by the row of its group's area that stands furthest right in
-/// it, the last of them ([`Bridge`]). A frame's alone: the facing keeps one
-/// group's shapes in two frames the fill exclusion's space apart, so that no
-/// box joins two frames.
+/// of each group whose areas stand in one row of cells, each owned by that
+/// row ([`Bridge`]): as a row's cells stand at one place among each other,
+/// the box moves with the row, wherever a lowering moves it. A group's
+/// areas in two rows or more are a band across, which the facing derives
+/// from them (`placed::facing`'s `facing_bands`), as their box grows as the
+/// lowering moves the rows apart. A frame's alone: a statement's members
+/// stand in one frame ([`frames_placed`]).
 fn held_bridges(tech: &Tech, frame: &Placement) -> Vec<Bridge> {
     let Some((exclusion, stated, _)) = placed::cell_rules::fill_exclusion(tech) else {
         return Vec::new();
@@ -5412,13 +5457,18 @@ fn held_bridges(tech: &Tech, frame: &Placement) -> Vec<Bridge> {
         .filter(|c| c.shape.layer == stated)
         .filter_map(|c| c.group.map(|g| (g, c.shape.rect, c.row.as_str())))
         .collect();
-    let plain: Vec<(usize, Rect)> = areas.iter().map(|&(g, r, _)| (g, r)).collect();
+    // Each group's rows, of which those of one row alone are held.
+    let mut rows: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+    for &(g, _, row) in &areas {
+        rows.entry(g).or_default().insert(row);
+    }
+    let plain: Vec<(usize, Rect)> = (areas.iter())
+        .filter(|(g, _, _)| rows.get(g).is_some_and(|r| r.len() == 1))
+        .map(|&(g, r, _)| (g, r))
+        .collect();
     let mut held = Vec::new();
     for (group, rect) in placed::cell_rules::bridges(tech, &plain) {
-        let furthest = (areas.iter())
-            .filter(|(g, r, _)| *g == group && rect.contains(r))
-            .max_by_key(|(_, r, _)| r.x1);
-        if let Some(&(_, _, row)) = furthest {
+        if let Some(row) = rows.get(&group).and_then(|r| r.first()) {
             held.push(Bridge {
                 layer: exclusion.to_string(),
                 rect,

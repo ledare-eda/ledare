@@ -7434,6 +7434,7 @@ mod _core {
                     left_edges: (none(), none()),
                     right_edges: (none(), none()),
                     plate: "",
+                    across: false,
                 }))
             }
         }

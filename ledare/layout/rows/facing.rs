@@ -71,9 +71,12 @@ pub struct Frame<'a> {
 /// Two shapes of frames side by side that placement keeps apart: `left`,
 /// of an earlier frame, and `right`, of a later one, as they stand, each
 /// between its edges; the `space` that they keep; each one's bottom and
-/// top as the frames' rows move apart; and, for a MIM capacitor's top
-/// plate's projection against metal of its layer, which of the two the
-/// projection is (`plate`: "", "left" or "right").
+/// top as the frames' rows move apart; for a MIM capacitor's top plate's
+/// projection against metal of its layer, which of the two the projection
+/// is (`plate`: "", "left" or "right"); and whether they keep apart across
+/// alone, whatever their heights (`across`), as a band of an `exclude_fill`
+/// group's areas in two rows or more keeps another frame's fill exclusion
+/// ([`facing_bands`]), which the Python copy doesn't hold.
 ///
 /// Mirrored: `ledare.layout.rows.facing.Facing`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +87,7 @@ pub struct Facing {
     pub left_edges: Edges,
     pub right_edges: Edges,
     pub plate: &'static str,
+    pub across: bool,
 }
 
 impl Facing {
@@ -144,12 +148,15 @@ impl From<tech::Error> for Error {
 /// the cells before a cell and the cell), a MIM capacitor's bottom plate's
 /// space by its piece, and two cuts of a layer whose PDK holds its arrays
 /// further apart the arrays' reach, as across a gap that a lowering may
-/// widen. Two shapes of one `exclude_fill` group's cells, its fill markers
-/// and stated areas and the boxes that its statement draws over them within a
-/// frame, keep the fill exclusion's space across frames, so that no box joins
-/// two frames ([`facing_groups`]). And a row of transistors' or taps' implant
-/// and well stay out of a row of cells' box, which no rule spaces
-/// ([`facing_boxes`]).
+/// widen. A box that an `exclude_fill` group's statement draws over its
+/// cells' areas within one row is a shape of the frame (`Frame::shapes`,
+/// owned by its row), which keeps the fill exclusion's space as its shapes
+/// do; a group's areas in two rows of a frame or more keep the other frame's
+/// fill exclusions its space across, whatever their heights
+/// ([`facing_bands`]). A statement's members stand in one frame, which the
+/// rows' placement holds (native.rs, `frames_placed`). And a row of
+/// transistors' or taps' implant and well stay out of a row of cells' box,
+/// which no rule spaces ([`facing_boxes`]).
 pub fn facing(
     tech: &Tech,
     least: LeastRows,
@@ -178,7 +185,7 @@ pub fn facing(
         facing_sides(tech, &seams, &left_sides, &right_sides, nearer, &mut found)?;
         facing_passives(tech, frame, k, right, left.len(), nearer, &mut found)?;
         facing_boxes(frame, k, right, left.len(), nearer, &mut found)?;
-        facing_groups(tech, frame, k, right, left.len(), nearer, &mut found)?;
+        facing_bands(tech, frame, k, right, left.len(), nearer, &mut found)?;
     }
     Ok(found)
 }
@@ -187,7 +194,8 @@ pub fn facing(
 /// frames `left` of it (native.py's `_clearance`): shapes nearer each other
 /// across y than their space keep it across x; a MIM capacitor's top
 /// plate's projection is kept from metal of its layer that overlaps it,
-/// but where the metal encloses it whole.
+/// but where the metal encloses it whole; a pair kept apart across alone
+/// ([`Facing::across`]) keeps it whatever their heights.
 pub fn clearance(
     tech: &Tech,
     least: LeastRows,
@@ -205,7 +213,7 @@ pub fn clearance(
             if !plate.overlaps(&metal) || metal.contains(&plate) {
                 continue;
             }
-        } else if !f.faces() {
+        } else if !f.across && !f.faces() {
             continue;
         }
         need = need.max(f.need());
@@ -576,6 +584,7 @@ fn pair(a: &Item<'_>, b: &Item<'_>, space: i64, plate: &'static str) -> Facing {
         left_edges: a.edges.clone(),
         right_edges: b.edges.clone(),
         plate,
+        across: false,
     }
 }
 
@@ -658,6 +667,7 @@ fn facing_passives(
                     left_edges: envelope_edges(row),
                     right_edges: edges,
                     plate: "",
+                    across: false,
                 });
             }
         }
@@ -677,6 +687,7 @@ fn facing_passives(
                     left_edges: edges,
                     right_edges: envelope_edges(row),
                     plate: "",
+                    across: false,
                 });
             }
         }
@@ -717,6 +728,7 @@ fn facing_boxes(
                     left_edges: envelope_edges(row),
                     right_edges: edges,
                     plate: "",
+                    across: false,
                 });
             }
         }
@@ -732,6 +744,7 @@ fn facing_boxes(
                     left_edges: edges,
                     right_edges: envelope_edges(row),
                     plate: "",
+                    across: false,
                 });
             }
         }
@@ -739,20 +752,70 @@ fn facing_boxes(
     Ok(())
 }
 
-/// The pairs of [`facing`] of two shapes of one `exclude_fill` group's
-/// cells, one of each frame (`Frame::groups`): its fill markers, its stated
-/// areas and the boxes that its statement draws over them within a frame.
-/// They keep the fill exclusion's space (GF180MCU's DE.4), each where its
-/// edges put it, so that the statement's box never joins two frames: two
-/// areas of one group nearer each other than the space would join under one
-/// box, which spans the gap between the frames, and whether they do would
-/// turn on gaps and heights that a lowering moves, which the placement, its
-/// replay and the lowering would each read apart (layout_library.md,
-/// "Frames side by side keep an `exclude_fill` group's fill exclusions apart
-/// across them, ..."). Two of them on the fill exclusion itself keep its
-/// space as any two shapes of it do ([`facing_sides`]). None on a PDK
+/// A band of a frame's ([`bands`]): the box across and up of an
+/// `exclude_fill` group's stated areas in two rows of the frame or more, as
+/// placed, and the edges of the lowest area's bottom and the highest's top.
+struct Band {
+    rect: Rect,
+    edges: Edges,
+}
+
+/// Of `native`, the `index`th frame, each `exclude_fill` group whose stated
+/// areas (`Frame::groups`, on the PDK's first stated fill exclusion) its
+/// rows of cells' cells hold in two rows or more: the box that the group's
+/// statement draws over them grows up and down as a lowering moves their
+/// rows apart, and its clusters may part, so it is held as a band across,
+/// the span of every area of the group in the frame, which the rows' heights
+/// don't move, as a frame's rows stand at one place across. None on a PDK
 /// without a fill exclusion (`cell_rules::fill_exclusion`).
-fn facing_groups(
+fn bands(tech: &Tech, native: &Frame<'_>, index: usize) -> Result<Vec<Band>, Error> {
+    let Some((_, stated, _)) = cell_rules::fill_exclusion(tech) else {
+        return Ok(Vec::new());
+    };
+    let mut by_group: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (i, s) in native.shapes.iter().enumerate() {
+        if let Some(g) = native.groups.get(i).copied().flatten()
+            && s.layer == stated
+        {
+            by_group.entry(g).or_default().push(i);
+        }
+    }
+    let mut found = Vec::new();
+    for areas in by_group.into_values() {
+        let rows: BTreeSet<Option<&str>> = areas.iter().map(|&i| native.owners[i]).collect();
+        if rows.len() < 2 {
+            continue;
+        }
+        let mut read_areas = Vec::with_capacity(areas.len());
+        for &i in &areas {
+            read_areas.push(read(native, index, i)?);
+        }
+        let (Some(lowest), Some(highest)) = (
+            read_areas.iter().min_by_key(|(_, r)| r.y0),
+            read_areas.iter().max_by_key(|(_, r)| r.y1),
+        ) else {
+            continue;
+        };
+        let rect = Rect::bounding(read_areas.iter().map(|(_, r)| *r)).expect("areas");
+        found.push(Band {
+            rect,
+            edges: (lowest.0.0.clone(), highest.0.1.clone()),
+        });
+    }
+    Ok(found)
+}
+
+/// The pairs of [`facing`] of a band of one frame's ([`bands`]) and each
+/// shape of the other frame's on the PDK's fill exclusion, and each of its
+/// bands, which keep the fill exclusion's space (GF180MCU's DE.4) across
+/// alone, whatever their heights ([`Facing::across`]): the box that the
+/// band's group's statement draws stands somewhere within its span across,
+/// as high or low as the lowering moves its rows, so the placement, its
+/// replay where the lowering put the frames, the lowering and `finish` all
+/// see a box that the other frame's fill exclusions keep their space from
+/// (layout_library.md, "Frames side by side keep each `exclude_fill`'s
+/// members in one frame, ...").
+fn facing_bands(
     tech: &Tech,
     left: &Frame<'_>,
     left_index: usize,
@@ -764,31 +827,53 @@ fn facing_groups(
     let Some((exclusion, _, space)) = cell_rules::fill_exclusion(tech) else {
         return Ok(());
     };
-    let tagged = |frame: &Frame<'_>| -> Vec<(usize, usize)> {
-        (0..frame.shapes.len())
-            .filter_map(|i| frame.groups.get(i).copied().flatten().map(|g| (i, g)))
-            .collect()
-    };
-    let mut rights = Vec::new();
-    for (j, group) in tagged(right) {
-        let (edges, rect) = read(right, right_index, j)?;
-        rights.push((j, group, edges, rect));
+    let (left_bands, right_bands) = (
+        bands(tech, left, left_index)?,
+        bands(tech, right, right_index)?,
+    );
+    if left_bands.is_empty() && right_bands.is_empty() {
+        return Ok(());
     }
-    for (i, group) in tagged(left) {
-        let (edges, a) = read(left, left_index, i)?;
-        for (j, other, other_edges, b) in &rights {
-            let both = left.shapes[i].layer == exclusion && right.shapes[*j].layer == exclusion;
-            if group != *other || both || a.x1 + space - b.x0 <= nearer {
-                continue;
+    // A frame's shapes on the fill exclusion, each with its edges and its
+    // rectangle between them, and then its bands.
+    let excluded =
+        |frame: &Frame<'_>, index: usize, bands: Vec<Band>| -> Result<Vec<Band>, Error> {
+            let mut found = Vec::new();
+            for (i, s) in frame.shapes.iter().enumerate() {
+                if s.layer == exclusion {
+                    let (edges, rect) = read(frame, index, i)?;
+                    found.push(Band { rect, edges });
+                }
             }
+            found.extend(bands);
+            Ok(found)
+        };
+    let mut pair = |a: &Band, b: &Band| {
+        if a.rect.x1 + space - b.rect.x0 > nearer {
             found.push(Facing {
-                left: a,
-                right: *b,
+                left: a.rect,
+                right: b.rect,
                 space,
-                left_edges: edges.clone(),
-                right_edges: other_edges.clone(),
+                left_edges: a.edges.clone(),
+                right_edges: b.edges.clone(),
                 plate: "",
+                across: true,
             });
+        }
+    };
+    // The right frame's shapes on the fill exclusion, then its bands, the
+    // last `banded` of them.
+    let banded = right_bands.len();
+    let theirs = excluded(right, right_index, right_bands)?;
+    for band in &left_bands {
+        for other in &theirs {
+            pair(band, other);
+        }
+    }
+    let ours = excluded(left, left_index, Vec::new())?;
+    for band in &theirs[theirs.len() - banded..] {
+        for other in &ours {
+            pair(other, band);
         }
     }
     Ok(())

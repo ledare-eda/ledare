@@ -860,11 +860,12 @@ fn between_frames<S: Solver + Clone>(
 /// them, and of each fill marker of a cell of an `exclude_fill` group, its
 /// stated areas among them, its group, as the placement gives them
 /// (`Frame.fill_markers`); then the boxes that its groups' statements draw
-/// over its cells' stated areas (`Frame.bridges`), each owned by its row of
-/// cells, with its group (rows/native.rs, `facing_frame`). The facing keeps
-/// one group's shapes in two frames the fill exclusion's space, as the
-/// placement and its replay do, so that no box joins two frames wherever the
-/// solve moves them.
+/// over its cells' stated areas within one row (`Frame.bridges`), each
+/// owned by its row of cells, with its group (rows/native.rs,
+/// `facing_frame`). The facing keeps a group's areas in two rows of a frame
+/// as a band across, which the other frames' fill exclusions keep their
+/// space from whatever the rows' heights, as the placement and its replay
+/// do (`rows_facing::facing`'s bands).
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
     let rows = placed
         .rows
@@ -1268,10 +1269,10 @@ fn within_reach(
             spaces.extend(placed::cell_rules::bottom_plates(tech, &layers, &rects));
         }
     }
-    // One `exclude_fill` group's shapes in the two frames, which keep the
-    // fill exclusion's space.
+    // A band of an `exclude_fill` group's areas in two rows of either frame,
+    // which keeps the other's fill exclusions the fill exclusion's space.
     let grouped = |f: &lowered_rows::Frame| !f.fill_markers.is_empty() || !f.bridges.is_empty();
-    if grouped(left) && grouped(right) {
+    if grouped(left) || grouped(right) {
         spaces.extend(placed::cell_rules::fill_exclusion(tech).map(|(_, _, space)| space));
     }
     let clearances: Vec<i64> = left_rows
@@ -1315,7 +1316,9 @@ fn difference(before: &str, after: &str, distance: i128, why: &str) -> Wide {
 /// right of `a`'s as placed) and the rows' offsets that the shapes' edges
 /// move with: across, the later right of the earlier by `across`; the
 /// later's shape above the earlier's, or below it; and a top plate's
-/// projection enclosed by the metal.
+/// projection enclosed by the metal. A pair kept apart across alone
+/// (`Facing::across`, a band of an `exclude_fill` group's areas in two rows)
+/// keeps the first alone, whatever the rows' heights.
 fn sides_apart(
     f: &Facing,
     a: &str,
@@ -1345,6 +1348,9 @@ fn sides_apart(
     let above = vec![rows(a_high, b_low, a_top + space - b_bottom)];
     let below = vec![rows(b_high, a_low, b_top + space - a_bottom)];
     let apart = vec![difference(a, b, across, why)];
+    if f.across {
+        return vec![apart];
+    }
     if f.plate.is_empty() {
         return vec![apart, above, below];
     }
@@ -1376,8 +1382,12 @@ fn sides_apart(
 /// Where `f`'s two shapes face each other, nearer than their space across
 /// y, and the later frame stands no further right of the earlier than they
 /// ask (`across`): a pinned gap's width that the rules set. Each strict
-/// bound is the least on the grid above what it exceeds.
+/// bound is the least on the grid above what it exceeds. A pair kept apart
+/// across alone (`Facing::across`) faces whatever the rows' heights.
 fn facing_at(f: &Facing, a: &str, b: &str, across: i128, grid: i128, why: &str) -> Vec<Wide> {
+    if f.across {
+        return vec![difference(b, a, -across, why)];
+    }
     let ((a_low, a_bottom), (a_high, a_top)) = &f.left_edges;
     let ((b_low, b_bottom), (b_high, b_top)) = &f.right_edges;
     let space = i128::from(f.space);
