@@ -2770,27 +2770,27 @@ blocks), and speeds up full-corpus post-layout simulations by 6.7 %
 (`11,448.5 -> 10,677.0 s` across 4,621 actions) while keeping `strongarm` on
 `sky130A` in the same 5 µV threshold bracket across shipped taps-only
 (`diff = 1, tap = 0`), step 16's all-active-layer prototype
-(`diff = 0, tap = 0`, which flipped Magic's `tail` `capsnode` and shifted the
-threshold by `~635 µV` before step 21), and pre-step-16 all-at-1
-(`diff = 1, tap = 1`). Device-terminal multiplicity beat pre-fill `C_sub`
-weighting on raw pre-`floating::eliminate` netlists across all 20 symmetric
-layouts: strictly better or equal self-mirror symmetry on every net (`0.0010` vs
-`0.0106 Ω` on `preamp_gf180mcuD` `tail`, `0.0042` vs `0.0254 Ω` on
-`resistor_preamp_sky130A` `tail`, where asymmetric internal-tile substrate
-capacitance pulled `C_sub` off-axis) and `0/11` vs `2/11` tie-set cardinality
-mismatches on mirrored net pairs (`strongarm` `M1.d`/`M10.d`). Ported nets stay
-lumped at their pins for now; bounded spatial hubs (`k ≤ 2–4` per ported net)
-are left for later once shown not to regress KLU fill-in. *Rejected:* correcting
-Magic's undocumented `.ext` and `.res.ext` formats in Python; grounding
-coupling; labelling every net (which did not prevent double counting); treating
-a negative compensation record as a negative physical capacitor; spreading
-coupling across every subnode of every net (KLU fill-in blowup); deterministic
-tie-breaking on `max rn_area` (permanently biases off-axis mirror twins and
-fails under 1-ULP area differences); pre-fill `C_sub` weighting for the 1-median
-(worse symmetry on `preamp` and `resistor_preamp` `tail`, and asymmetric tie-set
-cardinalities on `strongarm` `M1.d`/`M10.d`); giving the 9-digit rounding
-remainder of an `n`-way split to the last card (would break exact symmetry
-across equal branches).
+(`diff = 0, tap = 0`, which flipped Magic's `tail` `capsnode` and, before step
+21, moved the worst-corner upper threshold by 544 µV and the `fs -40 °C`
+threshold by 635 µV), and pre-step-16 all-at-1 (`diff = 1, tap = 1`).
+Device-terminal multiplicity beat pre-fill `C_sub` weighting on raw
+pre-`floating::eliminate` netlists across all 20 symmetric layouts: strictly
+better or equal self-mirror symmetry on every net (`0.0010` vs `0.0106 Ω` on
+`preamp_gf180mcuD` `tail`, `0.0042` vs `0.0254 Ω` on `resistor_preamp_sky130A`
+`tail`, where asymmetric internal-tile substrate capacitance pulled `C_sub`
+off-axis) and `0/11` vs `2/11` tie-set cardinality mismatches on mirrored net
+pairs (`strongarm` `M1.d`/`M10.d`). Ported nets stay lumped at their pins for
+now; bounded spatial hubs (`k ≤ 2–4` per ported net) are left for later once
+shown not to regress KLU fill-in. *Rejected:* correcting Magic's undocumented
+`.ext` and `.res.ext` formats in Python; grounding coupling; labelling every net
+(which did not prevent double counting); treating a negative compensation record
+as a negative physical capacitor; spreading coupling across every subnode of
+every net (KLU fill-in blowup); deterministic tie-breaking on `max rn_area`
+(permanently biases off-axis mirror twins and fails under 1-ULP area
+differences); pre-fill `C_sub` weighting for the 1-median (worse symmetry on
+`preamp` and `resistor_preamp` `tail`, and asymmetric tie-set cardinalities on
+`strongarm` `M1.d`/`M10.d`); giving the 9-digit rounding remainder of an `n`-way
+split to the last card (would break exact symmetry across equal branches).
 
 **A pin's nodes in its net's resistor network are within their tiles.** A pin
 that covers more than one of Magic's tiles of its layer, as a strap does where a
@@ -3732,10 +3732,12 @@ pair `(t, t')` on resistive nets whose coupling pair `(A, B)` is covered by
 resistance-weighted effective resistance
 `Σ_{a ∈ A} (C(a, B) / C_tot(A, B)) · R_eff(a, t)` via
 `networks::weighted_resistances` (summing attachment capacitances, solver
-distributions, and parallel-finger values in sorted order so serialized
-`SymmetryReport` bytes are deterministic across runs and card orders) and
-records it alongside its mirror image in `SymmetryReport.coupling_placements`,
-tagged as internal (`!ported`) or port (`ported`), without affecting `compared`,
+distributions, and parallel-finger values in sorted order, so serialized
+`SymmetryReport` bytes repeat exactly across runs on identical inputs and the
+coupling-placement entries don't depend on the order of capacitor cards; the
+order of resistor cards can still move them by rounding) and records it
+alongside its mirror image in `SymmetryReport.coupling_placements`, tagged as
+internal (`!ported`) or port (`ported`), without affecting `compared`,
 `mismatches`, or pass/fail. `layout_reading::summary` prints the worst internal
 and worst port differences, and the sign-off table and view expose the
 diagnostic on its own `Coupling placement` line (`Family::COUPLING_PLACEMENT`,

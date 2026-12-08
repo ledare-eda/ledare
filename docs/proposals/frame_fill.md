@@ -2555,12 +2555,12 @@ it, but the diagram's rows and tracks are fixed in its text.
         `inn`) onto a single arbitrary bare-name root node (`tail`) rather than
         splitting it symmetrically across the two branches of the `4.38 Ω`
         (`2 × 2.19 Ω`) tail bus. Zeroing `*ndiff` flipped Magic's tie-break for
-        `tail` from the right branch (`t7–t10`) to its mirror-image left branch
-        (`t3–t6`), flipping the coupling asymmetry to add to rather than cancel
-        `outp`/`outn`'s intrinsic offset. (A separate agent investigates this
-        lumped-coupling-capacitance issue as step 21.) Switching
-        `third_party/pdk/sky130_magic_extraction.patch` to zero **only well
-        taps** (`nsd`, `*psd`, `mvnsd`, `*mvpsd` at `0`) while keeping
+        `tail` from `.n0` (`x = -464`, `t7–t10`) to its mirror image `.n1`
+        (`x = +464`, `t3–t6`), flipping the coupling asymmetry to add to rather
+        than cancel `outp`/`outn`'s intrinsic offset. (A separate agent
+        investigates this lumped-coupling-capacitance issue as step 21.)
+        Switching `third_party/pdk/sky130_magic_extraction.patch` to zero **only
+        well taps** (`nsd`, `*psd`, `mvnsd`, `*mvpsd` at `0`) while keeping
         transistor diffusion (`*ndiff`, `*pdiff`, `*mvndiff`, `*mvpdiff`) at
         `1 mΩ/sq`:
 
@@ -3388,9 +3388,12 @@ it, but the diagram's rows and tracks are fixed in its text.
           coupling-placement diagnostic `Σ (C_ab / C_tot) · R_eff(a, t)` across
           mirrored terminals `t` and `t'` (summing attachment capacitances,
           solver distributions, and parallel-finger values in sorted `BTreeMap`
-          order so serialized `SymmetryReport` bytes are deterministic across
-          runs and card orders: verified 10/10 identical hashes on both
-          `strongarm_sky130A` and `ota_sky130A`), reported in
+          order, so serialized `SymmetryReport` bytes repeat exactly across runs
+          on identical inputs, verified by 10/10 identical hashes on both
+          `strongarm_sky130A` and `ota_sky130A`, and the coupling-placement
+          entries don't depend on the order of capacitor cards; reordering
+          resistor cards can still move the diagnostic's values by rounding, at
+          most `7.8e-9 Ω` on those two blocks), reported in
           `SymmetryReport.coupling_placements`, `layout_reading::summary`, and
           the sign-off table/view's `Coupling placement` line
           (`Family::COUPLING_PLACEMENT`, `Rating::NOTE`, excluded from pass/fail
@@ -3437,15 +3440,18 @@ it, but the diagram's rows and tracks are fixed in its text.
             raw Magic `tail` `capsnode` on `.n0`).
           - **Step-16 all-active-layer prototype (`diff = 0, tap = 0`)**: all 8
             active and tap layers at `0 mΩ/sq` (`R = 268`, `C = 178`; raw Magic
-            `tail` `capsnode` flips to `.n1`, which caused the
-            `+0.100 -> +0.644 mV` / `~635 µV` jump before step 21).
+            `tail` `capsnode` flips to `.n1`, which before step 21 moved step
+            16's worst-corner `threshold_upper` from `+0.100` to `+0.644 mV`
+            (`544 µV`), and the coarse sweep's `fs -40 °C` threshold from
+            `-0.1075` to `+0.5275 mV` (`635 µV`)).
           - **Pre-step-16 all-at-1 (`diff = 1, tap = 1`)**: all 8 active and tap
             layers at `1 mΩ/sq` (`R = 657`, `C = 209`; raw Magic `tail`
             `capsnode` on `.n0`).
 
           Under step 21, at all six measured points, all three extraction
-          settings land in the exact same 5 µV threshold bracket (eliminating
-          the `~635 µV` left/right branch flip):
+          settings land in the exact same 5 µV threshold bracket, so flipping
+          Magic's lumped `tail` node no longer moves the threshold by more than
+          the sweep resolves:
 
           - `cm = 0.5`: `ss 125 °C 1.62 V = [+20, +25] µV`,
             `tt 27 °C 1.8 V = [+30, +35] µV`,

@@ -442,12 +442,19 @@ fn net_above_max_center_nodes_is_skipped_and_counted_symmetrically() {
 fn long_equal_endpoint_chain_uses_symmetric_secondary_tie_break() {
     // On a uniform resistive chain with equal terminal weights at its two ends,
     // every subnode ties for the primary 1-median.
-    // - At N = 40 (> MAX_TIE_SET = 16), the 1 % secondary band on unweighted
-    //   `Σ R_eff` has <= 16 middle nodes symmetric around the midpoint.
+    // On node `i` of an N-node chain of 1 Ω resistors, the secondary score
+    // `Σ_k R_eff(i, k)` is `Σ_k |i - k|`.
+    // - At N = 40 (> MAX_TIE_SET = 16), node `19 - j` (and its mirror image
+    //   `20 + j`) scores `400 + j + j²`, so the 1 % secondary band (`<= 404`)
+    //   holds exactly the four middle nodes `n018`-`n021`.
     // - At N = 200 (even) and N = 201 (odd), the 1 % secondary band still
     //   exceeds 16, so the tight secondary fallback narrows to the exact
     //   midpoint pair (`n099`, `n100`) or unique centre (`n100`).
-    for (n, expected_max_targets) in [(40usize, MAX_TIE_SET), (200, 2), (201, 1)] {
+    for (n, expected) in [
+        (40usize, &["ch.n018", "ch.n019", "ch.n020", "ch.n021"][..]),
+        (200, &["ch.n099", "ch.n100"][..]),
+        (201, &["ch.n100"][..]),
+    ] {
         let mut lines = vec![".subckt m clk vss".to_string()];
         lines.push("X0 clk vss ch.n000 vss nfet w=1u l=1u".to_string());
         lines.push(format!("X1 clk vss ch.n{:03} vss nfet w=1u l=1u", n - 1));
@@ -482,7 +489,11 @@ fn long_equal_endpoint_chain_uses_symmetric_secondary_tie_break() {
                 }
             })
             .collect();
-        assert!(!clk_caps.is_empty() && clk_caps.len() <= expected_max_targets);
+        assert_eq!(
+            clk_caps.keys().map(String::as_str).collect::<Vec<_>>(),
+            expected,
+            "N={n}: the centres chosen"
+        );
         // Every chosen node's mirror image `n - 1 - i` carries the exact same share.
         for (node, &val) in &clk_caps {
             let idx: usize = node.strip_prefix("ch.n").unwrap().parse().unwrap();
