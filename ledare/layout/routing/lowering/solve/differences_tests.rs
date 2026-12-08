@@ -1224,16 +1224,14 @@ fn potential_repair_charges_incremental_work_budget() {
     );
     assert!(tied.classes.pot_valid.iter().all(|&v| !v));
     assert_eq!(tied.classes.kept(), 0);
-    // Retained edges still produce exact distances once potentials rebuild.
+    // Retained edges still produce exact distances via direction-limited cold
+    // search after potentials are invalidated.
     let tail = format!("v{chain_len}");
     assert_eq!(
         tied.distance("$zero", tail.as_str(), false),
         Some(i128::from(step))
     );
-    assert!(tied.classes.pot_valid[tied.at["$zero"].0]);
-    assert!(!tied.classes.pot_valid[tied.at["a"].0]);
     assert_eq!(tied.distance("a", "b", false), Some(1));
-    assert!(tied.classes.pot_valid[tied.at["a"].0]);
 
     // Conversely, when constructed cold without witness potentials and only
     // `a -> b` is queried, the disconnected chain stays uninitialized so
@@ -1792,8 +1790,9 @@ fn cyclic_batch_growth_and_followup_query_stay_linear_and_keep_witness() {
     assert_eq!(standalone.distance(last, "v0", false), Some(n as i128 - 1));
 
     // Part B: `Growing::grow_indexed` reusing the fresh feasibility witness
-    // (as `keep_off::Rounds::grow` does) performs zero relaxation scans during
-    // growth and zero on the follow-up query.
+    // (as `keep_off::Rounds::grow` does) validates retained + pending edges in
+    // one linear scan while performing zero relaxation scans during growth and
+    // zero edge visits on the cached follow-up query.
     let mut updated_edges: Vec<(usize, usize, i64)> = Vec::with_capacity(2 * n);
     for i in (0..n - 1).rev() {
         updated_edges.push((i + 1, i, 1));
@@ -1809,16 +1808,25 @@ fn cyclic_batch_growth_and_followup_query_stay_linear_and_keep_witness() {
         Some(-2 * (n as i128 - 1))
     );
     witnessed.inner.edge_visits = 0;
+    witnessed.inner.witness_checks = 0;
     witnessed.grow_indexed(&name_refs, &updated_edges, &updated_pots);
     assert_eq!(
+        witnessed.inner.witness_checks,
+        initial_edges.len() + (n - 1),
+        "witness validation should scan retained + pending edges linearly"
+    );
+    assert_eq!(
         witnessed.inner.edge_visits, 0,
-        "witnessed batch growth should inspect zero edges when cached paths do not lengthen"
+        "witnessed batch growth should run zero relaxation scans when cached paths do not lengthen"
     );
     assert_eq!(
         witnessed.distance("v0", last, false),
         Some(-2 * (n as i128 - 1))
     );
-    assert_eq!(witnessed.inner.edge_visits, 0);
+    assert_eq!(
+        witnessed.inner.edge_visits, 0,
+        "follow-up query should hit cached path with zero edge visits"
+    );
     assert_eq!(witnessed.distance(last, "v0", false), Some(n as i128 - 1));
 
     // Part C: negative-edge chain fed by positive edges inside a single SCC
@@ -1938,4 +1946,77 @@ fn grow_indexed_falls_back_when_witness_violates_retained_edge() {
     assert_eq!(growing.distance("a", "b", false), Some(9));
     assert_eq!(growing.distance("a", "b", true), Some(9));
     assert_eq!(growing.distance("x", "b", false), Some(10));
+}
+
+#[test]
+fn cold_queries_ignore_large_upstream_graph_in_same_weak_component() {
+    // Dense 512-vertex zero-weight DAG (~130k edges) feeding into `a`, with
+    // `a -> b (+7)` as the only edge reachable forward from `a`. Cold queries
+    // (`Tied::distance_once` and `Growing::distance`) must only traverse edges
+    // reachable in the query direction, never walking the upstream DAG.
+    let n = 512_usize;
+    let nodes: Vec<String> = (0..n).map(|i| format!("u{i}")).collect();
+    let mut edges: Vec<(String, String, i64)> = Vec::with_capacity(n * (n - 1) / 2 + n + 1);
+    for i in 0..n {
+        for j in (i + 1)..n {
+            edges.push((nodes[i].clone(), nodes[j].clone(), 0));
+        }
+        edges.push((nodes[i].clone(), "a".into(), 0));
+    }
+    edges.push(("a".into(), "b".into(), 7));
+
+    // Cold budgeted `Tied::distance_once` must succeed within O(1) visits
+    // rather than exhausting its work budget on the ~131k upstream edges.
+    let mut tied = Tied::new(&edges);
+    let before_work = tied.work;
+    assert_eq!(tied.distance_once("a", "b", false), Some(Some(7)));
+    assert!(
+        tied.classes.edge_visits <= 8,
+        "forward cold distance_once visited {} upstream edges",
+        tied.classes.edge_visits
+    );
+    assert!(
+        before_work - tied.work <= 8,
+        "forward cold distance_once spent {} work",
+        before_work - tied.work
+    );
+
+    // Cold `Growing::distance` must also stay strictly forward-reachable and
+    // still update its cached path accurately when later edges grow it.
+    let mut growing = Growing::new(edges.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(growing.distance("a", "b", false), Some(7));
+    assert!(
+        growing.inner.edge_visits <= 8,
+        "forward cold Growing::distance visited {} upstream edges",
+        growing.inner.edge_visits
+    );
+    let b = "b".to_string();
+    let c = "c".to_string();
+    growing.grow([(&b, &c, 3_i64)]);
+    assert_eq!(growing.distance("a", "c", false), Some(10));
+
+    // Symmetric check for reverse (anchor) queries: a dense downstream DAG
+    // leaving `b` must not be traversed by `distance(a, b, true)`.
+    let mut rev_edges: Vec<(String, String, i64)> = Vec::with_capacity(n * (n - 1) / 2 + n + 1);
+    rev_edges.push(("a".into(), "b".into(), 7));
+    for i in 0..n {
+        rev_edges.push(("b".into(), nodes[i].clone(), 0));
+        for j in (i + 1)..n {
+            rev_edges.push((nodes[i].clone(), nodes[j].clone(), 0));
+        }
+    }
+    let mut rev_tied = Tied::new(&rev_edges);
+    assert_eq!(rev_tied.distance_once("a", "b", true), Some(Some(7)));
+    assert!(
+        rev_tied.classes.edge_visits <= 8,
+        "reverse cold distance_once visited {} downstream edges",
+        rev_tied.classes.edge_visits
+    );
+    let mut rev_growing = Growing::new(rev_edges.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(rev_growing.distance("a", "b", true), Some(7));
+    assert!(
+        rev_growing.inner.edge_visits <= 8,
+        "reverse cold Growing::distance visited {} downstream edges",
+        rev_growing.inner.edge_visits
+    );
 }

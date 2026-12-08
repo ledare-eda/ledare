@@ -464,6 +464,7 @@ fn near_sides_handles_covered_via_with_way_dependent_holding_and_distance_cache(
         sources: &sources,
         holding: &holding,
         pieces: &Ordered::new(),
+        rail_sides: &Ordered::new(),
         widths: &Default::default(),
     };
     let mut c = Constraints::new(tech.grid(), &[], metric::Native);
