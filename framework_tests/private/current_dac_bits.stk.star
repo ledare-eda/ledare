@@ -72,7 +72,7 @@ STATES_NONE = pdk() == "gf180mcuD"
 # the rows' description in the drawing (`gaps (nm)`), the slice's from a
 # slice's drawing; then state it here and restore the requirements.
 SLICE_GAPS = {"gf180mcuD": (925, 1110), "sky130A": (200, 65)}[pdk()]
-REFERENCE_GAP = {"gf180mcuD": 2210, "sky130A": 2010}[pdk()]
+REFERENCE_GAP = {"gf180mcuD": 2260, "sky130A": 2010}[pdk()]
 
 def _foot(name, terminals, side):
     """`terminals`' via up to m3 on `side` of their row.

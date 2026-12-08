@@ -142,12 +142,12 @@ class FinishTest(unittest.TestCase):
                 "latch-up rules (IO.1 to IO.4)): state ring(...) around it\n\n"
                 "Rows:\n"
                 "Native rows (top to bottom):\n"
-                'tap("vss", name="ringtop"): active y = 3.805 to 4.165 um\n'
+                'tap("vss", name="ringtop"): active y = 3.735 to 4.095 um\n'
                 'row("M1", sd="down", name="row"): active y = 1.315 to 2.315 '
-                "um; furthest point (-0.972344, 2.08453) um, tap distance "
-                "1.802 um, limit 20 um, held by tap rows bottom and ringtop\n"
+                "um; furthest point (-0.972344, 2.04547) um, tap distance "
+                "1.767 um, limit 20 um, held by tap rows bottom and ringtop\n"
                 'tap("vss", name="bottom"): active y = 0 to 0.36 um\n'
-                "gaps (nm): (1010, 725), stated as (auto, auto)"
+                "gaps (nm): (940, 725), stated as (auto, auto)"
             ),
             "sky130A": (
                 "draw on latchup_unringed.stk exited 1: The layout of "
@@ -161,12 +161,12 @@ class FinishTest(unittest.TestCase):
                 "state ring(...) around it\n\n"
                 "Rows:\n"
                 "Native rows (top to bottom):\n"
-                'tap("vss", name="ringtop"): active y = 2.95 to 3.12 um\n'
-                'row("M1", sd="down", name="row"): active y = 0.94 to 1.94 '
-                "um; furthest point (-0.550664, 1.56109) um, tap distance "
-                "1.399 um, limit 6 um, held by tap rows bottom and ringtop\n"
+                'tap("vss", name="ringtop"): active y = 2.83 to 3 um\n'
+                'row("M1", sd="down", name="row"): active y = 0.78 to 1.78 '
+                "um; furthest point (-0.537656, 1.49875) um, tap distance "
+                "1.338 um, limit 6 um, held by tap rows bottom and ringtop\n"
                 'tap("vss", name="bottom"): active y = 0 to 0.17 um\n'
-                "gaps (nm): (140, 565), stated as (auto, auto)"
+                "gaps (nm): (180, 405), stated as (auto, auto)"
             ),
         }
         for name, message in expected.items():
@@ -380,8 +380,8 @@ class HierarchyTest(unittest.TestCase):
             "from its stick diagram, latchup_children.stk (step draw): "
             "nothing that reads the layout can be built until it can.\n"
             "children_0ae5e19f8011:\n"
-            "  the diffusion on vdd, y from (3.98, 4.575) to (5.14, 6.035) "
-            "um, within 15 um of a marked NMOS's diffusion, is 2.4712 um at "
+            "  the diffusion on vdd, y from (3.98, 4.505) to (5.14, 5.965) "
+            "um, within 15 um of a marked NMOS's diffusion, is 2.40153 um at "
             "its furthest point from the contacts of its n-well's nearest "
             "tap, where GF180MCU design manual, the I/O latch-up rules "
             "(IO.1 to IO.4) ask at most 2 um: draw its row between two tap "
@@ -390,7 +390,7 @@ class HierarchyTest(unittest.TestCase):
             "  port vdd, g, vss, a, y has no pin\n\n"
             "Rows:\n"
             "Native rows (top to bottom):\n"
-            "instances('X1 X2', name='children'): active y = 0 to 9.075 um\n"
+            "instances('X1 X2', name='children'): active y = 0 to 8.865 um\n"
             "minimum gaps (nm): ()",
         )
 
@@ -413,8 +413,8 @@ class HierarchyTest(unittest.TestCase):
             "its stick diagram, latchup_beside.stk (step draw): nothing that "
             "reads the layout can be built until it can.\n"
             "beside_d3d5e35f1ea3:\n"
-            "  the diffusion on vdd, y from (-0.58, 4.575) to (0.58, 6.035) "
-            "um, within 15 um of a marked NMOS's diffusion, is 2.4712 um at "
+            "  the diffusion on vdd, y from (-0.58, 4.505) to (0.58, 5.965) "
+            "um, within 15 um of a marked NMOS's diffusion, is 2.40153 um at "
             "its furthest point from the contacts of its n-well's nearest "
             "tap, where GF180MCU design manual, the I/O latch-up rules "
             "(IO.1 to IO.4) ask at most 2 um: draw its row between two tap "
@@ -424,18 +424,18 @@ class HierarchyTest(unittest.TestCase):
             "Rows:\n"
             "Native rows (top to bottom):\n"
             'tap("vdd", name="otop", ring="otop", around="ringtop"): active '
-            "y = 15.72 to 17.72 um\n"
-            'tap("vss", name="ringtop", ring="ringtop"): active y = 15.04 to '
-            "15.4 um\n"
-            'row("M1", sd="down", name="m1"): active y = 12.575 to 13.575 '
-            "um; furthest point (-0.704375, 13.3406) um, tap distance 1.775 "
+            "y = 15.37 to 17.37 um\n"
+            'tap("vss", name="ringtop", ring="ringtop"): active y = 14.69 to '
+            "15.05 um\n"
+            'row("M1", sd="down", name="m1"): active y = 12.365 to 13.365 '
+            "um; furthest point (-0.704375, 13.0994) um, tap distance 1.670 "
             "um, limit 20 um, held by tap rows bottom and ringtop\n"
-            'tap("vss", name="bottom", ring="ringtop"): active y = 11.285 to '
-            "11.645 um\n"
+            'tap("vss", name="bottom", ring="ringtop"): active y = 11.145 to '
+            "11.505 um\n"
             'tap("vdd", name="obot", ring="otop", around="ringtop"): active '
-            "y = 8.965 to 10.965 um\n"
-            "instances('X2', name='child'): active y = 0 to 7.485 um\n"
-            "gaps (nm): (310, 985, 700, 310, 1480), stated as (auto, auto, "
+            "y = 8.825 to 10.825 um\n"
+            "instances('X2', name='child'): active y = 0 to 7.345 um\n"
+            "gaps (nm): (310, 845, 630, 310, 1480), stated as (auto, auto, "
             "auto, auto, auto)",
         )
 

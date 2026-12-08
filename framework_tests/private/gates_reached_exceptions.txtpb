@@ -30,3 +30,14 @@ guideline_decline {
   item { name: "MPA" }
   item { name: "MPB" }
 }
+
+guideline_decline {
+  guideline: "DMF.1"
+  pdk: "gf180mcuD"
+  target: "gates_reached_long"
+  why: "ya_low and yb_low's two-cut m1 via1 pads stand at m1's relaxed space "
+       "(255 nm) above ground's m1 rail, 5 nm narrower than their 260 nm "
+       "horizontal overhang beside their vertical m1 escapes, triggering "
+       "dmf1.drc's bus-turn selector on the rail's vss tap-strap T-junctions"
+  output { name: "DMF.1_Metal1" count: 8 }
+}

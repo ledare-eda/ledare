@@ -268,14 +268,14 @@ _HELD = {
 # each source past the least.
 _SOURCE_TAPS = {
     "gf180mcuD": {
-        "series": (0.93, 0.39),
-        "chain": (0.93, 0.39),
+        "series": (0.86, 0.39),
+        "chain": (0.86, 0.39),
         "mirrored": (1.695, 0.39),
     },
     "sky130A": {
-        "series": (0.61, 0.27),
-        "chain": (0.61, 0.27),
-        "mirrored": (1.235, 0.27),
+        "series": (0.45, 0.27),
+        "chain": (0.45, 0.27),
+        "mirrored": (1.105, 0.27),
     },
 }
 

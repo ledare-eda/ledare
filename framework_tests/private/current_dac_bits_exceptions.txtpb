@@ -169,14 +169,3 @@ guideline_decline {
   item { name: "MFn" }
   item { name: "MFp" }
 }
-
-guideline_decline {
-  check: "source_tap_distance"
-  pdk: "gf180mcuD"
-  why: "MD's row turns its sources and drains down to the tap row below it, "
-       "and xd's and outn's collectors stand in the gap, which the lowering "
-       "widens for them; GF180MCU's latch-up tap distance (LU.3 and LU.4, "
-       "DF.13 and DF.14) still holds every point of its diffusion, which "
-       "tap_distance checks"
-  item { name: "MD" }
-}

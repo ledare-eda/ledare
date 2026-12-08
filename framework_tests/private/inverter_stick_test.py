@@ -190,9 +190,10 @@ class InverterRowsTest(unittest.TestCase):
                     for s in _drawn(name, pdk).cell.shapes
                     if s.net == "a" and s.layer == "via1"
                 )
-                # A via's cuts stand within a pad of each other; two vias
-                # with the tap's rail between them, microns apart.
-                vias = 1 + sum(b - a > 1000 for a, b in zip(heights, heights[1:]))
+                # A via's cuts stand within a pad of each other (at most 520 nm
+                # on gf180mcuD and 320 nm on sky130A); two vias with the tap's
+                # rail between them stand further apart.
+                vias = 1 + sum(b - a > 700 for a, b in zip(heights, heights[1:]))
                 well = _params(name, pdk).well_tap_between_rows
                 self.assertEqual(vias, 2 if well else 1, heights)
 

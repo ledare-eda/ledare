@@ -197,7 +197,7 @@ class ResistorPreampRowsTest(unittest.TestCase):
 
 
 # The rows' gaps, top to bottom, drawn from the diagram.
-_GAPS: tuple[int, ...] = (3120, 1325, 550, 1325, 550, 95, 750, 95, 410, 200, 200, 405)
+_GAPS: tuple[int, ...] = (3120, 1165, 390, 1165, 390, 95, 750, 95, 245, 95, 95, 245)
 
 
 class ResistorPreampGapsTest(unittest.TestCase):

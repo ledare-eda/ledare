@@ -18,7 +18,10 @@ use failures::{Failure, Lacking};
 use geometry::Rect;
 use lowering_cases::{drawn, failure, first, refused, result_of};
 use lowering_rust_proto::ledare::lowering;
-use native_access_cases::{BAR, NET, betweens, collectors, joins, narrow_notches, notches};
+use native_access_cases::{
+    BAR, NET, betweens, collectors, joins, m5_independent, narrow_notches, notches,
+    rail_order_m5_m3_independent,
+};
 
 /// The rectangle of a shape of the lowering's.
 fn rect_of(shape: &cell_rust_proto::ledare::Shape) -> Rect {
@@ -329,5 +332,70 @@ fn a_collector_between_two_rows_takes_each_contact_from_its_side() {
         let (up, down) = (escapes["track.escape0"], escapes["track.escape1"]);
         assert!(up.y0 <= case.a.y1 && up.y1 >= low, "{pdk}");
         assert!(down.y0 <= low && down.y1 >= case.b.y0, "{pdk}");
+    }
+}
+
+#[test]
+fn an_m1_lanes_bound_is_unaffected_by_an_m5_segment_elsewhere() {
+    for case in m5_independent() {
+        let pdk = case.pdk;
+        let without = lowered(&case.without_m5);
+        let with = lowered(&case.with_m5);
+        assert!(
+            with.shapes.iter().any(|s| s.owner == "m5_run"
+                && s.shape.as_option().expect("a shape").layer == "m5"),
+            "{pdk}: m5 segment must be drawn"
+        );
+        assert!(!without.access_bounds.is_empty(), "{pdk}");
+        assert_eq!(with.access_bounds, without.access_bounds, "{pdk}");
+        let (h_without, h_with) = (heights(&without), heights(&with));
+        assert_eq!(
+            h_with["collector.via0"], h_without["collector.via0"],
+            "{pdk}"
+        );
+        assert_eq!(
+            h_with["collector.via1"], h_without["collector.via1"],
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
+fn an_m1_order_against_a_tap_rail_is_unaffected_by_m5_and_m3_elsewhere() {
+    for case in rail_order_m5_m3_independent() {
+        let pdk = case.pdk;
+        let without = lowered(&case.without_upper);
+        let with = lowered(&case.with_m3_and_m5);
+        for (owner, layer) in [("m3_run", "m3"), ("m5_run", "m5")] {
+            assert!(
+                with.shapes
+                    .iter()
+                    .any(|s| s.owner == owner
+                        && s.shape.as_option().expect("a shape").layer == layer),
+                "{pdk}: {owner} on {layer} must be drawn"
+            );
+        }
+        let v_m1_y0 = |drawing: &lowering::Drawn| {
+            drawing
+                .shapes
+                .iter()
+                .filter(|s| s.owner == "v")
+                .filter_map(|s| s.shape.as_option())
+                .filter(|s| s.layer == "m1")
+                .map(|s| rect_of(s).y0)
+                .min()
+                .expect("v's m1 pad")
+        };
+        assert_eq!(
+            v_m1_y0(&without) - case.rail_y1,
+            case.m1_drawn_space,
+            "{pdk}: baseline gap to tap rail must be m1 drawn space"
+        );
+        assert_eq!(
+            v_m1_y0(&with) - case.rail_y1,
+            case.m1_drawn_space,
+            "{pdk}: gap with m3 and m5 elsewhere must stay m1 drawn space"
+        );
+        assert_eq!(heights(&with)["v"], heights(&without)["v"], "{pdk}");
     }
 }

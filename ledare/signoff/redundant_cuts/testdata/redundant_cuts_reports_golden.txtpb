@@ -411,18 +411,18 @@ reports {
       why: "the block\'s stick diagram states it; the block\'s exceptions file gives the reason"
       singles {
         x0: -855
-        y0: 6380
+        y0: 6310
         x1: -595
-        y1: 6640
+        y1: 6570
       }
       parts {
         local_item: "vdd: via1"
         layer: "via1"
         cuts {
           x0: -855
-          y0: 6380
+          y0: 6310
           x1: -595
-          y1: 6640
+          y1: 6570
         }
         cell: "inverter_56c632c48946"
       }
@@ -433,18 +433,18 @@ reports {
       why: "the block\'s stick diagram states it; the block\'s exceptions file gives the reason"
       singles {
         x0: -855
-        y0: 6380
+        y0: 6310
         x1: -595
-        y1: 6640
+        y1: 6570
       }
       parts {
         local_item: "vdd: via2"
         layer: "via2"
         cuts {
           x0: -855
-          y0: 6380
+          y0: 6310
           x1: -595
-          y1: 6640
+          y1: 6570
         }
         cell: "inverter_56c632c48946"
       }

@@ -87,7 +87,7 @@ class GappedPinnedTest(unittest.TestCase):
             words,
         )
         self.assertIn(
-            "exact_gap(s_rail, m1, p().gap): 515 nm at the least (placed 160)", words
+            "exact_gap(s_rail, m1, p().gap): 460 nm at the least (placed 160)", words
         )
 
     def test_its_check_before_layout_passes_leaving_the_area(self) -> None:

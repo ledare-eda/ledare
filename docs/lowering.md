@@ -274,21 +274,26 @@ lowering's choices and their statements").
 
 An order separates every shape of one item from every shape of the next, by the
 rules' space between their layers, or a grid where the rules give none, so that
-each stays on its side. A placed object stands for every layer, and an order
-keeps every shape the graph's largest space from it, unless its record
-(`Object.layers`) gives it layers of its own: then it keeps shapes from it as
-from shapes on those layers, and at least the space of its own on a layer that
-its `spaces` give it, as a capacitor row's bound keeps other metal of its bottom
-plate's layer the plate's space. A native row's bound stands for the row's own
-layers, so an order keeps an item's `m1` `m1`'s space from the row, and its `m2`
-and `m3` a grid: a column beside a row needn't keep `m3`'s space from diffusion
-that `m3` never meets. An object whose record says that it stands for no layer
-(`Object.no_layers`), which empty `layers` can't, as they are every layer, faces
-nothing: an order keeps nothing from it, and an order on a layer finds no shape
-of it there. A row of cells' bound is such an object on a PDK whose descriptor
-has no conductor or cut below the routing's metals, as the bound stands for
-those alone: the bound keeps nothing out, while the cells' own shapes on the
-routing's metals, objects of their layers, still keep routes their spaces
+each stays on its side. A placed object without layers (`Object.layers` empty
+and `Object.no_layers` unset) stands for every layer: in an unscoped order
+against a layered item, every selected footprint of the layered item keeps the
+largest drawn space across the layered item's selected footprints (each metal's
+drawn space, or the rules' own-layer space on a non-metal layer), while an
+unscoped order between two layerless objects falls back to the graph's largest
+segment space. Where an object's record (`Object.layers`) gives it layers of its
+own, an order keeps shapes from it as from shapes on those layers, and at least
+the space of its own on a layer that its `spaces` give it, as a capacitor row's
+bound keeps other metal of its bottom plate's layer the plate's space. A native
+row's bound stands for the row's own layers, so an order keeps an item's `m1`
+`m1`'s space from the row, and its `m2` and `m3` a grid: a column beside a row
+needn't keep `m3`'s space from diffusion that `m3` never meets. An object whose
+record says that it stands for no layer (`Object.no_layers`), which empty
+`layers` can't, as they are every layer, faces nothing: an order keeps nothing
+from it, and an order on a layer finds no shape of it there. A row of cells'
+bound is such an object on a PDK whose descriptor has no conductor or cut below
+the routing's metals, as the bound stands for those alone: the bound keeps
+nothing out, while the cells' own shapes on the routing's metals, objects of
+their layers, still keep routes their spaces
 ([layout.md, Rows of cells](layout.md#rows-of-cells)). An object's space of its
 own is by the layer of the route's shape that faces it, a metal's or a cut's: a
 row of cells' bound, which stands for via3 on sky130A where its cells draw a MIM
@@ -320,14 +325,16 @@ there are objects of their own, each with its space, and, where less, the space
 that its own net's shapes keep from it (`Object.net_spaces`), which the orders,
 the order completion and the proof read of a shape of the object's net. With
 `layers=["m2"]` an order separates only their shapes on the same one of those
-layers, and any of their shapes from a layerless object such as a rail: where
-they face. The layer names may include cuts, for example `layers=["via1"]`, to
-order the cuts while allowing their metal pads to overlap. An item with no shape
-on the order's layers is refused, since the order would separate nothing. Shapes
-the order no longer separates are still checked, and an unproven separation is
-still an error. A shape drawn before the routing is held by the smallest object
-whose rectangle contains it of those that stand for its layer, none of no layer,
-and completion orders a route against that holder.
+layers, and against a layerless object such as a rail separates only shapes on
+those named layers (by each layer's rules space, raised by stated or relaxed
+spacing for different or unknown nets): where they face. The layer names may
+include cuts, for example `layers=["via1"]`, to order the cuts while allowing
+their metal pads to overlap. An item with no shape on the order's layers is
+refused, since the order would separate nothing. Shapes the order no longer
+separates are still checked, and an unproven separation is still an error. A
+shape drawn before the routing is held by the smallest object whose rectangle
+contains it of those that stand for its layer, none of no layer, and completion
+orders a route against that holder.
 
 A within holds an item within an object across x, which no order can, as an
 order keeps two things apart: graph.py's

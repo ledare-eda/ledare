@@ -347,23 +347,27 @@ fn where_no_room_fits_the_conflict_names_no_end_pads() {
         "va (m2, link) and wall (m2, b0) lack a proven separation of 0.31 um, by Ledare's \
         relaxed space, which least_spaces(...) would let stand at the least; no order can keep \
         them apart: every relation contradicts the differences:\n  wall below va on m2: these 4 \
-        can't all hold, as they add up to 0 >= 1.34 um:\n    order completed: wall below va: \
-        wall below va on m2: $pad.va.via1.y0 >= 1.21 um\n    va: its via1 by its cuts: va.y >= \
-        $pad.va.via1.y0 + 0.13 um\n    va at a: a.y >= va.y\n    a: native m1 pin window upper \
-        y: a.y <= 0 um\n  va below wall on m2: these 4 can't all hold, as they add up to 0 >= \
-        0.04 um:\n    order completed: va below wall: va below wall on m2, keeping the room of \
-        va's end pad on m2, which no_end_pads('link', layers='m2', at='va', why=...) would \
-        release: $room.va.m2.y1 <= 0.19 um\n    a: native m1 pin window lower y: a.y >= 0 \
-        um\n    va at a: va.y >= a.y\n    va: its end pads' room on m2 by its cuts: \
-        $room.va.m2.y1 >= va.y + 0.23 um\n  va left of wall on m2: these 4 can't all hold, as \
-        they add up to 0 >= 3.44 um:\n    order completed: va left of wall: va left of wall on \
-        m2: $pad.va.via1.x1 <= -3.31 um\n    a: native m1 pin window lower x: a.x >= 0 \
-        um\n    va at a: va.x >= a.x\n    va: its via1 by its cuts: $pad.va.via1.x1 >= va.x + \
-        0.13 um\n  wall left of va on m2: these 4 can't all hold, as they add up to 0 >= 0.84 \
-        um:\n    order completed: wall left of va: wall left of va on m2: $pad.va.via1.x0 >= \
-        0.71 um\n    va: its via1 by its cuts: va.x >= $pad.va.via1.x0 + 0.13 um\n    va at a: \
-        a.x >= va.x\n    a: native m1 pin window upper x: a.x <= 0 um\nChange what these rows \
-        state, or the explicit path. No detour was chosen."
+        can't all hold, as they add up to 0 >= 1.35 um:\n    order completed: wall below va: \
+        wall below va on m2, 0.31 um apart on m2 by Ledare's relaxed space, which \
+        least_spaces(...) would let stand at the least: $pad.va.m2.y0 >= 1.21 um\n    va: its \
+        m2 by its cuts: va.y >= $pad.va.m2.y0 + 0.14 um\n    va at a: a.y >= va.y\n    a: native \
+        m1 pin window upper y: a.y <= 0 um\n  va below wall on m2: these 4 can't all hold, as \
+        they add up to 0 >= 0.04 um:\n    order completed: va below wall: va below wall on m2, \
+        keeping the room of va's end pad on m2, which no_end_pads('link', layers='m2', at='va', \
+        why=...) would release, 0.31 um apart on m2 by Ledare's relaxed space, which \
+        least_spaces(...) would let stand at the least: $room.va.m2.y1 <= 0.19 um\n    a: native \
+        m1 pin window lower y: a.y >= 0 um\n    va at a: va.y >= a.y\n    va: its end pads' room \
+        on m2 by its cuts: $room.va.m2.y1 >= va.y + 0.23 um\n  va left of wall on m2: these 4 \
+        can't all hold, as they add up to 0 >= 3.5 um:\n    order completed: va left of wall: va \
+        left of wall on m2, 0.31 um apart on m2 by Ledare's relaxed space, which \
+        least_spaces(...) would let stand at the least: $pad.va.m2.x1 <= -3.31 um\n    a: native \
+        m1 pin window lower x: a.x >= 0 um\n    va at a: va.x >= a.x\n    va: its m2 by its \
+        cuts: $pad.va.m2.x1 >= va.x + 0.19 um\n  wall left of va on m2: these 4 can't all hold, \
+        as they add up to 0 >= 0.9 um:\n    order completed: wall left of va: wall left of va on \
+        m2, 0.31 um apart on m2 by Ledare's relaxed space, which least_spaces(...) would let \
+        stand at the least: $pad.va.m2.x0 >= 0.71 um\n    va: its m2 by its cuts: va.x >= \
+        $pad.va.m2.x0 + 0.19 um\n    va at a: a.x >= va.x\n    a: native m1 pin window upper x: \
+        a.x <= 0 um\nChange what these rows state, or the explicit path. No detour was chosen."
     );
     let released = applied(GF, walled(GF, TIGHT, vec![released()]).request);
     assert_eq!(rooms(&released), []);
@@ -503,23 +507,28 @@ fn a_branch_at_the_far_station_stands_within_the_room() {
         "vp (m2, link) and wall (m2, b0) lack a proven separation of 0.31 um, by Ledare's \
         relaxed space, which least_spaces(...) would let stand at the least; no order can keep \
         them apart: every relation contradicts the differences:\n  wall below vp on m2: these 4 \
-        can't all hold, as they add up to 0 >= 1.38 um:\n    order completed: wall below vp: \
-        wall below vp on m2: $pad.vp.via1.y0 >= 21.25 um\n    vp: its via1 by its cuts: vp.y >= \
-        $pad.vp.via1.y0 + 0.13 um\n    vp at p: p.y >= vp.y\n    p: native m1 pin window upper \
-        y: p.y <= 20 um\n  vp below wall on m2: these 4 can't all hold, as they add up to 0 >= \
-        0.225 um:\n    order completed: vp below wall: vp below wall on m2, keeping the room of \
-        vp's end pad on m2, which no_end_pads('link', layers='m2', at='vp', why=...) would \
-        release: $room.vp.m2.y1 <= 20.23 um\n    p: native m1 pin window lower y: p.y >= 20 \
-        um\n    vp at p: vp.y >= p.y\n    vp: its end pads' room on m2 by its cuts: \
-        $room.vp.m2.y1 >= vp.y + 0.455 um\n  vp left of wall on m2: these 4 can't all hold, as \
-        they add up to 0 >= 3.38 um:\n    order completed: vp left of wall: vp left of wall on \
-        m2: $pad.vp.via1.x1 <= -3.31 um\n    p: native m1 pin window lower x: p.x >= -0.06 \
-        um\n    vp at p: vp.x >= p.x\n    vp: its via1 by its cuts: $pad.vp.via1.x1 >= vp.x + \
-        0.13 um\n  wall left of vp on m2: these 4 can't all hold, as they add up to 0 >= 0.48 \
-        um:\n    order completed: wall left of vp: wall left of vp on m2: $pad.vp.via1.x0 >= \
-        0.41 um\n    vp: its via1 by its cuts: vp.x >= $pad.vp.via1.x0 + 0.13 um\n    vp at p: \
-        p.x >= vp.x\n    p: native m1 pin window upper x: p.x <= 0.06 um\nChange what these rows \
-        state, or the explicit path. No detour was chosen."
+        can't all hold, as they add up to 0 >= 1.39 um:\n    order completed: wall below vp: \
+        wall below vp on m2, 0.31 um apart on m2 by Ledare's relaxed space, which \
+        least_spaces(...) would let stand at the least: $pad.vp.m2.y0 >= 21.25 um\n    vp: its \
+        m2 by its cuts: vp.y >= $pad.vp.m2.y0 + 0.14 um\n    vp at p: p.y >= vp.y\n    p: native \
+        m1 pin window upper y: p.y <= 20 um\n  vp below wall on m2: these 4 can't all hold, as \
+        they add up to 0 >= 0.225 um:\n    order completed: vp below wall: vp below wall on m2, \
+        keeping the room of vp's end pad on m2, which no_end_pads('link', layers='m2', at='vp', \
+        why=...) would release, 0.31 um apart on m2 by Ledare's relaxed space, which \
+        least_spaces(...) would let stand at the least: $room.vp.m2.y1 <= 20.23 um\n    p: \
+        native m1 pin window lower y: p.y >= 20 um\n    vp at p: vp.y >= p.y\n    vp: its end \
+        pads' room on m2 by its cuts: $room.vp.m2.y1 >= vp.y + 0.455 um\n  vp left of wall on \
+        m2: these 4 can't all hold, as they add up to 0 >= 3.44 um:\n    order completed: vp \
+        left of wall: vp left of wall on m2, 0.31 um apart on m2 by Ledare's relaxed space, \
+        which least_spaces(...) would let stand at the least: $pad.vp.m2.x1 <= -3.31 um\n    p: \
+        native m1 pin window lower x: p.x >= -0.06 um\n    vp at p: vp.x >= p.x\n    vp: its m2 \
+        by its cuts: $pad.vp.m2.x1 >= vp.x + 0.19 um\n  wall left of vp on m2: these 4 can't all \
+        hold, as they add up to 0 >= 0.54 um:\n    order completed: wall left of vp: wall left \
+        of vp on m2, 0.31 um apart on m2 by Ledare's relaxed space, which least_spaces(...) \
+        would let stand at the least: $pad.vp.m2.x0 >= 0.41 um\n    vp: its m2 by its cuts: vp.x \
+        >= $pad.vp.m2.x0 + 0.19 um\n    vp at p: p.x >= vp.x\n    p: native m1 pin window upper \
+        x: p.x <= 0.06 um\nChange what these rows state, or the explicit path. No detour was \
+        chosen."
     );
 }
 

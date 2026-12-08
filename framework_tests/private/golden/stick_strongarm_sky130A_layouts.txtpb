@@ -18,28 +18,28 @@
 entries {
   name: "strongarm sky130A"
   drawn {
-    sha256: "97a0f2420893805d569d10b1f10beccab43bdc3fc6d473db8298bbbfc1c60261"
-    shapes: 1256
+    sha256: "87090917f003fbf1caa23b389ad0e8deac17d4c46b4e60f75bce4869458b21c9"
+    shapes: 1254
     pins: 9
     cells: 1
-    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.01 }
-    description_sha256: "89d32b8d476b2b8e67d743764c499c4d627d9d40dcfb30688776f70183ff8786"
-    pins_sha256: "690f9846dc9e620cd6c680baa525c4e14b798cf622ad9dde4e05456c41a4a949"
-    shapes_sha256: "8d163bd48536164a63b93f2399c06f657070fcb285a17be7c02fe7a95a0226d5"
-    other_sha256: "d71f09d36da727d4cdd659c94225942026f220243fea78ae484bcbecec3ecb27"
+    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 13.96 }
+    description_sha256: "1199b39a04f602c2650f02883b0df922405c3fd58d9c0202e8a127e4c840dc78"
+    pins_sha256: "eb5a2e2e7e13a93548c049a69055222ea712417365f0b7748f3d7f508a3654aa"
+    shapes_sha256: "8525e46f19954ede9bca83c9051f1c4b333835f8494db85dedded2343b457236"
+    other_sha256: "514f3fe557205bb8535750f006c179467e1c581bed66dce712a579a907bedd6f"
   }
 }
 entries {
   name: "strongarm_four_tracks sky130A"
   drawn {
-    sha256: "378ddafc449047819cc1b376b35d5bfe5485913bac40017179bdb053dbca6e59"
+    sha256: "d00ab55d3c6c78b2a7e60889c1a2fc343c4358419ce89a0ff27a6ab9ad7e3a42"
     shapes: 1310
     pins: 9
     cells: 1
-    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.76 }
-    description_sha256: "50eba7030abcc113a6b5deb6efbc71207e658d3c86bc99bc506ad5ae96ef444e"
-    pins_sha256: "1b9517dc563bde74b9b22ff262896b9746d79782a6cebb1f89b7de323f2f9874"
-    shapes_sha256: "267158cd5599e3683f1cfa20c643de7a98d81b857702af199bb46029ecd5c23b"
-    other_sha256: "df30d494b574dffc46b212ceae4e71d7cc4fc400b96afda0ca7da4db1ff41969"
+    bbox { x0: -5.58 y0: -0.315 x1: 5.58 y1: 14.58 }
+    description_sha256: "f7c1bb273f081384dbfcc4b39432961db74221c67747629c5e428c0e38321932"
+    pins_sha256: "0303fc2a1106a50b5f7d4e53c99f4f14c41089ac9d8a2974a838c2a084e4abe6"
+    shapes_sha256: "566fa43dcd254fd476c6e5edb0a8cc416cd03620d025c7644fe44b0749b44659"
+    other_sha256: "e229445c4ef135ab7207685aa6e04964eed5e5be3b402d34694f9bb4a3af10cd"
   }
 }

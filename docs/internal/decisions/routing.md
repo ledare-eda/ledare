@@ -5615,8 +5615,14 @@ larger area for the four tracks (the limit is the use's).
 that `lower` takes (`Object.layers`) gives some placed objects layers, and an
 order keeps an item's shapes from such an object as from shapes on those layers:
 by the rules' space between the two layers, else by a grid, so that the item
-stays on its side. An object without layers stands for every layer, and keeps
-every shape the graph's largest space from it. `NativeRows.object_layers` gives
+stays on its side. An object without layers stands for every layer: against a
+layered item, an order naming layers separates only footprints on those layers
+at `layer_space(l, l)` (raised by `spacings` to `drawn_space(l)` for different
+or unknown nets), and an unscoped order separates every selected footprint at
+the largest `drawn_space(l)` (or `layer_space(l, l)` on non-metal layers)
+computed once across the layered item's selected footprints; the graph's largest
+segment space (`OrderSpaces.default_space`) applies only to an unscoped order
+between two layerless objects (`(None, None)`). `NativeRows.object_layers` gives
 each row's bound the layers that its shapes conduct on or join (not its wells
 and implants), plus a capacitor's restricted layers ("A capacitor row's bound
 also stands for its no-straddle layers"), and diagrams and scripts pass them: on
@@ -6219,6 +6225,56 @@ own, where the export already names the net); every export's net among the
 terminals' nets (an export of the wrong net would then be refused as two nets on
 one component, rather than by the exports' own check, which names the export).
 
+**A native access's lane metal filter and lane bounds keep its terminal's
+layer's drawn space, and an order against a layerless object keeps its own
+layers' space rather than the graph's widest segment's.** In
+`ledare/layout/routing/lowering/passes/graph_rows.rs`, `lane_metal` and
+`lane_bounds` inspect native shapes solely on `terminal.layer`
+(`drawn_by_layer.get(terminal.layer)`) and keep the access's landing envelope
+clear of those native shapes on `terminal.layer`. Both therefore read
+`tech.drawn_space(&terminal.layer, None, LeastRows::default())`, removing
+`default_space` from `Lanes` and `OwnedLanes`. Likewise, in `order_gap` and
+`order_differences` (`graph_rows.rs`, `rules/spacings.rs`), an order between a
+layerless placed object (`Object` with neither `layers` nor `no_layers`, such as
+a rail, a contact support, or a direct `lower` client's `floor`) and a layered
+item no longer uses the graph-wide maximum segment space: a named-layers order
+(`!order.is_empty()`) separates only footprints on `order.layers` at
+`layer_space(l, l)` raised by `spacings::between_nets` or
+`spacings::from_unknown_net` to `drawn_space(l)` (honoring `least_spaces`,
+`spacing`, and `own_space == 0`), and an unscoped order (`order.is_empty()`)
+takes the maximum `drawn_space(l)` (or `layer_space(l, l)` on non-metal layers)
+computed once across the layered item's selected footprints.
+`OrderSpaces.default_space` (`graph_footprints.rs::orders`) remains solely for
+an unscoped order (`order.is_empty()`) between two layerless objects
+(`(None, None)`), which occurs only for direct `lower` API clients and never for
+stick diagrams or completed orders. Before step 14 of
+[frame_fill.md](../../proposals/frame_fill.md), both `Lanes` and
+layerless-object orders reused `OrderSpaces.default_space` — the maximum
+`drawn_space` over every segment in the graph — coupling `m1` (or `m3`) native
+access lanes and `m1`–`m4` orders against rails or layerless objects to
+unrelated higher-metal segments anywhere else in the graph: an `m5` wire in
+another part of a layout inflated every `m1` access lane and every `m1`-to-rail
+order from `140` to `1,600 nm` on `sky130A` and from `255` to `510 nm` on
+`gf180mcuD`, falsely obstructing adjacent-contact lanes and pushing rails away,
+and `m2`–`m4` segments inflated `m1` lanes and orders to `300 nm` on `sky130A`
+and `310 nm` on `gf180mcuD`. `lane_metal`'s existing proof check already held
+the landing's `terminal.layer` pad against native `terminal.layer` shapes by
+`spaced.between` and `wide_space`; using `drawn_space(&terminal.layer)` and
+per-layer layerless-object spacing makes an `m1` lane's bounds and an
+`m1`-to-layerless order independent of unrelated higher metal elsewhere in the
+graph
+(`native_access_cases_test::an_m1_lanes_bound_is_unaffected_by_an_m5_segment_elsewhere`,
+`graph_rows_relations_tests.rs`, `least_gaps_tests.rs`), while keeping the
+landing envelope's cross-layer footprint in `access_lane`. *Rejected:* candidate
+B — taking the maximum `drawn_space` over `terminal.layer` and the non-cut pad
+layers of `access.landing` and `access.envelope` (which would have kept several
+`gf180mcuD` block goldens unchanged, but applies upper pad layers' spacing
+rules, such as `m2`'s `310 nm` on `gf180mcuD` or `m3`'s `300 nm` on `sky130A`,
+to shapes drawn on `terminal.layer`, which is no real rule); keeping
+`Lanes.default_space` or keeping `OrderSpaces.default_space` for
+layerless-vs-layered orders (both break any layout that mixes `m1`–`m4` access
+lanes or rail orders with unrelated `m5` routing elsewhere in the graph).
+
 ## Routing statements
 
 **Export a native terminal as a port without a wire.** A script's `export`
@@ -6353,37 +6409,42 @@ names); the label in the equality, each site that matches items setting it aside
 (every site would have to, and a new one would forget).
 
 **An order may name the layers it separates, and keeps every layer without
-them.** An order with `layers` separates two items' shapes only on the same one
-of those layers, and against layerless objects; without layers it separates
-every shape. The separation check still covers every shape pair, so a narrower
-order can't hide a clearance, and an item with no shape on the order's layers is
-refused. A client names an order's layers where its two items face: a script's
-orders where it gives them (`layers`), a diagram's `left_of` and `above` where
-they are written, else every layer that both have metal on (stick_format.md,
-"Stating a choice"), and the orders of a diagram's written order on each layer
-where the two things' metal overlaps ("The expansion states the written order as
-the graph's orders of the things' own runs, ..."); an order against a rail keeps
-every layer, and one against a row the row's own ("A native row's bound stands
-for the row's own layers"). Two vias that one column joins need no order on the
-column's layer: the column's wire puts one below the other and joins their pads
-on its layer, which an order kept a pad and its spacing apart, so that the
-four-track crossing's middle tracks were 0.66 µm apart on GF180MCU where `m2`'s
-pitch is 0.56 µm. The proof still covers their other shapes, and an order that
-the lowering completes between them leaves out the column's layer, as one
-between two vias that a track joins leaves out the track's, where their pads may
-overlap ("A run meets its minimum area with the pads at its ends"). Orders on
-every layer cost area (5.3 % of the StrongARM's box on SKY130) and state four
-times the rows. Layered orders don't always solve faster: the SKY130 bank
-lowered 14 % faster, but the StrongARM, which completed one more order and so,
-one completion per lowering, lowered once more, took about 12 % longer.
-*Rejected:* inferring the layers inside the lowering, which would change every
-block's proofs; a client's setting for orders on every layer; two vias that face
-on one layer facing on every metal they share, which is sound and saves the
-StrongARM a completion, but keeps apart pads that the proof finds apart anyway
-(its box gains fall from 2.3 and 5.3 % to 0.6 and 1.3 %, and the SKY130 bank's
-to none); for two vias that one column joins, an order on their other layers
-(where the vias face on them, the orders of the tracks that they join already
-keep those apart, and the completion adds one where nothing does).
+them.** An order with `layers` separates two layered items' shapes only on the
+same one of those layers, and against a layerless object separates only
+footprints on those layers (at `layer_space(l, l)` raised by `spacings` to
+`drawn_space(l)` for different or unknown nets); without layers it separates
+every selected shape (using the largest `drawn_space(l)` or `layer_space(l, l)`
+across the layered item's selected footprints against a layerless object, and
+`OrderSpaces.default_space` only between two layerless objects). The separation
+check still covers every shape pair, so a narrower order can't hide a clearance,
+and an item with no shape on the order's layers is refused. A client names an
+order's layers where its two items face: a script's orders where it gives them
+(`layers`), a diagram's `left_of` and `above` where they are written, else every
+layer that both have metal on (stick_format.md, "Stating a choice"), and the
+orders of a diagram's written order on each layer where the two things' metal
+overlaps ("The expansion states the written order as the graph's orders of the
+things' own runs, ..."); an order against a rail keeps every layer, and one
+against a row the row's own ("A native row's bound stands for the row's own
+layers"). Two vias that one column joins need no order on the column's layer:
+the column's wire puts one below the other and joins their pads on its layer,
+which an order kept a pad and its spacing apart, so that the four-track
+crossing's middle tracks were 0.66 µm apart on GF180MCU where `m2`'s pitch is
+0.56 µm. The proof still covers their other shapes, and an order that the
+lowering completes between them leaves out the column's layer, as one between
+two vias that a track joins leaves out the track's, where their pads may overlap
+("A run meets its minimum area with the pads at its ends"). Orders on every
+layer cost area (5.3 % of the StrongARM's box on SKY130) and state four times
+the rows. Layered orders don't always solve faster: the SKY130 bank lowered 14 %
+faster, but the StrongARM, which completed one more order and so, one completion
+per lowering, lowered once more, took about 12 % longer. *Rejected:* inferring
+the layers inside the lowering, which would change every block's proofs; a
+client's setting for orders on every layer; two vias that face on one layer
+facing on every metal they share, which is sound and saves the StrongARM a
+completion, but keeps apart pads that the proof finds apart anyway (its box
+gains fall from 2.3 and 5.3 % to 0.6 and 1.3 %, and the SKY130 bank's to none);
+for two vias that one column joins, an order on their other layers (where the
+vias face on them, the orders of the tracks that they join already keep those
+apart, and the completion adds one where nothing does).
 
 **Gaps held equal are a statement by the rows' names, `alike(gaps, why = ...)`,
 which any client may state and the sign-off table lists; Stick's expansion gives

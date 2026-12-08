@@ -2084,11 +2084,11 @@ fn nets_of_blocks_are_named_as_in_the_parent() {
     assert_eq!(
         refusal,
         "two_inverter_2um:\n  \
-         vdd and y1 are shorted: m1 (-1.61, 1.005)-(-1.35, 1.815) um (vdd) touches m1 (-1.61, \
-         1.005)-(-1.35, 1.815) um (y1)\n  \
-         vdd is in 2 unconnected pieces, e.g. at m3 (-2.415, 4.44)-(-2.135, 4.96) um; m1 (-1.61, \
-         1.005)-(-1.35, 1.815) um\n  \
-         a piece of net vdd floats: m1 (-1.61, 1.005)-(-1.35, 1.815) um reaches no gate, \
+         vdd and y1 are shorted: m1 (-1.59, 1.005)-(-1.33, 1.815) um (vdd) touches m1 (-1.59, \
+         1.005)-(-1.33, 1.815) um (y1)\n  \
+         vdd is in 2 unconnected pieces, e.g. at m3 (-2.395, 4.44)-(-2.115, 4.96) um; m1 (-1.59, \
+         1.005)-(-1.33, 1.815) um\n  \
+         a piece of net vdd floats: m1 (-1.59, 1.005)-(-1.33, 1.815) um reaches no gate, \
          diffusion, tap, resistor head, capacitor plate or pin\n\n\
          Rows:\n\
          Native rows (top to bottom):\n\

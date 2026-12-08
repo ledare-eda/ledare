@@ -18,7 +18,7 @@ reports {
       hazard: "tap_distance"
       item: "MP"
       x_um: -0.58
-      y_um: 3.94
+      y_um: 3.87
       value: 2.4711991016508565
       limit: 20.0
       ratio: 0.12355995508254282
@@ -81,7 +81,7 @@ reports {
     findings {
       hazard: "tap_distance"
       item: "dummy2"
-      x_um: 11.88
+      x_um: 11.865
       y_um: 0.5
       value: inf
       limit: 6.0
@@ -92,11 +92,11 @@ reports {
     findings {
       hazard: "tap_distance"
       item: "dummy1"
-      x_um: 7.73
+      x_um: 7.715
       y_um: 1.0
-      value: 7.689923601701125
+      value: 7.675011400642998
       limit: 6.0
-      ratio: 1.281653933616854
+      ratio: 1.279168566773833
       unit: "um"
       source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
     }
@@ -110,7 +110,7 @@ reports {
     pdk: "sky130A"
     errors {
       hazard: "tap_distance"
-      reason: "inverter_291153a25072: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_291153a25072: channel at (6.63, 0)-(7.13, 1) um (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_291153a25072: channel at (11.63, 0)-(12.13, 1) um (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_291153a25072: dummy dummy1 has 1 finger as the cell reports it but 0 drawn\n  inverter_291153a25072: dummy dummy2 has 1 finger as the cell reports it but 0 drawn"
+      reason: "inverter_291153a25072: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_291153a25072: channel at (6.615, 0)-(7.115, 1) um (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_291153a25072: channel at (11.615, 0)-(12.115, 1) um (gate vss, between vss and vss) is dummy1 or dummy2, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_291153a25072: dummy dummy1 has 1 finger as the cell reports it but 0 drawn\n  inverter_291153a25072: dummy dummy2 has 1 finger as the cell reports it but 0 drawn"
     }
   }
 }

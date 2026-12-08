@@ -11,6 +11,7 @@ comparator's charge pump, and its open points decided by the user on that day
 and of the reports cited. Built so far across these pull requests:
 
 - **#260:** the proposal.
+
 - **#271 (step 1):** the fill reads strips: `Cell.strips` (cell.proto's
   `FillStrip`) beside `Cell.top_to_bottom`, refused together; each strip's
   mirrored parts filled about its own axes, left to right, with a last run
@@ -18,6 +19,7 @@ and of the reports cited. Built so far across these pull requests:
   run's frame kept by pruning; and the count's comparison with every strip's
   mirror top to bottom dropped, naming the frames (`FillMirrored.frames`,
   `MirroredFill.frames`). No layout writes the list yet.
+
 - **#277 (step 2):** the drawing writes each frame's strip. Stick's expansion
   says what each frame asks of its fill (`Expanded.frame_fills`), and a script's
   frame states `top_to_bottom = True` with its `axis`. The drawing program
@@ -29,6 +31,7 @@ and of the reports cited. Built so far across these pull requests:
   ledare/tests/frame_fill_test pass on both PDKs. The Miller OTA's and
   `beside`'s fill changed; every layout of one frame fills as before, to the
   byte. Built without the `c1, tie, c2` fixture with equal gaps (step 2 below).
+
 - **#274 (step 3):** Stick's `capacitor_units`: the word in the front end, the
   expansion, the formatter and `stick_edit`; its feet taken by a wire of a track
   in the channel on the legs' side, each by a stub to a via beyond the row's
@@ -42,12 +45,15 @@ and of the reports cited. Built so far across these pull requests:
   procedural_comparisons_test holding diagrams of `pair_single` and `two_bit` to
   their scripts; and fixtures of diagrams of rows of units through DRC, LVS and
   symmetry on both PDKs.
+
 - **#269 (step 4's block, before layout):** `fd_ota`'s schematic, requirements,
   spec and sizing on both PDKs, without a layout.
+
 - **#282:** `fd_ota`'s slewing activity steps the stage from its reset, as its
   use does; a sky130A input overshoot of 1.03 of Ledare's estimate of |V_GB|
   remains a known violation at the highest supply, with two ways to clear it in
   the block's README.
+
 - **#301 (step 5):** diagnosability of frames side by side. (a) The drawing
   gives each lowering request its diagram's frames and items (lowering.proto's
   `Parts`, draw/drawing_parts.rs). A conflict's narrowing drops them whole, by
@@ -61,11 +67,13 @@ and of the reports cited. Built so far across these pull requests:
   another rail too, the rail of its PDK's height), and elsewhere the lowering's
   failure that names them says what to write. Both say to move the join to the
   strap. No layout moved.
+
 - **#298 (step 6):** subcells hold rows of capacitor units: a diagram's subcell
   may draw some of a capacitor's units, its part counting its share and the
   pairs that it pictures as a script's does; the front end's refusal is gone.
   `diagram_paired` and `diagram_paired_through` in ledare/tests/
   paired_tiles_test pass DRC, LVS and the symmetry test on both PDKs.
+
 - **#302 (step 7):** frames side by side place rows of cells, and so subcells: a
   frame's facing reads its rows of cells' cells' shapes by the rules that cells
   side by side and a row of cells stacked with others keep, one implementation
@@ -77,6 +85,7 @@ and of the reports cited. Built so far across these pull requests:
   its cell, is a fourth axis source that a frame relies on by naming the row.
   The fixtures `cells_pairs` and `cells_axis` pass on both PDKs; no layout
   golden moved.
+
 - **#306 (step 8):** resistor rows as top-to-bottom images with required
   `tap = "down" | "up"` (no default) across Stick, procedural scripts, the rows
   crate, and Python's `passives.resistors`. Drawing `tap = "up"` reflects the
@@ -91,6 +100,7 @@ and of the reports cited. Built so far across these pull requests:
   strip's horizontal axis height. Fixtures in ledare/tests/resistor_images_test
   pass DRC, LVS, matching, symmetry and `strips_test` on both PDKs (plus
   `half_turn_odd_width` at 1,005 nm on `gf180mcuD`).
+
 - **#325 (step 9):** subcells mirrored top to bottom: `Part.top_to_bottom`
   (strictly the subcell's own fill/axis declaration, never inherited from
   callees and conferring no pair credit by itself), `Part.top_to_bottom_devices`
@@ -141,6 +151,7 @@ and of the reports cited. Built so far across these pull requests:
   `subcell_mirror_y_res`, and `flat_half_turn_script`) pass DRC, LVS, matching,
   symmetry (zero waivers) and `strips_test` on both PDKs, and `refusals_test`
   covers all eight probe refusals on both PDKs; no block layout golden moved.
+
 - **#310 (step 10):** `mirror_y(columns = {a: b})` in Stick's front end and
   expansion to pair two distinct columns at one x while unwritten columns stay
   their own images, with `{c: c}` refusal, effective bound/order/transitive
@@ -149,6 +160,7 @@ and of the reports cited. Built so far across these pull requests:
   `about = track` anchoring, and emitted-graph x-equality checking
   (`check_x_equalities`). Fixtures in ledare/tests/mirror_y_columns_test pass
   DRC, LVS, matching, symmetry, and `columns_test` on both PDKs.
+
 - **#327 (step 11):** aligning frames side by side at their horizontal axes via
   `AlignLink`, Stick's `align_axes(...)` (decision 18), single-row placement
   anchors (rail, subcell's recorded `Geometry.twice_axis_y`, or self-image
@@ -157,6 +169,7 @@ and of the reports cited. Built so far across these pull requests:
   (`different_net_rails`, `self_image_cap_axis`, `subcells_axes_bottom`,
   `subcells_axes_rail`, `subcells_aligned_script`) and step 11 refusals pass on
   both PDKs.
+
 - **#329 (step 12):** sign-off's `butted_taps` partitions the cell's own fingers
   (including flattened subcells) within each finger's drawing scope by that
   drawing's recorded transistor rows (`own_transistor_rows` in
@@ -171,6 +184,7 @@ and of the reports cited. Built so far across these pull requests:
   the row through any connected outer dummies while keeping the live device as
   the finding's owner, eliminating the cross-frame false positive on `fd_ota`'s
   `M14` and holding interior frames' row ends.
+
 - **#331 (step 13):** frame span and orders for columns whose landings are all
   in other frames in Stick's front end (`checks.rs`, `shield.rs`, `symmetry.rs`)
   and expansion (`orders.rs`). A column declared in frame `f` with no own-frame
@@ -193,7 +207,19 @@ and of the reports cited. Built so far across these pull requests:
   `foreign_column_probes.stk`, `foreign_column_drop.stk`, `expansion_e5.rs`),
   with zero block layout goldens moved.
 
-<!-- step 14 lands from its own branch. -->
+- **#351 (step 14):** native access lanes (`lane_metal`, `lane_bounds`) take
+  `tech.drawn_space(&terminal.layer, None, LeastRows::default())` instead of the
+  graph-wide maximum segment space (removing `default_space` from `Lanes` /
+  `OwnedLanes`, Candidate A), and layerless-object orders in `order_gap` and
+  `order_differences` (`graph_rows.rs`, `spacings.rs`) use per-layer spacing
+  against layered items (Option 1: `order.layers` when scoped, and the largest
+  drawn space computed once across the layered item's selected footprints when
+  unscoped), keeping `OrderSpaces.default_space` solely for unscoped
+  `(None, None)` orders between two layerless objects; minimal diagram
+  adjustments in `current_dac.stk` and `double_tail.stk`; regression tests
+  showing `m1` lanes and `m1`-to-layerless orders unaffected by an `m5` segment
+  elsewhere; and updated goldens, baselines, and docs (`docs/lowering.md`,
+  `routing.md`, `netlists_and_simulation.md`).
 
 - **#332 (step 15):** ngspice's KLU interface
   (`third_party/ngspice/klu_refactor_rgrowth.patch`) checks `klu_rgrowth` after
@@ -2065,7 +2091,39 @@ it, but the diagram's rows and tracks are fixed in its text.
       coordinates follow `columns` order with no manual `left_of`. No existing
       block layout golden moves.
 
-<!-- Step 14 lands from its own branch. -->
+14. **Native access lanes and layerless-object orders keep their own layers'
+    drawn space.** In `ledare/layout/routing/lowering/passes/graph_rows.rs`,
+    `lane_metal` and `lane_bounds` take
+    `tech.drawn_space(&terminal.layer, None, LeastRows::default())` rather than
+    the graph-wide maximum segment space `default_space` (removing
+    `default_space` from `Lanes` and `OwnedLanes`, Candidate A), and `order_gap`
+    / `order_differences` (with `spacings::between_nets` and
+    `spacings::from_unknown_net` in
+    `ledare/layout/routing/lowering/rules/spacings.rs`) space orders against a
+    layerless placed object (`Object` with neither `layers` nor `no_layers`,
+    such as a rail, contact support, or direct `lower` client's `floor`) by
+    `order.layers` (`layer_space(l, l)` raised by `spacings` to `drawn_space(l)`
+    for different or unknown nets, honoring `least_spaces`, `spacing`, and
+    `own_space == 0`) when the order names layers, or by the maximum
+    `drawn_space(l)` (or `layer_space(l, l)` on non-metal layers) computed once
+    across the layered item's selected footprints when unscoped (Option 1).
+    `OrderSpaces.default_space` remains solely for an unscoped order
+    (`order.is_empty()`) between two layerless objects (`(None, None)`), used
+    only by direct `lower` API clients and never by stick diagrams or completed
+    orders. This stops unrelated higher-metal routing (such as `m5` at
+    `1,600 nm` on `sky130A` or `510 nm` on `gf180mcuD`) from inflating `m1` or
+    `m3` native access lanes and `m1`–`m4` orders against rails elsewhere in the
+    graph. Updates two block diagrams where tighter spacing uncovered
+    pre-existing marginal layouts (`blocks/current_dac/current_dac.stk` pinning
+    `cuts = "two_y"` on `M0`'s `ibias` drain contacts on `gf180mcuD` for
+    `equal_metal_coverage`; `blocks/double_tail/double_tail.stk` adding
+    `above(t_inputs, t_clk, layers = ["m2"])` on `sky130A` to keep `t_clk` past
+    Magic's `8 µm` `sidehalo`), updates `current_dac_bits.stk.star`'s
+    `REFERENCE_GAP["gf180mcuD"]` (`2250 -> 2260`) and
+    `gates_reached_exceptions.txtpb`'s `DMF.1` decline, updates
+    `docs/lowering.md` and all moved goldens and tests, and adds regression
+    tests showing `m1` lanes and `m1`-to-layerless orders unaffected by an `m5`
+    segment elsewhere.
 
 15. **ngspice's KLU refactors anew where pivots grow.** Carries
     `third_party/ngspice/klu_refactor_rgrowth.patch` on ngspice 47 so `SMPluFac`
@@ -3676,6 +3734,20 @@ moves its Ledare pin. That is unverified until it does.
   `columns`, `left_end`, `right_end`, and `withins` emit for every foreign-only
   column. `stick_format.md` ("What the order binds", "Each variant checks")
   documents the same rules.
+- routing.md, "A native access's lane metal filter and lane bounds keep its
+  terminal's layer's drawn space, ..." and "A native row's bound stands for the
+  row's own layers" / "An order may name the layers it separates, ..." (step
+  14): `lane_metal` and `lane_bounds` take `drawn_space(&terminal.layer)`
+  (removing `default_space` from `Lanes` / `OwnedLanes`, Candidate A),
+  layerless-object orders in `order_gap` and `order_differences` use per-layer
+  spacing (`order.layers` when scoped, and the largest drawn space across the
+  layered item's selected footprints when unscoped; Option 1),
+  `OrderSpaces.default_space` applies solely to unscoped `(None, None)` orders
+  between two layerless objects, and `lowering.md` updates its order rules to
+  match.
+- netlists_and_simulation.md, "The Python's files' hashes hold on x86 ..." (step
+  14): sixth historical re-recording for `ota` and `double_tail` extracted
+  `symmetry` readings on both PDKs after their layouts moved.
 - `ledare/toolbox/ngspice/docs/decisions.md` (step 15): adopts the KLU
   `klu_rgrowth` re-factorization patch (`klu_refactor_rgrowth.patch`) that the
   metered-transient entry had kept open for when a deck showed the defect, with
@@ -3880,6 +3952,14 @@ Of 2026-12-08:
     `t'`, reported in the symmetry report and sign-off table/view
     (`Rating::NOTE`) with no pass/fail gating yet so asymmetric lumping stays
     visible on both port-less nets and off-axis ports.
+28. **Candidate A + Option 1 for native access lane and layerless-object order
+    spacing, landed in its own pull request** (step 14): `lane_metal` and
+    `lane_bounds` read `drawn_space(&terminal.layer)` (Candidate A), and
+    layerless-object orders in `order_gap` and `order_differences` use per-layer
+    spacing against layered items (Option 1), retaining
+    `OrderSpaces.default_space` solely for unscoped `(None, None)` orders
+    between two layerless objects; landed on its own branch from `origin/main`
+    so step 13 isn't held while moved blocks rerun downstream.
 
 ## Open, to discuss
 
@@ -4122,6 +4202,17 @@ Of 2026-12-08:
   degraded `preamp_gf180mcuD` `tail` `10×` (`0.0106` vs `0.0010 Ω`), and
   produced `2/11` tie-set cardinality mismatches on mirrored pairs (`strongarm`
   `M1.d`/`M10.d` `2` vs `1`).
+- **Candidate B for native access lane spacing (step 14):** taking the maximum
+  `drawn_space` over `terminal.layer` and the non-cut pad layers of
+  `access.landing` and `access.envelope`. Although it would have left several
+  `gf180mcuD` block goldens unchanged, it applies upper pad layers' spacing
+  rules (such as `m2`'s `310 nm` on `gf180mcuD` or `m3`'s `300 nm` on `sky130A`)
+  to shapes drawn on `terminal.layer`, which is no real rule.
+- **Keeping `OrderSpaces.default_space` for layerless-vs-layered orders (step
+  14).** That would still couple every `m1`–`m4` wire ordered against a rail,
+  contact support, or layerless `floor` object to an unrelated `m5` wire
+  elsewhere in the graph; `OrderSpaces.default_space` is kept solely for
+  unscoped `(None, None)` orders between two layerless objects.
 
 ## Left for later
 

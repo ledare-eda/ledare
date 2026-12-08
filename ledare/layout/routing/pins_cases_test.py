@@ -28,7 +28,7 @@ _EXPECTED_CASES = (
     "widths_neighbours_gf180mcuD",
     "dummy_switches_stepped_sky130A",
     "widths_square_gf180mcuD",
-    "landings_track_500_sky130A",
+    "landings_track_340_sky130A",
     "requests_vias_gf180mcuD",
     "requests_stacked_gf180mcuD",
     "requests_stated_room_gf180mcuD",
