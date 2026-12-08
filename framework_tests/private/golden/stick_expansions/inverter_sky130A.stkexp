@@ -63,7 +63,7 @@ accesses:
 exports:
   a at a_pin/t_a-top, its whole straight run
   vdd at vdd_pin/vdd-top, its whole straight run
-  y at y_pin/t_y_pmos-top
+  y at y_pin/t_y_pmos-top, its whole straight run
   vss at vss_pin/vss-top, its whole straight run
 orders:
   left_of(a_pin, vdd_pin)/a_pin/t_a-top/vdd_pin/vdd-top: a_pin/t_a-top left of vdd_pin/vdd-top on m3, own, labelled left_of(a_pin, vdd_pin)

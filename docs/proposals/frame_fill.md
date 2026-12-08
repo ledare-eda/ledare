@@ -216,10 +216,13 @@ and of the reports cited. Built so far across these pull requests:
   drawn space computed once across the layered item's selected footprints when
   unscoped), keeping `OrderSpaces.default_space` solely for unscoped
   `(None, None)` orders between two layerless objects; minimal diagram
-  adjustments in `current_dac.stk` and `double_tail.stk`; regression tests
-  showing `m1` lanes and `m1`-to-layerless orders unaffected by an `m5` segment
-  elsewhere; and updated goldens, baselines, and docs (`docs/lowering.md`,
-  `routing.md`, `netlists_and_simulation.md`).
+  adjustments in `current_dac.stk`, `double_tail.stk`, and `inverter.stk`
+  (`y_pin` exporting its whole `m3` column with `pin = True`, keeping
+  `to = "top"`, so `buffer` joins narrow `sky130A` step-down stages down to
+  `0.35×` without widening any cell); regression tests showing `m1` lanes and
+  `m1`-to-layerless orders unaffected by an `m5` segment elsewhere; and updated
+  goldens, baselines, and docs (`docs/lowering.md`, `routing.md`, `blocks.md`,
+  `netlists_and_simulation.md`).
 
 - **#332 (step 15):** ngspice's KLU interface
   (`third_party/ngspice/klu_refactor_rgrowth.patch`) checks `klu_rgrowth` after

@@ -38,11 +38,12 @@ of the inverter declared here, with the buffer's load (see
   inverters' cells as references. LVS compares each inverter's cell with its
   subcircuit and then the buffer with them as black boxes. The wires land on the
   inverters' supply straps, and `mid`'s between them on the first's output pin,
-  from its PMOS's drain up to its top edge, and the second's input pin, from its
-  gates up to its top edge ([inverter](../inverter#layout)). The tracks keep
-  their written order, so `mid`'s stands on top where the second stage is no
-  wider than the first, as its pins end below the first's output pin, and third,
-  under `y`'s and `vdd`'s, where it is wider, as `y`'s goes over the first's top
+  which spans its m3 column from its NMOS's drain up to its top edge, and the
+  second's input pin, which spans its m3 column from bottom to top
+  ([inverter](../inverter#layout)). The tracks keep their written order, so
+  `mid`'s stands on top where the second stage is no wider than the first, as
+  its pins end below the first's upper output, and third, under `y`'s and
+  `vdd`'s, where it is wider, as `y`'s goes over the first's top
   (decisions/blocks.md, "The buffer's layout is its stick diagram, ..."). A
   diagram reads no child's size, so it states each order by `when` on the
   stages' widths; an order that follows the children's sizes waits for a second
@@ -53,21 +54,22 @@ of the inverter declared here, with the buffer's load (see
   times as wide on gf180mcuD, and on sky130A, with the well tap between its rows
   that `inverter_x3` has there ([Its stages](#its-stages)), 4.4 times
   (`buffer_layout_test`, which draws the range's ends, and a probe of every 0.05
-  times in between at the port), as the input's pin spans its column. Past them,
-  at 7.85 and 4.45 times, the rows' reach rule refuses the stage, at gf180mcuD's
-  20 µm and sky130A's 6 µm (below); the pins once stopped meeting first, at 5.55
-  and 4.35 times, where the second's gates stood above the first's top. With the
-  first stage's NMOS 0.84 µm wide, as it was on sky130A before its threshold was
-  re-centred ([inverter](../inverter#switching-threshold)), the range went up to
-  5.1 times there, where the reach rule refused 5.15 times. A second stage at
-  the first's own widths with the well tap can't be placed beside the first, as
-  it is the same circuit drawn otherwise, and the cells are named after their
-  circuits. The wires run over the inverters on m4, where an inverter's fill
-  gives way to them in the buffer's layout, and the inverter states nothing for
-  them ([inverter](../inverter#layout)): each inverter keeps its own fill and
-  its marks on every layer that the PDK fills, in its placement's fill cell, and
-  the buffer's own fill keeps off the inverters by those marks. On gf180mcuD,
-  the marks that no foundry should see, `COMP_BLK` and `Poly2_BLK`, are stripped
+  times in between at the port), as both signal pins export their whole columns.
+  Past them, at 7.85 and 4.45 times, the rows' reach rule refuses the stage, at
+  gf180mcuD's 20 µm and sky130A's 6 µm (below); the pins once stopped meeting
+  first, at 5.55 and 4.35 times, where the second's gates stood above the
+  first's top. With the first stage's NMOS 0.84 µm wide, as it was on sky130A
+  before its threshold was re-centred
+  ([inverter](../inverter#switching-threshold)), the range went up to 5.1 times
+  there, where the reach rule refused 5.15 times. A second stage at the first's
+  own widths with the well tap can't be placed beside the first, as it is the
+  same circuit drawn otherwise, and the cells are named after their circuits.
+  The wires run over the inverters on m4, where an inverter's fill gives way to
+  them in the buffer's layout, and the inverter states nothing for them
+  ([inverter](../inverter#layout)): each inverter keeps its own fill and its
+  marks on every layer that the PDK fills, in its placement's fill cell, and the
+  buffer's own fill keeps off the inverters by those marks. On gf180mcuD, the
+  marks that no foundry should see, `COMP_BLK` and `Poly2_BLK`, are stripped
   from the inverters' fill cells once the buffer's fill has kept out, and only
   the buffer's top keeps them.
 - `buffer.bench`: the bench as data
