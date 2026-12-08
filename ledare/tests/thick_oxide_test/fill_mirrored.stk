@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A differential pair of 6 V devices (`thick_oxide`) in a frame whose row mirrors the pair about
+    the frame's own axis (`|`), its wiring under `mirror_x`, beside a frame of a 3.3 V device
+    (`core`, MN3) that has no image, each with a vss rail 100 um above its row, with no gap stated
+    between the frames: a mirrored block, its fill mirrored about the pair's axis inside the pair's
+    Dualgate band and the generator's own in the core frame beside it, the core frame wide enough
+    and the pair's half wide enough that the dummy poly, 29.7 um inside the box (DPF.11), stands in
+    both; the fill keeps DCF.6d's and DPF.6d's distances from the band's edge, from either side.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top1, pair1, ground1),
+                vss1_l := column("vss"),
+                inp1_pin := column("inp1", to = "top", pin = "top"),
+                outn1_pin := column("outn1", to = "bottom", pin = "bottom"),
+                outp1_pin := column("outp1", to = "bottom", pin = "bottom"),
+                inn1_pin := column("inn1", to = "top", pin = "top"),
+                vss1_r := column("vss"),
+                right_end(top1, pair1, ground1),
+            ],
+            rows = [
+                top1 := rail("vss", vss1_l, vss1_r),
+                t_gates1 := track(
+                    wire("inp1", [gate(pair1, "inp1"), inp1_pin]),
+                    wire("inn1", [gate(pair1, "inn1"), inn1_pin]),
+                ),
+                pair1 := row("MN1 | MN2", sd = "down"),
+                t_drains1 := track(
+                    wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
+                    wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
+                ),
+                ground1 := rail("vss", contacts(pair1, "vss"), vss1_l, vss1_r, pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp1": "inn1", "outn1": "outp1"},
+                    columns = {inp1_pin: inn1_pin, outn1_pin: outp1_pin, vss1_l: vss1_r},
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(top3, nmos3, ground3),
+                right_end(top3, nmos3, ground3),
+                c3 := column("vss"),
+            ],
+            rows = [
+                top3 := rail("vss", c3),
+                t_a3 := track(wire("a3", gate(nmos3, "a3"), to = "right", pin = True)),
+                nmos3 := row("MN3", sd = "down"),
+                t_y3 := track(wire("y3", contacts(nmos3, "y3"), to = "right", pin = True)),
+                ground3 := rail("vss", contacts(nmos3, "vss"), c3),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vss", ground1, ground3, layer = "m2"),
+    ],
+    statements = [
+        exact_gap(top1, pair1, 100000),
+        exact_gap(top3, nmos3, 100000),
+    ],
+)

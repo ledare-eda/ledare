@@ -218,6 +218,10 @@ struct Part<'c> {
     cell: usize,
     serial: u64,
     scope: &'c str,
+    /// The MOSFET markers' bands of its drawing, by their layers: the rows
+    /// drew a row of a class with markers, and its frame's taps, under
+    /// them, at the view of the class's figures (`Tech::of_class`).
+    bands: Vec<(&'c str, Rect)>,
 }
 
 /// A region of diffusion that a row records as drawn without a contact,
@@ -253,6 +257,7 @@ impl<'c> Part<'c> {
     /// `scope`, "" for the cell's own.
     #[allow(clippy::too_many_arguments)]
     fn of(
+        tech: &Tech,
         module: &'c Module,
         dummies: &'c [circuit_rust_proto::ledare::Device],
         records: Records<'c>,
@@ -275,6 +280,11 @@ impl<'c> Part<'c> {
             .collect();
         let mut drawn: Vec<(String, Vec<Rect>)> = Vec::new();
         let mut layers: HashMap<&str, usize> = HashMap::new();
+        let bands = shapes
+            .iter()
+            .filter(|(layer, _)| tech.is_mos_marker(layer))
+            .copied()
+            .collect();
         for (layer, rect) in shapes {
             let at = *layers.entry(layer).or_insert_with(|| {
                 drawn.push((layer.to_owned(), Vec::new()));
@@ -316,7 +326,48 @@ impl<'c> Part<'c> {
             cell,
             serial,
             scope,
+            bands,
         }
+    }
+
+    /// The layout rules that the rows drew a row of `device_class` with:
+    /// its class's view (`Tech::of_class`), the rules themselves for a
+    /// class that no entry gives markers or that the rows don't draw.
+    fn class_view(tech: &Tech, device_class: &str) -> Result<Option<Tech>, Failure> {
+        if device_class.is_empty() || !tech.draws_mos_class(device_class) {
+            return Ok(None);
+        }
+        let view = tech.of_class(device_class).map_err(Failure::Tech)?;
+        Ok((!view.markers().is_empty()).then_some(view))
+    }
+
+    /// The layout rules that the rows drew the row that the cell records at
+    /// `record` with: its class's view, by its first device's class.
+    fn row_view(&self, tech: &Tech, record: usize) -> Result<Option<Tech>, Failure> {
+        let class = self.transistor_rows[record]
+            .groups
+            .first()
+            .and_then(|g| self.mosfets.get(g.device.as_str()))
+            .map_or("", |m| m.device_class.as_str());
+        Self::class_view(tech, class)
+    }
+
+    /// The layout rules that the rows drew a tap at `rect` with: the view
+    /// under the MOSFET markers whose bands cover it, as a frame of their
+    /// class draws its taps; none where no band covers it.
+    fn tap_view(&self, tech: &Tech, rect: &Rect) -> Result<Option<Tech>, Failure> {
+        let mut markers: Vec<&str> = self
+            .bands
+            .iter()
+            .filter(|(_, band)| band.contains(rect))
+            .map(|(layer, _)| *layer)
+            .collect();
+        if markers.is_empty() {
+            return Ok(None);
+        }
+        markers.sort_unstable();
+        markers.dedup();
+        Ok(Some(tech.under(markers).map_err(Failure::Tech)?))
     }
 
     /// The row that the cell records at `record`, drawn again from its
@@ -371,8 +422,11 @@ impl<'c> Part<'c> {
             // record of none, every region contacted, as it was drawn.
             uncontacted: row.uncontacted.iter().map(|&join| join as usize).collect(),
         };
+        // The rows drew the row with its class's view, as its frame's.
+        let class = plan.groups.first().map_or("", |g| g.device_class.as_str());
+        let view = Self::class_view(tech, class)?;
         let built = rows::building::redrawn(
-            tech,
+            view.as_ref().unwrap_or(tech),
             self.least,
             &plan,
             &self.single,
@@ -426,6 +480,8 @@ impl<'c> Part<'c> {
                 tap.contains(&c) && c.overlaps(&tap)
             })
         });
+        let view = self.tap_view(tech, &tap)?;
+        let tech = view.as_ref().unwrap_or(tech);
         if let Some(record) = record {
             if !self.again.contains_key(&tap) {
                 let built = self.tap_row(tech, kind, &tap, record)?;
@@ -667,8 +723,15 @@ impl<'c> Redrawing<'c> {
         } else {
             0
         };
-        let gap = rows::stacking::least_gap(tech, self.parts[part].least, &lower, &upper)
-            .map_err(Failure::Rows)?;
+        // The rows stack a row and the taps beside it in its frame's view.
+        let view = self.parts[part].row_view(tech, record)?;
+        let gap = rows::stacking::least_gap(
+            view.as_ref().unwrap_or(tech),
+            self.parts[part].least,
+            &lower,
+            &upper,
+        )
+        .map_err(Failure::Rows)?;
         let at = i64::try_from((i128::from(gap) + on).max(0)).map_err(|_| Failure::Overflow)?;
         Ok(i128::from(tech.snap_up(at)?))
     }
@@ -860,6 +923,7 @@ impl Cells {
             geometry.shapes.iter().zip(rects.iter().copied()).collect();
         let own = found.parts.len();
         found.parts.push(Part::of(
+            &self.tech,
             module,
             &geometry.dummies,
             Records {
@@ -936,6 +1000,7 @@ impl Cells {
             .collect::<Result<Vec<_>, Failure>>()?;
         let placed = placement.checked_then(transform).ok_or(Failure::Overflow)?;
         found.parts.push(Part::of(
+            &self.tech,
             module,
             &geometry.dummies,
             Records {

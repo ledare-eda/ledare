@@ -12,6 +12,7 @@
 //!   (`techniques::{undummied, unbutted, unmarked_sharing}` after
 //!   `techniques::rings::without_columns`);
 //! - shorts among shapes (`connectivity::check`, `kind == "short"`);
+//! - MOSFET marker bands (`mos_markers::problems`, `finish`'s check);
 //! - unlanded `m1` pieces below `tech.area("m1")` that overlap no row contact.
 //!
 //! Writes one problem per line to `--output` (or stdout if omitted) and exits
@@ -561,6 +562,9 @@ fn check(
             problems.push(problem.message);
         }
     }
+    // The MOSFET markers' bands against what they cover and what stands
+    // beside them, as `finish` checks them.
+    problems.extend(mos_markers::problems(tech, &spacing_shapes).map_err(|e| e.to_string())?);
 
     let contacts: Vec<Rect> = native_rows
         .rows

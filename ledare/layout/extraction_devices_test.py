@@ -133,17 +133,18 @@ class ExtractionDevicesTest(unittest.TestCase):
 
     def _fixtures(self) -> Iterator[tuple[str, Callable[[], Cell]]]:
         """A layout of each device of the descriptor's classes that Ledare
-        draws, by a name: a transistor of each polarity of the class that
-        rows draw, "core", in a row, unrouted, over its tap, at its least
-        length and the least width that takes a contact, its rows placed
-        from a diagram; a resistor of each class, upright and turned a
-        quarter, and a capacitor of each class, each a passive row placed
-        from a procedural layout."""
+        draws, by a name: a transistor of each polarity of each class that
+        rows draw (`core`, and gf180mcuD's `thick_oxide` under its Dualgate
+        band), in a row, unrouted, over its tap, at its least length and the
+        least width that takes a contact, its rows placed from a diagram; a
+        resistor of each class, upright and turned a quarter, and a
+        capacitor of each class, each a passive row placed from a procedural
+        layout."""
         for c in self.pdk.descriptor.device_classes:
-            if c.name != "core":
+            if not self.tech.draws_mos_class(c.name):
                 continue
             cls = self.pdk.device_class(c.name)
-            dimensions = mos.dimensions(self.tech, cls.min_length_nm)
+            dimensions = mos.dimensions(self.tech.of_class(c.name), cls.min_length_nm)
             width = max(cls.min_width_nm, dimensions.contact + 2 * dimensions.diff_ends)
             for nmos in (True, False):
                 make = cls.nmos if nmos else cls.pmos

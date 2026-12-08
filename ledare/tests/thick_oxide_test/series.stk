@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two NMOS of 6 V devices in series: their node, which nothing else joins, is drawn without a
+    contact, at Dualgate's figure for it, PL.3b's 0.40 um, not the base 0.26.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, vss),
+                right_end(nmos, vss),
+            ],
+            rows = [
+                t_g := track(
+                    wire("g1", gate(nmos, "g1"), to = "left", pin = True),
+                    wire("g2", gate(nmos, "g2"), to = "right", pin = True),
+                ),
+                nmos := row("M1 M2", sd = "down"),
+                t_d := track(wire("d", contacts(nmos, "d"), to = "left", pin = True)),
+                vss := rail("vss", contacts(nmos, "vss"), pin = True),
+            ],
+        ),
+    ],
+)

@@ -167,26 +167,56 @@ source/drain geometry from the PDK descriptor (an explicit, test-enforced
 exception to the derived-figure rule above). Because different device classes on
 one PDK can have different poly-to-diffusion clearance rules (`PL.5a`/`PL.5b` =
 `100 nm` for gf180mcuD LV `core` vs `PL.5a_MV`/`PL.5b_MV` = `300 nm` for MV
-`thick_oxide`, whose row support is deferred), `FlaredSourceDrain` (`width_nm`,
-`neck_nm`, `end_nm`, `shared_nm`) lives on `DeviceClass` rather than globally on
-`SourceDrain`. `gf180mcuD` populates it on `core` only
-(`width_nm: 360, neck_nm: 110, end_nm: 470, shared_nm: 580`) and omits it on
-`thick_oxide` so legal `300 nm` `nfet_06v0`/`pfet_06v0` devices stay on the
-straight `SourceDrain` formula; `sky130A` omits it on all classes since its
-`420 nm` minimum finger width needs no flaring. `spice_writer.rs` resolves
-`m.cell` against `pdk.device_classes`, validates that `flared_source_drain` is
-either absent/all-zero or a consistent positive set (`width_nm > 0`,
-`neck_nm > 0`, `end_nm > neck_nm`, `shared_nm > 2 * neck_nm`), and applies the
-dog-bone area and perimeter formula only when `width < width_nm`, keeping
-pre-layout estimates independent of layout statements (`pdk_files_test.py` and
-`spice_writer_tests.rs` enforce the validation, and `source_drain_test.py` holds
-`core.flared_source_drain` equal to `mos.flared_dimensions` and asserts
-`thick_oxide` and `sky130A` omit it). *Rejected:* placing flared fields globally
-on `SourceDrain` (would apply core's `110 nm` neck to `300 nm` `thick_oxide`
-devices while thick-oxide rows are deferred); depending on `ledare/layout` from
-`ledare/toolbox/ngspice` (couples schematic netlisting to the layout crate);
-re-deriving flared geometry inside `spice_writer.rs` from `LayoutRules`
-(duplicates `mos.rs` rules and risks silent drift).
+`thick_oxide`, which the rows draw under Dualgate), `FlaredSourceDrain`
+(`width_nm`, `neck_nm`, `end_nm`, `shared_nm`) lives on `DeviceClass` rather
+than globally on `SourceDrain`. `gf180mcuD` populates it on `core`
+(`width_nm: 360, neck_nm: 110, end_nm: 470, shared_nm: 580`) and on
+`thick_oxide`, of its class's view's `330 nm` neck
+(`width_nm: 360, neck_nm: 330, end_nm: 690, shared_nm: 1020`), qualified by step
+4 of proposals/mosfet_classes.md: `300 nm` `nfet_06v0`/`pfet_06v0` fingers,
+ordinary and butted, pass the three decks, both LVS and extraction
+(ledare/tests/thick_oxide_test's `narrow` and `narrow_butted`, and
+`foundry_lvs_test`'s `inverter_thick_oxide_narrow` and its butted twin);
+`sky130A` omits it on all classes since its `420 nm` minimum finger width needs
+no flaring. `spice_writer.rs` resolves `m.cell` against `pdk.device_classes`,
+validates that `flared_source_drain` is either absent/all-zero or a consistent
+positive set (`width_nm > 0`, `neck_nm > 0`, `end_nm > neck_nm`,
+`shared_nm > 2 * neck_nm`), and applies the dog-bone area and perimeter formula
+only when `width < width_nm`, keeping pre-layout estimates independent of layout
+statements (`pdk_files_test.py` and `spice_writer_tests.rs` enforce the
+validation, and `source_drain_test.py` holds each drawable class's
+`flared_source_drain` equal to `mos.flared_dimensions` of its class's view, and
+a class that rows don't draw, or whose least finger fits a contact column, to
+omit it). *Rejected:* placing flared fields globally on `SourceDrain` (would
+apply core's `110 nm` neck to `300 nm` `thick_oxide` devices, which take
+Dualgate's `330 nm`); depending on `ledare/layout` from `ledare/toolbox/ngspice`
+(couples schematic netlisting to the layout crate); re-deriving flared geometry
+inside `spice_writer.rs` from `LayoutRules` (duplicates `mos.rs` rules and risks
+silent drift).
+
+**gf180mcuD draws Dualgate (55/0) as the marker of its `thick_oxide` class, at
+the design manual's 5 V/6 V figures, and the rules index answers each rule that
+rests on Dualgate by what it still needs (step 4 of
+proposals/mosfet_classes.md).** The descriptor's `dualgate` layer (DV.5's width,
+DV.2's space), its `mos_markers` entry (DV.6's and DV.8's enclosures, DV.3's
+space to diffusion and taps outside it and Ledare's 0.24 um to poly and n-wells,
+the MV figures of DF.1a, DF.3a, PL.1, NW.2b, PL.5, DF.4c/DF.16 and DF.4d/DF.17,
+PL.3b's 0.40 um, and DV.9's own wells) and `thick_oxide`'s entry land with the
+index's answers, which `rules_test` holds: an answer that rested on Dualgate and
+another absent feature (ESD_MK, LDMOS_XTOR, MVSD, MVPSD, DNWELL, NAT, ESD,
+LVS_Source, V5_XTOR, MOS_CAP_MK, WELL_DIODE_MK) names that one alone; DV.4, a
+definition, asks nothing (`no_requirement`); the truth table's 6 V NMOS and
+PMOS, its 5 V/6 V-area HRS and diodes, and 7.6's "all 5V/6V device area covered"
+are Ledare's LVS's (`has_check: "lvs"`), which `foundry_lvs_test` holds: both
+LVS match the thick-oxide inverter and refuse it without its band, and refuse a
+core inverter, an HRS, as the deck reads it at each of its POLY_RES options, and
+both diodes under one, Magic extracting the 6 V cells there as the deck does,
+its 1K HRS for the deck's 2K and 3K, which Magic has no cell of; the appendix's
+DV.4, the definition again, asks nothing either; and 14.3.4's guidelines without
+a figure, which no frame placement maximises, are unchecked, with why.
+*Rejected:* the layer before its drawing (the ledger's answers would name a band
+that nothing draws); has_check on the passives of the 5 V/6 V area without the
+fixtures that show Magic tells them apart.
 
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
@@ -3878,8 +3908,9 @@ deliberate type error checks that the tag works.
 ## Deferred
 
 - **Low-threshold devices.** The PDKs' descriptors have core and thick-oxide
-  devices only, and rows draw core ones. SKY130's core PMOS threshold, 1.04 V at
-  fs and -40 °C, keeps the outputs of the preamplifier's diode-connected loads
-  below the StrongARM's input range there, whatever their size, so the
-  preamplifier has no SKY130 parameters; its low-threshold PMOS would need a
-  device class, and rows that draw its marker layer (`lvtn`).
+  devices only, and rows draw core ones, and gf180mcuD's thick-oxide ones under
+  Dualgate. SKY130's core PMOS threshold, 1.04 V at fs and -40 °C, keeps the
+  outputs of the preamplifier's diode-connected loads below the StrongARM's
+  input range there, whatever their size, so the preamplifier has no SKY130
+  parameters; its low-threshold PMOS would need a device class, and rows that
+  draw its marker layer (`lvtn`).

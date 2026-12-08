@@ -19,10 +19,11 @@ three disjoint lists:
      covered by NW.2b);
   3. met by no frame of `docs/proposals/mosfet_classes.md` (out of scope).
 
-Step 1 tests this against an in-memory gf180mcuD fixture descriptor carrying
-Dualgate and `thick_oxide`, plus any markers present in the shipped descriptors.
-Negative tests verify that omitting a differing rule, breaking a held-elsewhere
-invariant, lowering a figure below base, or disagreeing with the ledger all fail.
+It holds the shipped gf180mcuD descriptor, which carries Dualgate and
+`thick_oxide` (step 4), and every marker of the shipped descriptors. Negative
+tests vary a copy of gf180mcuD's descriptor in memory and verify that omitting a
+differing rule, breaking a held-elsewhere invariant, lowering a figure below
+base, or disagreeing with the ledger all fail.
 """
 
 from __future__ import annotations
@@ -542,11 +543,11 @@ class MosMarkersLedgerTest(unittest.TestCase):
             descriptor = pdk_testing.load(name).descriptor
             for marker in descriptor.layout.mos_markers:
                 validate_marker_against_base(descriptor, marker)
-                if name == "gf180mcuD" and marker.layer == "dualgate":
-                    validate_gf180_dualgate_ledger(descriptor, self.ledger)
 
-    def test_gf180_dualgate_fixture_matches_ledger_both_ways(self) -> None:
-        validate_gf180_dualgate_ledger(_gf180_dualgate_fixture(), self.ledger)
+    def test_shipped_gf180_dualgate_matches_ledger_both_ways(self) -> None:
+        descriptor = pdk_testing.load("gf180mcuD").descriptor
+        self.assertEqual([m.layer for m in descriptor.layout.mos_markers], ["dualgate"])
+        validate_gf180_dualgate_ledger(descriptor, self.ledger)
 
     def test_omitted_differing_6v_rule_fails(self) -> None:
         fixture = _gf180_dualgate_fixture()

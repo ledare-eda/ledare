@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A matched pair of 6 V NMOS, interdigitated: its row pitch and G13's grouping of its end caps
+    come from the thick-oxide view.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, vss),
+                right_end(nmos, vss),
+            ],
+            rows = [
+                t_g := track(wire("g", gate(nmos, "g"), to = "left", pin = True)),
+                nmos := row("MA MB MB MA", sd = "down"),
+                t_d := track(
+                    wire("a", contacts(nmos, "a"), to = "left", pin = True),
+                    wire("b", contacts(nmos, "b"), to = "right", pin = True),
+                ),
+                vss := rail("vss", contacts(nmos, "vss"), pin = True),
+            ],
+        ),
+    ],
+)

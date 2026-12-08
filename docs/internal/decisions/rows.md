@@ -1723,15 +1723,29 @@ two hold it together (it would be broken as placed, so that a lowering found no
 room).
 
 **Rows draw the MOSFET classes whose `LayoutRules.mos_classes` entry the
-descriptor supplies (Step 1: entries that name no marker).**
-`LayoutRules.mos_markers` and `LayoutRules.mos_classes` make the drawable MOSFET
-classes a matter of descriptor data rather than a hardcoded `"core"` check,
-shared by the rows' refusal (`tech::draws_mos_class_entry`) and the rules ledger
-(`drawable_classes`). Until Step 3 adds marker bands and per-class views in
-placement, only entries that name no marker are drawn (`core` on both shipped
-PDKs); a class with markers or without an entry is refused naming the PDK and
-its drawable classes. *Rejected:* keeping `"core"` implicit in rows code and the
-ledger.
+descriptor supplies: `core` on both shipped PDKs, and gf180mcuD's `thick_oxide`,
+its 6 V devices, under a band of Dualgate (proposals/mosfet_classes.md, steps 1,
+3 and 4).** `LayoutRules.mos_markers` and `LayoutRules.mos_classes` make the
+drawable MOSFET classes a matter of descriptor data rather than a hardcoded
+`"core"` check, shared by the rows' refusal (`tech::draws_mos_class_entry`) and
+the rules ledger (`drawable_classes`). A class with markers is drawn at the
+figures of its markers' view (`Tech::of_class`) under a band of each marker over
+its frame; a frame is of one class, and a block mixes classes with frames side
+by side or cells at a seam, until runs of classes within a frame (the proposal's
+step 6). A class without an entry is refused naming the PDK and its drawable
+classes: sky130A's `thick_oxide`, which needs `hvi` and its figures, among them.
+gf180mcuD's frames of `thick_oxide` pass the foundry's deck, the package's own
+and its guidelines deck, both LVS and extraction, as first placed and after the
+lowering, beside a core frame or cell, and with fill inside a band and beside
+it, of a mirrored block and of frames each mirrored about its own axis; each
+band broken by moving or cutting it is refused by `finish`'s check and the
+foundry's deck under the same rule (ledare/tests/thick_oxide_test). Beside a
+core frame a thick-oxide frame stands 0.3 um further off than a core frame
+would, NW.2b's 1.7 um between their n-wells against 1.4; at a seam of cells,
+DF.16's 0.60 um from a core cell's n-well to the thick-oxide diffusion and taps
+sets the gap. *Rejected:* keeping `"core"` implicit in rows code and the ledger;
+the 6 V figures for every device on gf180mcuD (area in every core block, and
+every golden).
 
 **Where the PDK keeps p+ implant off poly contacts, rows split that implant into
 full-width bands around every row's gate contacts and keep only bands with

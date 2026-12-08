@@ -2054,30 +2054,40 @@ deck extracts each of the circuit's devices with its cell, its terminals' nets
 and its sizes. Each of its variants drops a layer, adds one that Ledare doesn't
 draw, or runs the deck with another option, and the fixture states what each LVS
 makes of it, and which cells the deck extracts: under Dualgate the 3.3 V devices
-are the 6 V ones; a resistor without RES_MK, or an HRS without the Resistor
-layer, is none; the deck run at POLY_RES 2k extracts Ledare's 1K HRS as a 2K,
-and the netlists differ, where Ledare's LVS, whose Magic has no 2K, matches. So
-the 2K and 3K HRS, whose layers are the 1K's, and a Poly2 body without RES_MK
-are held from the circuit: the class names the cell that Ledare's LVS compares,
-and the deck's run names the HRS's sheet resistance, 1k for the descriptor's
-`poly_high`. The deck reads the circuit as CDL that the test writes from its
-devices, as it reads no subcircuit call of Ledare's netlist, and runs with bash
-alone on its PATH. Ledare's LVS stays the one that blocks pass. The two bugs of
-the decks' comparison that the fixtures found are the DRC package's findings,
-which the repository's patches of the decks fix (its decisions.md, "The package
-adds no patch ..."). The GF deck took no M of a resistor
-(`gf180-lvs-resistor-m`): the CDL writes a resistor's strips with M, as the
-PDK's xschem symbols do, and a fixture of two strips matches with the deck's
-`combine` and without. The SKY130 deck compared no top cell's pins
-(`sky130-lvs-top-pins`): a fixture's variant, a resistor cut off from its pins,
-now fails in both LVS. *Rejected:* the PDK's deck on every block beside Ledare's
-LVS (a second authority, and so a second set of gaps for each block to meet:
-before the patches, the GF deck failed a resistor of two strips, and the SKY130
-deck passed an open to a pin); a check of the truth table's layers in Python
-(the decks read the layers, and a check of Ledare's would hold its own reading);
-the fixtures by PDK in the test's code (a PDK's facts are in its files,
-decisions.md, "Ledare's Python names no PDK"); a class read from the GDS where
-its layers are another's (the GDS can't say it, the circuit does).
+are the 6 V ones, and an HRS and the diodes the 5 V/6 V area's; a resistor
+without RES_MK, or an HRS without the Resistor layer, is none; the deck run at
+POLY_RES 2k extracts Ledare's 1K HRS as a 2K, and the netlists differ, where
+Ledare's LVS, whose Magic has no 2K, matches. So the 2K and 3K HRS, whose layers
+are the 1K's, and a Poly2 body without RES_MK are held from the circuit: the
+class names the cell that Ledare's LVS compares, and the deck's run names the
+HRS's sheet resistance, 1k for the descriptor's `poly_high`. The deck reads the
+circuit as CDL that the test writes from its devices, as it reads no subcircuit
+call of Ledare's netlist, and runs with bash alone on its PATH. Ledare's LVS
+stays the one that blocks pass. The two bugs of the decks' comparison that the
+fixtures found are the DRC package's findings, which the repository's patches of
+the decks fix (its decisions.md, "The package adds no patch ..."). The GF deck
+took no M of a resistor (`gf180-lvs-resistor-m`): the CDL writes a resistor's
+strips with M, as the PDK's xschem symbols do, and a fixture of two strips
+matches with the deck's `combine` and without. The SKY130 deck compared no top
+cell's pins (`sky130-lvs-top-pins`): a fixture's variant, a resistor cut off
+from its pins, now fails in both LVS. *Rejected:* the PDK's deck on every block
+beside Ledare's LVS (a second authority, and so a second set of gaps for each
+block to meet: before the patches, the GF deck failed a resistor of two strips,
+and the SKY130 deck passed an open to a pin); a check of the truth table's
+layers in Python (the decks read the layers, and a check of Ledare's would hold
+its own reading); the fixtures by PDK in the test's code (a PDK's facts are in
+its files, decisions.md, "Ledare's Python names no PDK"); a class read from the
+GDS where its layers are another's (the GDS can't say it, the circuit does). The
+inverter takes a device class (`Inverter.device_class`, `core` where none):
+gf180mcuD's fixture of `thick_oxide` devices, which the rows draw under their
+Dualgate band, matches in both LVS, the deck and Magic each extracting
+`nfet_06v0` and `pfet_06v0` with the circuit's nets and sizes, which the test
+reads of Magic's netlist for LVS cell by cell (Magic's own tech file reads
+Dualgate, so no patch of it is needed); without its band both refuse it, as they
+refuse a core inverter, an HRS and either diode under a band drawn as the rows
+draw one (`Variant.band`), Magic extracting the 6 V cells there as the deck
+does. Its 300 nm fingers, ordinary and butted (`inverter_butted.stk`, the rows'
+taps between them), flared at the 6 V neck, match alike.
 
 **A block's layout, DRC, LVS and extraction are rules that read its
 LedareBlockInfo, and the sign-off and LVS tests' arguments rules that read their
@@ -10675,13 +10685,16 @@ as:
   row, the one of the rows' transistor rows that the cell records as they
   finally stand (cell.proto's `TransistorRow`) whose diffusion holds its
   channel, each recorded row's fingers its own, as the rows draw it from its
-  plan (`building::redrawn`), its groups, flips, marks, dummies and butted taps,
-  its regions drawn without a contact as the record lists them, their heads
-  placed by the rows' rule (rows.md, "A row draws the shared regions that its
-  plan names without a contact, ..."), every region contacted where it lists
-  none, turned as it stands, its heads on the nets that keep single cuts one
-  cut; and the tap, as the rows draw it where it stands in its cell: a tap row
-  that the cell records of the rows' tap rows (`TapRow`), of its length
+  plan (`building::redrawn`), at its class's view (`Tech::of_class`, by its
+  first device's class, as its frame was drawn; a tap row or a ring's column at
+  the view under the MOSFET markers whose bands in its drawing cover it, and the
+  stacking's least distance at the row's), its groups, flips, marks, dummies and
+  butted taps, its regions drawn without a contact as the record lists them,
+  their heads placed by the rows' rule (rows.md, "A row draws the shared regions
+  that its plan names without a contact, ..."), every region contacted where it
+  lists none, turned as it stands, its heads on the nets that keep single cuts
+  one cut; and the tap, as the rows draw it where it stands in its cell: a tap
+  row that the cell records of the rows' tap rows (`TapRow`), of its length
   (`mos::tap_row`), of its rows of contacts and its rail's height, as a block
   may state a rail taller or a matched group's net ask one; a guard ring's
   column, as the rows draw a ring's columns between its net's tap rows that the

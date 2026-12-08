@@ -40,7 +40,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import devices as circuit_devices
-from ledare.layout import cell_pb2, gds
+from ledare.layout import cell_pb2, gds, names
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import passives, primitives
 from ledare.layout.geometry import Rect, Transform
@@ -59,6 +59,7 @@ from ledare.schematic.schematic import (
 from ledare.signoff import placed_rows
 from ledare.signoff.lvs import foundry_lvs_pb2
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
 PDK = ""
@@ -69,6 +70,20 @@ NETGEN = ""
 
 # How many terminals a device of the deck's netlist has, by its element.
 _TERMINALS = {"M": 4, "R": 3, "C": 2, "D": 2}
+
+# The letters that a device's name begins with in Magic's netlist, of every
+# kind of device (`devices.KINDS`).
+_MAGIC_DEVICES = "".join(
+    sorted(
+        {
+            p
+            for facts in circuit_devices.KINDS.values()
+            for p in facts.extracted_prefixes
+        }
+    )
+)
+# SPICE's suffixes, in Magic's netlist.
+_SCALE = {"": 1.0, "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3}
 
 # A size of a netlist's devices, as the test compares them: the devices'
 # element, their cell, their terminals' nets, a source and a drain, or a
@@ -153,19 +168,24 @@ class FoundryLvsTest(unittest.TestCase):
         return self._capacitor(fixture.capacitor)
 
     def _inverter(self, p: foundry_lvs_pb2.Inverter) -> tuple[Block, Cell]:
-        """An inverter, drawn from the sign-off tests' diagram of one
-        (ledare/signoff/testdata/inverter.stk)."""
-        core = self.pdk.device_class("core")
-        length = core.min_length_nm
+        """An inverter of the fixture's device class, drawn by the rows from
+        the sign-off tests' diagram of one (ledare/signoff/testdata/
+        inverter.stk), with its class's bands."""
+        device_class = self.pdk.device_class(p.device_class or "core")
+        length = device_class.min_length_nm
+        fingers = p.fingers or 1
         netlist = Netlist()
-        pmos = core.pmos(w=2 * p.nmos_width_nm, l=length)
-        nmos = core.nmos(w=p.nmos_width_nm, l=length)
+        pmos = device_class.pmos(
+            w=p.pmos_width_nm or 2 * p.nmos_width_nm, l=length, fingers=fingers
+        )
+        nmos = device_class.nmos(w=p.nmos_width_nm, l=length, fingers=fingers)
         netlist.add("MP", pmos, d="y", g="a", s="vdd", b="vdd")
         netlist.add("MN", nmos, d="y", g="a", s="vss", b="vss")
         block = netlist.build(
             "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
         )
-        return block, placed_rows.of_block(block, "inverter.stk", self.pdk)
+        diagram = "inverter_butted.stk" if p.butted else "inverter.stk"
+        return block, placed_rows.of_block(block, diagram, self.pdk)
 
     def _resistors(self, p: foundry_lvs_pb2.Resistors) -> tuple[Block, Cell]:
         """Resistors side by side over their substrate tap, as the PDK's
@@ -471,9 +491,106 @@ class FoundryLvsTest(unittest.TestCase):
                     datatype=variant.add.datatype,
                 )
             )
+        if variant is not None and variant.band:
+            top = library.top_level()[0]
+            assert isinstance(top, gdstk.Cell)
+            band = self._band(cell, variant.band)
+            pair = self.tech.layer(variant.band).gds
+            top.add(
+                gdstk.rectangle(
+                    (band.x0 / 1000, band.y0 / 1000),
+                    (band.x1 / 1000, band.y1 / 1000),
+                    layer=pair.layer,
+                    datatype=pair.datatype,
+                )
+            )
         path = directory / f"{cell.name}.gds"
         library.write_gds(str(path), timestamp=gds.TIMESTAMP)
         return path
+
+    def _band(self, cell: Cell, marker: str) -> Rect:
+        """The band of `marker` as the rows draw one over a frame of `cell`'s
+        shapes: around its diffusion and taps by the marker's diffusion
+        enclosure, around its poly by its poly enclosure and around its
+        n-wells as drawn, rounded outwards to the grid."""
+        (rules,) = [
+            m for m in self.pdk.descriptor.layout.mos_markers if m.layer == marker
+        ]
+        reach = {
+            "diff": rules.diffusion_enclosure_nm,
+            "tap": rules.diffusion_enclosure_nm,
+            "poly": rules.poly_enclosure_nm,
+            "nwell": 0,
+        }
+        grown = [
+            Rect(
+                s.rect.x0 - reach[s.layer],
+                s.rect.y0 - reach[s.layer],
+                s.rect.x1 + reach[s.layer],
+                s.rect.y1 + reach[s.layer],
+            )
+            for s in cell.shapes
+            if s.layer in reach
+        ]
+        self.assertTrue(grown, f"{cell.name} has nothing for {marker} to cover")
+        box = Rect.bounding(grown)
+        return Rect(
+            self.tech.snap_down(box.x0),
+            self.tech.snap_down(box.y0),
+            self.tech.snap_up(box.x1),
+            self.tech.snap_up(box.y1),
+        )
+
+    def _magic(self, directory: Path, layout: Path) -> tuple[Counter[_Key], list[str]]:
+        """What Magic extracts of `layout` for Ledare's LVS, cell by cell, as
+        `_expected` gives the circuit's devices for a transistor (its cell,
+        its terminals' nets and its width at its length), and every device's
+        cell."""
+        spice = lvs_check.extract(self.magic, self.pdk, layout, directory / "magic")
+        unit = simulation_lib.cards_of(self.pdk).length_unit_m
+        scale = unit
+        lines: list[str] = []
+        for line in spice.read_text().splitlines():
+            if line.startswith("+") and lines:
+                lines[-1] += " " + line[1:]
+            else:
+                lines.append(line)
+            option = re.match(
+                r"\.option\s+scale\s*=\s*([0-9.eE+-]+)([a-z]?)", line, re.I
+            )
+            if option:
+                scale = float(option[1]) * _SCALE[option[2].lower()]
+        mosfets = {
+            cell
+            for c in self.pdk.descriptor.device_classes
+            for cell in (c.nmos.cell, c.pmos.cell)
+        }
+        totals: Counter[_Key] = Counter()
+        cells: list[str] = []
+        for line in lines:
+            words = line.split()
+            if not words or words[0][:1].upper() not in _MAGIC_DEVICES:
+                continue
+            plain = [w for w in words[1:] if "=" not in w]
+            cell = plain[-1]
+            cells.append(cell)
+            if cell not in mosfets:
+                continue
+            nets = [names.net(n, ()).rstrip("#") for n in plain[:-1]]
+            values: dict[str, float] = {}
+            for word in words:
+                if "=" not in word:
+                    continue
+                key, value = word.split("=", 1)
+                match = re.fullmatch(r"([0-9.eE+-]+)([a-z]?)", value.lower())
+                if match:
+                    values[key.lower()] = float(match[1]) * _SCALE[match[2]]
+            d, g, s, b = nets
+            count = values.get("m", 1.0) * values.get("mult", 1.0)
+            at = round(values["l"] * scale * 1e9)
+            key = ("M", cell, frozenset((d, s)), (g, b), f"W at L {at}")
+            totals[key] += round(values["w"] * scale * 1e9 * count)
+        return totals, cells
 
     def _deck(
         self,
@@ -528,11 +645,11 @@ class FoundryLvsTest(unittest.TestCase):
         block: Block,
         cell: Cell,
         variant: foundry_lvs_pb2.Variant | None = None,
-    ) -> tuple[bool, str, bool]:
+    ) -> tuple[bool, str, bool, Path]:
         """Writes `cell`, changed as `variant` says, and the circuit, and
         runs the deck and Ledare's LVS on them. Returns whether the deck's
-        netlists match, its extracted netlist, and whether Ledare's
-        match, with their properties."""
+        netlists match, its extracted netlist, whether Ledare's match, with
+        their properties, and the layout as written."""
         directory = self.outputs / name
         directory.mkdir(parents=True)
         layout = self._write(directory, cell, variant)
@@ -547,7 +664,7 @@ class FoundryLvsTest(unittest.TestCase):
         lvs = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, layout, spice, directory / "lvs"
         )
-        return matched, netlist, lvs.netlists_match and lvs.properties_match
+        return matched, netlist, lvs.netlists_match and lvs.properties_match, layout
 
     def test_fixtures(self) -> None:
         """Each fixture matches in the deck and in Ledare's LVS, the deck
@@ -560,20 +677,41 @@ class FoundryLvsTest(unittest.TestCase):
         for fixture in self.fixtures.fixtures:
             block, cell = self._drawn(fixture)
             expected = self._expected(block)
+            # Of an inverter, what Magic extracts for Ledare's LVS is held
+            # cell by cell too: the class's cells with the circuit's nets and
+            # sizes, as the deck's.
+            inverter = fixture.WhichOneof("drawing") == "inverter"
             with self.subTest(fixture=fixture.name):
-                matched, netlist, ledare = self._run(fixture.name, block, cell)
+                matched, netlist, ledare, layout = self._run(fixture.name, block, cell)
                 self.assertTrue(matched, "the deck's netlists don't match")
                 self.assertTrue(ledare, "Ledare's netlists don't match")
                 self.assertEqual(self._extracted(netlist)[0], expected)
+                if inverter:
+                    magic = self._magic(self.outputs / fixture.name, layout)
+                    self.assertEqual(magic[0], expected)
             for variant in fixture.variants:
+                name = f"{fixture.name}_{variant.name}"
                 with self.subTest(fixture=fixture.name, variant=variant.name):
-                    matched, netlist, ledare = self._run(
-                        f"{fixture.name}_{variant.name}", block, cell, variant
+                    matched, netlist, ledare, layout = self._run(
+                        name, block, cell, variant
                     )
                     cells = self._extracted(netlist)[1]
                     self.assertEqual(Counter(cells), Counter(variant.extracted))
                     self.assertEqual(matched, variant.deck_matches)
                     self.assertEqual(ledare, variant.ledare_matches)
+                    # Where a band or its absence is the change, Magic must
+                    # read it as the deck does, or Ledare's LVS would pass a
+                    # device of the wrong class: the same cells, or those
+                    # that the fixture names where Magic has no cell of the
+                    # deck's.
+                    if inverter or variant.band:
+                        magic = self._magic(self.outputs / name, layout)[1]
+                        self.assertEqual(
+                            Counter(magic),
+                            Counter(variant.magic_extracted or variant.extracted),
+                        )
+                    else:
+                        self.assertFalse(variant.magic_extracted, variant.name)
                     if variant.WhichOneof("change") == "option":
                         # A class that the deck extracts by another option,
                         # and the circuit doesn't name, is one that no

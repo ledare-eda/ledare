@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two NMOS of 6 V devices of nearly one width, 1 and 0.9 um, sharing their sources through `~`:
+    the rows step the shared region at Dualgate's figures, and G13 lengthens both gates' free end
+    caps under the band.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, vss),
+                right_end(nmos, vss),
+            ],
+            rows = [
+                t_g := track(
+                    wire("g1", gate(nmos, "g1"), to = "left", pin = True),
+                    wire("g2", gate(nmos, "g2"), to = "right", pin = True),
+                ),
+                nmos := row("M1 ~ M2", sd = "down"),
+                t_d := track(
+                    wire("d1", contacts(nmos, "d1"), to = "left", pin = True),
+                    wire("d2", contacts(nmos, "d2"), to = "right", pin = True),
+                ),
+                vss := rail("vss", contacts(nmos, "vss"), pin = True),
+            ],
+        ),
+    ],
+)

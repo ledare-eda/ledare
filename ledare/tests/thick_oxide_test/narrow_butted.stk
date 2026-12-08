@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A 300 nm NMOS and a 300 nm PMOS of 6 V devices, each in a frame of its own with a butted tap at
+    its source: the rows flare each contacted region to the butting's 0.42 um with the thick-oxide
+    view's neck. The frames stand side by side with no gap stated.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, vss),
+                right_end(nmos, vss),
+            ],
+            rows = [
+                t_gn := track(wire("gn", gate(nmos, "gn"), to = "left", pin = True)),
+                nmos := row("MN", sd = "down", butted = True),
+                t_dn := track(wire("dn", contacts(nmos, "dn"), to = "left", pin = True)),
+                vss := rail("vss", contacts(nmos, "vss"), pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(vdd, pmos),
+                right_end(vdd, pmos),
+            ],
+            rows = [
+                vdd := rail("vdd", contacts(pmos, "vdd"), pin = True),
+                t_dp := track(wire("dp", contacts(pmos, "dp"), to = "right", pin = True)),
+                pmos := row("MP", sd = "up", butted = True),
+                t_gp := track(wire("gp", gate(pmos, "gp"), to = "right", pin = True)),
+            ],
+        ),
+    ],
+    align = "bottom",
+)

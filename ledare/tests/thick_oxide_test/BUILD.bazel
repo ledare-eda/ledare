@@ -1,0 +1,169 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# gf180mcuD's thick-oxide fixtures (docs/proposals/mosfet_classes.md, step
+# 4): frames of `thick_oxide` devices that the rows draw under a Dualgate
+# band at its 6 V figures, alone, beside a core frame and beside each other,
+# with no gap stated. Each passes the foundry's DRC deck, the package's own
+# deck and its guidelines deck with no finding accepted, LVS and extraction.
+
+_MESSAGE = "ledare.NoParameters"
+
+_FIXTURES = {
+    # A thick-oxide frame alone.
+    "alone": "inverter.schi.star",
+    # A thick-oxide frame beside a core frame.
+    "beside_core": "mixed.schi.star",
+    # A thick-oxide frame with a butted tap.
+    "butted": "butted.schi.star",
+    # A thick-oxide frame beside a core frame that holds a row of cells.
+    "cells_beside": "seam.schi.star",
+    # A cell with a band, a subcell, beside a core cell.
+    "child_seam": "seam.schi.star",
+    # Two frames under bands of their own and a core frame beside them, each
+    # one's fill mirrored about its own axis.
+    "fill_frames": "thick_pairs.schi.star",
+    # A mirrored block, its pair under a band and a core frame beside it,
+    # its fill mirrored about the pair's axis.
+    "fill_mirrored": "thick_pair.schi.star",
+    # Room for the fill inside a band and beside it.
+    "fill_plain": "fill.schi.star",
+    # A thick-oxide frame with a matched group.
+    "matched": "matched.schi.star",
+    # Narrow flared fingers, 300 nm, ordinary.
+    "narrow": "narrow.schi.star",
+    # Narrow flared fingers, 300 nm, butted, an NMOS frame and a PMOS frame.
+    "narrow_butted": "narrow_butted.schi.star",
+    # A thick-oxide frame with a guard ring.
+    "ring": "ring.schi.star",
+    # A thick-oxide frame with a series node drawn without a contact.
+    "series": "series.schi.star",
+    # A thick-oxide frame with a stepped shared region.
+    "stepped": "stepped.schi.star",
+    # Two core frames side by side, the gaps' baseline.
+    "two_core": "two_core.schi.star",
+    # Two thick-oxide frames side by side.
+    "two_thick": "two_thick.schi.star",
+}
+
+ledare_exceptions(
+    name = "thick_oxide_exceptions",
+    src = "thick_oxide_exceptions.txtpb",
+    targets = [":%s" % name for name in sorted(_FIXTURES)],
+)
+
+[
+    ledare_block(
+        name = name,
+        exceptions = ":thick_oxide_exceptions",
+        layout = name + ".stk",
+        parameters_files = {"gf180mcuD": "parameters.txtpb"},
+        parameters_message = _MESSAGE,
+        pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
+        schematic = schematic,
+    )
+    for name, schematic in sorted(_FIXTURES.items())
+]
+
+# The guidelines deck's outputs that the fixtures may report, as every core
+# layout does (guidelines.py).
+py_library(
+    name = "guidelines",
+    srcs = ["guidelines.py"],
+)
+
+# What step 4 asks of the fixtures beyond their own tests, read of their
+# drawn cells, their DRC reports and their filled GDS (thick_oxide_test.py).
+# Small: it reads built files.
+py_test(
+    name = "thick_oxide_test",
+    size = "small",
+    srcs = ["thick_oxide_test.py"],
+    args = ["--fixtures=" + ",".join(sorted(_FIXTURES))],
+    data = [
+        ":%s_gf180mcuD_%s" % (name, kind)
+        for name in sorted(_FIXTURES)
+        for kind in ("cells.binpb", "signoff_reports")
+    ] + [":%s_gf180mcuD.gds" % name for name in sorted(_FIXTURES)],
+    env = dict(
+        [
+            (
+                "CELLS_%s" % name,
+                "$(rlocationpath :%s_gf180mcuD_cells.binpb)" % name,
+            )
+            for name in sorted(_FIXTURES)
+        ] + [
+            (
+                "DRC_%s" % name,
+                "$(rlocationpaths :%s_gf180mcuD_signoff_reports)" % name,
+            )
+            for name in sorted(_FIXTURES)
+        ] + [
+            (
+                "GDS_%s" % name,
+                "$(rlocationpath :%s_gf180mcuD.gds)" % name,
+            )
+            for name in sorted(_FIXTURES)
+        ],
+    ),
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":guidelines",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/signoff/drc:drc_report_py_pb2",
+        "//third_party/python:protobuf",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+        PDK_TARGETS["gf180mcuD"].descriptor_lib,
+    ],
+)
+
+# The thick-oxide frames as the rows first place them, and frames that the
+# test changes, checked by the three decks and by finish's check of the
+# markers (agreement_test.py). Medium: its 11 runs of the decks and 4
+# drawings took 18 s.
+py_test(
+    name = "agreement_test",
+    size = "medium",
+    srcs = ["agreement_test.py"],
+    data = glob([
+        "*.schi.star",
+        "*.stk",
+    ]) + [
+        "//ledare/layout/draw:check_placed_rows",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/cases:cases_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":guidelines",
+        "//ledare:runfiles",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:gds",
+        "//ledare/layout:placed_rows_testing",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff/drc:drc_report_py_pb2",
+        "//ledare/toolbox/drc:drc_check",
+        PDK_TARGETS["gf180mcuD"].physical_verification,
+    ],
+)
+
+license_check(name = "license_query")

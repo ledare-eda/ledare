@@ -442,10 +442,7 @@ rules {
   id: "DV.4"
   source: "15_Dualgate40_1.csv:6:DV.4"
   whole {
-    absent {
-      reason: "Doesn\'t apply: a definition, and the descriptor\'s layout has no Dualgate, so no block draws a 5 or 6 V device (the `thick_oxide` class has no layout; no block in blocks names it)"
-      layers { name: "Dualgate" gds_layer: 55 }
-    }
+    no_requirement: "A definition: Dualgate gives what it covers the 5 V/6 V gate oxide. The rows draw it, as a band, over each frame of `thick_oxide` devices and over no other device (`LayoutRules.mos_classes`), and Ledare\'s LVS holds each device\'s cell, which Dualgate decides, to its schematic\'s class."
   }
   source_sha256: "e820caaf8fbcd17d2ea163010212577427e0f27c054265eeacefcc13ed457fa4"
 }
@@ -2060,8 +2057,7 @@ rules {
   source: "43_LDNMOS_112_2.csv:20:MDN.10"
   whole {
     absent {
-      reason: "Doesn\'t apply: no LDMOS class"
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "Doesn\'t apply: no LDMOS class; the descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD."
       layers { name: "LDMOS_XTOR" gds_layer: 226 }
       layers { name: "MVSD" gds_layer: 210 }
       classes: "nfet_10v0_asym"
@@ -2074,8 +2070,7 @@ rules {
   source: "43_LDNMOS_112_2.csv:30:MDN.13"
   whole {
     absent {
-      reason: "Doesn\'t apply: no LDMOS class"
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "Doesn\'t apply: no LDMOS class; the descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD."
       layers { name: "LDMOS_XTOR" gds_layer: 226 }
       layers { name: "MVSD" gds_layer: 210 }
       classes: "nfet_10v0_asym"
@@ -2099,9 +2094,8 @@ rules {
   source: "44_LDPMOS_117_2.csv:33:MDP.13"
   whole {
     absent {
-      reason: "Doesn\'t apply: no LDMOS class"
+      reason: "Doesn\'t apply: no LDMOS class; the descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD."
       layers { name: "DNWELL" gds_layer: 12 }
-      layers { name: "Dualgate" gds_layer: 55 }
       layers { name: "LDMOS_XTOR" gds_layer: 226 }
       layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
       classes: "pfet_10v0_asym"
@@ -2303,10 +2297,7 @@ rules {
   id: "14.3.4 item 1"
   source: "docs/proposals/done/pdk_rules.md:1160"
   whole {
-    absent {
-      reason: "Doesn\'t apply: no Dualgate, so no block draws a 5 or 6 V device"
-      classes: "Dualgate"
-    }
+    unchecked: "A guideline without a figure, which Ledare doesn\'t check: a block that mixes classes puts its `thick_oxide` (6 V) devices in frames of their own, placed beside its `core` frames at the least spaces that the Dualgate band and the 6 V wells need, and no further apart; nothing adds a double guard ring between them unless the block states a guard ring around a frame. Each device\'s taps are held at its class\'s distance by the tap distance check."
   }
   source_sha256: "738fd35563c8ff3859b9f5a2d8850d05b5ad96b3ad014a6bd9a9b47c6edabbdf"
 }
@@ -2314,10 +2305,7 @@ rules {
   id: "14.3.4 item 2"
   source: "docs/proposals/done/pdk_rules.md:1160"
   whole {
-    absent {
-      reason: "Doesn\'t apply: no Dualgate, so no block draws a 5 or 6 V device"
-      classes: "Dualgate"
-    }
+    unchecked: "A guideline without a figure, which Ledare doesn\'t check: no double guard ring stands between a frame of `thick_oxide` (6 V) devices and a `core` frame beside it unless the block states a guard ring around one of them; the two frames stand at the least spaces that the Dualgate band and the 6 V wells need. Each device\'s taps are held at its class\'s distance by the tap distance check."
   }
   source_sha256: "738fd35563c8ff3859b9f5a2d8850d05b5ad96b3ad014a6bd9a9b47c6edabbdf"
 }
@@ -3026,10 +3014,7 @@ rules {
     key: "15_Dualgate40_1.csv:6:DV.4"
     name: "unchecked_geometry"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
+      no_requirement: "A definition: Dualgate gives what it covers the 5 V/6 V gate oxide. The rows draw it, as a band, over each frame of `thick_oxide` devices and over no other device (`LayoutRules.mos_classes`), and Ledare\'s LVS holds each device\'s cell, which Dualgate decides, to its schematic\'s class."
     }
   }
 }
@@ -3069,8 +3054,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD implant (ESD), which this case needs too."
         layers { name: "ESD" gds_layer: 24 }
       }
     }
@@ -4295,8 +4279,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which this case needs too."
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVSD" gds_layer: 210 }
         classes: "nfet_10v0_asym"
@@ -4312,8 +4295,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which this case needs too."
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVSD" gds_layer: 210 }
         classes: "nfet_10v0_asym"
@@ -4329,8 +4311,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which this case needs too."
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVSD" gds_layer: 210 }
         classes: "nfet_10v0_asym"
@@ -4346,8 +4327,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which this case needs too."
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVSD" gds_layer: 210 }
         classes: "nfet_10v0_asym"
@@ -4363,8 +4343,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which this case needs too."
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVSD" gds_layer: 210 }
         classes: "nfet_10v0_asym"
@@ -4380,8 +4359,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which this case needs too."
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVSD" gds_layer: 210 }
         classes: "nfet_10v0_asym"
@@ -4411,9 +4389,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4429,9 +4406,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4447,9 +4423,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4465,9 +4440,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4483,9 +4457,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4501,9 +4474,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4519,9 +4491,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4537,9 +4508,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4555,9 +4525,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -4587,9 +4556,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but none of DNWELL, LDMOS_XTOR and MVPSD, which this case needs too."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "Dualgate" gds_layer: 55 }
         layers { name: "LDMOS_XTOR" gds_layer: 226 }
         layers { name: "MVPSD" gds_layer: 11 gds_datatype: 39 }
         classes: "pfet_10v0_asym"
@@ -6408,8 +6376,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither the ESD implant (ESD) nor ESD_MK, which this case needs too."
         layers { name: "ESD" gds_layer: 24 }
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
@@ -6424,8 +6391,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6439,8 +6405,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6454,8 +6419,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6469,8 +6433,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6484,8 +6447,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6499,8 +6461,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6514,8 +6475,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6529,8 +6489,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6544,8 +6503,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6559,8 +6517,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6574,8 +6531,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6589,8 +6545,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6604,8 +6559,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6619,8 +6573,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6634,8 +6587,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither ESD_MK nor LVS_Source, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
         layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
@@ -6650,8 +6602,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither ESD_MK nor LVS_Source, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
         layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
@@ -6666,8 +6617,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6681,8 +6631,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6696,8 +6645,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6711,8 +6659,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6726,8 +6673,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6741,8 +6687,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither the ESD implant (ESD) nor ESD_MK, which this case needs too."
         layers { name: "ESD" gds_layer: 24 }
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
@@ -6757,8 +6702,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6772,8 +6716,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6787,8 +6730,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6802,8 +6744,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6817,8 +6758,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6832,8 +6772,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6847,8 +6786,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6862,8 +6800,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6877,8 +6814,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6892,8 +6828,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6907,8 +6842,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6922,8 +6856,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6937,8 +6870,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6952,8 +6884,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -6967,8 +6898,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither ESD_MK nor LVS_Source, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
         layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
@@ -6983,8 +6913,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but neither ESD_MK nor LVS_Source, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
         layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
@@ -6999,8 +6928,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -7014,8 +6942,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -7029,8 +6956,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -7044,8 +6970,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -7059,8 +6984,7 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no ESD_MK, which this case needs too."
         layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
@@ -7368,12 +7292,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:11:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -7396,12 +7315,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:13:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -7426,8 +7340,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a native device: the descriptor draws Dualgate but no NAT, which marks one."
+        layers { name: "NAT" gds_layer: 5 }
       }
     }
   }
@@ -7440,8 +7354,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a 5 V device: the descriptor draws Dualgate, its `thick_oxide` class\'s 6 V devices, but no V5_XTOR, which marks a 5 V one."
+        layers { name: "V5_XTOR" gds_layer: 112 gds_datatype: 1 }
       }
     }
   }
@@ -7468,8 +7382,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a 5 V device: the descriptor draws Dualgate, its `thick_oxide` class\'s 6 V devices, but no V5_XTOR, which marks a 5 V one."
+        layers { name: "V5_XTOR" gds_layer: 112 gds_datatype: 1 }
       }
     }
   }
@@ -7496,8 +7410,9 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No LDMOS class: the descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which mark one."
+        layers { name: "LDMOS_XTOR" gds_layer: 226 }
+        layers { name: "MVSD" gds_layer: 210 }
       }
     }
   }
@@ -7563,12 +7478,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:27:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 # The truth table's P+/Nwell diode of the 3.3 V area, Ledare's `pdiode`:
@@ -7589,12 +7499,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:29:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -7619,8 +7524,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "The descriptor draws Dualgate but no WELL_DIODE_MK, which marks this diode."
+        layers { name: "WELL_DIODE_MK" gds_layer: 153 gds_datatype: 51 }
       }
     }
   }
@@ -7887,12 +7792,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:51:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -7910,12 +7810,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:53:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -7933,12 +7828,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:55:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -8098,8 +7988,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a MOS capacitor of the 5 V/6 V area: the descriptor draws Dualgate but no MOS_CAP_MK, which marks one."
+        layers { name: "MOS_CAP_MK" gds_layer: 166 gds_datatype: 5 }
       }
     }
   }
@@ -8126,8 +8016,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a MOS capacitor of the 5 V/6 V area: the descriptor draws Dualgate but no MOS_CAP_MK, which marks one."
+        layers { name: "MOS_CAP_MK" gds_layer: 166 gds_datatype: 5 }
       }
     }
   }
@@ -8154,8 +8044,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a MOS capacitor of the 5 V/6 V area: the descriptor draws Dualgate but no MOS_CAP_MK, which marks one."
+        layers { name: "MOS_CAP_MK" gds_layer: 166 gds_datatype: 5 }
       }
     }
   }
@@ -8182,8 +8072,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a MOS capacitor of the 5 V/6 V area: the descriptor draws Dualgate but no MOS_CAP_MK, which marks one."
+        layers { name: "MOS_CAP_MK" gds_layer: 166 gds_datatype: 5 }
       }
     }
   }
@@ -8329,8 +8219,10 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a SAB 5 V MOSFET: the descriptor draws Dualgate but none of V5_XTOR, ESD_MK and LVS_Source, which mark one."
+        layers { name: "V5_XTOR" gds_layer: 112 gds_datatype: 1 }
+        layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
+        layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
     }
   }
@@ -8357,8 +8249,9 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a SAB 6 V MOSFET: the descriptor draws Dualgate but neither ESD_MK nor LVS_Source, which mark one."
+        layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
+        layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
     }
   }
@@ -8413,8 +8306,10 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a SAB 5 V MOSFET: the descriptor draws Dualgate but none of V5_XTOR, ESD_MK and LVS_Source, which mark one."
+        layers { name: "V5_XTOR" gds_layer: 112 gds_datatype: 1 }
+        layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
+        layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
     }
   }
@@ -8441,8 +8336,9 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a SAB 6 V MOSFET: the descriptor draws Dualgate but neither ESD_MK nor LVS_Source, which mark one."
+        layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
+        layers { name: "LVS_Source" gds_layer: 100 gds_datatype: 8 }
       }
     }
   }
@@ -9909,11 +9805,7 @@ rules {
     key: "70_not_coded_rules_187.csv:7:DV.4"
     name: "unchecked_geometry"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "Dualgate" gds_layer: 55 }
-        layers { name: "DNWELL" gds_layer: 12 }
-      }
+      no_requirement: "The appendix's DV.4, the design table's definition again (15_Dualgate40_1.csv:6:DV.4), of every circuit under Dualgate, ordinary 6 V devices among them, a deep n-well or none: Dualgate gives what it covers the 6 V gate oxide. The rows draw it, as a band, over each frame of `thick_oxide` devices and over no other device (`LayoutRules.mos_classes`), and Ledare\'s LVS holds each device\'s cell, which Dualgate decides, to its schematic\'s class."
     }
   }
 }
@@ -10147,8 +10039,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a SAB ESD MOSFET: the descriptor draws Dualgate but no ESD_MK, which marks one."
+        layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
   }
@@ -10161,8 +10053,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Dualgate" gds_layer: 55 }
+        reason: "No block draws a SAB ESD MOSFET: the descriptor draws Dualgate but no ESD_MK, which marks one."
+        layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
       }
     }
   }
@@ -10696,12 +10588,7 @@ rules {
   ledger_case {
     key: "drm_07_07.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor\'s layout has no Dualgate, so no block draws a 5 or 6 V device; its thick_oxide class has no layout."
-        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -10884,9 +10771,8 @@ rules {
     name: "unchecked_geometry"
     whole {
       absent {
-        reason: "The descriptor cannot draw every feature this case needs."
+        reason: "The descriptor draws Dualgate but no NAT, which this case needs too."
         layers { name: "NAT" gds_layer: 5 }
-        layers { name: "Dualgate" gds_layer: 55 }
       }
     }
   }
@@ -11448,10 +11334,7 @@ rules {
     key: "drm_14_3_4.rst:6:prose"
     name: "unchecked_geometry"
     whole {
-      absent {
-        reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
-        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
-      }
+      unchecked: "A guideline without a figure, which Ledare doesn\'t check: a block that mixes classes puts its `thick_oxide` (6 V) devices in frames of their own, placed beside its `core` frames at the least spaces that the Dualgate band and the 6 V wells need, and no further apart; nothing adds a double guard ring between them unless the block states a guard ring around a frame. Each device\'s taps are held at its class\'s distance by the tap distance check."
     }
   }
 }
@@ -11462,10 +11345,7 @@ rules {
     key: "drm_14_3_4.rst:8:prose"
     name: "unchecked_geometry"
     whole {
-      absent {
-        reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
-        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
-      }
+      unchecked: "A guideline without a figure, which Ledare doesn\'t check: no double guard ring stands between a frame of `thick_oxide` (6 V) devices and a `core` frame beside it unless the block states a guard ring around one of them; the two frames stand at the least spaces that the Dualgate band and the 6 V wells need. Each device\'s taps are held at its class\'s distance by the tap distance check."
     }
   }
 }
@@ -11866,10 +11746,7 @@ rules {
     key: "drm_14_3_4.rst:4:prose"
     name: "unchecked_geometry"
     whole {
-      absent {
-        reason: "High-voltage devices are the 5 and 6 V devices, and the descriptor\'s layout has no Dualgate, so no block draws one; its thick_oxide class has no layout."
-        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
-      }
+      unchecked: "A guideline without a figure, which Ledare doesn\'t check: frames of `thick_oxide` (6 V) devices stand beside other frames at the least spaces that the Dualgate band and the 6 V wells need, not as far apart as room allows, and carry a guard ring only where the block states one. Each device\'s taps are held at its class\'s distance by the tap distance check."
     }
   }
 }
@@ -12191,8 +12068,7 @@ rules {
   source: "43_LDNMOS_112_2.csv:39:MDN.17"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but neither LDMOS_XTOR nor MVSD, which this guideline needs too."
       layers { name: "LDMOS_XTOR" gds_layer: 226 }
       layers { name: "MVSD" gds_layer: 210 }
       classes: "nfet_10v0_asym"
@@ -12328,8 +12204,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:4:G_HVNESD.3"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline. The package guideline deck checks layouts with this feature."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too. The package guideline deck checks layouts with this feature."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12340,8 +12215,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:5:G.HVNESD.4(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12352,8 +12226,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:8:G.HVNESD.5(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12364,8 +12237,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:10:G.HVNESD.6(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12376,8 +12248,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:15:G.HVNESD.8(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12388,8 +12259,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:18:G_HVNESD.10"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12400,8 +12270,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:21:G.HVNESD.13"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12412,8 +12281,7 @@ rules {
   source: "58_HV_SAB_MOSFET_168.csv:24:COHVNESD.7"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12424,8 +12292,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:4:G_HVPESD.3"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline. The package guideline deck checks layouts with this feature."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too. The package guideline deck checks layouts with this feature."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12436,8 +12303,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:5:G.HVPESD.4(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12448,8 +12314,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:8:G.HVPESD.5(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12460,8 +12325,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:10:G.HVPESD.6(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12472,8 +12336,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:15:G.HVPESD.8(a)"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12484,8 +12347,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:18:G_HVPESD.10"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12496,8 +12358,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:21:G.HVPESD.13"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -12508,8 +12369,7 @@ rules {
   source: "59_HV2_SAB_MOSFET_170.csv:24:COHVPESD.7"
   whole {
     absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
+      reason: "The descriptor draws Dualgate but no ESD_MK, which this guideline needs too."
       layers { name: "ESD_MK" gds_layer: 24 gds_datatype: 5 }
     }
   }
@@ -13555,10 +13415,7 @@ rules {
   id: "drm_14_3_4.rst:6:prose"
   source: "drm_14_3_4.rst:6:prose"
   whole {
-    absent {
-      reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
-      layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
-    }
+    unchecked: "A guideline without a figure, which Ledare doesn\'t check: a block that mixes classes puts its `thick_oxide` (6 V) devices in frames of their own, placed beside its `core` frames at the least spaces that the Dualgate band and the 6 V wells need, and no further apart; nothing adds a double guard ring between them unless the block states a guard ring around a frame. Each device\'s taps are held at its class\'s distance by the tap distance check."
   }
   source_sha256: "e5bd92229d4eed1bad884dc252c9798e7fcf47d50a954918527d9014e18dcffd"
 }
@@ -13566,10 +13423,7 @@ rules {
   id: "drm_14_3_4.rst:8:prose"
   source: "drm_14_3_4.rst:8:prose"
   whole {
-    absent {
-      reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
-      layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
-    }
+    unchecked: "A guideline without a figure, which Ledare doesn\'t check: no double guard ring stands between a frame of `thick_oxide` (6 V) devices and a `core` frame beside it unless the block states a guard ring around one of them; the two frames stand at the least spaces that the Dualgate band and the 6 V wells need. Each device\'s taps are held at its class\'s distance by the tap distance check."
   }
   source_sha256: "158a123ec7bffde68fe2badaab84b5677663683726f9b9db179cd629938f826c"
 }
@@ -13774,10 +13628,7 @@ rules {
   id: "drm_14_3_4.rst:4:prose"
   source: "drm_14_3_4.rst:4:prose"
   whole {
-    absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "Dualgate" gds_layer: 55 }
-    }
+    unchecked: "A guideline without a figure, which Ledare doesn\'t check: frames of `thick_oxide` (6 V) devices stand beside other frames at the least spaces that the Dualgate band and the 6 V wells need, not as far apart as room allows, and carry a guard ring only where the block states one. Each device\'s taps are held at its class\'s distance by the tap distance check."
   }
   source_sha256: "a7be690de1c37b0456b0049e5bf3c5b6a393e92791fd3c72b4052af01a7a0d26"
 }

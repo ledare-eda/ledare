@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A frame of 6 V devices (`thick_oxide`, MN1) beside a frame of 3.3 V ones (`core`, MN2), each a
+    wide row with a substrate tie 70 um above it, which leaves room for the foundry's dummy COMP and
+    dummy poly, the poly kept 29.7 um inside the box (DPF.11), inside the Dualgate band and beside
+    it, in the core frame; the frames stand side by side with no gap stated, their ground rails
+    strapped on m2. The fill keeps DCF.6d's and DPF.6d's distances from the band's edge, from either
+    side.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                c1 := column("vss"),
+                left_end(top1, nmos1, vss1),
+                right_end(top1, nmos1, vss1),
+            ],
+            rows = [
+                top1 := rail("vss", c1),
+                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "left", pin = True)),
+                nmos1 := row("MN1", sd = "down"),
+                t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "left", pin = True)),
+                vss1 := rail("vss", contacts(nmos1, "vss"), c1, pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(top2, nmos2, vss2),
+                right_end(top2, nmos2, vss2),
+                c2 := column("vss"),
+            ],
+            rows = [
+                top2 := rail("vss", c2),
+                t_a2 := track(wire("a2", gate(nmos2, "a2"), to = "right", pin = True)),
+                nmos2 := row("MN2", sd = "down"),
+                t_y2 := track(wire("y2", contacts(nmos2, "y2"), to = "right", pin = True)),
+                vss2 := rail("vss", contacts(nmos2, "vss"), c2),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vss", vss1, vss2, layer = "m2"),
+    ],
+    statements = [
+        exact_gap(top1, nmos1, 70000),
+        exact_gap(top2, nmos2, 70000),
+    ],
+)

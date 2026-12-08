@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    An NMOS of 6 V devices of two fingers with a butted tap at each of its sources, at its row's
+    ends, drawn at Dualgate's figures.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, vss),
+                right_end(nmos, vss),
+            ],
+            rows = [
+                t_g := track(wire("g", gate(nmos, "g"), to = "left", pin = True)),
+                nmos := row("M1", sd = "down", butted = True),
+                t_d := track(wire("d", contacts(nmos, "d"), to = "right", pin = True)),
+                vss := rail("vss", contacts(nmos, "vss"), pin = True),
+            ],
+        ),
+    ],
+)

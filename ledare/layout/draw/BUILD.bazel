@@ -1807,6 +1807,7 @@ rust_binary(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/finish:connectivity_rust",
+        "//ledare/layout/finish:mos_markers_rust",
         "//ledare/layout/finish:techniques_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
@@ -1823,6 +1824,13 @@ exec_program(
     name = "check_placed_rows",
     testonly = True,
     program = ":check_placed_rows_binary",
+    # And for the tests of Ledare's own fixtures, which run it as a process
+    # on their rows as placed and changed (ledare/tests/thick_oxide_test's
+    # agreement_test).
+    visibility = [
+        ":users",
+        "//ledare/tests:__subpackages__",
+    ],
 )
 
 # That `check_placed_rows` passes on clean placed fixtures, catches each
@@ -1868,10 +1876,11 @@ rust_test(
 # End-to-end Step 3 acceptance tests for MOSFET classes, marker bands,
 # class-aware frame spacing, bounds, G13 end caps under bands, finished-cell
 # marker geometry checks, multi-marker classes, and abutting marked cells
-# (docs/proposals/mosfet_classes.md, Step 3).
+# (docs/proposals/mosfet_classes.md, Step 3). Medium: it took 31 to 38 s
+# alone and passed 60 s beside the whole suite.
 rust_test(
     name = "draw_mosfet_classes_test",
-    size = "small",
+    size = "medium",
     srcs = ["draw_mosfet_classes_test.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
