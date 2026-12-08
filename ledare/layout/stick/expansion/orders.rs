@@ -131,7 +131,7 @@ use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
     Against, Bound, ColumnsEntry, ContactSet, Def, Edge, Id, Item, Join, Place, Statement,
-    StatementKind, StrapJoin, SymmetryKind,
+    StatementKind, StrapJoin,
 };
 
 use super::stations::line_of_via;
@@ -1688,24 +1688,25 @@ impl<'a> Expander<'a> {
         // in the gap between frames; exclude them on that side.
         let mut bracket_left: BTreeSet<Id> = BTreeSet::new();
         let mut bracket_right: BTreeSet<Id> = BTreeSet::new();
-        let mut record_cross_frame = |col: Id, band: Id| {
-            let (Some(&(col_f, _)), Some(&(band_f, _))) =
-                (self.lines.column.get(&col), self.lines.at.get(&band))
-            else {
-                return;
+        let record_cross_frame =
+            |col: Id, band: Id, left: &mut BTreeSet<Id>, right: &mut BTreeSet<Id>| {
+                let (Some(&(col_f, _)), Some(&(band_f, _))) =
+                    (self.lines.column.get(&col), self.lines.at.get(&band))
+                else {
+                    return;
+                };
+                if band_f > col_f {
+                    right.insert(col);
+                } else if band_f < col_f {
+                    left.insert(col);
+                }
             };
-            if band_f > col_f {
-                bracket_right.insert(col);
-            } else if band_f < col_f {
-                bracket_left.insert(col);
-            }
-        };
         for &frame_id in &variant.frames {
             for entry in &variant.frame(frame_id).columns {
                 if let ColumnsEntry::Column(col) = entry
                     && let Some(over) = &variant.column(*col).over
                 {
-                    record_cross_frame(*col, over.of.band);
+                    record_cross_frame(*col, over.of.band, &mut bracket_left, &mut bracket_right);
                 }
             }
         }
@@ -1729,7 +1730,7 @@ impl<'a> Expander<'a> {
                 }
                 for &col in &cols {
                     for &band in &group_bands {
-                        record_cross_frame(col, band);
+                        record_cross_frame(col, band, &mut bracket_left, &mut bracket_right);
                     }
                 }
             }
@@ -1757,29 +1758,55 @@ impl<'a> Expander<'a> {
                 }
                 for &col in &cols {
                     for &band in &group_bands {
-                        record_cross_frame(col, band);
+                        record_cross_frame(col, band, &mut bracket_left, &mut bracket_right);
                     }
                 }
             }
         }
         // Propagate cross-frame anchors through effective symmetry pairings:
         // `mirror_y` holds paired columns at equal x (preserving left/right
-        // side, and directly excluding cross-frame `mirror_y` pairs on the
-        // facing sides), while `mirror_x` and `half_turn` reflect x across the
-        // frame's vertical axis (swapping left/right side).
+        // side, and excluding cross-frame `mirror_y` pairs on the facing
+        // sides), while `mirror_x` and `half_turn` reflect x across a centre
+        // that may sit in another frame (via `about` / `centres`) or reflect
+        // an anchored column across either boundary, so cross-frame centres,
+        // cross-frame pairs, and reflected partners of anchored columns are
+        // excluded on both sides.
         let mut same_x_adj: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
         let mut flip_x_adj: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
         for &frame_id in &variant.frames {
             for sym in &variant.frame(frame_id).symmetry {
-                let is_mirror_y = sym.kind == SymmetryKind::MirrorY;
+                let swaps_x = sym.kind.swaps_x();
+                let mut centre_bands: Vec<Id> = Vec::new();
+                if swaps_x {
+                    if let Some((a, b)) = &sym.about {
+                        centre_bands.push(a.of.band);
+                        centre_bands.push(b.of.band);
+                    }
+                    for centre in &sym.judged.centres {
+                        centre_bands.push(centre.a.of.band);
+                        centre_bands.push(centre.b.of.band);
+                    }
+                }
                 for (p, q) in &sym.judged.images {
                     let (Place::Column(c1), Place::Column(c2)) = (&p.place, &q.place) else {
                         continue;
                     };
+                    if swaps_x {
+                        for &col in [c1, c2] {
+                            for &band in &centre_bands {
+                                record_cross_frame(
+                                    col,
+                                    band,
+                                    &mut bracket_left,
+                                    &mut bracket_right,
+                                );
+                            }
+                        }
+                    }
                     if c1 == c2 {
                         continue;
                     }
-                    if is_mirror_y {
+                    if !swaps_x {
                         same_x_adj.entry(*c1).or_default().push(*c2);
                         same_x_adj.entry(*c2).or_default().push(*c1);
                         if let (Some(&(f1, _)), Some(&(f2, _))) =
@@ -1796,6 +1823,15 @@ impl<'a> Expander<'a> {
                     } else {
                         flip_x_adj.entry(*c1).or_default().push(*c2);
                         flip_x_adj.entry(*c2).or_default().push(*c1);
+                        if let (Some(&(f1, _)), Some(&(f2, _))) =
+                            (self.lines.column.get(c1), self.lines.column.get(c2))
+                            && f1 != f2
+                        {
+                            bracket_left.insert(*c1);
+                            bracket_right.insert(*c1);
+                            bracket_left.insert(*c2);
+                            bracket_right.insert(*c2);
+                        }
                     }
                 }
             }
@@ -1817,13 +1853,11 @@ impl<'a> Expander<'a> {
                 }
             }
             for &nbr in flip_x_adj.get(&col).into_iter().flatten() {
-                let target = if right {
-                    &mut bracket_left
-                } else {
-                    &mut bracket_right
-                };
-                if target.insert(nbr) {
-                    work.push_back((nbr, !right));
+                if bracket_left.insert(nbr) {
+                    work.push_back((nbr, false));
+                }
+                if bracket_right.insert(nbr) {
+                    work.push_back((nbr, true));
                 }
             }
         }

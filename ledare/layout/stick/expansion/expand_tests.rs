@@ -6485,6 +6485,87 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
         graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
     );
     assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
+
+    // Off-axis `half_turn` with `about` inside the neighbouring frame (`r`)
+    // reflects `a` into `c` inside `r`, so `c` must also be excluded from
+    // Links A1 and B (never receiving `left_of(c, r)`, `left_of(c, g1)`, or
+    // `left_of(c, b)`).
+    let half_turn_off_axis = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, g0),
+                right_end(pair, g0),
+                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                c := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+            ],
+            rows = [
+                t_over := track(
+                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), a], layer = \"m3\"),
+                ),
+                t_up := track(
+                    wire(\"outp\", a, to = \"left\", layer = \"m2\"),
+                ),
+                t_dn := track(
+                    wire(\"outn\", c, to = \"right\", layer = \"m2\"),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                g0 := rail(\"vss\"),
+            ],
+            symmetry = [
+                half_turn(
+                    nets = {\"outp\": \"outn\"},
+                    columns = {a: c},
+                    within = [t_up, t_dn],
+                    about = [contact_set(r, \"outp\"), contact_set(r, \"outp\")],
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                b := column(\"bias\", layer = \"m4\", to = \"top\"),
+                left_end(r, r_body, g1),
+                right_end(r, r_body, g1),
+            ],
+            rows = [
+                t_b := track(wire(\"bias\", b, to = \"right\", layer = \"m4\")),
+                r := resistors(\"R1\", r_body := rail(\"vss\"), tap = \"down\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+)
+";
+    let exp = expanded(half_turn_off_axis)
+        .unwrap_or_else(|errs| panic!("off-axis half_turn anchor should expand: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    assert!(
+        graph.correspondences.iter().any(|corr| {
+            corr.pairs
+                .iter()
+                .any(|p| p.first.starts_with("a@") && p.second.starts_with("c@"))
+        }),
+        "expected half_turn correspondence pairing `a` and `c`, got {:?}",
+        graph.correspondences
+    );
+    assert!(
+        !graph.orders.iter().any(|o| {
+            matches!(
+                o.label.as_str(),
+                "left_of(a, r)"
+                    | "left_of(a, g1)"
+                    | "left_of(a, b)"
+                    | "left_of(c, r)"
+                    | "left_of(c, g1)"
+                    | "left_of(c, b)"
+            )
+        }),
+        "off-axis half_turn partner `c` must skip Links A1/B, got {:?}",
+        graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
+    );
+    assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
 }
 
 #[test]
