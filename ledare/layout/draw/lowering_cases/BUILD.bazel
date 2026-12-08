@@ -1179,8 +1179,10 @@ rust_test(
 # to 10, 49 s and 74 s alone at 15 to 17 while another output base's tests
 # ran, and 110.6 s in a run of the layout and framework suites at 8 jobs at a
 # load of 16 to 21. Split, each alone at a load of 14 to 16 (2026-12-07):
-# `reaching_test` 4.9 s and 5.0 s, `reaching_bounds_test` 7.6 s and 8.3 s.
-# Each holds about half of the whole, 55 s at the most of the slowest run:
+# `reaching_test` 4.9 s and 5.0 s, `reaching_bounds_test` 7.6 s and 8.3 s;
+# with a fourteenth, the `mirror_y` of paired columns, `reaching_bounds_test`
+# 9.7 s alone at a load of 3 to 5 (2026-12-08). Each holds about half of the
+# whole, 55 s at the most of the slowest run:
 # medium, whose 300 s holds four times it, as small's 60 s doesn't. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".

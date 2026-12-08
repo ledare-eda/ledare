@@ -860,3 +860,126 @@ fn a_mirror_y_of_four_rows_reaches_where_each_pair_has_its_wires_last_stop() {
         );
     }
 }
+
+/// [`four_rows`]' rows under `mirror_y(columns = {...})`: each channel's
+/// wire, `wire` with `FIRST` and `SECOND` for its rows and `@C` and `@D`
+/// for its columns, `c1` and `d1` above the axis and `c2` and `d2` below
+/// it, which the statement pairs as `pairs` writes them.
+fn four_rows_columns(columns: &str, wire: &str, pairs: &str) -> String {
+    let wire = |first: &str, second: &str, c: &str, d: &str| {
+        wire.replace("FIRST", first)
+            .replace("SECOND", second)
+            .replace("@C", c)
+            .replace("@D", d)
+    };
+    format!(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, r1, r2, r3, r4, ground),
+{columns}                right_end(top, r1, r2, r3, r4, ground),
+            ],
+            rows = [
+                top := rail("vss"),
+                r1 := row("S1 G1", sd = "up"),
+                t1 := track({}),
+                r2 := row("S2 G2", sd = "down"),
+                r3 := row("S3 G3", sd = "up"),
+                t2 := track({}),
+                r4 := row("S4 G4", sd = "down"),
+                ground := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(columns = {{{pairs}}}),
+            ],
+        ),
+    ],
+)
+"#,
+        wire("r1", "r2", "c1", "d1"),
+        wire("r3", "r4", "c2", "d2"),
+    )
+}
+
+#[test]
+fn a_mirror_y_with_paired_columns_reaches_where_each_pair_has_its_wires_last_stop() {
+    // As the `mirror_y` of four rows above, each channel's wire of a column
+    // of its own, which `columns` pairs: `c1` above the axis to the top
+    // edge and `c2` below it to the bottom, held at one x, so that each
+    // wire's stops stand in the same order as its image's. Where each pair
+    // has its wire's last stop, the outer join reaches in both, the turns
+    // each other's images and the tails past them too, and both draw;
+    // with a paired column on each side of the pairs, `d1` and `d2`,
+    // neither join is the wire's first or last, the lower one reaches in
+    // both, which maps one's keeping strap to the other's reaching one,
+    // and neither reaches.
+    let devices = [
+        ("S1", "bias", 1000),
+        ("S2", "bias", 500),
+        ("S3", "bias", 500),
+        ("S4", "bias", 1000),
+        ("G1", "g", 500),
+        ("G2", "g", 500),
+        ("G3", "g", 500),
+        ("G4", "g", 500),
+    ];
+    let one = "wire(\"g\", @C, gate(FIRST, \"g\"), gate(SECOND, \"g\"))";
+    let columns = "                c1 := column(\"g\", to = \"top\", pin = \"top\"),\n                \
+                   c2 := column(\"g\", to = \"bottom\", pin = \"bottom\"),\n";
+    for pdk in PDKS {
+        let label = format!("{pdk} mirror_y(columns = {{c1: c2}}), the outer joins reaching");
+        let text = four_rows_columns(columns, one, "c1: c2");
+        let placed = place("mirror_y_columns", pdk, &text, &devices, &[]);
+        let strap = |row: &str| straps(&placed.rows, row)[0].clone();
+        let (g1, g2, g3, g4) = (strap("r1"), strap("r2"), strap("r3"), strap("r4"));
+        assert_eq!(left(&g1.1) - left(&g2.1), 250, "{label}");
+        assert_eq!(left(&g4.1) - left(&g3.1), 250, "{label}");
+        let first = joint("t1.g", &g2.0, &g1.0);
+        let second = joint("t2.g", &g3.0, &g4.0);
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        assert_eq!(
+            turns(&expanded),
+            [first.turn.clone(), second.turn.clone()],
+            "{label}"
+        );
+        let pairs_of: Vec<(String, String)> = expanded
+            .graph
+            .as_option()
+            .unwrap()
+            .correspondences
+            .iter()
+            .flat_map(|c| &c.pairs)
+            .map(|p| (p.first.clone(), p.second.clone()))
+            .collect();
+        let paired = |a: &str, b: &str| {
+            pairs_of.contains(&(a.to_string(), b.to_string()))
+                || pairs_of.contains(&(b.to_string(), a.to_string()))
+        };
+        assert!(
+            paired(&first.turn, &second.turn),
+            "{label}: the turns, {pairs_of:?}"
+        );
+        let (tail1, tail2) = (format!("t1.g/{}.tail", g1.0), format!("t2.g/{}.tail", g4.0));
+        assert!(paired(&tail1, &tail2), "{label}: the tails, {pairs_of:?}");
+        let lowered = reaching::lowered(placed, expanded)
+            .unwrap_or_else(|e| panic!("{label}: refused: {}", e.refusal.failure.said()));
+        assert_joint(&label, &lowered, &first, &g2.1, &g1.1, true, false);
+        assert_joint(&label, &lowered, &second, &g3.1, &g4.1, true, false);
+        let label =
+            format!("{pdk} mirror_y(columns = {{c1: c2, d1: d2}}), the upper joins keeping");
+        let two = "wire(\"g\", @C, gate(FIRST, \"g\"), gate(SECOND, \"g\"), @D)";
+        let both = format!(
+            "{columns}                d1 := column(\"g\", to = \"top\"),\n                \
+             d2 := column(\"g\", to = \"bottom\"),\n"
+        );
+        let text = four_rows_columns(&both, two, "c1: c2, d1: d2");
+        let placed = place("mirror_y_columns_two", pdk, &text, &devices, &[]);
+        let said = reaching::expanded(&placed).err().unwrap_or_default();
+        assert_eq!(
+            said.matches("stand too near across for a via each").count(),
+            4,
+            "{label}: {said}"
+        );
+    }
+}
