@@ -162,11 +162,13 @@ drawn ([Left for later](#left-for-later)).
 - **A Monte Carlo sample clones a module of cards placed more than once** (done
   in Step 2; previously refused by
   `ledare/toolbox/ngspice/compile/netlister.rs`, `per_instance`). Each placement
-  gets a module of its own (`<module>__<path>`), looking up its `units` and
-  `places` by its original module name and moving its `stress_scale` to its
-  copies while removing the original key once replaced (so orphan scales stay
-  refused). A fixture's driver places its gate's module again, the block under
-  test's top or, of `child`, the module that the top places as that instance
+  gets a module of its own (`ledare_cards__<module>__<path>`, in Ledare's
+  reserved `ledare_` SPICE namespace so it cannot collide with subcircuits
+  loaded from PDK model files), looking up its `units` and `places` by its
+  original module name and moving its `stress_scale` to its copies while
+  removing the original key once replaced (so orphan scales stay refused). A
+  fixture's driver places its gate's module again, the block under test's top
+  or, of `child`, the module that the top places as that instance
   (`ledare/spec/runner/testbench.rs`, `gate_module`): the inverter's bench
   drives with the inverter, `driver(dut())`, the buffer's with its first stage,
   `driver(dut(), child = "X1")`. Both shapes now compile, deal independent draws
@@ -566,19 +568,21 @@ network, good for gain and power and approximate for 12-bit settling.
 2. **A module of cards placed more than once, under Monte Carlo** *(done on
    2026-12-08)*. `ledare/toolbox/ngspice/compile/netlister.rs` now gives each
    placement of a multi-placed `Body::Cards` module a module of its own
-   (`<module>__<path>`, via `per_instance`), looks up its `units` and `places`
-   (`fingers`) by its original module name (`origins`), and moves its
-   `stress_scale` from the replaced `Cards` module to its copies (removing the
-   original key only when replaced, while still refusing any pre-existing orphan
-   scale key including one spelling a generated clone name). This is the one
-   step that changes the simulation pipeline (`ledare/toolbox/ngspice/compile`),
-   and it stands without the rest: the old refusal met a check after layout
-   whose bench drives the block with copies of itself, `driver(dut())`, as the
-   inverter's does, once its spec has a Monte Carlo test. Unit tests
-   (`netlister_tests.rs`) replace the old refusal assertion and cover
-   multi-placed `Cards` under MC, `stress_scale` movement and orphan checks,
-   gradient + MC + stress, missing-units refusal, and single-placed
-   preservation. Dual-PDK end-to-end fixture tests
+   (`ledare_cards__<module>__<path>`, via `per_instance`, keeping generated
+   `Cards` clones in Ledare's reserved `ledare_` SPICE namespace so they cannot
+   collide with subcircuits loaded from PDK model files), looks up its `units`
+   and `places` (`fingers`) by its original module name (`origins`), and moves
+   its `stress_scale` from the replaced `Cards` module to its copies (removing
+   the original key only when replaced, while still refusing any pre-existing
+   orphan scale key including one spelling a generated clone name). This is the
+   one step that changes the simulation pipeline
+   (`ledare/toolbox/ngspice/compile`), and it stands without the rest: the old
+   refusal met a check after layout whose bench drives the block with copies of
+   itself, `driver(dut())`, as the inverter's does, once its spec has a Monte
+   Carlo test. Unit tests (`netlister_tests.rs`) replace the old refusal
+   assertion and cover multi-placed `Cards` under MC, `stress_scale` movement
+   and orphan checks, gradient + MC + stress, missing-units refusal, and
+   single-placed preservation. Dual-PDK end-to-end fixture tests
    (`cards_monte_carlo_e2e_test.rs`, on both `sky130A` and `gf180mcuD`) hold
    `driver(dut())`, parallel identical copies, and
    `driver(dut(), child = "X1")`: independent per-copy draws, operating-point

@@ -350,9 +350,12 @@ pub struct PerInstanceResult {
     pub origins: HashMap<String, String>,
 }
 
-/// Clones every varying module placed at more than one instance path as
-/// `<module>__<path>`, preserving exact post-order DFS traversal and Python
-/// dict insertion order.
+/// Clones every varying module placed at more than one instance path,
+/// preserving exact post-order DFS traversal and Python dict insertion order:
+/// `<module>__<path>` for `Body::Netlist` modules, and
+/// `ledare_cards__<module>__<path>` for `Body::Cards` modules (keeping generated
+/// Cards subcircuits in Ledare's reserved `ledare_` SPICE namespace so they
+/// cannot shadow or duplicate any PDK subcircuit defined by the model files).
 pub fn per_instance(
     package: &Package,
     mismatch: &Mismatch<'_>,
@@ -410,7 +413,12 @@ pub fn per_instance(
         let mut name = module.name.clone();
         let placed_count = count.get(module.name.as_str()).copied().unwrap_or(0);
         if placed_count > 1 {
-            name = format!("{}__{}", module.name, path.replace('/', "_"));
+            let suffix = path.replace('/', "_");
+            name = if matches!(module.body, Some(module::Body::Cards(_))) {
+                format!("ledare_cards__{}__{suffix}", module.name)
+            } else {
+                format!("{}__{suffix}", module.name)
+            };
             if modules.contains_key(name.as_str()) {
                 return Err(format!(
                     "{} at {path} would be {name}, a module of the circuit",

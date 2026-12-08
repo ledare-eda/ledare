@@ -837,11 +837,11 @@ fn driver_of_extracted_dut_monte_carlo_both_pdks() {
             pdk.name()
         );
         let expected_clones = [
-            "inv_extracted__XDRIVER_X1",
-            "inv_extracted__XDRIVER_X2",
-            "inv_extracted__XDRIVER_X3",
-            "inv_extracted__XDRIVER_X4",
-            "inv_extracted__DUT",
+            "ledare_cards__inv_extracted__XDRIVER_X1",
+            "ledare_cards__inv_extracted__XDRIVER_X2",
+            "ledare_cards__inv_extracted__XDRIVER_X3",
+            "ledare_cards__inv_extracted__XDRIVER_X4",
+            "ledare_cards__inv_extracted__DUT",
         ];
         let mut all_mm = BTreeSet::new();
         for clone in expected_clones {
@@ -1246,11 +1246,11 @@ fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
         assert!(!mm_req.deck.contains(".subckt stage1_extracted "));
         assert!(mm_req.deck.contains(".subckt stage2_extracted "));
         let expected_subckts = [
-            "stage1_extracted__XDRIVER_X1",
-            "stage1_extracted__XDRIVER_X2",
-            "stage1_extracted__XDRIVER_X3",
-            "stage1_extracted__XDRIVER_X4",
-            "stage1_extracted__DUT_X1",
+            "ledare_cards__stage1_extracted__XDRIVER_X1",
+            "ledare_cards__stage1_extracted__XDRIVER_X2",
+            "ledare_cards__stage1_extracted__XDRIVER_X3",
+            "ledare_cards__stage1_extracted__XDRIVER_X4",
+            "ledare_cards__stage1_extracted__DUT_X1",
             "stage2_extracted",
         ];
         let mut all_mm = BTreeSet::new();
@@ -1328,4 +1328,115 @@ fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
             }
         }
     }
+}
+
+/// Verifies on pinned `sky130A` mismatch models that a multi-placed `Cards`
+/// module named `sky130_fd_pr` instantiated as `nfet_01v8` (an allowlisted PDK
+/// cell) and `nfet_01v8_lvt` (a PDK subcircuit loaded by `tt.spice` outside the
+/// extracted-card allowlist) emits `ledare_cards__` clones that neither shadow
+/// nor duplicate either loaded PDK subcircuit, and solves cleanly with
+/// independent draws.
+#[test]
+fn cards_clone_avoids_loaded_pdk_model_subcircuits_sky130() {
+    let pdk = RealPdk::Sky130A;
+    let (inv_mod, inv_ann) = extracted_inverter(pdk, "sky130_fd_pr", None);
+    let tb = Module {
+        name: "pdk_prefix_cards_tb".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_def("gnd", port::Direction::INOUT, port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "gnd".to_string(),
+                "in".to_string(),
+                "vdd".to_string(),
+                "y1".to_string(),
+                "y2".to_string(),
+            ],
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", pdk.vdd()),
+                vsource("VIN", "in", "gnd", pdk.vdd() / 2.0),
+            ],
+            instances: vec![
+                Instance {
+                    name: "nfet_01v8".to_string(),
+                    module: inv_mod.name.clone(),
+                    connections: vec![
+                        conn("a", "in"),
+                        conn("y", "y1"),
+                        conn("vdd", "vdd"),
+                        conn("vss", "gnd"),
+                    ],
+                    ..Default::default()
+                },
+                Instance {
+                    name: "nfet_01v8_lvt".to_string(),
+                    module: inv_mod.name.clone(),
+                    connections: vec![
+                        conn("a", "in"),
+                        conn("y", "y2"),
+                        conn("vdd", "vdd"),
+                        conn("vss", "gnd"),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let fixture = Fixture {
+        testbench: MessageField::some(Package {
+            top: tb.name.clone(),
+            modules: vec![inv_mod, tb],
+            ..Default::default()
+        }),
+        annotated: vec![inv_ann],
+        ..Default::default()
+    };
+    let op_sim = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let stage_sims = StageSimulations {
+        fixtures: vec![fixture],
+        simulations: vec![StageSimulation {
+            invocation: "mc/1/op/0".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(mc_condition(1, vec![1])),
+            simulation: MessageField::some(op_sim),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let tmp = fresh_temp_dir("pdk_prefix_cards_sky130");
+    let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+    let mm_req = solved.requests["mismatch"].values().next().expect("mm req");
+    assert!(
+        mm_req
+            .deck
+            .contains(".subckt ledare_cards__sky130_fd_pr__nfet_01v8 ")
+    );
+    assert!(
+        mm_req
+            .deck
+            .contains(".subckt ledare_cards__sky130_fd_pr__nfet_01v8_lvt ")
+    );
+    assert!(!mm_req.deck.contains(".subckt sky130_fd_pr__nfet_01v8 "));
+    assert!(!mm_req.deck.contains(".subckt sky130_fd_pr__nfet_01v8_lvt "));
+
+    let stages = solved.stages();
+    let op = decode_op(&stages, 0);
+    assert!(op.voltages["y1"].is_finite() && op.voltages["y2"].is_finite());
+    assert!(
+        (op.voltages["y1"] - op.voltages["y2"]).abs() > 1e-4,
+        "copies should receive independent mismatch draws: y1={}, y2={}",
+        op.voltages["y1"],
+        op.voltages["y2"]
+    );
 }

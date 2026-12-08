@@ -589,11 +589,17 @@ fn monte_carlo_per_instance_and_gradient_combined() {
         },
     )
     .expect("passive cards placed twice under mc");
-    assert!(passive_spice.contains(".subckt inverter__dut a y vdd vss\nR0 a y 1000\n.ends\n"));
-    assert!(passive_spice.contains(".subckt inverter__twin a y vdd vss\nR0 a y 1000\n.ends\n"));
+    assert!(
+        passive_spice
+            .contains(".subckt ledare_cards__inverter__dut a y vdd vss\nR0 a y 1000\n.ends\n")
+    );
+    assert!(
+        passive_spice
+            .contains(".subckt ledare_cards__inverter__twin a y vdd vss\nR0 a y 1000\n.ends\n")
+    );
     assert!(!passive_spice.contains(".subckt inverter "));
-    assert!(passive_spice.contains("Xdut in out vdd 0 inverter__dut\n"));
-    assert!(passive_spice.contains("Xtwin in out vdd 0 inverter__twin\n"));
+    assert!(passive_spice.contains("Xdut in out vdd 0 ledare_cards__inverter__dut\n"));
+    assert!(passive_spice.contains("Xtwin in out vdd 0 ledare_cards__inverter__twin\n"));
     assert!(passive_dealer.draws.is_empty());
 
     // Per-instance name colliding with an existing circuit module fails.
@@ -1118,11 +1124,11 @@ fn multi_placed_cards_under_monte_carlo() {
         },
     )
     .expect("twin cards sky130A mc");
-    assert!(sky_spice.contains(".subckt inverter__dut a y vdd vss\n"));
-    assert!(sky_spice.contains(".subckt inverter__twin a y vdd vss\n"));
+    assert!(sky_spice.contains(".subckt ledare_cards__inverter__dut a y vdd vss\n"));
+    assert!(sky_spice.contains(".subckt ledare_cards__inverter__twin a y vdd vss\n"));
     assert!(!sky_spice.contains(".subckt inverter "));
-    assert!(sky_spice.contains("Xdut in out vdd 0 inverter__dut\n"));
-    assert!(sky_spice.contains("Xtwin in out vdd 0 inverter__twin\n"));
+    assert!(sky_spice.contains("Xdut in out vdd 0 ledare_cards__inverter__dut\n"));
+    assert!(sky_spice.contains("Xtwin in out vdd 0 ledare_cards__inverter__twin\n"));
     assert_eq!(
         sky_spice
             .matches("X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n")
@@ -1149,7 +1155,7 @@ fn multi_placed_cards_under_monte_carlo() {
             },
         )
         .unwrap_err(),
-        "inverter__dut is simulated with mismatch, but without the units of its devices \
+        "ledare_cards__inverter__dut is simulated with mismatch, but without the units of its devices \
          (X0, X1, X2, ...), which a Monte Carlo sample deals its random values by: \
          they come from the block's layout generator (ledare/spec/dut/places/places.rs)"
     );
@@ -1157,7 +1163,7 @@ fn multi_placed_cards_under_monte_carlo() {
     // Cloned Cards module name colliding with an existing module is refused cleanly.
     let mut clash_cards = twin_sky.clone();
     clash_cards.modules.push(Module {
-        name: "inverter__dut".into(),
+        name: "ledare_cards__inverter__dut".into(),
         kind: module::Kind::MANUFACTURABLE.into(),
         body: Some(module::Body::Netlist(Box::default())),
         ..Default::default()
@@ -1173,7 +1179,7 @@ fn multi_placed_cards_under_monte_carlo() {
             },
         )
         .unwrap_err(),
-        "inverter at dut would be inverter__dut, a module of the circuit"
+        "inverter at dut would be ledare_cards__inverter__dut, a module of the circuit"
     );
 
     // 2. Multi-placed Cards on gf180mcuD with stress_scale (direct + nested
@@ -1273,9 +1279,9 @@ fn multi_placed_cards_under_monte_carlo() {
     // `inverter` was placed 3 times (dut/X1, dut/X2, direct), so all 3 are cloned
     // and original `inverter` is gone; `stage2` was placed once and keeps its name.
     assert!(!gf_spice.contains(".subckt inverter "));
-    assert!(gf_spice.contains(".subckt inverter__dut_X1 a y vdd vss\n"));
-    assert!(gf_spice.contains(".subckt inverter__dut_X2 a y vdd vss\n"));
-    assert!(gf_spice.contains(".subckt inverter__direct a y vdd vss\n"));
+    assert!(gf_spice.contains(".subckt ledare_cards__inverter__dut_X1 a y vdd vss\n"));
+    assert!(gf_spice.contains(".subckt ledare_cards__inverter__dut_X2 a y vdd vss\n"));
+    assert!(gf_spice.contains(".subckt ledare_cards__inverter__direct a y vdd vss\n"));
     assert!(gf_spice.contains(".subckt stage2 a y vdd vss\n"));
     assert_eq!(gf_spice.matches("ledare_stress=0.5 ").count(), 7);
     assert_eq!(gf_stressed.len(), 4);
@@ -1339,8 +1345,10 @@ fn multi_placed_cards_under_monte_carlo() {
         .unwrap_err(),
         "the circuit has no module of cards other, which has a scale of the estimate of the stress"
     );
-    let clone_named_orphan =
-        HashMap::from([("inverter".into(), 0.5), ("inverter__dut".into(), 1.0)]);
+    let clone_named_orphan = HashMap::from([
+        ("inverter".into(), 0.5),
+        ("ledare_cards__inverter__dut".into(), 1.0),
+    ]);
     assert_eq!(
         netlister::circuit(
             &twin_gf,
@@ -1353,9 +1361,9 @@ fn multi_placed_cards_under_monte_carlo() {
             },
         )
         .unwrap_err(),
-        "the circuit has no module of cards inverter__dut, which has a scale of the estimate of the stress"
+        "the circuit has no module of cards ledare_cards__inverter__dut, which has a scale of the estimate of the stress"
     );
-    let only_clone_name = HashMap::from([("inverter__dut".into(), 1.0)]);
+    let only_clone_name = HashMap::from([("ledare_cards__inverter__dut".into(), 1.0)]);
     assert!(
         netlister::circuit(
             &twin_gf,
@@ -1369,7 +1377,7 @@ fn multi_placed_cards_under_monte_carlo() {
         )
         .unwrap_err()
         .contains(
-            "inverter__dut: X0 is an instance of a MOSFET of the PDK's classes without a scale"
+            "ledare_cards__inverter__dut: X0 is an instance of a MOSFET of the PDK's classes without a scale"
         )
     );
 
@@ -1398,8 +1406,8 @@ fn multi_placed_cards_under_monte_carlo() {
         },
     )
     .expect("twin cards grad + mc + stress");
-    assert!(grad_mc_spice.contains(".subckt inverter__dut a y vdd vss\n"));
-    assert!(grad_mc_spice.contains(".subckt inverter__twin a y vdd vss\n"));
+    assert!(grad_mc_spice.contains(".subckt ledare_cards__inverter__dut a y vdd vss\n"));
+    assert!(grad_mc_spice.contains(".subckt ledare_cards__inverter__twin a y vdd vss\n"));
     assert_eq!(
         grad_mc_spice
             .matches("VX0_gradient a X0_gradient_gate DC 1e-05\n")
@@ -1467,10 +1475,87 @@ fn multi_placed_cards_under_monte_carlo() {
         BTreeSet::from(["estimated_resistor_mismatch".into()])
     );
 
-    // 6. Generated Cards subcircuit colliding with a PDK subcircuit (exact or
-    // differing only in ASCII case) is refused before writing the deck or
-    // flattening noise devices.
+    // 6. Generated Cards clones use the `ledare_cards__` prefix so even a Cards
+    // module named `sky130_fd_pr` placed at `nfet_01v8` and `nfet_01v8_lvt`
+    // (where `<module>__<path>` would shadow an allowlisted PDK cell or a
+    // model-only PDK subcircuit) compiles and flattens noise devices cleanly.
     let sky_devs = load_devices("SKY130A_CELL_DEVICES");
+    let mut pdk_prefix_cards = inverter_package();
+    pdk_prefix_cards.modules[0].name = "sky130_fd_pr".into();
+    if let Some(module::Body::Netlist(tb)) = &mut pdk_prefix_cards.modules[1].body {
+        tb.instances[0].name = "nfet_01v8".into();
+        tb.instances[0].module = "sky130_fd_pr".into();
+        let second = Instance {
+            name: "nfet_01v8_lvt".into(),
+            module: "sky130_fd_pr".into(),
+            connections: tb.instances[0].connections.clone(),
+            ..Default::default()
+        };
+        tb.instances.push(second);
+    }
+    pdk_prefix_cards.modules[0].body = Some(module::Body::Cards(Box::new(
+        circuit_cards_testing::cards(concat!(
+            ".subckt sky130_fd_pr a y vdd vss\n",
+            "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+            "X1 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n",
+            ".ends sky130_fd_pr\n",
+        )),
+    )));
+    let pdk_prefix_units = HashMap::from([(
+        "sky130_fd_pr".into(),
+        vec![
+            Unit {
+                instance: "X0".into(),
+                device: "MN".into(),
+                index: 0,
+                cell: "sky130_fd_pr__nfet_01v8".into(),
+            },
+            Unit {
+                instance: "X1".into(),
+                device: "MP".into(),
+                index: 0,
+                cell: "sky130_fd_pr__pfet_01v8".into(),
+            },
+        ],
+    )]);
+    let mut pdk_prefix_dealer = Dealer::default();
+    let mut pdk_prefix_devices = Vec::new();
+    let pdk_prefix_spice = netlister::circuit(
+        &pdk_prefix_cards,
+        Some(&sky),
+        &mut CircuitContext {
+            dealer: Some(&mut pdk_prefix_dealer),
+            units: Some(&pdk_prefix_units),
+            devices: Some(&mut pdk_prefix_devices),
+            cell_devices: Some(&sky_devs),
+            ..Default::default()
+        },
+    )
+    .expect("ledare_cards__ prefix avoids PDK subcircuit collisions");
+    assert!(
+        pdk_prefix_spice.contains(".subckt ledare_cards__sky130_fd_pr__nfet_01v8 a y vdd vss\n")
+    );
+    assert!(
+        pdk_prefix_spice
+            .contains(".subckt ledare_cards__sky130_fd_pr__nfet_01v8_lvt a y vdd vss\n")
+    );
+    assert!(!pdk_prefix_spice.contains(".subckt sky130_fd_pr__nfet_01v8 "));
+    assert!(!pdk_prefix_spice.contains(".subckt sky130_fd_pr__nfet_01v8_lvt "));
+    assert_eq!(pdk_prefix_dealer.draws.len(), 16);
+    assert!(
+        pdk_prefix_devices
+            .iter()
+            .any(|d| d.starts_with("m.xnfet_01v8.x0."))
+    );
+    assert!(
+        pdk_prefix_devices
+            .iter()
+            .any(|d| d.starts_with("m.xnfet_01v8_lvt.x0."))
+    );
+
+    // 7. Generated Netlist clones colliding case-insensitively with a PDK
+    // subcircuit in the descriptor/mismatch vocabulary are refused before
+    // writing the deck or flattening noise devices.
     for inst_name in ["nfet_01v8", "NFET_01V8"] {
         let mut pdk_clash = inverter_package();
         pdk_clash.modules[0].name = "sky130_fd_pr".into();
@@ -1485,38 +1570,12 @@ fn multi_placed_cards_under_monte_carlo() {
             };
             tb.instances.push(second);
         }
-        pdk_clash.modules[0].body = Some(module::Body::Cards(Box::new(
-            circuit_cards_testing::cards(concat!(
-                ".subckt sky130_fd_pr a y vdd vss\n",
-                "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
-                "X1 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n",
-                ".ends sky130_fd_pr\n",
-            )),
-        )));
-        let clash_units = HashMap::from([(
-            "sky130_fd_pr".into(),
-            vec![
-                Unit {
-                    instance: "X0".into(),
-                    device: "MN".into(),
-                    index: 0,
-                    cell: "sky130_fd_pr__nfet_01v8".into(),
-                },
-                Unit {
-                    instance: "X1".into(),
-                    device: "MP".into(),
-                    index: 0,
-                    cell: "sky130_fd_pr__pfet_01v8".into(),
-                },
-            ],
-        )]);
         let mut devices_out = Vec::new();
         let err = netlister::circuit(
             &pdk_clash,
             Some(&sky),
             &mut CircuitContext {
                 dealer: Some(&mut Dealer::default()),
-                units: Some(&clash_units),
                 devices: Some(&mut devices_out),
                 cell_devices: Some(&sky_devs),
                 ..Default::default()
@@ -1531,7 +1590,7 @@ fn multi_placed_cards_under_monte_carlo() {
         );
     }
 
-    // 7. Direct `flattened` refuses recursive subcircuit instantiation instead
+    // 8. Direct `flattened` refuses recursive subcircuit instantiation instead
     // of overflowing the stack.
     let cyclic_pkg = Package {
         top: "tb".into(),
