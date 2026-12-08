@@ -6048,3 +6048,118 @@ fn step_4_inherited_pool_rows_map_places_focus_and_labels() {
     assert_eq!(hc_row.items[1].accepted_label, "inherited");
     assert_eq!(hc_row.share.as_ref().unwrap().over_unaccepted_count, 0);
 }
+
+#[test]
+fn step_5_inherited_package_guideline_and_g13_rows_map_places_focus_and_labels() {
+    use signoff_table_rust_proto::ledare::signoff::table::{
+        Box as BoxNm, Family, Inherited, Place,
+    };
+
+    let mut pkg_line = make_line(
+        "DMF.1",
+        "Square bus turns",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "DMF.1_Metal4".to_owned(),
+            detail: "block".to_owned(),
+            over: true,
+            accepted_by: "inherited".to_owned(),
+            acceptance: Some(0),
+            places: vec![Place {
+                cell: "X1".to_owned(),
+                child: "//blocks/child:child".to_owned(),
+                box_nm: Some(BoxNm {
+                    x0: 1000,
+                    y0: 2000,
+                    x1: 1400,
+                    y1: 2400,
+                    ..BoxNm::default()
+                })
+                .into(),
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Inherits from [`//blocks/child:child`](../child/child_signoff.md) (X1), as its own sign-off judges it: 1 finding".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/child:child".to_owned(),
+                instances: vec!["X1".to_owned()],
+                count: 1,
+                table: "../child/child_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+    pkg_line.family = Family::PACKAGE_GUIDELINE.into();
+
+    // 3-level inherited G13 item (no top-cell box -> focuses instance XM, never child nets).
+    let mut g13_line = make_line(
+        "g13",
+        "Relaxed metal line width",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "local_clk".to_owned(),
+            quantity: "m1".to_owned(),
+            held: true,
+            value: 230.0,
+            limit: 300.0,
+            ratio: 300.0 / 230.0,
+            least: true,
+            over: true,
+            unit: "nm".to_owned(),
+            accepted_by: "inherited".to_owned(),
+            acceptance: Some(0),
+            places: vec![Place {
+                cell: "XM".to_owned(),
+                child: "//blocks/mid:mid".to_owned(),
+                layer: "m1".to_owned(),
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Inherits from [`//blocks/mid:mid`](../mid/mid_signoff.md) (XM), as its own sign-off judges it: 1 finding".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/mid:mid".to_owned(),
+                instances: vec!["XM".to_owned()],
+                count: 1,
+                table: "../mid/mid_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+    g13_line.family = Family::G13.into();
+
+    let table = SignoffTable {
+        block: "//blocks/top:top".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::GUIDELINE.into(),
+                lines: vec![pkg_line, g13_line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    assert!(model.has_inherited);
+    let pkg_row = &model.parts[0].rows[0];
+    assert_eq!(pkg_row.items[0].accepted_label, "inherited");
+    assert_eq!(
+        pkg_row.items[0].focus.as_ref().unwrap().boxes,
+        vec![[1000, 2000, 1400, 2400]]
+    );
+    let g13_row = &model.parts[0].rows[1];
+    assert_eq!(g13_row.items[0].accepted_label, "inherited");
+    let g13_focus = g13_row.items[0].focus.as_ref().unwrap();
+    assert_eq!(g13_focus.devices, vec!["XM"]);
+    assert!(g13_focus.nets.is_empty());
+}

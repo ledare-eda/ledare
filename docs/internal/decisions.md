@@ -780,18 +780,21 @@ A check that they serve is strict both ways and keeps running, and `unfinished`
 in `BUILD.bazel` is held equal to the file's unfinishing processes. For
 `redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
 `contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`,
-`speed_critical_fanout`, and the eight participating pool checks
+`speed_critical_fanout`, the eight participating pool checks
 (`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
-`high_voltage_wells`; `diode_bias` excluded), a parent inherits measured
-shortfalls of verified direct tested children under matching reason-free
-`EffectiveInputs` (compared once in `answers_reading::inheritance` or
-`pool_inheritance` across judge, table, and view via
+`high_voltage_wells`; `diode_bias` excluded), and package-deck guidelines plus
+unexplained `G13` findings, a parent inherits measured shortfalls of verified
+direct tested children under matching reason-free `EffectiveInputs` (compared
+once in `answers_reading::inheritance`, `pool_inheritance`, or
+`guidelines::inheritance` across judge, table, and view via
 `<name>_<pdk>_child_baselines`, keeping a placement's baseline when the parent
-only pruned its fill for checks that read no fill), listing only what it adds or
-worsens; a parent's own sign-off verdict is then provisional, and the manual
-`<name>_<pdk>_signoff_tree` judges every distinct target in its effective
-hierarchy once. [Details](decisions/signoff.md#reports-and-their-tests);
+only pruned its fill for checks that read no fill, and refusing package-deck
+guideline baselines when `removed_fill` touches that placement), listing and
+pinning only what it adds or worsens; a parent's own sign-off verdict is then
+provisional, and the manual `<name>_<pdk>_signoff_tree` judges every distinct
+target in its effective hierarchy once.
+[Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
 **Every layout is checked by signoff DRC and LVS.** DRC runs the PDK's

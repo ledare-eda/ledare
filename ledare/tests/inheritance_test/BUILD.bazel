@@ -61,6 +61,8 @@ py_proto_library(
         ("cap_fan_parent", "CapFanParentParameters"),
         ("rr_leaf", "ResistorLeafParameters"),
         ("rr_parent", "ResistorParentParameters"),
+        ("gd_leaf", "GuidelineLeafParameters"),
+        ("gd_parent", "GuidelineParentParameters"),
     ]
 ]
 
@@ -121,6 +123,18 @@ ledare_layout_edit(
     deps = _EDIT_DEPS,
 )
 
+ledare_layout_edit(
+    name = "gd_leaf_edit",
+    srcs = ["gd_leaf_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_layout_edit(
+    name = "gd_parent_edit",
+    srcs = ["gd_parent_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
 ledare_exceptions(
     name = "shared_exceptions",
     src = "exceptions.txtpb",
@@ -129,6 +143,9 @@ ledare_exceptions(
         ":cap_fan_parent",
         ":cc_leaf",
         ":cc_parent",
+        ":gd_leaf",
+        ":gd_parent",
+        ":gd_parent_pruned_fill_base",
         ":leaf_cut",
         ":mc_leaf",
         ":mc_middle_agree",
@@ -154,6 +171,9 @@ ledare_exceptions(
         ":cap_fan_parent_restates",
         ":cc_parent_mixed_unlisted",
         ":cc_parent_restates",
+        ":gd_parent_pruned_fill",
+        ":gd_parent_replaces",
+        ":gd_parent_restates",
         ":leaf_unlisted",
         ":mc_middle_unlisted",
         ":mc_parent_disagree",
@@ -722,6 +742,89 @@ rules_for_tests.manual_tests_variant(
 )
 
 # ---------------------------------------------------------------------------
+# Step 5: package-deck guideline inheritance (`DMF.1_Metal4` on gf180mcuD):
+# mirrored child inheritance, stale decline, replaced marker at equal count,
+# and parent-pruned fill (`SignoffReport.removed_fill`).
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "gd_leaf",
+    exceptions = ":shared_exceptions",
+    layout = "gd_leaf.stk",
+    layout_edit = ":gd_leaf_edit",
+    parameters = {"gf180mcuD": {
+        "fingers": 24,
+        "l": {"um": 0.28},
+        "w": {"um": 384},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.GuidelineLeafParameters",
+    schematic = "gd_leaf.schi.star",
+    verification = ":gd_leaf_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "gd_parent",
+    children = {"leaf": ":gd_leaf"},
+    exceptions = ":shared_exceptions",
+    layout = "gd_parent.stk",
+    layout_edit = ":gd_parent_edit",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "ledare.tests.inheritance_test.GuidelineParentParameters",
+    schematic = "gd_parent.schi.star",
+    verification = ":gd_parent_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+ledare_values(
+    name = "gd_parent_replaces_values",
+    block = ":gd_parent",
+    kind = "parameters",
+    values = {"gf180mcuD": '{"replace_marker": true}'},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "gd_parent_restates",
+    block = ":gd_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "gd_parent_replaces",
+    block = ":gd_parent",
+    exceptions = ":negative_exceptions",
+    parameters_files = {"gf180mcuD": ":gd_parent_replaces_values_gf180mcuD"},
+)
+
+ledare_values(
+    name = "gd_parent_pruned_fill_values",
+    block = ":gd_parent",
+    kind = "parameters",
+    values = {"gf180mcuD": '{"prune_fill": true}'},
+)
+
+fixture_variant(
+    name = "gd_parent_pruned_fill_base",
+    block = ":gd_parent",
+    exceptions = ":shared_exceptions",
+    parameters = {"gf180mcuD": {"prune_fill": True}},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "gd_parent_pruned_fill",
+    block = ":gd_parent",
+    exceptions = ":negative_exceptions",
+    parameters_files = {"gf180mcuD": ":gd_parent_pruned_fill_values_gf180mcuD"},
+)
+
+filegroup(
+    name = "gd_parent_pruned_fill_gf180_signoff_report_file",
+    srcs = [":gd_parent_pruned_fill_gf180mcuD_signoff_reports"],
+    output_group = "redundant_cuts",
+)
+
+# ---------------------------------------------------------------------------
 # End-to-end verification across judge, tree, table data, and view (Scenarios 1-8).
 # ---------------------------------------------------------------------------
 
@@ -801,6 +904,15 @@ py_test(
         "--rr-parent-view=$(rlocationpath :rr_parent_sky130A_signoff_view)",
         "--rr-parent-restates-args=$(rlocationpath :rr_parent_restates_sky130A_signoff_arguments)",
         "--rr-parent-adds-crossing-args=$(rlocationpath :rr_parent_adds_crossing_sky130A_signoff_arguments)",
+        "--gd-parent-args=$(rlocationpath :gd_parent_gf180mcuD_signoff_arguments)",
+        "--gd-parent-tree-args=$(rlocationpath :gd_parent_gf180mcuD_signoff_tree_arguments)",
+        "--gd-parent-table=$(rlocationpath :gd_parent_signoff_table)",
+        "--gd-parent-table-args=$(rlocationpath :gd_parent_signoff_table_arguments)",
+        "--gd-parent-view=$(rlocationpath :gd_parent_gf180mcuD_signoff_view)",
+        "--gd-parent-restates-args=$(rlocationpath :gd_parent_restates_gf180mcuD_signoff_arguments)",
+        "--gd-parent-replaces-args=$(rlocationpath :gd_parent_replaces_gf180mcuD_signoff_arguments)",
+        "--gd-parent-pruned-fill-args=$(rlocationpath :gd_parent_pruned_fill_gf180mcuD_signoff_arguments)",
+        "--gd-parent-pruned-fill-report=$(rlocationpath :gd_parent_pruned_fill_gf180_signoff_report_file)",
     ],
     data = [
         ":cap_fan_parent_gf180mcuD_signoff_arguments",
@@ -817,6 +929,15 @@ py_test(
         ":cc_parent_restates_gf180mcuD_signoff_arguments",
         ":cc_parent_signoff_table",
         ":cc_parent_signoff_table_arguments",
+        ":gd_parent_gf180mcuD_signoff_arguments",
+        ":gd_parent_gf180mcuD_signoff_tree_arguments",
+        ":gd_parent_gf180mcuD_signoff_view",
+        ":gd_parent_pruned_fill_gf180_signoff_report_file",
+        ":gd_parent_pruned_fill_gf180mcuD_signoff_arguments",
+        ":gd_parent_replaces_gf180mcuD_signoff_arguments",
+        ":gd_parent_restates_gf180mcuD_signoff_arguments",
+        ":gd_parent_signoff_table",
+        ":gd_parent_signoff_table_arguments",
         ":leaf_unlisted_gf180mcuD_signoff_arguments",
         ":mc_middle_agree_gf180mcuD_signoff_arguments",
         ":mc_middle_unlisted_gf180mcuD_signoff_arguments",

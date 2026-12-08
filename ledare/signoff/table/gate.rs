@@ -18,8 +18,8 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 };
 
 use crate::accepts::{
-    ACCEPTED_BY, GUIDELINE_DECLINE, KNOWN_VIOLATION, accepting, accepts_item, bound, bounds,
-    inherits_item, of_entries, same_bound,
+    ACCEPTED_BY, GUIDELINE_DECLINE, INHERITED, KNOWN_VIOLATION, accepting, accepts_item, bound,
+    bounds, inherits_item, of_entries, same_bound,
 };
 use crate::drc::deck_words;
 use crate::relaxed::counted;
@@ -390,7 +390,7 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                 let kind = crate::relaxed::G13.iter().find(|k| k.key == line.key);
                 item.detail.is_empty()
                     && kind.is_some_and(|kind| {
-                        [kind.statement, "outcome", GUIDELINE_DECLINE, ""].contains(&by)
+                        [kind.statement, "outcome", GUIDELINE_DECLINE, INHERITED, ""].contains(&by)
                     })
             }
             Some(Family::PACKAGE_GUIDELINE) => [
@@ -400,6 +400,7 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
                 "no_notch_fill",
                 "pad_blocker",
                 GUIDELINE_DECLINE,
+                INHERITED,
             ]
             .contains(&by),
             Some(Family::ROWS) => {
@@ -411,9 +412,19 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
             }
             _ => true,
         };
-        // Of G13's and a guideline deck's, each place a box of its cell's own
-        // frame, or the top cell's, of no instance.
+        // Of G13's and a guideline deck's, each non-inherited place is in a
+        // cell's own frame or the top cell's, never at an instance; an
+        // inherited item carries top-frame places naming its direct child
+        // instance and target, linked to a `Says::Inherited` sentence.
         let framed = match family {
+            Some(Family::G13 | Family::PACKAGE_GUIDELINE) if by == INHERITED => {
+                !item.places.is_empty()
+                    && item
+                        .places
+                        .iter()
+                        .all(|p| !p.cell.is_empty() && !p.child.is_empty() && p.frame.is_empty())
+                    && accepting(line, item).is_some()
+            }
             Some(Family::G13 | Family::PACKAGE_GUIDELINE) => {
                 item.places.iter().all(|p| p.cell.is_empty())
             }

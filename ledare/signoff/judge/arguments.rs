@@ -37,6 +37,9 @@
 //!   --decks=<rlocation>                     the drc.Decks that a DRC run read
 //!   --pool-check=<kind>                     pool-check report kind (defaults to key)
 //!   --child-report=<field>|<rlocation>      direct laid-out child's report for this entry
+//!   --child-signoff-report=<field>|<rlocation>
+//!                                           direct laid-out child's SignoffReport for DRC
+//!                                           package-deck guideline and G13 inheritance
 //! ```
 //!
 //! Whole-hierarchy tree mode (`<name>_<pdk>_signoff_tree`) uses:
@@ -126,6 +129,10 @@ pub struct EntryArgs {
     /// Direct laid-out children's reports for this entry
     /// (`--child-report=<field>|<rlocation>`).
     pub child_reports: Vec<ChildReportArg>,
+    /// Direct laid-out children's `SignoffReport`s for DRC package-deck
+    /// guideline and G13 inheritance
+    /// (`--child-signoff-report=<field>|<rlocation>`).
+    pub child_signoff_reports: Vec<ChildReportArg>,
 }
 
 /// One target in `--tree` mode (`--target-args=<canonical_label>|<rlocation>`).
@@ -380,6 +387,13 @@ pub fn parse_slice(args: &[String]) -> Result<ParsedArgs, String> {
         {
             return Err("--child-report cannot be used with --circuit-only".to_owned());
         }
+        if parsed
+            .entries
+            .iter()
+            .any(|entry| !entry.child_signoff_reports.is_empty())
+        {
+            return Err("--child-signoff-report cannot be used with --circuit-only".to_owned());
+        }
     }
     if !parsed.global.child_inputs.is_empty() && parsed.global.self_inputs.is_none() {
         return Err("--child-inputs requires --self-inputs".to_owned());
@@ -394,6 +408,19 @@ pub fn parse_slice(args: &[String]) -> Result<ParsedArgs, String> {
             {
                 return Err(format!(
                     "--child-report={} in --entry={} requires --child-inputs for {}",
+                    report.field, entry.key, report.field
+                ));
+            }
+        }
+        for report in &entry.child_signoff_reports {
+            if !parsed
+                .global
+                .child_inputs
+                .iter()
+                .any(|child| child.field == report.field)
+            {
+                return Err(format!(
+                    "--child-signoff-report={} in --entry={} requires --child-inputs for {}",
                     report.field, entry.key, report.field
                 ));
             }
@@ -465,7 +492,8 @@ fn parse_global_flag(
         | "--config"
         | "--decks"
         | "--pool-check"
-        | "--child-report" => {
+        | "--child-report"
+        | "--child-signoff-report" => {
             return Err(format!("{raw} names no entry: give --entry=<key> first"));
         }
         _ => return Err(format!("unrecognized argument: {raw}")),
@@ -515,6 +543,33 @@ fn parse_entry_flag(
                 ));
             }
             entry.child_reports.push(ChildReportArg {
+                field: (*field).to_owned(),
+                path: (*path).to_owned(),
+            });
+        }
+        "--child-signoff-report" => {
+            let parts: Vec<&str> = value.split('|').collect();
+            let [field, path] = parts.as_slice() else {
+                return Err(format!(
+                    "{raw} isn't --child-signoff-report=<field>|<rlocation>"
+                ));
+            };
+            if field.is_empty() || path.is_empty() {
+                return Err(format!(
+                    "{raw} isn't --child-signoff-report=<field>|<rlocation>"
+                ));
+            }
+            if entry
+                .child_signoff_reports
+                .iter()
+                .any(|report| report.field == *field)
+            {
+                return Err(format!(
+                    "{raw}: --child-signoff-report of {field} is given already for entry {}",
+                    entry.key
+                ));
+            }
+            entry.child_signoff_reports.push(ChildReportArg {
                 field: (*field).to_owned(),
                 path: (*path).to_owned(),
             });

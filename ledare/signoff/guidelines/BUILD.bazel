@@ -22,6 +22,8 @@ rust_library(
     srcs = [
         "guidelines.rs",
         "guidelines_tests.rs",
+        "inheritance.rs",
+        "inheritance_tests.rs",
         "python_casing.rs",
     ],
     aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
@@ -34,6 +36,8 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:placement_transform_rust_proto",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
         "//third_party/drc:report_rust_proto",

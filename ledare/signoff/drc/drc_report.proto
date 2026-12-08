@@ -12,6 +12,7 @@ syntax = "proto3";
 package ledare;
 
 import "ledare/layout/cell.proto";
+import "ledare/signoff/placement_transform.proto";
 import "third_party/drc/report.proto";
 
 message DrcReport {
@@ -39,6 +40,19 @@ message DrcReport {
   // names a cut and its conductor, and UNKNOWN for another output's. UNKNOWN
   // forbids assigning a framework reason from an untraceable landing.
   repeated GuidelineOrigin guideline_origins = 9;
+  // Direct (level-1) placements of the layout's top cell, sorted by `instance`
+  // (empty for leaf layouts with no placed children). Populated by `drc_adapt`
+  // from `cells.binpb` so package-deck guideline inheritance can inverse-
+  // transform flat KLayout markers into each verified direct child's coordinate
+  // frame without re-reading the layout or rerunning DRC.
+  repeated DirectPlacement placements = 10;
+}
+
+// One direct (level-1) placement in the layout's top cell.
+message DirectPlacement {
+  string instance = 1;
+  string cell = 2;
+  PlacementTransform transform = 3;
 }
 
 message GuidelineOrigin {

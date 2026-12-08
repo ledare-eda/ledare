@@ -3,7 +3,7 @@
 
 //! Unit tests for the shared pool-check and electromigration inheritance engine
 //! (`pool_inheritance.rs`), covering all 8 participating pool checks and every
-//! Step 4 fixture scenario in `docs/proposals/inherited_shortfalls.md`.
+//! Step 4 fixture scenario in `docs/proposals/done/inherited_shortfalls.md`.
 
 use buffa::MessageField;
 use cell_rust_proto::ledare::Rect;

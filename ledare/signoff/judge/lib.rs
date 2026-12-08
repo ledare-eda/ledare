@@ -302,6 +302,7 @@ fn judge_tool_entry(
             entry_args,
             all_args,
             drc_cache,
+            signoff_cache,
             descriptors,
             outputs,
             out,

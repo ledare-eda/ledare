@@ -31,8 +31,17 @@ pub use drc_report_rust_proto::ledare::DrcReport;
 pub use exceptions_rust_proto::ledare::GuidelineDeclines;
 pub use report_rust_proto::ledare::SignoffReport;
 
+#[path = "inheritance.rs"]
+pub mod inheritance;
 #[path = "python_casing.rs"]
 mod python_casing;
+
+pub use inheritance::{
+    CanonicalGeom, GuidelineChildBaseline, GuidelineInheritanceInputs, GuidelineInheritanceOutcome,
+    InheritedChildSummary, InheritedG13, InheritedMarker, apply_placement_transform_rect,
+    inherit_g13, inherit_guidelines, inv_transform_pt, is_unexplained_g13, natural_set,
+    parse_and_canonicalize, parse_um_to_fm,
+};
 
 #[cfg(test)]
 #[path = "guidelines_tests.rs"]
@@ -732,6 +741,15 @@ pub type Pinned<'a> = (&'a str, Vec<(&'a str, i64)>);
 /// A block's declines by guideline ID.
 pub type Accepted<'a> = [Pinned<'a>];
 
+/// Verdict of [`problems_with_inheritance`]: the failure messages together
+/// with the shared inheritance outcome (so the judge can print `"takes ..."`
+/// lines from the exact same comparison).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProblemsOutcome {
+    pub problems: Vec<String>,
+    pub inheritance: GuidelineInheritanceOutcome,
+}
+
 /// Unaccepted findings, changed pins and obsolete declines, but of the
 /// guideline IDs that Ledare's checks judge; and G13's findings that
 /// nothing explains, or that differ from the block's decline of `G13`
@@ -743,15 +761,49 @@ pub fn problems(
     package: Package<'_>,
     signoff: Option<&SignoffReport>,
 ) -> Result<Vec<String>, String> {
+    Ok(problems_with_inheritance(
+        report,
+        accepted,
+        package,
+        signoff,
+        &GuidelineInheritanceInputs::default(),
+    )?
+    .problems)
+}
+
+/// Like [`problems`], applying Rules 1–6 package-deck guideline and G13
+/// inheritance from verified direct child baselines (`inheritance`) so the
+/// parent pins only its own residual findings and stale declines of wholly-
+/// inherited guidelines name their owning child target(s). Full-evidence
+/// invariants (`scope` disagreements, `unflagged_ends`, `DMF.5` `UNKNOWN`
+/// landings, and `DMF.5` unexplained `GENERATED` landings) are never
+/// inherited.
+pub fn problems_with_inheritance(
+    report: &DrcReport,
+    accepted: &Accepted<'_>,
+    package: Package<'_>,
+    signoff: Option<&SignoffReport>,
+    inheritance_inputs: &GuidelineInheritanceInputs<'_>,
+) -> Result<ProblemsOutcome, String> {
     let has = |all: &[&str], name: &str| all.contains(&name);
-    let found = grouped(report)?;
-    let groups: Vec<(&str, Vec<Finding<'_>>)> = found
+    let found_at = grouped_at(report)?;
+    let inheritance = inherit_guidelines(report, signoff, package, inheritance_inputs);
+    let found: Vec<(&str, Vec<(At, Finding<'_>)>)> = found_at
+        .iter()
+        .map(|(name, ats)| {
+            (
+                *name,
+                ats.iter().map(|&at| (at, finding(report, at))).collect(),
+            )
+        })
+        .collect();
+    let groups: Vec<(&str, Vec<(At, Finding<'_>)>)> = found
         .iter()
         .map(|(name, findings)| {
             let kept = if has(package.relaxed_widths, name) {
                 findings
                     .iter()
-                    .filter(|f| stated_width_why(f, signoff).is_empty())
+                    .filter(|(_, f)| stated_width_why(f, signoff).is_empty())
                     .copied()
                     .collect()
             } else {
@@ -770,7 +822,8 @@ pub fn problems(
             let Some((_, findings)) = found.iter().find(|(n, _)| *n == name) else {
                 continue;
             };
-            let unflagged: Vec<&EndPadFinding> = unflagged_ends(findings, signoff, &report.cell)
+            let plain: Vec<Finding<'_>> = findings.iter().map(|(_, f)| *f).collect();
+            let unflagged: Vec<&EndPadFinding> = unflagged_ends(&plain, signoff, &report.cell)
                 .into_iter()
                 .map(|k| &signoff.end_pads[k])
                 .collect();
@@ -784,6 +837,11 @@ pub fn problems(
             }
         }
     }
+    let is_inherited = |at: At| {
+        inheritance
+            .inherited_markers
+            .contains_key(&(at.output, at.violation))
+    };
     let group = |name: &str| groups.iter().find(|(n, _)| *n == name);
     for (name, counts) in accepted {
         if *name == "G13" {
@@ -791,13 +849,22 @@ pub fn problems(
             // below.
             continue;
         }
-        let mut findings: Vec<Finding<'_>> =
+        let mut findings: Vec<(At, Finding<'_>)> =
             group(name).map(|(_, f)| f.clone()).unwrap_or_default();
         if has(package.end_pads, name) {
-            findings.retain(|f| f.source == BLOCK && stated_pad_why(f, signoff).is_empty());
+            findings.retain(|(_, f)| f.source == BLOCK && stated_pad_why(f, signoff).is_empty());
         }
+        findings.retain(|(at, _)| !is_inherited(*at));
         if findings.is_empty() || has(package.judged, name) {
-            errors.push(format!("{name}: decline has no findings"));
+            if !has(package.judged, name)
+                && let Some(children) = inheritance.inherited_by_guideline.get(*name)
+                && !children.is_empty()
+            {
+                let targets: Vec<String> = children.iter().map(|c| c.target.clone()).collect();
+                errors.push(inheritance::stale_inherited_decline(name, &targets));
+            } else {
+                errors.push(format!("{name}: decline has no findings"));
+            }
         }
         let outputs: HashSet<&str> = report
             .guidelines
@@ -817,27 +884,30 @@ pub fn problems(
         if findings.is_empty() || has(package.judged, name) {
             continue;
         }
-        let mut findings: Vec<Finding<'_>> = findings.clone();
+        let mut findings: Vec<(At, Finding<'_>)> = findings.clone();
         if has(package.end_pads, name) {
-            findings.retain(|f| stated_pad_why(f, signoff).is_empty());
-            let of = |source: i64| -> Vec<Finding<'_>> {
+            findings.retain(|(_, f)| stated_pad_why(f, signoff).is_empty());
+            let of = |source: i64| -> Vec<(At, Finding<'_>)> {
                 findings
                     .iter()
-                    .filter(|f| f.source == source)
+                    .filter(|(_, f)| f.source == source)
                     .copied()
                     .collect()
             };
-            let (block, unknown) = (of(BLOCK), of(UNKNOWN));
+            let (mut block, unknown) = (of(BLOCK), of(UNKNOWN));
             let generated_unexplained: Vec<Finding<'_>> = findings
                 .iter()
-                .filter(|f| f.source == GENERATED && measured_pad_blocker(f, signoff).is_empty())
-                .copied()
+                .filter(|(_, f)| {
+                    f.source == GENERATED && measured_pad_blocker(f, signoff).is_empty()
+                })
+                .map(|(_, f)| *f)
                 .collect();
             if !unknown.is_empty() {
+                let plain: Vec<Finding<'_>> = unknown.iter().map(|(_, f)| *f).collect();
                 errors.push(format!(
                     "{name}: {} landing(s) have no recorded source: {}",
-                    unknown.len(),
-                    places(&unknown)
+                    plain.len(),
+                    places(&plain)
                 ));
             }
             if !generated_unexplained.is_empty() {
@@ -848,23 +918,30 @@ pub fn problems(
                     places(&generated_unexplained)
                 ));
             }
+            block.retain(|(at, _)| !is_inherited(*at));
             findings = block;
             if findings.is_empty() {
                 continue;
             }
+        } else {
+            findings.retain(|(at, _)| !is_inherited(*at));
+            if findings.is_empty() {
+                continue;
+            }
         }
-        let counted = output_counts(&findings);
+        let plain: Vec<Finding<'_>> = findings.iter().map(|(_, f)| *f).collect();
+        let counted = output_counts(&plain);
         match accepted.iter().find(|(n, _)| n == name) {
             None => errors.push(format!(
                 "{name}: {} undeclined guideline finding(s): {}",
-                findings.len(),
-                places(&findings)
+                plain.len(),
+                places(&plain)
             )),
             Some((_, counts)) if !same_counts(&counted, counts) => errors.push(format!(
                 "{name}: findings differ from the block's pinned output counts {}; found {} at {}",
                 dict(counts),
                 dict(&counted),
-                places(&findings)
+                places(&plain)
             )),
             Some(_) => {}
         }
@@ -873,9 +950,11 @@ pub fn problems(
         let unaccepted: Vec<_> = signoff
             .g13_lines
             .iter()
-            .filter(|line| {
-                !(!line.why.is_empty() && G13_EXPLAINED.contains(&line.statement.as_str()))
+            .enumerate()
+            .filter(|(idx, line)| {
+                is_unexplained_g13(line) && !inheritance.inherited_g13.contains_key(idx)
             })
+            .map(|(_, line)| line)
             .collect();
         let mut by_layer: Vec<(String, i64)> = Vec::new();
         for line in &unaccepted {
@@ -915,6 +994,16 @@ pub fn problems(
                     ));
                 }
             }
+            Some((_, _))
+                if by_layer.is_empty() && !inheritance.inherited_g13_children.is_empty() =>
+            {
+                let targets: Vec<String> = inheritance
+                    .inherited_g13_children
+                    .iter()
+                    .map(|c| c.target.clone())
+                    .collect();
+                errors.push(inheritance::stale_inherited_decline("G13", &targets));
+            }
             Some((_, counts)) if !same_counts(&by_layer, counts) => errors.push(format!(
                 "G13: findings differ from the block's pinned output counts {}; found {}",
                 dict(counts),
@@ -925,5 +1014,8 @@ pub fn problems(
     } else if accepted.iter().any(|(n, _)| *n == "G13") {
         errors.push("G13: the geometric sign-off it needs has no report".to_string());
     }
-    Ok(errors)
+    Ok(ProblemsOutcome {
+        problems: errors,
+        inheritance,
+    })
 }

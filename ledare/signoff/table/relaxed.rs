@@ -11,15 +11,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use guidelines::Decline;
+use drc_report_rust_proto::ledare::DrcReport;
+use guidelines::{Decline, GuidelineInheritanceInputs, InheritedG13, inherit_g13};
 use python_format::{format_g, true_divide};
 use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Item, Line, Place, Rating, Sentence, Source,
+    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Inherited, Item, Line, Place, Rating,
+    Sentence, Source, sentence::Of as Says,
 };
 
+use crate::accepts::INHERITED;
+use crate::arguments::Block;
 use crate::places::{box_of, unless_top};
-use crate::words::{UNLISTED, and, line, note, sentence, single};
+use crate::signoff::{inherited_table_link, inherited_words};
+use crate::words::{UNLISTED, and, line, natural_set, note, sentence, single};
 
 #[cfg(test)]
 #[path = "relaxed_tests.rs"]
@@ -211,6 +216,49 @@ fn g13_item(
     }
 }
 
+/// A G13 finding inherited from a verified direct child target: marked
+/// `accepted_by = "inherited"` with top-frame places naming each direct
+/// placement (`cell = instance`, `child = target`) and omitting child-local
+/// `nets` so layout focus never treats a child net name as a top-cell net.
+fn inherited_g13_item(finding: &G13LineFinding, inh: &InheritedG13) -> Item {
+    let held = finding.target_width_nm != 0;
+    let (value, limit) = (
+        finding.drawn_width_nm as f64,
+        finding.target_width_nm as f64,
+    );
+    let places: Vec<Place> = inh
+        .top_boxes
+        .iter()
+        .map(|(instance, top_box)| Place {
+            cell: instance.clone(),
+            child: inh.child.clone(),
+            layer: finding.layer.clone(),
+            drawing: finding.scope.clone(),
+            box_nm: box_of(top_box.as_ref()).into(),
+            ..Place::default()
+        })
+        .collect();
+    Item {
+        item: finding.net.clone(),
+        quantity: finding.layer.clone(),
+        held,
+        value,
+        limit,
+        ratio: if held { short_of(value, limit).0 } else { 0.0 },
+        least: held,
+        over: !held || short_of(value, limit).1,
+        unit: if held {
+            "nm".to_string()
+        } else {
+            String::new()
+        },
+        accepted: String::new(),
+        accepted_by: INHERITED.to_string(),
+        places,
+        ..Item::default()
+    }
+}
+
 /// G13's check of the block's cells for one kind of its findings, `kind`
 /// (`_g13_line`): each a least-width metal line, a gate's least end cap, a
 /// cut's least enclosure or two nets' metal at the least space that had
@@ -227,25 +275,59 @@ pub fn g13_line(
     source: &str,
     kind: &str,
 ) -> Result<Line, String> {
+    g13_line_with_inheritance(
+        report,
+        None,
+        accepted,
+        percent,
+        source,
+        kind,
+        &Block::default(),
+        &GuidelineInheritanceInputs::default(),
+    )
+}
+
+/// Like [`g13_line`], applying the shared G13 inheritance comparison against
+/// verified direct child baselines (`inheritance`) so unexplained child G13
+/// findings are attributed via `Says::Inherited` and `accepted_by =
+/// "inherited"` identically to the sign-off judge.
+#[allow(clippy::too_many_arguments)]
+pub fn g13_line_with_inheritance(
+    report: &SignoffReport,
+    drc: Option<&DrcReport>,
+    accepted: &[Decline],
+    percent: i32,
+    source: &str,
+    kind: &str,
+    block: &Block,
+    inheritance: &GuidelineInheritanceInputs<'_>,
+) -> Result<Line, String> {
     let of = G13
         .iter()
         .find(|of| of.kind == kind)
         .ok_or_else(|| ledare_literals::quoted(kind))?;
     let (by, checked) = relaxed_by("Ledare's G13 check", percent, of.least, source);
-    let findings: Vec<&G13LineFinding> = report
+    let (inherited_map, _) = inherit_g13(report, drc, inheritance);
+    let findings: Vec<(usize, &G13LineFinding)> = report
         .g13_lines
         .iter()
-        .filter(|finding| finding.kind == kind)
+        .enumerate()
+        .filter(|(_, finding)| finding.kind == kind)
+        .collect();
+    let decline = declined(accepted, "G13");
+    let items: Vec<Item> = findings
+        .iter()
+        .map(|&(idx, f)| match inherited_map.get(&idx) {
+            Some(inh) => inherited_g13_item(f, inh),
+            None => g13_item(f, of.statement, decline, &report.cell),
+        })
         .collect();
     let lined = |made: Line| Line {
         family: Family::G13.into(),
         key: of.key.to_string(),
         basis: Basis::GUIDELINE.into(),
         checked_by: checked.clone().into(),
-        items: findings
-            .iter()
-            .map(|f| g13_item(f, of.statement, declined(accepted, "G13"), &report.cell))
-            .collect(),
+        items,
         ..made
     };
     if findings.is_empty() {
@@ -259,8 +341,15 @@ pub fn g13_line(
     let mut stated: BTreeMap<&str, i64> = BTreeMap::new();
     let mut explained: BTreeMap<&str, i64> = BTreeMap::new();
     let mut unexplained: i64 = 0;
-    for finding in &findings {
-        if !finding.why.is_empty() && finding.statement == of.statement {
+    let mut inherited_by_target: BTreeMap<String, (Vec<String>, i64)> = BTreeMap::new();
+    for &(idx, finding) in &findings {
+        if let Some(inh) = inherited_map.get(&idx) {
+            let slot = inherited_by_target
+                .entry(inh.child.clone())
+                .or_insert_with(|| (Vec::new(), 0));
+            slot.0.extend(inh.instances.iter().cloned());
+            slot.1 += 1;
+        } else if !finding.why.is_empty() && finding.statement == of.statement {
             *stated.entry(&finding.why).or_default() += 1;
         } else if !finding.why.is_empty() && finding.statement == "outcome" {
             *explained.entry(&finding.why).or_default() += 1;
@@ -286,7 +375,7 @@ pub fn g13_line(
             },
         )
     }));
-    match declined(accepted, "G13") {
+    match decline {
         Some(why) if unexplained != 0 => parts.push(counted("guideline_decline", unexplained, why)),
         _ if unexplained != 0 => {
             let room = if kind == "space" {
@@ -300,6 +389,20 @@ pub fn g13_line(
             )));
         }
         _ => {}
+    }
+    for (target, (instances, count)) in inherited_by_target {
+        let inherited = Inherited {
+            target: target.clone(),
+            instances: natural_set(instances),
+            count,
+            table: inherited_table_link(&block.label, &target),
+            ..Inherited::default()
+        };
+        parts.push(Sentence {
+            words: inherited_words(&inherited),
+            of: Some(Says::Inherited(Box::new(inherited))),
+            ..Sentence::default()
+        });
     }
     Ok(lined(line(of.title, &by, parts, Rating::NOT_FOLLOWED)))
 }

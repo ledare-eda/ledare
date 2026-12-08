@@ -16,9 +16,11 @@ use std::collections::HashMap;
 use cell_rust_proto::ledare::{Shape, shape::Source};
 use cell_tree::Tree;
 use drc_report_rust_proto::ledare::{
-    AntennaViolation, DrcDeck, DrcReport, DrcRule, GuidelineOrigin, drc_deck::Deck as Kind,
+    AntennaViolation, DirectPlacement, DrcDeck, DrcReport, DrcRule, GuidelineOrigin,
+    drc_deck::Deck as Kind,
 };
 use geometry::Rect;
+use placement_transform_rust_proto::ledare::PlacementTransform;
 use report_rust_proto::drc::{self, Report, Violation};
 
 #[cfg(test)]
@@ -288,12 +290,43 @@ fn shapes_by_cell(tree: &Tree) -> Result<HashMap<&str, Vec<Shape>>, Raised> {
     Ok(by_cell)
 }
 
+/// Direct (level-1) placements of `tree`'s top cell, sorted by instance name.
+/// Empty for leaf cells with no placed children.
+fn direct_placements(tree: &Tree) -> Vec<DirectPlacement> {
+    let Some(top) = tree.cells().first() else {
+        return Vec::new();
+    };
+    let mut placements: Vec<DirectPlacement> = top
+        .instances
+        .iter()
+        .map(|inst| DirectPlacement {
+            instance: inst.name.clone(),
+            cell: tree.name(inst.cell).to_string(),
+            transform: Some(PlacementTransform {
+                x: inst.transform.x,
+                y: inst.transform.y,
+                rotation: inst.transform.rotation,
+                mirror: inst.transform.mirror,
+                ..Default::default()
+            })
+            .into(),
+            ..Default::default()
+        })
+        .collect();
+    placements.sort_by(|a, b| a.instance.cmp(&b.instance));
+    placements
+}
+
 /// Ledare's report of the package's `report`, with the layout's cells,
 /// `tree`, where given, as drc_check.py's `adapt` made it.
 pub fn adapt(report: &Report, tree: Option<&Tree>) -> Result<DrcReport, Raised> {
     let by_cell = match tree {
         Some(tree) => shapes_by_cell(tree)?,
         None => HashMap::new(),
+    };
+    let placements = match tree {
+        Some(tree) => direct_placements(tree),
+        None => Vec::new(),
     };
     let mut decks: Vec<DrcDeck> = Vec::new();
     let mut guidelines: Vec<drc::Rule> = Vec::new();
@@ -401,6 +434,7 @@ pub fn adapt(report: &Report, tree: Option<&Tree>) -> Result<DrcReport, Raised> 
         guidelines,
         guideline_findings: int64(report.guideline_findings)?,
         guideline_origins: origins,
+        placements,
         ..Default::default()
     })
 }

@@ -99,3 +99,15 @@ message ResistorParentParameters {
   ledare.Length l = 3;
   bool add_parent_crossing = 4;
 }
+
+message GuidelineLeafParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+  int32 fingers = 3;
+}
+
+message GuidelineParentParameters {
+  GuidelineLeafParameters leaf = 1;
+  bool replace_marker = 2;
+  bool prune_fill = 3;
+}

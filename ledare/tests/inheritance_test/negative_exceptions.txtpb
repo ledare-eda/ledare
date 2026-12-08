@@ -25,6 +25,9 @@ target: "cap_fan_parent_restates"
 target: "cap_fan_parent_mismatch_override"
 target: "rr_parent_restates"
 target: "rr_parent_adds_crossing"
+target: "gd_parent_restates"
+target: "gd_parent_replaces"
+target: "gd_parent_pruned_fill"
 
 unchecked {
   check: "electromigration"
@@ -197,4 +200,12 @@ guideline_decline {
   target: "rr_parent_restates"
   why: "deliberately restates inherited X1:R1"
   item { name: "X1:R1" }
+}
+
+guideline_decline {
+  guideline: "DMF.1"
+  pdk: "gf180mcuD"
+  target: "gd_parent_restates"
+  why: "deliberately restates inherited DMF.1_Metal4 from gd_leaf"
+  output { name: "DMF.1_Metal4" count: 2 }
 }

@@ -17,14 +17,22 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use guidelines::{BLOCK, Decline, Finding, GENERATED, UNKNOWN, grouped, places};
+use guidelines::{
+    At, BLOCK, Decline, Finding, GENERATED, GuidelineInheritanceInputs, InheritedChildSummary,
+    InheritedMarker, UNKNOWN, apply_placement_transform_rect, finding, grouped_at,
+    inherit_guidelines, places,
+};
 use judge_config_rust_proto::ledare::DrcJudgeConfig;
 use rules_rust_proto::drc::GuidelinePurpose;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, Basis, CheckedBy, Family, Item, Line, Place, Purpose, Rating, Sentence,
+    Acceptance, Basis, Box as BoxNm, CheckedBy, Family, Inherited, Item, Line, Place, Purpose,
+    Rating, Sentence, sentence::Of as Says,
 };
 
+use crate::accepts::INHERITED;
+use crate::arguments::Block;
 use crate::relaxed::{counted, declined};
+use crate::signoff::{inherited_table_link, inherited_words};
 use crate::words::{and, join, line, note, purpose_name, sentence, single, words};
 use drc_report_rust_proto::ledare::DrcReport;
 use report_rust_proto::ledare::SignoffReport;
@@ -159,6 +167,94 @@ fn finding_item(finding: &Finding<'_>, by: &str, accepted: &str, top: &str) -> I
     }
 }
 
+/// A finding inherited from a verified direct child placement: marked
+/// `accepted_by = "inherited"` with no own reason/bound, carrying top-frame
+/// places naming the direct instance (`cell`) and child target (`child`).
+fn inherited_finding_item(finding: &Finding<'_>, inh: &InheritedMarker, top: &str) -> Item {
+    let source = match finding.source {
+        UNKNOWN => "unknown",
+        GENERATED => "generated",
+        BLOCK => "block",
+        _ => "",
+    };
+    let mut places: Vec<Place> = finding
+        .violation
+        .places
+        .iter()
+        .map(|place| {
+            let rect = place
+                .bounds_nm
+                .as_option()
+                .or(place.rect.as_option())
+                .map(|r| cell_rust_proto::ledare::Rect {
+                    x0: r.x0,
+                    y0: r.y0,
+                    x1: r.x1,
+                    y1: r.y1,
+                    ..Default::default()
+                });
+            let lifted = if place.cell == top {
+                rect
+            } else {
+                rect.and_then(|r| apply_placement_transform_rect(&inh.transform, &r))
+            };
+            Place {
+                cell: inh.instance.clone(),
+                child: inh.child.clone(),
+                role: place.role.clone(),
+                box_nm: lifted
+                    .map(|r| BoxNm {
+                        x0: r.x0,
+                        y0: r.y0,
+                        x1: r.x1,
+                        y1: r.y1,
+                        ..BoxNm::default()
+                    })
+                    .into(),
+                ..Place::default()
+            }
+        })
+        .collect();
+    if places.is_empty() {
+        places.push(Place {
+            cell: inh.instance.clone(),
+            child: inh.child.clone(),
+            ..Place::default()
+        });
+    }
+    Item {
+        item: finding.output.to_string(),
+        detail: source.to_string(),
+        over: true,
+        accepted: String::new(),
+        accepted_by: INHERITED.to_string(),
+        places,
+        ..Item::default()
+    }
+}
+
+/// Composes `Says::Inherited` sentences from per-child summaries of inherited
+/// package-deck guideline findings.
+fn inherited_sentences(block: &Block, summaries: &[InheritedChildSummary]) -> Vec<Sentence> {
+    summaries
+        .iter()
+        .map(|summary| {
+            let inherited = Inherited {
+                target: summary.target.clone(),
+                instances: summary.instances.clone(),
+                count: summary.count,
+                table: inherited_table_link(&block.label, &summary.target),
+                ..Inherited::default()
+            };
+            Sentence {
+                words: inherited_words(&inherited),
+                of: Some(Says::Inherited(Box::new(inherited))),
+                ..Sentence::default()
+            }
+        })
+        .collect()
+}
+
 /// What accepts a finding that the block's decline of its guideline,
 /// `decline`, alone may: the decline, where the block declines it.
 fn declined_by(decline: Option<&str>) -> &'static str {
@@ -205,8 +301,57 @@ pub fn package_guidelines(
     package: &Package,
     signoff: Option<&SignoffReport>,
 ) -> Result<Vec<Line>, String> {
-    let mut groups = grouped(report)?;
+    package_guidelines_with_inheritance(
+        report,
+        accepted,
+        package,
+        signoff,
+        &Block::default(),
+        &GuidelineInheritanceInputs::default(),
+    )
+}
+
+/// Like [`package_guidelines`], applying the shared Rules 1–6 package-deck
+/// guideline inheritance comparison against verified direct child baselines so
+/// inherited findings are attributed via `Says::Inherited` and `accepted_by =
+/// "inherited"` identically to the sign-off judge.
+pub fn package_guidelines_with_inheritance(
+    report: &DrcReport,
+    accepted: &[Decline],
+    package: &Package,
+    signoff: Option<&SignoffReport>,
+    block: &Block,
+    inheritance: &GuidelineInheritanceInputs<'_>,
+) -> Result<Vec<Line>, String> {
+    let mut groups: Vec<(&str, Vec<(At, Finding<'_>)>)> = grouped_at(report)?
+        .into_iter()
+        .map(|(name, ats)| {
+            (
+                name,
+                ats.into_iter()
+                    .map(|at| (at, finding(report, at)))
+                    .collect(),
+            )
+        })
+        .collect();
     groups.sort_by(|a, b| a.0.cmp(b.0));
+
+    let judged_refs: Vec<&str> = package.judged.iter().map(String::as_str).collect();
+    let matched_refs: Vec<&str> = package.matched.iter().map(String::as_str).collect();
+    let relaxed_refs: Vec<&str> = package.relaxed_widths.iter().map(String::as_str).collect();
+    let end_pads_refs: Vec<&str> = package.end_pads.iter().map(String::as_str).collect();
+    let inh_outcome = inherit_guidelines(
+        report,
+        signoff,
+        guidelines::Package {
+            judged: &judged_refs,
+            matched: &matched_refs,
+            relaxed_widths: &relaxed_refs,
+            end_pads: &end_pads_refs,
+        },
+        inheritance,
+    );
+
     let mut found = Vec::new();
     for (name, findings) in groups {
         if package.judged.contains(name) {
@@ -280,24 +425,33 @@ pub fn package_guidelines(
             ));
             continue;
         }
+        let inherited_summaries = inh_outcome
+            .inherited_by_guideline
+            .get(name)
+            .map_or(&[][..], Vec::as_slice);
         let unexplained = decline.unwrap_or("");
         if package.relaxed_widths.iter().any(|id| id == name) && signoff.is_some() {
             let mut stated: Vec<&str> = Vec::new();
             let mut remaining: Vec<Finding<'_>> = Vec::new();
             let mut items = Vec::new();
-            for finding in &findings {
-                let why = guidelines::stated_width_why(finding, signoff);
-                if why.is_empty() {
-                    remaining.push(*finding);
+            for &(at_pos, finding) in &findings {
+                let why = guidelines::stated_width_why(&finding, signoff);
+                if !why.is_empty() {
+                    stated.push(why);
+                    items.push(finding_item(&finding, "least_widths", why, &report.cell));
+                } else if let Some(inh) = inh_outcome
+                    .inherited_markers
+                    .get(&(at_pos.output, at_pos.violation))
+                {
+                    items.push(inherited_finding_item(&finding, inh, &report.cell));
+                } else {
+                    remaining.push(finding);
                     items.push(finding_item(
-                        finding,
+                        &finding,
                         declined_by(decline),
                         unexplained,
                         &report.cell,
                     ));
-                } else {
-                    stated.push(why);
-                    items.push(finding_item(finding, "least_widths", why, &report.cell));
                 }
             }
             let mut parts: Vec<Sentence> = tally(stated)
@@ -319,55 +473,59 @@ pub fn package_guidelines(
                     remaining.len(),
                 ));
             }
+            parts.extend(inherited_sentences(block, inherited_summaries));
             found.push(lined(line(&check, &by, parts, Rating::NOT_FOLLOWED), items));
             continue;
         }
         if package.end_pads.iter().any(|id| id == name) {
             // Each finding's item, in the report's order, by what keeps
             // its end without a pad, as the sentences below count them.
-            let items: Vec<Item> = findings
-                .iter()
-                .map(|finding| {
-                    let stated = guidelines::stated_pad_why(finding, signoff);
-                    let (by, why) = if !stated.is_empty() {
-                        ("no_end_pads", stated)
-                    } else if finding.source == GENERATED {
-                        let fill = guidelines::stated_fill_why(finding, signoff);
-                        let blocker = guidelines::measured_pad_blocker(finding, signoff);
-                        if !fill.is_empty() {
-                            ("no_notch_fill", fill)
-                        } else if !blocker.is_empty() {
-                            ("pad_blocker", blocker)
-                        } else {
-                            ("", "")
-                        }
-                    } else {
-                        (declined_by(decline), unexplained)
-                    };
-                    finding_item(finding, by, why, &report.cell)
-                })
-                .collect();
+            let mut items = Vec::with_capacity(findings.len());
             let mut stated: Vec<&str> = Vec::new();
-            let mut remaining: Vec<Finding<'_>> = Vec::new();
-            for finding in &findings {
-                let why = guidelines::stated_pad_why(finding, signoff);
-                if why.is_empty() {
-                    remaining.push(*finding);
+            let mut generated: Vec<Finding<'_>> = Vec::new();
+            let mut unknown: Vec<Finding<'_>> = Vec::new();
+            let mut own_block: Vec<Finding<'_>> = Vec::new();
+            for &(at_pos, finding) in &findings {
+                let pad_why = guidelines::stated_pad_why(&finding, signoff);
+                if !pad_why.is_empty() {
+                    stated.push(pad_why);
+                    items.push(finding_item(&finding, "no_end_pads", pad_why, &report.cell));
+                } else if finding.source == GENERATED {
+                    let fill = guidelines::stated_fill_why(&finding, signoff);
+                    let blocker = guidelines::measured_pad_blocker(&finding, signoff);
+                    let (by, why) = if !fill.is_empty() {
+                        ("no_notch_fill", fill)
+                    } else if !blocker.is_empty() {
+                        ("pad_blocker", blocker)
+                    } else {
+                        ("", "")
+                    };
+                    generated.push(finding);
+                    items.push(finding_item(&finding, by, why, &report.cell));
+                } else if finding.source == BLOCK
+                    && let Some(inh) = inh_outcome
+                        .inherited_markers
+                        .get(&(at_pos.output, at_pos.violation))
+                {
+                    items.push(inherited_finding_item(&finding, inh, &report.cell));
                 } else {
-                    stated.push(why);
+                    if finding.source == UNKNOWN {
+                        unknown.push(finding);
+                    } else {
+                        own_block.push(finding);
+                    }
+                    items.push(finding_item(
+                        &finding,
+                        declined_by(decline),
+                        unexplained,
+                        &report.cell,
+                    ));
                 }
             }
             let mut parts: Vec<Sentence> = tally(stated)
                 .into_iter()
                 .map(|(why, count)| counted("no_end_pads", count, why))
                 .collect();
-            let generated: Vec<Finding<'_>> = remaining
-                .iter()
-                .filter(|f| f.source == GENERATED)
-                .copied()
-                .collect();
-            let unknown = remaining.iter().filter(|f| f.source == UNKNOWN).count();
-            let block = remaining.len() - generated.len() - unknown;
             if !generated.is_empty() {
                 let mut unfilled: Vec<&str> = Vec::new();
                 let mut measured: Vec<&str> = Vec::new();
@@ -416,28 +574,20 @@ pub fn package_guidelines(
                     )));
                 }
             }
-            if unknown != 0 {
-                let of: Vec<Finding<'_>> = remaining
-                    .iter()
-                    .filter(|f| f.source == UNKNOWN)
-                    .copied()
-                    .collect();
+            if !unknown.is_empty() {
                 parts.push(note(format!(
-                    "{unknown} finding{} have untraceable landing provenance: {}",
-                    plural(unknown),
-                    at(&of)
+                    "{} finding{} have untraceable landing provenance: {}",
+                    unknown.len(),
+                    plural(unknown.len()),
+                    at(&unknown)
                 )));
             }
-            if block != 0 {
-                let of: Vec<Finding<'_>> = remaining
-                    .iter()
-                    .filter(|f| f.source == BLOCK)
-                    .copied()
-                    .collect();
+            if !own_block.is_empty() {
                 parts.push(note(format!(
-                    "{block} finding{} on block-drawn landings: {}",
-                    plural(block),
-                    at(&of)
+                    "{} finding{} on block-drawn landings: {}",
+                    own_block.len(),
+                    plural(own_block.len()),
+                    at(&own_block)
                 )));
             }
             if let Some(why) = decline {
@@ -447,29 +597,41 @@ pub fn package_guidelines(
                     0,
                 ));
             }
+            parts.extend(inherited_sentences(block, inherited_summaries));
             found.push(lined(line(&check, &by, parts, Rating::NOT_FOLLOWED), items));
             continue;
         }
-        let mut description = format!("{} finding{}", findings.len(), plural(findings.len()));
-        if let Some(why) = decline {
-            description.push_str(&format!("; declined by the block: {why}"));
-            description.push_str(&format!("; at {}", at(&findings)));
-        } else {
-            description.push_str(&format!("; no block decline; at {}", at(&findings)));
+        let mut remaining: Vec<Finding<'_>> = Vec::new();
+        let mut items = Vec::with_capacity(findings.len());
+        for &(at_pos, finding) in &findings {
+            if let Some(inh) = inh_outcome
+                .inherited_markers
+                .get(&(at_pos.output, at_pos.violation))
+            {
+                items.push(inherited_finding_item(&finding, inh, &report.cell));
+            } else {
+                remaining.push(finding);
+                items.push(finding_item(
+                    &finding,
+                    declined_by(decline),
+                    unexplained,
+                    &report.cell,
+                ));
+            }
         }
-        let items = findings
-            .iter()
-            .map(|finding| finding_item(finding, declined_by(decline), unexplained, &report.cell))
-            .collect();
-        found.push(lined(
-            single(
-                &check,
-                &by,
-                declining(description, decline, findings.len()),
-                Rating::NOT_FOLLOWED,
-            ),
-            items,
-        ));
+        let mut parts: Vec<Sentence> = Vec::new();
+        if !remaining.is_empty() {
+            let mut description = format!("{} finding{}", remaining.len(), plural(remaining.len()));
+            if let Some(why) = decline {
+                description.push_str(&format!("; declined by the block: {why}"));
+                description.push_str(&format!("; at {}", at(&remaining)));
+            } else {
+                description.push_str(&format!("; no block decline; at {}", at(&remaining)));
+            }
+            parts.push(declining(description, decline, remaining.len()));
+        }
+        parts.extend(inherited_sentences(block, inherited_summaries));
+        found.push(lined(line(&check, &by, parts, Rating::NOT_FOLLOWED), items));
     }
     Ok(found)
 }

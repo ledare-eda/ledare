@@ -143,7 +143,7 @@ impl SignoffRunCache {
         self.effective_inputs.get(rlocation)
     }
 
-    fn ensure_child_report(
+    pub(crate) fn ensure_child_report(
         &mut self,
         expected_pdk: &str,
         report_rlocation: &str,
@@ -159,6 +159,10 @@ impl SignoffRunCache {
                 .insert(report_rlocation.to_owned(), report);
         }
         Ok(())
+    }
+
+    pub(crate) fn cached_child_report(&self, report_rlocation: &str) -> Option<&SignoffReport> {
+        self.child_reports.get(report_rlocation)
     }
 }
 

@@ -302,8 +302,8 @@ inheritance (`redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
 `speed_critical_fanout` from steps 2–3, plus the eight pool checks
 `electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
-`high_voltage_wells` from step 4 of proposals/inherited_shortfalls.md), each
-laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
+`high_voltage_wells` from step 4 of proposals/done/inherited_shortfalls.md),
+each laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
 measured reports and reason-free `EffectiveInputs` (`--self-inputs`,
 `--child-inputs`, `--child-report`, and `--signoff-report` on pool entries for
 verified `SignoffReport.tested_children`) to the sign-off judge, sign-off table,
@@ -806,7 +806,21 @@ child's cell counts once for each variant that the deck reports it in, and a
 marker that the parent's shapes cause near a child may count twice, in the top
 and in the child's variant, as `gf180mcu.drc` writes one
 (third_party/drc/docs/decisions.md, "A KLayout place names the GDS cell of its
-marker's frame ..."). *Rejected:* checking flattened, so that every marker is in
+marker's frame ..."). For Step 5 package-deck guideline inheritance
+(`docs/proposals/done/inherited_shortfalls.md`), `drc_adapt` also records the
+top cell's direct level-1 placements sorted by instance name on
+`DrcReport.placements` (reusing `PlacementTransform`; empty for leaf blocks),
+without changing `cell.proto`, `report.proto`, or `third_party/drc/`.
+Empirically on `//blocks/dac_comparator` (`gf180mcuD`: 2,378 / 2,378 flat
+markers, 2,366 / 2,366 child markers matched across `XC`, `XN`, and mirrored
+`XP`, leaving exactly 12 parent-drawn markers; `sky130A`: 0 guideline findings)
+and synthetic D4-orientation fixtures on both PDKs (`gf180mcuD`: 64 / 64 flat
+markers across `DF.1b`, `DFM.2_Metal1`, `PL.3b_LV`, `SH.4`; `sky130A`: 40 / 40
+flat markers across `PRECISION_ROUTING_m2`, `x.23f`, `x.18_via`, and
+`floating_m2.drc`'s `m2.3c`), both PDKs' package guideline decks run flat and
+preserve exact unrounded KLayout marker primitives (`box`, `polygon`, `edge`,
+`edge-pair` with `|` and `/`) in `Place.value`; any deep-mode `variant != ""`
+marker fails closed. *Rejected:* checking flattened, so that every marker is in
 the top cell at each placement where it applies (it checks a cell once per
 placement and reports its markers per placement, giving up the work that the
 hierarchy saves at scale; it changes what a violation counts; and it defeats a
@@ -6719,16 +6733,16 @@ top-frame coordinates when an inverse transform fails; populating `children` for
 **Pool checks and electromigration inherit measured shortfalls of verified
 direct tested children through one shared comparison crate (`pool_inheritance`),
 never reading a child's listing in sign-off tests.** Step 4 of
-`docs/proposals/inherited_shortfalls.md` applies Rules 1–6 identically across
-`signoff_judge` (`ledare/signoff/reading_tests/checks.rs`), `signoff_table`, and
-`signoff_view` for the eight participating pool checks (`electromigration`,
-`voltages`, `hot_carriers`, `resistor_currents`, `preferred_resistor_currents`,
-`poly_currents`, `narrow_poly`, and `high_voltage_wells`), retiring legacy
-`--listed-child` exception-file reading from `signoff_test.bzl`,
-`judge/pool.rs`, and `reading_tests/checks.rs` (while keeping `--listed-child`
-on `ledare/ledare.bzl`'s `_children_arguments_impl` and `ledare/children.py`,
-which read reason-free `electromigration_opt_out.binpb` solely for the cooler
-lifetime check):
+`docs/proposals/done/inherited_shortfalls.md` applies Rules 1–6 identically
+across `signoff_judge` (`ledare/signoff/reading_tests/checks.rs`),
+`signoff_table`, and `signoff_view` for the eight participating pool checks
+(`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+`preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
+`high_voltage_wells`), retiring legacy `--listed-child` exception-file reading
+from `signoff_test.bzl`, `judge/pool.rs`, and `reading_tests/checks.rs` (while
+keeping `--listed-child` on `ledare/ledare.bzl`'s `_children_arguments_impl` and
+`ledare/children.py`, which read reason-free `electromigration_opt_out.binpb`
+solely for the cooler lifetime check):
 
 - **Shared crate boundary:** `//ledare/signoff:pool_inheritance_rust`
   (`ledare/signoff/pool_inheritance.rs`, tagged `judges` and registered in
@@ -8032,7 +8046,7 @@ holder provenance in the holder's own coordinate frame.** For the checks in
 `routing_over_resistors`, `mos_capacitor_area`, and `speed_critical_fanout`),
 `SignoffReport` carries the provenance a downstream judge needs for exact,
 zero-tolerance, child-frame matching without re-reading the layout
-(`docs/proposals/inherited_shortfalls.md`, step 1b):
+(`docs/proposals/done/inherited_shortfalls.md`, step 1b):
 
 - `SignoffReport.tested_children` lists each unique direct (level-1) placed
   instance whose cell name and fingerprint (`cell_fingerprint`, shared with
@@ -8258,7 +8272,47 @@ Not followed with its reason. A moved or new finding appears in the rendered
 table; a new finding count invalidates the decline. A framework reason applies
 only where recorded provenance shows Ledare generated the landing; a landing
 recorded as block-drawn belongs to the block. The table reports untraceable
-landing provenance separately. This follows the user's 2026-11-03 choice:
+landing provenance separately.
+
+For package-deck guidelines (every non-`package.judged` guideline ID, including
+unexplained `DFM.2` and unexplained `BLOCK`-drawn `DMF.5`) and unexplained `G13`
+findings, Step 5 of `docs/proposals/done/inherited_shortfalls.md` shares a
+single inheritance engine (`ledare/signoff/guidelines/inheritance.rs`) across
+the sign-off judge, the sign-off table, and the sign-off view:
+
+- A parent's flat marker inherits from a verified direct child placement
+  (`SignoffReport.tested_children` paired with `DrcReport.placements` and the
+  child's standalone `DrcReport` on the same PDK, when the child did not opt out
+  of `drc`) only when exact integer femtometre `T⁻¹(parent_marker_value)`
+  canonically matches an eligible marker in the child's standalone `DrcReport`
+  for one unambiguous placement (1-to-1 multiset consumption; deep-mode
+  `variant != ""` markers, unparseable/empty `Place.value`, ambiguous
+  placements, and replaced markers at equal count fail closed). Because
+  `drc_actions` runs KLayout guideline decks on the filled GDS, any placement
+  with `SignoffReport.removed_fill` gets no package-deck guideline baseline
+  (Rule 2).
+- `DFM.2` (`relaxed_widths`) inherits only when unexplained by
+  `stated_width_why` on both parent and child (requiring the child's
+  `SignoffReport`). `DMF.5` (`end_pads`) already carries per-drawing provenance
+  for `GENERATED` landings via `records::record_end_pads` (`Metal::inside`), and
+  inherits only unexplained `BLOCK`-drawn landings whose child match is also
+  `BLOCK`-drawn and unexplained and has no foreign-scope `end_pad_landings`
+  entry on that cut. Full-evidence invariants (`scope` disagreements,
+  `unflagged_ends`, `DMF.5` `UNKNOWN` landings, and unexplained `DMF.5`
+  `GENERATED` landings) never inherit.
+- Unexplained `G13LineFinding`s (`SignoffReport.g13_lines`) read drawn
+  `cells.binpb` only (no fill, so `removed_fill` retains the baseline) and
+  inherit when `g13.cell != parent.cell`, no unverified or invalid placement
+  places `g13.cell`, and a unique verified direct child target's
+  `SignoffReport.g13_lines` holds the exact unexplained key (supporting
+  multi-level chaining).
+- The parent's `guideline_decline` pins count only the parent's own residual
+  findings; restating a wholly-inherited guideline or `G13` decline fails naming
+  the owning child target(s); and the sign-off table rates inherited guideline
+  lines `Not followed` with `Says::Inherited` sentences, relative links to each
+  child's table, and `accepted_by = "inherited"` top-frame places.
+
+This follows the user's 2026-11-03 choice:
 
 > I like the option 2 (on by default) approach. What would make this even better
 > than how Ledare works today is to place the guideline-level checks separately
@@ -9565,11 +9619,11 @@ hazard's extracted exceptions binary under its key:
 
 For `redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
 `contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
-`speed_critical_fanout` (steps 2 and 3 of proposals/inherited_shortfalls.md), a
-finding in a directly placed tested child's cell
-(`SignoffReport.tested_children`) is inherited from that child rather than
-listed by the parent when the child's own sign-off measures the same finding
-under matching `EffectiveInputs` at a value no better, computed once in
+`speed_critical_fanout` (steps 2 and 3 of
+proposals/done/inherited_shortfalls.md), a finding in a directly placed tested
+child's cell (`SignoffReport.tested_children`) is inherited from that child
+rather than listed by the parent when the child's own sign-off measures the same
+finding under matching `EffectiveInputs` at a value no better, computed once in
 `answers_reading::inheritance` for the judge, sign-off table, and sign-off view.
 `matched_cuts` and `contact_coverage` split multi-part items per measured part
 when a parent shares an item with a child (for example a port net on `diff` or a

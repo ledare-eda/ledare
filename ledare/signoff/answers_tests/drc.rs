@@ -326,21 +326,13 @@ pub fn print_drc_rules(
     Ok(())
 }
 
-/// Evaluates package-deck guideline problems for a `DrcReport`.
+/// Evaluates package-deck guideline and G13 problems for a `DrcReport`.
 pub fn drc_guideline_problems(
     report: &DrcReport,
     package: &PackageGuidelines,
     listed_guideline_paths: &[&str],
     signoff_report: Option<&str>,
 ) -> Result<Vec<String>, Raised> {
-    let matched: Vec<&str> = package
-        .matched_cuts
-        .iter()
-        .map(|item| item.guideline.as_str())
-        .collect();
-    let accepted = listed_declines(listed_guideline_paths)?;
-    let mut judged = matched.clone();
-    judged.extend(package.redundant_cuts.iter().map(String::as_str));
     let signoff: Option<SignoffReport> = match signoff_report.filter(|s| !s.is_empty()) {
         None => None,
         Some(path) => Some(read_report(
@@ -350,6 +342,34 @@ pub fn drc_guideline_problems(
             |r: &SignoffReport| r.cell.as_str(),
         )?),
     };
+    Ok(drc_guideline_problems_with_inheritance(
+        report,
+        package,
+        listed_guideline_paths,
+        signoff.as_ref(),
+        &guidelines::GuidelineInheritanceInputs::default(),
+    )?
+    .problems)
+}
+
+/// Evaluates package-deck guideline and G13 problems for a `DrcReport`,
+/// applying the shared Rules 1–6 inheritance comparison against direct laid-out
+/// child baselines (`inheritance`).
+pub fn drc_guideline_problems_with_inheritance(
+    report: &DrcReport,
+    package: &PackageGuidelines,
+    listed_guideline_paths: &[&str],
+    signoff: Option<&SignoffReport>,
+    inheritance: &guidelines::GuidelineInheritanceInputs<'_>,
+) -> Result<guidelines::ProblemsOutcome, Raised> {
+    let matched: Vec<&str> = package
+        .matched_cuts
+        .iter()
+        .map(|item| item.guideline.as_str())
+        .collect();
+    let accepted = listed_declines(listed_guideline_paths)?;
+    let mut judged = matched.clone();
+    judged.extend(package.redundant_cuts.iter().map(String::as_str));
     let pinned: Vec<guidelines::Pinned<'_>> = accepted
         .iter()
         .map(|(name, counts, _)| {
@@ -364,7 +384,7 @@ pub fn drc_guideline_problems(
         .collect();
     let relaxed: Vec<&str> = package.relaxed_widths.iter().map(String::as_str).collect();
     let pads: Vec<&str> = package.end_pads.iter().map(String::as_str).collect();
-    guidelines::problems(
+    guidelines::problems_with_inheritance(
         report,
         &pinned,
         guidelines::Package {
@@ -373,7 +393,8 @@ pub fn drc_guideline_problems(
             relaxed_widths: &relaxed,
             end_pads: &pads,
         },
-        signoff.as_ref(),
+        signoff,
+        inheritance,
     )
     .map_err(|said| Raised::new("ValueError", said))
 }

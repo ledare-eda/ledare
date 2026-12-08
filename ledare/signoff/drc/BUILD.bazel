@@ -146,6 +146,7 @@ proto_library(
     srcs = ["drc_report.proto"],
     deps = [
         "//ledare/layout:cell_proto",
+        "//ledare/signoff:placement_transform_proto",
         "//third_party/drc:report_proto",
     ],
 )
@@ -161,6 +162,7 @@ buffa_rust_library(
     proto = ":drc_report_proto",
     deps = [
         "//ledare/layout:cell_rust_proto",
+        "//ledare/signoff:placement_transform_rust_proto",
         "//third_party/drc:report_rust_proto",
     ],
 )
