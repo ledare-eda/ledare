@@ -533,3 +533,36 @@ fn the_reader_reads_over_and_per_on_the_three_words_alone() {
         .derived[0];
     assert!(entry.least && entry.over.is_set() && !entry.per.is_set());
 }
+
+#[test]
+fn a_label_is_held_at_conditions_or_at_groups_never_both() {
+    // The supply current's bound at each condition and its drift at each
+    // corner and supply, under one label: the report would count two
+    // conditions' evaluations and a group's as one label's, which a reader
+    // can't count or show as either; two of one kind keep sharing it.
+    let bound = "at_most(levels.currents[\"VDD\"], q(\"600 uA\"), label = \"current\")";
+    let drift_bound = "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"5 uA\"), label = \"current\")";
+    let mixed = drift(PVT, &format!("{bound},\n                {drift_bound}"));
+    assert_eq!(
+        diagnostics(BENCH, &mixed),
+        [
+            "spec:46:132: current labels an expectation of test drift held at each of its conditions and one held at groups of them, of a reduction over conditions: a label's evaluations are of one kind, which a report counts and a view shows as one, so give each kind a label of its own"
+        ]
+    );
+    let conditions = drift(
+        PVT,
+        &format!("{bound},\n                {}", bound.replace("600", "700")),
+    );
+    assert_eq!(diagnostics(BENCH, &conditions), Vec::<String>::new());
+    let groups = drift(
+        PVT,
+        &format!(
+            "{drift_bound},\n                {}",
+            drift_bound.replace(
+                "over = \"temperature\", per = [\"corner\", \"supply\"]",
+                "over = [\"temperature\", \"supply\"], per = \"corner\""
+            )
+        ),
+    );
+    assert_eq!(diagnostics(BENCH, &groups), Vec::<String>::new());
+}

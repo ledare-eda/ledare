@@ -4105,31 +4105,41 @@ the rest, and of a collapsed passive corner or axis of the block's own nothing,
 which the error's message names; the datasheet counts a group's evaluations as
 groups, "5 groups", and says what its worst is in a sentence of its legend where
 a row is a group's, and a sweep's table in a sentence of its legend where a
-column is, "'!n': fails at n groups", so that a table of none keeps its bytes. A
-test's `after_layout` subset of its conditions, which the check after layout
-runs alone ("A test may narrow its post-layout conditions ..."), runs each group
-of each of its reductions over conditions whole or not at all, which the plan
-holds on both checks, as it holds the subset itself, before any solve
-(`groups::whole_after_layout`): after layout a group covers the points that it
-covers before layout, one claim under its label at both stages, the subset
-dropping whole groups alone; the check after layout deals and runs the group
-cases of the groups that it runs, their conditions by their indices in the full
-list, beside the subset's conditions' cases. *Rejected:* a group of an
-`after_layout` subset over the points that the subset keeps (a spread over fewer
-points after layout would be another claim under its label, which its value
-could only shrink); the expectation evaluated at each of its group's conditions
-and the worst kept (a group gives one value, which its conditions share); a
-group's error recorded as a measurement of no value (a value of no unit, which
-the expectation core refuses, where the test's error names the member's point);
-a failed member's record kept in the group's record beside a value (a
-measurement that the error leaves unrecorded would hold it nowhere); the records
-nested, each reduction's members holding their earlier reductions' records (a
-record read by several members would be repeated); the members ordered by their
-values or by their points' words (a tie and the first value that is no number
-would be named by what no reader sees in the conditions' order); a group's
-condition with its collapsed axes at their first condition's values (a reader
-would take it for one of its test's, as the proposal's "What a report keeps"
-refuses).
+column is, "'!n': fails at n groups", so that a table of none keeps its bytes;
+the spec test's summary counts them as groups, "over 1 group", beside its line
+of an `after_layout` subset's conditions, and its diagnostics too, "falls short
+at 1 of 3 group(s)", "meets its limit at all its 3 group(s)", whose words of a
+label of conditions keep their bytes. A label's evaluations are of one kind, at
+each of its test's conditions or at groups of them: the checker refuses a label
+that an expectation held at conditions and one held at groups share, at the
+later, and keeps one that two of one kind share, so that a label's count is of
+one noun and its line in the view of one kind. A test's `after_layout` subset of
+its conditions, which the check after layout runs alone ("A test may narrow its
+post-layout conditions ..."), runs each group of each of its reductions over
+conditions whole or not at all, which the plan holds on both checks, as it holds
+the subset itself, before any solve (`groups::whole_after_layout`): after layout
+a group covers the points that it covers before layout, one claim under its
+label at both stages, the subset dropping whole groups alone; the check after
+layout deals and runs the group cases of the groups that it runs, their
+conditions by their indices in the full list, beside the subset's conditions'
+cases. *Rejected:* a group of an `after_layout` subset over the points that the
+subset keeps (a spread over fewer points after layout would be another claim
+under its label, which its value could only shrink); a label of mixed kinds
+counted as evaluations (each reader would tell the kinds apart by every
+measurement, where the summary's worst tells them by one, and the view's line
+would hold conditions' cells and groups both, which it shows apart); the
+expectation evaluated at each of its group's conditions and the worst kept (a
+group gives one value, which its conditions share); a group's error recorded as
+a measurement of no value (a value of no unit, which the expectation core
+refuses, where the test's error names the member's point); a failed member's
+record kept in the group's record beside a value (a measurement that the error
+leaves unrecorded would hold it nowhere); the records nested, each reduction's
+members holding their earlier reductions' records (a record read by several
+members would be repeated); the members ordered by their values or by their
+points' words (a tie and the first value that is no number would be named by
+what no reader sees in the conditions' order); a group's condition with its
+collapsed axes at their first condition's values (a reader would take it for one
+of its test's, as the proposal's "What a report keeps" refuses).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's

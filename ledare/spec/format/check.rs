@@ -4660,6 +4660,28 @@ impl Checker<'_> {
             read_derived: &read_derived,
         };
         let scope = Scope::Test(&test_scope);
+        // A label's evaluations are of one kind: at each of the test's
+        // conditions, or at groups of them, of a reduction over them
+        // (proposals/spec_reductions.md, step 5), never both, as a report
+        // counts a label's evaluations, and a view shows its line, as of one
+        // or the other; expectations of one kind may share one.
+        let mut kinds: Vec<(&str, bool)> = Vec::new();
+        for expectation in &test.expectations {
+            let grouped = axes::reads_over_conditions(test, expectation);
+            let label = expectation.label.as_str();
+            match kinds.iter().find(|(seen, _)| *seen == label) {
+                Some((_, kind)) if *kind != grouped => self.error(
+                    file,
+                    at(&expectation.place),
+                    format!(
+                        "{label} labels an expectation of test {} held at each of its conditions and one held at groups of them, of a reduction over conditions: a label's evaluations are of one kind, which a report counts and a view shows as one, so give each kind a label of its own",
+                        test.name
+                    ),
+                ),
+                Some(_) => {}
+                None => kinds.push((label, grouped)),
+            }
+        }
         for expectation in &test.expectations {
             let label = &expectation.label;
             self.reads.clear();

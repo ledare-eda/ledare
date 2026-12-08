@@ -1017,12 +1017,15 @@ spec(
   collapse, `ss, vdd 1.98 V, over temperature`, `over input`; an error at a
   group's condition, which holds no record, is said by the corner, the
   temperature and the supply that its condition lacks, as the datasheet and the
-  sign-off table say it; and the datasheet and a sweep's table count a group's
-  expectation's evaluations in groups. A test's `after_layout(conditions = ...)`
-  runs each group of its reductions over conditions whole or not at all, which
-  the plan holds on both checks: after layout a reduction covers the points that
-  it covers before layout, and the post-layout check runs and reports the groups
-  that it keeps.
+  sign-off table say it; and the datasheet, a sweep's table and the spec test's
+  summary count a group's expectation's evaluations in groups, `over 1 group`,
+  its diagnostics `falls short at 1 of 3 group(s)`. A label is of one kind: one
+  that an expectation held at groups has labels no expectation held at each
+  condition, which the checker refuses, as its evaluations would be counted as
+  neither. A test's `after_layout(conditions = ...)` runs each group of its
+  reductions over conditions whole or not at all, which the plan holds on both
+  checks: after layout a reduction covers the points that it covers before
+  layout, and the post-layout check runs and reports the groups that it keeps.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each
