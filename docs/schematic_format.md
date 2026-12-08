@@ -300,7 +300,11 @@ schematic(
 `parts` is a dict from each drawn element's name to its part, a call of its
 kind's word, with the device's class first, the PDK's by the name that its
 descriptor gives it (`"core"`, `"thick_oxide"`, `"poly_high"`, `"mim"`), always
-written, as it chooses an oxide and a voltage rating:
+written, as it chooses an oxide and a voltage rating. Schematics and benches
+accept any MOSFET class that the PDK's descriptor defines, including
+`"thick_oxide"`, while layout rows draw only `"core"` (thin-oxide) transistors
+today ([layout.md, Rows](layout.md#rows);
+[layout_coverage.md, Isolation](layout_coverage.md#isolation)):
 
 | Word | By position | By keyword |
 | -- | -- | -- |

@@ -680,7 +680,9 @@ and `#` before a comment, which `rows/testing.py` reads into rows.
 
 Limits, for now:
 
-- Rows draw only core (thin-oxide) transistors.
+- Rows draw only `core` (thin-oxide) transistors on every PDK, refusing other
+  descriptor classes such as `thick_oxide`
+  ([layout_coverage.md, Isolation](layout_coverage.md#isolation)).
 - A tap row must be the bulk net of NMOS or of PMOS transistors in the rows, or
   a substrate tie (above). PMOS rows next to each other (or to well tap rows)
   are in one well, so they share its bulk net, and all NMOS transistors share

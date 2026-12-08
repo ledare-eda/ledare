@@ -326,12 +326,17 @@ description
   holds each PMOS's n-well and each NMOS's and resistor's substrate (see
   [Checks](layout.md#checks)).
 - Devices come from a device class (`"core"`, `"thick_oxide"`) rather than a PDK
-  cell, so the schematic works on every PDK. `w` is the total width; `fingers`
-  splits it into fingers, and `multiplier` puts that many copies in parallel;
-  `size = p().input` takes the four from a `ledare.MosfetSize` parameter.
-  Layouts draw all the fingers of all the copies in a row, sharing source and
-  drain diffusion, and netlists give the transistors the junction capacitance of
-  that diffusion. The PDK checks minimum sizes and the grid.
+  cell, so the schematic works on every PDK. Schematics and benches accept any
+  MOSFET class that a PDK's descriptor defines, including `"thick_oxide"`, but
+  layout rows draw only `"core"` (thin-oxide) transistors today
+  ([layout.md, Rows](layout.md#rows);
+  [layout_coverage.md, Isolation](layout_coverage.md#isolation)). `w` is the
+  total width; `fingers` splits it into fingers, and `multiplier` puts that many
+  copies in parallel; `size = p().input` takes the four from a
+  `ledare.MosfetSize` parameter. Layouts draw all the fingers of all the copies
+  in a row, sharing source and drain diffusion, and netlists give the
+  transistors the junction capacitance of that diffusion. The PDK checks minimum
+  sizes and the grid.
 - Other blocks are parts too: `instance(child("first"), at = (10, 9))` places
   the circuit of the child that the BUILD names for that field, and `wires` and
   `labels` connect its ports by pin reference such as `"X1.a"` and `"X1.y"`
