@@ -3418,14 +3418,16 @@ or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
 the exactness that its expression has in place. Typing exact lengths in `nm`
 statically was tried and removed because changing lengths' static spelling
 ripples into table-choice combinations, unit grammar-length bounds (including
-sensitivity quotients), and fallback diagnostics on unfixed expressions; a limit
-that reads an exact length is held to its units by the runner, which compares
-the unit strings that it reads (`nm`) when it records the expectation, after
-simulating. Where an expression or limit bound reads any non-exact operand
-outside `to(...)`, the checker makes no new refusal and runs only its dimension
-checks, and, as before, `within_relative`'s check of its target's zero, which
-refuses a target that it types as a level or in `degC`, as a swept axis is typed
-in its first sweep's unit. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
+sensitivity quotients), and fallback diagnostics on unfixed expressions. The
+runner reads exact lengths in `nm`. When preparing an expectation for recording,
+`between` requires identical evaluated bound units, and `within` requires the
+evaluated tolerance unit to match the target's difference unit. Where an
+expression or limit bound reads any non-exact operand outside `to(...)`, the
+checker makes no new refusal and runs only its dimension checks, and, as before,
+`within_relative`'s check of its target's zero, which refuses a target that it
+types as a level or in `degC`; the checker first types a swept axis in its first
+stated unit, then checks the other swept units in combination. Thus
+`within(gain, q("0 V/V"), q("0.05 dB"))`,
 `within(v, condition().vdd / 2, q("10 mV"))`,
 `within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
 `between(each(m.levels), each(m.levels), q("5000 mV"))`,

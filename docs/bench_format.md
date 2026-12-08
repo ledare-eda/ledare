@@ -898,9 +898,10 @@ spec(
   a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
   unfixed table, or a statistic), the checker applies only dimension checks, and
   refuses a relative tolerance about a target that it types as a level or in
-  `degC` (a swept axis is typed in its first sweep's unit), leaving exact-unit
-  checks to run time. A requirement, parameter or PDK quantity read alone keeps
-  its file's unit.
+  `degC` (the checker first types a swept axis in its first stated unit, then
+  checks the other swept units in combination), leaving exact-unit checks to run
+  time. A requirement, parameter or PDK quantity read alone keeps its file's
+  unit.
 
 ## Axes of the block's own
 
