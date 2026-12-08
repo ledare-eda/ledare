@@ -29,7 +29,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
-from ledare.schematic.intents import ParasiticSymmetry, Symmetric
+from ledare.schematic.intents import Mirrored, ParasiticSymmetry
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -341,11 +341,14 @@ def _flared_within_limit(name: str) -> Fixture:
 
 
 def _flared_mixed_run_385_830(name: str) -> Fixture:
-    """Mixed-run mirrored 385 385 ~ 830 nm butted row on gf180mcuD finished
-    through production `finish`: off-axis 385 ~ 830 nm butted steps (`s2` and
-    `rc`) report the expected 385 nm > 305 nm estimated_contact_coverage
-    guideline finding while the deduplicated centered 830 nm shared-axis `tail`
-    sits at 305 nm (ratio = 1.0)."""
+    """Asymmetric mixed-run mirrored 385 385 ~ 830 nm butted row on gf180mcuD
+    finished through production `finish`: left half shares `s1` across `L0 L1`
+    so it reaches `tail` in a butted run, while right half breaks across `R1 R0`
+    (`rb` vs `ra`) so `R1 ~ R2` starts ordinary and inherits butting across the
+    shared axis `tail`. Off-axis 385 ~ 830 nm butted steps (`s2` and `rc`)
+    report the expected 385 nm > 305 nm estimated_contact_coverage guideline
+    finding while the deduplicated centered 830 nm shared-axis `tail` sits at
+    305 nm (ratio = 1.0)."""
     pdk = pdk_testing.load(name)
     core = pdk.device_class("core")
     length = core.min_length_nm
@@ -354,12 +357,12 @@ def _flared_mixed_run_385_830(name: str) -> Fixture:
     netlist.add("L1", core.nmos(w=385, l=length), d="s2", g="gl1", s="s1", b="vss")
     netlist.add("L2", core.nmos(w=830, l=length), d="tail", g="g2", s="s2", b="vss")
     netlist.add("R2", core.nmos(w=830, l=length), d="tail", g="g2", s="rc", b="vss")
-    netlist.add("R1", core.nmos(w=385, l=length), d="rc", g="gr1", s="ra", b="vss")
+    netlist.add("R1", core.nmos(w=385, l=length), d="rc", g="gr1", s="rb", b="vss")
     netlist.add("R0", core.nmos(w=385, l=length), d="ra", g="gr0", s="vss", b="vss")
     netlist.add_intents(
-        Symmetric(("L0", "R0")),
-        Symmetric(("L1", "R1")),
-        Symmetric(("L2", "R2")),
+        Mirrored(("L0", "R0")),
+        Mirrored(("L1", "R1")),
+        Mirrored(("L2", "R2")),
         ParasiticSymmetry(),
     )
     ports = [inout(n) for n in sorted(set(netlist.nets) - {"vss"})] + [ground("vss")]

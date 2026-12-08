@@ -388,7 +388,7 @@ fn off_axis_385_830_butted_step_reports_expected_estimated_contact_coverage() {
     assert_eq!(tail.estimate, "estimated_contact_coverage");
     assert!(close(tail.value, 0.305), "tail: {}", tail.value);
     assert!(close(tail.ratio, 1.0), "tail: {}", tail.ratio);
-    for item in ["s1: diff", "ra: diff", "vss: diff"] {
+    for item in ["s1: diff", "ra: diff", "rb: diff", "vss: diff"] {
         let f = cc[item];
         assert!(f.ratio <= 1.0, "{item}: {} / {}", f.value, f.limit);
     }

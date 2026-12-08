@@ -734,7 +734,7 @@ reports {
 reports {
   name: "flared_mixed_run_385_830_gf180mcuD"
   report {
-    cell: "flared_mixed_run_385_830_f3103b6f0179"
+    cell: "flared_mixed_run_385_830_76a0ddfb81dc"
     pdk: "gf180mcuD"
     findings {
       hazard: "contact_coverage"
@@ -1052,29 +1052,29 @@ reports {
         contact_coverage {
           layer: "diff"
           shapes {
-            x0: 2370
+            x0: 3070
             y0: 1585
-            x1: 2925
+            x1: 3625
             y1: 1970
           }
           span_half_nm: 200
           limit_half_nm: 610
           segments {
-            x0: 2370
+            x0: 3070
             y0: 1585
-            x1: 2925
+            x1: 3625
             y1: 1685
           }
           cuts {
-            x0: 2580
+            x0: 3280
             y0: 1685
-            x1: 2800
+            x1: 3500
             y1: 1905
           }
           channels {
-            x0: 2090
+            x0: 2790
             y0: 1585
-            x1: 2370
+            x1: 3070
             y1: 1970
           }
         }
@@ -1084,23 +1084,23 @@ reports {
         contact_coverage {
           layer: "diff"
           shapes {
-            x0: 2480
+            x0: 3180
             y0: 1585
-            x1: 2925
+            x1: 3625
             y1: 2005
           }
           span_half_nm: 200
           limit_half_nm: 610
           segments {
-            x0: 2480
+            x0: 3180
             y0: 1585
-            x1: 2580
+            x1: 3280
             y1: 2005
           }
           cuts {
-            x0: 2580
+            x0: 3280
             y0: 1685
-            x1: 2800
+            x1: 3500
             y1: 1905
           }
         }
@@ -1110,23 +1110,23 @@ reports {
         contact_coverage {
           layer: "diff"
           shapes {
-            x0: 2480
+            x0: 3180
             y0: 1585
-            x1: 2925
+            x1: 3625
             y1: 2005
           }
           span_half_nm: 250
           limit_half_nm: 610
           segments {
-            x0: 2800
+            x0: 3500
             y0: 1585
-            x1: 2925
+            x1: 3625
             y1: 2005
           }
           cuts {
-            x0: 2580
+            x0: 3280
             y0: 1685
-            x1: 2800
+            x1: 3500
             y1: 1905
           }
         }
@@ -1168,29 +1168,29 @@ reports {
         contact_coverage {
           layer: "diff"
           shapes {
-            x0: 2370
+            x0: 3070
             y0: 1585
-            x1: 2925
+            x1: 3625
             y1: 1970
           }
           span_half_nm: 130
           limit_half_nm: 610
           segments {
-            x0: 2370
+            x0: 3070
             y0: 1905
-            x1: 2925
+            x1: 3625
             y1: 1970
           }
           cuts {
-            x0: 2580
+            x0: 3280
             y0: 1685
-            x1: 2800
+            x1: 3500
             y1: 1905
           }
           channels {
-            x0: 2090
+            x0: 2790
             y0: 1585
-            x1: 2370
+            x1: 3070
             y1: 1970
           }
         }
@@ -1199,7 +1199,7 @@ reports {
     findings {
       hazard: "contact_coverage"
       item: "ra: diff"
-      x_um: 1.77
+      x_um: 2.525
       y_um: 1.635
       value: 0.1
       limit: 0.305
@@ -1213,9 +1213,138 @@ reports {
         contact_coverage {
           layer: "diff"
           shapes {
+            x0: 2260
+            y0: 1585
+            x1: 2680
+            y1: 2005
+          }
+          span_half_nm: 200
+          limit_half_nm: 610
+          segments {
+            x0: 2260
+            y0: 1585
+            x1: 2680
+            y1: 1685
+          }
+          cuts {
+            x0: 2360
+            y0: 1685
+            x1: 2580
+            y1: 1905
+          }
+        }
+      }
+      parts {
+        local_item: "ra: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 2260
+            y0: 1585
+            x1: 2790
+            y1: 1970
+          }
+          span_half_nm: 200
+          limit_half_nm: 610
+          segments {
+            x0: 2260
+            y0: 1585
+            x1: 2790
+            y1: 1685
+          }
+          cuts {
+            x0: 2360
+            y0: 1685
+            x1: 2580
+            y1: 1905
+          }
+          channels {
+            x0: 2790
+            y0: 1585
+            x1: 3070
+            y1: 1970
+          }
+        }
+      }
+      parts {
+        local_item: "ra: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 2260
+            y0: 1585
+            x1: 2790
+            y1: 1970
+          }
+          span_half_nm: 130
+          limit_half_nm: 610
+          segments {
+            x0: 2260
+            y0: 1905
+            x1: 2790
+            y1: 1970
+          }
+          cuts {
+            x0: 2360
+            y0: 1685
+            x1: 2580
+            y1: 1905
+          }
+          channels {
+            x0: 2790
+            y0: 1585
+            x1: 3070
+            y1: 1970
+          }
+        }
+      }
+      parts {
+        local_item: "ra: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 2260
+            y0: 1585
+            x1: 2680
+            y1: 2005
+          }
+          span_half_nm: 200
+          limit_half_nm: 610
+          segments {
+            x0: 2260
+            y0: 1905
+            x1: 2680
+            y1: 2005
+          }
+          cuts {
+            x0: 2360
+            y0: 1685
+            x1: 2580
+            y1: 1905
+          }
+        }
+      }
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "rb: diff"
+      x_um: 1.715
+      y_um: 1.635
+      value: 0.1
+      limit: 0.305
+      ratio: 0.3278688524590164
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+      parts {
+        local_item: "rb: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
             x0: 1450
             y0: 1585
-            x1: 2090
+            x1: 1980
             y1: 1970
           }
           span_half_nm: 200
@@ -1223,7 +1352,7 @@ reports {
           segments {
             x0: 1450
             y0: 1585
-            x1: 2090
+            x1: 1980
             y1: 1685
           }
           cuts {
@@ -1238,16 +1367,10 @@ reports {
             x1: 1450
             y1: 1970
           }
-          channels {
-            x0: 2090
-            y0: 1585
-            x1: 2370
-            y1: 1970
-          }
         }
       }
       parts {
-        local_item: "ra: diff"
+        local_item: "rb: diff"
         contact_coverage {
           layer: "diff"
           shapes {
@@ -1273,13 +1396,13 @@ reports {
         }
       }
       parts {
-        local_item: "ra: diff"
+        local_item: "rb: diff"
         contact_coverage {
           layer: "diff"
           shapes {
             x0: 1450
             y0: 1585
-            x1: 2090
+            x1: 1980
             y1: 1970
           }
           span_half_nm: 130
@@ -1287,7 +1410,7 @@ reports {
           segments {
             x0: 1450
             y0: 1905
-            x1: 2090
+            x1: 1980
             y1: 1970
           }
           cuts {
@@ -1302,16 +1425,10 @@ reports {
             x1: 1450
             y1: 1970
           }
-          channels {
-            x0: 2090
-            y0: 1585
-            x1: 2370
-            y1: 1970
-          }
         }
       }
       parts {
-        local_item: "ra: diff"
+        local_item: "rb: diff"
         contact_coverage {
           layer: "diff"
           shapes {
@@ -1488,7 +1605,7 @@ reports {
       basis: "the same PDK\'s figure"
       source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
       missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
-      held: 6
+      held: 7
     }
   }
 }
