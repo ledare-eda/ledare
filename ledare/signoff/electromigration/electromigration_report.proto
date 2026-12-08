@@ -10,6 +10,7 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/layout/cell.proto";
 import "ledare/pdk/estimated_figure.proto";
 
 // How the current in a layout's wires and cuts compares with the PDK's
@@ -186,8 +187,8 @@ message WireCurrent {
   string condition = 13;
   string resistances = 10;
   string exit = 11;
-  // The drawn shapes of the net that a cross-section crosses, as their
-  // rectangles.
+  // The drawn shapes of the net that a cross-section crosses, or the cut
+  // shapes of a cut / cut array, as their top-cell rectangles.
   repeated string shapes = 12;
   // In a cell that places others, measured flat: the instance one level
   // down whose cell holds every shape that a cross-section crosses, or
@@ -195,11 +196,22 @@ message WireCurrent {
   // cell's own shapes are among them, or another instance's.
   string instance = 15;
   string instance_net = 16;
-  // For a wire over its limit: the target of the child that the cell
-  // places as `instance`, at that child's parameters, whose own test
-  // measures that cell; empty where `instance` is, or is no child placed
-  // at its parameters.
+  // The target of the child that the cell places as `instance`, by its
+  // exact declared field in `PoolReadings.children`, marked on both
+  // `LayerCurrent.worst` and `LayerCurrent.over`; empty where `instance`
+  // is empty or names no declared child.
   string child = 18;
+  // The parent's declared child field name that `instance` fills, from
+  // `PoolReadings.child_fields`, marked on both `LayerCurrent.worst` and
+  // `LayerCurrent.over`; empty where `instance` is empty or names no
+  // declared child.
+  string field = 22;
+  // The drawn shapes of the net crossed by this cross-section, or the cut
+  // rectangles of this cut / cut array, expressed in `instance`'s own
+  // top-cell frame via `inst.transform.checked_inverse()` when `instance`
+  // is non-empty (or in this block's own top-cell frame when `instance` is
+  // empty), canonically sorted by (x0, y0, x1, y1) and deduplicated.
+  repeated Rect local_shapes = 23;
   // For a wire over its limit, for a reader: `child`, where its own
   // known_violations lists `instance_net` and the layer too. The
   // shortfall counts against this layout all the same, whose

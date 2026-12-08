@@ -116,6 +116,52 @@ fn devices_placed_in_the_blocks_terms() {
             ("XX1.XX3.M3", "X1:out", "X1/X3:mid"),
         ]
     );
+    // Level-1 local_nets: top-cell M1 has none; M2 in X1 sees its port `p` as
+    // on_port=true and internal `mid` as on_port=false; M3 in X1/X3 sees `out`
+    // (internal to X1) as ("out", false) and its own `mid` as ("X3:mid", false).
+    assert!(found[0].local_nets.is_empty());
+    assert_eq!(
+        found[1].local_nets.get(&"d".to_string()),
+        Some(&("p".to_string(), true))
+    );
+    assert_eq!(
+        found[1].local_nets.get(&"g".to_string()),
+        Some(&("mid".to_string(), false))
+    );
+    assert_eq!(
+        found[2].local_nets.get(&"d".to_string()),
+        Some(&("out".to_string(), false))
+    );
+    assert_eq!(
+        found[2].local_nets.get(&"g".to_string()),
+        Some(&("X3:mid".to_string(), false))
+    );
+    // And when X3's port `p` connects straight to X1's port `p`, M3 sees ("p", true).
+    let mut mid_port = module("mid", &[], &[("X3", "leaf")]);
+    if let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &mut mid_port.body {
+        netlist.instances[0].connections[0].net = "p".to_string();
+    }
+    let wired = Package {
+        top: "top".to_string(),
+        modules: vec![
+            module("top", &[], &[("X1", "mid")]),
+            mid_port,
+            module("leaf", &["M3"], &[]),
+        ],
+        ..Default::default()
+    };
+    let wired_found = placed(&wired).unwrap();
+    assert_eq!(
+        wired_found[0]
+            .nets
+            .get(&"d".to_string())
+            .map(String::as_str),
+        Some("out")
+    );
+    assert_eq!(
+        wired_found[0].local_nets.get(&"d".to_string()),
+        Some(&("p".to_string(), true))
+    );
     let cycle = Package {
         top: "top".to_string(),
         modules: vec![

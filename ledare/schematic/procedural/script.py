@@ -181,6 +181,11 @@ class ScriptGenerator(Generator[P]):
                 for part in declarations.parts
                 if part.WhichOneof("part") == "instance"
             },
+            _child_fields={
+                part.name: part.instance.child
+                for part in declarations.parts
+                if part.WhichOneof("part") == "instance"
+            },
             _intent_sources=_sources(expanded),
         )
 

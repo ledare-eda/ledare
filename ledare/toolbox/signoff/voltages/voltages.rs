@@ -514,7 +514,7 @@ fn causes(
 ) -> Found<Vec<VoltageCause>> {
     let (a, b) = terminals_of(quantity)?;
     let pair = [a, b];
-    let mut furthest: Dict<String, (f64, f64)> = Dict::new();
+    let mut furthest: Dict<String, (f64, f64, String, bool)> = Dict::new();
     for reading in read {
         if !pair.iter().any(|t| reading.outside.contains(*t)) {
             continue;
@@ -548,28 +548,40 @@ fn causes(
             let below = series::map(&there, |x| -x);
             let out = series::zip(&above, &below, signoff_numpy::maximum)?;
             let k = series::argmax(&out)?;
+            let terminal_key = t.to_string();
             let node = device
                 .nets
-                .get(&t.to_string())
+                .get(&terminal_key)
                 .ok_or_else(|| Raised::key(t))?
                 .clone();
+            let (local_node, on_port) = if device.instances.is_empty() {
+                (String::new(), false)
+            } else {
+                device
+                    .local_nets
+                    .get(&terminal_key)
+                    .cloned()
+                    .unwrap_or_default()
+            };
             let farther = match furthest.get(&node) {
                 None => true,
-                Some(&(o, _)) => out[k] > o,
+                Some(&(o, _, _, _)) => out[k] > o,
             };
             if farther {
-                furthest.insert(node, (out[k], there[k]));
+                furthest.insert(node, (out[k], there[k], local_node, on_port));
             }
         }
     }
-    let mut nodes: Vec<(&String, &(f64, f64))> = furthest.iter().collect();
+    let mut nodes: Vec<_> = furthest.iter().collect();
     nodes.sort_by(|x, y| x.0.cmp(y.0));
     Ok(nodes
         .into_iter()
-        .map(|(node, &(out, volts))| VoltageCause {
+        .map(|(node, (out, volts, local_node, on_port))| VoltageCause {
             node: node.clone(),
-            beyond_v: out,
-            volts,
+            beyond_v: *out,
+            volts: *volts,
+            local_node: local_node.clone(),
+            on_port: *on_port,
             ..Default::default()
         })
         .collect())
@@ -1015,10 +1027,22 @@ pub fn findings<E>(
                 outside,
             });
         }
+        let (instance, local_device) = match device.instances.split_first() {
+            Some((first, rest)) => (
+                first.clone(),
+                signoff_items::device(rest, &device.device.name),
+            ),
+            None => (String::new(), String::new()),
+        };
         for (quantity, (value, tolerance_v, at, into)) in worst.iter() {
             let class = device_class(&device.device)
                 .map_err(Fault::lift)?
                 .to_string();
+            let local_item = if instance.is_empty() {
+                String::new()
+            } else {
+                item(&local_device, quantity)
+            };
             let mut finding = VoltageFinding {
                 item: item(&named, quantity),
                 device: named.clone(),
@@ -1037,6 +1061,9 @@ pub fn findings<E>(
                     reltol,
                 )
                 .map_err(Fault::lift)?,
+                instance: instance.clone(),
+                local_device: local_device.clone(),
+                local_item,
                 ..Default::default()
             };
             if timed {
@@ -1513,6 +1540,23 @@ where
     report.supplies.extend(found.supplies);
     report.terminals.extend(found.terminals);
     report.transients.extend(found.transients);
+    // Mark `child` and `field` from `PoolReadings` on `terminals` and
+    // `transients` (never on `supplies`, which belong to the parent's use).
+    for finding in report
+        .terminals
+        .iter_mut()
+        .chain(report.transients.iter_mut())
+    {
+        if finding.instance.is_empty() {
+            continue;
+        }
+        if let Some(target) = readings.0.children.get(&finding.instance) {
+            finding.child = target.clone();
+        }
+        if let Some(field) = readings.0.child_fields.get(&finding.instance) {
+            finding.field = field.clone();
+        }
+    }
     // On a PDK that marks a diffusion that its circuit may forward-bias,
     // the block's statements of its junctions.
     if let Some(layout) = pdk
@@ -1583,13 +1627,15 @@ where
         }
     }
     report.source = sources.join("; ");
+    for finding in report.supplies.iter_mut() {
+        finding.beyond_v = 0.0;
+    }
     for finding in report
-        .supplies
+        .terminals
         .iter_mut()
-        .chain(report.terminals.iter_mut())
         .chain(report.transients.iter_mut())
     {
-        if finding.estimate.is_empty() && finding.past.as_option().is_none() {
+        if finding.estimate.is_empty() && !finding.over && finding.past.as_option().is_none() {
             finding.beyond_v = 0.0;
         }
     }

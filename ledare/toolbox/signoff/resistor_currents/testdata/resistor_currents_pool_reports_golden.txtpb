@@ -42,6 +42,7 @@ reports {
       limit_ma_per_um: 0.1
       ratio: 2.9999999999999996
       over: true
+      beyond_ma_per_um: 0.2999997
     }
     guideline: true
     resistor_count: 1
@@ -80,6 +81,7 @@ reports {
       condition: "tt, 90 °C, vdd 2.97 V"
       limit_ma_per_um: 1.0
       ratio: 0.3
+      beyond_ma_per_um: 0.2999997
     }
     resistor_count: 1
   }
@@ -119,6 +121,7 @@ reports {
       condition: "ff, passives ll, 90 °C, vdd 3.3 V"
       limit_ma_per_um: 1.0
       ratio: 0.31398983273931563
+      beyond_ma_per_um: 0.3139895187494829
     }
     resistor_count: 1
   }

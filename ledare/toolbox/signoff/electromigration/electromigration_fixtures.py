@@ -351,7 +351,7 @@ def chained(first: float, second: float, child: units_pb2.Length | None = None) 
         children = (
             [
                 Child(
-                    "stage",
+                    "inv",
                     _INVERTER,
                     f"{inverter.module}:{inverter.name}",
                     inverter,

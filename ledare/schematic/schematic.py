@@ -205,6 +205,12 @@ class Block(Part):
     _blocks: Mapping[str, Block] = field(
         default_factory=dict, compare=False, repr=False
     )
+    # The declared child field name for each instance placed in this block's
+    # module, where built from a schematic's declarations. Not part of the
+    # circuit identity.
+    _child_fields: Mapping[str, str] = field(
+        default_factory=dict, compare=False, repr=False
+    )
     # Where the fingers of the block's MOSFETs are in its layout, and of
     # those of the blocks it places, for simulations under a gradient (see
     # ledare/sim/gradient.py): given to a block under test that has a
@@ -359,6 +365,12 @@ class Block(Part):
     def blocks(self) -> Mapping[str, Block]:
         """The blocks placed in this block's module, by instance name."""
         return MappingProxyType(dict(self._blocks))
+
+    @property
+    def child_fields(self) -> Mapping[str, str]:
+        """The declared child field name of each instance placed in this
+        block's module, where built from a schematic's declarations."""
+        return MappingProxyType(dict(self._child_fields))
 
     @staticmethod
     def of_package(package: circuit_pb2.Package) -> Block:

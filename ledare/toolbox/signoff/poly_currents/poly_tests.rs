@@ -1124,6 +1124,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
     let streamed = measure_poly_entering_with_budgets(
         &two_cell,
         &[],
+        None,
         &rules,
         &tech,
         &states,
@@ -1144,6 +1145,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
     let collect_err = measure_poly_entering_with_budgets(
         &two_cell,
         &[],
+        None,
         &rules,
         &tech,
         &states,
@@ -1170,6 +1172,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
     let total_err = measure_poly_entering_with_budgets(
         &two_cell,
         &[],
+        None,
         &rules,
         &tech,
         &states,
@@ -1401,6 +1404,7 @@ fn poly_chunked_parity_neg_zero_dedup_and_non_finite_fallbacks() {
     let baseline = measure_poly_entering_with_options(
         &cell,
         &[],
+        None,
         &rules,
         &tech,
         &states,
@@ -1415,6 +1419,7 @@ fn poly_chunked_parity_neg_zero_dedup_and_non_finite_fallbacks() {
         let got = measure_poly_entering_with_options(
             &cell,
             &[],
+            None,
             &rules,
             &tech,
             &states,
@@ -1698,4 +1703,179 @@ fn fixed_offset_poly_sampling_continuity_and_neumann_boundary() {
     let sum_hi: f64 = at_60.high.iter().map(|&(_, w)| w).sum();
     assert!((sum_lo - 1.0).abs() < 1e-12);
     assert!((sum_hi - 1.0).abs() < 1e-12);
+}
+
+/// Whole-run holder and holder-frame `local_shapes`:
+/// 1. A poly run wholly inside a mirrored and rotated child `"X1"` carries
+///    `(instance="X1", instance_net="n")` and `local_shapes` equal to the
+///    standalone child's sorted poly rectangles.
+/// 2. A straight poly run that crosses a child/parent boundary — even though
+///    its worst (first tied) cross-section lies wholly inside `"X1"` — gets
+///    holder `("", "")` (parent) and top-frame `local_shapes`.
+#[test]
+fn whole_run_holder_and_mirrored_rotated_local_shapes() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+
+    // 1. Standalone child run vs same run placed via a mirrored+rotated transform.
+    let (child_cell, region) = run(true);
+    let states = [at("on", &[(region, 1e-3)])];
+    let (child_runs, _) = measure_poly_entering(
+        &child_cell,
+        &[],
+        &rules_of(&tech, &child_cell),
+        &tech,
+        &states,
+        SHEETS,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("child measured");
+    let child_worst = worst(&child_runs);
+    assert!(child_worst.instance.is_empty());
+    assert!(!child_worst.local_shapes.is_empty());
+
+    let transform = Transform {
+        x: 10_000,
+        y: -5_000,
+        rotation: 90,
+        mirror: true,
+    };
+    let placed_cell = Cell {
+        shapes: child_cell
+            .shapes
+            .iter()
+            .map(|s| Shape {
+                layer: s.layer.clone(),
+                rect: transform.checked_rect(&s.rect).expect("rect"),
+                net: s.net.clone(),
+            })
+            .collect(),
+        pins: child_cell
+            .pins
+            .iter()
+            .map(|p| Pin {
+                net: p.net.clone(),
+                layer: p.layer.clone(),
+                rect: transform.checked_rect(&p.rect).expect("pin rect"),
+            })
+            .collect(),
+        faces: Vec::new(),
+    };
+    let all_held = vec![("X1".to_string(), "n".to_string()); placed_cell.shapes.len()];
+    let transforms = HashMap::from([("X1".to_string(), transform)]);
+    let (placed_runs, _) = measure_poly_entering_with_transforms(
+        &placed_cell,
+        &all_held,
+        &transforms,
+        &rules_of(&tech, &placed_cell),
+        &tech,
+        &states,
+        SHEETS,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("placed measured");
+    let placed_worst = worst(&placed_runs);
+    assert_eq!(
+        (
+            placed_worst.instance.as_str(),
+            placed_worst.instance_net.as_str()
+        ),
+        ("X1", "n")
+    );
+    assert_eq!(placed_worst.local_shapes, child_worst.local_shapes);
+
+    // 2. Straight poly run crossing from child "X1" into parent "".
+    //    Left pad + left half of bar belong to "X1"; right half + right pad belong to "".
+    let mid = LENGTH / 2;
+    let shapes: Vec<(&str, Rect, (&str, &str))> = vec![
+        // Left pad (child "X1").
+        ("poly", rect(-200, -200, 200, 200), ("X1", "n")),
+        ("contact", rect(-110, -110, 110, 110), ("X1", "n")),
+        ("m1", rect(-200, -200, 200, 200), ("X1", "n")),
+        // Right pad (parent "").
+        (
+            "poly",
+            rect(LENGTH - 200, -200, LENGTH + 200, 200),
+            ("", ""),
+        ),
+        (
+            "contact",
+            rect(LENGTH - 110, -110, LENGTH + 110, 110),
+            ("", ""),
+        ),
+        ("m1", rect(LENGTH - 200, -200, LENGTH + 200, 200), ("", "")),
+        // Poly bar split at mid: left half in "X1", right half in "".
+        ("poly", rect(0, -WIDTH / 2, mid, WIDTH / 2), ("X1", "n")),
+        ("poly", rect(mid, -WIDTH / 2, LENGTH, WIDTH / 2), ("", "")),
+        // Feed diffusion & m1 on left (child "X1").
+        ("diff", rect(-3145, -145, -2855, 145), ("X1", "n")),
+        ("nplus", rect(-3345, -345, -2655, 345), ("X1", "n")),
+        ("contact", rect(-3110, -110, -2890, 110), ("X1", "n")),
+        ("m1", rect(-3200, -200, 200, 200), ("X1", "n")),
+    ];
+    let split_region = 8i64;
+
+    let split_cell = Cell {
+        shapes: shapes
+            .iter()
+            .map(|(layer, r, _)| Shape {
+                layer: (*layer).into(),
+                rect: *r,
+                net: if *layer == "nplus" { "" } else { "a" }.into(),
+            })
+            .collect(),
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(LENGTH - 200, -200, LENGTH + 200, 200),
+        }],
+        faces: Vec::new(),
+    };
+    let split_held: Vec<(String, String)> = shapes
+        .iter()
+        .map(|(_, _, (inst, net))| ((*inst).to_string(), (*net).to_string()))
+        .collect();
+    let (split_runs, split_problems) = measure_poly_entering_with_transforms(
+        &split_cell,
+        &split_held,
+        &transforms,
+        &rules_of(&tech, &split_cell),
+        &tech,
+        &[at("on", &[(split_region, 1e-3)])],
+        SHEETS,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("split measured");
+    assert!(split_problems.is_empty(), "{split_problems:?}");
+    let split_worst = worst(&split_runs);
+    // Worst cross-section is at x = 0.2 um (inside "X1"), yet the straight run
+    // extends into parent's poly so the whole-run holder must be "".
+    assert_eq!((split_worst.x_um, split_worst.y_um), (0.2, 0.0));
+    assert_eq!(
+        (
+            split_worst.instance.as_str(),
+            split_worst.instance_net.as_str()
+        ),
+        ("", "")
+    );
+    // Top-frame local_shapes contains both halves of the bar.
+    assert!(
+        split_worst.local_shapes.contains(&ProtoRect {
+            x0: 0,
+            y0: -WIDTH / 2,
+            x1: mid,
+            y1: WIDTH / 2,
+            ..Default::default()
+        }) && split_worst.local_shapes.contains(&ProtoRect {
+            x0: mid,
+            y0: -WIDTH / 2,
+            x1: LENGTH,
+            y1: WIDTH / 2,
+            ..Default::default()
+        }),
+        "expected both poly halves in top-frame local_shapes: {:?}",
+        split_worst.local_shapes
+    );
 }

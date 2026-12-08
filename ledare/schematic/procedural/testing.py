@@ -136,6 +136,7 @@ def _evaluate(
     return Block(
         package,
         _blocks={instance: children[field] for instance, field in instances},
+        _child_fields=dict(instances),
         _intent_sources=_sources(expanded),
     )
 

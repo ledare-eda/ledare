@@ -171,6 +171,7 @@ fn top(device: Device) -> Placed {
         instances: Vec::new(),
         device,
         nets,
+        local_nets: Dict::new(),
     }
 }
 
@@ -515,6 +516,15 @@ fn in_x1_x3() -> Placed {
             .into_iter()
             .map(|(t, n)| (t.to_string(), n.to_string()))
             .collect(),
+        local_nets: [
+            ("d", ("X3:x", false)),
+            ("g", ("in_p", true)),
+            ("s", ("vss", true)),
+            ("b", ("vss", true)),
+        ]
+        .into_iter()
+        .map(|(t, (n, p))| (t.to_string(), (n.to_string(), p)))
+        .collect(),
     }
 }
 
@@ -2106,4 +2116,161 @@ fn a_report_of_two_nans() {
         assert_eq!(seconds.to_bits(), bits, "{n}");
         assert!(seconds.is_nan(), "{n}");
     }
+}
+
+/// Child-owned `terminals` and `transients` record level-1 `instance`, `field`,
+/// `child`, `local_device`, `local_item`, `beyond_v` when over, and per-cause
+/// `local_node` + `on_port` (internal vs port net), while class-level `supplies`
+/// NEVER gets a child holder.
+#[test]
+fn child_holders_local_nodes_and_supplies_without_holder() {
+    use circuit_rust_proto::ledare::Port;
+
+    let mut leaf = module(
+        "leaf",
+        Netlist {
+            devices: vec![nmos()],
+            ..Default::default()
+        },
+    );
+    leaf.ports = vec![
+        Port {
+            name: "g".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "s".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "b".to_string(),
+            ..Default::default()
+        },
+    ];
+    let mut mid = module(
+        "mid",
+        Netlist {
+            instances: vec![instance(
+                "X3",
+                "leaf",
+                &[("g", "inp"), ("s", "vss"), ("b", "vss")],
+            )],
+            ..Default::default()
+        },
+    );
+    mid.ports = vec![
+        Port {
+            name: "inp".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        },
+    ];
+    let top = module(
+        "top",
+        Netlist {
+            devices: vec![Device {
+                name: "M0".to_string(),
+                ..nmos()
+            }],
+            instances: vec![instance(
+                "X1",
+                "mid",
+                &[("inp", "parent_in"), ("vss", "gnd")],
+            )],
+            ..Default::default()
+        },
+    );
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![top, mid, leaf],
+        ..Default::default()
+    };
+    let (_, mut message) = poolless();
+    message.dut = buffa::MessageField::some(package.clone());
+    message
+        .children
+        .insert("X1".to_string(), "//t:mid_block".to_string());
+    message
+        .child_fields
+        .insert("X1".to_string(), "stage".to_string());
+    let condition = message.r#use.conditions[0].described.clone();
+    // Drive both an internal net (`X1/X3:d` -> local `X3:d`, on_port=false) and
+    // a port net (`parent_in` -> local `inp`, on_port=true) past the 3.3 V supply
+    // and past the 3.63 V PDK DC limit so both causes and `beyond_v` appear.
+    message.voltages.push(Reading {
+        state: "held".to_string(),
+        condition: condition.clone(),
+        measured: Some(
+            readings_rust_proto::ledare::pool_readings::reading::Measured::Held(Box::new(Held {
+                devices: vec![
+                    HeldDevice {
+                        name: "M0".to_string(),
+                        terminals: names(&["d", "g", "s", "b"]),
+                        values: vec![0.0, 0.0, 0.0, 0.0],
+                        ..Default::default()
+                    },
+                    HeldDevice {
+                        name: "XX1.XX3.M1".to_string(),
+                        terminals: names(&["d", "g", "s", "b"]),
+                        values: vec![4.5, 4.2, 0.0, 0.0],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            })),
+        ),
+        ..Default::default()
+    });
+    let report = measured_of_file(&package, &descriptor("gf180mcuD"), &message).unwrap();
+    // Supplies NEVER get a child holder.
+    assert!(!report.supplies.is_empty());
+    for supply in &report.supplies {
+        assert_eq!(supply.instance, "");
+        assert_eq!(supply.field, "");
+        assert_eq!(supply.child, "");
+        assert_eq!(supply.local_device, "");
+        assert_eq!(supply.local_item, "");
+        assert_eq!(supply.beyond_v, 0.0);
+    }
+    // Top-cell device M0 has no child holder.
+    let m0_gs = report
+        .terminals
+        .iter()
+        .find(|f| f.item == "M0: V_GS")
+        .expect("M0: V_GS");
+    assert_eq!(m0_gs.instance, "");
+    assert_eq!(m0_gs.local_device, "");
+    assert_eq!(m0_gs.local_item, "");
+    // Child device X1/X3:M1 V_GS: cause is port net `parent_in` -> local `inp`, on_port=true.
+    let x_gs = report
+        .terminals
+        .iter()
+        .find(|f| f.item == "X1/X3:M1: V_GS")
+        .expect("X1/X3:M1: V_GS");
+    assert_eq!(x_gs.instance, "X1");
+    assert_eq!(x_gs.field, "stage");
+    assert_eq!(x_gs.child, "//t:mid_block");
+    assert_eq!(x_gs.local_device, "X3:M1");
+    assert_eq!(x_gs.local_item, "X3:M1: V_GS");
+    assert!(x_gs.over);
+    assert!(x_gs.beyond_v > 0.0, "over DC PDK finding keeps beyond_v");
+    assert_eq!(x_gs.causes.len(), 1);
+    assert_eq!(x_gs.causes[0].node, "parent_in");
+    assert_eq!(x_gs.causes[0].local_node, "inp");
+    assert!(x_gs.causes[0].on_port);
+    // Child device X1/X3:M1 V_DS: cause is internal net `X1/X3:d` -> local `X3:d`, on_port=false.
+    let x_ds = report
+        .terminals
+        .iter()
+        .find(|f| f.item == "X1/X3:M1: V_DS")
+        .expect("X1/X3:M1: V_DS");
+    assert!(x_ds.over);
+    assert!(x_ds.beyond_v > 0.0);
+    assert_eq!(x_ds.causes.len(), 1);
+    assert_eq!(x_ds.causes[0].node, "X1/X3:d");
+    assert_eq!(x_ds.causes[0].local_node, "X3:d");
+    assert!(!x_ds.causes[0].on_port);
 }

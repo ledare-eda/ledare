@@ -18,7 +18,10 @@ package(
 proto_library(
     name = "high_voltage_wells_report_proto",
     srcs = ["high_voltage_wells_report.proto"],
-    deps = ["//ledare/pdk:high_voltage_well_rule_proto"],
+    deps = [
+        "//ledare/layout:cell_proto",
+        "//ledare/pdk:high_voltage_well_rule_proto",
+    ],
 )
 
 py_proto_library(
@@ -29,7 +32,10 @@ py_proto_library(
 buffa_rust_library(
     name = "high_voltage_wells_report_rust_proto",
     proto = ":high_voltage_wells_report_proto",
-    deps = ["//ledare/pdk:high_voltage_well_rule_rust_proto"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/pdk:high_voltage_well_rule_rust_proto",
+    ],
 )
 
 # The high-voltage wells' test's verdict in Rust, the crate `high_voltage_wells_reading`

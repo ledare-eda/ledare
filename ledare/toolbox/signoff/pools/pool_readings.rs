@@ -144,6 +144,7 @@ pub const READERS: [(&str, Reads); 9] = [
         "high_voltage_wells",
         Reads {
             dut: true,
+            children: true,
             ..reads(false, true)
         },
     ),
@@ -154,6 +155,7 @@ pub const READERS: [(&str, Reads); 9] = [
             periods: false,
             channels: true,
             dut: true,
+            children: true,
             ..reads(true, true)
         },
     ),
@@ -163,6 +165,7 @@ pub const READERS: [(&str, Reads); 9] = [
         "narrow_poly",
         Reads {
             periods: false,
+            children: true,
             ..reads(true, false)
         },
     ),
@@ -170,6 +173,7 @@ pub const READERS: [(&str, Reads); 9] = [
         "poly_currents",
         Reads {
             periods: false,
+            children: true,
             ..reads(true, false)
         },
     ),
@@ -177,6 +181,7 @@ pub const READERS: [(&str, Reads); 9] = [
         "preferred_resistor_currents",
         Reads {
             dut: true,
+            children: true,
             ..reads(true, false)
         },
     ),
@@ -184,6 +189,7 @@ pub const READERS: [(&str, Reads); 9] = [
         "resistor_currents",
         Reads {
             dut: true,
+            children: true,
             ..reads(true, false)
         },
     ),
@@ -191,6 +197,7 @@ pub const READERS: [(&str, Reads); 9] = [
         "voltages",
         Reads {
             dut: true,
+            children: true,
             ..reads(false, true)
         },
     ),
@@ -304,20 +311,21 @@ pub struct Child {
     pub parameters: Vec<u8>,
 }
 
-/// The target of the child that each instance of the block's own module
-/// places, by instance, of its schematic's `declarations`, as
-/// pool_readings.py's `children_of` finds it: the first of `children`, in
-/// their order, of the generator and the parameters that the instance's own
-/// child has, the child of the field that the declarations name it by; so
-/// two fields of one generator and one parameters, as a block and a variant
-/// of other requirements alone, name the first's target for both. A
-/// variant gives no child's field parameters of its own (params' merge), so
-/// that an instance's parameters are its field's child's.
-pub fn children_of(
-    declarations: Option<&Declarations>,
-    children: &[Child],
-) -> BTreeMap<String, String> {
-    let mut found = BTreeMap::new();
+/// The child target and declared field name for each level-1 instance of the
+/// block's own module (`PoolReadings.children` and `PoolReadings.child_fields`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlacedChildren {
+    pub targets: BTreeMap<String, String>,
+    pub fields: BTreeMap<String, String>,
+}
+
+/// The target and declared field name of the child that each level-1 instance
+/// of the block's own module places, from its schematic's `declarations`: each
+/// instance maps to the exact `--child` entry whose `field` matches
+/// `instance.child`, never collapsing two distinct fields that share a
+/// generator and parameters.
+pub fn children_of(declarations: Option<&Declarations>, children: &[Child]) -> PlacedChildren {
+    let mut found = PlacedChildren::default();
     for part in declarations.map_or(&[][..], |d| d.parts.as_slice()) {
         let Some(DeclaredPart::Instance(instance)) = &part.part else {
             continue;
@@ -325,11 +333,8 @@ pub fn children_of(
         let Some(own) = children.iter().find(|c| c.field == instance.child) else {
             continue;
         };
-        let first = children
-            .iter()
-            .find(|c| c.generator == own.generator && c.parameters == own.parameters)
-            .unwrap_or(own);
-        found.insert(part.name.clone(), first.target.clone());
+        found.targets.insert(part.name.clone(), own.target.clone());
+        found.fields.insert(part.name.clone(), own.field.clone());
     }
     found
 }
@@ -348,22 +353,36 @@ pub fn children_bytes(children: &BTreeMap<String, String>) -> Vec<u8> {
     out
 }
 
+/// A readings' declared child fields, field 13, each instance by its name
+/// with its parent's declared child field name, in upb's order
+/// (readings.proto's `PoolReadings.child_fields`).
+pub fn child_fields_bytes(fields: &BTreeMap<String, String>) -> Vec<u8> {
+    let mut out = Vec::new();
+    upb_maps::map(
+        13,
+        fields,
+        |field, entry| upb_maps::delimited(2, field.as_bytes(), entry),
+        &mut out,
+    );
+    out
+}
+
 /// `check`'s readings of the block's spec, `hooks`' (none for a block
 /// without one), of `given`'s target on its PDK, but the pool's part: what
 /// the spec declares and refuses, the conditions of its use apart from the
 /// PDK's limits (`use_of`), and, where the check reads them, the block under
-/// test and its children's targets, of `children`, which the readings hold
-/// beside the message, as buffa's map is unordered (pool_readings.py's
-/// `base`).
+/// test and its placed children's targets and fields, of `children`, which
+/// the readings hold beside the message, as buffa's map is unordered
+/// (pool_readings.py's `base`).
 pub fn base(
     hooks: Option<&dyn HooksSource>,
     given: &Given,
     check: &str,
-    children: &BTreeMap<String, String>,
-) -> Result<(PoolReadings, BTreeMap<String, String>), Fault> {
+    children: &PlacedChildren,
+) -> Result<(PoolReadings, PlacedChildren), Fault> {
     let reads = reads_of(check)?;
     let Some(hooks) = hooks else {
-        return Ok((PoolReadings::default(), BTreeMap::new()));
+        return Ok((PoolReadings::default(), PlacedChildren::default()));
     };
     let mut found = PoolReadings {
         spec: true,
@@ -379,7 +398,7 @@ pub fn base(
     let children = if reads.children {
         children.clone()
     } else {
-        BTreeMap::new()
+        PlacedChildren::default()
     };
     Ok((found, children))
 }
@@ -1392,21 +1411,22 @@ pub fn channels(pool: Pool, hooks: &dyn HooksSource, dut: &Package) -> Result<Ve
 pub struct Written {
     base: spool::Bytes,
     children: spool::Bytes,
+    child_fields: spool::Bytes,
     part: Part,
     channels: Option<spool::Bytes>,
     kind: String,
 }
 
 /// The field number of a `PoolReadings`' kind, and of a
-/// `HotCarriersReadings`', each its message's last field.
+/// `HotCarriersReadings`' kind.
 const KIND: u32 = 12;
 const HOT_KIND: u32 = 5;
 
 impl Written {
-    /// Its kind, as the file's last field holds it: of the hot carrier
-    /// check's `HotCarriersReadings`, whose `pool` states none, its own;
-    /// else the `PoolReadings`'. After every other field, as protobuf's
-    /// Python writes them deterministically, by their numbers.
+    /// Its kind: of the hot carrier check's `HotCarriersReadings` (field 5,
+    /// after channels/failure, while `pool.kind` is empty); else the
+    /// `PoolReadings`' (field 12, before field 13 `child_fields`), matching
+    /// protobuf's deterministic ascending field-number wire order.
     fn kind_field(&self) -> Vec<u8> {
         let mut out = Vec::new();
         let number = if self.channels.is_some() {
@@ -1418,37 +1438,15 @@ impl Written {
         out
     }
 
-    /// Its readings of the electromigration check's pool, as protobuf's
-    /// Python writes them deterministically, in pieces: fields 1 to 4 of the
-    /// spec, the pool's part's up to 8, the children, 9, then its failure,
-    /// 10 and 11.
-    fn pool(&self) -> Vec<&spool::Bytes> {
+    /// Its readings of the electromigration check's pool before field 12
+    /// (`kind`): fields 1 to 4 of the spec, the pool's part's up to 8, the
+    /// children (9), then its failure (10 and 11).
+    fn pool_before_kind(&self) -> Vec<&spool::Bytes> {
         let mut pieces = vec![&self.base];
         pieces.extend(self.part.head.iter());
         pieces.push(&self.children);
         pieces.push(&self.part.tail);
         pieces
-    }
-
-    /// Its file's bytes, in pieces, of the hot carrier check
-    /// `HotCarriersReadings`: its readings of the pool, field 1, then its
-    /// channels, or their failure, with the length of the pool's first,
-    /// summed from each piece's length without reading spooled files back.
-    fn pieces(&self) -> (Vec<u8>, Vec<&spool::Bytes>) {
-        let pool = self.pool();
-        let Some(channels) = &self.channels else {
-            return (Vec::new(), pool);
-        };
-        let mut prefix = Vec::new();
-        let length: u64 = pool.iter().map(|piece| piece.len()).sum();
-        upb_maps::delimited_head(
-            1,
-            usize::try_from(length).expect("pool readings fit in usize"),
-            &mut prefix,
-        );
-        let mut pieces = pool;
-        pieces.push(channels);
-        (prefix, pieces)
     }
 
     /// Its file's bytes, assembled into memory (for tests and callers that
@@ -1461,14 +1459,32 @@ impl Written {
     }
 
     /// Its file's bytes, written to `out` as they are, piece by piece,
-    /// streaming spooled pieces through a bounded buffer.
+    /// streaming spooled pieces through a bounded buffer, in deterministic
+    /// ascending field-number order.
     pub fn write_to(&self, out: &mut impl Write) -> std::io::Result<()> {
-        let (prefix, pieces) = self.pieces();
-        out.write_all(&prefix)?;
-        for piece in pieces {
-            piece.copy_to(out)?;
+        if let Some(channels) = &self.channels {
+            let mut pool = self.pool_before_kind();
+            pool.push(&self.child_fields);
+            let length: u64 = pool.iter().map(|piece| piece.len()).sum();
+            let mut prefix = Vec::new();
+            upb_maps::delimited_head(
+                1,
+                usize::try_from(length).expect("pool readings fit in usize"),
+                &mut prefix,
+            );
+            out.write_all(&prefix)?;
+            for piece in pool {
+                piece.copy_to(out)?;
+            }
+            channels.copy_to(out)?;
+            out.write_all(&self.kind_field())
+        } else {
+            for piece in self.pool_before_kind() {
+                piece.copy_to(out)?;
+            }
+            out.write_all(&self.kind_field())?;
+            self.child_fields.copy_to(out)
         }
-        out.write_all(&self.kind_field())
     }
 }
 
@@ -1483,7 +1499,7 @@ struct Target<'p, 'a> {
     hooks: Option<&'a dyn HooksSource>,
     tech: &'a tech::Tech,
     checks: &'a [String],
-    children: &'a BTreeMap<String, String>,
+    children: &'a PlacedChildren,
     spool: Option<&'a Spool>,
 }
 
@@ -1505,7 +1521,8 @@ fn write_readings<'p>(
             reads,
             Written {
                 base: spool::Bytes::memory(base.encode_to_vec()),
-                children: spool::Bytes::memory(children_bytes(&children)),
+                children: spool::Bytes::memory(children_bytes(&children.targets)),
+                child_fields: spool::Bytes::memory(child_fields_bytes(&children.fields)),
                 part: Part::default(),
                 channels: reads.channels.then(spool::Bytes::default),
                 kind: check.clone(),
@@ -1619,7 +1636,7 @@ pub fn written<'p>(
     checks: &[String],
     pool: impl FnOnce(Pooled) -> Result<Pool, Fault>,
     channel_pool: impl FnOnce(Pooled) -> ChannelPool<'p>,
-    children: &BTreeMap<String, String>,
+    children: &PlacedChildren,
 ) -> Result<Vec<Written>, Fault> {
     write_readings(
         Target {

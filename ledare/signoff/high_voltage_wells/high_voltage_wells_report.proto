@@ -12,6 +12,7 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/layout/cell.proto";
 import "ledare/pdk/high_voltage_well_rule.proto";
 
 // What the check measured: each net that a well of the rule's layer is on,
@@ -95,4 +96,37 @@ message WellFinding {
   double y_um = 11;
   // What the target's known_violations accepts of it, as its test marks it.
   string known = 12;
+  // The highest excess voltage across the read states and periods
+  // (`max(volts - tolerance)`), in V, by which `high` is judged against
+  // `above_v`.
+  double beyond_v = 14;
+  // Each connected well region on this net, in the cell's order, with its
+  // direct level-1 holder (if every n-well shape in the region and every
+  // overlapping HV marker shape belongs to that single instance), its net in
+  // the holder's frame, whether it is covered by the HV marker, and its
+  // canonically sorted rectangles in the holder's frame.
+  repeated WellPart parts = 15;
+}
+
+// One connected well region of a `WellFinding`, with its holder and
+// rectangles in that holder's frame.
+message WellPart {
+  // The direct level-1 instance whose cell holds every n-well shape of this
+  // connected region and every HV marker shape that overlaps it; empty when
+  // the parent holds it (including a well merged with parent n-well or
+  // overlapped by a parent HV marker).
+  string instance = 1;
+  // The declared field and target for `instance`, from `PoolReadings`; empty
+  // when `instance` is empty.
+  string field = 2;
+  string child = 3;
+  // The net that this well's taps tie it to in `instance`'s own net terms;
+  // empty when `instance` is empty.
+  string local_net = 4;
+  // Whether the rule's HV marker covers every shape of this connected well.
+  bool marked = 5;
+  // The connected well's drawn rectangles in `instance`'s top-cell frame (or
+  // the block's own top frame when `instance` is empty), canonically sorted by
+  // (x0, y0, x1, y1) and deduplicated.
+  repeated Rect rects = 6;
 }

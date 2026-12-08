@@ -35,8 +35,9 @@ use std::hash::{Hash, Hasher};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use cell_rust_proto::ledare::Rect as ProtoRect;
 use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
-use geometry::Rect;
+use geometry::{Rect, Transform};
 use signoff_numpy::{sum, sum_sparse};
 use tech::{Resistances, Reversing, Tech};
 
@@ -676,7 +677,9 @@ impl DrawnLayer {
 
 pub struct Drawn<'a> {
     shapes: HashMap<String, DrawnLayer>,
+    cell_shapes: &'a [crate::Shape],
     owners: &'a [Holder],
+    transforms: Option<&'a HashMap<String, Transform>>,
     none: Holder,
 }
 
@@ -688,7 +691,28 @@ impl<'a> Drawn<'a> {
     /// `network`'s shapes, of `cell`'s, each with its index among them, by
     /// which `owners` says what holds it, each the cell's own where it says
     /// nothing.
-    pub fn of(network: &Network, cell: &Cell, owners: &'a [Holder]) -> Drawn<'a> {
+    pub fn of(network: &Network, cell: &'a Cell, owners: &'a [Holder]) -> Drawn<'a> {
+        Self::of_with_transforms(network, cell, owners, None)
+    }
+
+    /// As [`Drawn::of`], carrying level-1 instance transforms so holder-owned
+    /// rectangles can be converted into the direct instance's own top-cell
+    /// frame via `Transform::checked_inverse`.
+    pub fn with_transforms(
+        network: &Network,
+        cell: &'a Cell,
+        owners: &'a [Holder],
+        transforms: &'a HashMap<String, Transform>,
+    ) -> Drawn<'a> {
+        Self::of_with_transforms(network, cell, owners, Some(transforms))
+    }
+
+    fn of_with_transforms(
+        network: &Network,
+        cell: &'a Cell,
+        owners: &'a [Holder],
+        transforms: Option<&'a HashMap<String, Transform>>,
+    ) -> Drawn<'a> {
         Drawn {
             shapes: (network.shapes.iter())
                 .map(|(layer, ks)| {
@@ -704,7 +728,9 @@ impl<'a> Drawn<'a> {
                     )
                 })
                 .collect(),
+            cell_shapes: &cell.shapes,
             owners,
+            transforms,
             none: Default::default(),
         }
     }
@@ -712,6 +738,41 @@ impl<'a> Drawn<'a> {
     /// What holds the cell's shape `k`.
     fn owner(&self, k: usize) -> &Holder {
         self.owners.get(k).unwrap_or(&self.none)
+    }
+
+    /// The cell's shape `k`'s rectangle in the top cell's frame.
+    pub fn shape_rect(&self, k: usize) -> Rect {
+        self.cell_shapes[k].rect
+    }
+
+    /// Converts top-frame `rects` into `instance`'s own top-cell frame via
+    /// `Transform::checked_inverse()` when `instance` is non-empty (or keeps
+    /// them in the block's own top-cell frame when `instance` is empty),
+    /// canonically sorted by `(x0, y0, x1, y1)` and deduplicated.
+    pub fn local_rects(&self, rects: &[Rect], instance: &str) -> Vec<ProtoRect> {
+        let inv = if instance.is_empty() {
+            None
+        } else {
+            self.transforms
+                .and_then(|t| t.get(instance))
+                .and_then(Transform::checked_inverse)
+        };
+        let mut local: Vec<Rect> = rects
+            .iter()
+            .map(|r| inv.and_then(|t| t.checked_rect(r)).unwrap_or(*r))
+            .collect();
+        local.sort_unstable();
+        local.dedup();
+        local
+            .into_iter()
+            .map(|r| ProtoRect {
+                x0: r.x0,
+                y0: r.y0,
+                x1: r.x1,
+                y1: r.y1,
+                ..Default::default()
+            })
+            .collect()
     }
 
     /// The net's drawn shapes on `layer`.
@@ -1070,9 +1131,40 @@ pub fn measure_states_with_groups(
     aspect: f64,
     groups: Option<&RegionGroups>,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
+    measure_states_with_transforms_and_groups(
+        cell,
+        held,
+        None,
+        rules,
+        tech,
+        temperature_c,
+        states,
+        size,
+        aspect,
+        groups,
+    )
+}
+
+/// As [`measure_states_with_groups`], also passing level-1 instance transforms
+/// so `WireCurrent.local_shapes` is recorded in each direct holder's own
+/// top-cell frame.
+#[allow(clippy::too_many_arguments)]
+pub fn measure_states_with_transforms_and_groups(
+    cell: &Cell,
+    held: &[(String, String)],
+    transforms: Option<&HashMap<String, Transform>>,
+    rules: &Rules,
+    tech: &Tech,
+    temperature_c: f64,
+    states: &[State<'_>],
+    size: MeshSize,
+    aspect: f64,
+    groups: Option<&RegionGroups>,
+) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     measure_states_with_options_and_groups(
         cell,
         held,
+        transforms,
         rules,
         tech,
         temperature_c,
@@ -1101,6 +1193,7 @@ pub(crate) fn measure_states_with_budgets(
     measure_states_with_options_and_groups(
         cell,
         held,
+        None,
         rules,
         tech,
         temperature_c,
@@ -1130,6 +1223,7 @@ pub(crate) fn measure_states_with_options(
     measure_states_with_options_and_groups(
         cell,
         held,
+        None,
         rules,
         tech,
         temperature_c,
@@ -1146,6 +1240,7 @@ pub(crate) fn measure_states_with_options(
 pub(crate) fn measure_states_with_options_and_groups(
     cell: &Cell,
     held: &[(String, String)],
+    transforms: Option<&HashMap<String, Transform>>,
     rules: &Rules,
     tech: &Tech,
     temperature_c: f64,
@@ -1236,7 +1331,7 @@ pub(crate) fn measure_states_with_options_and_groups(
             else {
                 return Ok(());
             };
-            let drawn = Drawn::of(&network, cell, held);
+            let drawn = Drawn::of_with_transforms(&network, cell, held, transforms);
             let mut layers = layers(&network, &worst, &drawn, states)?;
             layers.sort_by_key(|l| order.get(&l.layer).copied().unwrap_or(order.len()));
             nets.push(NetCurrent {
@@ -5362,6 +5457,8 @@ impl Report<'_> {
         let (at, resistances, exit, figure) = self.named_by(by);
         let (x, y) = section.middle();
         let (instance, instance_net) = self.drawn.holder(section);
+        let crossed = self.drawn.crossed(section);
+        let local_shapes = self.drawn.local_rects(&crossed, &instance);
         let mut wire = WireCurrent {
             value_ma: value,
             limit_ma: limit,
@@ -5374,12 +5471,8 @@ impl Report<'_> {
             condition: at.condition().to_string(),
             resistances: resistances.to_string(),
             exit: exit.to_string(),
-            shapes: self
-                .drawn
-                .crossed(section)
-                .iter()
-                .map(|r| r.to_string())
-                .collect(),
+            shapes: crossed.iter().map(|r| r.to_string()).collect(),
+            local_shapes,
             instance,
             instance_net,
             ..Default::default()
@@ -5396,6 +5489,12 @@ impl Report<'_> {
         let (value, limit, by) = naming(store, k, zero);
         let (at, resistances, exit, figure) = self.named_by(by);
         let (instance, instance_net) = self.drawn.cut_holder(cut.shapes.as_slice());
+        let cut_rects: Vec<Rect> = cut
+            .shapes
+            .iter()
+            .map(|&idx| self.drawn.shape_rect(idx))
+            .collect();
+        let local_shapes = self.drawn.local_rects(&cut_rects, &instance);
         let mut wire = WireCurrent {
             value_ma: value,
             limit_ma: limit,
@@ -5409,6 +5508,8 @@ impl Report<'_> {
             condition: at.condition().to_string(),
             resistances: resistances.to_string(),
             exit: exit.to_string(),
+            shapes: cut_rects.iter().map(|r| r.to_string()).collect(),
+            local_shapes,
             instance,
             instance_net,
             ..Default::default()

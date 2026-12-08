@@ -193,6 +193,7 @@ fn worst_own(layer: &LayerCurrent) -> Option<usize> {
     let bare = |wire: &WireCurrent| {
         WireCurrent {
             child: String::new(),
+            field: String::new(),
             inner: String::new(),
             ..wire.clone()
         }

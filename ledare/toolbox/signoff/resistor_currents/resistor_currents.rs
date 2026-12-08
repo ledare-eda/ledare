@@ -144,6 +144,7 @@ pub fn held(
         .map_err(|e| Raised::new(Class::QuantityError, e.to_string()))?;
     let holds = signoff_holding::held(&value, limit, &beyond)
         .unwrap_or_else(|never: Infallible| match never {});
+    found.beyond_ma_per_um = beyond;
     found.limit_ma_per_um = holds.limit;
     found.ratio = holds.ratio;
     found.over = holds.over;
@@ -178,6 +179,13 @@ fn finding(
             "float division by zero",
         ));
     }
+    let (instance, local_item) = match placed.instances.split_first() {
+        Some((first, rest)) => (
+            first.clone(),
+            signoff_items::device(rest, &placed.device.name),
+        ),
+        None => (String::new(), String::new()),
+    };
     Ok(ResistorCurrentFinding {
         item: signoff_items::device(&placed.instances, &placed.device.name),
         device_class: resistor.device_class.clone(),
@@ -186,6 +194,8 @@ fn finding(
         ma_per_um: ma / width,
         state: at.state.clone(),
         condition: at.condition.clone(),
+        instance,
+        local_item,
         ..Default::default()
     })
 }
@@ -453,6 +463,21 @@ where
     if !report.activities.is_empty() {
         let found = transient_findings(&devices, &periods, &fetch)?;
         report.transients.extend(found);
+    }
+    for finding in report
+        .resistors
+        .iter_mut()
+        .chain(report.transients.iter_mut())
+    {
+        if finding.instance.is_empty() {
+            continue;
+        }
+        if let Some(target) = readings.0.children.get(&finding.instance) {
+            finding.child = target.clone();
+        }
+        if let Some(field) = readings.0.child_fields.get(&finding.instance) {
+            finding.field = field.clone();
+        }
     }
     Ok(())
 }

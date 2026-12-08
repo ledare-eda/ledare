@@ -34,6 +34,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use cell_rust_proto::ledare::Rect as ProtoRect;
 #[cfg(test)]
 use em_network::measuring::Potentials;
 use em_network::measuring::{
@@ -46,6 +47,7 @@ use em_network::{
     each_network_with_budgets,
 };
 pub use em_network::{MESH_ASPECT, MESH_SIZE};
+use geometry::Transform;
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
 
@@ -100,6 +102,7 @@ pub struct Run {
     pub resistances: &'static str,
     pub exit: String,
     pub shapes: Vec<String>,
+    pub local_shapes: Vec<ProtoRect>,
     pub instance: String,
     pub instance_net: String,
     pub drop_mv: f64,
@@ -164,6 +167,35 @@ pub fn measure_poly_entering(
     measure_poly_entering_with_budgets(
         cell,
         held,
+        None,
+        rules,
+        tech,
+        states,
+        poly,
+        size,
+        aspect,
+        NetworkBudgets::streaming(),
+    )
+}
+
+/// Like [`measure_poly_entering`], carrying direct level-1 instance transforms
+/// so each run records `local_shapes` in its holder's top-cell frame.
+#[allow(clippy::too_many_arguments)]
+pub fn measure_poly_entering_with_transforms(
+    cell: &Cell,
+    held: &[(String, String)],
+    transforms: &HashMap<String, Transform>,
+    rules: &Rules,
+    tech: &Tech,
+    states: &[Entering],
+    poly: Sheets,
+    size: MeshSize,
+    aspect: f64,
+) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
+    measure_poly_entering_with_budgets(
+        cell,
+        held,
+        Some(transforms),
         rules,
         tech,
         states,
@@ -178,6 +210,7 @@ pub fn measure_poly_entering(
 fn measure_poly_entering_with_budgets(
     cell: &Cell,
     held: &[(String, String)],
+    transforms: Option<&HashMap<String, Transform>>,
     rules: &Rules,
     tech: &Tech,
     states: &[Entering],
@@ -189,6 +222,7 @@ fn measure_poly_entering_with_budgets(
     measure_poly_entering_with_options(
         cell,
         held,
+        transforms,
         rules,
         tech,
         states,
@@ -204,6 +238,7 @@ fn measure_poly_entering_with_budgets(
 fn measure_poly_entering_with_options(
     cell: &Cell,
     held: &[(String, String)],
+    transforms: Option<&HashMap<String, Transform>>,
     rules: &Rules,
     tech: &Tech,
     states: &[Entering],
@@ -251,6 +286,7 @@ fn measure_poly_entering_with_options(
                 network: &network,
                 cell,
                 held,
+                transforms,
                 tech,
                 states,
                 amperes: &amperes,
@@ -273,6 +309,7 @@ struct Net<'a> {
     network: &'a Network,
     cell: &'a Cell,
     held: &'a [(String, String)],
+    transforms: Option<&'a HashMap<String, Transform>>,
     tech: &'a Tech,
     states: &'a [Entering],
     amperes: &'a [HashMap<i64, &'a [f64]>],
@@ -601,7 +638,10 @@ impl<'a> Net<'a> {
         // carry; the potential on either side of each cross-section, the
         // mean of its cells' there; and each run's rows of those, and its
         // cells.
-        let drawn = Drawn::of(network, self.cell, self.held);
+        let drawn = match self.transforms {
+            Some(transforms) => Drawn::with_transforms(network, self.cell, self.held, transforms),
+            None => Drawn::of(network, self.cell, self.held),
+        };
         let groups = wires(network, ks, &drawn)?;
         let (low, high) = averaging(network, ks)?;
         let row_of: HashMap<usize, usize> = ks.iter().enumerate().map(|(r, &k)| (k, r)).collect();
@@ -802,17 +842,18 @@ impl<'a> Net<'a> {
         let drops = &measurement.drops;
         let zero = section.names.zero();
         let drop_zero = drops.names.zero();
-        let carrying_groups = (poly_runs.groups.iter())
+        let carrying_sections: usize = (poly_runs.groups.iter())
             .filter(|group| {
                 group.iter().any(|&k| {
                     let s = &network.sections[k];
                     section.key[k] >= 0.0 && section.value[k] * s.length() / 1e6 >= FLOOR
                 })
             })
-            .count();
+            .map(Vec::len)
+            .sum();
         poly_runs
             .drawn
-            .prepare_layer("poly", carrying_groups.saturating_mul(2));
+            .prepare_layer("poly", carrying_sections.saturating_mul(2));
         for (i, group) in poly_runs.groups.iter().enumerate() {
             let carrying: Vec<usize> = (group.iter().copied())
                 .filter(|&k| {
@@ -840,7 +881,34 @@ impl<'a> Net<'a> {
                 .get(named_by as usize)
                 .ok_or_else(|| Raised::Index("list index out of range".to_string()))?;
             let (x, y) = s.middle();
-            let (instance, instance_net) = poly_runs.drawn.holder(s);
+            // Whole-run holder: every cross-section of the straight run must
+            // belong to the same direct level-1 instance (and child net); any
+            // section crossing a parent shape or another child yields "".
+            let mut run_holder: Option<(String, String)> = None;
+            let mut same_holder = true;
+            let mut run_rects: Vec<geometry::Rect> = Vec::new();
+            for &j in group {
+                let sec = &network.sections[j];
+                if same_holder {
+                    let h = poly_runs.drawn.holder(sec);
+                    if h.0.is_empty() {
+                        same_holder = false;
+                        run_holder = None;
+                    } else {
+                        match &run_holder {
+                            None => run_holder = Some(h),
+                            Some(first) if *first == h => {}
+                            Some(_) => {
+                                same_holder = false;
+                                run_holder = None;
+                            }
+                        }
+                    }
+                }
+                run_rects.extend(poly_runs.drawn.crossed(sec));
+            }
+            let (instance, instance_net) = run_holder.unwrap_or_default();
+            let local_shapes = poly_runs.drawn.local_rects(&run_rects, &instance);
             let drop_mv = python_max(drops.most[i], 0.0);
             let mut dropped = drops.by[i].clone();
             // A drop has no limit: no figure of it is over one.
@@ -877,6 +945,7 @@ impl<'a> Net<'a> {
                     .iter()
                     .map(|r| r.to_string())
                     .collect(),
+                local_shapes,
                 instance,
                 instance_net,
                 drop_mv: shown,

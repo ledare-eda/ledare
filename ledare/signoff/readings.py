@@ -372,10 +372,15 @@ class Readings:
 
     @property
     def children(self) -> Mapping[str, str]:
-        """The target of the child that each instance of the block's own
-        module places, by instance, where the electromigration check's
-        children name one."""
+        """The target of the child that each level-1 instance of the block's
+        own module places, by instance."""
         return dict(self.message.children)
+
+    @property
+    def child_fields(self) -> Mapping[str, str]:
+        """The parent's declared child field name that each level-1 instance
+        of the block's own module fills, by instance."""
+        return dict(self.message.child_fields)
 
     def complete(self) -> PoolReadings:
         """The readings whole, the pool's part read where a sweep or a test

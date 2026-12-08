@@ -20,7 +20,10 @@ package(
 proto_library(
     name = "poly_currents_report_proto",
     srcs = ["poly_currents_report.proto"],
-    deps = ["//ledare/pdk:estimated_figure_proto"],
+    deps = [
+        "//ledare/layout:cell_proto",
+        "//ledare/pdk:estimated_figure_proto",
+    ],
 )
 
 py_proto_library(
@@ -33,7 +36,10 @@ py_proto_library(
 buffa_rust_library(
     name = "poly_currents_report_rust_proto",
     proto = ":poly_currents_report_proto",
-    deps = ["//ledare/pdk:estimated_figure_rust_proto"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+    ],
 )
 
 # The compiled poly check configuration (the PDK's own `PolyCurrents`, its

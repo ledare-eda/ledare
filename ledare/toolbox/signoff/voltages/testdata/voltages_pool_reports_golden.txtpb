@@ -1868,6 +1868,7 @@ reports {
         beyond_v: 0.40000000000000036
         volts: 4.03
       }
+      beyond_v: 4.0299939700000005
       sources: "GF180MCU design manual, 14.1"
     }
     terminals {
@@ -1988,6 +1989,7 @@ reports {
         beyond_v: 0.2
         volts: -0.2
       }
+      beyond_v: 3.82999417
       sources: "GF180MCU design manual, 14.1"
     }
     terminals {

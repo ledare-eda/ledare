@@ -76,19 +76,26 @@ READERS: Mapping[str, Reads] = {
     "electromigration": Reads(
         currents=True, voltages=False, steering=True, children=True
     ),
-    "high_voltage_wells": Reads(currents=False, voltages=True, dut=True),
+    "high_voltage_wells": Reads(currents=False, voltages=True, dut=True, children=True),
     # Each DC state's currents and voltages, and each activity's channels
     # of the check's own pool (ledare/signoff/measure/channels_plan.rs).
     "hot_carriers": Reads(
-        currents=True, voltages=True, periods=False, channels=True, dut=True
+        currents=True,
+        voltages=True,
+        periods=False,
+        channels=True,
+        dut=True,
+        children=True,
     ),
     # The DC states' currents alone, as the poly checks hold no activity's
     # (poly_currents.rs's `measure_target`).
-    "narrow_poly": Reads(currents=True, voltages=False, periods=False),
-    "poly_currents": Reads(currents=True, voltages=False, periods=False),
-    "preferred_resistor_currents": Reads(currents=True, voltages=False, dut=True),
-    "resistor_currents": Reads(currents=True, voltages=False, dut=True),
-    "voltages": Reads(currents=False, voltages=True, dut=True),
+    "narrow_poly": Reads(currents=True, voltages=False, periods=False, children=True),
+    "poly_currents": Reads(currents=True, voltages=False, periods=False, children=True),
+    "preferred_resistor_currents": Reads(
+        currents=True, voltages=False, dut=True, children=True
+    ),
+    "resistor_currents": Reads(currents=True, voltages=False, dut=True, children=True),
+    "voltages": Reads(currents=False, voltages=True, dut=True, children=True),
 }
 
 
@@ -126,26 +133,47 @@ def declared_part(
     return found
 
 
-def children_of(dut: Block, children: Sequence[Child]) -> dict[str, str]:
-    """The target of the child of `children` that each instance of `dut`'s
-    own module places, by instance, where one is the block that it places,
-    by its generator and its parameters (check.py's `mark_children`)."""
-    found: dict[str, str] = {}
+def children_of(
+    dut: Block, children: Sequence[Child]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The target and declared field name of the child of `children` that
+    each level-1 instance of `dut`'s own module places, by instance: matched
+    by `dut.child_fields[instance]` when declared (and verified against the
+    placed block's generator and parameters), so two fields sharing one
+    generator and parameters map to their own distinct targets and fields."""
+    targets: dict[str, str] = {}
+    fields: dict[str, str] = {}
+    child_fields = dut.child_fields
     for instance, placed in dut.blocks.items():
         origin = placed.origin
         if origin is None:
             continue
-        child = next(
-            (
-                c
-                for c in children
-                if c.generator is origin.generator and c.parameters == origin.parameters
-            ),
-            None,
-        )
+        declared = child_fields.get(instance)
+        if declared is not None:
+            child = next(
+                (
+                    c
+                    for c in children
+                    if c.field == declared
+                    and c.generator is origin.generator
+                    and c.parameters == origin.parameters
+                ),
+                None,
+            )
+        else:
+            child = next(
+                (
+                    c
+                    for c in children
+                    if c.generator is origin.generator
+                    and c.parameters == origin.parameters
+                ),
+                None,
+            )
         if child is not None:
-            found[instance] = child.target
-    return found
+            targets[instance] = child.target
+            fields[instance] = child.field
+    return targets, fields
 
 
 def base(
@@ -173,7 +201,9 @@ def base(
     if reads.dut:
         found.dut.CopyFrom(spec.dut.package)
     if reads.children:
-        found.children.update(children_of(spec.dut, children))
+        targets, fields = children_of(spec.dut, children)
+        found.children.update(targets)
+        found.child_fields.update(fields)
     return found
 
 

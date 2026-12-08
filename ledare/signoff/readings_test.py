@@ -35,6 +35,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.requirements import RequirementError
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
 from ledare.signoff import (
     fixture_files,
@@ -268,14 +269,15 @@ class FieldsTest(unittest.TestCase):
 
     def test_the_electromigration_checks_steering_and_children(self) -> None:
         """Its readings name each steered state's and activity's inputs, why
-        the use holds none, and the child that each instance places, by its
-        generator and its parameters; no other check's readings hold them."""
+        the use holds none, and every participating pool check records each
+        level-1 instance's exact declared child target and field (while
+        diode_bias records neither)."""
         use = Use(lifetime=lifetime(125, (1.0,)))
         spec = _Steering(
             chain(units.um(2), GF180), GF180, units.um(2), requirements=use
         )
         stage = Child(
-            "stage",
+            "inv",
             "//t:inverter",
             f"{inverter.module}:{inverter.name}",
             inverter,
@@ -307,6 +309,7 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual(read.steered_states, {"balanced": None, "high_inp": "inp"})
         self.assertIsNone(read.no_steering)
         self.assertEqual(read.children, {"X1": "//t:inverter", "X2": "//t:inverter"})
+        self.assertEqual(read.child_fields, {"X1": "inv", "X2": "inv"})
         # A child of the same generator at other parameters is no instance's.
         larger = Child(
             stage.field,
@@ -316,11 +319,31 @@ class FieldsTest(unittest.TestCase):
             stage.path,
             units.um(3),
         )
-        self.assertEqual(pool_readings.children_of(spec.dut, [larger]), {})
-        other = pool_readings.base(spec, TARGET, GF180.name, "voltages", [stage])
-        self.assertEqual(dict(other.children), {})
-        self.assertFalse(any(s.HasField("steered") for s in other.declared.states))
-        self.assertFalse(any(a.steered for a in other.declared.activities))
+        self.assertEqual(pool_readings.children_of(spec.dut, [larger]), ({}, {}))
+        # All participating pool checks record children and child_fields;
+        # steering stays electromigration-only; diode_bias records neither.
+        for check, reads in pool_readings.READERS.items():
+            other = pool_readings.base(spec, TARGET, GF180.name, check, [stage])
+            if reads.children:
+                self.assertEqual(
+                    dict(other.children),
+                    {"X1": "//t:inverter", "X2": "//t:inverter"},
+                    check,
+                )
+                self.assertEqual(
+                    dict(other.child_fields), {"X1": "inv", "X2": "inv"}, check
+                )
+            else:
+                self.assertEqual(check, "diode_bias")
+                self.assertEqual(dict(other.children), {})
+                self.assertEqual(dict(other.child_fields), {})
+            if check != "electromigration":
+                self.assertFalse(
+                    any(s.HasField("steered") for s in other.declared.states), check
+                )
+                self.assertFalse(
+                    any(a.steered for a in other.declared.activities), check
+                )
         following = _Following(
             chain(units.um(2), GF180), GF180, units.um(2), requirements=use
         )
@@ -330,6 +353,46 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual(refused.no_steering, "a follower of a DC level")
         self.assertEqual(refused.no_activity, "a follower")
         self.assertEqual(refused.children, {})
+        self.assertEqual(refused.child_fields, {})
+
+    def test_two_fields_with_same_generator_and_parameters_stay_distinct(self) -> None:
+        """Two fields sharing one generator and parameters map each instance
+        to its own declared target and field regardless of Child list order."""
+
+        @schematic_script(
+            parameters=units_pb2.Length,
+            children={"first": inverter, "second": inverter},
+        )
+        def dual(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
+            return """
+            ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+            instance("X1", child("first"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+            instance("X2", child("second"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+            """
+
+        dut = dual(units.um(2), GF180)
+        first = Child(
+            "first",
+            "//t:inverter_a",
+            f"{inverter.module}:{inverter.name}",
+            inverter,
+            "",
+            units.um(2),
+        )
+        second = Child(
+            "second",
+            "//t:inverter_b",
+            f"{inverter.module}:{inverter.name}",
+            inverter,
+            "",
+            units.um(2),
+        )
+        expected = (
+            {"X1": "//t:inverter_a", "X2": "//t:inverter_b"},
+            {"X1": "first", "X2": "second"},
+        )
+        self.assertEqual(pool_readings.children_of(dut, [first, second]), expected)
+        self.assertEqual(pool_readings.children_of(dut, [second, first]), expected)
 
 
 def _failed(spec: Spec[Any, Any], check: str, failure: Exception) -> PoolReadings:

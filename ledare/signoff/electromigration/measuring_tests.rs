@@ -3682,7 +3682,8 @@ fn opposing_staircase_grouping_and_exact_crosses() {
         "expected >= 800 unpruned diagonals, got {}",
         diag_indices.len()
     );
-    let drawn = Drawn::of(net, &stair.cell(), &[]);
+    let stair_cell = stair.cell();
+    let drawn = Drawn::of(net, &stair_cell, &[]);
     let grouped = wires(net, &diag_indices, &drawn).expect("wires");
     assert_eq!(
         grouped.len(),
@@ -6993,6 +6994,7 @@ fn switching_rhs_grouping_matches_ungrouped_and_reads_representatives_only() {
     let (base_nets, base_probs) = measure_states_with_options_and_groups(
         &cell,
         &[],
+        None,
         &rules,
         &tech,
         125.0,
@@ -7007,6 +7009,7 @@ fn switching_rhs_grouping_matches_ungrouped_and_reads_representatives_only() {
     let (grp_nets, grp_probs) = measure_states_with_options_and_groups(
         &cell,
         &[],
+        None,
         &rules,
         &tech,
         125.0,
@@ -7330,6 +7333,7 @@ fn switching_rhs_grouping_certifies_peak_ties_floor_cutoff_and_custom_derive_err
     let (tie_grp, tie_grp_probs) = measure_states_with_options_and_groups(
         &tie_cell,
         &[],
+        None,
         &tie_rules,
         &tech,
         125.0,
@@ -7525,4 +7529,146 @@ fn switching_rhs_grouping_certifies_peak_ties_floor_cutoff_and_custom_derive_err
         matches!(&err_grp, Refused::Raised(Raised::Value(msg)) if msg == "error A"),
         "expected storage-order error A, got {err_grp:?}"
     );
+}
+
+/// Wire cross-sections and cut arrays owned by a mirrored + rotated level-1
+/// instance record `shapes` (including cuts!) and canonically sorted
+/// `local_shapes` in the child's own top-cell frame via `checked_inverse()`;
+/// mixed-holder cut arrays or cross-sections revert to parent (`instance == ""`).
+#[test]
+fn wire_and_cut_array_local_shapes_in_mirrored_and_rotated_child_frame() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    let transform = Transform {
+        x: 10_000,
+        y: 20_000,
+        rotation: 90,
+        mirror: true,
+    };
+    let local_diff = rect(0, 0, 1200, 1200);
+    let local_cuts = [
+        rect(600, 600, 820, 820),
+        rect(120, 120, 340, 340),
+        rect(600, 120, 820, 340),
+        rect(120, 600, 340, 820),
+    ];
+    let local_m1 = rect(0, 0, 3200, 1200);
+    let local_pin = rect(2800, 0, 3200, 1200);
+
+    let mut sketch = Sketch::default();
+    let region = sketch.add("diff", transform.rect(&local_diff), "a");
+    sketch.add("nplus", transform.rect(&local_diff), "");
+    for cut in &local_cuts {
+        sketch.add("contact", transform.rect(cut), "a");
+    }
+    sketch.add("m1", transform.rect(&local_m1), "a");
+    sketch.pin("a", "m1", transform.rect(&local_pin));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+    let held = vec![("X1".to_string(), "child_a".to_string()); cell.shapes.len()];
+    let transforms: HashMap<String, Transform> =
+        [("X1".to_string(), transform)].into_iter().collect();
+    let state = entering(None, &[(region, vec![5.0 * MA])]);
+    let refs = [State::Held(&state)];
+
+    let (nets, problems) = measure_states_with_transforms_and_groups(
+        &cell,
+        &held,
+        Some(&transforms),
+        &rules,
+        &tech,
+        125.0,
+        &refs,
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("child-owned wire and cut array");
+    assert!(problems.is_empty(), "{problems:?}");
+    let net = &nets[0];
+
+    let contact = net
+        .layers
+        .iter()
+        .find(|l| l.layer == "contact")
+        .expect("contact layer");
+    let expected_cuts: Vec<ProtoRect> = {
+        let mut sorted = local_cuts.to_vec();
+        sorted.sort_unstable();
+        sorted
+            .into_iter()
+            .map(|r| ProtoRect {
+                x0: r.x0,
+                y0: r.y0,
+                x1: r.x1,
+                y1: r.y1,
+                ..Default::default()
+            })
+            .collect()
+    };
+    assert_eq!(contact.worst.instance, "X1");
+    assert_eq!(contact.worst.instance_net, "child_a");
+    assert_eq!(contact.worst.cuts, 4);
+    assert_eq!(contact.worst.shapes.len(), 4);
+    assert_eq!(contact.worst.local_shapes, expected_cuts);
+    assert!(!contact.over.is_empty());
+    assert_eq!(contact.over[0].shapes.len(), 4);
+    assert_eq!(contact.over[0].local_shapes, expected_cuts);
+
+    let m1 = net
+        .layers
+        .iter()
+        .find(|l| l.layer == "m1")
+        .expect("m1 layer");
+    let expected_m1 = vec![ProtoRect {
+        x0: local_m1.x0,
+        y0: local_m1.y0,
+        x1: local_m1.x1,
+        y1: local_m1.y1,
+        ..Default::default()
+    }];
+    assert_eq!(m1.worst.instance, "X1");
+    assert_eq!(m1.worst.instance_net, "child_a");
+    assert_eq!(m1.worst.local_shapes, expected_m1);
+    assert!(!m1.over.is_empty());
+    assert_eq!(m1.over[0].local_shapes, expected_m1);
+
+    // Mixed holder on one cut of the 2x2 array: whole array belongs to parent (""),
+    // and local_shapes are recorded in the top-cell frame, sorted canonically.
+    let mut mixed_held = held;
+    mixed_held[2] = (String::new(), String::new());
+    let (mixed_nets, _) = measure_states_with_transforms_and_groups(
+        &cell,
+        &mixed_held,
+        Some(&transforms),
+        &rules,
+        &tech,
+        125.0,
+        &refs,
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("mixed-holder cut array");
+    let mixed_contact = mixed_nets[0]
+        .layers
+        .iter()
+        .find(|l| l.layer == "contact")
+        .expect("mixed contact layer");
+    assert_eq!(mixed_contact.worst.instance, "");
+    assert_eq!(mixed_contact.worst.instance_net, "");
+    let expected_top_cuts: Vec<ProtoRect> = {
+        let mut sorted: Vec<Rect> = local_cuts.iter().map(|r| transform.rect(r)).collect();
+        sorted.sort_unstable();
+        sorted
+            .into_iter()
+            .map(|r| ProtoRect {
+                x0: r.x0,
+                y0: r.y0,
+                x1: r.x1,
+                y1: r.y1,
+                ..Default::default()
+            })
+            .collect()
+    };
+    assert_eq!(mixed_contact.worst.local_shapes, expected_top_cuts);
 }

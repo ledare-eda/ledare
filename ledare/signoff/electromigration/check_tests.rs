@@ -1071,5 +1071,215 @@ fn a_gate_s_current_enters_over_its_channel() {
     assert!(plain.faces.is_empty(), "{:?}", plain.faces);
 }
 
+/// `mark_children` marks `child` and `field` on both `worst` (even when not
+/// over its limit) and every `over` wire/cut, leaving parent-owned entries empty.
+#[test]
+fn mark_children_marks_both_worst_and_over_with_child_and_field() {
+    use electromigration_report_rust_proto::ledare::{
+        ElectromigrationReport, LayerCurrent, NetCurrent, WireCurrent,
+    };
+
+    let wire = |instance: &str| WireCurrent {
+        instance: instance.to_string(),
+        instance_net: if instance.is_empty() {
+            String::new()
+        } else {
+            "vdd".to_string()
+        },
+        ..Default::default()
+    };
+    let mut report = ElectromigrationReport {
+        nets: vec![NetCurrent {
+            net: "vdd".to_string(),
+            layers: vec![
+                // Non-over layer whose worst belongs to X1.
+                LayerCurrent {
+                    layer: "m1".to_string(),
+                    worst: buffa::MessageField::some(wire("X1")),
+                    ..Default::default()
+                },
+                // Over layer with both child-owned and parent-owned wires.
+                LayerCurrent {
+                    layer: "m2".to_string(),
+                    worst: buffa::MessageField::some(wire("X2")),
+                    over: vec![wire("X2"), wire("")],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut readings = PoolReadings::default();
+    readings
+        .children
+        .insert("X1".to_string(), "//t:child_a".to_string());
+    readings
+        .children
+        .insert("X2".to_string(), "//t:child_b".to_string());
+    readings
+        .child_fields
+        .insert("X1".to_string(), "first".to_string());
+    readings
+        .child_fields
+        .insert("X2".to_string(), "second".to_string());
+
+    super::mark_children(&mut report, &readings);
+    let m1 = &report.nets[0].layers[0];
+    assert_eq!(m1.worst.child, "//t:child_a");
+    assert_eq!(m1.worst.field, "first");
+    let m2 = &report.nets[0].layers[1];
+    assert_eq!(m2.worst.child, "//t:child_b");
+    assert_eq!(m2.worst.field, "second");
+    assert_eq!(m2.over[0].child, "//t:child_b");
+    assert_eq!(m2.over[0].field, "second");
+    assert_eq!(m2.over[1].child, "");
+    assert_eq!(m2.over[1].field, "");
+}
+
+/// A level-1 instance whose name contains `'/'` is resolved by direct
+/// placement walk rather than `split('/')`, never colliding with a sibling
+/// sharing its prefix.
+#[test]
+fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{
+        Cell as ProtoCell, Geometry, Library, Placement, Rect as ProtoRect, Shape as ProtoShape,
+        cell::Body,
+    };
+    use circuit_rust_proto::ledare::{
+        Connection, Instance as CircuitInstance, Module, Netlist, Package, Port, module,
+    };
+
+    let proto_rect = |x0, y0, x1, y1| {
+        MessageField::some(ProtoRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        })
+    };
+    let leaf = ProtoCell {
+        name: "leaf".to_string(),
+        body: Some(Body::Geometry(Box::new(Geometry {
+            shapes: vec![ProtoShape {
+                layer: "m1".to_string(),
+                rect: proto_rect(0, 0, 500, 500),
+                net: "p".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = ProtoCell {
+        name: "top".to_string(),
+        body: Some(Body::Geometry(Box::new(Geometry {
+            placements: vec![
+                Placement {
+                    name: "A".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 1000,
+                    y: 0,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "A/B".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 5000,
+                    y: 2000,
+                    rotation: 90,
+                    mirror: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![leaf, top],
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("tree");
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "leaf".to_string(),
+                ports: vec![Port {
+                    name: "p".to_string(),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["p".to_string()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "top".to_string(),
+                ports: vec![
+                    Port {
+                        name: "n1".to_string(),
+                        ..Default::default()
+                    },
+                    Port {
+                        name: "n2".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["n1".to_string(), "n2".to_string()],
+                    instances: vec![
+                        CircuitInstance {
+                            name: "A".to_string(),
+                            module: "leaf".to_string(),
+                            connections: vec![Connection {
+                                port: "p".to_string(),
+                                net: "n1".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                        CircuitInstance {
+                            name: "A/B".to_string(),
+                            module: "leaf".to_string(),
+                            connections: vec![Connection {
+                                port: "p".to_string(),
+                                net: "n2".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let flat = Flat::of(&tree, &package).expect("flat");
+    assert_eq!(
+        flat.held,
+        vec![
+            ("A".to_string(), "p".to_string()),
+            ("A/B".to_string(), "p".to_string()),
+        ]
+    );
+    assert_eq!(
+        flat.instance_transforms["A/B"],
+        geometry::Transform {
+            x: 5000,
+            y: 2000,
+            rotation: 90,
+            mirror: true,
+        }
+    );
+}
+
 #[path = "check_stored_tests.rs"]
 mod stored;

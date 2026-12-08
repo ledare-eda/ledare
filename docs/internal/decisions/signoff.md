@@ -6421,28 +6421,73 @@ excused as the child's could grow past what the child's own test finds, unseen.
 The report says whose a wire is, for a reader: the instance one level down whose
 cell holds every shape that a cross-section crosses, or every cut of an array
 (`WireCurrent.instance`, with its net as that cell names it, `instance_net`),
-and, where that instance is a child placed at its parameters whose own target
-lists that net and layer too, the child's target (`inner`): the action names the
-child placed at its parameters whose cell holds it (`child`, from the parent's
-children, `--child`), and the test marks it where that child's own target lists
-the net and layer (`--listed-child`, by the child's target), from the parent's
-LedareBlockInfo; it doesn't check that the cell placed is the one that the
-child's own test measures, which the matching test does. No child lists a
-shortfall today, so the reading changes no verdict. *Rejected:* a block of
-blocks reported as unchecked, as steps 2 to 5 did (its wires, which carry its
-children's currents, would go unchecked, and a block of blocks with a DC state
-could never pass: its opt-out is refused, and an exceptions file can't list what
-isn't measured); a shortfall in a child's cell the child's where its own target
-lists it within its `at_most` (a parent could drive a child's listed wire past
-the child's own figure, up to its bound, unseen, the growth that decision 6
-rejects); a shortfall the child's, as the matching test's rule reads it, only
-where the child's own test finds it by as much, its own figure no less than the
-parent's (it waited for the check's report to be a build output, which a
-parent's test could read, as it is since proposals/done/signoff.md's step 2c; no
-step has built the reading yet; framework_feedback.md); each child measured
-alone with the currents that the parent puts through its ports (the parent's
-wires over and between its children would go unchecked, and a child's cell isn't
-a cell with pins where the parent joins it).
+with the rectangles of those shapes or cuts in the holder's top-cell frame
+(`local_shapes`), and, where that instance is a child placed at its parameters,
+the declared field's own target (`child`) and field name (`field`) on both
+`worst` and `over`, plus `inner` where the child's target lists that net and
+layer too (`--listed-child`, from the parent's LedareBlockInfo); it doesn't
+check that the cell placed is the one that the child's own test measures, which
+the matching test does. No child lists a shortfall today, so the reading changes
+no verdict. *Rejected:* a block of blocks reported as unchecked, as steps 2 to 5
+did (its wires, which carry its children's currents, would go unchecked, and a
+block of blocks with a DC state could never pass: its opt-out is refused, and an
+exceptions file can't list what isn't measured); a shortfall in a child's cell
+the child's where its own target lists it within its `at_most` (a parent could
+drive a child's listed wire past the child's own figure, up to its bound,
+unseen, the growth that decision 6 rejects); a shortfall the child's, as the
+matching test's rule reads it, only where the child's own test finds it by as
+much, its own figure no less than the parent's (it waited for the check's report
+to be a build output, which a parent's test could read, as it is since
+proposals/done/signoff.md's step 2c; step 1c records the provenance, atoms and
+components while verdict inheritance waits for step 4; framework_feedback.md);
+each child measured alone with the currents that the parent puts through its
+ports (the parent's wires over and between its children would go unchecked, and
+a child's cell isn't a cell with pins where the parent joins it).
+
+**Pool readings map each level-1 instance to its declared field's own target and
+field name, and the participating pool reports record per-finding holders,
+holder-frame atoms and comparison components.** `children_of`
+(toolbox/signoff/pools/pool_readings.rs and signoff/pool_readings.py) maps each
+direct level-1 instance that fills a declared child field at that field's
+parameters to that field's exact target (`PoolReadings.children`) and declared
+field name (`PoolReadings.child_fields`), never substituting the first child
+that shares the same generator and parameters. Readings populate both maps for
+all eight pool checks that participate in inherited shortfalls
+(`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+`preferred_resistor_currents`, `poly_currents`, `narrow_poly`,
+`high_voltage_wells`), and leave `children` off for `diode_bias` because no
+listing accepts a diode over its figure so every level judges every diode.
+Level-1 holders are resolved directly from the placement walk
+(`Tree::cells()[0].instances` or `Placed.instances`), never by splitting joined
+paths on `'/'`. Cell-reading pool checks convert holder-owned top-frame
+rectangles into the direct level-1 instance's top-cell frame via
+`Transform::checked_inverse()`, canonically sorted by `(x0, y0, x1, y1)` and
+deduplicated: `electromigration` records `field` and `local_shapes` on both
+`worst` and `over` for wire cross-sections and cut arrays alike (recording
+`shapes` on cut arrays too); `poly_currents` and `narrow_poly` record `field`,
+`child`, and `local_shapes` on `PolyRun` and require every cross-section of the
+entire straight run to share that single holder; `high_voltage_wells` records
+`beyond_v` and per-connected-well `WellPart`s (`instance`, `field`, `child`,
+`local_net` in the child's own `Nets`, `marked`, and holder-frame `rects`) on
+`WellFinding`, attributing a well to a level-1 instance only when every n-well
+polygon in the connected region and every overlapping HV marker shape belongs to
+that single instance. Circuit-reading pool checks record `instance`, `field`,
+`child`, and holder-frame names alongside exact comparison components:
+`voltages` records them on `terminals` and `transients` (never on class-level
+`supplies`, which belong to the parent's use), preserves `beyond_v` on every
+over-limit, estimate, or `past` finding, and records `local_node` and `on_port`
+on `VoltageCause`; `hot_carriers` records `local_device` and
+`aging_critical_from_child` on `HotCarrierDevice`; `resistor_currents` and
+`preferred_resistor_currents` record `local_item` and `beyond_ma_per_um` on
+`ResistorCurrentFinding`. *Why:* step 4's inheritance judge matches a parent's
+part against the exact child field's report in the child's frame with zero
+tolerance from the reports alone, without re-reading layouts or circuits.
+*Rejected:* collapsing `children_of` by `(generator, parameters)` (a block and
+its variant of other requirements can be driven differently); splitting paths on
+`'/'` to find the level-1 holder (collides if an instance name contains `'/'`);
+attributing a `PolyRun` by its worst cross-section alone (misattributes a
+straight run that crosses a child boundary); populating `children` for
+`diode_bias` or holders on voltage `supplies` (neither is inheritable).
 
 **Shortfalls are listed by PDK, net and layer, `vdd: m3`, with the worst ratio
 accepted; a target whose block has nothing to read names the check in

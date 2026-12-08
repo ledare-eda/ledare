@@ -20,11 +20,12 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::convert::Infallible;
 
+use cell_rust_proto::ledare::Rect as ProtoRect;
 use cell_tree::{Nets, Tree};
-use circuit_rust_proto::ledare::Package;
-use geometry::Rect;
+use circuit_rust_proto::ledare::{Module, Package};
+use geometry::{Rect, Transform};
 use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
-use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport, WellFinding};
+use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport, WellFinding, WellPart};
 use pdk_rust_proto::ledare::Pdk;
 use signoff_devices::series;
 use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, Terminals, VNTOL};
@@ -85,6 +86,11 @@ impl Fault {
 pub trait Drawn<E> {
     fn flat(&self, layers: &[&str]) -> Result<Flat, Fault<E>>;
     fn nets(&self) -> Result<Box<dyn NetNames + '_>, Fault<E>>;
+    /// Each direct named level-1 instance's own `NetNames` (in that child's
+    /// top-cell net terms), keyed by direct level-1 instance name.
+    fn child_nets(&self) -> Result<HashMap<String, Box<dyn NetNames + '_>>, Fault<E>> {
+        Ok(HashMap::new())
+    }
 }
 
 /// The cells of the layout action's library, a tree, the layout of
@@ -101,6 +107,24 @@ impl<E> Drawn<E> for Library<'_> {
 
     fn nets(&self) -> Result<Box<dyn NetNames + '_>, Fault<E>> {
         Ok(Box::new(Nets::new(self.tree, 0, self.package)))
+    }
+
+    fn child_nets(&self) -> Result<HashMap<String, Box<dyn NetNames + '_>>, Fault<E>> {
+        let mut modules: HashMap<&str, &Module> =
+            HashMap::with_capacity(self.package.modules.len());
+        for module in &self.package.modules {
+            modules.insert(module.name.as_str(), module);
+        }
+        let mut found: HashMap<String, Box<dyn NetNames + '_>> = HashMap::new();
+        for inst in &self.tree.cells()[0].instances {
+            if !inst.name.is_empty() {
+                found.insert(
+                    inst.name.clone(),
+                    Box::new(Nets::with_modules(self.tree, inst.cell, &modules)),
+                );
+            }
+        }
+        Ok(found)
     }
 }
 
@@ -120,6 +144,13 @@ pub struct Late<P, D> {
 pub struct Well {
     pub rects: Vec<Rect>,
     pub net: String,
+    /// Direct level-1 instance whose cell holds every n-well shape of this
+    /// connected well, or "" when the parent holds it (including wells merged
+    /// with parent n-well or across instances).
+    pub instance: String,
+    /// This well's net in `instance`'s own net terms, or "" when `instance` is
+    /// empty.
+    pub local_net: String,
 }
 
 /// A net's highest voltage over an activity's period, and how far into the
@@ -132,47 +163,85 @@ pub struct Peak {
 
 /// A shape of the drawn cells, flat, of a layer that the check reads: its
 /// layer, the path of the cell that it is in, as `Cell.flat` names it, its
-/// rectangle where it is in the top cell, and its net.
+/// direct level-1 instance holder and path below it (resolved from the cell
+/// placement walk without splitting `path` on '/'), its rectangle where it is
+/// in the top cell, and its net.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlatShape {
     pub layer: String,
     pub path: String,
+    pub instance: String,
+    pub below: String,
     pub rect: Rect,
     pub net: String,
 }
 
-/// The drawn cells as the check reads them: the top cell's name, and its
-/// shapes, flat, of the layers that it reads, in `Cell.flat`'s order. A
-/// program reads them of the layout action's library (`of_tree`); a binding
-/// is given them of the live cell, as cell.py's `Cell.flat` gives them.
+/// The drawn cells as the check reads them: the top cell's name, its shapes,
+/// flat, of the layers that it reads, in `Cell.flat`'s order, and each direct
+/// named level-1 instance's transform in the top cell. A program reads them of
+/// the layout action's library (`of_tree`); a binding is given them of the
+/// live cell, as cell.py's `Cell.flat` gives them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Flat {
     pub name: String,
     pub shapes: Vec<FlatShape>,
+    pub transforms: HashMap<String, Transform>,
 }
 
 impl Flat {
     /// The shapes of `tree`'s top cell on `layers`, flat: an OverflowError
     /// of a shape placed past 64 bits, of any layer, as `Cell.flat` raised
-    /// it where it met it.
+    /// it where it met it. Walks the top cell and then each direct level-1
+    /// instance so level-1 holders are resolved without splitting paths on '/'.
     pub fn of_tree(tree: &Tree, layers: &[&str]) -> Result<Flat, Raised> {
         let mut shapes = Vec::new();
-        for flat in tree.flat(0) {
-            let flat =
-                flat.map_err(|overflow| Raised::new(Class::OverflowError, overflow.to_string()))?;
-            let shape = flat.message(tree);
+        let top_rects = &tree.cells()[0].rects;
+        for (idx, shape) in tree.geometry(0).shapes.iter().enumerate() {
             if layers.contains(&shape.layer.as_str()) {
                 shapes.push(FlatShape {
                     layer: shape.layer.clone(),
-                    path: flat.path.to_string(),
-                    rect: flat.rect,
+                    path: String::new(),
+                    instance: String::new(),
+                    below: String::new(),
+                    rect: top_rects[idx],
                     net: shape.net.clone(),
                 });
+            }
+        }
+        let mut transforms: HashMap<String, Transform> = HashMap::new();
+        for inst in &tree.cells()[0].instances {
+            if !inst.name.is_empty() {
+                transforms.insert(inst.name.clone(), inst.transform);
+            }
+            for local in tree.flat(inst.cell) {
+                let local = local
+                    .map_err(|overflow| Raised::new(Class::OverflowError, overflow.to_string()))?;
+                let rect = inst.transform.checked_rect(&local.rect).ok_or_else(|| {
+                    Raised::new(Class::OverflowError, cell_tree::Overflow.to_string())
+                })?;
+                let shape = local.message(tree);
+                if layers.contains(&shape.layer.as_str()) {
+                    let below: &str = &local.path;
+                    let path = if below.is_empty() {
+                        inst.name.clone()
+                    } else {
+                        format!("{}/{below}", inst.name)
+                    };
+                    shapes.push(FlatShape {
+                        layer: shape.layer.clone(),
+                        path,
+                        instance: inst.name.clone(),
+                        below: below.to_string(),
+                        rect,
+                        net: shape.net.clone(),
+                    });
+                }
             }
         }
         Ok(Flat {
             name: tree.name(0).to_string(),
             shapes,
+            transforms,
         })
     }
 
@@ -272,6 +341,20 @@ pub fn well_count(flat: &Flat) -> usize {
 /// first shape: a `HighVoltageWellsError` of a well that no tap ties, or
 /// that taps tie to two nets (high_voltage_wells.py's `wells`).
 pub fn wells(flat: &Flat, nets: &dyn NetNames, layer: &str) -> Result<Vec<Well>, Fault> {
+    wells_with_children(flat, nets, &HashMap::new(), layer)
+}
+
+/// Like [`wells`], resolving each direct level-1 instance's own net name
+/// (`Well.local_net`) from `child_nets`. A connected well region carries a
+/// non-empty `instance` only when every n-well shape in the region belongs to
+/// that single named direct level-1 instance and all tapped shapes in the
+/// region resolve to one net in that instance's frame.
+pub fn wells_with_children(
+    flat: &Flat,
+    nets: &dyn NetNames,
+    child_nets: &HashMap<String, Box<dyn NetNames + '_>>,
+    layer: &str,
+) -> Result<Vec<Well>, Fault> {
     let shapes: Vec<&FlatShape> = flat.on(layer).collect();
     let rects: Vec<Rect> = shapes.iter().map(|s| s.rect).collect();
     let mut found = Vec::new();
@@ -302,9 +385,54 @@ pub fn wells(flat: &Flat, nets: &dyn NetNames, layer: &str) -> Result<Vec<Well>,
                 tied.join(", ")
             )));
         }
+        // Every n-well shape in the connected region must share one non-empty
+        // direct level-1 instance, and its tapped shapes must agree on one
+        // non-empty net in that child's own frame.
+        let holder = {
+            let first = shapes[group[0]].instance.as_str();
+            if !first.is_empty() && group.iter().all(|&i| shapes[i].instance == first) {
+                Some(first)
+            } else {
+                None
+            }
+        };
+        let (instance, local_net) = if let Some(inst) = holder {
+            let mut local_tied: Option<Vec<String>> = Some(Vec::new());
+            for &i in &group {
+                if shapes[i].net.is_empty() {
+                    continue;
+                }
+                let resolved = if let Some(cn) = child_nets.get(inst) {
+                    cn.net(&shapes[i].below, &shapes[i].net)
+                } else if shapes[i].below.is_empty() {
+                    shapes[i].net.clone()
+                } else {
+                    local_tied = None;
+                    break;
+                };
+                if let Some(list) = local_tied.as_mut() {
+                    list.push(resolved);
+                }
+            }
+            if let Some(mut list) = local_tied {
+                list.sort();
+                list.dedup();
+                if list.len() == 1 && !list[0].is_empty() {
+                    (inst.to_string(), list.remove(0))
+                } else {
+                    (String::new(), String::new())
+                }
+            } else {
+                (String::new(), String::new())
+            }
+        } else {
+            (String::new(), String::new())
+        };
         found.push(Well {
             rects: members,
             net: tied.remove(0),
+            instance,
+            local_net,
         });
     }
     Ok(found)
@@ -424,6 +552,34 @@ impl<'m> Markers<'m> {
                 .map(|k| Ok::<Rect, Infallible>(self.markers[k])),
         )
         .unwrap_or_else(|never| match never {})
+    }
+
+    /// Whether every marker overlapping any rectangle of `rects` belongs to
+    /// `instance`. Returns `true` when no marker overlaps `rects`. When
+    /// `holders` is shorter than `self.markers` (unattributed markers), any
+    /// overlapping marker returns `false`.
+    pub fn all_overlapping_held_by(
+        &self,
+        rects: &[Rect],
+        holders: &[&str],
+        instance: &str,
+    ) -> bool {
+        let Some(bounds) = Rect::bounding(rects.iter().copied()) else {
+            return true;
+        };
+        let reach = self
+            .by_left
+            .partition_point(|&k| self.markers[k].x0 < bounds.x1);
+        for &k in &self.by_left[..reach] {
+            let marker = &self.markers[k];
+            if marker.overlaps(&bounds) && rects.iter().any(|r| r.overlaps(marker)) {
+                let holder = holders.get(k).copied().unwrap_or("");
+                if holder != instance {
+                    return false;
+                }
+            }
+        }
+        true
     }
 }
 
@@ -565,6 +721,38 @@ pub fn findings(
     states: &[(&At, Dict<String, f64>)],
     periods: &[(&At, Dict<String, Peak>)],
 ) -> Result<Vec<WellFinding>, Fault> {
+    let empty_transforms = HashMap::new();
+    let empty_map = HashMap::new();
+    findings_with_parts(
+        rule,
+        wells,
+        markers,
+        &[],
+        &empty_transforms,
+        &empty_map,
+        &empty_map,
+        states,
+        periods,
+    )
+}
+
+/// Like [`findings`], recording per-well parts on each `WellFinding` with
+/// direct level-1 holder attribution (requiring every n-well polygon in the
+/// connected well and every overlapping HV marker shape to lie in that single
+/// instance), child-frame rectangles via `Transform::checked_inverse()`,
+/// `field`/`child` from `PoolReadings`, and `beyond_v`.
+#[allow(clippy::too_many_arguments)]
+pub fn findings_with_parts<S: std::hash::BuildHasher>(
+    rule: &HighVoltageWellRule,
+    wells: &[Well],
+    markers: &[Rect],
+    marker_holders: &[&str],
+    transforms: &HashMap<String, Transform>,
+    children: &HashMap<String, String, S>,
+    child_fields: &HashMap<String, String, S>,
+    states: &[(&At, Dict<String, f64>)],
+    periods: &[(&At, Dict<String, Peak>)],
+) -> Result<Vec<WellFinding>, Fault> {
     let unset = quantity_rust_proto::ledare::Quantity::default();
     let above = quantity::value_in(rule.above.as_option().unwrap_or(&unset), "V")
         .map_err(|e| Raised::new(Class::QuantityError, e.to_string()))?;
@@ -580,11 +768,72 @@ pub fn findings(
     for (net, on) in by_net.iter() {
         // Each well's, once, where the Python asked twice of the same.
         let marks: Vec<bool> = on.iter().map(|w| index.cover(&w.rects)).collect();
+        let parts: Vec<WellPart> = on
+            .iter()
+            .zip(&marks)
+            .map(|(well, &is_marked)| {
+                let held_by_child = !well.instance.is_empty()
+                    && index.all_overlapping_held_by(&well.rects, marker_holders, &well.instance);
+                let mut instance = if held_by_child {
+                    well.instance.clone()
+                } else {
+                    String::new()
+                };
+                // Transform rectangles into `instance`'s top-cell frame via
+                // `checked_inverse()`. If inverse or rectangle transform fails,
+                // fall back to parent ownership so `rects` never mismatch
+                // `instance`'s coordinate frame.
+                let mut local_rects: Option<Vec<Rect>> = if instance.is_empty() {
+                    Some(well.rects.clone())
+                } else if let Some(t) = transforms.get(&instance) {
+                    t.checked_inverse()
+                        .and_then(|inv| well.rects.iter().map(|r| inv.checked_rect(r)).collect())
+                } else {
+                    Some(well.rects.clone())
+                };
+                if local_rects.is_none() {
+                    instance.clear();
+                    local_rects = Some(well.rects.clone());
+                }
+                let mut rects = local_rects.expect("well rects");
+                rects.sort_unstable();
+                rects.dedup();
+                let proto_rects: Vec<ProtoRect> = rects
+                    .into_iter()
+                    .map(|r| ProtoRect {
+                        x0: r.x0,
+                        y0: r.y0,
+                        x1: r.x1,
+                        y1: r.y1,
+                        ..Default::default()
+                    })
+                    .collect();
+                let (field, child, local_net) = if instance.is_empty() {
+                    (String::new(), String::new(), String::new())
+                } else {
+                    (
+                        child_fields.get(&instance).cloned().unwrap_or_default(),
+                        children.get(&instance).cloned().unwrap_or_default(),
+                        well.local_net.clone(),
+                    )
+                };
+                WellPart {
+                    instance,
+                    field,
+                    child,
+                    local_net,
+                    marked: is_marked,
+                    rects: proto_rects,
+                    ..Default::default()
+                }
+            })
+            .collect();
         let mut finding = WellFinding {
             item: net.clone(),
             wells: count(on.len())?,
             marked: count(marks.iter().filter(|&&m| m).count())?,
             above_v: above,
+            parts,
             ..Default::default()
         };
         let mut worst: Option<(f64, &At, Option<f64>)> = None;
@@ -607,6 +856,9 @@ pub fn findings(
             finding.state = at.state.clone();
             finding.condition = at.condition.clone();
             finding.time_s = into_s;
+            if beyond > f64::NEG_INFINITY {
+                finding.beyond_v = beyond;
+            }
             finding.high = beyond > above;
         }
         let unmarked = on.iter().zip(&marks).find(|(_, m)| !**m).map(|(w, _)| w);
@@ -802,8 +1054,12 @@ where
         .collect();
     // The cells' nets, as the Python named them where it found the wells.
     let nets = drawn.nets()?;
-    let found_wells = wells(flat, &*nets, &rule.well).map_err(Fault::lift)?;
-    let markers = flat.rects(&rule.marker);
+    let child_nets = drawn.child_nets()?;
+    let found_wells =
+        wells_with_children(flat, &*nets, &child_nets, &rule.well).map_err(Fault::lift)?;
+    let marker_shapes: Vec<&FlatShape> = flat.on(&rule.marker).collect();
+    let markers: Vec<Rect> = marker_shapes.iter().map(|s| s.rect).collect();
+    let marker_holders: Vec<&str> = marker_shapes.iter().map(|s| s.instance.as_str()).collect();
     let mut states: Vec<(&At, Dict<String, f64>)> = Vec::new();
     let mut periods: Vec<(&At, Dict<String, Peak>)> = Vec::new();
     let read;
@@ -840,7 +1096,18 @@ where
             }
         }
     }
-    let found = findings(rule, &found_wells, &markers, &states, &periods).map_err(Fault::lift)?;
+    let found = findings_with_parts(
+        rule,
+        &found_wells,
+        &markers,
+        &marker_holders,
+        &flat.transforms,
+        &readings.0.children,
+        &readings.0.child_fields,
+        &states,
+        &periods,
+    )
+    .map_err(Fault::lift)?;
     report.wells.extend(found);
     Ok(())
 }

@@ -72,10 +72,11 @@ message PoolReadings {
   // "ValueError", "KeyError", "IndexError" or "DecodeError", protobuf's.
   string failure_type = 11;
 
-  // Of the electromigration check: the child that each instance of the
-  // block's own module places, by its target, as the check's `--child`
-  // arguments name them, where one is the block that the instance places,
-  // by its generator and its parameters (check.py's `mark_children`).
+  // Of the checks that trace level-1 placed children: the child target that
+  // each instance of the block's own module places, by its exact declared
+  // field in `--child` (never collapsed across two fields that share a
+  // generator and parameters). Empty for checks that do not track children
+  // (diode_bias) and for blocks without placed children.
   map<string, string> children = 9;
 
   // The readings' kind: the key of the pool check whose file this is, one
@@ -90,6 +91,12 @@ message PoolReadings {
   // states none. "" of readings that no pool check reads, as the symmetry
   // and matching checks' parts of them.
   string kind = 12;
+
+  // Of the checks that trace level-1 placed children: the parent's declared
+  // child field name that each level-1 instance fills (e.g. "X1" -> "dac"),
+  // parallel to `children`. Empty for checks that do not track children
+  // (diode_bias) and for blocks without placed children.
+  map<string, string> child_fields = 13;
 
   message Declared {
     // `dc_states(spec_class)`, in their order.
