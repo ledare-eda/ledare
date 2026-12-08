@@ -933,8 +933,8 @@ pub(crate) fn field_limits(
 /// (`measure.path`), one constant member of a collection (`measure.f[0]`,
 /// `measure.outputs["outa"].low`, `measure.outputs["outa"].settling[1]`), per
 /// member (`each(measure.path)`), or across every member
-/// (`every(measure.path)`), with any single list slice (`[start:stop]`) inside
-/// `each(...)` or `every(...)` stripped so the path matches the collection's
+/// (`worst(measure.path)`), with any single list slice (`[start:stop]`) inside
+/// `each(...)` or `worst(...)` stripped so the path matches the collection's
 /// `FieldPlace`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JudgedField<'a> {
@@ -1039,7 +1039,7 @@ fn bare_or_member_field<'a>(
     }
 }
 
-/// The measure and field path inside `each(...)` or `every(...)`, stripping at
+/// The measure and field path inside `each(...)` or `worst(...)`, stripping at
 /// most one slice `[start:stop]` and keeping constant non-negative indices
 /// `[n]` on repeated fields after an earlier collection segment.
 fn collection_field<'a>(
@@ -1086,8 +1086,8 @@ fn collection_field<'a>(
 /// The measure and field path that an expectation judges directly: bare
 /// `measure.path`, one constant member of a collection (`measure.f[0]`,
 /// `measure.outputs["outa"].settling[1]`), `each(measure.path)` or
-/// `every(measure.path)` (with an optional single slice `[start:stop]`
-/// stripped from `each`/`every` and optional constant non-negative indices
+/// `worst(measure.path)` (with an optional single slice `[start:stop]`
+/// stripped from `each`/`worst` and optional constant non-negative indices
 /// after the collection); none of any expression of fields, such as
 /// `each(3 * sigma(curves.linearity))` or `abs(measure.f[0])`, or of negative
 /// indices.
@@ -1101,7 +1101,7 @@ pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedFie
         return Some(JudgedField::Each(measure, field));
     }
     if let Some(inner) = text
-        .strip_prefix("every(")
+        .strip_prefix("worst(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
         let (measure, field) = collection_field(expectation, inner.trim())?;
@@ -1305,7 +1305,7 @@ fn line_json(
         // the report holds several that differ (results.rs).
         if !c.evaluations.is_empty() {
             let each: Vec<String> = c.evaluations.iter().map(|e| js(e)).collect();
-            // `es`, as `ev` is the sentence of `every(...)`'s cell.
+            // `es`, as `ev` is the sentence of `worst(...)`'s cell.
             let _ = write!(out, ",\"es\":[{}]", each.join(","));
         }
         if let Some(estimate) = c.estimate {
@@ -1326,9 +1326,9 @@ fn line_json(
         if let Some(key) = &c.every_key {
             let _ = write!(out, ",\"ek\":{}", js(key));
         }
-        // Per-member bounds and estimates of `every(...)` over a statistic,
+        // Per-member bounds and estimates of `worst(...)` over a statistic,
         // packed as little-endian float64 base64 so every figure on the spread
-        // and histogram marks matches the report exactly; plain `every(...)`
+        // and histogram marks matches the report exactly; plain `worst(...)`
         // lines already show their spread on the Curve tab.
         if c.estimate.is_some() && !c.every_members.is_empty() {
             let keys: Vec<String> = c.every_members.iter().map(|m| js(&m.key)).collect();

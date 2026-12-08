@@ -1463,7 +1463,7 @@ fn every_name_that_a_spec_reads_exists_in_its_bench() {
     assert_eq!(
         spec_with("levels.voltages[\"out\"]", "levels.voltages.out"),
         [
-            "spec:23:24: levels.voltages is a map of quantities, of which an expression reads one, as levels.voltages[\"out\"], or, as an expectation's value, every one, each(levels.voltages) or every(levels.voltages)"
+            "spec:23:24: levels.voltages is a map of quantities, of which an expression reads one, as levels.voltages[\"out\"], or, as an expectation's value, every one, each(levels.voltages) or worst(levels.voltages)"
         ]
     );
     assert_eq!(
@@ -3483,14 +3483,14 @@ fn each_holds_a_written_dicts_figures_apart_in_its_written_order() {
 #[test]
 fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
     // The Python's expect_true: a condition of a measure's result, or every
-    // element's of a path across a collection, its keys as every's.
+    // element's of a path across a collection, its keys as worst's.
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
     let with = |expectation: &str| spec_with(kick, expectation);
     for taken in [
         "is_true(step.settled, label = \"settled\")",
-        "is_true(every(step.steps.settled), label = \"settled\")",
-        "is_true(every(step.steps[1:].settled), label = \"settled\")",
-        "is_true(every(step.outputs.settled), label = \"settled\", doc = \"Every output settles.\")",
+        "is_true(worst(step.steps.settled), label = \"settled\")",
+        "is_true(worst(step.steps[1:].settled), label = \"settled\")",
+        "is_true(worst(step.outputs.settled), label = \"settled\", doc = \"Every output settles.\")",
     ] {
         assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
     }
@@ -3508,29 +3508,29 @@ fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
         // A path, not an expression.
         (
             "is_true(step.kick * 2, label = \"kick\")",
-            "spec:48:31: kick: is_true holds a bool of a measure's result true, which a path reads, not an expression: as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+            "spec:48:31: kick: is_true holds a bool of a measure's result true, which a path reads, not an expression: as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
         ),
-        // No guideline, never each, every across a collection alone, its
+        // No guideline, never each, worst across a collection alone, its
         // label without {}, and one result's, of the test's measures.
         (
-            "is_true(every(step.steps.settled) , label = \"settled\", holds = \"SUPPLY_WIRING\")",
+            "is_true(worst(step.steps.settled) , label = \"settled\", holds = \"SUPPLY_WIRING\")",
             "spec:48:67: settled: is_true holds conditions, not figures, and no guideline of the PDK's",
         ),
         (
             "is_true(each(step.steps.settled), label = \"{}_settled\")",
-            "spec:48:65: {}_settled: is_true holds every condition true, every(...), as one measurement naming the first that is false, not each a measurement of its own: as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+            "spec:48:65: {}_settled: is_true holds every condition true, worst(...), as one measurement naming the first that is false, not each a measurement of its own: as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
         ),
         (
             "is_true(step.steps.settled, label = \"settled\")",
-            "spec:48:31: settled: step.steps is a list of messages, of which an expression reads one, as step.steps[0].field, or, as an expectation's value, every one, each(step.steps) or every(step.steps)",
+            "spec:48:31: settled: step.steps is a list of messages, of which an expression reads one, as step.steps[0].field, or, as an expectation's value, every one, each(step.steps) or worst(step.steps)",
         ),
         (
-            "is_true(every(step.settled), label = \"settled\")",
-            "spec:48:37: settled: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+            "is_true(worst(step.settled), label = \"settled\")",
+            "spec:48:37: settled: worst(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
         ),
         (
-            "is_true(every(step.steps.settled), label = \"{}_settled\")",
-            "spec:48:66: {}_settled: every(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {}",
+            "is_true(worst(step.steps.settled), label = \"{}_settled\")",
+            "spec:48:66: {}_settled: worst(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {}",
         ),
         (
             "is_true(steps.settled, label = \"settled\")",
@@ -3546,7 +3546,7 @@ fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
     }
     // It prints as it is written, and reads back with its flag and its
     // limit, none but true.
-    let written = "is_true(every(step.steps[1:].settled), label = \"settled\")";
+    let written = "is_true(worst(step.steps[1:].settled), label = \"settled\")";
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
@@ -3556,10 +3556,10 @@ fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
 }
 
 #[test]
-fn a_path_reads_across_one_collection_as_each_or_every() {
+fn a_path_reads_across_one_collection_as_each_or_worst() {
     // A path of a measure's result across a map or a list, or a range of a
     // list's positions, every element's figure, each a measurement of its
-    // own (each) or one of the one nearest failing (every), in its
+    // own (each) or one of the one nearest failing (worst), in its
     // statistics too.
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
     let with = |expectation: &str| spec_with(kick, expectation);
@@ -3567,7 +3567,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         "at_most(each(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(step.errors[1:]), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(step.errors[-1:]), q(\"0.1 1\"), label = \"{}_error\")",
-        "at_most(every(step.errors), q(\"0.1 1\"), label = \"error\")",
+        "at_most(worst(step.errors), q(\"0.1 1\"), label = \"error\")",
         "at_most(each(step.levels), r().max_offset, label = \"{}_level\")",
         "at_most(each(step.outputs.error), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(step.outputs[\"a\"].settling), q(\"1 ns\"), label = \"{}_settling\")",
@@ -3578,7 +3578,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         // One path twice is one.
         "at_most(each(step.errors + step.errors), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(3 * sigma(steps.levels)), r().max_offset, label = \"{}_3sigma\")",
-        "at_most(every(3 * sigma(steps.errors[1:])), q(\"0.1 1\"), label = \"spread\")",
+        "at_most(worst(3 * sigma(steps.errors[1:])), q(\"0.1 1\"), label = \"spread\")",
         "at_most(each(threshold_sensitivity(shifts.levels)), r().max_offset / process().threshold_gradient, label = \"{}_threshold\")",
     ] {
         assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
@@ -3587,11 +3587,11 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         // Across a collection outside an expectation of several.
         (
             "at_most(step.errors, q(\"0.1 1\"), label = \"error\")",
-            "spec:48:31: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or every(step.errors)",
+            "spec:48:31: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or worst(step.errors)",
         ),
         (
             "at_most(each({\"a\": step.errors}), q(\"0.1 1\"), label = \"{}_error\")",
-            "spec:48:42: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or every(step.errors)",
+            "spec:48:42: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or worst(step.errors)",
         ),
         // Two collections in a path, and two paths across one each.
         (
@@ -3640,20 +3640,20 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
             "at_most(step.groups[0].level, r().max_offset, label = \"level\")",
             "spec:48:31: step.groups is a list of messages each named by its name, of which an expression reads one by its name, as step.groups[\"...\"], not by its position",
         ),
-        // every's one measurement names no key in its label.
+        // worst's one measurement names no key in its label.
         (
-            "at_most(every(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
-            "spec:48:71: {}_error: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\"",
+            "at_most(worst(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
+            "spec:48:71: {}_error: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\"",
         ),
-        // A value of several that reads across nothing, every of a dict,
+        // A value of several that reads across nothing, worst of a dict,
         // and across what isn't a measure's result.
         (
             "at_most(each(step.kick), r().max_offset, label = \"{}_kick\")",
             "spec:48:36: each(...) holds several figures: a path of a measure's result across a map's or a list's elements, as each(curve.linearity), each(curve.current_budget) or each(cycles.cycles[1:].decision_time), each element's figure, or a dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})",
         ),
         (
-            "at_most(every({\"a\": step.kick}), r().max_offset, label = \"kick\")",
-            "spec:48:31: every(...) reads one path of a measure's result across a collection's elements, as every(curve.current_budget) or every(cycles.cycles[1:].decision_time)",
+            "at_most(worst({\"a\": step.kick}), r().max_offset, label = \"kick\")",
+            "spec:48:31: worst(...) reads one path of a measure's result across a collection's elements, as worst(curve.current_budget) or worst(cycles.cycles[1:].decision_time)",
         ),
         (
             "at_most(each(p().steps), q(\"1 V\"), label = \"{}_step\")",
@@ -3674,7 +3674,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         assert_eq!(with(expectation), [why], "{expectation}");
     }
     // It prints as it is written, and reads back with its flag.
-    let written = "at_most(every(step.steps[-1].settling[1:]), q(\"1 ns\"), label = \"settling\")";
+    let written = "at_most(worst(step.steps[-1].settling[1:]), q(\"1 ns\"), label = \"settling\")";
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
@@ -3691,7 +3691,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
     assert_eq!(
         messages,
         [
-            "an expectation's value is each(...)'s figures or every(...)'s, not both: unset each or every"
+            "an expectation's value is each(...)'s figures or worst(...)'s, not both: unset each or every"
         ]
     );
 }
@@ -3718,7 +3718,7 @@ fn a_limit_of_each_keys_own_reads_across_a_collection_as_the_value_does() {
             "spec:48:69: a limit of each key's own, each(...), is the limit of an expectation whose value is each(...), each key's bound its own: write each(...) for the value too, or a bound for every key",
         ),
         (
-            "at_most(every(step.errors), each(step.errors), label = \"error\")",
+            "at_most(worst(step.errors), each(step.errors), label = \"error\")",
             "spec:48:78: a limit of each key's own, each(...), is the limit of an expectation whose value is each(...), each key's bound its own: write each(...) for the value too, or a bound for every key",
         ),
         // Reading across nothing, or two paths, or of a dict.
@@ -3793,7 +3793,7 @@ fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
 fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too() {
     // One measurement, of the figures' sum, of a path of a measure's result
     // across a collection or of the layout's coupling into a sensitive net,
-    // by aggressor, which each(...) and every(...) read across too.
+    // by aggressor, which each(...) and worst(...) read across too.
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
     let with = |expectation: &str| spec_with(kick, expectation);
     for taken in [
@@ -3802,7 +3802,7 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
         "at_most(sum(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"ibias_coupling\")",
         "at_most(layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"outa\")",
         "at_most(each(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"{}_coupling\")",
-        "at_most(every(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"coupling\")",
+        "at_most(worst(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"coupling\")",
     ] {
         assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
     }
@@ -3834,7 +3834,7 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
         // name; of F.
         (
             "at_most(layout().coupling[\"ibias\"], q(\"1 fF\"), label = \"coupling\")",
-            "spec:48:31: layout().coupling[\"ibias\"] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[\"ibias\"])), each(...) or every(...), or one aggressor's, layout().coupling[\"ibias\"][\"outa\"]",
+            "spec:48:31: layout().coupling[\"ibias\"] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[\"ibias\"])), each(...) or worst(...), or one aggressor's, layout().coupling[\"ibias\"][\"outa\"]",
         ),
         (
             "at_most(layout().coupling, q(\"1 fF\"), label = \"coupling\")",
@@ -3867,7 +3867,7 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
     assert_eq!(
         messages,
         [
-            "an expectation's value is sum(...)'s one figure, or each(...)'s or every(...)'s several, not both: unset sum, or each and every"
+            "an expectation's value is sum(...)'s one figure, or each(...)'s or worst(...)'s several, not both: unset sum, or each and every"
         ]
     );
 }
@@ -4885,7 +4885,7 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
         holds("step.channels[\"inp\"].settled"),
         ["spec:48:31: settled: step.channels has no \"inp\": its instance reads channels of out"]
     );
-    assert_eq!(holds("every(step.channels.settled)"), Vec::<String>::new());
+    assert_eq!(holds("worst(step.channels.settled)"), Vec::<String>::new());
     assert_eq!(
         diagnostics(&bound, &SPEC.replace(kick, &tap("out"))),
         Vec::<String>::new()

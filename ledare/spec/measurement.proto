@@ -100,7 +100,7 @@ message Measurement {
   // the sign-off table finds it, never by its label.
   Holds holds = 11;
 
-  // For an expectation of every one of several values (`every`), which of
+  // For an expectation of every one of several values (`worst`), which of
   // them `value` is (the one nearest failing its limit) and every member's
   // key and value.
   Every every = 12;

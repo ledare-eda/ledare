@@ -1069,7 +1069,7 @@ impl Filler<'_> {
         let value = if found.each {
             format!("each({inner})")
         } else if found.every {
-            format!("every({inner})")
+            format!("worst({inner})")
         } else if found.sum {
             format!("sum({inner})")
         } else {

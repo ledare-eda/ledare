@@ -1310,7 +1310,7 @@ class CheckTest(unittest.TestCase):
     def test_named_repeated_message_keys_by_name_not_position(self) -> None:
         # A repeated message whose element carries a singular `string name`
         # field is keyed by `name` (as the spec language resolves `groups["0"]`
-        # and keys `each`/`every`), not by decimal list position.
+        # and keys `each`/`worst`), not by decimal list position.
         nested = NestedResult(
             named_groups=[
                 NamedGroup(

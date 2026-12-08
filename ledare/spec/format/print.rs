@@ -1584,7 +1584,7 @@ fn expectation(expectation: &Expectation) -> P {
     } else if expectation.each {
         call("each", vec![expression(&expectation.value)], Vec::new())
     } else if expectation.every {
-        call("every", vec![expression(&expectation.value)], Vec::new())
+        call("worst", vec![expression(&expectation.value)], Vec::new())
     } else if expectation.sum {
         call("sum", vec![expression(&expectation.value)], Vec::new())
     } else {

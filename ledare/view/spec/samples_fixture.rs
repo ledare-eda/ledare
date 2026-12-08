@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Writes Rust-encoded spec view fragments for `tab_samples_test.mjs`:
-//! - `--output`: `every(...)` over Monte Carlo statistics across conditions and
+//! - `--output`: `worst(...)` over Monte Carlo statistics across conditions and
 //!   stages, including a condition without a judged key.
 //! - `--fixes`: built through the real `spec_runner::evaluation::Evaluation`,
 //!   `fill::view` and `html::render` pipeline, exercising merged conditions,
@@ -293,14 +293,14 @@ fn build_view() -> proto::BenchView {
                 proto::Expectation {
                     label: "dnl_3sigma".into(),
                     kind: "at_most".into(),
-                    value: "every(3 * sigma(weights.dnl[1:]))".into(),
+                    value: "worst(3 * sigma(weights.dnl[1:]))".into(),
                     measures: vec!["weights".into()],
                     ..Default::default()
                 },
                 proto::Expectation {
                     label: "inl_abs_mean".into(),
                     kind: "at_most".into(),
-                    value: "every(abs(mean(weights.inl)))".into(),
+                    value: "worst(abs(mean(weights.inl)))".into(),
                     measures: vec!["weights".into()],
                     ..Default::default()
                 },
@@ -368,20 +368,20 @@ spec(
             conditions = corners("tt") * supplies(0.56, 0.5600000000000002, 1.0),
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(3 * sigma(m.linearity)), q("2 1"), label = "lin_every"),
+                at_most(worst(3 * sigma(m.linearity)), q("2 1"), label = "lin_every"),
             ],
         ),
         "log_unit": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(mean(m.outputs.low)), q("10 dBV"), label = "out_low_dbv"),
+                at_most(worst(mean(m.outputs.low)), q("10 dBV"), label = "out_low_dbv"),
             ],
         ),
         "formulas": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(mean(m.outputs.low * weights)), q("2 V"), label = "weighted_every"),
-                at_most(every(k * sigma(m.linearity[:-1])), q("5 1"), label = "k_sigma_every"),
+                at_most(worst(mean(m.outputs.low * weights)), q("2 V"), label = "weighted_every"),
+                at_most(worst(k * sigma(m.linearity[:-1])), q("5 1"), label = "k_sigma_every"),
             ],
         ),
         "unreadable": test(
@@ -394,13 +394,13 @@ spec(
             conditions = corners("tt", "ss"),
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(3 * sigma(m.linearity)), q("1 1"), label = "lin_spread"),
+                at_most(worst(3 * sigma(m.linearity)), q("1 1"), label = "lin_spread"),
             ],
         ),
         "missing_judged": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(3 * sigma(m.linearity)), q("1 1"), label = "lin_missing"),
+                at_most(worst(3 * sigma(m.linearity)), q("1 1"), label = "lin_missing"),
             ],
         ),
         "nonfinite": test(
@@ -410,28 +410,28 @@ spec(
                 m_ends := monte_carlo(bench().gain, samples = 3),
             ],
             expect = [
-                at_least(every(mean(m_one.linearity)), q("0.5 1"), label = "lin_nonfinite"),
-                at_least(every(mean(m_all.linearity)), q("0.5 1"), label = "all_nonfinite"),
-                at_least(every(3 * sigma(m_ends.linearity)), q("0.5 1"), label = "ends_nonfinite"),
+                at_least(worst(mean(m_one.linearity)), q("0.5 1"), label = "lin_nonfinite"),
+                at_least(worst(mean(m_all.linearity)), q("0.5 1"), label = "all_nonfinite"),
+                at_least(worst(3 * sigma(m_ends.linearity)), q("0.5 1"), label = "ends_nonfinite"),
             ],
         ),
         "empty_key": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(mean(m.outputs.low)), q("2 V"), label = "empty_map_every"),
+                at_most(worst(mean(m.outputs.low)), q("2 V"), label = "empty_map_every"),
             ],
         ),
         "tiny_spread": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(3 * sigma(m.linearity)), q("1e-11 1"), label = "tight_lim"),
-                at_most(every(3 * sigma(m.linearity)), q("0.25 1"), label = "wide_lim"),
+                at_most(worst(3 * sigma(m.linearity)), q("1e-11 1"), label = "tight_lim"),
+                at_most(worst(3 * sigma(m.linearity)), q("0.25 1"), label = "wide_lim"),
             ],
         ),
         "scaled_ulps": test(
             measures = [m := monte_carlo(bench().gain, samples = 2)],
             expect = [
-                at_most(every(3 * sigma(m.outputs.low)), q("2 V"), label = "high_mv_ulps"),
+                at_most(worst(3 * sigma(m.outputs.low)), q("2 V"), label = "high_mv_ulps"),
             ],
         ),
     },
@@ -641,14 +641,14 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
     // samples (the runner refuses non-finite input quantities, while finite
     // samples that overflow sum or squared deviation yield +/-inf or NaN
     // statistics):
-    // - `m_one` (`at_least(every(mean(...)))`): [0] and [3] finite; [1] sums to
+    // - `m_one` (`at_least(worst(mean(...)))`): [0] and [3] finite; [1] sums to
     //   +inf -> estimate +inf, lower bound (+inf - +inf) = NaN, judged first;
     //   [2] has finite mean 0.0 and overflowing deviation -> estimate 0.0,
     //   lower bound -inf (partial non-finite).
-    // - `m_all` (`at_least(every(mean(...)))`): [0, 1, 3] sum to -inf -> bound
+    // - `m_all` (`at_least(worst(mean(...)))`): [0, 1, 3] sum to -inf -> bound
     //   -inf, estimate -inf, margin -inf; [2] sums to +inf -> bound NaN,
     //   estimate +inf, margin NaN (judged before any other).
-    // - `m_ends` (`at_least(every(3 * sigma(...)))`): [0, 3] overflow sigma to
+    // - `m_ends` (`at_least(worst(3 * sigma(...)))`): [0, 3] overflow sigma to
     //   +inf (pass `at_least` with +inf margin); [1] has the smallest finite
     //   spread and is judged.
     let nf_one = [
@@ -850,7 +850,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
     }
     // Every `SpecReport` measurement comes straight out of `Evaluation::test`
     // (`Made::record`) with zero hand edits. Verify the recorder's invariants
-    // on every `every(...)` measurement and assert the judged keys our tests
+    // on every `worst(...)` measurement and assert the judged keys our tests
     // rely on.
     let same_f64 = |a: f64, b: f64| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan());
     for m in &report.measurements {

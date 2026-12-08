@@ -1435,7 +1435,7 @@ mod reading {
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"every_mc\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [curves := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(3 * sigma(curves.linearity)), q(\"1 1\"), label = \"lin_3sigma\"),\n                at_most(every(3 * sigma(curves.linearity[1:])), q(\"1 1\"), label = \"lin_slice_3sigma\"),\n                at_most(every(abs(mean(curves.linearity))), q(\"1 1\"), label = \"lin_abs_mean\"),\n                at_most(every(sigma(curves.outputs.low)), q(\"100 mV\"), label = \"out_low_sigma\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"every_mc\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [curves := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(worst(3 * sigma(curves.linearity)), q(\"1 1\"), label = \"lin_3sigma\"),\n                at_most(worst(3 * sigma(curves.linearity[1:])), q(\"1 1\"), label = \"lin_slice_3sigma\"),\n                at_most(worst(abs(mean(curves.linearity))), q(\"1 1\"), label = \"lin_abs_mean\"),\n                at_most(worst(sigma(curves.outputs.low)), q(\"100 mV\"), label = \"out_low_sigma\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -1665,7 +1665,7 @@ mod reading {
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"every_missing\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [curves := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(every(3 * sigma(curves.linearity[1:])), q(\"1 1\"), label = \"dnl_3sigma\")],\n        ),\n        \"area\": test(",
+                    "        \"every_missing\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [curves := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(worst(3 * sigma(curves.linearity[1:])), q(\"1 1\"), label = \"dnl_3sigma\")],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -1915,14 +1915,14 @@ mod reading {
         // merges them into cell 0 (`Condition.indices = [0, 1]`), alongside an
         // unmerged supply scale `1.0` in cell 1 (`Condition.indices = [2]`).
         // The merged cell shows no samples and a plain note for every kind of
-        // statistic line (`every`, plain, `each`), while the unmerged cell of
+        // statistic line (`worst`, plain, `each`), while the unmerged cell of
         // the same lines plots its samples normally.
         assert_eq!(0.56_f64 * 1.8, 0.560_000_000_000_000_2_f64 * 1.8);
         let spec: &'static str = Box::leak(
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"merged_mc\": test(\n            conditions = corners(\"tt\") * supplies(0.56, 0.5600000000000002, 1.0),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_every\"),\n                at_most(3 * sigma(m.gain), q(\"2 V/V\"), label = \"gain_plain\"),\n                at_most(each(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_{}\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"merged_mc\": test(\n            conditions = corners(\"tt\") * supplies(0.56, 0.5600000000000002, 1.0),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(worst(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_every\"),\n                at_most(3 * sigma(m.gain), q(\"2 V/V\"), label = \"gain_plain\"),\n                at_most(each(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_{}\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2003,7 +2003,7 @@ mod reading {
 
     #[test]
     fn logarithmic_line_keeps_samples_linear_and_converts_marks() {
-        // Reviewer's case: `at_most(every(mean(m.outputs.low)), q("10 dBV"))`
+        // Reviewer's case: `at_most(worst(mean(m.outputs.low)), q("10 dBV"))`
         // with judged samples [0.2, 0.4, 0.6] V. Also tests plain `mean` in
         // dBV, `abs(mean)` with negative voltages in dBV, and `mean` in V/V
         // held to dB. Samples, mean and sigma stay in linear V (or V/V) —
@@ -2013,7 +2013,7 @@ mod reading {
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"log_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(mean(m.outputs.low)), q(\"10 dBV\"), label = \"out_low_dbv\"),\n                at_most(mean(m.high), q(\"10 dBV\"), label = \"plain_dbv\"),\n                at_most(abs(mean(-m.high)), q(\"10 dBV\"), label = \"abs_dbv\"),\n                at_least(mean(m.gain), q(\"3 dB\"), label = \"gain_db\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"log_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(worst(mean(m.outputs.low)), q(\"10 dBV\"), label = \"out_low_dbv\"),\n                at_most(mean(m.high), q(\"10 dBV\"), label = \"plain_dbv\"),\n                at_most(abs(mean(-m.high)), q(\"10 dBV\"), label = \"abs_dbv\"),\n                at_least(mean(m.gain), q(\"3 dB\"), label = \"gain_db\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2127,7 +2127,7 @@ mod reading {
                 )
                 .replace(
                     "        \"area\": test(",
-                    "        \"formula_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(mean(m.outputs.low * weights)), q(\"2 V\"), label = \"weighted_every\"),\n                at_most(each(mean(weights * m.outputs.low)), q(\"2 V\"), label = \"weighted_{}\"),\n                at_most(every(k * sigma(m.linearity[:-1])), q(\"5 1\"), label = \"k_lit_every\"),\n                at_most(k * sigma(m.gain), q(\"5 V/V\"), label = \"k_lit_plain\"),\n                at_most(every(k_expr * sigma(m.linearity[:-1])), q(\"5 1\"), label = \"k_expr_every\"),\n                at_most(every(k_cond * sigma(m.outputs.low)), q(\"2 V\"), label = \"k_cond_every\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"formula_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(worst(mean(m.outputs.low * weights)), q(\"2 V\"), label = \"weighted_every\"),\n                at_most(each(mean(weights * m.outputs.low)), q(\"2 V\"), label = \"weighted_{}\"),\n                at_most(worst(k * sigma(m.linearity[:-1])), q(\"5 1\"), label = \"k_lit_every\"),\n                at_most(k * sigma(m.gain), q(\"5 V/V\"), label = \"k_lit_plain\"),\n                at_most(worst(k_expr * sigma(m.linearity[:-1])), q(\"5 1\"), label = \"k_expr_every\"),\n                at_most(worst(k_cond * sigma(m.outputs.low)), q(\"2 V\"), label = \"k_cond_every\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2167,7 +2167,7 @@ mod reading {
                 .unwrap_or_else(|| panic!("no samples of {label}"))
         };
 
-        // every(mean(m.outputs.low * weights)): outb has weight 2 -> [0.6, 0.8, 1.0] V.
+        // worst(mean(m.outputs.low * weights)): outb has weight 2 -> [0.6, 0.8, 1.0] V.
         let we = sample_of("weighted_every");
         assert_eq!(
             (we.error.as_str(), we.note.as_str(), we.axis.as_str()),
@@ -2435,14 +2435,14 @@ mod reading {
 
     #[test]
     fn extraction_failure_on_every_line_shows_sample_error() {
-        // When a sample of `every(3 * sigma(m.linearity))` fails to extract,
+        // When a sample of `worst(3 * sigma(m.linearity))` fails to extract,
         // the report has no judged key at that condition; the Samples tab must
         // carry the extraction error rather than returning empty ("No samples.").
         let spec: &'static str = Box::leak(
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"every_err\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(every(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_every\"),\n                at_most(3 * sigma(m.gain), q(\"2 V/V\"), label = \"gain_plain\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"every_err\": test(\n            conditions = corners(\"tt\", \"ss\"),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(worst(3 * sigma(m.linearity)), q(\"2 1\"), label = \"lin_every\"),\n                at_most(3 * sigma(m.gain), q(\"2 V/V\"), label = \"gain_plain\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2506,7 +2506,7 @@ mod reading {
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"every_other\": test(\n            conditions = corners(\"tt\"),\n            measures = [m := monte_carlo(bench().gain, samples = 3), n := bench().gain],\n            expect = [\n                at_most(every(3 * sigma(m.linearity) + n.linearity[0]), q(\"2 1\"), label = \"lin_every\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"every_other\": test(\n            conditions = corners(\"tt\"),\n            measures = [m := monte_carlo(bench().gain, samples = 3), n := bench().gain],\n            expect = [\n                at_most(worst(3 * sigma(m.linearity) + n.linearity[0]), q(\"2 1\"), label = \"lin_every\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2851,7 +2851,7 @@ mod reading {
     }
 
     #[test]
-    fn judged_field_accepts_bare_each_and_every_and_refuses_expressions() {
+    fn judged_field_accepts_bare_each_and_worst_and_refuses_expressions() {
         use crate::results_html::{JudgedField, judged_field};
         let exp = |value: &str, measures: &[&str]| proto::Expectation {
             value: value.into(),
@@ -2875,15 +2875,15 @@ mod reading {
             Some(JudgedField::Each("curve", "outputs.low".into()))
         );
         assert_eq!(
-            judged_field(&exp("every(curve.current_budget)", &["curve"])),
+            judged_field(&exp("worst(curve.current_budget)", &["curve"])),
             Some(JudgedField::Every("curve", "current_budget".into()))
         );
         assert_eq!(
-            judged_field(&exp("every(weights.dnl_magnitude[1:])", &["weights"])),
+            judged_field(&exp("worst(weights.dnl_magnitude[1:])", &["weights"])),
             Some(JudgedField::Every("weights", "dnl_magnitude".into()))
         );
         assert_eq!(
-            judged_field(&exp("every(weights.dnl_magnitude[:16])", &["weights"])),
+            judged_field(&exp("worst(weights.dnl_magnitude[:16])", &["weights"])),
             Some(JudgedField::Every("weights", "dnl_magnitude".into()))
         );
         assert_eq!(
@@ -2895,7 +2895,7 @@ mod reading {
             Some(JudgedField::Each("curve", "outputs.settling[1]".into()))
         );
         assert_eq!(
-            judged_field(&exp("every(cycles.cycles[1:].samples[0])", &["cycles"])),
+            judged_field(&exp("worst(cycles.cycles[1:].samples[0])", &["cycles"])),
             Some(JudgedField::Every("cycles", "cycles.samples[0]".into()))
         );
         // Constant single-member subscripts: bare index, map key, map key then
@@ -2984,7 +2984,8 @@ mod reading {
             "curve[0]",
             "curve[\"outa\"]",
             "weights.dnl_magnitude[1:]",
-            "every(weights.dnl_magnitude[1:10:2])",
+            "nothing(curve.current_budget)",
+            "worst(weights.dnl_magnitude[1:10:2])",
             "each(curve.a[1:].b[2:])",
             "each(curve.outputs.steps[0].items[1:])",
             "each(curve.outputs.settling[-1])",
@@ -3078,9 +3079,9 @@ spec(
             conditions = corners("tt"),
             measures = [curves := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(3 * sigma(curves.linearity)), q("2 1"), label = "lin_all"),
-                at_most(every(3 * sigma(curves.linearity[1:])), q("2 1"), label = "lin_slice"),
-                at_most(every(mean(curves.outputs.low)), q("1 V"), label = "out_map"),
+                at_most(worst(3 * sigma(curves.linearity)), q("2 1"), label = "lin_all"),
+                at_most(worst(3 * sigma(curves.linearity[1:])), q("2 1"), label = "lin_slice"),
+                at_most(worst(mean(curves.outputs.low)), q("1 V"), label = "out_map"),
             ],
         ),
     },
@@ -3374,7 +3375,7 @@ spec(
             conditions = corners("tt") * supplies(0.8, 1.2),
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(mean(zeros + m.outputs.low + shift)), q("5 V"), label = "shifted"),
+                at_most(worst(mean(zeros + m.outputs.low + shift)), q("5 V"), label = "shifted"),
             ],
         ),
     },
@@ -3493,7 +3494,7 @@ spec(
         "miss": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(3 * sigma(m.linearity)), q("1 1"), label = "lin"),
+                at_most(worst(3 * sigma(m.linearity)), q("1 1"), label = "lin"),
             ],
         ),
     },

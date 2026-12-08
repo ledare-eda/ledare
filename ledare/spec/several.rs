@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Several values in one statement (proposals/done/measurements.md, step 3):
-//! every one of them held to one limit (`every`), or each held to its
+//! every one of them held to one limit (`worst`), or each held to its
 //! limit as a measurement of its own (`each`), and a functional check's
 //! conditions, as spec.py's `every`, `each`, `Expectations` and
 //! `expect_true` stated them, in their order and their words
@@ -112,7 +112,7 @@ fn condition_held(named: &str) -> Fault {
 }
 
 /// What an expectation holds to its limit, and a key's value of `each`:
-/// one value, or several (`every`).
+/// one value, or several (`worst`).
 #[derive(Clone, PartialEq, Debug)]
 pub enum Stated {
     One(Offered),
@@ -122,7 +122,7 @@ pub enum Stated {
 /// The names of `count` values: `names`, a mapping's keys as its caller
 /// named them, or else the values' positions, counted from `start` as
 /// Python's `enumerate` counts them. Refused, in the words of `what`,
-/// `every` or `each`, for `start` beside a mapping's keys, which name its
+/// `worst` or `each`, for `start` beside a mapping's keys, which name its
 /// values, and for no values, as a check of none would pass measuring
 /// nothing.
 fn keyed(
@@ -187,7 +187,7 @@ impl Every {
         start: i64,
         values: Vec<Offered>,
     ) -> Result<Every, Fault> {
-        let keys = keyed(names, start, values.len(), "every")?;
+        let keys = keyed(names, start, values.len(), "worst")?;
         if values
             .iter()
             .any(|value| matches!(value, Offered::Condition(_)))
@@ -208,14 +208,14 @@ impl Every {
                     })
                 }
                 None => Err(Fault::Type(
-                    "every: the values are all conditions, or none is".to_string(),
+                    "worst: the values are all conditions, or none is".to_string(),
                 )),
             };
         }
         let given = keys
             .iter()
             .zip(values)
-            .map(|(key, value)| value.held(&format!("every [{key}]")))
+            .map(|(key, value)| value.held(&format!("worst [{key}]")))
             .collect::<Result<Vec<_>, _>>()?;
         let statistics = given
             .iter()
@@ -223,7 +223,7 @@ impl Every {
             .count();
         if statistics != 0 && statistics != given.len() {
             return Err(Fault::Type(
-                "every: the values are all statistics of Monte Carlo samples (`sigma`, \
+                "worst: the values are all statistics of Monte Carlo samples (`sigma`, \
                  `mean`), or none is"
                     .to_string(),
             ));
@@ -236,7 +236,7 @@ impl Every {
     }
 }
 
-/// Refuses duplicate keys in `every`, so every member is named by a key of
+/// Refuses duplicate keys in `worst`, so every member is named by a key of
 /// its own (`Every.members`). A spec's own paths give unique keys or refuse
 /// duplicate names already; this refuses them of a caller of the crate too,
 /// where two values under one key were held and the worse recorded before.
@@ -244,7 +244,7 @@ fn unique_keys(keys: &[String]) -> Result<(), Fault> {
     let mut seen = HashSet::with_capacity(keys.len());
     for key in keys {
         if !seen.insert(key.as_str()) {
-            return Err(Error(format!("every: duplicate key {key:?}")).into());
+            return Err(Error(format!("worst: duplicate key {key:?}")).into());
         }
     }
     Ok(())
@@ -252,7 +252,7 @@ fn unique_keys(keys: &[String]) -> Result<(), Fault> {
 
 /// Values that expectations hold to their limits one by one, each a
 /// measurement of its own, by its key (as spec.py's `each` was): each a value
-/// that a limit holds, or several (`every`).
+/// that a limit holds, or several (`worst`).
 #[derive(Clone, PartialEq, Debug)]
 pub struct Each {
     keys: Vec<String>,
@@ -271,7 +271,7 @@ impl Each {
                 Stated::One(Offered::Condition(_)) => {
                     return Err(Fault::Type(format!(
                         "each [{key}]: a functional check holds conditions every one, \
-                         expect_true(every(...)), not each"
+                         is_true(worst(...)), not each"
                     )));
                 }
                 Stated::One(Offered::Refused(words)) => {
@@ -524,7 +524,7 @@ impl Expectations {
 }
 
 /// What a functional check checks (as spec.py's `expect_true` did): one
-/// condition, conditions every one (`every`), or values that the report
+/// condition, conditions every one (`worst`), or values that the report
 /// names apart (`each`), which it refuses.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Checked {
@@ -560,7 +560,7 @@ pub fn functional(label: &str, checked: Checked) -> Result<Made, Fault> {
              Monte Carlo samples, which `expect` holds to a limit"
         ))),
         Checked::Each => Err(Fault::Type(format!(
-            "{label}: a functional check holds conditions every one (`every`), not each a \
+            "{label}: a functional check holds conditions every one (`worst`), not each a \
              measurement (`each`)"
         ))),
     }

@@ -128,7 +128,7 @@ pub fn check_within_relative_target_unit(label: &str, target_unit: &str) -> Resu
 }
 
 /// An expectation labelled `label` of its values, each by its key, of
-/// several (`every`) or of one, named by nothing, waiting for its limit,
+/// several (`worst`) or of one, named by nothing, waiting for its limit,
 /// which holds `holds` beside the use's requirement.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Expectation {
@@ -291,7 +291,7 @@ pub struct Made {
 
 impl Made {
     /// A functional check labelled `label` of `values`, each 1 (true) or 0
-    /// (false), of several (`every`) or of one: numbers of no unit, held
+    /// (false), of several (`worst`) or of one: numbers of no unit, held
     /// to at least 1, the one expectation that isn't of quantities, which
     /// records a relative margin always.
     pub fn functional(label: &str, every: bool, values: Vec<(String, f64)>) -> Made {
@@ -313,11 +313,11 @@ impl Made {
     /// The measurement that it records, but its test and condition: of the
     /// value nearest failing its limit, which a statistic is by its bound
     /// towards it (`limits::measure`), with its margins, and of several
-    /// values (`every`) which one it is, how many there are, and every
+    /// values (`worst`) which one it is, how many there are, and every
     /// member's key and value (and point estimate for statistics) in the
     /// keys' order. Refused where the limit holds a guideline but has no
     /// upper bound, where the statistic that it records has samples that
-    /// don't spread (`spread`), where `every` names a key twice, and of no
+    /// don't spread (`spread`), where `worst` names a key twice, and of no
     /// values.
     pub fn record(&self) -> Result<Measurement, Error> {
         let limit = &self.limit;
@@ -349,7 +349,7 @@ impl Made {
             for ((member_key, held), figure) in self.values.iter().zip(&figures) {
                 if !seen.insert(member_key.as_str()) {
                     return Err(Error(format!(
-                        "{}: duplicate key {member_key:?} in `every`",
+                        "{}: duplicate key {member_key:?} in `worst`",
                         self.label
                     )));
                 }
@@ -404,7 +404,7 @@ impl Made {
     }
 }
 
-/// `label`, and of several values (`every`) the key of the one meant:
+/// `label`, and of several values (`worst`) the key of the one meant:
 /// "dnl_3sigma[0]".
 fn named(label: &str, every: bool, key: &str) -> String {
     if every {

@@ -435,12 +435,12 @@ message Cell {
   // (results.rs, `worst_first`; ledare/spec/order.rs); 0 where it isn't
   // measured. What the page orders and picks its worst cells by.
   uint32 rank = 22;
-  // Of `every(...)`: which value `value` is, and of how many.
+  // Of `worst(...)`: which value `value` is, and of how many.
   string every = 12;
-  // Of `every(...)`: the judged member's key (map key or decimal index),
+  // Of `worst(...)`: the judged member's key (map key or decimal index),
   // with explicit presence so an empty map key is distinguishable from none.
   optional string every_key = 24;
-  // Of `every(...)`: every member held to the limit, in the runner's order
+  // Of `worst(...)`: every member held to the limit, in the runner's order
   // of the keys, its value and (for a statistic) estimate converted to the
   // line's display unit as `value` and `estimate` are; empty of an older
   // report that kept no members.
@@ -526,7 +526,7 @@ message Samples {
   // Why no histogram is shown, where the view cannot identify or evaluate
   // the judged samples, rather than a simulation or extraction failure.
   string note = 11;
-  // Of `every(...)` over a statistic whose report kept members: each
+  // Of `worst(...)` over a statistic whose report kept members: each
   // member's samples at this condition, in `unit`, in the cell's member
   // order; cleared on non-favoured conditions when over the size budget.
   repeated MemberSamples members = 12;
@@ -535,14 +535,14 @@ message Samples {
   bool members_budgeted = 13;
 }
 
-// One member of an `every(...)` expectation in a cell, in the line's unit.
+// One member of a `worst(...)` expectation in a cell, in the line's unit.
 message EveryMember {
   string key = 1;
   double value = 2;
   optional double estimate = 3;
 }
 
-// One member's samples of an `every(...)` statistic line at a condition,
+// One member's samples of a `worst(...)` statistic line at a condition,
 // in its parent `Samples.unit`.
 message MemberSamples {
   string key = 1;
@@ -632,7 +632,7 @@ message Expectation {
   // "at_least", "at_most", "between", "within", "within_relative",
   // "is_true", as the file's word.
   string kind = 3;
-  // The value as written, `dc_gain.dc_gain`, with `each(...)`, `every(...)`
+  // The value as written, `dc_gain.dc_gain`, with `each(...)`, `worst(...)`
   // or `sum(...)` around it where it is several figures.
   string value = 4;
   // The limit's bounds, in the word's order: one of at_least and at_most,

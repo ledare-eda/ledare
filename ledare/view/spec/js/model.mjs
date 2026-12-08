@@ -51,7 +51,7 @@ export function repeatsOf(row, i, full) {
   const stated = condition[7] || 1;
   const alike = condition[8] || "";
   const cell = row.c && row.c.cells ? row.c.cells[i] : null;
-  // Its evaluations (`es`); `ev` is `every(...)`'s sentence, a string.
+  // Its evaluations (`es`); `ev` is `worst(...)`'s sentence, a string.
   const ev = (cell && cell.es) || [];
   const said = [];
   if (stated > 1)

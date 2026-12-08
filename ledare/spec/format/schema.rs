@@ -689,7 +689,7 @@ pub struct Reading {
 }
 
 /// The collection that a path reads across, every element's figure, which
-/// `each(...)` and `every(...)` take: the index in the path of the part that
+/// `each(...)` and `worst(...)` take: the index in the path of the part that
 /// names its field, and the path to it as an expression writes it,
 /// `curves.linearity`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -709,7 +709,7 @@ pub enum Across {
     /// expectation's value of several could read across.
     Outside,
     /// It is a measure's result's, in the value of `each(...)` or
-    /// `every(...)`.
+    /// `worst(...)`.
     Allowed,
     /// It is a type's repeated quantity or number parameter's value, a list
     /// of the block's quantities, exact lengths or numbers read whole, its
@@ -719,7 +719,7 @@ pub enum Across {
 }
 
 /// What a collection that a path doesn't cross is read by, and, where
-/// `across` says, that `each(...)` or `every(...)` reads every one of, as
+/// `across` says, that `each(...)` or `worst(...)` reads every one of, as
 /// a refusal says.
 fn read_one(named: &str, what: &str, example: &str, across: Across) -> String {
     if across == Across::Whole {
@@ -730,7 +730,7 @@ fn read_one(named: &str, what: &str, example: &str, across: Across) -> String {
     let every = if across == Across::Never {
         String::new()
     } else {
-        format!(", or, as an expectation's value, every one, each({named}) or every({named})")
+        format!(", or, as an expectation's value, every one, each({named}) or worst({named})")
     };
     format!("{named} is {what}, of which an expression reads one, as {named}{example}{every}")
 }

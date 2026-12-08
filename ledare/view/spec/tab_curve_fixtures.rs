@@ -423,7 +423,7 @@ fn drop_condition(results: &mut proto::Results, condition: u32) {
 }
 
 /// Fixture 1: dotted map-of-messages (`outputs.low`, `outputs.high`), keyed
-/// curves (`collection="outputs"`), sliced `every(gain.linearity[1:])`, and a
+/// curves (`collection="outputs"`), sliced `worst(gain.linearity[1:])`, and a
 /// budget-dropped condition 2 across both schematic and extracted stages.
 /// Report values and figure markers come from one table of numbers per stage.
 fn fixture_keyed_and_sliced(descriptors: &FileDescriptorSet, pool: &Arc<DescriptorPool>) -> String {
@@ -441,7 +441,7 @@ spec(
             expect = [
                 at_most(each(gain.outputs.low), q("0.6 V"), label = "compliance_{}"),
                 at_least(each(gain.outputs.high), q("2.4 V"), label = "highest_{}"),
-                at_most(every(gain.linearity[1:]), q("0.05 1"), label = "dnl"),
+                at_most(worst(gain.linearity[1:]), q("0.05 1"), label = "dnl"),
             ],
         ),
     },
@@ -495,7 +495,7 @@ spec(
                 c.outb.1 - 2.4,
                 None,
             ));
-            // `every(gain.linearity[1:])` picks the element of indices 1..=3
+            // `worst(gain.linearity[1:])` picks the element of indices 1..=3
             // with the largest value (least margin against at_most 0.05).
             let (worst_idx, &worst_val) = c.linearity[1..]
                 .iter()

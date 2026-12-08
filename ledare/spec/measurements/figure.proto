@@ -30,7 +30,7 @@ message Figure {
   // Where fields of the result lie, by which the view draws a line's limit
   // on a field that it judges bare, by one constant member of a collection,
   // or across a collection (or a slice of one) with `each(...)` or
-  // `every(...)`.
+  // `worst(...)`.
   repeated FieldPlace fields = 4;
   // When `shared_x` is true, the x range (in the shared x axis's unit, the
   // first panel's) that every panel opens zoomed to; unset when the figure
@@ -93,7 +93,7 @@ message Curve {
   // (including ""), a repeated named message's `name` field, or an unnamed
   // repeated field's decimal index, as `Marker.key` names it; unset when the
   // curve belongs to no single member. Must be set together with `collection`.
-  // When the open line or `every(...)` cell judges that member of a path
+  // When the open line or `worst(...)` cell judges that member of a path
   // crossing `collection`, the view draws that member's curve as chosen (with
   // hover readout priority), other curves on that panel in the quiet plain
   // look, and filters other conditions' and the other stage's curves to that
@@ -138,7 +138,7 @@ message Marker {
   // decimal string, "0", in the form the runner uses for a line's key; unset
   // where `field` crosses no collection. Explicit presence distinguishes an
   // empty key from none. The view draws a member's marker only for the line
-  // (or `every(...)` cell) that judges that member.
+  // (or `worst(...)` cell) that judges that member.
   optional string key = 7;
 }
 

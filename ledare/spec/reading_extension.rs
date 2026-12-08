@@ -52,7 +52,7 @@ mod _reading {
     }
 
     /// A message of `what` from its bytes, which Python serialized in this
-    /// process (`build_decode`): a `Measurement` of `every` holds a member
+    /// process (`build_decode`): a `Measurement` of `worst(...)` holds a member
     /// for each value.
     fn decoded<M: Message + Default>(bytes: &[u8], what: &str) -> PyResult<M> {
         build_decode::decode(bytes)

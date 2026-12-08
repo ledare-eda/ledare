@@ -97,7 +97,7 @@ class BenchViewBlocksTest(unittest.TestCase):
         self.assertIn("Bench view: ota_fast on sky130A", fast)
         _, strongarm = self._page("strongarm")
         self.assertIn(
-            "correct_decisions: every(cycles.cycles.decided) holds true", strongarm
+            "correct_decisions: worst(cycles.cycles.decided) holds true", strongarm
         )
         self.assertIn("reads the gradients that every spec assumes", strongarm)
         _, mirror = self._page("current_mirror")

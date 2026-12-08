@@ -102,19 +102,19 @@ impl Structure {
         if expectation.each && expectation.every {
             self.error(
                 place,
-                "an expectation's value is each(...)'s figures or every(...)'s, not both: unset each or every",
+                "an expectation's value is each(...)'s figures or worst(...)'s, not both: unset each or every",
             );
         }
         if expectation.every && !expectation.entries.is_empty() {
             self.error(
                 place,
-                "every(...) reads a path across a collection, its value, and no entries: unset the entries",
+                "worst(...) reads a path across a collection, its value, and no entries: unset the entries",
             );
         }
         if expectation.sum && (expectation.each || expectation.every) {
             self.error(
                 place,
-                "an expectation's value is sum(...)'s one figure, or each(...)'s or every(...)'s several, not both: unset sum, or each and every",
+                "an expectation's value is sum(...)'s one figure, or each(...)'s or worst(...)'s several, not both: unset sum, or each and every",
             );
         }
         if expectation.sum && !expectation.entries.is_empty() {

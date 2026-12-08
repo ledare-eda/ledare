@@ -1962,7 +1962,7 @@ impl Maker {
                 } else {
                     Vec::new()
                 };
-                // And after them, every(...) in place of each(...).
+                // And after them, worst(...) in place of each(...).
                 let every = !each && self.chance(10);
                 // And after it, is_true(...), of no limit, in place of
                 // the limit drawn.
@@ -1993,7 +1993,7 @@ impl Maker {
                     }
                 }
                 // And after them, sum(...) in place of each(...) and
-                // every(...).
+                // worst(...).
                 let sum = !each && !every && self.chance(10);
                 Expectation {
                     label,
