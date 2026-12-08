@@ -38,11 +38,12 @@
 //!   a column written after its frame's last `right_end` left of every band of
 //!   the next frame, a band left of every column written before the next
 //!   frame's first `left_end` (each skipping columns anchored into another
-//!   frame's band on that side by `over` or mixed-frame brackets, and skipping
-//!   a rail or passive body rail taken on to the column beyond its end), and
-//!   each such right-outer column left of each such left-outer column of the
-//!   next frame that shares its own run metal layer, on that layer (skipping
-//!   pairs already joined on it).
+//!   frame's band on that side by `over` or mixed-frame brackets — or coupled
+//!   to such a column, or across frames, by symmetry — and skipping a rail or
+//!   passive body rail taken on to the column beyond its end), and each such
+//!   right-outer column left of each such left-outer column of the next frame
+//!   that shares its own run metal layer, on that layer (skipping pairs
+//!   already joined on it).
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
@@ -129,8 +130,8 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ColumnsEntry, ContactSet, Def, Edge, Id, Item, Join, Statement, StatementKind,
-    StrapJoin,
+    Against, Bound, ColumnsEntry, ContactSet, Def, Edge, Id, Item, Join, Place, Statement,
+    StatementKind, StrapJoin, SymmetryKind,
 };
 
 use super::stations::line_of_via;
@@ -679,9 +680,7 @@ impl<'a> Expander<'a> {
     /// resistors and its body, two bands, are one row's bound. Of two that
     /// name the same items in the same direction, one that covers every layer
     /// of the other and is at least as strong (`!own` covers `own`) keeps,
-    /// with its label and its provenance. Where neither subsumes the other and
-    /// the base name is already held by an order on different layers, the name
-    /// appends the layer list so both coexist.
+    /// with its label and its provenance.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn order(
         &mut self,
@@ -721,20 +720,7 @@ impl<'a> Expander<'a> {
             self.orders.retain(|o| o.name != name);
             self.names.remove(&name);
         }
-        let base_name = format!("{label}/{}/{}", items[0], items[1]);
-        let name = if self.names.contains_key(&base_name)
-            && self.graph.orders.iter().any(|o| {
-                o.name == base_name && o.direction == direction && o.items[..] == items[..]
-            }) {
-            let suffix = if layers.is_empty() {
-                "all".to_string()
-            } else {
-                layers.join(",")
-            };
-            format!("{base_name}/{suffix}")
-        } else {
-            base_name
-        };
+        let name = format!("{label}/{}/{}", items[0], items[1]);
         if !self.claim(&name, range) {
             return;
         }
@@ -1773,6 +1759,71 @@ impl<'a> Expander<'a> {
                     for &band in &group_bands {
                         record_cross_frame(col, band);
                     }
+                }
+            }
+        }
+        // Propagate cross-frame anchors through effective symmetry pairings:
+        // `mirror_y` holds paired columns at equal x (preserving left/right
+        // side, and directly excluding cross-frame `mirror_y` pairs on the
+        // facing sides), while `mirror_x` and `half_turn` reflect x across the
+        // frame's vertical axis (swapping left/right side).
+        let mut same_x_adj: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        let mut flip_x_adj: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        for &frame_id in &variant.frames {
+            for sym in &variant.frame(frame_id).symmetry {
+                let is_mirror_y = sym.kind == SymmetryKind::MirrorY;
+                for (p, q) in &sym.judged.images {
+                    let (Place::Column(c1), Place::Column(c2)) = (&p.place, &q.place) else {
+                        continue;
+                    };
+                    if c1 == c2 {
+                        continue;
+                    }
+                    if is_mirror_y {
+                        same_x_adj.entry(*c1).or_default().push(*c2);
+                        same_x_adj.entry(*c2).or_default().push(*c1);
+                        if let (Some(&(f1, _)), Some(&(f2, _))) =
+                            (self.lines.column.get(c1), self.lines.column.get(c2))
+                        {
+                            if f1 < f2 {
+                                bracket_right.insert(*c1);
+                                bracket_left.insert(*c2);
+                            } else if f2 < f1 {
+                                bracket_right.insert(*c2);
+                                bracket_left.insert(*c1);
+                            }
+                        }
+                    } else {
+                        flip_x_adj.entry(*c1).or_default().push(*c2);
+                        flip_x_adj.entry(*c2).or_default().push(*c1);
+                    }
+                }
+            }
+        }
+        let mut work: VecDeque<(Id, bool)> = bracket_left
+            .iter()
+            .map(|&c| (c, false))
+            .chain(bracket_right.iter().map(|&c| (c, true)))
+            .collect();
+        while let Some((col, right)) = work.pop_front() {
+            for &nbr in same_x_adj.get(&col).into_iter().flatten() {
+                let target = if right {
+                    &mut bracket_right
+                } else {
+                    &mut bracket_left
+                };
+                if target.insert(nbr) {
+                    work.push_back((nbr, right));
+                }
+            }
+            for &nbr in flip_x_adj.get(&col).into_iter().flatten() {
+                let target = if right {
+                    &mut bracket_left
+                } else {
+                    &mut bracket_right
+                };
+                if target.insert(nbr) {
+                    work.push_back((nbr, !right));
                 }
             }
         }

@@ -6405,6 +6405,86 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     // `a` is still an ordinary right-outer column of frame 0, so Link A1 keeps
     // ordering `a` left of frame 1's bands.
     assert!(graph.orders.iter().any(|o| o.label == "left_of(a, r)"));
+
+    // Scoped `mirror_y` carrying a cross-frame anchor to a same-x mirror
+    // partner (`c`) must also exclude `c` from Links A1 and B (and keep `b`'s
+    // Link A2 order against frame 0's bands).
+    let mirror_y_carried_anchor = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, g0),
+                right_end(pair, g0),
+                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                c := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+            ],
+            rows = [
+                t_over := track(
+                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), a], layer = \"m3\"),
+                ),
+                t_up := track(
+                    wire(\"outp\", a, to = \"left\", layer = \"m2\"),
+                ),
+                t_dn := track(
+                    wire(\"outn\", c, to = \"left\", layer = \"m2\"),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                g0 := rail(\"vss\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"outp\": \"outn\"},
+                    columns = {a: c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                b := column(\"bias\", layer = \"m4\", to = \"top\"),
+                left_end(r, r_body, g1),
+                right_end(r, r_body, g1),
+            ],
+            rows = [
+                t_b := track(wire(\"bias\", b, to = \"right\", layer = \"m4\")),
+                r := resistors(\"R1\", r_body := rail(\"vss\"), tap = \"down\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+)
+";
+    let exp = expanded(mirror_y_carried_anchor).unwrap_or_else(|errs| {
+        panic!("mirror_y carried cross-frame anchor should expand: {errs:?}")
+    });
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    assert!(
+        graph.correspondences.iter().any(|corr| {
+            corr.pairs
+                .iter()
+                .any(|p| p.first.starts_with("a@") && p.second.starts_with("c@"))
+        }),
+        "expected mirror_y correspondence pairing `a` and `c`, got {:?}",
+        graph.correspondences
+    );
+    assert!(
+        !graph.orders.iter().any(|o| {
+            matches!(
+                o.label.as_str(),
+                "left_of(a, r)"
+                    | "left_of(a, g1)"
+                    | "left_of(a, b)"
+                    | "left_of(c, r)"
+                    | "left_of(c, g1)"
+                    | "left_of(c, b)"
+            )
+        }),
+        "mirror_y partner `c` of cross-frame anchored `a` must skip Links A1/B, got {:?}",
+        graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
+    );
+    assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
 }
 
 #[test]

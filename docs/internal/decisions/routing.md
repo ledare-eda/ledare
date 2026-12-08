@@ -13046,46 +13046,47 @@ neighbouring frame's rows to dodge an obstacle. Expansion's `interframe_orders`
 `check_explicit_left_of_conflicts` so reversed explicit `left_of` statements are
 refused) partitions each frame's `columns` into `outer_l` (strictly before its
 first `left_end`, or all columns when the frame has none, excluding any column
-anchored into an earlier frame's band by `over` or mixed-frame brackets) and
-`outer_r` (strictly after its last `right_end`, or all columns when the frame
-has none, excluding any column anchored into a later frame's band by `over` or
-mixed-frame brackets), and for each adjacent pair of frames `(f, f + 1)` emits:
-(1) each column in `outer_r[f]` left of every band of frame `f + 1`, skipping
-any band whose rail or passive body rail is taken on to the column beyond its
-end (`taken_on` / `body_taken_on`), because that extended rail piece already
-holds the column outside the band and joins it there; (2) each band of frame `f`
-left of every column in `outer_l[f + 1]` with the same exclusion; and (3) each
-column in `outer_r[f]` left of each column in `outer_l[f + 1]` that runs on the
-same metal layer, on that layer alone, skipping pairs already joined on that
-layer (`interframe_joined_on`, covering both node-node joins and a column run
-joined at one of its nodes to a single-station node, while keeping two vertical
-runs spaced). `Expander::order` deduplicates by layer subsumption (`!own` and
-wider layer sets replacing weaker orders on the same `(direction, items)`) and
-disambiguates the generated name with the layer suffix when two non-subsuming
-orders share a label and pair, so explicit `left_of` statements that agree with
-the frame order replace or coexist with inter-frame orders cleanly. All three
-emit `own = true` orders using `column_items` (skipping flush `Pin` nodes).
-Same-frame outer columns stay with `Bound::Columns`, which preserves vertical
-height disjointness and `mirror_y`; `unordered` on an outer column can only name
-bands in its own frame and only moves `outer_r[f]` leftward or `outer_l[f + 1]`
-rightward, never contradicting the inter-frame boundary. Because
-`interframe_orders` enforces the boundary directly, `frames_bottom` and
-`frames_top` on `sky130A` drop from 248 to 203 (−18.1%) and 141 to 110 (−22.0%)
-open order choices respectively, `frames_level` on `sky130A` shrinks its row
-stacks by 1,755 nm, and on a 5-frame fully differential OTA benchmark (`-c opt`,
-same lowering binary) `gf180mcuD` goes from hitting the 50-work limit on the
-first level (4,003 open order choices, 157 frame clearances) to drawing a
-complete layout in 55.8 s, while `sky130A` cuts open order choices by 81.0%
-(4,757 to 904) and frame clearances by 99.5% (182 to 1); all 31 checked-in block
-layout goldens stay byte-for-byte identical. *Rejected:* ordering same-frame
-outer columns unconditionally across a gap (breaks height-disjoint columns and
-`mirror_y` vertical alignment); emitting direct orders between non-adjacent
-frames (redundant through the intermediate frame's bands, which frame placement
-already orders left to right); ordering outer columns of different run metal
-layers against each other (different metals may cross freely without horizontal
-spacing); keeping the inter-frame gap unordered and relying on order completion
-(creates thousands of spurious cross-frame binaries and lets outer columns cross
-into neighbouring frames, as `subcells_axes_rail.stk` previously hid).
+anchored into an earlier frame's band by `over` or mixed-frame brackets, or
+coupled to such a column or across frames by symmetry) and `outer_r` (strictly
+after its last `right_end`, or all columns when the frame has none, excluding
+any column anchored into a later frame's band by `over` or mixed-frame brackets,
+or coupled to such a column or across frames by symmetry), and for each adjacent
+pair of frames `(f, f + 1)` emits: (1) each column in `outer_r[f]` left of every
+band of frame `f + 1`, skipping any band whose rail or passive body rail is
+taken on to the column beyond its end (`taken_on` / `body_taken_on`), because
+that extended rail piece already holds the column outside the band and joins it
+there; (2) each band of frame `f` left of every column in `outer_l[f + 1]` with
+the same exclusion; and (3) each column in `outer_r[f]` left of each column in
+`outer_l[f + 1]` that runs on the same metal layer, on that layer alone,
+skipping pairs already joined on that layer (`interframe_joined_on`, covering
+both node-node joins and a column run joined at one of its nodes to a
+single-station node, while keeping two vertical runs spaced). `Expander::order`
+deduplicates by layer subsumption (`!own` and wider layer sets replacing weaker
+orders on the same `(direction, items)` and freeing their names), so explicit
+`left_of` statements that agree with the frame order replace or coexist with
+inter-frame orders cleanly. All three emit `own = true` orders using
+`column_items` (skipping flush `Pin` nodes). Same-frame outer columns stay with
+`Bound::Columns`, which preserves vertical height disjointness and `mirror_y`;
+`unordered` on an outer column can only name bands in its own frame and only
+moves `outer_r[f]` leftward or `outer_l[f + 1]` rightward, never contradicting
+the inter-frame boundary. Because `interframe_orders` enforces the boundary
+directly, `frames_bottom` and `frames_top` on `sky130A` drop from 248 to 203
+(−18.1%) and 141 to 110 (−22.0%) open order choices respectively, `frames_level`
+on `sky130A` shrinks its row stacks by 1,755 nm, and on a 5-frame fully
+differential OTA benchmark (`-c opt`, same lowering binary) `gf180mcuD` goes
+from hitting the 50-work limit on the first level (4,003 open order choices, 157
+frame clearances) to drawing a complete layout in 55.8 s, while `sky130A` cuts
+open order choices by 81.0% (4,757 to 904) and frame clearances by 99.5% (182 to
+1); all 31 checked-in block layout goldens stay byte-for-byte identical.
+*Rejected:* ordering same-frame outer columns unconditionally across a gap
+(breaks height-disjoint columns and `mirror_y` vertical alignment); emitting
+direct orders between non-adjacent frames (redundant through the intermediate
+frame's bands, which frame placement already orders left to right); ordering
+outer columns of different run metal layers against each other (different metals
+may cross freely without horizontal spacing); keeping the inter-frame gap
+unordered and relying on order completion (creates thousands of spurious
+cross-frame binaries and lets outer columns cross into neighbouring frames, as
+`subcells_axes_rail.stk` previously hid).
 
 ## Procedural layouts
 
