@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use estimates::Resting;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
 use measurement_rust_proto::ledare::{
-    CollectionReduction, Condition, Limit, Measurement, ReductionKind,
+    CollectionReduction, Condition, Group, Limit, Measurement, ReductionKind,
 };
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
@@ -204,6 +204,62 @@ pub fn describe_condition(condition: &Condition) -> Result<String, Fault> {
         parts.push(format!("sample {}", condition.sample));
     }
     match over.as_slice() {
+        [] => {}
+        [one] => parts.push(format!("over {one}")),
+        [rest @ .., last] => parts.push(format!("over {} and {last}", rest.join(", "))),
+    }
+    Ok(parts.join(", "))
+}
+
+/// A group's condition of a reduction over conditions, `condition`, as its
+/// record `group` says it: the axes that it keeps, by their values, as
+/// `describe_condition` writes them, then every axis that its reductions
+/// collapse, "ss, vdd 1.98 V, over temperature", "over input", the
+/// condition's own first; and nothing of the nominal values of the axes
+/// that its test doesn't state, which every condition of the test has.
+pub fn describe_group_condition(condition: &Condition, group: &Group) -> Result<String, Fault> {
+    let mut parts = Vec::new();
+    let mut swept = false;
+    for axis in &group.kept {
+        match axis.as_str() {
+            "corner" => parts.push(condition.corner.clone()),
+            "passive_corner" => parts.push(format!("passives {}", condition.passive_corner)),
+            "temperature" => {
+                let temperature = quantity::value_in(&condition.temperature, "degC")?;
+                parts.push(format!("{} °C", format_g(temperature)));
+            }
+            "supply" => {
+                let vdd = quantity::value_in(&condition.vdd, "V")?;
+                parts.push(format!("vdd {} V", format_general(vdd, 4)));
+            }
+            // The block's own axes that it keeps are its condition's swept
+            // values alone, a table of points' each column.
+            _ => swept = true,
+        }
+    }
+    if swept {
+        for named in &condition.swept {
+            let quantity = &*named.quantity;
+            let value = format_g(quantity.value.unwrap_or(0.0));
+            let unit = quantity.unit.as_deref().unwrap_or_default();
+            parts.push(format!("{}={}", named.name, joined(value, unit)));
+        }
+    }
+    let own = ["corner", "passive_corner", "temperature", "supply"];
+    let mut collapsed: Vec<&str> = Vec::new();
+    for reduction in &group.reductions {
+        for axis in &reduction.over {
+            if !collapsed.contains(&axis.as_str()) {
+                collapsed.push(axis);
+            }
+        }
+    }
+    collapsed.sort_by_key(|axis| own.iter().position(|o| o == axis).unwrap_or(own.len()));
+    let collapsed: Vec<String> = collapsed
+        .iter()
+        .map(|axis| axis.replace('_', " "))
+        .collect();
+    match collapsed.as_slice() {
         [] => {}
         [one] => parts.push(format!("over {one}")),
         [rest @ .., last] => parts.push(format!("over {} and {last}", rest.join(", "))),
@@ -927,11 +983,24 @@ fn place(test: &str, condition: Option<&Condition>) -> Result<String, Fault> {
     })
 }
 
-/// A failed measurement, with its condition, value and limit.
+/// A failed measurement, with its condition, value and limit: of a
+/// group's, its condition as its group's record says it
+/// (`describe_group_condition`).
 fn failed(measurement: &Measurement) -> Result<String, Fault> {
+    let place = match (
+        measurement.condition.as_option(),
+        measurement.group.as_option(),
+    ) {
+        (Some(condition), Some(group)) => format!(
+            "{} [{}]",
+            measurement.test,
+            describe_group_condition(condition, group)?
+        ),
+        (condition, _) => place(&measurement.test, condition)?,
+    };
     Ok(format!(
         "{} {} = {}, limit {}",
-        place(&measurement.test, measurement.condition.as_option())?,
+        place,
         measurement.label,
         describe_value(measurement),
         describe_limit(&measurement.limit)

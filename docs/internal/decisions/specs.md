@@ -4043,7 +4043,9 @@ through derived values (`axes::reads_over_conditions`), is held at each group of
 the axes that its value and its bounds keep, the operands of one comparison: a
 case each, named by its test, its label and the group's index,
 `<class>.test_<name>.<label>[<index>]`, which the report action deals with the
-conditions' cases by their sorted names (`Shard::dealt`); its test's conditions'
+conditions' cases by their sorted names, each case by its position in the
+check's list of them, so that two expectations' groups of one label, two cases
+of one name, are dealt and run apart (`Shard::dealt`); its test's conditions'
 cases keep their names and their order and run its other expectations, and a
 test whose expectations all read one has none. A shard's report holds a test's
 groups' measurements after its conditions', of each such expectation in its
@@ -4059,21 +4061,24 @@ none, of a call that failed or a figure that its type left unset, fails the
 reduction and with it the case, which records the test's error at the group's
 condition, naming the reduction's group and the member's point, as an
 expectation's error at a condition does, as the proposal's "Its plan" allows;
-the members' values are of one kind, each in the first's unit. The members'
-order, which names a tie and the first that is no number, is that of their first
-conditions in the test's resolved conditions, the order in which conditions.py
-lists them, as a collection's is its keys'; the value and its greatest, least
-and no-number member are a collection's reduction's (`reduced_over`, as
-`reduce_of`). `Measurement.group` (`Group`) holds the kept axes, in the order of
-the condition's own and then the block's by name, the group's conditions by
-their indices, and each reduction over conditions that the expectation reads
-(`ConditionReduction`): those that it reads itself first, in the order that it
-reads them, its value's before its bounds', each followed by those that its
-members read, each group of each once, so that a member names the records of the
-earlier reductions that it reads by their positions (`ConditionMember.reads`),
-and its calls follow from its conditions' indices; of each, its kind, the
-derived value that it gave, its `over` and `per`, its group's values of `per`,
-its value and unit, and every member, its point of the collapsed axes, each
+the members' values are of one kind, each in the first's unit, which the record
+keeps apart from its value's (`member_unit`), as a spread of a temperature is in
+K and its members in degC. The members' order, which names a tie and the first
+that is no number, is that of their first conditions in the test's resolved
+conditions, the order in which conditions.py lists them, as a collection's is
+its keys'; the value and its greatest, least and no-number member are a
+collection's reduction's (`reduced_over`, as `reduce_of`). `Measurement.group`
+(`Group`) holds the kept axes, in the order of the condition's own and then the
+block's by name, the group's conditions by their indices, and each reduction
+over conditions that the expectation reads (`ConditionReduction`), each group of
+each once, in the order in which they are first read, each placed before its
+members are read, so that it stands before the records that its members read,
+`[widest, spread, spread, low]` of `at_least(widest, low, ...)` where widest
+reads two groups of spread, and a member names the records of the earlier
+reductions that it reads by their positions (`ConditionMember.reads`), and its
+calls follow from its conditions' indices; of each, its kind, the derived value
+that it gave, its `over` and `per`, its group's values of `per`, its value and
+unit, its members' unit, and every member, its point of the collapsed axes, each
 written, a nominal one too, the test's conditions that have it, its value, and,
 where its argument is a derived value of a collection's reduction read alone,
 that reduction's record (`CollectionReduction`), which a reading of the derived
@@ -4081,26 +4086,32 @@ value keeps for it; the positions of the greatest and the least, or of the first
 that is no number. The measurement's condition is its group's first condition's
 as a report records one, but each axis of the test's that the group doesn't keep
 absent and a kept passive corner written, the typical one too
-(`group_condition`). Its readers take it: summaries and merges by test and label
-need no change; `describe_condition` writes the corner, the temperature and the
-supply that a condition lacks after the rest, "ss, vdd 1.62 V, over
-temperature", which the report's words, the datasheet, the sign-off table and
-reading.py show; the datasheet counts a group's evaluations as groups, "5
-groups", and says what its worst is in a sentence of its legend where a row is a
-group's, and a sweep's table in a sentence of its legend where a column is,
-"'!n': fails at n groups", so that a table of none keeps its bytes. *Rejected:*
-the expectation evaluated at each of its group's conditions and the worst kept
-(a group gives one value, which its conditions share); a group's error recorded
-as a measurement of no value (a value of no unit, which the expectation core
-refuses, where the test's error names the member's point); a failed member's
-record kept in the group's record beside a value (a measurement that the error
-leaves unrecorded would hold it nowhere); the records nested, each reduction's
-members holding their earlier reductions' records (a record read by several
-members would be repeated); the members ordered by their values or by their
-points' words (a tie and the first value that is no number would be named by
-what no reader sees in the conditions' order); a group's condition with its
-collapsed axes at their first condition's values (a reader would take it for one
-of its test's, as the proposal's "What a report keeps" refuses).
+(`group_condition`), so that of the condition's own axes that the test doesn't
+state it keeps the nominal values, which every condition of the test has. Its
+readers take it: summaries and merges by test and label need no change; the
+report's words say a group's measurement by its record
+(`describe_group_condition`), the axes that it keeps and then every axis that
+its reductions collapse, "ss, vdd 1.62 V, over temperature", "over input";
+`describe_condition`, which an error at a group's condition, of no record, is
+said by in the report's words, the datasheet, the sign-off table and reading.py,
+writes the corner, the temperature and the supply that a condition lacks after
+the rest, and of a collapsed passive corner or axis of the block's own nothing,
+which the error's message names; the datasheet counts a group's evaluations as
+groups, "5 groups", and says what its worst is in a sentence of its legend where
+a row is a group's, and a sweep's table in a sentence of its legend where a
+column is, "'!n': fails at n groups", so that a table of none keeps its bytes.
+*Rejected:* the expectation evaluated at each of its group's conditions and the
+worst kept (a group gives one value, which its conditions share); a group's
+error recorded as a measurement of no value (a value of no unit, which the
+expectation core refuses, where the test's error names the member's point); a
+failed member's record kept in the group's record beside a value (a measurement
+that the error leaves unrecorded would hold it nowhere); the records nested,
+each reduction's members holding their earlier reductions' records (a record
+read by several members would be repeated); the members ordered by their values
+or by their points' words (a tie and the first value that is no number would be
+named by what no reader sees in the conditions' order); a group's condition with
+its collapsed axes at their first condition's values (a reader would take it for
+one of its test's, as the proposal's "What a report keeps" refuses).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's

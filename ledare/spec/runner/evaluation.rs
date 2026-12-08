@@ -1999,6 +1999,7 @@ fn reduced_over(
     for (member, value) in reduction.members.iter_mut().zip(&values) {
         member.value = *value;
     }
+    reduction.member_unit = unit.clone().unwrap_or_default();
     let reduced = if let Some(nan) = values.iter().position(|value| value.is_nan()) {
         reduction.nan = Some(index_of(nan));
         f64::NAN

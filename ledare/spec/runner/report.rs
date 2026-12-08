@@ -73,20 +73,22 @@ impl Shard {
     /// A check of one shard, which runs every case.
     pub const WHOLE: Shard = Shard { index: 0, count: 1 };
 
-    /// Of `names`, every case's of a check, each once, those of this shard:
-    /// dealt round-robin in the names' order, so that each is in one
-    /// shard.
-    fn dealt<'n>(self, names: &[&'n str]) -> Result<BTreeSet<&'n str>, String> {
+    /// Of `names`, every case's of a check, in the check's order, those of
+    /// this shard, by their positions in `names`: dealt round-robin in the
+    /// names' order, so that each case is in one shard, two cases of one
+    /// name, as two expectations' groups of one label give, in the check's
+    /// order, each dealt apart.
+    fn dealt(self, names: &[&str]) -> Result<BTreeSet<usize>, String> {
         if self.count < 1 || self.index >= self.count {
             return Err(format!("no shard {} of {}", self.index, self.count));
         }
-        let mut sorted = names.to_vec();
-        sorted.sort_unstable();
+        let mut sorted: Vec<usize> = (0..names.len()).collect();
+        sorted.sort_by_key(|&case| names[case]);
         Ok(sorted
             .into_iter()
             .enumerate()
             .filter(|(position, _)| *position % self.count as usize == self.index as usize)
-            .map(|(_, name)| name)
+            .map(|(_, case)| case)
             .collect())
     }
 }
@@ -260,9 +262,13 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     let kept: BTreeSet<&str> = block
         .cases
         .iter()
-        .filter(|case| dealt.contains(case.name.as_str()))
-        .map(|case| case.test.as_str())
+        .enumerate()
+        .filter(|(position, _)| dealt.contains(position))
+        .map(|(_, case)| case.test.as_str())
         .collect();
+    // Each case's position in `names`, in the order that the loop below
+    // takes them.
+    let mut position = block.cases.len();
     report
         .errors
         .retain(|error| kept.contains(error.test.as_str()));
@@ -295,8 +301,11 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     for ((test, effective), found) in planned.into_iter().zip(&test_cases) {
         let resolved = &effective.full_conditions;
         for index in effective.run_indices.iter().copied() {
-            if !found.at_conditions || !dealt.contains(case_name(class, &test.name, index).as_str())
-            {
+            if !found.at_conditions {
+                continue;
+            }
+            position += 1;
+            if !dealt.contains(&(position - 1)) {
                 continue;
             }
             let condition = &effective.full_conditions[index];
@@ -327,9 +336,9 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
             points,
         };
         for (expectation, kept, groups) in &found.grouped {
-            for (index, members) in groups.iter().enumerate() {
-                let name = group_case_name(class, &test.name, &expectation.label, index);
-                if !dealt.contains(name.as_str()) {
+            for members in groups {
+                position += 1;
+                if !dealt.contains(&(position - 1)) {
                     continue;
                 }
                 let recorded = evaluation.group(test, expectation, kept, members, &grouping);

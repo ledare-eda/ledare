@@ -990,7 +990,33 @@ spec(
   the same points of the collapsed axes, by their values, not their count, and
   at least two, so that a spread over unlike sets is a test of its own each; and
   a test whose resolved conditions hold one point twice holds no reduction over
-  conditions. An expectation whose value or a bound reads a reduction over conditions, itself or through derived values, is held at each group of the axes that its value and its bounds keep, a case of the check of its own after its test's conditions' cases, which run the test's other expectations, if it has any. Its measurement a group, of `each` one a key, records the group's condition, the axes that it keeps alone, those that a reduction collapsed absent, and its record (`Measurement.group`): the axes that it keeps, its conditions by their indices, and each reduction over conditions that it reads, those that it reads itself first, then those that their members read, each group of each once, with the axes that it collapses and keeps, its group's values, its value, and every member, a point of the collapsed axes in the order of its first condition, with the conditions that have it, its value, of a derived value of a collection's reduction read alone the members that set that, and the earlier reductions that it reads; the greatest and the least, of those that tie the first in the members' order, or the first member that is no number, which makes the value none. A member that gives no value, as of a call that failed, fails its group, which records the test's error at the group's condition, naming the member's point. A report's words, a datasheet's and a sweep's say a group's condition by the axes that it keeps and then the ones that it lacks, `ss, vdd 1.98 V, over temperature`, and count a group's expectation's evaluations in groups.
+  conditions. An expectation whose value or a bound reads a reduction over
+  conditions, itself or through derived values, is held at each group of the
+  axes that its value and its bounds keep, a case of the check of its own after
+  its test's conditions' cases, which run the test's other expectations, if it
+  has any. Its measurement a group, of `each` one a key, records the group's
+  condition, of its test's axes those that it keeps, those that a reduction
+  collapsed absent, and of the condition's own axes that the test doesn't state
+  the nominal values, which every condition of it has; and its record
+  (`Measurement.group`): the axes that it keeps, its conditions by their
+  indices, and each reduction over conditions that it reads, each group of each
+  once, in the order in which they are first read, each before those that its
+  members read, with the axes that it collapses and keeps, its group's values,
+  its value in its unit, and every member, a point of the collapsed axes in the
+  order of its first condition, with the conditions that have it, its value in
+  the members' unit, the first's (`degC` of a spread in `K`), of a derived value
+  of a collection's reduction read alone the members that set that, and the
+  earlier reductions that it reads; the greatest and the least, of those that
+  tie the first in the members' order, or the first member that is no number,
+  which makes the value none. A member that gives no value, as of a call that
+  failed, fails its group, which records the test's error at the group's
+  condition, naming the reduction's group and the member's point. A report's
+  words say a group's measurement by its record, the axes that it keeps and then
+  every axis that its reductions collapse, `ss, vdd 1.98 V, over temperature`,
+  `over input`; an error at a group's condition, which holds no record, is said
+  by the corner, the temperature and the supply that its condition lacks, as the
+  datasheet and the sign-off table say it; and the datasheet and a sweep's table
+  count a group's expectation's evaluations in groups.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each

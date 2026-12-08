@@ -952,3 +952,43 @@ fn postlayout_subsets_are_described_and_printed() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn a_groups_condition_is_said_by_its_record() {
+    use measurement_rust_proto::ledare::{ConditionReduction, Group};
+    let over = |axes: &[&str]| ConditionReduction {
+        over: axes.iter().map(|a| (*a).to_owned()).collect(),
+        ..Default::default()
+    };
+    // The comparator's spread over its input: no kept axis, and the
+    // condition's nominal corner, temperature and supply, which every
+    // condition of its test has, unsaid.
+    let nominal = condition();
+    let input = Group {
+        reductions: vec![over(&["input"])],
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_group_condition(&nominal, &input),
+        Ok("over input".to_owned())
+    );
+    // A drift at each corner and supply, its kept axes by their values, a
+    // block's own axis's values its swept ones, then each collapsed axis,
+    // the condition's own first.
+    let mut kept = condition();
+    kept.temperature = MessageField::none();
+    kept.swept = vec![NamedQuantity {
+        name: "iin".to_owned(),
+        quantity: MessageField::some(quantity(2e-05, "A")),
+        ..Default::default()
+    }];
+    let drift = Group {
+        kept: vec!["corner".to_owned(), "supply".to_owned(), "iin".to_owned()],
+        reductions: vec![over(&["passive_corner"]), over(&["code", "temperature"])],
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_group_condition(&kept, &drift),
+        Ok("ss, vdd 1.62 V, iin=2e-05 A, over passive corner, temperature and code".to_owned())
+    );
+}

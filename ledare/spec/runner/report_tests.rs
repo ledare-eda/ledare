@@ -7200,9 +7200,11 @@ fn a_groups_cases_are_dealt_to_shards_by_their_names_with_the_conditions() {
                 .collect::<Vec<_>>(),
         );
     }
-    // Six cases, four of conditions and two of groups, by their sorted
-    // names: test_response.spread[0000] and [0001] after
-    // test_response[0003].
+    // Six cases, four of conditions and two of groups, dealt by their
+    // sorted names: test_response.spread[0000] and [0001] before
+    // test_response[0000] to [0003], as a dot sorts before a bracket; each
+    // shard's report holds its conditions' measurements before its
+    // groups'.
     assert_eq!(
         dealt,
         [
@@ -7219,4 +7221,132 @@ fn a_groups_cases_are_dealt_to_shards_by_their_names_with_the_conditions() {
         ]
     );
     assert_eq!(whole.measurements.len(), 6);
+}
+
+#[test]
+fn two_expectations_groups_of_one_label_are_dealt_apart() {
+    // Two expectations of `each` of one label, which give the group cases
+    // of one name each: each case is dealt to one shard, so that the
+    // shards' merged report is the whole check's.
+    let pool = pool();
+    let tests = over_conditions(
+        r#"spread := peak_to_peak(gain.gain, over = "supply", per = "corner")"#,
+        r#"
+                at_most(each({"tight": spread}), q("2 V/V"), label = "spread_{}"),
+                at_most(each({"loose": spread}), q("3 V/V"), label = "spread_{}"),
+            "#,
+    );
+    let responses = extracted(&pool, &gains());
+    let whole = simple_report(&tests, &responses);
+    assert_eq!(whole.errors, Vec::new());
+    assert_eq!(whole.measurements.len(), 4);
+    let shards: Vec<SpecReport> = (0..2)
+        .map(|index| {
+            shard_report(
+                &tests,
+                &responses,
+                &reported(),
+                &Preparation::default(),
+                no_stages(),
+                Shard { index, count: 2 },
+            )
+            .expect("a shard's report")
+        })
+        .collect();
+    let counts: Vec<usize> = shards.iter().map(|s| s.measurements.len()).collect();
+    assert_eq!(counts, [2, 2]);
+    let merged = reading::merges::merge(&shards).expect("merged");
+    // Each label's evaluations, by label, as the readers count them.
+    let evaluations = |report: &SpecReport| -> Vec<(String, i32)> {
+        let mut found: Vec<(String, i32)> = report
+            .expectations
+            .iter()
+            .map(|s| (s.label.clone(), s.evaluations))
+            .collect();
+        found.sort();
+        found
+    };
+    assert_eq!(merged[0].measurements.len(), whole.measurements.len());
+    assert_eq!(evaluations(&merged[0]), evaluations(&whole));
+    assert_eq!(
+        evaluations(&whole),
+        [
+            ("spread_loose".to_string(), 2),
+            ("spread_tight".to_string(), 2)
+        ]
+    );
+}
+
+#[test]
+fn a_members_values_are_in_their_own_unit_beside_the_results() {
+    // A spread of the temperature is in K, its members in degC, as they are
+    // recorded.
+    let pool = pool();
+    let tests = r#"
+        "response": test(
+            conditions = corners("tt") * temperatures(-40, 125),
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(peak_to_peak(condition().temperature, over = "temperature"), q("200 K"), label = "range"),
+            ],
+        ),
+"#;
+    let mut gains = BTreeMap::new();
+    for index in 0..2 {
+        gains.insert(format!("response/{index}/gain/0"), 3.0);
+    }
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let reduction = &found.measurements[0].group.reductions[0];
+    assert_eq!((reduction.value, reduction.unit.as_str()), (165.0, "K"));
+    assert_eq!(reduction.member_unit, "degC");
+    let values: Vec<f64> = reduction.members.iter().map(|m| m.value).collect();
+    assert_eq!(values, [-40.0, 125.0]);
+    // As the report's text writes the record.
+    let text = reports::text_format::spec_report(&found);
+    assert!(text.contains("unit: \"K\""), "{text}");
+    assert!(text.contains("member_unit: \"degC\""), "{text}");
+}
+
+#[test]
+fn a_groups_records_stand_in_the_order_first_read_each_before_its_members() {
+    // `at_least(widest, low, ...)`: widest's record, then the two groups of
+    // spread that its members read, then low's, which the bound reads.
+    let pool = pool();
+    let tests = over_conditions(
+        r#"
+                spread := peak_to_peak(gain.gain, over = "supply", per = "corner"),
+                widest := greatest(spread, over = "corner"),
+                low := least(gain.gain, over = ["corner", "supply"]),
+            "#,
+        r#"at_least(widest, low, label = "widest")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &gains()));
+    assert_eq!(found.errors, Vec::new());
+    let group = &found.measurements[0].group;
+    let order: Vec<(&str, &str)> = group
+        .reductions
+        .iter()
+        .map(|r| (r.derived.as_str(), r.group.corner.as_str()))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("widest", ""),
+            ("spread", "tt"),
+            ("spread", "ss"),
+            ("low", "")
+        ]
+    );
+    // The report's words say the group by its record: every axis that its
+    // reductions collapse.
+    let failed = &found.measurements[0];
+    assert!(!failed.passed);
+    let lines = reading::words::failures(&found).expect("its words");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("test_response [over corner and supply] widest")),
+        "{lines:?}"
+    );
 }

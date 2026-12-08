@@ -129,9 +129,11 @@ message Measurement {
   // Of an expectation whose value or a bound reads a reduction over its
   // test's conditions, itself or through derived values, the group of
   // conditions that the measurement is of, which marks it as a group's:
-  // `condition` then records the axes that the group keeps alone, those that
-  // a reduction collapsed absent, so that no reader takes it for one of its
-  // test's conditions. Unset for every other expectation.
+  // `condition` then records the axes of its test's that the group keeps,
+  // those that a reduction collapsed absent, and of the condition's own axes
+  // that the test doesn't state the nominal values, which every condition of
+  // it has, so that no reader takes it for one of its test's conditions.
+  // Unset for every other expectation.
   Group group = 16;
 }
 
@@ -142,16 +144,18 @@ message Group {
   // The axes of the test's conditions that the group keeps, the value's and
   // the bounds', in the order of the condition's own, `corner`,
   // `passive_corner`, `temperature`, `supply`, then the block's own by name:
-  // the axes that `Measurement.condition` records.
+  // the test's axes that `Measurement.condition` records.
   repeated string kept = 1;
   // The test's conditions of the group, by their indices among its resolved
   // conditions, in their order: the first is the one at which what the
   // expectation reads beside its reductions is read.
   repeated int32 conditions = 2;
   // Each reduction over conditions that the expectation's value or a bound
-  // reads, itself or through derived values, each group of each once: those
-  // that it reads itself first, in the order that it reads them, its value's
-  // before its bounds', each followed by those that its members read.
+  // reads, itself or through derived values, each group of each once, in
+  // the order in which they are first read, each placed before its members
+  // are read, so that it stands before the records that its members read:
+  // of `at_least(widest, low, ...)`, where `widest` reads two groups of
+  // `spread`, widest's, spread's two and then low's.
   repeated ConditionReduction reductions = 3;
 }
 
@@ -186,6 +190,10 @@ message ConditionReduction {
   // Where a member is no number, the position of the first such, and the
   // value no number.
   optional int32 nan = 11;
+  // The unit of its members' values, the first member's, into which each
+  // other's converts: of `peak_to_peak` another than `unit`, `degC` beside
+  // `K` and a level beside `dB`; empty of numbers.
+  string member_unit = 12;
 }
 
 // A member of a reduction over conditions: a point of the axes that it
@@ -198,7 +206,7 @@ message ConditionMember {
   // order; its value is read at the first, whose calls are the test's,
   // the condition's index, each measure's and its sample's.
   repeated int32 conditions = 2;
-  // Its value, in the reduction's `unit`.
+  // Its value, in the reduction's `member_unit`.
   double value = 3;
   // Where its value is a derived value of a collection's `greatest`,
   // `least` or `peak_to_peak`, read alone, the member or members that set
