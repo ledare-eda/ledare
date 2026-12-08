@@ -275,6 +275,10 @@ pub const RENAMED: &[(&str, &str)] = &[
 /// expectations read.
 pub const MEASURE_EXAMPLE: &str = "curve := bench().transfer_curve";
 
+/// A test's derived value as a file writes it, labelled with its name, which
+/// later derived values and expectations read.
+pub const DERIVED_EXAMPLE: &str = "kick := greatest(abs(cycles.cycles[1:].kickback))";
+
 /// A fixture's parameter as a file writes it, labelled with its name, which
 /// its elements' values read, and stating its dimension.
 pub const PARAMETER_EXAMPLE: &str = "common_mode := parameter(\"V\")";

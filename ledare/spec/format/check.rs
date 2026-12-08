@@ -135,19 +135,72 @@ pub fn expectation_expressions(found: &Expectation) -> Vec<&Expression> {
     all
 }
 
-/// Whether `found` reads the size of the drawn cell, `layout().area` or
-/// `layout().width` (`LAYOUT_SIZE`), as its expressions convert; an
-/// expression that doesn't convert reads nothing, as the checker refuses it
-/// on its own. A spec's formula reads no `layout()`, so an expectation's
-/// own expressions say it all.
-pub fn reads_layout_size(found: &Expectation) -> bool {
-    expectation_expressions(found).into_iter().any(|expression| {
-        expression::tree(expression, true).is_ok_and(|converted| {
-            converted.names().into_iter().any(|(path, _)| {
-                matches!(path, [root, field, ..] if root == LAYOUT && LAYOUT_SIZE.contains(&field.as_str()))
-            })
+/// Every expression of `test` reachable from `roots`, walking through any
+/// `test.derived` value that an expression reads (transitively, each derived
+/// entry visited at most once). An expression that doesn't convert is still
+/// included and contributes no further derived edges.
+pub fn reachable_expressions<'a>(
+    test: &'a Test,
+    roots: impl IntoIterator<Item = &'a Expression>,
+) -> Vec<&'a Expression> {
+    let mut out = Vec::new();
+    let mut stack: Vec<&'a Expression> = roots.into_iter().collect();
+    stack.reverse();
+    let mut seen_derived: BTreeSet<usize> = BTreeSet::new();
+    while let Some(expr) = stack.pop() {
+        out.push(expr);
+        let Ok(converted) = expression::tree(expr, true) else {
+            continue;
+        };
+        for (path, _) in converted.names() {
+            if let [root] = path
+                && !test.measures.iter().any(|m| m.name == *root)
+                && let Some(idx) = test.derived.iter().position(|d| d.name == *root)
+                && seen_derived.insert(idx)
+                && let Some(derived_expr) = test.derived[idx].value.as_option()
+            {
+                stack.push(derived_expr);
+            }
+        }
+    }
+    out
+}
+
+fn expression_reads_layout_size(expression: &Expression) -> bool {
+    expression::tree(expression, true).is_ok_and(|converted| {
+        converted.names().into_iter().any(|(path, _)| {
+            matches!(path, [root, field, ..] if root == LAYOUT && LAYOUT_SIZE.contains(&field.as_str()))
         })
     })
+}
+
+/// Whether `found` reads the size of the drawn cell, `layout().area` or
+/// `layout().width` (`LAYOUT_SIZE`), directly in its own expressions; an
+/// expression that doesn't convert reads nothing, as the checker refuses it
+/// on its own.
+pub fn reads_layout_size(found: &Expectation) -> bool {
+    expectation_expressions(found)
+        .into_iter()
+        .any(expression_reads_layout_size)
+}
+
+/// Whether `found` of `test` reads the size of the drawn cell, `layout().area`
+/// or `layout().width` (`LAYOUT_SIZE`), directly or through `test.derived`.
+/// A spec's formula reads no `layout()`, so the expectation's own expressions
+/// and the derived values they read say it all.
+pub fn expectation_reads_layout_size(test: &Test, found: &Expectation) -> bool {
+    reachable_expressions(test, expectation_expressions(found))
+        .into_iter()
+        .any(expression_reads_layout_size)
+}
+
+/// Whether any expectation of `test` reads the size of the drawn cell,
+/// `layout().area` or `layout().width` (`LAYOUT_SIZE`), directly or through
+/// `test.derived`.
+pub fn test_reads_layout_size(test: &Test) -> bool {
+    test.expectations
+        .iter()
+        .any(|found| expectation_reads_layout_size(test, found))
 }
 
 /// The message of a PDK's descriptor, which `pdk()` reads, where the block's
@@ -803,6 +856,36 @@ struct MeasureFacts<'f> {
     population: Option<Population>,
 }
 
+/// What a test's derived value above the current expression is typed as.
+struct DerivedFacts {
+    unit: String,
+    number: bool,
+    estimate: bool,
+    sigma: bool,
+    fixed: bool,
+}
+
+/// What a test's derived entry is, to expressions below it.
+enum DerivedKind {
+    Typed(DerivedFacts),
+    /// Didn't check; earlier diagnostics say why.
+    Unknown,
+}
+
+/// What a test's expressions read: its measures, all of its derived values'
+/// names in written order, the derived entries typed so far (those above
+/// `at`, or all of them when typing expectations), and which derived entries
+/// have been read anywhere in the test.
+struct TestScope<'f> {
+    measures: &'f BTreeMap<String, MeasureFacts<'f>>,
+    derived_names: &'f [&'f str],
+    derived: &'f [DerivedKind],
+    /// Index of the derived entry currently being typed, or `None` for an
+    /// expectation.
+    at: Option<usize>,
+    read_derived: &'f RefCell<BTreeSet<usize>>,
+}
+
 /// Where an expression stands, and so what its names are.
 enum Scope<'f> {
     /// A fixture's element's value: the block's messages, the condition,
@@ -811,9 +894,10 @@ enum Scope<'f> {
     /// An instance's parameter, a fixture's parameter's value, an
     /// activity's times: the block's messages and the condition.
     Bench,
-    /// An expectation: the block's messages, the condition, the
-    /// framework's figures, and the test's measures.
-    Test(&'f BTreeMap<String, MeasureFacts<'f>>),
+    /// A derived value or an expectation of a test: the block's messages, the
+    /// condition, the framework's figures, the test's measures and the
+    /// derived values bound above it.
+    Test(&'f TestScope<'f>),
     /// The formula of this index of its file: the block's messages, the
     /// condition, of a spec's the gradients that it assumes, and the
     /// formulas above it.
@@ -881,6 +965,12 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 struct Named {
     unit: String,
     number: bool,
+    /// Whether this name reads a statistic of Monte Carlo samples (through a
+    /// derived value).
+    estimate: bool,
+    /// Whether this name reads a standard deviation (`sigma`, through a
+    /// derived value), for `holds = "RESISTOR_SIZE"`.
+    sigma: bool,
     process: Option<&'static str>,
     constant: Option<Value>,
     axes: Vec<String>,
@@ -897,6 +987,8 @@ impl Named {
         Named {
             unit,
             number,
+            estimate: false,
+            sigma: false,
             process: None,
             constant: None,
             axes: Vec::new(),
@@ -910,15 +1002,16 @@ impl Named {
 /// An expression checked: its units, whether it is a constant, which reads
 /// no name but formulas of constants, its tree, the names that read
 /// numbers, the statistics of Monte Carlo samples that it reads, by their
-/// markers, each an estimate, whether one of them is a standard deviation,
-/// `sigma`, the word that a spec's expectations alone read that it reads,
-/// `process()` or `pdk()`, itself or through a formula, the values of the
-/// formulas of constants that it reads, and whether its unit is the one that
-/// the run gives it across every condition (`fixed`, computed from the
-/// expression's structure by `expression_exact`: true only when every leaf
-/// outside `to(..., "<unit>")` is exact — a literal, constant, number, the
-/// condition's own figure, a single-unit fixed table, or a measure's result's
-/// non-length figure).
+/// markers (and derived values holding estimates), each an estimate, whether
+/// one of them is a standard deviation, `sigma`, the statistics called
+/// directly in the expression, the word that a spec's expectations alone read
+/// that it reads, `process()` or `pdk()`, itself or through a formula, the
+/// values of the formulas of constants that it reads, and whether its unit is
+/// the one that the run gives it across every condition (`fixed`, computed
+/// from the expression's structure by `expression_exact`: true only when
+/// every leaf outside `to(..., "<unit>")` is exact — a literal, constant,
+/// number, the condition's own figure, a single-unit fixed table, or a
+/// measure's result's non-length figure).
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
@@ -926,9 +1019,22 @@ struct TypedExpression {
     tree: quantity::evaluator::Expr<Location>,
     numbers: BTreeSet<Vec<String>>,
     estimates: BTreeMap<Vec<String>, Option<At>>,
+    statistics: Vec<(&'static str, Option<At>)>,
     sigma: bool,
     process: Option<&'static str>,
     constants: BTreeMap<Vec<String>, Value>,
+}
+
+/// A checked expectation or derived expression's value facts.
+struct Valued {
+    unit: String,
+    number: bool,
+    estimate: bool,
+    sigma: bool,
+    fixed: bool,
+    /// The statistic called directly in the expression, if any (used to
+    /// refuse a collection reduction wrapping a statistic in one expression).
+    statistic: Option<(&'static str, Option<At>)>,
 }
 
 /// A bound of an expectation's limit, checked: its unit, and whether the
@@ -1049,6 +1155,7 @@ impl Checker<'_> {
         let names = expression::names(&converted.tree);
         // A constant reads no name but formulas of constants.
         let mut constant = converted.statistics.is_empty();
+        let mut sigma = false;
         for (path, location) in names {
             if self.formula_index(file, &path[0], scope).is_some() {
                 formulas.insert(path[0].clone());
@@ -1056,10 +1163,16 @@ impl Checker<'_> {
             match self.resolve(file, path, scope) {
                 Ok(named) => {
                     self.read_axes(file, expression::at(expression, location), &named);
-                    named_fixed.insert(
-                        path.to_vec(),
-                        named.fixed || named.number || named.constant.is_some(),
-                    );
+                    if named.estimate {
+                        estimates.insert(path.to_vec(), expression::at(expression, location));
+                        named_fixed.insert(path.to_vec(), false);
+                    } else {
+                        named_fixed.insert(
+                            path.to_vec(),
+                            named.fixed || named.number || named.constant.is_some(),
+                        );
+                    }
+                    sigma |= named.sigma;
                     if named.number {
                         numbers.insert(path.to_vec());
                     }
@@ -1080,8 +1193,22 @@ impl Checker<'_> {
                 }
             }
         }
-        let mut sigma = false;
+        let mut statistics_read: Vec<(&'static str, Option<At>)> = Vec::new();
+        if converted.statistics.len() > 1 {
+            let first = converted.statistics[0].statistic.name;
+            let second = &converted.statistics[1];
+            self.error(
+                file,
+                second.at,
+                format!(
+                    "an expression holds at most one reduction, and this reads both {first}(...) and {}(...): derive one in derived = [...] and read it here",
+                    second.statistic.name
+                ),
+            );
+            resolved = false;
+        }
         for read in &converted.statistics {
+            statistics_read.push((read.statistic.name, read.at));
             for (path, _) in expression::names(&read.argument) {
                 if self.formula_index(file, &path[0], scope).is_some() {
                     formulas.insert(path[0].clone());
@@ -1128,6 +1255,7 @@ impl Checker<'_> {
                 tree: converted.tree,
                 numbers,
                 estimates,
+                statistics: statistics_read,
                 sigma,
                 process,
                 constants,
@@ -1158,17 +1286,17 @@ impl Checker<'_> {
         scope: &Scope,
     ) -> Option<(String, bool)> {
         self.estimated_value(file, expression, scope)
-            .map(|(unit, sigma, _)| (unit, sigma))
+            .map(|valued| (valued.unit, valued.sigma))
     }
 
-    /// As `value`, and whether the value is a statistic of Monte Carlo
-    /// samples, an estimate, which `sum(...)` doesn't add.
+    /// As `value`, and its full typed facts (number, estimate, sigma, fixed,
+    /// direct statistic call).
     fn estimated_value(
         &mut self,
         file: File,
         expression: &Expression,
         scope: &Scope,
-    ) -> Option<(String, bool, bool)> {
+    ) -> Option<Valued> {
         let typed = self.checked(file, expression, scope)?;
         let unit = typed.checked.unit().to_string();
         let estimates: BTreeSet<Vec<String>> = typed.estimates.keys().cloned().collect();
@@ -1188,7 +1316,14 @@ impl Checker<'_> {
                 );
                 None
             }
-            Ok(_) => Some((unit, typed.sigma, !estimates.is_empty())),
+            Ok(found) => Some(Valued {
+                unit,
+                number: found.operand == Operand::Number,
+                estimate: !estimates.is_empty(),
+                sigma: typed.sigma,
+                fixed: typed.fixed,
+                statistic: typed.statistics.first().copied(),
+            }),
         }
     }
 
@@ -1252,11 +1387,11 @@ impl Checker<'_> {
         word: &str,
         expression: &Expression,
         scope: &Scope,
-    ) -> Option<(String, bool)> {
+    ) -> Option<Valued> {
         self.crossable.set(true);
         self.crossings.borrow_mut().clear();
         let valued = match self.estimated_value(file, expression, scope) {
-            Some((_, _, true)) if word == "sum" => {
+            Some(valued) if valued.estimate && word == "sum" => {
                 self.error(
                     file,
                     At::of(&expression.place),
@@ -1264,7 +1399,9 @@ impl Checker<'_> {
                 );
                 None
             }
-            Some((_, _, true)) if matches!(word, "greatest" | "least" | "peak_to_peak") => {
+            Some(valued)
+                if valued.estimate && matches!(word, "greatest" | "least" | "peak_to_peak") =>
+            {
                 self.error(
                     file,
                     At::of(&expression.place),
@@ -1274,7 +1411,21 @@ impl Checker<'_> {
                 );
                 None
             }
-            valued => valued.map(|(unit, sigma, _)| (unit, sigma)),
+            Some(valued)
+                if valued.statistic.is_some()
+                    && matches!(word, "sum" | "greatest" | "least" | "peak_to_peak") =>
+            {
+                let (stat, stat_at) = valued.statistic.expect("checked above");
+                self.error(
+                    file,
+                    stat_at.or_else(|| At::of(&expression.place)),
+                    format!(
+                        "an expression holds at most one reduction, and {word}(...) holds {stat}(...): derive one in derived = [...] and read it in the other"
+                    ),
+                );
+                None
+            }
+            valued => valued,
         };
         self.crossable.set(false);
         let crossings = std::mem::take(&mut *self.crossings.borrow_mut());
@@ -1327,12 +1478,8 @@ impl Checker<'_> {
     /// collection to a bool of each element; no guideline, and never
     /// `each(...)`, as the expectation core refuses it (several.rs,
     /// `functional`); else each error a diagnostic.
-    fn condition(
-        &mut self,
-        file: File,
-        expectation: &Expectation,
-        measures: &BTreeMap<String, MeasureFacts>,
-    ) {
+    fn condition(&mut self, file: File, expectation: &Expectation, test: &TestScope) {
+        let measures = test.measures;
         const EXAMPLE: &str =
             "as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")";
         let label = &expectation.label;
@@ -1409,14 +1556,25 @@ impl Checker<'_> {
             return;
         };
         let Some(measure) = measures.get(root) else {
-            self.error(
-                file,
-                valued,
-                format!(
-                    "{label}: is_true reads a bool of a measure's result, and the test has no measure {root}: its measures are {}",
-                    listed(&measures.keys().collect::<Vec<_>>())
-                ),
-            );
+            if let Some(idx) = test.derived_names.iter().position(|n| *n == root.as_str()) {
+                test.read_derived.borrow_mut().insert(idx);
+                self.error(
+                    file,
+                    valued,
+                    format!(
+                        "{label}: is_true reads a bool of a measure's result, and {root} is a derived value, which holds a figure, not a bool"
+                    ),
+                );
+            } else {
+                self.error(
+                    file,
+                    valued,
+                    format!(
+                        "{label}: is_true reads a bool of a measure's result, and the test has no measure {root}: its measures are {}",
+                        listed(&measures.keys().collect::<Vec<_>>())
+                    ),
+                );
+            }
             return;
         };
         if let Some(population) = measure.population {
@@ -1617,12 +1775,15 @@ impl Checker<'_> {
     }
 
     /// The index of the formula named `root` of `file` that `scope` reads,
-    /// where it reads one: where no name of its own, a fixture's parameter
-    /// or a measure, is so named, which the structure refuses besides.
+    /// where it reads one: where no name of its own, a fixture's parameter,
+    /// a measure or a derived value, is so named, which the structure refuses
+    /// besides.
     fn formula_index(&self, file: File, root: &str, scope: &Scope) -> Option<usize> {
         let local = match scope {
             Scope::Fixture(parameters) => parameters.iter().any(|(name, _)| name == root),
-            Scope::Test(measures) => measures.contains_key(root),
+            Scope::Test(test) => {
+                test.measures.contains_key(root) || test.derived_names.contains(&root)
+            }
             Scope::Bench | Scope::Formula(_) => false,
         };
         if local {
@@ -1669,6 +1830,8 @@ impl Checker<'_> {
             } => Ok(Named {
                 unit: unit.clone(),
                 number: false,
+                estimate: false,
+                sigma: false,
                 process: *process,
                 constant: None,
                 axes: axes.clone(),
@@ -1696,6 +1859,8 @@ impl Checker<'_> {
             } => Ok(Named {
                 unit: unit.clone(),
                 number: *number,
+                estimate: false,
+                sigma: false,
                 process: *process,
                 constant: constant.clone(),
                 axes: axes.clone(),
@@ -1887,9 +2052,47 @@ impl Checker<'_> {
                 }
             }
             Scope::Bench | Scope::Formula(_) => {}
-            Scope::Test(measures) => {
-                if let Some(measure) = measures.get(root) {
+            Scope::Test(test) => {
+                if let Some(measure) = test.measures.get(root) {
                     return self.measured(root, rest, measure);
+                }
+                if let Some(index) = test
+                    .derived_names
+                    .iter()
+                    .position(|name| *name == root.as_str())
+                {
+                    test.read_derived.borrow_mut().insert(index);
+                    if let Some(current) = test.at {
+                        if index == current {
+                            return Err(Some(format!(
+                                "{root} reads itself: a derived value reads the derived values bound above it"
+                            )));
+                        }
+                        if index > current {
+                            let this = test.derived_names[current];
+                            return Err(Some(format!(
+                                "{root} is bound below {this}: a derived value reads the derived values bound above it"
+                            )));
+                        }
+                    }
+                    return match test.derived.get(index) {
+                        Some(DerivedKind::Typed(_)) if !rest.is_empty() => Err(Some(format!(
+                            "{root} is a derived value, which has no fields: read it whole, as {root}"
+                        ))),
+                        Some(DerivedKind::Typed(facts)) => Ok(Named {
+                            unit: facts.unit.clone(),
+                            number: facts.number,
+                            estimate: facts.estimate,
+                            sigma: facts.sigma,
+                            process: None,
+                            constant: None,
+                            axes: Vec::new(),
+                            via: Some(root.to_string()),
+                            fixed: facts.fixed,
+                            tables: Vec::new(),
+                        }),
+                        Some(DerivedKind::Unknown) | None => Err(None),
+                    };
                 }
             }
         }
@@ -1933,9 +2136,9 @@ impl Checker<'_> {
                 parameters.iter().map(|(name, _)| name.as_str()).collect()
             }
             Scope::Bench => Vec::new(),
-            Scope::Test(measures) => {
+            Scope::Test(test) => {
                 words.extend([LAYOUT, PROCESS, PDK]);
-                measures.keys().map(String::as_str).collect()
+                test.measures.keys().map(String::as_str).collect()
             }
             Scope::Formula(_) => {
                 if spec_formula {
@@ -1943,6 +2146,13 @@ impl Checker<'_> {
                 }
                 Vec::new()
             }
+        };
+        let derived_visible: Vec<&str> = match scope {
+            Scope::Test(test) => {
+                let above = test.at.unwrap_or(test.derived_names.len());
+                test.derived_names[..above.min(test.derived.len())].to_vec()
+            }
+            _ => Vec::new(),
         };
         let what = match scope {
             Scope::Fixture(_) => "the fixture's parameters",
@@ -1956,6 +2166,14 @@ impl Checker<'_> {
         );
         if !local.is_empty() {
             message.push_str(&format!(", and the names of {what}, {}", listed(&local)));
+        }
+        if !derived_visible.is_empty() {
+            let whose = if matches!(scope, Scope::Test(test) if test.at.is_some()) {
+                "the derived values bound above it"
+            } else {
+                "the test's derived values"
+            };
+            message.push_str(&format!(", and {whose}, {}", listed(&derived_visible)));
         }
         if !values.is_empty() {
             let whose = if formula {
@@ -2175,10 +2393,11 @@ impl Checker<'_> {
         read: &Read,
         scope: &Scope,
     ) -> Option<String> {
-        let Scope::Test(measures) = scope else {
+        let Scope::Test(test) = scope else {
             self.error(file, read.at, "only a spec's expectations read a statistic");
             return None;
         };
+        let measures = test.measures;
         let statistic = read.statistic;
         let mut units = BTreeMap::new();
         let mut numbers = BTreeSet::new();
@@ -2213,7 +2432,15 @@ impl Checker<'_> {
                         self.figure(root, rest, measure)
                     }
                 },
-                None => self.resolve(file, path, scope),
+                None => self.resolve(file, path, scope).and_then(|named| {
+                    if named.estimate {
+                        Err(Some(format!(
+                            "nothing reduces an estimate: {root} is a statistic of Monte Carlo samples"
+                        )))
+                    } else {
+                        Ok(named)
+                    }
+                }),
             };
             match named {
                 Ok(named) => {
@@ -4158,12 +4385,99 @@ impl Checker<'_> {
                     population,
                 });
         }
-        let scope = Scope::Test(&measures);
+        let derived_names: Vec<&str> = test.derived.iter().map(|d| d.name.as_str()).collect();
+        let mut derived_facts: Vec<DerivedKind> = Vec::with_capacity(test.derived.len());
+        let read_derived: RefCell<BTreeSet<usize>> = RefCell::new(BTreeSet::new());
+        for (index, entry) in test.derived.iter().enumerate() {
+            self.reads.clear();
+            let Some(expr) = entry.value.as_option() else {
+                derived_facts.push(DerivedKind::Unknown);
+                continue;
+            };
+            let reductions = usize::from(entry.sum)
+                + usize::from(entry.greatest)
+                + usize::from(entry.least)
+                + usize::from(entry.peak_to_peak);
+            if reductions > 1 {
+                derived_facts.push(DerivedKind::Unknown);
+                continue;
+            }
+            let test_scope = TestScope {
+                measures: &measures,
+                derived_names: &derived_names,
+                derived: &derived_facts,
+                at: Some(index),
+                read_derived: &read_derived,
+            };
+            let scope = Scope::Test(&test_scope);
+            let kind = if reductions == 1 {
+                let word = if entry.sum {
+                    "sum"
+                } else if entry.greatest {
+                    "greatest"
+                } else if entry.least {
+                    "least"
+                } else {
+                    "peak_to_peak"
+                };
+                match self.crossed_value(file, word, expr, &scope) {
+                    Some(valued) => {
+                        let unit = if entry.peak_to_peak {
+                            quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
+                        } else {
+                            valued.unit
+                        };
+                        DerivedKind::Typed(DerivedFacts {
+                            unit,
+                            number: valued.number,
+                            estimate: false,
+                            sigma: false,
+                            fixed: false,
+                        })
+                    }
+                    None => DerivedKind::Unknown,
+                }
+            } else {
+                match self.estimated_value(file, expr, &scope) {
+                    Some(valued) => DerivedKind::Typed(DerivedFacts {
+                        unit: valued.unit,
+                        number: valued.number,
+                        estimate: valued.estimate,
+                        sigma: valued.sigma,
+                        fixed: valued.fixed,
+                    }),
+                    None => DerivedKind::Unknown,
+                }
+            };
+            if let Some(swept) = &swept {
+                for read in self.take_reads() {
+                    self.table_keys(test, &read, &values, &from_points, None);
+                    if !swept.contains(&read.axis) {
+                        let message = format!(
+                            "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
+                            read.reader(),
+                            test.name,
+                            crate::print::quote(&read.axis)
+                        );
+                        self.error(read.file, read.at, message);
+                    }
+                }
+            }
+            derived_facts.push(kind);
+        }
+        let test_scope = TestScope {
+            measures: &measures,
+            derived_names: &derived_names,
+            derived: &derived_facts,
+            at: None,
+            read_derived: &read_derived,
+        };
+        let scope = Scope::Test(&test_scope);
         for expectation in &test.expectations {
             let label = &expectation.label;
             self.reads.clear();
             if matches!(expectation.limit, Some(expectation::Limit::IsTrue(_))) {
-                self.condition(file, expectation, &measures);
+                self.condition(file, expectation, &test_scope);
                 continue;
             }
             let valued = if expectation.each {
@@ -4178,6 +4492,7 @@ impl Checker<'_> {
                 }
                 if expectation.entries.is_empty() {
                     self.crossed_value(file, "each", &expectation.value, &scope)
+                        .map(|v| (v.unit, v.sigma))
                 } else {
                     self.each_entries(file, label, &expectation.entries, &scope)
                 }
@@ -4194,6 +4509,7 @@ impl Checker<'_> {
                     );
                 }
                 self.crossed_value(file, "worst", &expectation.value, &scope)
+                    .map(|v| (v.unit, v.sigma))
             } else if expectation.sum {
                 // One measurement, of the figures' sum.
                 if label.contains("{}") {
@@ -4206,6 +4522,7 @@ impl Checker<'_> {
                     );
                 }
                 self.crossed_value(file, "sum", &expectation.value, &scope)
+                    .map(|v| (v.unit, v.sigma))
             } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
                 let (word, what) = if expectation.greatest {
                     ("greatest", "greatest figure")
@@ -4223,7 +4540,9 @@ impl Checker<'_> {
                         ),
                     );
                 }
-                let valued = self.crossed_value(file, word, &expectation.value, &scope);
+                let valued = self
+                    .crossed_value(file, word, &expectation.value, &scope)
+                    .map(|v| (v.unit, v.sigma));
                 if expectation.peak_to_peak {
                     valued.map(|(unit, sigma)| {
                         let unit = quantity::difference_unit(&unit).unwrap_or(unit);
@@ -4402,7 +4721,7 @@ impl Checker<'_> {
             // cell's size to the check after layout whole, so a test that
             // reads it measures nothing that the check before layout would
             // lose with it.
-            if !test.measures.is_empty() && reads_layout_size(expectation) {
+            if !test.measures.is_empty() && expectation_reads_layout_size(test, expectation) {
                 let label = &expectation.label;
                 self.error(
                     file,
@@ -4411,6 +4730,19 @@ impl Checker<'_> {
                         "{label} reads the drawn cell's size, layout().area or layout().width, in test {}, which measures {}: give the size a test of its own, without measures, which the check before layout leaves to the check after layout whole",
                         test.name,
                         listed(&test.measures.iter().map(|m| m.name.as_str()).collect::<Vec<_>>())
+                    ),
+                );
+            }
+        }
+        let read = read_derived.borrow();
+        for (index, entry) in test.derived.iter().enumerate() {
+            if !read.contains(&index) {
+                self.error(
+                    file,
+                    at(&entry.place),
+                    format!(
+                        "the derived value {} of test {} is read nowhere: read it, or remove it",
+                        entry.name, test.name
                     ),
                 );
             }

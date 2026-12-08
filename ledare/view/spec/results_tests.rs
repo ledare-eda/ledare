@@ -3542,6 +3542,35 @@ spec(
             smp.members[3].note
         );
     }
+
+    #[test]
+    fn derived_monte_carlo_statistic_keeps_its_histogram_samples() {
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    "        \"derived_mc\": test(\n            conditions = corners(\"tt\"),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            derived = [\n                spread := 3 * sigma(m.gain),\n                alias := spread,\n            ],\n            expect = [at_most(alias, q(\"10 V/V\"), label = \"gain_spread\")],\n        ),\n        \"area\": test(",
+                )
+                .into_boxed_str(),
+        );
+        let extracted_bytes = extracted(vec![
+            ("derived_mc/0/m/0", probe_result(2.0, 1.0, &[0.1])),
+            ("derived_mc/0/m/1", probe_result(2.2, 1.0, &[0.2])),
+            ("derived_mc/0/m/2", probe_result(2.4, 1.0, &[0.3])),
+        ]);
+        let found = evaluated_check(spec, "derived_mc", extracted_bytes);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("view");
+        let res = results(&view, false);
+        let smp = res
+            .samples
+            .iter()
+            .find(|s| s.test == "derived_mc" && s.label == "gain_spread")
+            .expect("samples present for derived MC statistic");
+        assert_eq!(smp.values, [2.0, 2.2, 2.4]);
+        assert_eq!(smp.unit, "V/V");
+        assert_eq!(smp.axis, "spread");
+        assert_eq!(smp.statistic, "3 * sigma(m.gain)");
+    }
 }
 
 /// The limit of a line that its check holds nothing of: its expectation's

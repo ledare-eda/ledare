@@ -143,9 +143,9 @@ spec(
   ([Elements, ground and parameters](#elements-ground-and-parameters)),
   `condition().vdd`, and of a spec's `process()`, `q(...)`, `to(...)`, `pi()`,
   and the formulas bound above it; never a fixture's parameter, a measure, a
-  statistic or `layout().area`, which an expectation reads in place, so that
-  what a test reads of the drawn layout, which only the check after layout
-  reads, stands in the test.
+  derived value, a statistic or `layout().area`, which a test's derived values
+  and expectations read in place, so that what a test reads of the drawn layout,
+  which only the check after layout reads, stands in the test.
 - A use reads it at its own condition, an instance's own `at = pvt(...)` too, as
   its expression written in place would give it: the same doubles, and a number
   where its expression is one, which scales a statistic. It is evaluated once a
@@ -170,11 +170,12 @@ spec(
   expand to at most 128 axes. A bench has no conditions.
 - Each use is of its formula's kind, a value where an expression reads it, of
   its unit, and conditions where a test's do. A formula that reads `process()`
-  is read by an expectation alone. A dimensioned value's exponent is read
-  exactly, as the fraction that its written numbers make, `x ** (1 / 2)`, so no
-  formula of a computed value stands in it, which would be read as a double; a
-  formula of a number alone does, as its literal, and a dimensionless value's
-  exponent, which is evaluated whether written or named, reads any.
+  is read by a test's derived values and expectations alone. A dimensioned
+  value's exponent is read exactly, as the fraction that its written numbers
+  make, `x ** (1 / 2)`, so no formula of a computed value stands in it, which
+  would be read as a double; a formula of a number alone does, as its literal,
+  and a dimensionless value's exponent, which is evaluated whether written or
+  named, reads any.
 - A formula may be a table of cases chosen by an axis of the block's own, as a
   stick diagram's table chooses by a key
   ([stick_format.md, Tables](stick_format.md#tables)):
@@ -193,9 +194,9 @@ spec(
   collection by its own key's value, as pandas multiplies two Series aligned by
   their index:
   `swings = {"outp": condition().vdd * 0.05, "fn": q("0.0225 V"), "clk": condition().vdd}`.
-  An expectation's value across a collection reads it by its bare name, in
-  `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
-  `peak_to_peak(...)`, or a limit of each key's own:
+  A derived value's or expectation's value across a collection reads it by its
+  bare name, in `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`,
+  `least(...)` or `peak_to_peak(...)`, or a limit of each key's own:
   `at_most(sum(abs(layout().coupling["inp"]) * swings), r().max_input_coupling, label = "inp_coupling")`
   is each aggressor's coupling times its own swing, F times V a charge, added.
   Its keys are strings, as a map's are, each once, at least one, and exactly the
@@ -778,33 +779,50 @@ spec(
   its name. An axis or column of the block's own is assigned where every product
   assigns it.
 - Its `measures` are what it reads of the bench, each labelled with the name
-  that its expectations read it by: `dc_gain := bench().dc_gain`,
+  that its derived values and expectations read it by:
+  `dc_gain := bench().dc_gain`,
   `offsets := monte_carlo(bench().offset, samples = 50)` or
   `cases := gradients(bench().offset)`. A measure's name is its test's: another
   test may name its own measure so.
+- Its `derived` values are named intermediate figures of the test, each labelled
+  `name := expression` (for example `kick := greatest(cycles.cycles.kickback)`),
+  evaluated lazily once per condition when first read and not recorded as
+  measurements. A derived value is typed and read in written order: each may
+  read earlier derived values of the test, the test's measures, the spec's
+  formulas and framework words (`p()`, `r()`, `pdk()`, `process()`, `layout()`,
+  `schematic()`, `condition()`), and is a single figure — either a plain
+  expression or a whole collection reduction (`sum(...)`, `greatest(...)`,
+  `least(...)` or `peak_to_peak(...)`, never `each(...)` or `worst(...)`). A
+  derived name may not duplicate another derived name, a measure of the same
+  test or a formula of the spec, may not refer to itself or a later derived
+  value, and must be read somewhere in the test. Another test may reuse the same
+  derived name. Each expression — derived or expectation — holds at most one
+  reduction (one collection reduction or one statistic; a second reduction reads
+  a derived value from the first, and nothing reduces a Monte Carlo estimate).
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
   `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
   functional check of a bool of a measure's result or every one across a
-  collection, `is_true(worst(cycles.cycles.decided), ...)`, of no limit, each
-  with its `label`, and, where its limit holds a guideline of the PDK's, the
-  guideline by its name in `ledare.Holds`, `holds = "RESISTOR_SIZE"`: resistors'
-  size by a spread of Monte Carlo samples, `sigma`, a supply's wiring by a drop
-  in V. A value reads a measure's result by its fields, `loop.phase_margin`, and
-  a map by its key, `supply_current.currents["VDD"]`; a population through a
-  statistic, `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
-  `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
-  `layout().width`, `process().threshold_gradient` and
-  `process().current_factor_gradient`. A limit's bound reads what an
-  expectation's value reads, a measure's figure by its fields, keys and
-  positions among them, but no statistic of Monte Carlo samples.
+  collection, `is_true(worst(cycles.cycles.decided), ...)` (never a derived
+  value), of no limit, each with its `label`, and, where its limit holds a
+  guideline of the PDK's, the guideline by its name in `ledare.Holds`,
+  `holds = "RESISTOR_SIZE"`: resistors' size by a spread of Monte Carlo samples,
+  `sigma`, a supply's wiring by a drop in V. A value reads a measure's result by
+  its fields, `loop.phase_margin`, and a map by its key,
+  `supply_current.currents["VDD"]`; the test's derived values by bare name; a
+  population through a statistic, `3 * sigma(offsets.offset)`,
+  `abs(mean(offsets.offset))`, `threshold_sensitivity(cases.offset)`; and the
+  framework's `layout().area`, `layout().width`, `process().threshold_gradient`
+  and `process().current_factor_gradient`. A limit's bound reads what an
+  expectation's value reads, a measure's figure or a derived value among them,
+  but no statistic of Monte Carlo samples (directly or through a derived value).
 - `layout().area` and `layout().width` are the size of the cell that the block's
   layout draws, which only the check after layout reads: the check before layout
-  leaves a test that reads either out whole, Unchecked, as it does a test that
-  measures under the gradients across the die. So a test that reads the size
-  measures nothing, which the checker refuses otherwise: the size is a test of
-  its own, as
+  leaves a test that reads either — directly or through a derived value — out
+  whole, Unchecked, as it does a test that measures under the gradients across
+  the die. So a test that reads the size measures nothing, which the checker
+  refuses otherwise: the size is a test of its own, as
   `"area": test(expect = [at_most(layout().area, r().max_area, label = "area")])`.
 - The layout's coupling into a sensitive net of the block's schematic, a bias
   port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
@@ -814,23 +832,24 @@ spec(
   across it, by its aggressors sorted, `each(layout().coupling["ibias"])`, and
   an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
   the run refuses a net that isn't sensitive.
-- Several figures are `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`,
-  `least(...)` or `peak_to_peak(...)`, the expectation's whole value (never
-  inside arithmetic, another reduction, a statistic or a formula, nor in a
-  limit, but for `each(...)` as a bound of an `each(...)` expectation, below):
-  `each` holds each key's figure to the limit as a measurement of its own,
-  labelled by its key in the label's `{}`; `worst` holds every one to it as one
-  measurement of the one nearest failing, which records its key, how many there
-  are, and every member's key and value (and point estimate for a statistic of
-  Monte Carlo samples) in `Measurement.every`, its label without `{}`. Their
-  figures are an expression with one path of a measure's result across a
-  collection, every element's figure: across a map, `each(headroom.voltages)`,
-  by its keys, sorted by their code points; across a list,
-  `worst(curve.current_budget)`, by its positions from 0; across a range of a
-  list's positions, `worst(cycles.cycles[1:].decision_time)`, by their positions
-  in the whole list, as a slice keeps them; and through the elements to each
-  one's field, `each(step.outputs.settling[0])`. In a statistic it crosses each
-  sample's figure, each key's statistic of its samples,
+- Several figures are `each(...)` and `worst(...)` as an expectation's whole
+  value, and `sum(...)`, `greatest(...)`, `least(...)` and `peak_to_peak(...)`
+  as an expectation's or derived value's whole value (never inside arithmetic,
+  another reduction, a statistic or a formula, nor in a limit, but for
+  `each(...)` as a bound of an `each(...)` expectation, below): `each` holds
+  each key's figure to the limit as a measurement of its own, labelled by its
+  key in the label's `{}`; `worst` holds every one to it as one measurement of
+  the one nearest failing, which records its key, how many there are, and every
+  member's key and value (and point estimate for a statistic of Monte Carlo
+  samples) in `Measurement.every`, its label without `{}`. Their figures are an
+  expression with one path of a measure's result across a collection, every
+  element's figure: across a map, `each(headroom.voltages)`, by its keys, sorted
+  by their code points; across a list, `worst(curve.current_budget)`, by its
+  positions from 0; across a range of a list's positions,
+  `worst(cycles.cycles[1:].decision_time)`, by their positions in the whole
+  list, as a slice keeps them; and through the elements to each one's field,
+  `each(step.outputs.settling[0])`. In a statistic it crosses each sample's
+  figure, each key's statistic of its samples,
   `each(3 * sigma(curves.linearity))`. An index is an integer, `[0]`, `[-1]`; a
   slice a range of them without a step, `[1:]`; a map is read by its key. The
   expression's other operands are figures, `each(headroom.voltages / 2)`, each
@@ -848,29 +867,33 @@ spec(
   path across a collection, as `each` reads them, in their order, as Python's
   `sum` adds floats, one measurement, its label without `{}`,
   `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`;
-  it adds no statistic of Monte Carlo samples, and none of a collection of none.
-  `greatest`, `least` and `peak_to_peak` take `sum`'s operands, one measurement
-  whose label names no key, refusing a dict literal, a statistic of Monte Carlo
-  samples, `is_true(...)`, and (at run time) an empty collection: `greatest` and
-  `least` return the greatest and least figures in their operand's unit, and
+  it adds no statistic (Monte Carlo or gradient sensitivity), and none of a
+  collection of none. `greatest`, `least` and `peak_to_peak` take `sum`'s
+  operands, one measurement whose label names no key, refusing a dict literal, a
+  statistic, `is_true(...)`, and (at run time) an empty collection: `greatest`
+  and `least` return the greatest and least figures in their operand's unit, and
   `peak_to_peak` returns the greatest less the least in the unit of its
   operand's differences (`K` of `degC`, `dB` of a level, the operand's own unit
   otherwise), converting mixed-unit members into the first member's unit before
-  comparing. Each records the member or members that set the value in
-  `Measurement.collection_reduction`, ordered by the collection's order (map
-  keys sorted by Unicode code points, list or slice elements in list order keyed
-  by their position in the whole list from 0, repeated named messages in list
-  order keyed by `name`): on a tie, the first member in that order is named; if
-  any member is NaN, all three return NaN (failing the expectation) and record
-  the first NaN member in that order; if all members are the same infinity
-  (`inf - inf`), `peak_to_peak` returns NaN and names the first member as both
-  ends. A formula's dict by key weighs each element by its own key's value,
+  comparing. When written directly as an expectation's value, each records the
+  member or members that set the value in `Measurement.collection_reduction`,
+  ordered by the collection's order (map keys sorted by Unicode code points,
+  list or slice elements in list order keyed by their position in the whole list
+  from 0, repeated named messages in list order keyed by `name`): on a tie, the
+  first member in that order is named; if any member is NaN, all three return
+  NaN (failing the expectation) and record the first NaN member in that order;
+  if all members are the same infinity (`inf - inf`), `peak_to_peak` returns NaN
+  and names the first member as both ends. (A scalar expectation reading a
+  derived collection reduction leaves `Measurement.collection_reduction` unset.)
+  A formula's dict by key weighs each element by its own key's value,
   `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each
   sample's output over the supply. It reads one population of the statistic's
-  kind, no other measure, and no statistic, and is a quantity.
+  kind, no other measure, no Monte Carlo estimate (directly or through a derived
+  value) and no statistic, and is a quantity; it may read earlier non-estimate
+  derived values of the test.
 - The PDK's descriptor is `pdk()`, which a spec's expectations and formulas
   read, as `process()`, and the block's descriptors hold
   (`@ledare//ledare/pdk:pdk_proto`): its fields by name; a list of named
@@ -915,10 +938,11 @@ spec(
   ([measurement_types.md](measurement_types.md#a-type)), and literals,
   constants, numbers (including numeric fields, `condition().supply_scale`, and
   `schematic().mosfets[...].multiplier`), `condition()`'s own figures, tables
-  whose cases are all fixed in one unit, and `to(..., "<unit>")` have fixed
-  units. An expression has a statically exact unit only when every leaf outside
-  `to(..., "<unit>")` is one of those (for example `to(r().x, "dB") + q("0 dB")`
-  or `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
+  whose cases are all fixed in one unit, plain derived values whose own
+  expressions are exact, and `to(..., "<unit>")` have fixed units. An expression
+  has a statically exact unit only when every leaf outside `to(..., "<unit>")`
+  is one of those (for example `to(r().x, "dB") + q("0 dB")` or
+  `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
   refuses mismatched units before anything simulates — a range's bounds in two
   units (`between`), a tolerance not in its target's differences' unit
   (`within`, including `mW` about `dBm` or `dBV` about `dBV`, while accepting
@@ -946,12 +970,13 @@ spec(
   scalar units fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`,
   `layout()` from the target's `BlockUnderTest`, and `schematic()`), its planned
   sweeps (`condition()["<axis>"]`), non-population measures' declared fields
-  (typed from each field's declared unit, or `nm` for `ledare.Length`) and plain
-  value formulas of those is checked before anything simulates — both bounds for
-  `between`, target and tolerance for `within`, and target alone for
-  `within_relative` (so `within_relative` with a scalar target and a crossing
-  fraction such as `each(...)` is still checked). The exclusions — tables, keyed
-  dicts, crossing bounds, statistics and unset file fields — apply only to the
+  (typed from each field's declared unit, or `nm` for `ledare.Length`), plain
+  value formulas of those and plain scalar `derived` values of those is checked
+  before anything simulates — both bounds for `between`, target and tolerance
+  for `within`, and target alone for `within_relative` (so `within_relative`
+  with a scalar target and a crossing fraction such as `each(...)` is still
+  checked). The exclusions — tables, keyed dicts, crossing bounds, statistics,
+  collection reductions in `derived` and unset file fields — apply only to the
   operands each rule needs. A plan refusal establishes a mismatch in those
   resolved bound units before simulating (even if a run would have stopped
   earlier for another reason before reaching that expectation), naming the
@@ -1026,11 +1051,11 @@ and its ratio's test measures `bench().swept_input`, its current's test
 `bench().highest_input`. The checker holds each read to a condition that has the
 axis: a test whose measure's instance reads one, in its arguments, its fixture's
 parameters' values or its fixture's elements, directly or through a formula,
-sweeps it, and so does a test whose expectation reads one; a DC state or an
-activity reads none, of its fixture's or its values or times, as a check builds
-it at conditions of its own, the nominal one or its use's, which sweep no axis
-of the block's own. Each refusal stands at the read, or at the test's measure,
-naming where the bench reads it:
+sweeps it, and so does a test whose derived value or expectation reads one; a DC
+state or an activity reads none, of its fixture's or its values or times, as a
+check builds it at conditions of its own, the nominal one or its use's, which
+sweep no axis of the block's own. Each refusal stands at the read, or at the
+test's measure, naming where the bench reads it:
 
 ```text
 current_mirror.spec:42:43: test current measures bench().swept_input, which reads condition()["iin"] at the bench's 27:47, and its conditions don't sweep iin: sweep it in them, as sweep("iin", ...), or measure an instance that reads none
@@ -1218,8 +1243,8 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
   per line and a trailing comma. `fixture(...)`, `bench(...)`, `spec(...)` and
   `test(...)` are always broken, and so are the dicts `elements`,
   `measurements`, `dc_states`, `activities` and `tests`, and the geometry lists
-  `wires` and `labels`; a test's `measures` and `expect` stay on one line where
-  they fit.
+  `wires` and `labels`; a test's `measures`, `derived` and `expect` stay on one
+  line where they fit.
 
 - A file's formulas follow the file comment, one to a line, and a blank line
   after them, as Stick writes a diagram's; then a bench's fixtures, each bound
@@ -1237,24 +1262,24 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
   source's `ac`, `ac_phase` and `transient`, a driver's `child` and `input`, a
   switch's `on`, `off`, `threshold` and `width`), then `at`, `flip` and `turn`;
   a label's `at` and `side`; a spec's `dc_states`, `no_dc_state`, `activities`,
-  `no_activity`, `no_steering` and `tests`; a test's `conditions`, `measures`
-  and `expect`; a DC state's `typical` and `steered`; an activity's `stop`,
-  `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
+  `no_activity`, `no_steering` and `tests`; a test's `conditions`, `measures`,
+  `derived` and `expect`; a DC state's `typical` and `steered`; an activity's
+  `stop`, `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
   `temperature` and `supply`; `points(...)`'s `columns` and `rows`; a pulse's
   `delay`, `rise`, `fall`, `width` and `period`; an expectation's `label`. An
   instance's type's parameters stand in the model's order, as the formatter
   knows no type's fields, and then `at`. `doc` is last.
 
 - What says nothing is left out: an empty `parameters`, `wires`, `labels`,
-  `dc_states`, `activities`, `conditions`, `measures` or `steered`,
+  `dc_states`, `activities`, `conditions`, `measures`, `derived` or `steered`,
   `flip = False`, `turn = 0`, `typical = False`, and a `testbench(...)` that
   gives no parameter. An activity's `steered` is a string where it is one port,
   as a DC state's is, else a list.
 
 - A dict or a list keeps the model's order and isn't sorted: an element's order
-  is the netlist's, and a test's, a measure's and an expectation's the report's.
-  A label stands before its value, `curve := bench().transfer_curve`, with a
-  space on each side of `:=`.
+  is the netlist's, a derived value's its typing order, and a test's, a
+  measure's and an expectation's the report's. A label stands before its value,
+  `curve := bench().transfer_curve`, with a space on each side of `:=`.
 
 - An expression prints from the tree that Ruff's parser reads of it, so that its
   order of evaluation, and so the doubles that it gives, are kept: an operator

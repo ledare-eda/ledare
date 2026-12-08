@@ -807,7 +807,7 @@ impl Converter<'_> {
                     return self.fail(
                         call.range(),
                         format!(
-                            "{reduction}(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula"
+                            "{reduction}(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula"
                         ),
                     );
                 }

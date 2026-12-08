@@ -23,6 +23,7 @@
 //! type left unset, records the test's error there, after the measurements
 //! before it, as a Python test method's exception does.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, Enumeration, MessageField};
@@ -40,7 +41,7 @@ use quantity::evaluator::{Expr, Node, Value, check, evaluate, evaluate_allowing_
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
-use spec_format::model::{Expectation, Expression, Test, expectation, measure};
+use spec_format::model::{Derived, Expectation, Expression, Place, Test, expectation, measure};
 use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, Values};
 
 use crate::BlockUnderTest;
@@ -125,12 +126,34 @@ impl Evaluation<'_> {
     /// and its error, where it failed; "made no expectations" where it
     /// recorded none and didn't fail.
     pub fn test(&self, test: &Test, index: usize, condition: &Condition, vdd: f64) -> Recorded {
+        self.test_inner(test, index, condition, vdd).0
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_counting_derived(
+        &self,
+        test: &Test,
+        index: usize,
+        condition: &Condition,
+        vdd: f64,
+    ) -> (Recorded, Vec<usize>) {
+        self.test_inner(test, index, condition, vdd)
+    }
+
+    fn test_inner(
+        &self,
+        test: &Test,
+        index: usize,
+        condition: &Condition,
+        vdd: f64,
+    ) -> (Recorded, Vec<usize>) {
         let mut recorded = Recorded::default();
+        let empty_counts = vec![0; test.derived.len()];
         for found in &test.measures {
             for id in ids(test, index, condition, found) {
                 if let Some(why) = self.extracted.refusal(&id) {
                     recorded.error = Some(format!("{id}: {why}"));
-                    return recorded;
+                    return (recorded, empty_counts);
                 }
             }
         }
@@ -152,6 +175,8 @@ impl Evaluation<'_> {
             index,
             condition,
             scope: &scope,
+            derived: RefCell::new(vec![None; test.derived.len()]),
+            derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
         };
         for stated in &test.expectations {
             let (measurements, stopped) = match at.expectation(stated) {
@@ -165,13 +190,13 @@ impl Evaluation<'_> {
             }
             if let Some(why) = stopped {
                 recorded.error = Some(why);
-                return recorded;
+                return (recorded, at.derived_evaluations.into_inner());
             }
         }
         if recorded.measurements.is_empty() {
             recorded.error = Some("made no expectations".to_string());
         }
-        recorded
+        (recorded, at.derived_evaluations.into_inner())
     }
 }
 
@@ -194,13 +219,19 @@ impl From<String> for Stopped {
     }
 }
 
-/// What an expectation of `test` reads at its condition `index`.
+/// What an expectation or derived value of `test` reads at its condition
+/// `index`.
 struct Reading<'a> {
     evaluation: &'a Evaluation<'a>,
     test: &'a Test,
     index: usize,
     condition: &'a Condition,
     scope: &'a Scope<'a>,
+    /// Each derived value of `test`, evaluated at most once when first read
+    /// at this condition, indexed by its position in `test.derived`.
+    derived: RefCell<Vec<Option<Result<Figure, String>>>>,
+    /// Number of times each derived entry was evaluated at this condition.
+    derived_evaluations: RefCell<Vec<usize>>,
 }
 
 impl Reading<'_> {
@@ -208,11 +239,104 @@ impl Reading<'_> {
         self.evaluation.spec_file
     }
 
-    /// `message` at `expectation`'s place in the spec's file.
-    fn at(&self, expectation: &Expectation, message: &str) -> String {
-        match spec_format::At::of(&expectation.place) {
+    /// `message` at `place` in the spec's file.
+    fn at_place(&self, place: &Place, message: &str) -> String {
+        match spec_format::At::of(place) {
             Some(at) => format!("{}:{}:{}: {message}", self.file(), at.line, at.column),
             None => format!("{}: {message}", self.file()),
+        }
+    }
+
+    /// `message` at `expectation`'s place in the spec's file.
+    fn at(&self, expectation: &Expectation, message: &str) -> String {
+        self.at_place(&expectation.place, message)
+    }
+
+    /// The derived value at `index`, evaluating it and any uncached earlier
+    /// derived values it reads, each once in written order without recursing
+    /// across derived values.
+    fn derived_get(&self, index: usize) -> Result<Figure, String> {
+        if let Some(cached) = self.derived.borrow()[index].clone() {
+            return cached;
+        }
+        let mut needed = BTreeSet::new();
+        let mut stack = vec![index];
+        while let Some(next) = stack.pop() {
+            if self.derived.borrow()[next].is_some() || !needed.insert(next) {
+                continue;
+            }
+            if let Some(expr) = self.test.derived[next].value.as_option()
+                && let Ok(converted) = spec_format::tree(expr, true)
+            {
+                for (path, _) in converted.names() {
+                    if let [root] = path
+                        && !self.test.measures.iter().any(|m| m.name == *root)
+                        && let Some(dep) = self.test.derived[..next]
+                            .iter()
+                            .position(|d| d.name == *root)
+                    {
+                        stack.push(dep);
+                    }
+                }
+            }
+        }
+        for next in needed {
+            self.derived_evaluations.borrow_mut()[next] += 1;
+            let value = self.eval_derived(next);
+            self.derived.borrow_mut()[next] = Some(value);
+        }
+        self.derived.borrow()[index]
+            .clone()
+            .expect("derived value was just evaluated")
+    }
+
+    /// Evaluates `self.test.derived[index]`, assuming every earlier derived
+    /// value it reads is already cached in `self.derived`.
+    fn eval_derived(&self, index: usize) -> Result<Figure, String> {
+        let entry = &self.test.derived[index];
+        let Some(expr) = entry.value.as_option() else {
+            return Err(self.at_place(
+                &entry.place,
+                &format!("derived value {} has no value", entry.name),
+            ));
+        };
+        let reductions = usize::from(entry.sum)
+            + usize::from(entry.greatest)
+            + usize::from(entry.least)
+            + usize::from(entry.peak_to_peak);
+        if reductions > 1 {
+            return Err(self.at_place(
+                &entry.place,
+                &format!(
+                    "derived value {} takes at most one collection reduction",
+                    entry.name
+                ),
+            ));
+        }
+        if entry.sum {
+            self.sum_of(&entry.place, expr, index)
+        } else if let Some((kind, word)) = derived_collection_reduction(entry) {
+            self.reduce_of(&entry.place, expr, kind, word, index)
+                .map(|(figure, _)| figure)
+        } else {
+            self.figure_with(expr, index)
+        }
+    }
+
+    /// Replaces every non-shadowed literal spec formula in `converted` with
+    /// its literal node.
+    fn inline_literals(&self, converted: &mut Converted) {
+        let visible = |name: &str| {
+            !self.test.measures.iter().any(|m| m.name == name)
+                && !self.test.derived.iter().any(|d| d.name == name)
+        };
+        self.evaluation
+            .formulas
+            .in_place(&mut converted.tree, &visible);
+        for read in &mut converted.statistics {
+            self.evaluation
+                .formulas
+                .in_place(&mut read.argument, &visible);
         }
     }
 
@@ -510,21 +634,26 @@ impl Reading<'_> {
         stated: &Expectation,
         expression: &Expression,
     ) -> Result<(Vec<String>, Vec<Figure>), String> {
-        self.crossing_figures_with(stated, expression, false)
+        self.crossing_figures_with(
+            &stated.place,
+            several_word(stated),
+            expression,
+            false,
+            self.test.derived.len(),
+        )
     }
 
     fn crossing_figures_with(
         &self,
-        stated: &Expectation,
+        place: &Place,
+        word: &str,
         expression: &Expression,
         allow_nonfinite: bool,
+        derived_limit: usize,
     ) -> Result<(Vec<String>, Vec<Figure>), String> {
-        let at = |why: String| self.at(stated, &why);
+        let at = |why: String| self.at_place(place, &why);
         let mut converted = self.converted(expression)?;
-        self.scope.formulas.in_place(&mut converted.tree);
-        for read in &mut converted.statistics {
-            self.scope.formulas.in_place(&mut read.argument);
-        }
+        self.inline_literals(&mut converted);
         let mut found: Option<(Vec<String>, Crossing)> = None;
         for (path, _) in converted.names() {
             let [root, rest @ ..] = path else {
@@ -534,7 +663,7 @@ impl Reading<'_> {
             // layout, `layout().coupling["ibias"]`.
             if root == LAYOUT {
                 if let Some(crossing) = self.scope.layout_crossing(rest).map_err(&at)? {
-                    found = Some(self.one_crossing(stated, found, path, crossing)?);
+                    found = Some(self.one_crossing(place, word, found, path, crossing)?);
                 }
                 continue;
             }
@@ -572,7 +701,7 @@ impl Reading<'_> {
                 }
             }
             if let Some(crossing) = crossing {
-                found = Some(self.one_crossing(stated, found, path, crossing)?);
+                found = Some(self.one_crossing(place, word, found, path, crossing)?);
             }
         }
         let Some((path, crossing)) = found else {
@@ -581,7 +710,7 @@ impl Reading<'_> {
                     .to_string(),
             ));
         };
-        let weights = self.weights(stated, &converted, &path, &crossing)?;
+        let weights = self.weights(place, &converted, &path, &crossing)?;
         let mut keys = Vec::with_capacity(crossing.keys.len());
         let mut values = Vec::with_capacity(crossing.keys.len());
         for (key, part) in &crossing.keys {
@@ -604,12 +733,12 @@ impl Reading<'_> {
                 }
             }
             keys.push(key.clone());
-            values.push(self.figure_of_with(one, allow_nonfinite)?);
+            values.push(self.figure_of_with(one, allow_nonfinite, derived_limit)?);
         }
         Ok((keys, values))
     }
 
-    /// The dicts by key, formulas of `stated`'s file, that `converted`, an
+    /// The dicts by key, formulas of the spec's file, that `converted`, an
     /// expression across the collection of `path` read at `crossing`, reads
     /// by their bare names, sorted, each read at each element's key, its
     /// own: each with exactly the collection's keys, so that a key that
@@ -618,7 +747,7 @@ impl Reading<'_> {
     /// weight that it loses, passes unweighed.
     fn weights(
         &self,
-        stated: &Expectation,
+        place: &Place,
         converted: &Converted,
         path: &[String],
         crossing: &Crossing,
@@ -627,7 +756,13 @@ impl Reading<'_> {
             .names()
             .into_iter()
             .filter_map(|(read, _)| match read {
-                [name] if self.scope.formulas.keys(name).is_some() => Some(name.clone()),
+                [name]
+                    if !self.test.measures.iter().any(|m| m.name == *name)
+                        && !self.test.derived.iter().any(|d| d.name == *name)
+                        && self.scope.formulas.keys(name).is_some() =>
+                {
+                    Some(name.clone())
+                }
                 _ => None,
             })
             .collect();
@@ -644,8 +779,8 @@ impl Reading<'_> {
             let mut named: Vec<&str> = own.iter().map(String::as_str).collect();
             named.sort_unstable();
             if named != wanted {
-                return Err(self.at(
-                    stated,
+                return Err(self.at_place(
+                    place,
                     &format!(
                         "{name} weighs each key of {} by its own, and its keys {} aren't the collection's {}",
                         spec_format::shown(path),
@@ -658,22 +793,22 @@ impl Reading<'_> {
         Ok(weights)
     }
 
-    /// The crossing of `stated`'s expression, `path`'s, `crossing`, where it
-    /// read `found` before: one path across one collection, which the
+    /// The crossing of an expression at `place`, `path`'s, `crossing`, where
+    /// it read `found` before: one path across one collection, which the
     /// checker held it to.
     fn one_crossing(
         &self,
-        stated: &Expectation,
+        place: &Place,
+        word: &str,
         found: Option<(Vec<String>, Crossing)>,
         path: &[String],
         crossing: Crossing,
     ) -> Result<(Vec<String>, Crossing), String> {
         match found {
-            Some((other, _)) if other.as_slice() != path => Err(self.at(
-                stated,
+            Some((other, _)) if other.as_slice() != path => Err(self.at_place(
+                place,
                 &format!(
-                    "{}(...) reads across one collection, and this reads across {} and {}",
-                    several_word(stated),
+                    "{word}(...) reads across one collection, and this reads across {} and {}",
                     spec_format::shown(&other),
                     spec_format::shown(path)
                 ),
@@ -683,18 +818,29 @@ impl Reading<'_> {
     }
 
     /// The figure of `stated`'s value of the sum of several figures,
-    /// `sum(...)`: its expression's figure at each element of the
-    /// collection that it reads across, each in the first's unit, a number
-    /// where they are, added in their order as a Python spec's `sum` added
-    /// a comprehension's floats (`builtin_sum`); none of no figures, nor of
-    /// a statistic of Monte Carlo samples, which the checker refused.
+    /// `sum(...)`.
     fn sum(&self, stated: &Expectation) -> Result<Figure, String> {
-        let at = |why: String| self.at(stated, &why);
-        let (keys, figures) = self.crossing_figures(stated, &stated.value)?;
+        self.sum_of(&stated.place, &stated.value, self.test.derived.len())
+    }
+
+    /// The sum of the figures across a collection in `expression`, at `place`:
+    /// each in the first's unit, a number where they are, added in their order
+    /// as a Python spec's `sum` added a comprehension's floats (`builtin_sum`);
+    /// none of no figures, nor of a statistic of Monte Carlo samples, which the
+    /// checker refused.
+    fn sum_of(
+        &self,
+        place: &Place,
+        expression: &Expression,
+        derived_limit: usize,
+    ) -> Result<Figure, String> {
+        let at = |why: String| self.at_place(place, &why);
+        let (keys, figures) =
+            self.crossing_figures_with(place, "sum", expression, false, derived_limit)?;
         let Some(first) = figures.first() else {
             return Err(at(format!(
                 "sum(...) adds the figures of {}, which has none",
-                stated.value.text
+                expression.text
             )));
         };
         let unit = match first {
@@ -728,12 +874,30 @@ impl Reading<'_> {
     }
 
     /// The figure and member record of `stated`'s collection reduction
-    /// (`greatest(...)`, `least(...)` or `peak_to_peak(...)`): its expression's
-    /// figure at each element of the collection that it reads across, each in
-    /// the first's unit, a number where they are, reduced in the collection's
-    /// members' order (map keys sorted by Unicode code points, list or slice
-    /// elements in list order keyed by their position in the whole list from 0,
-    /// repeated named messages in list order keyed by `name`).
+    /// (`greatest(...)`, `least(...)` or `peak_to_peak(...)`).
+    fn reduce(
+        &self,
+        stated: &Expectation,
+        kind: ReductionKind,
+        word: &str,
+    ) -> Result<(Figure, CollectionReduction), String> {
+        self.reduce_of(
+            &stated.place,
+            &stated.value,
+            kind,
+            word,
+            self.test.derived.len(),
+        )
+    }
+
+    /// The figure and member record of a collection reduction (`greatest(...)`,
+    /// `least(...)` or `peak_to_peak(...)`) over `expression`, at `place`: its
+    /// expression's figure at each element of the collection that it reads
+    /// across, each in the first's unit, a number where they are, reduced in
+    /// the collection's members' order (map keys sorted by Unicode code points,
+    /// list or slice elements in list order keyed by their position in the
+    /// whole list from 0, repeated named messages in list order keyed by
+    /// `name`).
     ///
     /// On a tie, the first member in that order is named. If any member is NaN,
     /// the reduced value is NaN, `nan` names the first NaN member and
@@ -742,18 +906,21 @@ impl Reading<'_> {
     /// level, `K` for `degC`); when all members are the same infinity
     /// (`inf - inf`), the value is NaN with both `greatest` and `least` set to
     /// the first member and `nan` unset.
-    fn reduce(
+    fn reduce_of(
         &self,
-        stated: &Expectation,
+        place: &Place,
+        expression: &Expression,
         kind: ReductionKind,
         word: &str,
+        derived_limit: usize,
     ) -> Result<(Figure, CollectionReduction), String> {
-        let at = |why: String| self.at(stated, &why);
-        let (keys, figures) = self.crossing_figures_with(stated, &stated.value, true)?;
+        let at = |why: String| self.at_place(place, &why);
+        let (keys, figures) =
+            self.crossing_figures_with(place, word, expression, true, derived_limit)?;
         let Some(first) = figures.first() else {
             return Err(at(format!(
                 "{word}(...) reduces the figures of {}, which has none",
-                stated.value.text
+                expression.text
             )));
         };
         let unit = match first {
@@ -852,14 +1019,15 @@ impl Reading<'_> {
     /// the quantity crate, but where it holds a statistic of Monte Carlo
     /// samples, whose arithmetic is the estimate's (`Arithmetic`).
     fn figure(&self, expression: &Expression) -> Result<Figure, String> {
+        self.figure_with(expression, self.test.derived.len())
+    }
+
+    fn figure_with(&self, expression: &Expression, derived_limit: usize) -> Result<Figure, String> {
         let mut converted = self.converted(expression)?;
         // A literal formula reads as its literal, as the checker typed it,
         // in the statistics' arguments too, which are evaluated apart.
-        self.scope.formulas.in_place(&mut converted.tree);
-        for read in &mut converted.statistics {
-            self.scope.formulas.in_place(&mut read.argument);
-        }
-        self.figure_of(converted)
+        self.inline_literals(&mut converted);
+        self.figure_of_with(converted, false, derived_limit)
     }
 
     /// `expression` converted as an expression of a spec's test, matching
@@ -879,16 +1047,11 @@ impl Reading<'_> {
         })
     }
 
-    /// The value of `converted`, an expression whose literal formulas read
-    /// in place (`figure`).
-    fn figure_of(&self, converted: Converted) -> Result<Figure, String> {
-        self.figure_of_with(converted, false)
-    }
-
     fn figure_of_with(
         &self,
         converted: Converted,
         allow_nonfinite: bool,
+        derived_limit: usize,
     ) -> Result<Figure, String> {
         let file = self.file();
         let mut arithmetic = Arithmetic {
@@ -899,7 +1062,7 @@ impl Reading<'_> {
             allow_nonfinite,
         };
         for read in &converted.statistics {
-            match self.statistic(read)? {
+            match self.statistic(read, derived_limit)? {
                 Figure::Estimate(estimate) => {
                     arithmetic
                         .estimates
@@ -912,35 +1075,93 @@ impl Reading<'_> {
             }
         }
         for (path, location) in spec_format::names(&converted.tree) {
-            let (value, number) = self
-                .name(path)
-                .map_err(|why| placed(file, location, &why))?;
-            if number {
-                arithmetic.numbers.insert(path.to_vec());
+            match self.name(path, location, derived_limit)? {
+                Figure::Estimate(estimate) => {
+                    arithmetic.estimates.insert(path.to_vec(), estimate);
+                }
+                Figure::Quantity(value) => {
+                    arithmetic.values.insert(path.to_vec(), value);
+                }
+                Figure::Number(number) => {
+                    arithmetic.numbers.insert(path.to_vec());
+                    arithmetic
+                        .values
+                        .insert(path.to_vec(), Value::new(number, "1"));
+                }
             }
-            arithmetic.values.insert(path.to_vec(), value);
         }
         arithmetic.of(&converted.tree)
     }
 
-    /// The value of the name `path`, and whether it is a number: a figure of
-    /// a measure's result, or what the scope gives, a formula, the block's
-    /// layout's area, a gradient that every spec assumes, or what a bench's
-    /// expressions read (`Scope::named`).
-    fn name(&self, path: &[String]) -> Result<(Value, bool), String> {
+    /// The figure of the name `path` at `location`: a figure of a measure's
+    /// result, a derived value bound before `derived_limit`, or what the
+    /// scope gives (a formula, the block's layout's area, a gradient that
+    /// every spec assumes, or what a bench's expressions read, `Scope::named`).
+    fn name(
+        &self,
+        path: &[String],
+        location: &Location,
+        derived_limit: usize,
+    ) -> Result<Figure, String> {
+        let file = self.file();
         let [root, rest @ ..] = path else {
-            return Err("a name is empty".to_string());
+            return Err(placed(file, location, "a name is empty"));
         };
-        match self.test.measures.iter().find(|found| &found.name == root) {
-            Some(found) if found.population.is_none() => {
+        if let Some(found) = self.test.measures.iter().find(|found| &found.name == root) {
+            return if found.population.is_none() {
                 let id = format!("{}/{}/{root}/0", self.test.name, self.index);
-                self.evaluation.extracted.figure(&id, root, rest)
-            }
-            Some(_) => Err(format!(
-                "{root} is a population, which an expression reads through a statistic"
-            )),
-            None => self.scope.named(path),
+                let (value, number) = self
+                    .evaluation
+                    .extracted
+                    .figure(&id, root, rest)
+                    .map_err(|why| placed(file, location, &why))?;
+                Ok(if number {
+                    Figure::Number(value.value)
+                } else {
+                    Figure::Quantity(value)
+                })
+            } else {
+                Err(placed(
+                    file,
+                    location,
+                    &format!(
+                        "{root} is a population, which an expression reads through a statistic"
+                    ),
+                ))
+            };
         }
+        if let Some(idx) = self.test.derived.iter().position(|d| &d.name == root) {
+            if idx >= derived_limit {
+                let why = if idx == derived_limit {
+                    format!(
+                        "{root} reads itself: a derived value reads the derived values bound above it"
+                    )
+                } else {
+                    format!(
+                        "{root} is bound below {}: a derived value reads the derived values bound above it",
+                        self.test.derived[derived_limit].name
+                    )
+                };
+                return Err(placed(file, location, &why));
+            }
+            if !rest.is_empty() {
+                return Err(placed(
+                    file,
+                    location,
+                    &format!("{root} is a derived value, which has no fields"),
+                ));
+            }
+            return self.derived_get(idx);
+        }
+        let (value, number) = self
+            .scope
+            .named(path)
+            .map_err(|why| placed(file, location, &why))?;
+        Ok(if number {
+            Figure::Number(value.value)
+        } else {
+            Figure::Quantity(value)
+        })
     }
 
     /// The statistic that `read` computes of what its argument reads of each
@@ -952,7 +1173,7 @@ impl Reading<'_> {
     /// an estimate; a sensitivity to a gradient, the worst over its
     /// direction, a quantity in the unit of the figures' differences over
     /// the gradient's, as spec.py's `Sensitivity.worst` gave it.
-    fn statistic(&self, read: &Read) -> Result<Figure, String> {
+    fn statistic(&self, read: &Read, derived_limit: usize) -> Result<Figure, String> {
         let file = self.file();
         let fail = |why: String| match &read.at {
             Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
@@ -978,13 +1199,25 @@ impl Reading<'_> {
         let mut numbers = BTreeSet::new();
         for (path, location) in &names {
             if &path[0] != measure {
-                let (value, number) = self
-                    .name(path)
-                    .map_err(|why| placed(file, location, &why))?;
-                if number {
-                    numbers.insert(path.to_vec());
+                match self.name(path, location, derived_limit)? {
+                    Figure::Quantity(value) => {
+                        values.insert(path.to_vec(), value);
+                    }
+                    Figure::Number(number) => {
+                        numbers.insert(path.to_vec());
+                        values.insert(path.to_vec(), Value::new(number, "1"));
+                    }
+                    Figure::Estimate(_) => {
+                        return Err(placed(
+                            file,
+                            location,
+                            &format!(
+                                "nothing reduces an estimate: {} is a statistic of Monte Carlo samples",
+                                path[0]
+                            ),
+                        ));
+                    }
                 }
-                values.insert(path.to_vec(), value);
             }
         }
         let Statistic { name, .. } = read.statistic;
@@ -1232,6 +1465,19 @@ fn collection_reduction(stated: &Expectation) -> Option<(ReductionKind, &'static
     } else if stated.least {
         Some((ReductionKind::LEAST, "least"))
     } else if stated.peak_to_peak {
+        Some((ReductionKind::PEAK_TO_PEAK, "peak_to_peak"))
+    } else {
+        None
+    }
+}
+
+/// Which collection reduction `entry` (a derived value) names, if any.
+fn derived_collection_reduction(entry: &Derived) -> Option<(ReductionKind, &'static str)> {
+    if entry.greatest {
+        Some((ReductionKind::GREATEST, "greatest"))
+    } else if entry.least {
+        Some((ReductionKind::LEAST, "least"))
+    } else if entry.peak_to_peak {
         Some((ReductionKind::PEAK_TO_PEAK, "peak_to_peak"))
     } else {
         None

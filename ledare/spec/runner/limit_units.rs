@@ -167,10 +167,30 @@ fn inspect_plan_limits_inner(
     let mut outcomes = Vec::new();
 
     for (test, conditions) in planned_tests {
+        let test_has_three_predicate = test.expectations.iter().any(|stated| {
+            matches!(
+                stated.limit,
+                Some(
+                    expectation::Limit::Between(_)
+                        | expectation::Limit::Within(_)
+                        | expectation::Limit::WithinRelative(_)
+                )
+            )
+        });
+        if !test_has_three_predicate {
+            continue;
+        }
+        let test_measures = classify_measures(test, &bench_types, &type_results);
+        let prepared_derived = prepare_derived(test, &prepared_formulas, &test_measures);
         // Pre-convert every eligible 3-predicate limit's bounds once per test.
         let mut prepared_limits: Vec<(&Expectation, &'static str, PreparedLimit)> = Vec::new();
         for stated in &test.expectations {
-            let Some((kind, prepared)) = prepare_limit(stated, &prepared_formulas.literals) else {
+            let Some((kind, prepared)) = prepare_limit(
+                stated,
+                &prepared_formulas.literals,
+                &test_measures,
+                &prepared_derived.indices,
+            ) else {
                 continue;
             };
             prepared_limits.push((stated, kind, prepared));
@@ -179,9 +199,12 @@ fn inspect_plan_limits_inner(
             continue;
         }
 
-        let test_measures = classify_measures(test, &bench_types, &type_results);
-        let (needed_formulas, needed_axes) =
-            collect_needed(&prepared_limits, &prepared_formulas, &test_measures);
+        let (needed_derived, needed_formulas, needed_axes) = collect_needed(
+            &prepared_limits,
+            &prepared_formulas,
+            &prepared_derived,
+            &test_measures,
+        );
         let unique_conditions = deduplicate_conditions(conditions, &needed_axes);
         conditions_checked += unique_conditions.len();
 
@@ -191,6 +214,7 @@ fn inspect_plan_limits_inner(
         // spec order (test order, then expectation order, then condition order)
         // even when an earlier signature refuses a later expectation first.
         let mut slot_errors: Vec<Vec<String>> = vec![Vec::new(); prepared_limits.len()];
+        let mut resolved_derived: BTreeMap<usize, Option<BoundUnit>> = BTreeMap::new();
 
         if let Some(&first_condition) = unique_conditions.first() {
             if !needed_formulas.is_empty() {
@@ -220,6 +244,7 @@ fn inspect_plan_limits_inner(
 
             for condition in unique_conditions {
                 axis_formulas.clear();
+                resolved_derived.clear();
                 let scope = Scope {
                     messages: check.messages,
                     condition,
@@ -239,6 +264,19 @@ fn inspect_plan_limits_inner(
                     peak_formula_cache_entries = peak_formula_cache_entries
                         .max(invariant_formulas.len() + axis_formulas.len());
                 }
+                if !needed_derived.is_empty() {
+                    resolve_derived(
+                        check,
+                        &prepared_derived,
+                        &needed_derived,
+                        &prepared_formulas,
+                        &invariant_formulas,
+                        &axis_formulas,
+                        &test_measures,
+                        &scope,
+                        &mut resolved_derived,
+                    );
+                }
                 let resolver = Resolver {
                     check,
                     formula_indices: &prepared_formulas.indices,
@@ -246,6 +284,8 @@ fn inspect_plan_limits_inner(
                     invariant_formulas: &invariant_formulas,
                     axis_formulas: &axis_formulas,
                     test_measures: &test_measures,
+                    derived_indices: &prepared_derived.indices,
+                    resolved_derived: &resolved_derived,
                     scope: &scope,
                 };
                 for (slot, (stated, _, prepared)) in prepared_limits.iter().enumerate() {
@@ -265,6 +305,7 @@ fn inspect_plan_limits_inner(
                 }
             }
             axis_formulas.clear();
+            resolved_derived.clear();
         }
 
         for errs in slot_errors {
@@ -438,9 +479,88 @@ fn prepare_formulas(spec: &Spec) -> PreparedFormulas<'_> {
     }
 }
 
+/// Pre-converted plain scalar `test.derived` entries of one test, indexed by
+/// first-seen name. Collection reductions (`sum`, `greatest`, `least`,
+/// `peak_to_peak`), statistics, and unconvertible expressions stay `None`
+/// (`Unknown`), preserving the one-sided guarantee.
+struct PreparedDerived<'a> {
+    indices: BTreeMap<&'a str, usize>,
+    trees: Vec<Option<Expr<Location>>>,
+    derived_reads: Vec<Vec<usize>>,
+    formula_reads: Vec<Vec<usize>>,
+    direct_axes: Vec<Vec<String>>,
+}
+
+fn prepare_derived<'a>(
+    test: &'a Test,
+    prepared_formulas: &PreparedFormulas<'_>,
+    test_measures: &BTreeMap<&str, MeasureKind<'_>>,
+) -> PreparedDerived<'a> {
+    let mut indices: BTreeMap<&'a str, usize> = BTreeMap::new();
+    for (at, entry) in test.derived.iter().enumerate() {
+        indices.entry(entry.name.as_str()).or_insert(at);
+    }
+    let mut trees = Vec::with_capacity(test.derived.len());
+    let mut derived_reads = Vec::with_capacity(test.derived.len());
+    let mut formula_reads = Vec::with_capacity(test.derived.len());
+    let mut direct_axes = Vec::with_capacity(test.derived.len());
+    for (at, entry) in test.derived.iter().enumerate() {
+        let mut d_reads = Vec::new();
+        let mut f_reads = Vec::new();
+        let mut axes = Vec::new();
+        let tree = if entry.sum || entry.greatest || entry.least || entry.peak_to_peak {
+            None
+        } else {
+            prepare_bound(
+                entry.value.as_option(),
+                &prepared_formulas.literals,
+                test_measures,
+                &indices,
+            )
+            .inspect(|tree| {
+                for (path, _) in spec_format::names(tree) {
+                    if let Some(axis) = spec_format::axis_of(path) {
+                        if !axes.iter().any(|seen: &String| seen == axis) {
+                            axes.push(axis.to_string());
+                        }
+                    } else if let [root] = path
+                        && !test_measures.contains_key(root.as_str())
+                    {
+                        if let Some(&dep) = indices.get(root.as_str()) {
+                            if dep < at && !d_reads.contains(&dep) {
+                                d_reads.push(dep);
+                            }
+                        } else if let Some(&idx) = prepared_formulas.indices.get(root.as_str())
+                            && !f_reads.contains(&idx)
+                        {
+                            f_reads.push(idx);
+                        }
+                    }
+                }
+            })
+        };
+        trees.push(tree);
+        derived_reads.push(d_reads);
+        formula_reads.push(f_reads);
+        direct_axes.push(axes);
+    }
+    PreparedDerived {
+        indices,
+        trees,
+        derived_reads,
+        formula_reads,
+        direct_axes,
+    }
+}
+
 /// Iteratively replaces every bare name of a literal formula in `tree` with
-/// its literal node, matching `Formulas::in_place` in O(|tree| log N).
-fn substitute_literals(tree: &mut Expr<Location>, literals: &BTreeMap<&str, Expr<Location>>) {
+/// its literal node, matching `Formulas::in_place` in O(|tree| log N),
+/// skipping names shadowed by `skip`.
+fn substitute_literals_skipping(
+    tree: &mut Expr<Location>,
+    literals: &BTreeMap<&str, Expr<Location>>,
+    skip: impl Fn(&str) -> bool,
+) {
     if literals.is_empty() {
         return;
     }
@@ -448,6 +568,7 @@ fn substitute_literals(tree: &mut Expr<Location>, literals: &BTreeMap<&str, Expr
     while let Some(expr) = stack.pop() {
         if let Node::Name(path) = &expr.node
             && let [name] = path.as_slice()
+            && !skip(name.as_str())
             && let Some(literal) = literals.get(name.as_str())
         {
             expr.node = literal.node.clone();
@@ -465,16 +586,23 @@ fn substitute_literals(tree: &mut Expr<Location>, literals: &BTreeMap<&str, Expr
     }
 }
 
-/// Collects both the transitive set of formula indices and the set of swept
-/// axis names read by `prepared_limits` (excluding names shadowed by
-/// `test_measures`), iteratively without recursing across formulas, matching
-/// `spec_format::Values::get`.
+/// Iteratively replaces every bare name of a literal formula in `tree` with
+/// its literal node, matching `Formulas::in_place` in O(|tree| log N).
+fn substitute_literals(tree: &mut Expr<Location>, literals: &BTreeMap<&str, Expr<Location>>) {
+    substitute_literals_skipping(tree, literals, |_| false);
+}
+
+/// Collects the transitive sets of derived indices, formula indices, and swept
+/// axis names read by `prepared_limits` (respecting shadowing of formulas by
+/// `test_measures` and `prepared_derived`), iteratively without recursing.
 fn collect_needed<'a>(
     prepared_limits: &'a [(&Expectation, &'static str, PreparedLimit)],
     prepared: &'a PreparedFormulas<'_>,
+    prepared_derived: &'a PreparedDerived<'_>,
     test_measures: &BTreeMap<&str, MeasureKind<'_>>,
-) -> (BTreeSet<usize>, BTreeSet<&'a str>) {
-    let mut stack = Vec::new();
+) -> (BTreeSet<usize>, BTreeSet<usize>, BTreeSet<&'a str>) {
+    let mut derived_stack = Vec::new();
+    let mut formula_stack = Vec::new();
     let mut needed_axes = BTreeSet::new();
     let mut seed_tree = |tree: &'a Expr<Location>| {
         for (path, _) in spec_format::names(tree) {
@@ -482,9 +610,12 @@ fn collect_needed<'a>(
                 needed_axes.insert(axis);
             } else if let [root] = path
                 && !test_measures.contains_key(root.as_str())
-                && let Some(&idx) = prepared.indices.get(root.as_str())
             {
-                stack.push(idx);
+                if let Some(&idx) = prepared_derived.indices.get(root.as_str()) {
+                    derived_stack.push(idx);
+                } else if let Some(&idx) = prepared.indices.get(root.as_str()) {
+                    formula_stack.push(idx);
+                }
             }
         }
     };
@@ -513,17 +644,107 @@ fn collect_needed<'a>(
             }
         }
     }
+    let mut needed_derived = BTreeSet::new();
+    while let Some(idx) = derived_stack.pop() {
+        if !needed_derived.insert(idx) {
+            continue;
+        }
+        for axis in &prepared_derived.direct_axes[idx] {
+            needed_axes.insert(axis.as_str());
+        }
+        formula_stack.extend(prepared_derived.formula_reads[idx].iter().copied());
+        derived_stack.extend(prepared_derived.derived_reads[idx].iter().copied());
+    }
     let mut needed_formulas = BTreeSet::new();
-    while let Some(idx) = stack.pop() {
+    while let Some(idx) = formula_stack.pop() {
         if !needed_formulas.insert(idx) {
             continue;
         }
         for axis in &prepared.direct_axes[idx] {
             needed_axes.insert(axis.as_str());
         }
-        stack.extend(prepared.reads[idx].iter().copied());
+        formula_stack.extend(prepared.reads[idx].iter().copied());
     }
-    (needed_formulas, needed_axes)
+    (needed_derived, needed_formulas, needed_axes)
+}
+
+/// Resolves every needed scalar derived value in ascending written order for
+/// one condition's swept-axis signature into `resolved_derived`, without
+/// recursing across derived values or formulas.
+#[allow(clippy::too_many_arguments)]
+fn resolve_derived(
+    check: &Check<'_>,
+    prepared_derived: &PreparedDerived<'_>,
+    needed_derived: &BTreeSet<usize>,
+    prepared_formulas: &PreparedFormulas<'_>,
+    invariant_formulas: &BTreeMap<usize, Option<BoundUnit>>,
+    axis_formulas: &BTreeMap<usize, Option<BoundUnit>>,
+    test_measures: &BTreeMap<&str, MeasureKind<'_>>,
+    scope: &Scope<'_>,
+    resolved_derived: &mut BTreeMap<usize, Option<BoundUnit>>,
+) {
+    for &idx in needed_derived {
+        let unit = prepared_derived.trees[idx].as_ref().and_then(|tree| {
+            resolve_tree_with(tree, |path| {
+                let [root, rest @ ..] = path else {
+                    return None;
+                };
+                if let Some(measure) = test_measures.get(root.as_str()) {
+                    return resolve_measure_name(check, measure, path, root, rest);
+                }
+                if let Some(&read_idx) = prepared_derived.indices.get(root.as_str()) {
+                    if !rest.is_empty() || read_idx >= idx {
+                        return None;
+                    }
+                    return resolved_derived.get(&read_idx).cloned().flatten();
+                }
+                if let Some(&read_idx) = prepared_formulas.indices.get(root.as_str()) {
+                    if !rest.is_empty() {
+                        return None;
+                    }
+                    let table = if prepared_formulas.depends_on_axis[read_idx] {
+                        axis_formulas
+                    } else {
+                        invariant_formulas
+                    };
+                    return table.get(&read_idx).cloned().flatten();
+                }
+                resolve_framework_name(scope, path)
+            })
+        });
+        resolved_derived.insert(idx, unit);
+    }
+}
+
+fn resolve_measure_name(
+    check: &Check<'_>,
+    measure: &MeasureKind<'_>,
+    path: &[String],
+    root: &str,
+    rest: &[String],
+) -> Option<BoundUnit> {
+    let MeasureKind::Scalar(result_message) = measure else {
+        return None;
+    };
+    let reading =
+        spec_format::read_path(&check.pool, result_message, root, rest, Across::Never).ok()?;
+    if reading.crossed.is_some() || reading.condition {
+        return None;
+    }
+    let unit = if reading.length {
+        "nm".to_string()
+    } else {
+        reading.unit
+    };
+    if unit == quantity::ANY || quantity::check_unit(&unit).is_err() {
+        return None;
+    }
+    let sources = if reading.number {
+        Vec::new()
+    } else {
+        vec![(spec_format::shown(path), unit.clone())]
+    };
+    Some(BoundUnit { unit, sources })
 }
 
 /// Resolves every uncached axis-independent formula in `needed` in ascending
@@ -614,26 +835,53 @@ enum PreparedLimit {
 fn prepare_limit(
     stated: &Expectation,
     literals: &BTreeMap<&str, Expr<Location>>,
+    test_measures: &BTreeMap<&str, MeasureKind<'_>>,
+    derived_indices: &BTreeMap<&str, usize>,
 ) -> Option<(&'static str, PreparedLimit)> {
     match &stated.limit {
         Some(expectation::Limit::Between(range)) => Some((
             "between",
             PreparedLimit::Between {
-                low: prepare_bound(range.low.as_option(), literals),
-                high: prepare_bound(range.high.as_option(), literals),
+                low: prepare_bound(
+                    range.low.as_option(),
+                    literals,
+                    test_measures,
+                    derived_indices,
+                ),
+                high: prepare_bound(
+                    range.high.as_option(),
+                    literals,
+                    test_measures,
+                    derived_indices,
+                ),
             },
         )),
         Some(expectation::Limit::Within(tolerance)) => Some((
             "within",
             PreparedLimit::Within {
-                target: prepare_bound(tolerance.target.as_option(), literals),
-                tolerance: prepare_bound(tolerance.tolerance.as_option(), literals),
+                target: prepare_bound(
+                    tolerance.target.as_option(),
+                    literals,
+                    test_measures,
+                    derived_indices,
+                ),
+                tolerance: prepare_bound(
+                    tolerance.tolerance.as_option(),
+                    literals,
+                    test_measures,
+                    derived_indices,
+                ),
             },
         )),
         Some(expectation::Limit::WithinRelative(tolerance)) => Some((
             "within_relative",
             PreparedLimit::WithinRelative {
-                target: prepare_bound(tolerance.target.as_option(), literals),
+                target: prepare_bound(
+                    tolerance.target.as_option(),
+                    literals,
+                    test_measures,
+                    derived_indices,
+                ),
             },
         )),
         Some(
@@ -646,11 +894,13 @@ fn prepare_limit(
 }
 
 /// Pre-converts a single scalar bound expression as `evaluation.rs` converts
-/// it: non-crossing (`!each`), no statistics, with literal formulas substituted
-/// in place.
+/// it: non-crossing (`!each`), no statistics, with non-shadowed literal
+/// formulas substituted in place.
 fn prepare_bound(
     expr: Option<&Expression>,
     literals: &BTreeMap<&str, Expr<Location>>,
+    test_measures: &BTreeMap<&str, MeasureKind<'_>>,
+    derived_indices: &BTreeMap<&str, usize>,
 ) -> Option<Expr<Location>> {
     let expr = expr?;
     if expr.each {
@@ -660,7 +910,9 @@ fn prepare_bound(
     if !converted.statistics.is_empty() {
         return None;
     }
-    substitute_literals(&mut converted.tree, literals);
+    substitute_literals_skipping(&mut converted.tree, literals, |name| {
+        test_measures.contains_key(name) || derived_indices.contains_key(name)
+    });
     Some(converted.tree)
 }
 
@@ -677,6 +929,8 @@ struct Resolver<'a> {
     invariant_formulas: &'a BTreeMap<usize, Option<BoundUnit>>,
     axis_formulas: &'a BTreeMap<usize, Option<BoundUnit>>,
     test_measures: &'a BTreeMap<&'a str, MeasureKind<'a>>,
+    derived_indices: &'a BTreeMap<&'a str, usize>,
+    resolved_derived: &'a BTreeMap<usize, Option<BoundUnit>>,
     scope: &'a Scope<'a>,
 }
 
@@ -752,29 +1006,14 @@ impl Resolver<'_> {
         // always read in `"nm"` by the runner (`scope::length_of`), independent
         // of how the static checker types them.
         if let Some(measure) = self.test_measures.get(root.as_str()) {
-            let MeasureKind::Scalar(result_message) = measure else {
-                return None;
-            };
-            let reading =
-                spec_format::read_path(&self.check.pool, result_message, root, rest, Across::Never)
-                    .ok()?;
-            if reading.crossed.is_some() || reading.condition {
+            return resolve_measure_name(self.check, measure, path, root, rest);
+        }
+        // Pre-resolved scalar derived value lookup (no recursion).
+        if let Some(&idx) = self.derived_indices.get(root.as_str()) {
+            if !rest.is_empty() {
                 return None;
             }
-            let unit = if reading.length {
-                "nm".to_string()
-            } else {
-                reading.unit
-            };
-            if unit == quantity::ANY || quantity::check_unit(&unit).is_err() {
-                return None;
-            }
-            let sources = if reading.number {
-                Vec::new()
-            } else {
-                vec![(spec_format::shown(path), unit.clone())]
-            };
-            return Some(BoundUnit { unit, sources });
+            return self.resolved_derived.get(&idx).cloned().flatten();
         }
         // Pre-resolved `Held::Value` formula lookup (no recursion).
         if let Some(&idx) = self.formula_indices.get(root.as_str()) {

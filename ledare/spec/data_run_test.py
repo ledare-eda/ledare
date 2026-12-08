@@ -434,6 +434,49 @@ class DataRunTest(unittest.TestCase):
         ):
             data_run.measurement_types(stale)
 
+    def test_layout_reads_walks_through_derived_values(self) -> None:
+        base = _found()
+        area_spec = data_spec_pb2.DataSpec()
+        area_spec.CopyFrom(base)
+        area_spec.spec = """spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "via_area": test(
+            derived = [a := layout().area, b := a * 1.1],
+            expect = [at_most(b, q("100 um^2"), label = "area")],
+        ),
+        "via_width": test(
+            derived = [w := layout().width],
+            expect = [at_most(q("1 um"), w, label = "width")],
+        ),
+        "via_coupling": test(
+            derived = [c := sum(abs(layout().coupling["y"])), c2 := c * 2],
+            expect = [at_most(c2, q("10 fF"), label = "c")],
+        ),
+    },
+)
+"""
+        self.assertEqual(
+            data_run.layout_reads(area_spec, ["test_via_area"]),
+            data_run.LayoutReads(
+                area=True, gradients=False, samples=False, coupling=False
+            ),
+        )
+        self.assertEqual(
+            data_run.layout_reads(area_spec, ["test_via_width"]),
+            data_run.LayoutReads(
+                area=True, gradients=False, samples=False, coupling=False
+            ),
+        )
+        self.assertEqual(
+            data_run.layout_reads(area_spec, ["test_via_coupling"]),
+            data_run.LayoutReads(
+                area=False, gradients=False, samples=False, coupling=True
+            ),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

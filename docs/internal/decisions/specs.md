@@ -3502,10 +3502,11 @@ failed the run).
 
 **When a target's checks are planned (`spec_runner::plan::plan`),
 `ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
-`within_relative` expectation (including values wrapped in `each`, `worst` or
-`sum`) whose required operands have exact scalar units fixed by the target's
-files, its planned sweeps, non-population measures' declared fields and plain
-value formulas of those, calling the three shared bound predicates in
+`within_relative` expectation (including values wrapped in `each`, `worst`,
+`sum`, `greatest`, `least` or `peak_to_peak`) whose required operands have exact
+scalar units fixed by the target's files, its planned sweeps, non-population
+measures' declared fields, plain value formulas of those and plain scalar
+`derived` values of those, calling the three shared bound predicates in
 `ledare/spec/recording.rs` (`check_between_units`, `check_within_units`,
 `check_within_relative_target_unit`), and refuses a resolved bound-unit mismatch
 before anything simulates (even if a run might stop earlier for another reason
@@ -3535,7 +3536,11 @@ sparse caching of reached axis-independent formulas across the spec, and one
 reused sparse working map cleared per distinct axis signature for reached
 axis-dependent formulas so memory stays linear in the formulas read rather than
 `formulas × signatures`; `Held::Table`, `Held::Keyed`, `Held::Conditions`,
-`Held::Unset` and anything that reaches one are treated as `Unknown`), or a
+`Held::Unset` and anything that reaches one are treated as `Unknown`), a plain
+scalar `derived` value of the test resolved iteratively in written order
+(`0..test.derived.len()`, with no recursion across derived values and shadowing
+only earlier derived entries; collection reductions and statistics in `derived`
+are treated as `Unknown`, and provenance flows through to any refusal), or a
 framework name (`p()`, `r()`, `pdk()`, `condition()`, `condition()["<axis>"]`,
 `layout()`, `process()`, `schematic()`) read through `Scope::named` on the same
 `Messages` and `BlockUnderTest` the run reads (unset or unreadable file fields
@@ -3794,14 +3799,14 @@ reader refuses a dict or anything but one path in it, and the structure a bound
 so marked outside an `each(...)` expectation's limit. Beside `sum(...)`, the
 collection reductions `greatest(...)`, `least(...)` and `peak_to_peak(...)`
 (proposals/spec_reductions.md, step 3) take `sum`'s operands as an expectation's
-whole value (flags `Expectation.greatest`, `Expectation.least` and
-`Expectation.peak_to_peak` in `format.proto`), refusing arithmetic, limits,
-statistics, formulas, nested reductions, dict literals, Monte Carlo estimates,
-`is_true`, `{}` in labels and (at run time) empty collections; `greatest` and
-`least` keep their operand's unit and `peak_to_peak` is typed by
-`quantity::difference_unit` (`K` of `degC`, `dB` of a level, matching `within`'s
-tolerance and subtraction, leaving plain `dB` quantities without an
-`Estimate.difference` guard so requirements declared with
+or derived value's whole value (flags `greatest`, `least` and `peak_to_peak` on
+`Expectation` and `Derived` in `format.proto`), refusing arithmetic, limits,
+statistics (both Monte Carlo and gradient sensitivity), formulas, nested
+reductions, dict literals, `is_true`, `{}` in labels and (at run time) empty
+collections; `greatest` and `least` keep their operand's unit and `peak_to_peak`
+is typed by `quantity::difference_unit` (`K` of `degC`, `dB` of a level,
+matching `within`'s tolerance and subtraction, leaving plain `dB` quantities
+without an `Estimate.difference` guard so requirements declared with
 `(ledare.dimension) = "V/V"` and stated in `dB` check cleanly). In the runner
 (`Reading::reduce`), members are evaluated with
 `quantity::evaluator::evaluate_allowing_nonfinite` so that non-finite member
@@ -3817,11 +3822,12 @@ that order (including `-0.0` vs `+0.0`), any `NaN` member makes all three return
 member and `nan` unset. `Measurement.collection_reduction`
 (`CollectionReduction` and `ReductionKind` in `measurement.proto`) uses explicit
 `optional string` presence so an empty map key `""` stays distinct from unset,
-stays unset on every other expectation so existing reports are byte-identical,
-and is shared directly with step 5's condition-reduction group members.
-*Rejected:* a loop of expectations (as "Values that the report names apart ..."
-rejects); an `each` of an expression of two paths across collections,
-`each(curve.outp - curve.outn)` read as each code's difference, or
+is populated only on direct collection-reduction expectations (leaving scalar
+expectations that read a derived collection reduction unset, so existing reports
+are byte-identical), and is shared directly with step 5's condition-reduction
+group members. *Rejected:* a loop of expectations (as "Values that the report
+names apart ..." rejects); an `each` of an expression of two paths across
+collections, `each(curve.outp - curve.outn)` read as each code's difference, or
 `each(errors[1:] + errors[:1])` (each path's keys would have to be aligned with
 the other's, a map's with a list's positions or a slice's with another slice's,
 which the expression doesn't say); a comprehension,
@@ -3834,6 +3840,64 @@ map's order unstated (a protobuf map has none); a written dict's keys free text
 (a key names a measurement in its label, as a measure's name does); an
 expectation for each figure in its place (the Python spec's one requirement of
 many figures would be written once a figure, its limit too).
+
+**A test's intermediate figures are `derived = [name := expression, ...]`
+(`Test.derived` / `message Derived` in `format.proto`;
+proposals/spec_reductions.md, step 4), typed in written order, evaluated lazily
+once per condition without recursing across derived entries, and never recorded
+as measurements; each expression holds at most one reduction, and every static,
+planning and view pass that inspects what an expectation reads walks
+transitively through `derived`.** Step 4 introduces test-local named figures
+between `measures` and `expect` so a test can share an expression across
+expectations or stage two reductions across two expressions (needed by steps
+5–7, e.g. `kick := greatest(cycles.cycles.kickback)` before reducing `kick` over
+`common_mode`). `message Derived` holds `name`, `place`, `value` and the four
+collection-reduction flags (`sum`, `greatest`, `least`, `peak_to_peak`)
+mirroring `Expectation` (no `doc`, matching `Measure` and `Formula`), read via
+`labelled` and printed on one line where it fits (omitted when empty). Every
+derived entry collapses to a single figure: plain expressions refuse unreduced
+collections, collection reductions stand only as the entry's whole value
+(refusing `each` and `worst`), and every expression in a test holds at most one
+reduction — at most one statistic call, and no collection reduction wrapping any
+statistic (Monte Carlo or gradient sensitivity), while keeping `each`/`worst`
+around a statistic since `each` and `worst` hold collections unreduced. Nothing
+reduces a Monte Carlo estimate (directly or through a derived value), and a
+limit's bound likewise refuses a derived Monte Carlo estimate while
+`is_true(...)` refuses derived values altogether (they hold figures, not
+booleans). Name clashes are refused: duplicate derived names within a test,
+derived names colliding with a spec formula (`unshadowed`) or with a measure of
+the same test; framework words (`layout`, `max`, `greatest`, ...) stay valid
+derived names under Stick's rule because framework words are called
+(`layout()`), and distinct tests may reuse derived names. Self-references,
+forward references and unread derived values are refused (matching formulas: an
+entry read by an unread entry is considered read, leaving only the unread entry
+diagnosed). In the runner (`Reading::derived_get` in
+`ledare/spec/runner/evaluation.rs`), derived entries evaluate lazily on first
+read and cache per condition in a `RefCell<Vec<Option<Result<Figure, String>>>>`
+using an iterative dependency stack (matching `Values::get`, no recursion);
+`Reading::inline_literals` skips any formula name shadowed by a measure or
+derived entry. Every pass that inspects what an expectation reads now walks
+transitively through `test.derived`: `spec_format::reachable_expressions`,
+`expectation_reads_layout_size` and `test_reads_layout_size` (used by
+`Checker::test` to refuse `layout().area`/`layout().width` beside measures, by
+`plan::needs_layout`, and by `runner_extension.rs::layout_reads` for both
+`LAYOUT_SIZE` and `COUPLING`), `limit_units.rs` (above), `view/spec/fill.rs`
+(`expectation.measures`, `expectation.reads_layout`, `member.measures`,
+`readers`, `curves::calls`, `op.rs`, `select.rs`, and an `Unavailable` note
+naming `"derived by the test, as <name>"` for limits reading a derived value),
+and `view/spec/results.rs` (unwrapping chains of bare derived names in
+`Results::samples` so expectations reading a derived Monte Carlo statistic keep
+their histogram tab). *Rejected:* letting a derived name shadow a spec formula
+or test measure (ambiguous and error-prone); permitting unread derived values
+(inconsistent with spec formulas and dead code in specs); permitting two
+reductions in one expression (violates the proposal's one-reduction rule and
+hides multi-stage reductions that steps 5–6 separate); evaluating all derived
+values eagerly per condition (would fail on unused/errored entries or waste work
+when an earlier error stops evaluation); propagating
+`Measurement.collection_reduction` onto a scalar expectation reading a derived
+collection reduction (the proposal reserves the reduction record for a
+reduction's own expectation); refusing framework words as derived names (breaks
+Stick's rule that called framework words stay outside the value namespace).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
@@ -4593,8 +4657,8 @@ simply gone, while the model's and report's proto field names
 (`Expectation.every`, `Measurement.every`) stay. Reductions across a collection
 are a closed table (`sum`, `greatest`, `least`, `peak_to_peak`;
 proposals/spec_reductions.md, step 3) rather than ad-hoc per-block words, each
-standing as an expectation's whole value and refused inside arithmetic, another
-reduction, a statistic, a limit or a formula.
+standing as an expectation's or derived value's whole value (step 4) and refused
+inside arithmetic, another reduction, a statistic, a limit or a formula.
 
 ## The runner
 

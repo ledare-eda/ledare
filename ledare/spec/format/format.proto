@@ -512,6 +512,9 @@ message Test {
   // What it reads of the bench, each labelled with a name of its own,
   // `measures = [curve := bench().transfer_curve]`.
   repeated Measure measures = 4;
+  // Values derived inside the test from its measures and earlier derived
+  // values, `derived = [kick := greatest(abs(cycles.cycles[1:].kickback))]`.
+  repeated Derived derived = 8;
   repeated Expectation expectations = 5;
   string doc = 6;
 }
@@ -599,6 +602,22 @@ message MonteCarlo {
 // "Gradients").
 message Gradients {
   Place place = 1;
+}
+
+// A value derived inside a test, labelled with its name where it stands,
+// `derived = [kick := greatest(abs(cycles.cycles[1:].kickback))]`. Evaluated
+// lazily once per condition when first read by a later derived value or an
+// expectation. At most one collection reduction flag is set.
+message Derived {
+  string name = 1;
+  Place place = 2;
+  Expression value = 3;
+  // Collection reduction flags, matching Expectation's: at most one is set,
+  // reducing one path across a collection to one figure.
+  bool sum = 4;
+  bool greatest = 5;
+  bool least = 6;
+  bool peak_to_peak = 7;
 }
 
 // An expectation: a value held to a limit, by its label in the report.

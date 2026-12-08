@@ -1761,8 +1761,42 @@ impl Filler<'_> {
         expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Option<Vec<proto::Samples>> {
-        let value = expectation.value.as_option()?;
+        let mut value = expectation.value.as_option()?;
         let mut converted = spec_format::tree(value, true).ok()?;
+        // Unwrap a chain of bare derived names pointing to a statistic
+        // expression (e.g. `spread := 3 * sigma(offsets.offset)`).
+        let mut seen_derived: BTreeSet<usize> = BTreeSet::new();
+        while converted.statistics.is_empty() {
+            let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
+                break;
+            };
+            let [root] = path.as_slice() else {
+                break;
+            };
+            if spec_test.measures.iter().any(|m| m.name == *root) {
+                break;
+            }
+            let Some(idx) = spec_test.derived.iter().position(|d| d.name == *root) else {
+                break;
+            };
+            let entry = &spec_test.derived[idx];
+            if !seen_derived.insert(idx)
+                || entry.sum
+                || entry.greatest
+                || entry.least
+                || entry.peak_to_peak
+            {
+                break;
+            }
+            let Some(next) = entry.value.as_option() else {
+                break;
+            };
+            let Ok(next_converted) = spec_format::tree(next, true) else {
+                break;
+            };
+            value = next;
+            converted = next_converted;
+        }
         let literal_formulas =
             spec_format::Values::new(&self.loaded.spec_formulas, self.file(Of::Spec));
         literal_formulas.in_place(&mut converted.tree);

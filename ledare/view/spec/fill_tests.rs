@@ -1135,3 +1135,97 @@ spec(
         ]
     );
 }
+
+#[test]
+fn derived_values_link_expectations_and_each_members_to_measures_and_layout() {
+    const DERIVED_SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "response": test(
+            measures = [
+                gain := bench().gain,
+                open := bench().open_gain,
+            ],
+            derived = [
+                base := gain.gain,
+                shifted := base + q("1 V/V"),
+                max_low := greatest(gain.outputs.low),
+                open_v := open.gain,
+                bound := base - q("2 V/V"),
+            ],
+            expect = [
+                at_least(shifted, bound, label = "shifted"),
+                at_most(max_low, q("1 V"), label = "max_low"),
+                at_least(
+                    each({"closed": shifted, "open": open_v}),
+                    r().min_gain,
+                    label = "{}_gain",
+                ),
+            ],
+        ),
+        "area": test(
+            derived = [a := layout().area, padded := a * 1.1],
+            expect = [at_most(padded, q("1000 um^2"), label = "area")],
+        ),
+    },
+)
+"#;
+    let view = made_of(DERIVED_SPEC, None, None).expect("view builds");
+    let response = &view.tests[0];
+    assert_eq!(response.expectations[0].measures, vec!["gain".to_string()]);
+    assert_eq!(response.expectations[1].measures, vec!["gain".to_string()]);
+    assert_eq!(
+        response.expectations[2].measures,
+        vec!["gain".to_string(), "open".to_string()]
+    );
+    assert_eq!(
+        response.expectations[2].members[0].measures,
+        vec!["gain".to_string()]
+    );
+    assert_eq!(
+        response.expectations[2].members[1].measures,
+        vec!["open".to_string()]
+    );
+    // Limit reading a derived value reports a clean Unavailable message.
+    assert_eq!(
+        response.expectations[0].limits[0]
+            .evaluated
+            .as_option()
+            .and_then(|e| e.value.as_ref()),
+        Some(&evaluated::Value::Unavailable(
+            "derived by the test, as bound".to_string()
+        ))
+    );
+    // `readers` on the measurement instances link back through derived values.
+    let gain_inst = view
+        .measurements
+        .iter()
+        .find(|m| m.name == "gain")
+        .expect("gain");
+    assert_eq!(
+        gain_inst.readers[0].expectations,
+        vec![
+            "shifted".to_string(),
+            "max_low".to_string(),
+            "{}_gain".to_string(),
+        ]
+    );
+    let open_inst = view
+        .measurements
+        .iter()
+        .find(|m| m.name == "open_gain")
+        .expect("open_gain");
+    assert_eq!(
+        open_inst.readers[0].expectations,
+        vec!["{}_gain".to_string()]
+    );
+    // `reads_layout` propagates through derived values.
+    let area = &view.tests[1].expectations[0];
+    assert!(area.reads_layout);
+    assert!(area.measures.is_empty());
+}

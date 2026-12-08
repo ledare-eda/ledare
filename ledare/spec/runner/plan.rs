@@ -135,9 +135,7 @@ pub fn needs_layout(test: &Test) -> Option<String> {
             gradients.join(", ")
         ));
     }
-    test.expectations
-        .iter()
-        .any(spec_format::reads_layout_size)
+    spec_format::test_reads_layout_size(test)
         .then(|| "it reads the drawn cell's size, layout().area or layout().width".to_string())
 }
 

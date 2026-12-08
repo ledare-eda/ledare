@@ -275,6 +275,10 @@ impl Walk<'_> {
                     None => {}
                 }
             }
+            for derived in &mut test.derived {
+                unplace(&mut derived.place);
+                self.field(&mut derived.value);
+            }
             for expected in &mut test.expectations {
                 unplace(&mut expected.place);
                 self.reference(&mut expected.holds);
