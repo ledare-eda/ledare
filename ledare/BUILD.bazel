@@ -34,6 +34,7 @@ package_group(
 exports_files([
     "block_attributes.bzl",
     "block_info.bzl",
+    "exec_program.bzl",
     "layout_file.bzl",
     "listing.bzl",
     "parallel.bzl",

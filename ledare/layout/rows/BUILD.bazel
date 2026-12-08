@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:internal.bzl", "INTERNAL_BLOCKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
@@ -834,13 +835,15 @@ rust_test(
 # and its PDK's descriptor, with no Python, as the drawing step places them
 # again (ledare/layout/draw/draw_rows.rs).
 rust_binary(
-    name = "place_rows",
+    name = "place_rows_binary",
     srcs = [
         "place_rows.rs",
         "place_rows_tests.rs",
     ],
+    crate_root = "place_rows.rs",
     edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
     deps = [
         ":rows_placing_rust",
         ":rows_step_rust",
@@ -848,6 +851,11 @@ rust_binary(
         "//ledare/layout/model:part_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "place_rows",
+    program = ":place_rows_binary",
 )
 
 # The step's flags and its refusal's words; the rows that it places and
@@ -859,7 +867,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":place_rows",
+    crate = ":place_rows_binary",
     edition = RUST_EDITION,
 )
 
