@@ -196,6 +196,13 @@ mod _reading {
         Ok(words::describe_left_to_layout(&self::report(report)?))
     }
 
+    /// Each test of `report` whose post-layout check ran a stated subset
+    /// of conditions or fewer Monte Carlo samples, a line each.
+    #[pyfunction]
+    fn describe_postlayout_subsets(report: &[u8]) -> PyResult<Vec<String>> {
+        Ok(words::describe_postlayout_subsets(&self::report(report)?))
+    }
+
     /// What fails `report` of what its target takes of Ledare's estimates.
     #[pyfunction]
     fn estimate_problems(report: &[u8]) -> PyResult<Vec<String>> {

@@ -1128,6 +1128,92 @@ mod join {
         let (_, cells) = gain(&view);
         assert_eq!(cells[0], (Some(34.0), vec![]));
     }
+
+    #[test]
+    fn omitted_postlayout_cells_are_marked_not_run_and_not_errors() {
+        use spec_report_rust_proto::ledare::PostlayoutSubset;
+
+        // Narrow `response` after layout to only index 3 (ss, 125 °C) on the test PDK.
+        let subset_spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "            measures = [gain := bench().gain],\n",
+                    "            measures = [gain := bench().gain],\n            after_layout = after_layout(\n                conditions = corners(\"ss\") * temperatures(125),\n                why = \"full post-layout grid exceeds budget\",\n            ),\n",
+                )
+                .into_boxed_str(),
+        );
+        let mut extracted_check = check(Netlist::EXTRACTED, "amp_0_extracted", [34.0, 31.0, 33.0]);
+        let rep = &mut extracted_check.reports[0];
+        // Replace response measurements with only the single subset condition (ss, 125 °C).
+        rep.measurements.retain(|m| m.test != "test_response");
+        rep.measurements.push(crate::testing::measured(
+            "response", "gain", "ss", 125.0, 32.0, 30.0,
+        ));
+        for summary in &mut rep.expectations {
+            if summary.test == "test_response" {
+                summary.evaluations = 1;
+                summary.failures = 0;
+                summary.passed = true;
+                if let Some(m) = rep
+                    .measurements
+                    .iter()
+                    .find(|m| m.test == summary.test && m.label == summary.label)
+                {
+                    summary.worst = buffa::MessageField::some(m.clone());
+                }
+            }
+        }
+        rep.errors.clear();
+        rep.postlayout_subsets.push(PostlayoutSubset {
+            test: "test_response".into(),
+            full_conditions: 4,
+            subset_conditions: 1,
+            why: "full post-layout grid exceeds budget".into(),
+            ..Default::default()
+        });
+
+        let built = made_of(subset_spec, None, Some(extracted_check)).expect("view builds");
+        let results = built.extracted.as_option().expect("extracted results");
+        let gain_line = results
+            .lines
+            .iter()
+            .find(|l| l.test == "response" && l.label == "gain")
+            .expect("gain line");
+        assert_eq!(gain_line.cells.len(), 4);
+        assert!(gain_line.cells[3].measured);
+        for i in 0..3 {
+            assert!(!gain_line.cells[i].measured);
+            assert_eq!(gain_line.cells[i].error, crate::fill::NOT_RUN_AFTER_LAYOUT);
+        }
+        assert!(!crate::fill::line_has_error(gain_line, &[]));
+        // tightest_first must not classify a subsetted passing line into error group 0.
+        let ranks = crate::results::tightest_first(results);
+        let pos = results
+            .lines
+            .iter()
+            .position(|l| l.test == "response" && l.label == "gain")
+            .unwrap();
+        assert_ne!(
+            ranks[pos].1, 0,
+            "subsetted line should not be error group 0"
+        );
+        // Omitted conditions are skipped from `returned`, and notes mention the subset.
+        let returned_response: Vec<u32> = results
+            .returned
+            .iter()
+            .filter(|r| r.test == "response")
+            .map(|r| r.condition)
+            .collect();
+        assert_eq!(returned_response, vec![3]);
+        assert!(
+            results
+                .notes
+                .iter()
+                .any(|n| n.contains("test_response ran a post-layout subset of 1 of 4 conditions")),
+            "{:?}",
+            results.notes
+        );
+    }
 }
 
 // The page's data of a check's reports and its pool's extractions.

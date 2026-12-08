@@ -4434,3 +4434,267 @@ fn combined_gradient_sensitivities_plan_as_on_main() {
     let found = planned(tests, &types, 1, &unsimulated).expect("combined gradients plan");
     assert_eq!(found["probe"].requests.requests.len(), 16);
 }
+
+#[test]
+fn plan_handles_after_layout_subsets_pdks_and_samples() {
+    use crate::plan::validate_block_pdks;
+    use buffa::EnumValue;
+    use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
+
+    let pool = pool();
+    let bench = read_bench(BENCH).expect("bench");
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+
+    let spec_src = r#"sub = corners("ss") * temperatures(125)
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "slewing": test(
+            conditions = corners("tt", "ss") * temperatures(-40, 125),
+            measures = [m := bench().gain],
+            after_layout = after_layout(
+                conditions = sub,
+                pdks = ["sky130A"],
+                why = "subset on sky130A",
+            ),
+            expect = [at_least(m.gain, q("1 V/V"), label = "g")],
+        ),
+        "mc": test(
+            measures = [ms := monte_carlo(bench().gain, samples = 10)],
+            after_layout = after_layout(samples = 4, pdks = ["sky130A"], why = "fewer MC samples"),
+            expect = [at_most(3 * sigma(ms.gain), q("1 V/V"), label = "s")],
+        ),
+    },
+)
+"#;
+    let parsed = read_spec(spec_src).expect("spec parses");
+
+    // validate_block_pdks accepts matching PDK list and rejects unknown PDK name.
+    assert!(validate_block_pdks(&parsed, &["gf180mcuD".into(), "sky130A".into()]).is_ok());
+    let bad_pdk = validate_block_pdks(&parsed, &["gf180mcuD".into()]).expect_err("unknown PDK");
+    assert!(bad_pdk[0].contains("sky130A"), "{bad_pdk:?}");
+
+    let run_plan = |pdk_name: &str, netlist: Netlist| {
+        let mut blk = block();
+        blk.pdk.get_or_insert_default().name = pdk_name.to_string();
+        blk.report = MessageField::some(SpecReport {
+            netlist: EnumValue::from(netlist),
+            ..Default::default()
+        });
+        plan(&Check {
+            bench: &bench,
+            spec: &parsed,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool: pool.clone(),
+            types: &types,
+            block: &blk,
+            messages: &msgs,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+        .expect("plans")
+    };
+
+    // 1. Schematic on sky130A: all 4 slewing conditions and all 10 mc samples.
+    let sch = run_plan("sky130A", Netlist::SCHEMATIC);
+    let sch_calls = &sch["probe"].compile_inputs.calls;
+    let slewing_sch: Vec<_> = sch_calls
+        .iter()
+        .filter(|c| c.id.starts_with("slewing/"))
+        .collect();
+    assert_eq!(slewing_sch.len(), 4);
+    let mc_sch: Vec<_> = sch_calls
+        .iter()
+        .filter(|c| c.id.starts_with("mc/"))
+        .collect();
+    assert_eq!(mc_sch.len(), 10);
+
+    // 2. Extracted on sky130A: slewing runs only index 3 ("ss, 125"); mc runs 4 samples.
+    let ext_sky = run_plan("sky130A", Netlist::EXTRACTED);
+    let sky_calls = &ext_sky["probe"].compile_inputs.calls;
+    let slewing_sky: Vec<_> = sky_calls
+        .iter()
+        .filter(|c| c.id.starts_with("slewing/"))
+        .collect();
+    assert_eq!(slewing_sky.len(), 1);
+    assert_eq!(slewing_sky[0].id, "slewing/3/m/0");
+    let mc_sky: Vec<_> = sky_calls
+        .iter()
+        .filter(|c| c.id.starts_with("mc/"))
+        .collect();
+    assert_eq!(mc_sky.len(), 4);
+
+    // 3. Extracted on gf180mcuD: pdks=["sky130A"] doesn't match, so all 4 slewing conditions
+    //    and all 10 mc samples run.
+    let ext_gf = run_plan("gf180mcuD", Netlist::EXTRACTED);
+    let gf_calls = &ext_gf["probe"].compile_inputs.calls;
+    let slewing_gf: Vec<_> = gf_calls
+        .iter()
+        .filter(|c| c.id.starts_with("slewing/"))
+        .collect();
+    assert_eq!(slewing_gf.len(), 4);
+    let mc_gf: Vec<_> = gf_calls
+        .iter()
+        .filter(|c| c.id.starts_with("mc/"))
+        .collect();
+    assert_eq!(mc_gf.len(), 10);
+
+    // 4. Non-subset condition is refused even on SCHEMATIC.
+    let bad_subset = read_spec(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "slewing": test(
+            conditions = corners("tt", "ss"),
+            measures = [m := bench().gain],
+            after_layout = after_layout(
+                conditions = corners("ff"),
+                why = "bad corner",
+            ),
+            expect = [at_least(m.gain, q("1 V/V"), label = "g")],
+        ),
+    },
+)
+"#,
+    )
+    .expect("parses");
+    let mut blk = block();
+    blk.pdk.get_or_insert_default().name = "sky130A".to_string();
+    blk.report = MessageField::some(SpecReport {
+        netlist: EnumValue::from(Netlist::SCHEMATIC),
+        ..Default::default()
+    });
+    let errs = plan(&Check {
+        bench: &bench,
+        spec: &bad_subset,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool: pool.clone(),
+        types: &types,
+        block: &blk,
+        messages: &msgs,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: false,
+    })
+    .expect_err("non-subset refused");
+    assert!(
+        errs[0].contains("not in the test's pre-layout conditions"),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn after_layout_rejects_repeated_authored_condition_at_supply_cap_but_merges_distinct_supplies() {
+    use buffa::EnumValue;
+    use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
+
+    let pool = pool();
+    let bench = read_bench(BENCH).expect("bench");
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+
+    // `pdk()` has 1.8 V nominal and 1.95 V cap (scale 1.0833...); both 1.1 and
+    // 1.2 are lowered to the cap.
+    let mut blk = block();
+    blk.pdk = MessageField::some(pdk());
+    blk.report = MessageField::some(SpecReport {
+        netlist: EnumValue::from(Netlist::EXTRACTED),
+        ..Default::default()
+    });
+
+    // 1. Repeated authored condition at the supply cap (`1.1` + `1.1`) must be
+    //    rejected rather than silently coalesced by the cap.
+    let duplicate_at_cap = read_spec(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "slewing": test(
+            conditions = corners("tt", "ss") * supplies(0.9, 1.0, 1.1),
+            measures = [m := bench().gain],
+            after_layout = after_layout(
+                conditions = supplies(1.1) + supplies(1.1),
+                why = "duplicate authored capped supply",
+            ),
+            expect = [at_least(m.gain, q("1 V/V"), label = "g")],
+        ),
+    },
+)
+"#,
+    )
+    .expect("parses");
+    let errs = plan(&Check {
+        bench: &bench,
+        spec: &duplicate_at_cap,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool: pool.clone(),
+        types: &types,
+        block: &blk,
+        messages: &msgs,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: false,
+    })
+    .expect_err("repeated authored condition at cap must be refused");
+    assert!(
+        errs[0].contains("duplicate condition"),
+        "expected duplicate condition error, got: {errs:?}"
+    );
+
+    // 2. Distinct authored supplies that the PDK caps to one voltage (`1.1` and
+    //    `1.2`) remain valid and coalesce into one planned post-layout condition.
+    let distinct_capped = read_spec(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "slewing": test(
+            conditions = corners("tt", "ss") * supplies(0.9, 1.0, 1.1, 1.2),
+            measures = [m := bench().gain],
+            after_layout = after_layout(
+                conditions = supplies(1.1) + supplies(1.2),
+                why = "distinct supplies coalesced at cap",
+            ),
+            expect = [at_least(m.gain, q("1 V/V"), label = "g")],
+        ),
+    },
+)
+"#,
+    )
+    .expect("parses");
+    let planned = plan(&Check {
+        bench: &bench,
+        spec: &distinct_capped,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool,
+        types: &types,
+        block: &blk,
+        messages: &msgs,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: false,
+    })
+    .expect("distinct capped supplies coalesce cleanly");
+    let calls = &planned["probe"].compile_inputs.calls;
+    assert_eq!(
+        calls.len(),
+        1,
+        "coalesced subset runs 1 condition: {calls:?}"
+    );
+    // Pre-layout resolved order for `tt` is [0.9 (0), 1.0 (1), cap (2)], so the
+    // single capped condition keeps full-list index 2.
+    assert_eq!(calls[0].id, "slewing/2/m/0");
+}

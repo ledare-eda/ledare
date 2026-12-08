@@ -59,6 +59,8 @@ def _block_info_test_impl(ctx):
         "%s's generator's identity, beside its generator file" % info.block,
     )
     asserts.equals(env, ctx.attr.spec, info.spec)
+    if ctx.attr.spec_pdks:
+        asserts.equals(env, tuple(ctx.attr.spec_pdks), info.spec_pdks, "%s's spec_pdks" % info.block)
     asserts.equals(
         env,
         ctx.attr.process or None,
@@ -273,6 +275,8 @@ block_info_test = analysistest.make(
         # Python sources that what depends on the block must import.
         "sources": attr.string_list(mandatory = True),
         "spec": attr.string(mandatory = True),
+        # Expected `info.spec_pdks` when non-empty.
+        "spec_pdks": attr.string_list(),
         # The levels of the stick diagram's subcells, checked where the
         # block has a diagram; a variant's are its block's.
         "subcell_depth": attr.int(default = 1),

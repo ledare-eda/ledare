@@ -3547,6 +3547,7 @@ def _block_impl(ctx):
             spec_data = spec.spec_data,
             spec_file = spec.spec_file,
             spec_libraries = spec.spec_libraries,
+            spec_pdks = tuple(sorted(pdks)) if ctx.attr.verification else base.spec_pdks,
         )
         view_children = code[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in code else {}
         if ctx.attr.children and view_children:
@@ -3646,6 +3647,7 @@ def _block_impl(ctx):
             spec_data = data,
             spec_file = verification.hooks if verification else None,
             spec_libraries = verification.spec_libraries if verification else None,
+            spec_pdks = tuple(sorted(pdks)) if verification else (),
         )
 
     # A variant's schedule is its block's, whose number of stages the
@@ -3749,6 +3751,7 @@ def _block_impl(ctx):
         spec_data = shared.spec_data,
         spec_file = shared.spec_file,
         spec_libraries = shared.spec_libraries,
+        spec_pdks = shared.spec_pdks,
         sweep = sweep,
         symmetry_simulations = symmetry_simulations,
         unsimulated = dict(ctx.attr.unsimulated),

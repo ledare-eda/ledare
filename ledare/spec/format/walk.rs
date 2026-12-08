@@ -279,6 +279,18 @@ impl Walk<'_> {
                 unplace(&mut derived.place);
                 self.field(&mut derived.value);
             }
+            if let Some(after) = test.after_layout.as_option_mut() {
+                unplace(&mut after.place);
+                self.axes(&mut after.conditions);
+                for added in &mut after.added {
+                    self.axes(&mut added.axes);
+                }
+                unplace(&mut after.samples_place);
+                for pdk in &mut after.pdks {
+                    unplace(&mut pdk.place);
+                }
+                self.reason(&mut after.why);
+            }
             for expected in &mut test.expectations {
                 unplace(&mut expected.place);
                 self.reference(&mut expected.holds);

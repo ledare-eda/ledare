@@ -1324,29 +1324,37 @@ fn spec_problems(line: &Line) -> Vec<String> {
     }
     // The runs whose netlists a clause may be of, in their order; a
     // mismatch's clause, as `_resting` writes it, "with ..." or "without
-    // ...", comes before them, and each run's once, after its heading.
+    // ...", comes before them, each run's once after its heading, and at
+    // most one post-layout subset clause after them ("after layout, ...").
     const RUNS: [&str; 2] = ["before layout, ", "after layout, "];
     let mut after: Option<usize> = None;
+    let mut saw_subset = false;
     for clause in &line.rests_on {
         let run = RUNS.iter().position(|run| clause.words.starts_with(run));
         let fits = match (clause.kind.as_known(), run) {
             (Some(resting::Kind::MISMATCH), None) => {
                 after.is_none()
+                    && !saw_subset
                     && ["with ", "without "]
                         .iter()
                         .any(|lead| clause.words.starts_with(lead))
             }
             (Some(resting::Kind::NETLIST), Some(run)) => {
-                let later = after.is_none_or(|last| run > last);
+                let later = !saw_subset && after.is_none_or(|last| run > last);
                 after = Some(run);
                 later
+            }
+            (Some(resting::Kind::POSTLAYOUT_SUBSET), Some(1)) => {
+                let ok = !saw_subset && clause.words.len() > RUNS[1].len();
+                saw_subset = true;
+                ok
             }
             _ => false,
         };
         if !fits {
             found.push(format!(
-                "a clause after its rating, {:?}, isn't a mismatch's or a run's netlist's, in \
-                 their order",
+                "a clause after its rating, {:?}, isn't a mismatch's or a run's netlist's, or a \
+                 post-layout subset's, in their order",
                 clause.words
             ));
         }
@@ -1458,24 +1466,33 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
     if !said_by {
         found.push("its source isn't one guideline's, with its purposes, as it says".to_string());
     }
-    // What follows its rating: the resistors' mismatches alone, told by
-    // their leads, "with " or "without ", the rest of whose words are the
-    // PDK's and the report's, which no structure holds.
+    // What follows its rating: on the resistors' line, any mismatch clauses
+    // ("with " or "without "), followed on either spec-held guideline by at
+    // most one post-layout subset clause ("after layout, ...").
+    const AFTER_LEAD: &str = "after layout, ";
+    let mut saw_subset = false;
     for clause in &line.rests_on {
-        let lead = if clause.words.starts_with("with ") {
-            Some(false)
-        } else if clause.words.starts_with("without ") {
-            Some(true)
-        } else {
-            None
+        let fits = match clause.kind.as_known() {
+            Some(resting::Kind::MISMATCH) => {
+                resistors
+                    && !saw_subset
+                    && clause.holds.is_empty()
+                    && (clause.words.starts_with("with ") || clause.words.starts_with("without "))
+            }
+            Some(resting::Kind::POSTLAYOUT_SUBSET) => {
+                let ok = !saw_subset
+                    && clause.holds.is_empty()
+                    && clause.words.starts_with(AFTER_LEAD)
+                    && clause.words.len() > AFTER_LEAD.len();
+                saw_subset = true;
+                ok
+            }
+            _ => false,
         };
-        if !resistors
-            || clause.kind.as_known() != Some(resting::Kind::MISMATCH)
-            || !clause.holds.is_empty()
-            || lead.is_none()
-        {
+        if !fits {
             found.push(format!(
-                "a clause after its rating, {:?}, isn't a resistor's mismatch",
+                "a clause after its rating, {:?}, isn't a resistor's mismatch or a post-layout \
+                 subset, in their order",
                 clause.words
             ));
         }
@@ -1585,19 +1602,22 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
         };
         use Count::{Many, None as Empty, One};
         use Rating::{NOT_FOLLOWED, OK, UNCHECKED};
-        let (items, of, staged, ratings): (Count, Count, Count, &[Rating]) =
-            match note.kind.as_known() {
-                Some(NoteKind::FALLS_SHORT) => (One, Empty, One, &[NOT_FOLLOWED]),
-                Some(NoteKind::HELD_BY) if resistors => (Many, Many, Empty, &[OK, UNCHECKED]),
-                Some(NoteKind::HELD_BY) => (Many, Empty, Empty, &[OK]),
-                Some(NoteKind::UNEVALUATED) => (One, Empty, One, &[UNCHECKED]),
-                Some(NoteKind::UNUSED) if resistors => (Many, Empty, Empty, &[OK, UNCHECKED]),
-                Some(NoteKind::NO_LIMIT) => (Empty, Many, Empty, &[UNCHECKED]),
-                Some(NoteKind::MIXED) => (One, Empty, Many, &[NOT_FOLLOWED]),
-                Some(NoteKind::ERRS) => (One, Empty, One, &[NOT_FOLLOWED]),
-                Some(NoteKind::NO_SPEC) => (Empty, Empty, Empty, &[UNCHECKED]),
-                _ => (Empty, Empty, Empty, &[]),
-            };
+        let (items, of, staged, ratings): (Count, Count, Count, &[Rating]) = match note
+            .kind
+            .as_known()
+        {
+            Some(NoteKind::FALLS_SHORT) => (One, Empty, One, &[NOT_FOLLOWED]),
+            Some(NoteKind::HELD_BY) if resistors => (Many, Many, Empty, &[OK, UNCHECKED]),
+            Some(NoteKind::HELD_BY) => (Many, Empty, Empty, &[OK]),
+            Some(NoteKind::UNEVALUATED) => (One, Empty, One, &[UNCHECKED]),
+            Some(NoteKind::UNUSED) if resistors => (Many, Empty, Empty, &[OK, UNCHECKED]),
+            Some(NoteKind::NO_LIMIT) => (Empty, Many, Empty, &[UNCHECKED]),
+            Some(NoteKind::MIXED) => (One, Empty, Many, &[NOT_FOLLOWED]),
+            Some(NoteKind::ERRS) => (One, Empty, One, &[NOT_FOLLOWED]),
+            Some(NoteKind::NO_SPEC) => (Empty, Empty, Empty, &[UNCHECKED]),
+            Some(NoteKind::POSTLAYOUT_SUBSET) => (Many, One, Empty, &[OK, NOT_FOLLOWED, UNCHECKED]),
+            _ => (Empty, Empty, Empty, &[]),
+        };
         let mixed = note.kind.as_known() == Some(NoteKind::MIXED);
         let how_fits = if mixed {
             note.how.len() == note.stages.len()
@@ -1609,9 +1629,10 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
             note.how.is_empty()
         };
         let errs = note.kind.as_known() == Some(NoteKind::ERRS);
+        let subset = note.kind.as_known() == Some(NoteKind::POSTLAYOUT_SUBSET);
         let fields = counted(note.items.len(), items)
             && (counted(note.of.len(), of) || (errs && note.of.len() == 1))
-            && (errs || note.why.is_empty())
+            && (errs || subset || note.why.is_empty())
             && counted(note.stages.len(), staged)
             // A limit stated at only some evaluations names each stage that
             // evaluates it, of either line; every other note one of its

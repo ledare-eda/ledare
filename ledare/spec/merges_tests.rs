@@ -383,3 +383,29 @@ fn shards_of_different_child_forms_are_refused() {
         "cannot combine shards with different child forms"
     );
 }
+
+#[test]
+fn shards_of_different_postlayout_subsets_are_refused() {
+    use spec_report_rust_proto::ledare::PostlayoutSubset;
+
+    let mut first = shard(vec![gain("ss", 1.0, None)]);
+    let mut second = shard(vec![gain("tt", 2.0, None)]);
+    let subset = PostlayoutSubset {
+        test: "test_gain".to_owned(),
+        full_conditions: 225,
+        subset_conditions: 25,
+        why: "extracted budget".to_owned(),
+        ..Default::default()
+    };
+    first.postlayout_subsets.push(subset.clone());
+    second.postlayout_subsets.push(subset.clone());
+    let merged = merged_one(&[first.clone(), second.clone()]);
+    assert_eq!(merged.postlayout_subsets, vec![subset]);
+
+    let mut diff_subset = second;
+    diff_subset.postlayout_subsets[0].subset_conditions = 10;
+    assert_eq!(
+        merge(&[first, diff_subset]).unwrap_err().to_string(),
+        "cannot combine shards with different post-layout subsets"
+    );
+}

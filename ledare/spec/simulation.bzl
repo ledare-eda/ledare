@@ -1610,7 +1610,13 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         args = ["plan"] + named.args + [
             "--block=" + block.path,
             "--stages=%d" % info.simulations.stages,
-        ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + (
+        ] + [
+            "--block-pdk=" + name
+            for name in (getattr(info, "spec_pdks", None) or sorted(info.pdks))
+        ] + [
+            "--unsimulated=" + kind
+            for kind in sorted(info.unsimulated)
+        ] + (
             ["--defer-layout"] if defers_layout(cells) else []
         ) + [
             "--type=%s=%s" % (found.name, found.description.path)

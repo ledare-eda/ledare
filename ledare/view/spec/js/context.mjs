@@ -18,6 +18,8 @@ export const CORNERS = ["tt", "ff", "ss", "fs", "sf"];
 export const STAGES = { s: "before layout", x: "after layout" };
 // A cell's error where the report holds nothing at its condition.
 export const NONE = "no measurement at this condition";
+// A cell's error where a post-layout check omitted the condition via `after_layout`.
+export const NOT_RUN_AFTER_LAYOUT = "not run after layout";
 export const MARGIN_NOTE =
   "The limit differs between conditions: this strip shows the margin, the headroom to the bound that applies, positive inside it, with the bound at 0.";
 

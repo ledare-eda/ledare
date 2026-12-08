@@ -25,16 +25,20 @@ use std::collections::BTreeSet;
 use std::process::ExitCode;
 
 use cell_rust_proto::ledare::{Rect, Shape};
+use circuit_rust_proto::ledare::{Module, Package as CircuitPackage, Port, port::Role};
 use drc_proto::drc::{
     Place as DrcPlace, Placement as DrcPlacement, Rect as DrcRect, Rule, Violation,
 };
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule, GuidelineOrigin};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use holds_rust_proto::ledare::Holds;
 use judge_config_rust_proto::ledare::{DeckHazard, DrcJudgeConfig};
 use listing::{Dict, Entry};
 use matching_report_rust_proto::ledare::{
     MatchingCrossing, MatchingGroup, MatchingReport, MatchingRule, MatchingWaiver,
 };
+use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind as LimitKind;
+use measurement_rust_proto::ledare::{Limit, Measurement};
 use pdk_rust_proto::ledare::DeckRules;
 use pdk_rust_proto::ledare::voltage_figures::Kind as VoltageKind;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
@@ -43,7 +47,7 @@ use report_rust_proto::ledare::{
 };
 use resistor_currents_report_rust_proto::ledare::{ResistorCurrentFinding, ResistorCurrentsReport};
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
-use signoff_rust_proto::ledare::{ContactCoverage, Omission};
+use signoff_rust_proto::ledare::{ContactCoverage, Omission, SpecHeldGuideline};
 use signoff_table::arguments::{Block, Estimate};
 use signoff_table::deck_guidelines::{Package, package_guidelines};
 use signoff_table::drc::{deck_line, drc_line_with_omissions, drc_verdict};
@@ -56,12 +60,16 @@ use signoff_table::relaxed::gaps_alike_line;
 use signoff_table::render::introduction;
 use signoff_table::resistor_currents::resistor_currents_line;
 use signoff_table::signoff::{Section, signoff_line};
+use signoff_table::spec::spec_line;
+use signoff_table::spec_held::spec_held_lines;
 use signoff_table::symmetry::symmetry_lines;
 use signoff_table::table::{process_table, process_table_with_unimplemented};
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use signoff_view::html::Options;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
+use spec_report_rust_proto::ledare::{PostlayoutSubset, SpecReport, spec_report::Netlist};
 use symmetry_report_rust_proto::ledare::{
     GroupParasitics, MirrorComparison, ParasiticRule, SymmetryReport,
 };
@@ -1278,6 +1286,92 @@ fn fixture_no_shortfalls_unplaced_table() -> SignoffTable {
     }
 }
 
+fn fixture_postlayout_subset_table() -> SignoffTable {
+    let block = fixture_block();
+    let listed = Listed::default();
+    let make_report = |netlist: Netlist, subsets: Vec<PostlayoutSubset>| SpecReport {
+        pdk: PDK.into(),
+        block: block.label.clone(),
+        module: "fixture".into(),
+        netlist: netlist.into(),
+        measurements: vec![Measurement {
+            test: "test_drop".into(),
+            label: "vdd".into(),
+            holds: Holds::SUPPLY_WIRING.into(),
+            value: 0.05,
+            passed: true,
+            relative_margin: 0.5,
+            limit: buffa::MessageField::some(Limit {
+                kind: Some(LimitKind::AtMost(0.1)),
+                ..Limit::default()
+            }),
+            ..Measurement::default()
+        }],
+        postlayout_subsets: subsets,
+        ..SpecReport::default()
+    };
+    let before = vec![make_report(Netlist::SCHEMATIC, Vec::new())];
+    let after = vec![make_report(
+        Netlist::EXTRACTED,
+        vec![PostlayoutSubset {
+            test: "test_drop".into(),
+            full_conditions: 15,
+            subset_conditions: 2,
+            why: "extracted transient dominates runtime".into(),
+            ..PostlayoutSubset::default()
+        }],
+    )];
+    let circuit = CircuitPackage {
+        top: "fixture".into(),
+        modules: vec![Module {
+            name: "fixture".into(),
+            ports: vec![Port {
+                name: "vdd".into(),
+                role: Role::SUPPLY.into(),
+                ..Port::default()
+            }],
+            ..Module::default()
+        }],
+        ..CircuitPackage::default()
+    };
+    let guidelines = vec![SpecHeldGuideline {
+        title: "Top metal for supply and ground".into(),
+        holds: Holds::SUPPLY_WIRING.into(),
+        source: "SkyWater wiring guidelines".into(),
+        purposes: vec![PurposeAttribution {
+            purpose: GuidelinePurpose::electrical_performance.into(),
+            source: PurposeSource::stated.into(),
+            ..PurposeAttribution::default()
+        }],
+        ..SpecHeldGuideline::default()
+    }];
+    let mut slots = vec![Slot::line(
+        spec_line(&before, &after, &listed, true).expect("spec_line"),
+    )];
+    for line in spec_held_lines(
+        &guidelines,
+        &circuit,
+        &SimulatorFacts::default(),
+        &before,
+        &after,
+        &listed,
+        true,
+    )
+    .expect("spec_held_lines")
+    {
+        slots.push(Slot::line(line));
+    }
+    let processes = vec![process_table(PDK, &slots)];
+    let intro = introduction(&processes);
+    SignoffTable {
+        target: "//blocks/fixture:fixture_postlayout_subset_signoff_table".into(),
+        block: block.label,
+        introduction: intro,
+        processes,
+        ..SignoffTable::default()
+    }
+}
+
 fn main() -> ExitCode {
     let flag = |name: &str| {
         std::env::args()
@@ -1290,16 +1384,18 @@ fn main() -> ExitCode {
         Some(two_tabs_path),
         Some(no_shortfalls_path),
         Some(no_shortfalls_unplaced_path),
+        Some(postlayout_subset_path),
     ) = (
         flag("--page="),
         flag("--fragment="),
         flag("--two-tabs="),
         flag("--no-shortfalls="),
         flag("--no-shortfalls-unplaced="),
+        flag("--postlayout-subset="),
     )
     else {
         eprintln!(
-            "fixture_page: --page, --fragment, --two-tabs, --no-shortfalls, and --no-shortfalls-unplaced are required"
+            "fixture_page: --page, --fragment, --two-tabs, --no-shortfalls, --no-shortfalls-unplaced, and --postlayout-subset are required"
         );
         return ExitCode::FAILURE;
     };
@@ -1327,6 +1423,15 @@ fn main() -> ExitCode {
         eprintln!(
             "fixture_page: no_shortfalls_unplaced gate::consistent failed:\n{}",
             nsu_problems.join("\n")
+        );
+        return ExitCode::FAILURE;
+    }
+    let postlayout_subset_table = fixture_postlayout_subset_table();
+    let subset_problems = consistent(&postlayout_subset_table);
+    if !subset_problems.is_empty() {
+        eprintln!(
+            "fixture_page: postlayout_subset gate::consistent failed:\n{}",
+            subset_problems.join("\n")
         );
         return ExitCode::FAILURE;
     }
@@ -1419,12 +1524,21 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+    let postlayout_subset_page =
+        match signoff_view::render(&postlayout_subset_table, PDK, &opts, false) {
+            Ok(html) => html,
+            Err(why) => {
+                eprintln!("fixture_page: {why}");
+                return ExitCode::FAILURE;
+            }
+        };
     for (path, text) in [
         (&page_path, page),
         (&frag_path, frag),
         (&two_tabs_path, two_tabs_page),
         (&no_shortfalls_path, no_shortfalls_page),
         (&no_shortfalls_unplaced_path, no_shortfalls_unplaced_page),
+        (&postlayout_subset_path, postlayout_subset_page),
     ] {
         if let Err(err) = std::fs::write(path, text) {
             eprintln!("fixture_page: {path}: {err}");
@@ -1446,6 +1560,7 @@ mod tests {
             fixture_table(),
             fixture_no_shortfalls_table(),
             fixture_no_shortfalls_unplaced_table(),
+            fixture_postlayout_subset_table(),
         ] {
             let problems = consistent(&table);
             assert!(

@@ -2178,3 +2178,108 @@ fn the_kept_rules_of_every_field() {
         });
     }
 }
+
+/// Post-layout subsets on holding tests carry into the affected guideline row's
+/// rating clause (`POSTLAYOUT_SUBSET`) and result, without bleeding from
+/// unrelated tests, and pass the consistency gate.
+#[test]
+fn spec_held_guidelines_carry_postlayout_subsets_from_holding_tests() {
+    use signoff_table_rust_proto::ledare::signoff::table::resting::Kind as RestingKind;
+    use spec_report_rust_proto::ledare::{PostlayoutSubset, SampleSubset};
+
+    let (before, mut after) = reports(Held::default());
+    after[0].postlayout_subsets = vec![
+        PostlayoutSubset {
+            test: "test_spread".to_string(),
+            full_conditions: 1,
+            subset_conditions: 1,
+            samples: vec![SampleSubset {
+                measure: "ratio".to_string(),
+                full_samples: 64,
+                subset_samples: 48,
+                ..Default::default()
+            }],
+            why: "64 extracted MC samples exceed the budget".to_string(),
+            ..Default::default()
+        },
+        PostlayoutSubset {
+            test: "test_drop".to_string(),
+            full_conditions: 15,
+            subset_conditions: 2,
+            why: "15 extracted corners exceed the budget".to_string(),
+            ..Default::default()
+        },
+        // An unrelated test's subset must not appear on either guideline row.
+        PostlayoutSubset {
+            test: "test_other".to_string(),
+            full_conditions: 225,
+            subset_conditions: 25,
+            why: "unrelated".to_string(),
+            ..Default::default()
+        },
+    ];
+    let found = lines_of(&estimated(), &(before, after), &plain(), true);
+    let size = of(&found, "Resistor size");
+    assert_eq!(rated(size), Some(Rating::OK));
+    assert_eq!(
+        size.rests_on
+            .iter()
+            .map(|r| (r.kind.as_known(), r.words.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                Some(RestingKind::MISMATCH),
+                "with the PDK package's estimated resistor mismatch"
+            ),
+            (
+                Some(RestingKind::POSTLAYOUT_SUBSET),
+                "after layout, 48 of 64 Monte Carlo samples"
+            ),
+        ]
+    );
+    assert!(
+        size.result.contains(
+            "After layout, `spread` runs a subset of 48 of 64 Monte Carlo samples for `ratio`: \
+             64 extracted MC samples exceed the budget"
+        ),
+        "{}",
+        size.result
+    );
+    assert!(!size.result.contains("test_other") && !size.result.contains("`other`"));
+    assert!(!size.result.contains("`drop`"));
+
+    let top = of(&found, "Top metal");
+    assert_eq!(rated(top), Some(Rating::OK));
+    assert_eq!(
+        top.rests_on
+            .iter()
+            .map(|r| (r.kind.as_known(), r.words.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            Some(RestingKind::POSTLAYOUT_SUBSET),
+            "after layout, 2 of 15 conditions"
+        )]
+    );
+    assert!(
+        top.result.contains(
+            "After layout, `drop` runs a subset of 2 of 15 conditions, leaving 13 unchecked: 15 \
+             extracted corners exceed the budget"
+        ),
+        "{}",
+        top.result
+    );
+    assert!(!top.result.contains("`spread`") && !top.result.contains("`other`"));
+
+    // Both lines pass the sign-off table consistency gate.
+    let slots: Vec<Slot> = found.into_iter().map(|(_, l)| Slot::line(l)).collect();
+    let processes = vec![crate::table::process_table("sky130A", &slots)];
+    let introduction = crate::render::introduction(&processes);
+    let table = signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
+        target: "//t:t".to_string(),
+        block: "//t".to_string(),
+        processes,
+        introduction,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+}

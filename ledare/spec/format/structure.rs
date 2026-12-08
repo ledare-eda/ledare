@@ -21,8 +21,8 @@ use quantity::evaluator::{Binary, Node};
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Axis, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place, Reason, Spec,
-    argument, axis, expectation, formula, label, measure, wire_step,
+    Axis, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place, Reason,
+    Reference, Spec, argument, axis, expectation, formula, label, measure, wire_step,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
@@ -476,6 +476,31 @@ impl Structure {
             self.error(&reason.place, format!("{what} says why: it is empty"));
         }
     }
+
+    fn required_reason(&mut self, place: &Place, reason: Option<&Reason>, what: &str) {
+        match reason {
+            None => self.error(place, format!("{what} says why: it is empty")),
+            Some(reason) => self.reason(Some(reason), what),
+        }
+    }
+
+    fn pdk_list(&mut self, pdks: &[Reference]) {
+        let mut seen: Vec<&str> = Vec::new();
+        for pdk in pdks {
+            if pdk.name.is_empty() || pdk.name.chars().any(char::is_control) {
+                self.error(
+                    &pdk.place,
+                    format!(
+                        "{} is no PDK name: write a non-empty name without control characters",
+                        print::quote(&pdk.name)
+                    ),
+                );
+            } else if seen.contains(&pdk.name.as_str()) {
+                self.error(&pdk.place, names::twice("pdks", &pdk.name));
+            }
+            seen.push(pdk.name.as_str());
+        }
+    }
 }
 
 /// Every fault of `bench`'s structure.
@@ -897,6 +922,27 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                     ),
                 );
             }
+        }
+        if let Some(after) = test.after_layout.as_option() {
+            if !after.conditions.is_empty() || !after.added.is_empty() {
+                structure.sum(&after.place, &after.conditions, &after.added);
+            }
+            if after.samples > 0 && after.samples < LEAST_SAMPLES {
+                structure.error(
+                    &after.samples_place,
+                    format!(
+                        "samples is a whole number of samples, at least {LEAST_SAMPLES}, as 20"
+                    ),
+                );
+            }
+            if after.conditions.is_empty() && after.samples == 0 {
+                structure.error(
+                    &after.place,
+                    "after_layout must set at least one of conditions or samples",
+                );
+            }
+            structure.pdk_list(&after.pdks);
+            structure.required_reason(&after.place, after.why.as_option(), "after_layout's why");
         }
         if test.expectations.is_empty() {
             structure.error(&test.place, "a test expects something: expect is empty");

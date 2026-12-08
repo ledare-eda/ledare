@@ -33,13 +33,13 @@ use crate::elements::SWITCH_VALUES;
 use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
-    DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture,
-    FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label,
-    LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points,
-    Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table,
-    Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
-    source, wire_step,
+    Activity, AfterLayout, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions,
+    Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions,
+    Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed,
+    Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow,
+    Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep,
+    Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula,
+    label, measure, source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -2251,6 +2251,7 @@ impl<'t> Reader<'t> {
                 ("conditions", false),
                 ("measures", false),
                 ("derived", false),
+                ("after_layout", false),
                 ("expect", true),
             ],
         );
@@ -2278,8 +2279,13 @@ impl<'t> Reader<'t> {
                     Some(derived) => self.derived(derived),
                     None => Some(Vec::new()),
                 };
+                let after_layout = match bound.keyword("after_layout") {
+                    Some(after) => self.after_layout_call(after, &name).map(Some),
+                    None => Some(None),
+                };
                 let expectations = self.expectations(bound.keyword("expect")?);
                 let (conditions, added) = conditions?;
+                let after_layout = after_layout?;
                 Some(Test {
                     name: name.clone(),
                     place: self.place(range).into(),
@@ -2289,6 +2295,7 @@ impl<'t> Reader<'t> {
                     derived: derived?,
                     expectations: expectations?,
                     doc: bound.doc,
+                    after_layout: after_layout.into(),
                     ..Default::default()
                 })
             })();
@@ -2298,6 +2305,136 @@ impl<'t> Reader<'t> {
             }
         }
         ok.then_some(tests)
+    }
+
+    /// A non-empty list of distinct PDK names, as `pdks = ["<pdk>"]`.
+    fn pdk_list(&mut self, expr: &Py) -> Option<Vec<Reference>> {
+        let Py::List(list) = expr else {
+            return self.fail(expr.range(), "pdks is a list of PDK names, as [\"<pdk>\"]");
+        };
+        if list.elts.is_empty() {
+            return self.fail(
+                list.range,
+                "pdks lists at least one PDK, as [\"<pdk>\"]: omit pdks to apply to every PDK",
+            );
+        }
+        let mut names: Vec<Reference> = Vec::new();
+        let mut ok = true;
+        for item in &list.elts {
+            let Some((name, range)) = self.string(item, "a PDK name") else {
+                ok = false;
+                continue;
+            };
+            if name.is_empty() || name.chars().any(char::is_control) {
+                self.error(
+                    range,
+                    format!(
+                        "{} is no PDK name: write a non-empty name without control characters",
+                        print::quote(&name)
+                    ),
+                );
+                ok = false;
+                continue;
+            }
+            if names.iter().any(|seen| seen.name == name) {
+                self.error(range, names::twice("pdks", &name));
+                ok = false;
+                continue;
+            }
+            names.push(Reference {
+                name,
+                place: self.place(range).into(),
+                ..Default::default()
+            });
+        }
+        ok.then_some(names)
+    }
+
+    /// Post-layout subset overrides on a test:
+    /// `after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`.
+    fn after_layout_call(&mut self, expr: &Py, test_name: &str) -> Option<AfterLayout> {
+        const AFTER_LAYOUT: Signature = signature(
+            0,
+            0,
+            &[
+                ("conditions", false),
+                ("samples", false),
+                ("pdks", false),
+                ("why", true),
+            ],
+        );
+        let (call, _) = self.call_of(
+            expr,
+            &["after_layout"],
+            &format!("after_layout of test {test_name}"),
+        )?;
+        let bound = self.bind(call, &AFTER_LAYOUT)?;
+        let conditions = match bound.keyword("conditions") {
+            Some(conditions) => self.sum(conditions),
+            None => Some((Vec::new(), Vec::new())),
+        };
+        let samples = match bound.keyword("samples") {
+            Some(samples) => {
+                let parsed = match samples {
+                    Py::NumberLiteral(number) => match &number.value {
+                        Number::Int(int) => {
+                            int.as_u64().and_then(|count| u32::try_from(count).ok())
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                match parsed {
+                    Some(count) if count >= names::LEAST_SAMPLES => {
+                        Some((count, Some(samples.range())))
+                    }
+                    Some(0) => {
+                        self.error(
+                            samples.range(),
+                            "samples must be a whole number of at least 2 (omitting Monte Carlo after layout is not supported here)",
+                        );
+                        None
+                    }
+                    _ => {
+                        let what = "samples is a whole number of samples, at least 2, as 20";
+                        self.error(
+                            samples.range(),
+                            match samples {
+                                Py::Name(name) => names::not_written(what, &name.id),
+                                _ => what.to_string(),
+                            },
+                        );
+                        None
+                    }
+                }
+            }
+            None => Some((0, None)),
+        };
+        let pdks = match bound.keyword("pdks") {
+            Some(pdks) => self.pdk_list(pdks),
+            None => Some(Vec::new()),
+        };
+        let why = self.reason(bound.keyword("why")?, "after_layout's why");
+        let (conditions, added) = conditions?;
+        let (samples, samples_range) = samples?;
+        let pdks = pdks?;
+        let why = why?;
+        if conditions.is_empty() && samples == 0 {
+            return self.fail(
+                call.range(),
+                "after_layout must set at least one of conditions or samples",
+            );
+        }
+        Some(AfterLayout {
+            place: self.place(call.range()).into(),
+            conditions,
+            added,
+            samples,
+            samples_place: samples_range.map(|r| self.place(r)).into(),
+            pdks,
+            why: why.into(),
+            ..Default::default()
+        })
     }
 
     /// A sum of products of axes, as conditions.py's `+` joins two sets,

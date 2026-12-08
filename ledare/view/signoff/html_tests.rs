@@ -583,3 +583,65 @@ fn inherited_legend_emitted_only_when_inherited_sentence_present() {
         "Rust-rendered Inherited legend needs no hasInherited JS/JSON"
     );
 }
+
+#[test]
+fn postlayout_subset_clause_renders_beside_rating_only_when_present() {
+    use signoff_table_rust_proto::ledare::signoff::table::{Resting, resting};
+
+    // Without POSTLAYOUT_SUBSET, HTML/CSS/JSON stay free of subset markup/CSS.
+    let without = render(&sample_table(), "sky130A", &Options::default(), true).unwrap();
+    assert!(
+        !without.contains("rate-sub") && !without.contains("subset_clause"),
+        "page without POSTLAYOUT_SUBSET must omit subset markup and CSS"
+    );
+
+    let mut with_subset = sample_table();
+    with_subset.processes[0].parts[0].lines.push(Line {
+        key: "spec".to_owned(),
+        check: "Spec".to_owned(),
+        basis: Basis::RULE.into(),
+        rating: Rating::OK.into(),
+        result: "Passed before and after layout on the conditions checked. In `ac`, post-layout ran 2 of 15 conditions."
+            .to_owned(),
+        joined: true,
+        resting: "after layout, 2 of 15 conditions".to_owned(),
+        rests_on: vec![Resting {
+            kind: resting::Kind::POSTLAYOUT_SUBSET.into(),
+            words: "after layout, 2 of 15 conditions".to_owned(),
+            ..Resting::default()
+        }],
+        sentences: vec![Sentence {
+            words: "Passed before and after layout on the conditions checked".to_owned(),
+            of: Some(sentence::Of::Note(Box::default())),
+            ..Sentence::default()
+        }],
+        ..Line::default()
+    });
+    let frag = render(&with_subset, "sky130A", &Options::default(), true).unwrap();
+    let static_start = frag.find("<div class=\"static\">").unwrap();
+    let live_start = frag.find("<template class=\"live\">").unwrap();
+    let json_start = frag.find("<script type=\"application/json\">").unwrap();
+    let style_part = &frag[..static_start];
+    let static_part = &frag[static_start..live_start];
+    let live_part = &frag[live_start..json_start];
+
+    assert!(
+        style_part.contains(".lines col.c-rate{width:140px}") && style_part.contains(".rate-sub{"),
+        "subset CSS must be layered when has_subsets is true"
+    );
+    assert!(
+        static_part.contains(
+            "<span class=\"rate ok\">OK</span><span class=\"dim rate-sub\">after layout, 2 of 15 conditions</span>"
+        ),
+        "static fallback must show subset clause beside the rating: {static_part}"
+    );
+    assert!(
+        live_part.contains("x-if=\"entry.row.subset_clause?.length &gt; 0\"")
+            && live_part.contains("mountRich($el, entry.row.subset_clause)"),
+        "live row must render subset_clause beside the rating: {live_part}"
+    );
+    assert!(
+        !frag.contains("has_subsets"),
+        "Rust-only has_subsets flag must not serialize"
+    );
+}

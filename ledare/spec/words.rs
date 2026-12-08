@@ -838,6 +838,64 @@ pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
         .collect()
 }
 
+/// Each test of `report` whose post-layout check ran a stated subset of its
+/// pre-layout conditions or fewer Monte Carlo samples, a line each, with
+/// the counts and the spec's stated reason (`why`).
+pub fn describe_postlayout_subsets(report: &SpecReport) -> Vec<String> {
+    report
+        .postlayout_subsets
+        .iter()
+        .map(|subset| {
+            let has_cond_subset = subset.subset_conditions < subset.full_conditions;
+            let sample_parts: Vec<String> = subset
+                .samples
+                .iter()
+                .map(|sample| {
+                    format!(
+                        "{} of {} Monte Carlo samples for {}",
+                        sample.subset_samples, sample.full_samples, sample.measure
+                    )
+                })
+                .collect();
+            let scope = match (has_cond_subset, sample_parts.is_empty()) {
+                (true, true) => {
+                    let unchecked = subset
+                        .full_conditions
+                        .saturating_sub(subset.subset_conditions);
+                    format!(
+                        "{} of {} conditions, leaving {unchecked} unchecked after layout",
+                        subset.subset_conditions, subset.full_conditions
+                    )
+                }
+                (true, false) => {
+                    let unchecked = subset
+                        .full_conditions
+                        .saturating_sub(subset.subset_conditions);
+                    format!(
+                        "{} of {} conditions ({unchecked} unchecked) and {}",
+                        subset.subset_conditions,
+                        subset.full_conditions,
+                        sample_parts.join(", ")
+                    )
+                }
+                (false, false) => sample_parts.join(", "),
+                (false, true) => format!(
+                    "{} of {} conditions",
+                    subset.subset_conditions, subset.full_conditions
+                ),
+            };
+            if subset.why.is_empty() {
+                format!("{} ran a post-layout subset of {scope}", subset.test)
+            } else {
+                format!(
+                    "{} ran a post-layout subset of {scope}: {}",
+                    subset.test, subset.why
+                )
+            }
+        })
+        .collect()
+}
+
 /// A test with the condition of its result, where it has one.
 fn place(test: &str, condition: Option<&Condition>) -> Result<String, Fault> {
     Ok(match condition {
@@ -1022,6 +1080,15 @@ pub fn print_summary(
     for stressed in describe_stressed(report, reasons, &none, true) {
         out(format!("  {stressed}"));
     }
+    for subset in describe_postlayout_subsets(report) {
+        out(format!("  {subset}"));
+    }
+    let subset_full: HashMap<&str, u32> = report
+        .postlayout_subsets
+        .iter()
+        .filter(|subset| subset.subset_conditions < subset.full_conditions)
+        .map(|subset| (subset.test.as_str(), subset.full_conditions))
+        .collect();
     for summary in &report.expectations {
         let worst = &*summary.worst;
         let status = if summary.passed { "PASS" } else { "FAIL" };
@@ -1029,14 +1096,17 @@ pub fn print_summary(
             .get(&(summary.test.clone(), summary.label.clone()))
             .map(|why| format!("; known: {why}"))
             .unwrap_or_default();
+        let conditions = match subset_full.get(summary.test.as_str()) {
+            Some(&full) => format!("{}/{full}", summary.evaluations),
+            None => summary.evaluations.to_string(),
+        };
         out(format!(
-            "  {status} {}/{}: worst {} ({}, margin {}) over {} conditions{known}",
+            "  {status} {}/{}: worst {} ({}, margin {}) over {conditions} conditions{known}",
             summary.test,
             summary.label,
             describe_value(worst),
             describe_limit(&worst.limit),
             describe_margin(worst)?,
-            summary.evaluations
         ));
     }
     for left in describe_left_to_layout(report) {

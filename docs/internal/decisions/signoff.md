@@ -2212,13 +2212,37 @@ two files, and the rest from its `args`).
 
 ## Post-layout specs
 
-**Post-layout specs run the same spec on the extracted netlist.**
-`name_<pdk>_postlayout` runs the block's spec with the netlist extracted from
-its layout as the block under test, so pre- and post-layout results are the same
-expectations and their reports differ only in `netlist`. Benches don't change:
-the extracted block has the schematic's ports, and its nets have the schematic's
-names, so a probe of an internal net finds it in both (see "Net names" below).
-Devices inside the block don't survive extraction by name.
+**Post-layout specs run the same spec on the extracted netlist, with explicit
+subsets where `after_layout(...)` states one.** `name_<pdk>_postlayout` runs the
+block's spec with the netlist extracted from its layout as the block under test,
+so pre- and post-layout results judge the same expectations and limits and their
+reports differ only in `netlist` — unless a test in `.spec` explicitly declares
+`after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")` to
+run a validated strict subset of its pre-layout conditions or fewer Monte Carlo
+samples after layout (specs.md, "A test may narrow its post-layout conditions or
+Monte Carlo sample count..."). Where a post-layout report records
+`postlayout_subsets`, the sign-off table's `Spec` line stays rated `OK` and the
+block stays **finished** (unlike `unsimulated`, which drops whole populations
+across both checks and marks the block unfinished), because pre-layout still
+verified the full grid and post-layout verified its stated subset; the line
+records a `Resting` clause of kind `POSTLAYOUT_SUBSET` right after the rating
+(e.g., `after layout, 25 of 225 conditions`, naming individual tests where they
+differ, verified by `gate.rs` after any `MISMATCH` and `NETLIST` clauses),
+qualifies the `Spec` lead sentence ("on the conditions checked" / "on the
+samples checked"), and adds a result sentence naming every subsetted test, its
+counts, and `why`; spec-held guideline rows (`RESISTOR_SIZE` and
+`SUPPLY_WIRING`) carry the `POSTLAYOUT_SUBSET` clause and notes of the tests
+that hold them; the sign-off HTML view shows the subset clause beside the
+collapsed row's rating so reduced coverage is visible without expanding the row;
+and qualification tables show `25/225 conditions` with a cell footnote. Benches
+don't change: the extracted block has the schematic's ports, and its nets have
+the schematic's names, so a probe of an internal net finds it in both (see "Net
+names" below). Devices inside the block don't survive extraction by name.
+*Rejected:* rating a post-layout subset `UNCHECKED` or marking the block
+unfinished (blocks GDS and parent blocks even when pre-layout checked the full
+grid and post-layout checked nominal and extreme corners); hiding subsets from
+the `Resting` clause (would make a 25-condition post-layout pass
+indistinguishable from a 225-condition pass in the sign-off rating column).
 
 **Post-layout results need a layout that passes LVS.** The extracted netlist of
 a layout that doesn't match its schematic simulates without complaint, and is

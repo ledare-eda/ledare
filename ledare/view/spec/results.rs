@@ -957,17 +957,21 @@ pub(crate) fn worst_first<M: std::borrow::Borrow<Measurement>>(measurements: &[M
 /// those that pass with none; the unchecked; each group in the spec's
 /// order. Each line's group too: 0 to 4 in that order.
 pub fn tightest_first(results: &proto::Results) -> Vec<(usize, u8)> {
-    const NONE: &str = "no measurement at this condition";
     let mut keyed: Vec<(u8, f64, usize)> = results
         .lines
         .iter()
         .enumerate()
         .map(|(i, line)| {
-            let failed = line
+            let failed = line.cells.iter().any(|c| {
+                !c.measured
+                    && !c.error.is_empty()
+                    && c.error != crate::fill::NO_MEASUREMENT
+                    && c.error != crate::fill::NOT_RUN_AFTER_LAYOUT
+            });
+            let missing = line
                 .cells
                 .iter()
-                .any(|c| !c.measured && !c.error.is_empty() && c.error != NONE);
-            let missing = line.cells.iter().any(|c| !c.measured);
+                .any(|c| !c.measured && c.error != crate::fill::NOT_RUN_AFTER_LAYOUT);
             let worst = usize::try_from(line.worst)
                 .ok()
                 .and_then(|w| line.cells.get(w))
@@ -1168,9 +1172,11 @@ impl Filler<'_> {
                 merged.len()
             )));
         };
-        let netlist = match report.netlist.as_known() {
-            Some(Netlist::EXTRACTED) => "extracted",
-            _ => "schematic",
+        let is_extracted = report.netlist.as_known() == Some(Netlist::EXTRACTED);
+        let netlist = if is_extracted {
+            "extracted"
+        } else {
+            "schematic"
         };
         let responses: protocol::Responses = build_decode::decode(&check.extracted)
             .map_err(|e| one(format!("the pool's extractions don't decode: {e}")))?;
@@ -1225,6 +1231,40 @@ impl Filler<'_> {
                 .as_option()
                 .map(|c| c.conditions.as_slice())
                 .unwrap_or_default();
+            // On an extracted check whose `after_layout` narrows conditions on
+            // this PDK, determine which runner condition indices actually ran
+            // so omitted cells are marked `NOT_RUN_AFTER_LAYOUT` rather than
+            // missing/failed.
+            let active_runner_indices: Option<HashSet<u32>> = if is_extracted {
+                spec_runner::plan::effective_test(
+                    spec_test,
+                    &self.loaded.spec_formulas,
+                    &self.loaded.spec_file,
+                    self.pdk,
+                    true,
+                )
+                .ok()
+                .filter(|eff| eff.subset_conditions.is_some())
+                .map(|eff| {
+                    eff.run_indices
+                        .into_iter()
+                        .filter_map(|idx| u32::try_from(idx).ok())
+                        .collect()
+                })
+            } else {
+                None
+            };
+            let is_omitted = |i: usize| -> bool {
+                let Some(active) = active_runner_indices.as_ref() else {
+                    return false;
+                };
+                let cond = &conditions[i];
+                if cond.indices.is_empty() {
+                    !active.contains(&runner_index(conditions, i))
+                } else {
+                    !cond.indices.iter().any(|idx| active.contains(idx))
+                }
+            };
             // The test's conditions, one of each identity, by it; and the
             // one that a recorded condition is.
             let index: HashMap<String, u32> = conditions
@@ -1250,6 +1290,9 @@ impl Filler<'_> {
             // population's.
             let mut refused: HashMap<u32, String> = HashMap::new();
             for i in 0..conditions.len() {
+                if is_omitted(i) {
+                    continue;
+                }
                 let runner = runner_index(conditions, i);
                 for measure in &test.measures {
                     let id = format!("{}/{runner}/{}/0", test.name, measure.name);
@@ -1282,8 +1325,17 @@ impl Filler<'_> {
                 .enumerate()
                 .filter(|(_, (e, _))| e.members.is_empty() && e.label.contains("{}"))
                 .filter_map(|(i, (_, e))| {
-                    self.collection_keys(test, e, &expected, &outcomes, block)
-                        .map(|k| (i, k))
+                    self.collection_keys(
+                        test,
+                        spec_test,
+                        e,
+                        &expected,
+                        &outcomes,
+                        block,
+                        is_extracted,
+                        active_runner_indices.as_ref(),
+                    )
+                    .map(|k| (i, k))
                 })
                 .collect();
             let keys = |i: usize| collections.get(&i).cloned();
@@ -1388,14 +1440,19 @@ impl Filler<'_> {
                 );
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
-                        let i = u32::try_from(i).unwrap_or(u32::MAX);
-                        proto::Cell {
-                            condition: i,
-                            error: errors
-                                .get(&i)
-                                .or_else(|| refused.get(&i))
+                        let idx = u32::try_from(i).unwrap_or(u32::MAX);
+                        let error = if is_omitted(i) {
+                            crate::fill::NOT_RUN_AFTER_LAYOUT.to_string()
+                        } else {
+                            errors
+                                .get(&idx)
+                                .or_else(|| refused.get(&idx))
                                 .cloned()
-                                .unwrap_or_else(|| "no measurement at this condition".to_string()),
+                                .unwrap_or_else(|| crate::fill::NO_MEASUREMENT.to_string())
+                        };
+                        proto::Cell {
+                            condition: idx,
+                            error,
                             ..Default::default()
                         }
                     })
@@ -1537,6 +1594,8 @@ impl Filler<'_> {
                         &expected,
                         &outcomes,
                         derived_evaluation.as_ref(),
+                        is_extracted,
+                        active_runner_indices.as_ref(),
                     )
                 });
                 if let Some(found) = found {
@@ -1564,6 +1623,9 @@ impl Filler<'_> {
                 }
             }
             for i in 0..conditions.len() {
+                if is_omitted(i) {
+                    continue;
+                }
                 let runner = runner_index(conditions, i);
                 for measure in test.measures.iter().filter(|m| m.population.is_empty()) {
                     let id = format!("{}/{runner}/{}/0", test.name, measure.name);
@@ -1609,6 +1671,7 @@ impl Filler<'_> {
         ));
         notes.extend(report.resting.iter().cloned());
         notes.extend(reading::words::describe_left_to_layout(report));
+        notes.extend(reading::words::describe_postlayout_subsets(report));
         if !unjoined.is_empty() {
             return Err(unjoined);
         }
@@ -1787,13 +1850,17 @@ impl Filler<'_> {
     /// the aggressors into the net that `block`, the pool's block under
     /// test, carries (`Scope::layout_crossing`). None where it reads across
     /// none that they have.
+    #[allow(clippy::too_many_arguments)]
     fn collection_keys(
         &self,
         test: &proto::Test,
+        spec_test: &Test,
         expectation: &Expectation,
         expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
         block: &spec_fixtures::BlockUnderTest,
+        is_extracted: bool,
+        active_runner_indices: Option<&HashSet<u32>>,
     ) -> Option<Vec<String>> {
         let mut converted = spec_format::tree(expectation.value.as_option()?, true).ok()?;
         let formulas =
@@ -1845,6 +1912,7 @@ impl Filler<'_> {
             let Some(measure) = test.measures.iter().find(|m| &m.name == root) else {
                 continue;
             };
+            let spec_measure = spec_test.measures.iter().find(|m| &m.name == root);
             let conditions = test
                 .conditions
                 .as_option()
@@ -1852,8 +1920,23 @@ impl Filler<'_> {
                 .unwrap_or_default();
             for condition in conditions {
                 for &index in &condition.indices {
+                    if let Some(active) = active_runner_indices
+                        && !active.contains(&index)
+                    {
+                        continue;
+                    }
                     let count = match measure.population.as_str() {
-                        "monte_carlo" => measure.samples as usize,
+                        "monte_carlo" => spec_measure
+                            .and_then(|m| {
+                                spec_runner::plan::effective_samples(
+                                    spec_test,
+                                    m,
+                                    is_extracted,
+                                    &self.pdk.name,
+                                )
+                            })
+                            .unwrap_or(measure.samples)
+                            as usize,
                         "gradients" => match self.condition_of(test, index as usize) {
                             Ok(found) => spec_fixtures::conditions::gradients(&found).len(),
                             Err(_) => continue,
@@ -1912,6 +1995,8 @@ impl Filler<'_> {
         expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
         evaluation: Option<&Evaluation<'_>>,
+        is_extracted: bool,
+        active_runner_indices: Option<&HashSet<u32>>,
     ) -> Option<Vec<proto::Samples>> {
         let mut value = expectation.value.as_option()?;
         let mut converted = spec_format::tree(value, true).ok()?;
@@ -1981,6 +2066,13 @@ impl Filler<'_> {
         let Some(measure::Population::MonteCarlo(mc)) = &population.population else {
             return None;
         };
+        let effective_mc_samples = spec_runner::plan::effective_samples(
+            spec_test,
+            population,
+            is_extracted,
+            &self.pdk.name,
+        )
+        .unwrap_or(mc.samples);
         let conditions = test.conditions.as_option()?;
         let statistic_text = crate::fill::written(value);
         let none = BTreeMap::new();
@@ -1997,6 +2089,17 @@ impl Filler<'_> {
                 axis: static_axis.to_string(),
                 ..Default::default()
             };
+            if let Some(active) = active_runner_indices {
+                let ran = if cond.indices.is_empty() {
+                    active.contains(&runner_index(&conditions.conditions, i))
+                } else {
+                    cond.indices.iter().any(|idx| active.contains(idx))
+                };
+                if !ran {
+                    found.push(empty(String::new(), "Not run after layout.".to_string()));
+                    continue;
+                }
+            }
             if cond.indices.len() > 1 {
                 found.push(empty(String::new(), MERGED_SAMPLES_NOTE.to_string()));
                 continue;
@@ -2028,7 +2131,14 @@ impl Filler<'_> {
                             let prefix = format!("{}/{runner}/{}/", test.name, measure.name);
                             let calls: Vec<usize> = match &measure.population {
                                 Some(measure::Population::MonteCarlo(of)) => {
-                                    (0..of.samples as usize).collect()
+                                    let count = spec_runner::plan::effective_samples(
+                                        spec_test,
+                                        measure,
+                                        is_extracted,
+                                        &self.pdk.name,
+                                    )
+                                    .unwrap_or(of.samples);
+                                    (0..count as usize).collect()
                                 }
                                 None => vec![0],
                                 Some(measure::Population::Gradients(_)) => {
@@ -2099,7 +2209,7 @@ impl Filler<'_> {
             // Decode each sample message lazily once per condition so reading
             // every member of `worst(...)` does not re-decode the pool's results.
             let mut decoded_samples: Vec<Option<Result<DynamicMessage, String>>> =
-                vec![None; mc.samples as usize];
+                vec![None; effective_mc_samples as usize];
             // Cache evaluated non-estimate derived values lazily once per
             // condition across all samples and `sample_axis_at`, delegating
             // evaluation to the runner's `Evaluation::derived`.
@@ -2107,9 +2217,9 @@ impl Filler<'_> {
             let mut read_raw = |target: Option<SampleMember<'_>>,
                                 hint: Option<&str>|
              -> Result<Vec<Value>, SampleError> {
-                let mut raw = Vec::with_capacity(mc.samples as usize);
+                let mut raw = Vec::with_capacity(effective_mc_samples as usize);
                 let mut resolved_key = hint.map(str::to_string);
-                for sample in 0..mc.samples {
+                for sample in 0..effective_mc_samples {
                     let slot = &mut decoded_samples[sample as usize];
                     if slot.is_none() {
                         let id = format!("{}/{runner}/{}/{sample}", test.name, population.name);

@@ -207,6 +207,7 @@ message Resting {
     UNITS = 4;                // a passive group's units' spread (`_units_rest`)
     MISMATCH = 5;             // the spec's mismatches of Ledare's choosing (`_resting`)
     NETLIST = 6;              // a run's netlist, "before layout, without ..." (`spec_line`)
+    POSTLAYOUT_SUBSET = 7;    // a post-layout subset of conditions or samples (`spec_line`)
   }
   Kind kind = 2;
   // What of the line it holds: "V_GB", "the 125 °C limits", "`contact`",
@@ -516,6 +517,11 @@ message Note {
     // entry that accepts the statement, "" of none (`voltages::
     // stale_words`). It rates its row Not OK.
     STALE_FORWARD_BIAS = 9;
+    // "After layout, `drop` runs a subset of 2 of 15 conditions, leaving 13
+    // unchecked: <why>": `items` the subsetted holding tests (without the
+    // `test_` prefix), one or more, `of` the single scope phrase, and `why`,
+    // the spec's stated reason (or "" of none). OK, Not followed or Unchecked.
+    POSTLAYOUT_SUBSET = 10;
   }
   Kind kind = 1;
   // The expectations that it names, as items name them ("spread:

@@ -127,6 +127,12 @@ pub(crate) fn products(spec: &Spec) -> Vec<&[Axis]> {
     for test in &spec.tests {
         found.push(&test.conditions);
         found.extend(test.added.iter().map(|added| added.axes.as_slice()));
+        if let Some(after) = test.after_layout.as_option()
+            && !after.conditions.is_empty()
+        {
+            found.push(&after.conditions);
+            found.extend(after.added.iter().map(|added| added.axes.as_slice()));
+        }
     }
     found
 }

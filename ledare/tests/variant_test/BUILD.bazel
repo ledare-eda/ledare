@@ -843,4 +843,120 @@ py_test(
     ],
 )
 
+# A two-PDK block whose spec carries `after_layout(pdks = ["sky130A"], ...)`
+# and a gf180mcuD-only variant inheriting that spec: `pdks` validates against
+# the target that supplied the spec (`spec_pdks`), so the excluded-PDK variant
+# plans and runs its full pre-layout grid instead of failing on `"sky130A"`.
+# A variant that supplies its own `verification` validates against its own
+# PDKs alone.
+ledare_verification(
+    name = "sized_subset_verification",
+    bench = "sized.bench",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    requirements_message = "ledare.tests.variant_test.SizedRequirements",
+    spec = "sized_subset.spec",
+    deps = [
+        ":sized_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_verification(
+    name = "sized_gf_only_verification",
+    bench = "sized.bench",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    requirements_message = "ledare.tests.variant_test.SizedRequirements",
+    spec = "sized_gf_only.spec",
+    deps = [
+        ":sized_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_block(
+    name = "sized_two_pdk",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/gf180mcuD.txtpb",
+    },
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    pdks = PDKS,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/gf180mcuD.txtpb",
+    },
+    schematic = "sized.schi.star",
+    verification = ":sized_subset_verification",
+    deps = [
+        ":sized_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "sized_two_pdk_gf_only",
+    block = ":sized_two_pdk",
+    layout = False,
+    processes = ["gf180mcuD"],
+)
+
+ledare_variant(
+    name = "sized_two_pdk_gf_own_spec",
+    block = ":sized_two_pdk",
+    layout = False,
+    processes = ["gf180mcuD"],
+    verification = ":sized_gf_only_verification",
+)
+
+block_info_test(
+    name = "sized_two_pdk_gf_only_block_info_test",
+    block = "//ledare/tests/variant_test:sized_two_pdk_gf_only",
+    generator = "ledare/tests/variant_test/sized_two_pdk_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_two_pdk_gf_only_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_two_pdk_gf_only_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/variant_test/sized.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_subset_verification_hooks_spec.binpb"),
+    spec_pdks = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    symmetry_stages = 3,
+    target_under_test = ":sized_two_pdk_gf_only",
+)
+
+block_info_test(
+    name = "sized_two_pdk_gf_own_spec_block_info_test",
+    block = "//ledare/tests/variant_test:sized_two_pdk_gf_own_spec",
+    generator = "ledare/tests/variant_test/sized_two_pdk_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_two_pdk_gf_own_spec_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_two_pdk_gf_own_spec_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/variant_test/sized.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_gf_only_verification_hooks_spec.binpb"),
+    spec_pdks = ["gf180mcuD"],
+    symmetry_stages = 3,
+    target_under_test = ":sized_two_pdk_gf_own_spec",
+)
+
+py_test(
+    name = "inherited_after_layout_pdks_test",
+    size = "small",
+    srcs = ["inherited_after_layout_pdks_test.py"],
+    args = ["--report=$(rlocationpath :sized_two_pdk_gf_only_gf180mcuD_report)"],
+    data = [":sized_two_pdk_gf_only_gf180mcuD_report"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 license_check(name = "license_query")

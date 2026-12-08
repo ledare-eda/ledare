@@ -34,7 +34,9 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     EstimateNote, Family, LeftOut, Line, Rating, Resting, Sentence, Unfinishing, estimate_note,
     left_out::Whose, resting::Kind,
 };
-use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
+use spec_report_rust_proto::ledare::{
+    ChosenMismatch, ChosenStress, PostlayoutSubset, SampleSubset, SpecReport,
+};
 
 use crate::accepts::listing;
 use crate::inputs::Listed;
@@ -213,6 +215,13 @@ pub fn spec_line(
             });
         }
     }
+    let all_subsets: Vec<&PostlayoutSubset> = runs
+        .iter()
+        .flat_map(|report| report.postlayout_subsets.iter())
+        .collect();
+    if let Some(clause) = postlayout_subset_resting(&all_subsets) {
+        rests_on.push(clause);
+    }
     let resting = rests_on
         .iter()
         .map(|clause| clause.words.as_str())
@@ -235,7 +244,7 @@ pub fn spec_line(
     }
 
     let entries = listed.entries(POSTLAYOUT);
-    let lead = lead(&runs, layout, !entries.is_empty());
+    let lead = lead(&runs, layout, !entries.is_empty(), &all_subsets);
     let left_out = listed.left_out()?;
     let mut parts = vec![note(lead)];
     parts.extend(listing(POSTLAYOUT, listed, &HashMap::new(), false)?);
@@ -288,6 +297,7 @@ pub fn spec_line(
         }
     }
     parts.extend(stresses);
+    parts.extend(postlayout_subset_sentences(&all_subsets));
     // A listed shortfall after layout is an issue that the block accepts;
     // tests that its checks leave out, a part that it leaves unchecked, as
     // are the tests that need the drawn layout where the table has no
@@ -316,19 +326,44 @@ fn every(count: usize) -> String {
 /// where `accepts`: what each check judged met. Where the check before
 /// layout leaves tests out, as they need the drawn layout, it counts what
 /// it judged apart from what the check after layout judged, which judges
-/// them, and with no layout, only what it judged, never "All 0".
-fn lead(runs: &[SpecReport], layout: bool, accepts: bool) -> String {
+/// them, and with no layout, only what it judged, never "All 0". When
+/// `subsets` is non-empty after layout, the post-layout claim is qualified by
+/// what was checked ("on the conditions checked", "on the samples checked", or
+/// "on the conditions and samples checked").
+fn lead(runs: &[SpecReport], layout: bool, accepts: bool, subsets: &[&PostlayoutSubset]) -> String {
     let before = runs[0].expectations.len();
     let after = runs[runs.len() - 1].expectations.len();
     let deferred = !runs[0].left_to_layout.is_empty();
+    let has_cond_subset = subsets
+        .iter()
+        .any(|s| s.subset_conditions < s.full_conditions);
+    let has_sample_subset = subsets.iter().any(|s| !s.samples.is_empty());
+    let checked_scope = match (has_cond_subset, has_sample_subset) {
+        (true, true) => Some("on the conditions and samples checked"),
+        (true, false) => Some("on the conditions checked"),
+        (false, true) => Some("on the samples checked"),
+        (false, false) => None,
+    };
     if !deferred {
         let every = every(after);
         return if !layout {
             format!("{every} met")
         } else if accepts {
-            format!("{every} met before layout, and after it all but those that it accepts")
+            match checked_scope {
+                Some(scope) => {
+                    format!(
+                        "{every} met before layout, and after it all but those that it accepts, {scope}"
+                    )
+                }
+                None => {
+                    format!("{every} met before layout, and after it all but those that it accepts")
+                }
+            }
         } else {
-            format!("{every} met, before and after layout")
+            match checked_scope {
+                Some(scope) => format!("{every} met before layout, and after it {scope}"),
+                None => format!("{every} met, before and after layout"),
+            }
         };
     }
     // What the check before layout judged of them.
@@ -345,15 +380,26 @@ fn lead(runs: &[SpecReport], layout: bool, accepts: bool) -> String {
         };
     }
     let every = every(after);
-    match (judged, accepts) {
-        (None, false) => format!("{every} met after layout"),
-        (None, true) => format!("{every} met after layout but those that it accepts"),
-        (Some(judged), false) => format!(
-            "{every} met after layout, and before it {judged} that the check before layout \
-             judges"
+    match (judged, accepts, checked_scope) {
+        (None, false, None) => format!("{every} met after layout"),
+        (None, false, Some(scope)) => format!("{every} met after layout {scope}"),
+        (None, true, None) => format!("{every} met after layout but those that it accepts"),
+        (None, true, Some(scope)) => {
+            format!("{every} met after layout {scope} but those that it accepts")
+        }
+        (Some(judged), false, None) => format!(
+            "{every} met after layout, and before it {judged} that the check before layout judges"
         ),
-        (Some(judged), true) => format!(
-            "{every} met after layout but those that it accepts, and before it {judged} \
+        (Some(judged), false, Some(scope)) => format!(
+            "{every} met after layout {scope}, and before it {judged} that the check before \
+             layout judges"
+        ),
+        (Some(judged), true, None) => format!(
+            "{every} met after layout but those that it accepts, and before it {judged} that the \
+             check before layout judges"
+        ),
+        (Some(judged), true, Some(scope)) => format!(
+            "{every} met after layout {scope} but those that it accepts, and before it {judged} \
              that the check before layout judges"
         ),
     }
@@ -736,4 +782,160 @@ fn stressed_sentence(chosen: &ChosenStress, listed: &Listed) -> Sentence {
             ..EstimateNote::default()
         },
     )
+}
+
+/// Short description of one test's post-layout subset for the `Resting` clause:
+/// e.g. `"25 of 225 conditions"`, `"20 of 50 Monte Carlo samples"`, or both.
+fn subset_clause_scope(subset: &PostlayoutSubset) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if subset.subset_conditions < subset.full_conditions {
+        parts.push(format!(
+            "{} of {} conditions",
+            subset.subset_conditions, subset.full_conditions
+        ));
+    }
+    if subset.samples.len() == 1 {
+        let s = &subset.samples[0];
+        parts.push(format!(
+            "{} of {} Monte Carlo samples",
+            s.subset_samples, s.full_samples
+        ));
+    } else {
+        for s in &subset.samples {
+            parts.push(format!(
+                "{} of {} Monte Carlo samples ({})",
+                s.subset_samples,
+                s.full_samples,
+                code(&s.measure)
+            ));
+        }
+    }
+    if parts.is_empty() {
+        format!(
+            "{} of {} conditions",
+            subset.subset_conditions, subset.full_conditions
+        )
+    } else {
+        parts.join(" and ")
+    }
+}
+
+/// The `POSTLAYOUT_SUBSET` resting clause when the extracted spec ran one or
+/// more tests on a stated post-layout subset. When every subsetted test shares
+/// the same scope (e.g. `"25 of 225 conditions"`), writes
+/// `"after layout, 25 of 225 conditions"`; otherwise names each test with its
+/// scope.
+pub(crate) fn postlayout_subset_resting(subsets: &[&PostlayoutSubset]) -> Option<Resting> {
+    if subsets.is_empty() {
+        return None;
+    }
+    let scopes: Vec<String> = subsets.iter().map(|s| subset_clause_scope(s)).collect();
+    let words = if scopes.iter().all(|s| s == &scopes[0]) {
+        format!("after layout, {}", scopes[0])
+    } else {
+        let named: Vec<String> = subsets
+            .iter()
+            .zip(&scopes)
+            .map(|(subset, scope)| {
+                let test = subset.test.strip_prefix("test_").unwrap_or(&subset.test);
+                format!("{} {scope}", code(test))
+            })
+            .collect();
+        format!("after layout, {}", named.join(", "))
+    };
+    Some(Resting {
+        words,
+        kind: Kind::POSTLAYOUT_SUBSET.into(),
+        ..Resting::default()
+    })
+}
+
+/// Groups post-layout subsets sharing identical condition counts, sample
+/// overrides and reason into `(tests_without_prefix, scope, trimmed_why)`.
+pub(crate) fn postlayout_subset_groups(
+    subsets: &[&PostlayoutSubset],
+) -> Vec<(Vec<String>, String, String)> {
+    type Key<'a> = (u32, u32, Vec<(&'a str, u32, u32)>, &'a str);
+    let mut groups: Vec<(Key<'_>, Vec<String>)> = Vec::new();
+    for subset in subsets {
+        let samples_key: Vec<(&str, u32, u32)> = subset
+            .samples
+            .iter()
+            .map(|s: &SampleSubset| (s.measure.as_str(), s.full_samples, s.subset_samples))
+            .collect();
+        let key: Key<'_> = (
+            subset.full_conditions,
+            subset.subset_conditions,
+            samples_key,
+            subset.why.as_str(),
+        );
+        let test = subset
+            .test
+            .strip_prefix("test_")
+            .unwrap_or(&subset.test)
+            .to_string();
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, tests)) => {
+                if !tests.contains(&test) {
+                    tests.push(test);
+                }
+            }
+            None => groups.push((key, vec![test])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|((full, sub, samples, why), tests)| {
+            let has_cond = sub < full;
+            let sample_parts: Vec<String> = samples
+                .iter()
+                .map(|(measure, full_s, sub_s)| {
+                    format!(
+                        "{sub_s} of {full_s} Monte Carlo samples for {}",
+                        code(measure)
+                    )
+                })
+                .collect();
+            let scope = match (has_cond, sample_parts.is_empty()) {
+                (true, true) => {
+                    let unchecked = full.saturating_sub(sub);
+                    format!("{sub} of {full} conditions, leaving {unchecked} unchecked")
+                }
+                (true, false) => {
+                    let unchecked = full.saturating_sub(sub);
+                    format!(
+                        "{sub} of {full} conditions ({unchecked} unchecked) and {}",
+                        sample_parts.join(", ")
+                    )
+                }
+                (false, false) => sample_parts.join(", "),
+                (false, true) => format!("{sub} of {full} conditions"),
+            };
+            let trimmed_why = why.trim_end_matches('.').to_string();
+            (tests, scope, trimmed_why)
+        })
+        .collect()
+}
+
+/// Notes naming every test that ran a post-layout subset of conditions or
+/// Monte Carlo samples, with counts and the spec's stated reason (`why`).
+/// Tests sharing identical counts, sample overrides, and reason are grouped
+/// into one sentence.
+fn postlayout_subset_sentences(subsets: &[&PostlayoutSubset]) -> Vec<Sentence> {
+    postlayout_subset_groups(subsets)
+        .into_iter()
+        .map(|(tests, scope, why)| {
+            let coded: Vec<String> = tests.iter().map(|t| code(t)).collect();
+            let verb = if coded.len() > 1 { "run" } else { "runs" };
+            let reason = if why.is_empty() {
+                String::new()
+            } else {
+                format!(": {why}")
+            };
+            note(format!(
+                "After layout, {} {verb} a subset of {scope}{reason}",
+                and(&coded)
+            ))
+        })
+        .collect()
 }
