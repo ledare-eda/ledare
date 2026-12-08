@@ -5,11 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: declarative construction catalogues chosen by the lowering
 
-Status: proposed on 2026-12-07 (simplified on 2026-12-08) against `main`,
-following [shared_via_any_offset.md](shared_via_any_offset.md),
-[frame_fill.md](frame_fill.md), and the exact 128-bit bound propagation landed
-in PR #312 (`bfad44e52`). Nothing of this proposal is built yet; its
-[open decisions](#open) are for the user before Step 0 starts.
+Status: proposed on 2026-12-07 (revised on 2026-12-08) against `main`, following
+[shared_via_any_offset.md](shared_via_any_offset.md) (moved to `done/` by PR
+#320), [frame_fill.md](frame_fill.md), and the exact 128-bit bound propagation
+landed in PR #312 (`bfad44e52`). Implementation waits for the in-flight lowering
+speedup work (`cpsat.cc` exact simplification) and PR #320 to land; the
+remaining [open decisions](#open) are for the user before Step 0 starts.
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -54,13 +55,23 @@ repeating across features:
    | Band refusal (#206) | "two vias don't fit" | Lower bound only; matched pads and strap metal failed past it |
    | Step 1 per-via bound | Same, with matched enclosures | Still missed the 520 nm unmatched strap/pad notch on gf180mcuD |
    | Step 5 hand-off margin | "two vias might still fail" | Hand-picked `+ 1 metal space`, needing two passes and rollback loops |
-   | Keeper rules | "which join keeps the via" | Needed marks, `cuts`, `no_end_pads`, and a separate NAND heuristic |
-   | "The wire keeps a run" | "a run exists and is legal" | Short 2-join wires failed metal 2 least area from 10–180 nm on gf180mcuD |
+   | Keeper rules | "which join keeps the via" | Needed marks, `cuts`, `no_end_pads`, a NAND heuristic, and still fails cramped-neighbor (`cuts = "two_x"`) and symmetric `mirror_y(columns = ...)` cases (PR #320) |
+   | "The wire keeps a run" | "a run exists and is legal" | Short 2-join wires failed metal 2 least area from 10–180 nm on gf180mcuD, needing a synthetic `>= 5 nm` `.tail` segment (PR #320) |
    | Rail-end / strap check (Step 5b) | "metal 1 stays separate" | Needed another `Expanded` failure note (`RunOnUnder`) |
 
-   Each fix added another approximation and another PDK-sensitive edge. Scaling
-   to additional PDKs (with different width, spacing, matched-enclosure,
-   min-area, end-of-line, and via-stack ratios) compounds that brittleness.
+   PR #320 (the Rule-E follow-up to
+   [shared_via_any_offset.md](shared_via_any_offset.md)) simplified the keeper
+   rule to "stops alone decide" and closed the 15,316-placement sweep, yet still
+   hit the fundamental ceiling of expansion-time keeper selection on two refused
+   corner cases: a matched pair with `cuts = "two_x"` next to another net's gate
+   strap (where *any* fixed keeper rule puts the wide via in the cramped lane
+   for one mirror orientation), and a 4-row
+   `mirror_y(columns = {c1: c2, d1: d2})` layout with paired columns on both
+   sides (where the stops tie-breaker maps a keeping strap to a reaching strap
+   and refuses all four joins). Each fix added another approximation or
+   workaround, and scaling to additional PDKs (with different width, spacing,
+   matched-enclosure, min-area, end-of-line, and via-stack ratios) compounds
+   that brittleness.
 
 2. **Lowering legality rules are pattern-enumerated instead of general.** When a
    plain L-turn (`junction` + `segment`) was tried directly in
@@ -170,19 +181,30 @@ specified declaratively by four parts:
      overhang when min-area requires it.
    - **2-join-only wires without a `wire_layer` export:** the entire connection
      lives inside the site. Where no external stop or `wire_layer` export needs
-     `m2`, single-layer `m1` direct/reach alternatives avoid an unnecessary `m2`
-     stub and its short-wire min-area failure mode altogether ([Open](#open),
-     2), while `two_vias` carries its `m2` bridge with bounded overhang.
+     `m2`, single-layer `m1` direct/reach alternatives avoid going up through
+     two vias and remove the short-wire `m2` min-area failure mode altogether
+     ([Open](#open), 1), while `two_vias` carries its `m2` bridge with bounded
+     overhang.
    - **Via-naming statements (`cuts`, `no_end_pads(at=...)`, `Within`,
      `SpatialOrder`):** in `two_vias`, `upper_via` and `lower_via` bind to
      distinct vias; in single-via alternatives, both bind to the shared via.
-     Expansion enforces design-intent compatibility upfront: conflicting `cuts`
-     (`1` vs. `2`) or asymmetric `no_end_pads(at=...)` omit single-via
-     alternatives. Explicit `SpatialOrder` or `Within` targeting a site's public
-     slots resolves per alternative before the solve; if an alternative
-     collapses an explicit order's two distinct slots onto the same shared via,
-     that alternative is cleanly disqualified (`b[S, alt] <= 0`) while valid
-     alternatives (such as `two_vias`) remain eligible.
+     Join-level `cuts` and `no_end_pads(at=...)` constrain *the via serving that
+     join*:
+     - **Conflicting `cuts`** (`"one"` vs. `"two_x"`, or `"two_x"` vs.
+       `"two_y"`) or asymmetric `no_end_pads(at=...)` omit single-via
+       alternatives upfront while keeping `two_vias` eligible—no expansion-time
+       refusal.
+     - **One-sided `cuts`** (e.g., `cuts = "two_x"` on only one join of the
+       pair) applies to the shared via under `aligned`, `reach_upper`, and
+       `reach_lower`, and to that join's own via under `two_vias`. In PR #320's
+       cramped-neighbor case, `reach_lower` is blocked by the neighbor beside
+       the lower strap, so the solver places the shared `two_x` via at the
+       unobstructed upper strap (`reach_upper`) in one solve.
+     - Explicit `SpatialOrder` or `Within` targeting a site's public slots
+       resolves per alternative before the solve; if an alternative collapses an
+       explicit order's two distinct slots onto the same shared via, that
+       alternative is cleanly disqualified (`b[S, alt] <= 0`) while valid
+       alternatives (such as `two_vias`) remain eligible.
 
 2. **Finite list of named alternatives.** For `opposing_joins_on_track`:
 
@@ -215,13 +237,96 @@ specified declaratively by four parts:
      follow later if needed.
    - **Coarse envelope applied by symmetry orbit:** expansion opens a
      multi-alternative site only when opposing joins lie within a generous
-     coarse envelope (a configurable multiple of the layer's cut/metal pitch,
-     e.g., ~2–3 µm on `m1`/`m2`). The decision is evaluated per **symmetry
-     orbit**: if any pair in an orbit enters the envelope (and intent allows),
-     every pair in the orbit opens as a site, so symmetry never pairs an open
-     site with an unconditional `two_vias`. Distant pairs emit plain
-     unconditional `two_vias` so `discovery` and `open_orders` stay lean on
-     large blocks.
+     coarse envelope derived from the PDK's own layer pitch (e.g., `6 ×` the
+     escape metal/via pitch—about 2–3 µm on `m1`/`m2`). The decision is
+     evaluated per **symmetry orbit**: if any pair in an orbit enters the
+     envelope (and intent allows), every pair in the orbit opens as a site, so
+     symmetry never pairs an open site with an unconditional `two_vias`. Distant
+     pairs emit plain unconditional `two_vias` so `discovery` and `open_orders`
+     stay lean on large blocks.
+
+#### Catalogue layout, schema sketch, and PDK boundary
+
+The catalogue is **100 % framework-owned and PDK-independent**, living in
+`ledare/layout/routing/` beside `graph.proto` (`constructions.proto`,
+`constructions.txtpb` or checked Rust `const`s per [Open](#open), 3, and
+`constructions.rs` for instantiation and structural tests). Expansion
+instantiates a symbolic family into a concrete `Graph.Site` by substituting
+names and filtering design-intent preconditions; the lowering reads **only**
+`Graph.sites` and never depends on Stick family names.
+
+Sketch of `opposing_joins_on_track` (zero PDK numbers):
+
+```protobuf
+families {
+  name: "opposing_joins_on_track"
+  slots {
+    pins: ["upper_pin", "lower_pin"]
+    vias: ["upper_via", "lower_via"]
+    runs: ["wire_run"]
+    layers: ["escape", "wire"]
+  }
+  envelope { axis: X pitch_multiple: 6 fallback_alternative: "two_vias" }
+
+  alternatives {
+    name: "aligned"
+    preference_tier: 0
+    requires_intent: [SHARED_VIA_ALLOWED]
+    vias { id: "v" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
+    accesses { id: "a_u" pin: "$upper_pin" landing: "v" side: DOWN }
+    accesses { id: "a_l" pin: "$lower_pin" landing: "v" side: UP }
+    bind_via { slot: "upper_via" target: "v" }
+    bind_via { slot: "lower_via" target: "v" }
+  }
+  alternatives {
+    name: "two_vias"
+    preference_tier: 1
+    vias { id: "v_u" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
+    vias { id: "v_l" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
+    accesses { id: "a_u" pin: "$upper_pin" landing: "v_u" side: DOWN }
+    accesses { id: "a_l" pin: "$lower_pin" landing: "v_l" side: UP }
+    bind_via { slot: "upper_via" target: "v_u" }
+    bind_via { slot: "lower_via" target: "v_l" }
+  }
+  alternatives {
+    name: "reach_upper"   # reach_lower is its symmetric mirror
+    preference_tier: 2
+    requires_intent: [SHARED_VIA_ALLOWED, REACH_FROM_LOWER_ALLOWED]
+    vias { id: "v" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
+    junctions { id: "turn" layer: "$escape" }
+    accesses { id: "a_u" pin: "$upper_pin" landing: "v" side: DOWN }
+    accesses { id: "a_l" pin: "$lower_pin" landing: "turn" side: UP }
+    segments { id: "piece" layer: "$escape" start: "turn" end: "v" axis: X }
+    copper_groups {
+      layer: "$escape"
+      members: ["a_u", "a_l", "piece", "v"]
+      cover_rect { x_span: ["a_l", "v"] y_span: ["a_l.end", "v.lower_edge"] }
+    }
+    bind_via { slot: "upper_via" target: "v" }
+    bind_via { slot: "lower_via" target: "v" }
+  }
+
+  symmetries {
+    transform: MIRROR_Y   # HALF_TURN likewise swaps reach_upper <-> reach_lower
+    map { from: "aligned"     to: "aligned"     nodes { a: "v" b: "v" } }
+    map { from: "reach_upper" to: "reach_lower" nodes { a: "v" b: "v" } nodes { a: "turn" b: "turn" } }
+    map { from: "reach_lower" to: "reach_upper" nodes { a: "v" b: "v" } nodes { a: "turn" b: "turn" } }
+    map { from: "two_vias"    to: "two_vias"    nodes { a: "v_u" b: "v_l" } nodes { a: "v_l" b: "v_u" } }
+  }
+}
+```
+
+**Interaction with per-PDK data and node scaling:** `pdks/<pdk>/<pdk>.txtpb`
+adds **no** construction-selection fields or offset formulas. All legality and
+sizing come from existing `Pdk.layout` rules via `Tech`, the coarse envelope
+scales automatically from `Tech`'s layer pitch, and each PDK package
+(`pdks/<pdk>/BUILD.bazel`) runs the finite-grid qualification suite against its
+own `PdkInfo` and foundry DRC. Down through ~65–40 nm (and partially into 28/22
+nm FDSOI depending on `m1` 2D restrictions), the 2D `CopperGroup` reach applies
+directly; at 1D-restricted lower metals (28/22 nm and ≤ 16 nm FinFET), the same
+`Graph.Site` solver stays intact while layer capability flags filter out
+2D-merge alternatives in favor of 1D alternatives (orthogonal hops, staggered
+vias, or MOL bridges).
 
 ### 2. First-class site lowering: one joint solve, plain `draw` replay, and cleaner rooms
 
@@ -266,7 +371,12 @@ components:
     phantom unanchored variables, zero wasted coordinate tie-breaks.
   - When `b[S, alt] == 1`, every structural row holds as an exact linear
     constraint, and `Settled` (PR #312) propagates bounds through it normally.
-  - Plain models without enforcement literals take the unchanged fast path.
+  - Plain models without enforcement literals take the unchanged fast path. When
+    integrated on top of the in-flight `cpsat.cc` exact simplification (row
+    dedup, opposite-sign equality merging, and 2-variable affine elimination),
+    those transforms skip rows with an *open* enforcement literal until
+    `Settled` fixes it true—while eliminating mirrored site equalities
+    `b[S1, alt] == b[S2, T(alt)]` before `Build` for free.
 - **Exact gating on dense `open_orders` clearances:** existing pairwise
   separation rows in `open_orders` keep their tightened big-M formulation (which
   Stage 1 benchmarked 5–20 % faster than `enforcement_literal` on dense pairwise
@@ -315,7 +425,11 @@ pipeline unchanged. On site-bearing graphs:
 Pre-solve difference-graph pruning (`open_orders`, `keep_off`, `array_rule`,
 `sides`) becomes strictly a **sound speedup** rather than a semantic dependency:
 
-- Build the unconditional difference graph `D_uncond` once.
+- Build the unconditional difference graph `D_uncond` once and keep it frozen
+  while probing alternatives (with bounding-box pre-filtering before difference
+  queries, so per-alternative probes do not trigger repeated `Tied` cache
+  rebuilds in `constraints.rs`—which becomes ~45 % of `lower` wall time once
+  `cpsat.cc` simplification lands).
 - Check each alternative `(S, alt)`'s own rows against `D_uncond`: if an
   alternative is locally contradictory (e.g., `aligned` when `upper_pin` and
   `lower_pin` x-windows do not overlap), emit `b[S, alt] <= 0` with its exact
@@ -334,9 +448,15 @@ Pre-solve difference-graph pruning (`open_orders`, `keep_off`, `array_rule`,
   context tables are needed.
 - **Objective:** existing lexicographic priorities (fewest single cuts, fewest
   line ends, `rows_between`, `lengths`, wirelength, bounded reach) stay ahead of
-  construction preference—so cases like the uncontacted NAND pick one lane
-  automatically whenever two lanes cost height—followed by an explicit
-  construction-preference tier ([Open](#open), 1).
+  construction preference—so cases like the uncontacted NAND pick `reach`
+  automatically whenever it saves feasibility, single cuts, height, or
+  wirelength. When two constructions tie on every higher level, the explicit
+  tie-break prefers **`aligned` > `two_vias` > `reach`**: `aligned` gives one
+  symmetric via with no stub, and on an exact tie `two_vias` avoids an
+  asymmetric `m1` stub, keeps `m1` clear for crossings, and halves per-via
+  current. Electrical and matching intent (`resistance_critical`, matched
+  devices, or any future intent constraint) gates *eligibility* directly rather
+  than flipping a global preference knob.
 
 #### Pure materialization, unchanged `Draw`, and cleaner `room_of` / `needed_room`
 
@@ -410,7 +530,7 @@ lowering:
      escape's `x` within `[low_x, high_x]`, and checking `envelope` via x-reach
      honestly). Reserving the full strip is conservative when an obstacle clips
      only one side of a wide window; Step 1 vs. Step 5 staging is in
-     [Open](#open), 3.
+     [Open](#open), 2.
 
 ### 4. Failure explanation across disjunctions
 
@@ -475,6 +595,39 @@ Onboarding a new PDK requires writing **zero** expansion geometry rules: run its
 qualification suite, and any dead zone caused by a new PDK rule surfaces
 immediately with exact offset and cause.
 
+### 6. Impact on Stick (`stick_format.md`, `cuts`, and `stick_pin`)
+
+Moving local geometric constructions into the lowering simplifies the Stick
+language rather than adding syntax to it:
+
+- **Deleting lowering heuristics from the Stick spec:** the ~165 lines of
+  PDK-specific nm bounds (`520–960 nm` on `gf180mcuD`, `400–540 nm` on
+  `sky130A`), two-pass rules, keeper tie-breakers, and `.tail` workarounds in
+  [Wires and joins](../stick_format.md#wires-and-joins) collapse to one rule:
+  opposing joins on one wire share an aligned via, reach a shared via, or take a
+  via each—chosen by the lowering subject to symmetry, matching,
+  `resistance_critical`, and `cuts`.
+- **Intent, not construction keywords:** `.stk` gains no `reach` / `two_vias` /
+  `jog` keywords (which would force `pdk()`-conditional diagrams). If a future
+  block needs to constrain construction choice beyond `resistance_critical` and
+  matched-device intent, Stick should express the electrical/matching intent
+  rather than naming an alternative.
+- **Reconsidering `stick_pin` and `cuts = "two_x"` / `"two_y"` as a whole:**
+  [Pinning the lowering's choices](../stick_format.md#pinning-the-lowerings-choices)
+  (`stick_pin`) was added as a search-space lockfile when the solver sat near
+  build limits—inflating `folded_cascode.stk` from 457 to 764 lines and
+  `sampler.stk` from 91 to ~400 lines with `if pinned` boilerplate that also
+  freezes stale gaps and orientations across edits. Between PR #312, the
+  in-flight lowering speedups (~3.8× less CP-SAT deterministic work, 10–15×
+  fewer multi-frame `open_orders`), and frame subcells, `stick_pin` may no
+  longer earn its keep. Rather than building construction-site pinning into
+  `stick_pin` (keep site-owned vias unpinned during Step 4), we will re-measure
+  unpinned heavy blocks after Step 4 and the lowering speedups land, and
+  reconsider retiring `stick_pin`—along with evaluating whether solver-steering
+  `cuts = "two_x"` / `"two_y"` and `cut_choices("heuristic")` are still needed
+  beside genuine design-intent single-cut exceptions (`cuts = "one"`,
+  `head_cuts = "one"`, `single_cuts(nets)`).
+
 ## What was measured
 
 Three sets of measurements informed this proposal:
@@ -513,48 +666,56 @@ This proposal is held to leaving **materially fewer rules** than it finds. Once
 Step 4 switches `stick/expansion/` over to the catalogue:
 
 - **Deleted:** `expansion/facing.rs`'s tight PDK pad/cut/margin bounds and
-  `hand_off`; `expansion/reach.rs`'s two-pass candidate matching, heuristic
-  keeper rules, `unlike` symmetry rollback, and the reach rollback loop inside
-  `expand_freeing` (`expand.rs`, keeping `expand_freeing` itself for
-  `stick_expand --free=` track-order search); `Expanded.apart` and its consumer
-  plumbing (`failure_words.rs`, `diagram.py`); and bespoke `Junction.joint` /
-  `j.piece` lowering checks once superseded by `CopperGroup`.
+  `hand_off`; `expansion/reach.rs`'s two-pass candidate matching, keeper rules,
+  `unlike` symmetry rollback, the reach rollback loop inside `expand_freeing`
+  (`expand.rs`, keeping `expand_freeing` itself for `stick_expand --free=`
+  track-order search), and PR #320's synthetic `.tail` segment plumbing in
+  `run.rs` / `symmetry.rs`; `Expanded.apart` and its consumer plumbing
+  (`failure_words.rs`, `diagram.py`); ~165 lines of PDK-threshold and keeper
+  rules in [stick_format.md](../stick_format.md#wires-and-joins); and bespoke
+  `Junction.joint` / `j.piece` lowering checks once superseded by `CopperGroup`
+  (with `stick_pin` and solver-steering `cuts` evaluated for retirement after
+  Step 4).
 - **Stays:** `Lack.unseparated` (a general proof diagnostic in
   `lowering.proto`), design-intent filtering in expansion (`resistance_critical`
   and matched contact exclusions, `cuts` and `no_end_pads` compatibility,
   explicit author statements), generalized `CopperGroup` geometry, and the
-  sweep, NAND, and `drains_reached` qualification fixtures.
+  32-target sweep (from PR #320), NAND, and `drains_reached` qualification
+  fixtures.
 
 ## Steps
 
 PR #312 (`bfad44e52`) and the `frame_fill.md` expansion PRs (`#302`, `#306`,
-`#310`, `#327`) are already on `main`. Nothing touches `stick/expansion/` until
-Steps 0–3 pass (and [Open](#open), 4 decides whether Step 0 waits for the
-unmerged Rule-E follow-up of
-[shared_via_any_offset.md](shared_via_any_offset.md)).
+`#310`, `#327`) are already on `main`. Step 0 starts once the in-flight lowering
+speedup work (`cpsat.cc` exact simplification) and PR #320 land on `main` (which
+also moves `shared_via_any_offset.md` to `done/` and lands the 32-target sweep
+baseline). Nothing touches `stick/expansion/` until Steps 0–3 pass.
 
 0. **Gate — Stage 2 lowering-only vertical slice (throwaway prototype).** Add
-   optional per-row `enforcement_literal` to `cpsat.h`/`cpsat.cc` and wire
-   `opposing_joins_on_track` through `graph_footprints`, `open_orders`,
-   `keep_off`, `decide`, and `materialize` + `draw_pass` without editing
-   `stick/expansion/`. Verify:
+   optional per-row `enforcement_literal` to `cpsat.h`/`cpsat.cc` (on top of the
+   exact-simplification PR) and wire `opposing_joins_on_track` through
+   `graph_footprints`, `open_orders`, `keep_off`, `decide`, and `materialize` +
+   `draw_pass` without editing `stick/expansion/`. Verify:
 
    - the small-fixture joint-enumeration oracle (soundness + optimal objective +
      clean `draw_pass` / `proofs::lacks`);
    - the `gates_offset` grid sweep on both PDKs (zero gaps, matched pads,
      automatic fallback to `two_vias` or the opposite keeper when an m1 crossing
-     escape blocks one reach);
-   - real `discovery` → `open_orders` binary count and solve wall time on
-     `folded_cascode`, `current_dac`, `mirror_bank`, `double_tail`, and the
-     downstream ADC blocks (`latch_amp`, `sar_logic`, `sampler`), comparing
-     coarse-envelope gating against all-pairs open (and confirming
-     `OnlyEnforceIf` on site-local rows adds no solve-time regression). Stop and
-     reconsider if coarse-gated solve time regresses materially on real blocks.
+     escape blocks one reach), plus PR #320's two refused corner cases (cramped
+     neighbor with `cuts = "two_x"` and 4-row
+     `mirror_y(columns = {c1: c2, d1: d2})`);
+   - real `discovery` → `open_orders` binary count, Rust pre-solve time, and
+     CP-SAT wall time on `folded_cascode`, `current_dac`, `mirror_bank`,
+     `double_tail`, and the downstream ADC blocks (`latch_amp`, `sar_logic`,
+     `sampler`), comparing coarse-envelope gating against all-pairs open (and
+     confirming `OnlyEnforceIf` on sparse site-local rows adds no solve-time
+     regression). Stop and reconsider if coarse-gated solve time regresses
+     materially on real blocks.
 
 1. **Generalize lowering primitives.** Introduce validated `CopperGroup`
    (whole-group connectivity, `room_targets` unioning, connected-union min-area)
    and bounded free-end overhang; optionally include interval `access_lane`
-   ([Open](#open), 3). All existing block goldens stay unchanged.
+   ([Open](#open), 2). All existing block goldens stay unchanged.
 
 2. **`Graph.sites`, `Decision.site_choices`, joint `decide`, open-site rooms,
    and disjunctive failure explanation.** Land optional per-row enforcement in
@@ -572,10 +733,14 @@ unmerged Rule-E follow-up of
 
 4. **Switch `stick/expansion/` opposing joins to the catalogue and delete legacy
    rules.** Replace `facing.rs` tight bounds, `reach.rs`'s two-pass/keeper/
-   rollback machinery, and `Expanded.apart` with site emission under the
+   rollback machinery, PR #320's `.tail` workaround, `Expanded.apart`, and the
+   corresponding `stick_format.md` rules with site emission under the
    symmetry-orbit coarse envelope. Verify the uncontacted NAND,
-   `drains_reached`, every block golden (documenting any intentional moves), and
-   both PDKs' qualification suites.
+   `drains_reached`, PR #320's two previously refused cases (now drawing
+   cleanly), every block golden (documenting any intentional moves), and both
+   PDKs' qualification suites. Afterwards, re-measure unpinned heavy blocks
+   (`folded_cascode`, `sampler`, etc.) to decide whether to retire `stick_pin`
+   and simplify solver-steering `cuts` / `cut_choices("heuristic")`.
 
 5. **Follow-on construction families (separate PRs as real designs need them).**
    Plug additional local-interconnect families into the same catalogue without
@@ -586,31 +751,24 @@ unmerged Rule-E follow-up of
 
 ## Open
 
-Decisions for the user before Step 0 begins:
+Remaining decisions for the user before Step 0 begins (objective tie-break is
+settled as `aligned` > `two_vias` > `reach` with electrical/matching intent
+gating eligibility, and Step 0 waits for the in-flight lowering speedup work and
+PR #320):
 
-1. **Objective preference when multiple constructions tie.** After single cuts,
-   line ends, cell height/`lengths`, and wirelength, when both a reach and two
-   vias fit at the same cost (with no crossing escape blocking either), should
-   the solver prefer:
-   - `aligned` > `two_vias` > `reach` (minimizes m1 crossing obstruction and
-     asymmetric m1 stub length, using a reach only where two vias don't fit or
-     cost height); or
-   - `aligned` > `reach` > `two_vias` (minimizes via count/pads)?
-2. **2-join-only wires without a `wire_layer` export.** Should `aligned` and
+1. **2-join-only wires without a `wire_layer` export.** Should `aligned` and
    `reach` on a 2-join-only wire with no other stops or `m2` export connect
    directly on `m1` (zero vias, avoiding short `m2` min-area altogether) beside
    the `two_vias` alternative, or keep an `m2` track with bounded free-end
    overhang in every alternative?
-3. **Scope of Step 1 lowering primitives.** Include interval `access_lane`
+2. **Scope of Step 1 lowering primitives.** Include interval `access_lane`
    (lifting `one_place` for wider windows) in Step 1 alongside `CopperGroup` and
    bounded free-end overhang, or defer interval `access_lane` to Step 5 to keep
    the first vertical slice smaller?
-4. **Catalogue storage and Step 0 timing.** Store construction family specs as
-   `.txtpb` data files parsed from a proto (consistent with Ledare's protobuf
+3. **Catalogue storage.** Store construction family specs as `.txtpb` data files
+   parsed from `constructions.proto` (consistent with Ledare's protobuf
    convention) or as Rust `const` definitions checked against the same proto
-   schema; and start Step 0 immediately on current `main` or wait for the
-   unmerged Rule-E follow-up in
-   [shared_via_any_offset.md](shared_via_any_offset.md)?
+   schema?
 
 ## Rejected
 
