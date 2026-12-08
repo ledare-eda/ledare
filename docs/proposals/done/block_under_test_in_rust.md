@@ -468,14 +468,16 @@ scripts move.
      rebuilds those.
    - **The schematic's devices with their paths and cells (done, step 4b)**: the
      places crate's local `device_cell` and `devices_with_paths` copies are
-     deleted; `//ledare/circuit:net_names_rust` exposes `device_cell` and
-     `schematic_devices_with_paths` (returning `SchematicDevice`) over one
-     unified depth-first walk with `schematic_devices` and `dummy_devices`,
-     keeping the 300-level limit (`LEVELS`), cycle guard, empty-module
-     memoization, and `Raised` refusals; `dut_places::units` calls it once
-     directly instead of walking twice and zipping. Because `net_names_rust` is
-     linked by the extraction tool, this fold rebuilds extraction, the symmetry
-     check, and the block under test.
+     deleted; `//ledare/circuit:net_names_rust` exposes `device_cell`,
+     `walk_schematic_with_paths` (returning `WalkedSchematic` of
+     `SchematicDevice`s plus any deferred missing-netlist refusal), and
+     `schematic_devices_with_paths` over one unified depth-first walk with
+     `schematic_devices` and `dummy_devices`, keeping the 300-level limit
+     (`LEVELS`), cycle guard, empty-module memoization, and `Raised` refusals;
+     `dut_places::units` calls `walk_schematic_with_paths` once directly instead
+     of walking twice and zipping. Because `net_names_rust` is linked by the
+     extraction tool, this fold rebuilds extraction, the symmetry check, and the
+     block under test.
    - **The cell's bounding box (done, step 4a)**:
      `ledare/spec/dut/places/bbox.rs` and
      `ledare/layout/golden/block_golden.rs`'s `cell_box` are folded into
