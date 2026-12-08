@@ -191,7 +191,7 @@ genrule(
 )
 
 # Writes real Rust-encoded spec-view HTML fixtures (keyed curves, background
-# curve order, missing member, two collections sharing a key, sliced every
+# curve order, missing member, two collections sharing a key, sliced worst
 # lines whose reports and markers share one result, shared-stride pins, and
 # curve-decoding cases) for tab_curve_test.mjs and data_test.mjs.
 rust_binary(
@@ -245,7 +245,7 @@ genrule(
     tools = [":tab_curve_fixtures"],
 )
 
-# Rust-encoded spec view fragments of Monte Carlo statistics (`every(...)`,
+# Rust-encoded spec view fragments of Monte Carlo statistics (`worst(...)`,
 # merged conditions, logarithmic units and spec formulas) for
 # tab_samples_test.mjs.
 rust_binary(

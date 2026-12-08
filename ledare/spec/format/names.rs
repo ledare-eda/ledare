@@ -262,7 +262,7 @@ pub fn keyed_in_bench(name: &str) -> String {
 /// expression and the runner of anything but a value across a collection.
 pub fn keyed_read(name: &str) -> String {
     format!(
-        "{name} is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * {name})"
+        "{name} is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * {name})"
     )
 }
 

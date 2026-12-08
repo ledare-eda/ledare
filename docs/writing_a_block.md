@@ -543,9 +543,9 @@ spec(
             conditions = decisions,
             measures = [cycles := bench().decisions],
             expect = [
-                is_true(every(cycles.cycles.decided), label = "correct_decisions"),
+                is_true(worst(cycles.cycles.decided), label = "correct_decisions"),
                 at_most(
-                    every(cycles.cycles.decision_time),
+                    worst(cycles.cycles.decision_time),
                     r().max_decision_time,
                     label = "decision_time",
                 ),
@@ -600,14 +600,14 @@ The notes below say what each part of a spec states
   them over time. A label names what is measured, not a requirement's value (the
   inverter's `delay`, not `delay_10ff`), as a variant measures at its own.
 
-- Hold several values to one limit with `every`, never `max` or `min`:
-  `at_most(every(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
+- Hold several values to one limit with `worst`, never `max` or `min`:
+  `at_most(worst(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
   holds every one to the limit and records the one nearest failing, which the
   limit picks, with a map's key or a position, a slice keeping the positions in
-  the whole list (`every(cycles.cycles[1:].energy)`), so that the report says
+  the whole list (`worst(cycles.cycles[1:].energy)`), so that the report says
   which cycle it was and keeps every member's key and value (and point estimate
   for a statistic) in `Measurement.every`;
-  `is_true(every(cycles.cycles.decided), label = ...)` holds every condition
+  `is_true(worst(cycles.cycles.decided), label = ...)` holds every condition
   true.
 
 - State a requirement on values that the report names apart with `each`, never

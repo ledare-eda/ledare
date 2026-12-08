@@ -116,7 +116,7 @@ fn a_tests_nominal_condition_is_the_runners_default_where_it_has_it() {
 
 #[test]
 fn a_cells_evaluations_and_its_every_are_two_keys_of_its_data() {
-    // A cell of `every(...)` (current_dac's `current_budget`), whose
+    // A cell of `worst(...)` (current_dac's `current_budget`), whose
     // sentence the page writes as `ev`, and of several evaluations, which
     // it writes apart, so that neither reads as the other.
     let line = crate::proto::Line {
@@ -308,7 +308,7 @@ mod places {
         use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
 
         // Spec on the tests' bench judging ProbeResult.linearity (a repeated
-        // Quantity) with each(...), every(...), and an expression over Monte Carlo.
+        // Quantity) with each(...), worst(...), and an expression over Monte Carlo.
         let spec: &'static str = r#"
 spec(
     dc_states = {
@@ -321,7 +321,7 @@ spec(
             measures = [gain := bench().gain],
             expect = [
                 at_most(each(gain.linearity), q("0.05 1"), label = "code_{}"),
-                at_most(every(gain.linearity), q("0.08 1"), label = "all_codes"),
+                at_most(worst(gain.linearity), q("0.08 1"), label = "all_codes"),
             ],
         ),
         "mismatch": test(
@@ -459,7 +459,7 @@ spec(
         );
         let code1 = slice("code_1");
         assert!(code1.contains("\"mk\":\"1\""), "{code1}");
-        // every(gain.linearity): bf, placed limit fl, and cell-level judged key ek (no line mk).
+        // worst(gain.linearity): bf, placed limit fl, and cell-level judged key ek (no line mk).
         let all = slice("all_codes");
         assert!(all.contains("\"bf\":[\"gain\",\"linearity\"]"), "{all}");
         assert!(!all.contains("\"mk\":"), "{all}");
@@ -491,7 +491,7 @@ spec(
                     },
                     crate::proto::Expectation {
                         label: "all".into(),
-                        value: "every(g.m)".into(),
+                        value: "worst(g.m)".into(),
                         measures: vec!["g".into()],
                         ..Default::default()
                     },
@@ -561,7 +561,7 @@ spec(
         use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
 
         // Spec judging a map of messages (`each(gain.outputs.low)`,
-        // `each(gain.outputs.high)`) and a sliced list (`every(gain.linearity[1:])`),
+        // `each(gain.outputs.high)`) and a sliced list (`worst(gain.linearity[1:])`),
         // across two conditions so condition 1 can test dropped_figure_places (`fg.dp`).
         let spec: &'static str = r#"
 spec(
@@ -577,7 +577,7 @@ spec(
             expect = [
                 at_most(each(gain.outputs.low), q("0.6 V"), label = "compliance_{}"),
                 at_least(each(gain.outputs.high), q("2.4 V"), label = "highest_{}"),
-                at_most(every(gain.linearity[1:]), q("0.05 1"), label = "dnl"),
+                at_most(worst(gain.linearity[1:]), q("0.05 1"), label = "dnl"),
             ],
         ),
     },
@@ -1473,7 +1473,7 @@ spec(
             schematic: MessageField::some(proto::Results {
                 netlist: "schematic".into(),
                 lines: vec![
-                    // Statistic every(...) line: emits `em` with exact f64 base64.
+                    // Statistic worst(...) line: emits `em` with exact f64 base64.
                     proto::Line {
                         test: "mc".into(),
                         label: "inl_3sigma".into(),
@@ -1517,7 +1517,7 @@ spec(
                         }],
                         ..Default::default()
                     },
-                    // Plain every(...) line (no estimate): omits `em`.
+                    // Plain worst(...) line (no estimate): omits `em`.
                     proto::Line {
                         test: "mc".into(),
                         label: "dnl_plain".into(),
@@ -1597,7 +1597,7 @@ spec(
             )),
             "{out}"
         );
-        // Plain every(...) line omits `em`.
+        // Plain worst(...) line omits `em`.
         let plain_at = out.find("\"l\":\"dnl_plain\"").expect("plain line");
         let smp_at = out.find("\"smp\":").expect("smp");
         assert!(!out[plain_at..smp_at].contains("\"em\":"), "{out}");

@@ -146,7 +146,7 @@ export function collapsedLabel(template, field) {
 
 // The lines of the row's test whose expectation judges a field (bare, by one
 // constant member of a collection, or across a collection with `each(...)`
-// or `every(...)`) that `measure`'s figure places: of each place of its field
+// or `worst(...)`) that `measure`'s figure places: of each place of its field
 // on the chosen condition's figure, its panel and axis and its limit there in
 // that axis's unit (results_html.rs, `field_limits`), and whether it is the
 // row's own. Multiple lines from one `each(...)` expectation that share the
@@ -259,7 +259,7 @@ const markerValue = (v, unit) =>
 // references; the line's other conditions' faint, the other check's
 // dashed; and the limits of the lines that judge its fields bare, by one
 // constant member, or across a placed collection with `each(...)` or
-// `every(...)`, the row's own emphasized.
+// `worst(...)`, the row's own emphasized.
 function figureOf(row, measure, pick) {
   const box = [];
   const n = row.c.cells.length;

@@ -813,14 +813,14 @@ random pairs on macOS); the gradients' sizes passed with each reduction
 (planning and reduction would each hold them).
 
 **A test holds several values to one limit by stating it of every one of them
-(`every`), and the limit picks the one that the report records while keeping
+(`worst`), and the limit picks the one that the report records while keeping
 every member's value.** A requirement that every cycle decides in time, or that
 every code's spread is within a budget, bounds each of the values, and which of
 them is the worst is the limit's: the largest under `at_most`, the smallest
 under `at_least`, the one nearest an end under a range. So an expectation's
-value is `every(...)` of a path across a collection, a map's named by its keys
+value is `worst(...)` of a path across a collection, a map's named by its keys
 and a list's by their positions in the whole list
-(`every(cycles.cycles[1:].energy)`), and it records the one with the least
+(`worst(cycles.cycles[1:].energy)`), and it records the one with the least
 margin, a value that isn't a number before any, with its key, how many there
 are, and every member's key and value in `Measurement.unit` — and for a
 statistic of Monte Carlo samples, its point estimate alongside its bound towards
@@ -829,7 +829,7 @@ the limit — in the runner's order of the keys (`Measurement.every`,
 show the spread across members while the runner's messages and the datasheet
 keep showing the judged member (`the worst of 8, at [3]`); the members' keys are
 unique, and the crate refuses two values under one key. Statistics of Monte
-Carlo samples are each checked by their bound, and `is_true` takes `every` of
+Carlo samples are each checked by their bound, and `is_true` takes `worst` of
 conditions. How a test reduces a measurement's values is the spec's, not the
 bench's: a measurement returns them, such as each clock cycle's decision, and
 the test states which of them a requirement covers, such as the cycles after the
@@ -850,21 +850,21 @@ key, never a loop of expectations.** A requirement on each output's ratio, each
 code's current or each node's recovery names each value in the report and the
 tables, `ratio_outa` to `ratio_outd`, which reports, sweeps and optimizers track
 by label. So an expectation's value is `each(...)`, named by the map's keys or
-by positions as `every`'s are, with a label that names each by its key in `{}`
+by positions as `worst`'s are, with a label that names each by its key in `{}`
 (`"ratio_{}"`), and a limit that is a quantity, the same for every key, or
 `each(...)`, one to each key, the values' own keys or positions, matched to them
 by their names, as the label names them, as each output's weight is
 (`within_relative(weights, tolerance)`). Every key's limit is made, and its
 value converted into the limit's unit, before any is recorded, so that one that
 can't be, as an empty range, refuses the statement whole. A key's value may be
-several (`every`), as the CDAC's DNL and INL are at every code. One statement
+several (`worst`), as the CDAC's DNL and INL are at every code. One statement
 then states one requirement, as a document's row would, and a test's
 measurements come out grouped by label rather than by key, an order that no
 reader depends on. *Rejected:* a `for` loop of expectations (its statements are
 code that a document can't state, and the loop hides that they are one
 requirement); a label made by a function of the key (a document can't hold a
 function, where a template reads as the label that it makes); one measurement of
-all the values, `every` (the report would lose each value's margin); a limit's
+all the values, `worst` (the report would lose each value's margin); a limit's
 keys matched to the values' by Python's `==`, as spec.py matched them until the
 expectation core took them (proposals/done/measurements.md, step 3, slice 4: the
 runner of data names a key by a string, so a limit keyed by 1.0 of the position
@@ -905,9 +905,9 @@ derives: a statistic's are its samples' ("Monte Carlo statistics"), and a
 gradient sensitivity's are its values' differences over the gradient's,
 `V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as expressions
 (`quotient`), never as values; the gradients' sensitivities take quantities
-alone, in their normative unit unless the spec names another. `every` and `each`
+alone, in their normative unit unless the spec names another. `worst` and `each`
 take quantities, each value converted into its limit's unit, a key's own where a
-mapping gives one, and `every` conditions, which `is_true` takes;
+mapping gives one, and `worst` conditions, which `is_true` takes;
 `holds = "SUPPLY_WIRING"` takes a quantity of a voltage's dimension, read in V.
 A functional check, `is_true(...)`, records 1 or 0 of no unit, held to at least
 1, the one measurement that isn't a quantity's. *Rejected:* the limit converted
@@ -1058,12 +1058,12 @@ another order at every run. So a test gives `each` and `every` the map sorted by
 key, `dict(sorted(m.items()))`, or, where the block already lists the keys in an
 order of its own, as the mirror bank's outputs, which its bench reads from its
 circuit, in that list's order. A spec of data states the order by its form, one
-rule of `each`'s and `every`'s forms: a path across a result's map,
+rule of `each`'s and `worst`'s forms: a path across a result's map,
 `each(headroom.voltages)`, which has no order of its own, reads in its keys'
 order, sorted by their code points as Python sorts strs, which is the order of
 the Python specs that it replaces (the resistor-load preamplifier's,
 proposals/done/measurements.md, step 6); a path across a list, or a range of it,
-`each(curve.current_budget)`, `every(cycles.cycles[1:].decision_time)`, in the
+`each(curve.current_budget)`, `worst(cycles.cycles[1:].decision_time)`, in the
 list's own order, by its positions in the whole list; and
 `each({"low": low.dc_gain, "high": high.dc_gain})`, a dict written in the file,
 in its written order, which its canonical text keeps, as it keeps every dict's,
@@ -1695,7 +1695,7 @@ types"):
   magnitude, of the cycles that have one, a dict of them by their positions;
   ComparatorCycles gives them as a figure of its own, `residuals`, a map from
   the position of each cycle whose input the next repeats, in decimal digits, to
-  its residual, which a spec reads across, `every(abs(cycles.residuals))`, as a
+  its residual, which a spec reads across, `worst(abs(cycles.residuals))`, as a
   Python helper becomes a type's figure rather than a format word, as `decided`
   did (the user's decision of 2026-11-20). The runner reads a map across its
   keys sorted by their code points ("A spec reads a result's map in an order
@@ -1704,13 +1704,13 @@ types"):
   five, so its records are the Python's keys and order. Past position 9 the
   orders part, `"10"` before `"2"`, where the Python's dict kept the positions'
   order: `each(...)` would record the keys in code-point order, and
-  `every(...)`, of residuals that tie for nearest failing, the first in that
+  `worst(...)`, of residuals that tie for nearest failing, the first in that
   order (`limits::measure`), `"10"` where the Python recorded `"2"`. Rejected: a
   map keyed by `int32`, which would keep the positions' order past 9 (the runner
   and the checker read across maps keyed by strings alone, and no bench repeats
-  a tenth cycle's input); `every` passing over the elements whose figure is
+  a tenth cycle's input); `worst` passing over the elements whose figure is
   unset (a type leaves unset a figure that it can't find, so that a failure
-  would pass in every spec); `every` of a dict written in the spec (which would
+  would pass in every spec); `worst` of a dict written in the spec (which would
   restate which cycles repeat, as the bench's differences say).
 - *The regeneration's warm-up cycle,* the one from the initial operating point
   before each stage's three: the StrongARM's at the stage's highest input, which
@@ -1790,7 +1790,7 @@ as places on its axes, its reference lines, and one sentence of how the result
 is read; a verification view's own actions call it, and the view draws a spec
 line's limit on a figure only where the line's expectation judges a placed field
 bare, by one constant member of a collection, or across a placed collection with
-`each(...)` or `every(...)`.** A type knows how its value is read off its
+`each(...)` or `worst(...)`.** A type knows how its value is read off its
 simulations, which neither the view nor the spec does, so it states it, sharing
 its computation with `extract` so that what it shows is what was judged; the
 spec knows the limit, so the view adds it, of a bare field path
@@ -1798,13 +1798,13 @@ spec knows the limit, so the view adds it, of a bare field path
 (`response.absolute_error[0]`, `response.outputs["outa"].low`,
 `response.outputs["outa"].settling[1]`, whether standalone or an entry of
 `each({...})`, taking the expression's constant key or non-negative index as the
-judged member), or of `each(measure.path)` or `every(measure.path)` over a
+judged member), or of `each(measure.path)` or `worst(measure.path)` over a
 placed collection — a repeated quantity, a string-keyed map of quantities, or a
 dotted path crossing at most one unindexed collection (repeated message or
 string-keyed map of messages) with optional constant non-negative decimal
 indices `[n]` on unnamed repeated fields after that collection (`outputs.low`,
 `cycles.decision_time`, `outputs.settling[1]`, `outputs.absolute_error[0]`),
-including a list slice (`every(weights.dnl_magnitude[1:])`) matched to the
+including a list slice (`worst(weights.dnl_magnitude[1:])`) matched to the
 unsliced placed path — and of no expression of fields, as `abs(...)` or
 `each(3 * sigma(...))`, nor of negative indices or unwrapped `each({...})`. A
 `FieldPlace` names the path once without the free collection's member key or
@@ -1816,13 +1816,13 @@ named message's `name` field where its message carries a singular `string name`,
 or an unnamed repeated field's index in the whole list as a decimal string,
 matching `proto::Line.key` and `proto::Cell.every_key`), which the view draws
 only when the line (`each(...)` or a constant-member line) or condition
-(`every(...)`) judging that member is open so that many members on one panel do
+(`worst(...)`) judging that member is open so that many members on one panel do
 not clutter it. A `Curve` may likewise bind itself to a collection member with
 both `collection` (the result path up to and including the free collection,
 implicit presence so unkeyed curves add no wire bytes) and optional `key`, plus
 optional `more_collections` where one curve serves several collections with the
 same key (each collection and member verified by `figure.check` against the
-result, refusing either without the other): when the open line or `every(...)`
+result, refusing either without the other): when the open line or `worst(...)`
 cell judges a path crossing any of the curve's collections for that member
 (matched in Rust when writing the page's data, never by string surgery in the
 script), the view draws that member's curve as chosen with hover readout
@@ -2945,26 +2945,27 @@ fixtures and measurements, each with its name, in the file's order, and a test's
 measures and a fixture's parameters, each a name and what it labels. A form of
 an earlier version is refused with what to write now: `parameters.x` with
 `p().x`, `bench.offset` with `bench().offset`, a fixture's string with its name,
-`pi` with `pi()`, and a dict of measures or of a fixture's parameters with its
-first entry labelled, `{"curve": ...}` with `[curve := ...]`. *Rejected:* the
-scopes and the format's own names as reserved names, `parameters.x`,
-`condition.vdd`, `layout.area`, `pi`, as the format had (a word's name was
-barred to authors, and each word added would bar one more and break the files
-that had used it); names as strings, `"follower"`, as the format had (two kinds
-of name for one thing, as a fixture was a string where an instance used it and a
-dict's key where a bench defined it); a test's measures and a fixture's
-parameters as a dict's keys, `measures = {"curve": bench().transfer_curve}`, as
-the format had until 2026-11-23 (the same two kinds of name for one thing, a
-string where it was bound and a bare name where it was read); a test as a
-top-level `def`, its measures bound in its body, as Stick's subcells (a file
-that reads as a Python script promises what the format refuses, a loop, a
-condition, a helper, an argument); measures bound at the file's top (a test's
-measurements would stand apart from it, and the names that tests share would
-need renaming apart); `measures(curve = ...)` (a keyword, which Stick's rule
-keeps for a word's); every measure named apart in the file, so that Python's
-reading of a name bound once holds too (seven blocks' specs and a fixture of
-Ledare's renamed, for what the rule of a test's scope already says); `p.x`
-without brackets (a bare name would be a word's, not the file's).
+`pi` with `pi()`, `every(...)` with `worst(...)`, and a dict of measures or of a
+fixture's parameters with its first entry labelled, `{"curve": ...}` with
+`[curve := ...]`. *Rejected:* the scopes and the format's own names as reserved
+names, `parameters.x`, `condition.vdd`, `layout.area`, `pi`, as the format had
+(a word's name was barred to authors, and each word added would bar one more and
+break the files that had used it); names as strings, `"follower"`, as the format
+had (two kinds of name for one thing, as a fixture was a string where an
+instance used it and a dict's key where a bench defined it); a test's measures
+and a fixture's parameters as a dict's keys,
+`measures = {"curve": bench().transfer_curve}`, as the format had until
+2026-11-23 (the same two kinds of name for one thing, a string where it was
+bound and a bare name where it was read); a test as a top-level `def`, its
+measures bound in its body, as Stick's subcells (a file that reads as a Python
+script promises what the format refuses, a loop, a condition, a helper, an
+argument); measures bound at the file's top (a test's measurements would stand
+apart from it, and the names that tests share would need renaming apart);
+`measures(curve = ...)` (a keyword, which Stick's rule keeps for a word's);
+every measure named apart in the file, so that Python's reading of a name bound
+once holds too (seven blocks' specs and a fixture of Ledare's renamed, for what
+the rule of a test's scope already says); `p.x` without brackets (a bare name
+would be a word's, not the file's).
 
 **A bench or a spec binds formulas at its top, `name = <expression>`, as a stick
 diagram does, by the user's decision of 2026-11-19: a name for a value, which
@@ -3492,7 +3493,7 @@ failed the run).
 
 **When a target's checks are planned (`spec_runner::plan::plan`),
 `ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
-`within_relative` expectation (including values wrapped in `each`, `every` or
+`within_relative` expectation (including values wrapped in `each`, `worst` or
 `sum`) whose required operands have exact scalar units fixed by the target's
 files, its planned sweeps, non-population measures' declared fields and plain
 value formulas of those, calling the three shared bound predicates in
@@ -3657,17 +3658,17 @@ under test (`BlockUnderTest.coupling`) as dut's `coupling` computes it of the
 same block (`wiring_coupling`), and a sweep's variant carries it where its tests
 read it (`LayoutReads.coupling`), of its schematic or its extracted block, so
 that a schematic-only variant reads 0s and draws no layout for it. An
-expectation reads a net's map across its aggressors in `each(...)`, `every(...)`
+expectation reads a net's map across its aggressors in `each(...)`, `worst(...)`
 and `sum(...)`, as it reads a measure's map, by its keys sorted, or one
 aggressor's, `layout().coupling["ibias"]["outa"]`; the checker types each in F
 and refuses the map of nets read alone and a net's map read outside a value of
 several, and the runner refuses a net that isn't sensitive and an aggressor that
 couples nothing into it, naming those that are. `sum(...)` stands beside `each`
-and `every`: the value's expression of one path across a collection, read at
+and `worst`: the value's expression of one path across a collection, read at
 each element as theirs is, and added in the collection's order, as a Python
 spec's `sum` adds a comprehension's floats, with CPython's compensation since
 3.12 (`builtin_sum`), so that the report holds the Python's figure to the bit;
-its label names no key, and it is refused where `each` and `every` are, of a
+its label names no key, and it is refused where `each` and `worst` are, of a
 dict, beside either, and of a statistic of Monte Carlo samples, an estimate,
 which it doesn't add, and the runner refuses it of a collection of none. The
 model holds the flag beside the value (`Expectation.sum`). *Rejected:* a figure
@@ -3694,7 +3695,7 @@ than the field).
 
 **An expectation's value of several figures is `each(...)`, each figure held to
 the limit as a measurement of its own, labelled by its key in the label's `{}`,
-once, `label = "{}_voltage"`, or `every(...)`, every figure held to it as one
+once, `label = "{}_voltage"`, or `worst(...)`, every figure held to it as one
 measurement of the one nearest failing, which records its key and their count
 (`ledare.Every`), its label without `{}`; the figures are an expression with one
 path of a measure's result across a collection, every element's figure, or, of
@@ -3703,7 +3704,7 @@ for every key.** A path reads across a collection where it names a map, a list,
 or a list of named messages, without reading one element of it: across a map of
 quantities, `each(curve.linearity)`, each key's figure; across a list,
 `each(curve.current_budget)`, each position's; across a range of a list's
-positions, `every(cycles.cycles[1:].decision_time)`; and through the elements to
+positions, `worst(cycles.cycles[1:].decision_time)`; and through the elements to
 each one's field, `each(step.outputs.settling[0])`, each output's first
 settling, and to their elements by a key or a position. Its keys are a map's,
 sorted by their code points ("A spec reads a result's map in an order that it
@@ -3733,29 +3734,31 @@ message and a map, its meaning stated. Built in three steps: the map's end,
 bias nodes' voltages and their ranges; the dict, at the Miller OTA's, for its
 gain and phase margin at its output's ends, its Python's
 `each({end: loop.dc_gain for end, loop in ends.items()})`; and the crossing of a
-map, a list or a range anywhere in a path, indexes and slices, `every`, and
+map, a list or a range anywhere in a path, indexes and slices, `worst` (first
+named `every`, renamed to `worst` in proposals/spec_reductions.md, step 1, so
+that `each` and `worst` say what they record without sharing a synonym), and
 statistics per key, at the current DAC's, for its every code's current,
-`every(curve.current_budget)`, its linearity's spread and gradients by code,
+`worst(curve.current_budget)`, its linearity's spread and gradients by code,
 `each(3 * sigma(curves.linearity))`; at the mirror bank's port its outputs'
 spans, `each(curve.outputs.low)`, and spreads,
 `each(3 * sigma(points.normalized_ratios))`, read the same way, its step's
 errors and settling a dict of the three outputs that the step doesn't step, and
 at the comparators' their cycles after the first,
-`every(cycles.cycles[1:].reset_level)`. The model holds the value's expression
+`worst(cycles.cycles[1:].reset_level)`. The model holds the value's expression
 and the `each` or `every` flag, or a dict's entries, `Binding`s, beside `each`
 and in place of the value (format.proto), which the printer writes as the call,
 a dict in its order; a path's parts hold a key as `[key]`, a position as `#n`
 and a range as `#a:b`, which no file writes (`index_part`, `slice_part`). The
 checker types the crossed path's element's figure (`schema::read_path`,
 `Crossed`) and the expression as an expectation's value of it, refusing: a path
-across a collection outside `each(...)`, `every(...)` and `sum(...)` ("A spec's
+across a collection outside `each(...)`, `worst(...)` and `sum(...)` ("A spec's
 expressions read the layout's coupling into a sensitive net, ..."), or of what
 is neither a measure's result nor the layout's coupling into a net, the block's
 parameters, its requirements, the condition and the PDK's descriptor; a path
 across two collections, and two paths across a collection in one value, each
 written whole; a slice of a map, a slice's step, a position of what is no list,
 a key of a list, a position that is no integer, a named list's element by its
-position; a value that reads across nothing; `every` of a dict, and `{}` in its
+position; a value that reads across nothing; `worst` of a dict, and `{}` in its
 label; a dict's key that is no name, twice, a dict of none, and figures of two
 dimensions; and a model's entries without the flag or beside a value, or both
 flags. The runner finds the crossed collection of each sample's or case's result
@@ -3819,7 +3822,7 @@ table's uses at each case's (`check`, `KeyedUnits`): the dicts that a value
 names at their entries of one key together, as the value reads each at the
 collection's key, so that a later entry's `yV` raised to the 20th power is
 refused where it stands, saying at which key. It reads wherever a value reads
-across a collection, in `each(...)`, `every(...)` and `sum(...)` and in a limit
+across a collection, in `each(...)`, `worst(...)` and `sum(...)` and in a limit
 of each key's own, and nowhere else: the checker refuses it read outside one,
 with a field, `swings["clk"]`, by another formula, and in a bench, which has no
 expectations. The keys are strings as a map's are (`Key::Map`), each once, at
@@ -3847,7 +3850,7 @@ dict weighs it).
 
 **A functional check, once the Python's `expect_true`, is
 `is_true(value, label = ..., doc = ...)`: its value a bool of a measure's
-result, or `every(...)` of a path across a collection to a bool of each element,
+result, or `worst(...)` of a path across a collection to a bool of each element,
 which a type gives as a figure of its own, as ComparatorCycles' `decided`; it
 takes no limit and no guideline, and the runner records it through the
 expectation core's `functional`, each condition 1 or 0, of no unit, held to at
@@ -3862,10 +3865,10 @@ expressions (the user's decision of 2026-11-20). The checker refuses a value
 that is no bool, an expression rather than a path, a population's, `each(...)`,
 and a guideline; and a bool is read by no other expectation and no expression.
 *Rejected:* comparisons in expressions,
-`is_true(every(cycles.cycles.decision == sign(cycles.cycles.input_difference)))`
+`is_true(worst(cycles.cycles.decision == sign(cycles.cycles.input_difference)))`
 (a boolean type in the quantity crate's expressions and its checker, for one
 predicate); the condition a number, 1 or 0, held by
-`at_least(every(cycles.cycles.decided), 1, ...)` (its records numeric where the
+`at_least(worst(cycles.cycles.decided), 1, ...)` (its records numeric where the
 Python's were functional, which the comparators' ports would list as moved).
 
 **A statistic reads one figure of its population, `sigma(offsets.offset)`, or an
@@ -4491,7 +4494,11 @@ a repeated role's, and stays one, so a list of values is a list of expressions,
 `[q("1 mV"), q("-1 mV")]`, never a list of strings that a type reads as numbers;
 an `Expression` is its text, which may come to write a list or a table as the
 evaluator gains them, so no field is shaped on the premise that each is one
-scalar.
+scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
+`every(...)` became `worst(...)` in proposals/spec_reductions.md, step 1), the
+reader refuses the earlier form with what to write instead while keeping the
+model's and report's proto field names (`Expectation.every`,
+`Measurement.every`).
 
 ## The runner
 
@@ -5163,8 +5170,8 @@ type shows of each condition (see "A measurement type shows the figure that it
 judges, ..."), with the line's limit where it judges a placed field path bare,
 by one constant member of a collection (`response.absolute_error[0]`,
 `response.outputs["outa"].settling[1]`), or across a placed collection (or a
-list slice of one) with `each(...)` or `every(...)` (drawing a collection
-member's marker only when that member's line, or for `every(...)` the
+list slice of one) with `each(...)` or `worst(...)` (drawing a collection
+member's marker only when that member's line, or for `worst(...)` the
 condition's judged member, is open; and where a panel's curves carry
 `Curve.collection` (and optional `Curve.more_collections`) and `Curve.key`
 matching the open line's collection and member, drawing that member's curve as
@@ -5266,7 +5273,7 @@ difference unit where that is exact; of any other form or unconvertible unit,
 the raw distribution and the figures beside it, with a sentence of why no line
 is drawn; and its "how this is read" states the form's mapping. A member's line
 of `each(...)` across a collection samples its own key's element, by the
-runner's crossing of the collection (`member_path`), and a line of `every(...)`
+runner's crossing of the collection (`member_path`), and a line of `worst(...)`
 over a statistic samples at each condition the element that the report judged
 (`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
 shows no samples where the report gives no key. When the report also holds
@@ -5294,7 +5301,7 @@ little-endian float64 base64 (or constant runs `["c", value, count]`), and the
 judged member's histogram marks use its packed float64 values too (with the
 cell's values as fallback where a report has no members) so every figure and
 histogram mark matches the report without losing digits on small spreads over a
-DC offset; plain `every(...)` lines omit them because their Curve tab already
+DC offset; plain `worst(...)` lines omit them because their Curve tab already
 shows their spread; non-judged member samples share `curves::BUDGET` (2 MB a
 check), keeping the judged member's samples at every condition and all members'
 on each line's favoured conditions past the budget, with the tab saying so where
@@ -5430,7 +5437,7 @@ distinct samples that round to the same float32 abscissa and misorders sweeps
 finer than float32); omitting kept stride neighbours from extras (leaves a
 marker between a double extra and a linearly quantized stride point far off a
 multi-decade logarithmic y curve); a gap encoded as the minimum (a false dip); a
-separate tab for an `every(...)` statistic's spread (splits clicking a member
+separate tab for a `worst(...)` statistic's spread (splits clicking a member
 from seeing its histogram and figures); float32 or quantized uint16 for
 per-member samples (loses precision on small spreads over a DC offset and drifts
 from the report's estimate); encoding arbitrary member keys in the URL hash
@@ -7858,7 +7865,7 @@ the values or the limit, and of the blocks' checks, the bound nearest its
 estimate stood 0.66 % of its limit from it. A block leaves such a statistic out,
 as the current DAC's linearity does its endpoints, or gives the devices that it
 depends on a mismatch. Of several statistics that an expectation holds to its
-limit (`every`), the core refuses only the one that it records, which the check
+limit (`worst`), the core refuses only the one that it records, which the check
 rests on: the CDAC holds every code's spread to its budget, those of its end
 codes 0 by the line through them, and its check measures the others. *Rejected:*
 a failed measurement with a reason (its margin, which sweeps and optimizers
@@ -7866,7 +7873,7 @@ read, would be made up, as the bound is the estimate and passes, and
 `Measurement` would need a field that only this sets); refusing in `sigma` and
 `mean`, which also reduce statistics that no check rests on (the CDAC's spread
 at its end codes, and the drops' unit sigma in
-`signoff/measure/symmetry_readings.rs`); refusing every statistic of `every`
+`signoff/measure/symmetry_readings.rs`); refusing every statistic of `worst`
 that doesn't spread (the CDAC's end codes would refuse a check that its other
 codes measure); a tolerance of the values' size alone, which misses rounding
 about a value that is 0 by construction; a warning, which passes.

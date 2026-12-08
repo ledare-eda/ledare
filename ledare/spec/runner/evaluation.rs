@@ -287,7 +287,7 @@ impl Reading<'_> {
 
     /// The measurement that `stated`, `is_true(...)`, records: the condition
     /// that its value, a path of a measure's result to a bool, reads, or of
-    /// `every(...)` every element's of the collection that it reads across,
+    /// `worst(...)` every element's of the collection that it reads across,
     /// keyed by its positions or its keys, held true as spec.py's
     /// `expect_true` held them (`several::functional`), 1 or 0 at least 1,
     /// naming the first that is false.
@@ -307,7 +307,7 @@ impl Reading<'_> {
         let checked = if stated.every {
             let Some(crossing) = extracted.crossing(&id, root, rest).map_err(&at)? else {
                 return Err(at(
-                    "every(...) reads across no collection of a measure's result".to_string(),
+                    "worst(...) reads across no collection of a measure's result".to_string(),
                 )
                 .into());
             };
@@ -414,7 +414,7 @@ impl Reading<'_> {
         let made = match &stated.limit {
             Some(expectation::Limit::IsTrue(_)) => {
                 return Err(at(
-                    "is_true holds every condition true, every(...), not each(...)'s".to_string(),
+                    "is_true holds every condition true, worst(...), not each(...)'s".to_string(),
                 )
                 .into());
             }
@@ -463,7 +463,7 @@ impl Reading<'_> {
     }
 
     /// The keys and the figures of an expectation's value of several,
-    /// `each(...)` or `every(...)` of an expression with one path of a
+    /// `each(...)` or `worst(...)` of an expression with one path of a
     /// measure's result across a collection (`scope::Crossing`), which the
     /// checker held it to: each element's key, in the collection's order,
     /// and the expression's figure with the path read at that element, in
@@ -1076,7 +1076,7 @@ fn given(figure: Figure) -> Given {
 /// The word of `stated`'s value of several figures, as a message names it.
 fn several_word(stated: &Expectation) -> &'static str {
     if stated.every {
-        "every"
+        "worst"
     } else if stated.sum {
         "sum"
     } else {

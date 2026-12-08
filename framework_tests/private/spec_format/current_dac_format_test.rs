@@ -160,13 +160,13 @@ fn a_table_of_output_cases_has_a_case_of_each_swept_value() {
 #[test]
 fn every_codes_current_is_one_measurement() {
     let refused = spec_with(
-        "every(curve.current_budget), r().max_current, label = \"current_budget\"",
-        "every(curve.current_budget), r().max_current, label = \"current_budget{}\"",
+        "worst(curve.current_budget), r().max_current, label = \"current_budget\"",
+        "worst(curve.current_budget), r().max_current, label = \"current_budget{}\"",
     );
     assert_eq!(
         refused,
         [
-            "current_dac.spec:69:79: current_budget{}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
+            "current_dac.spec:69:79: current_budget{}: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
         ]
     );
 }
@@ -180,7 +180,7 @@ fn the_spread_reads_across_each_samples_map() {
     assert_eq!(
         refused,
         [
-            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or every(curves.linearity)"
+            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or worst(curves.linearity)"
         ]
     );
 }

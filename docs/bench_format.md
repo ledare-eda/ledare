@@ -55,12 +55,12 @@ it with a type of its own, ConverterPeriod, the current DAC's
 [current_dac.spec](../blocks/current_dac/current_dac.spec)), which chooses its
 outputs' levels by a table of cases,
 `{0: lowest, ...}[condition()["output_case"]]`, and reads its codes' figures
-across their collections, `every(curve.current_budget)`,
+across their collections, `worst(curve.current_budget)`,
 `each(3 * sigma(curves.linearity))`, and the CDAC's
 ([cdac.bench](../blocks/cdac/cdac.bench),
 [cdac.spec](../blocks/cdac/cdac.spec)), whose fixture wires a DUT whose ports
 are numbered (`b0` through `bd`), and which holds every step's DNL by the code
-that it reaches, `every(weights.dnl_magnitude[1:])`, and the mirror bank's
+that it reaches, `worst(weights.dnl_magnitude[1:])`, and the mirror bank's
 ([mirror_bank.bench](../blocks/mirror_bank/mirror_bank.bench),
 [mirror_bank.spec](../blocks/mirror_bank/mirror_bank.spec)), which weighs its
 outputs by its schematic's multipliers, `schematic().mosfets["M3"].multiplier`,
@@ -192,7 +192,7 @@ spec(
   their index:
   `swings = {"outp": condition().vdd * 0.05, "fn": q("0.0225 V"), "clk": condition().vdd}`.
   An expectation's value across a collection reads it by its bare name, in
-  `each(...)`, `every(...)` or `sum(...)`, or a limit of each key's own:
+  `each(...)`, `worst(...)` or `sum(...)`, or a limit of each key's own:
   `at_most(sum(abs(layout().coupling["inp"]) * swings), r().max_input_coupling, label = "inp_coupling")`
   is each aggressor's coupling times its own swing, F times V a charge, added.
   Its keys are strings, as a map's are, each once, at least one, and exactly the
@@ -782,7 +782,7 @@ spec(
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
   `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
   functional check of a bool of a measure's result or every one across a
-  collection, `is_true(every(cycles.cycles.decided), ...)`, of no limit, each
+  collection, `is_true(worst(cycles.cycles.decided), ...)`, of no limit, each
   with its `label`, and, where its limit holds a guideline of the PDK's, the
   guideline by its name in `ledare.Holds`, `holds = "RESISTOR_SIZE"`: resistors'
   size by a spread of Monte Carlo samples, `sigma`, a supply's wiring by a drop
@@ -809,17 +809,17 @@ spec(
   across it, by its aggressors sorted, `each(layout().coupling["ibias"])`, and
   an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
   the run refuses a net that isn't sensitive.
-- Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
+- Several figures are `each(...)`, `worst(...)` or `sum(...)`, the expectation's
   whole value: `each` holds each key's figure to the limit as a measurement of
-  its own, labelled by its key in the label's `{}`; `every` holds every one to
+  its own, labelled by its key in the label's `{}`; `worst` holds every one to
   it as one measurement of the one nearest failing, which records its key, how
   many there are, and every member's key and value (and point estimate for a
   statistic of Monte Carlo samples) in `Measurement.every`, its label without
   `{}`. Their figures are an expression with one path of a measure's result
   across a collection, every element's figure: across a map,
   `each(headroom.voltages)`, by its keys, sorted by their code points; across a
-  list, `every(curve.current_budget)`, by its positions from 0; across a range
-  of a list's positions, `every(cycles.cycles[1:].decision_time)`, by their
+  list, `worst(curve.current_budget)`, by its positions from 0; across a range
+  of a list's positions, `worst(cycles.cycles[1:].decision_time)`, by their
   positions in the whole list, as a slice keeps them; and through the elements
   to each one's field, `each(step.outputs.settling[0])`. In a statistic it
   crosses each sample's figure, each key's statistic of its samples,
@@ -918,7 +918,7 @@ spec(
   checks the other swept units in combination), leaving exact-unit checks to
   planning and run time. A requirement, parameter or PDK quantity read alone
   keeps its file's unit. When the target's checks are planned, a `between`,
-  `within` or `within_relative` (including over `each`, `every` or `sum`) whose
+  `within` or `within_relative` (including over `each`, `worst` or `sum`) whose
   required operands have exact scalar units fixed by the target's files (`p()`,
   `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
   and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
@@ -1110,9 +1110,10 @@ A form of an earlier version of the format is refused with what to write now:
 `parameters.bias_current` with `p().bias_current`, a fixture named by a string
 with its name, `open_loop(common_mode = ...)` with
 `testbench(open_loop, common_mode = ...)`, `bench.offset` with `bench().offset`,
-`at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, and an entry's
-comment with `doc = "..."`. A formula's errors stand where it reads what it
-can't, or at its name where it is bound twice or read nowhere.
+`at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, `every(...)` with
+`worst(...)`, and an entry's comment with `doc = "..."`. A formula's errors
+stand where it reads what it can't, or at its name where it is bound twice or
+read nowhere.
 
 ```text
 ota_low_offset.spec:2:1: the formula gradient_budget is read nowhere: read it, or remove it

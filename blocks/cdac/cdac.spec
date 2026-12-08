@@ -11,7 +11,7 @@ spec(
             measures = [weights := bench().weights],
             expect = [
                 at_most(
-                    every(weights.dnl_magnitude[1:]),
+                    worst(weights.dnl_magnitude[1:]),
                     r().max_systematic,
                     label = "dnl",
                     doc = """
@@ -19,7 +19,7 @@ spec(
                         code.
                     """,
                 ),
-                at_most(every(weights.inl_magnitude), r().max_systematic, label = "inl"),
+                at_most(worst(weights.inl_magnitude), r().max_systematic, label = "inl"),
                 at_least(weights.gain, r().min_gain, label = "gain"),
                 at_most(
                     weights.capacitance,
@@ -53,13 +53,13 @@ spec(
             measures = [weights := monte_carlo(bench().weights, samples = 50)],
             expect = [
                 at_most(
-                    every(3 * sigma(weights.dnl[1:])),
+                    worst(3 * sigma(weights.dnl[1:])),
                     r().max_mismatch_3sigma,
                     label = "dnl_3sigma",
                     doc = "A step's DNL is named by the code that it reaches, from 1.",
                 ),
                 at_most(
-                    every(3 * sigma(weights.inl)),
+                    worst(3 * sigma(weights.inl)),
                     r().max_mismatch_3sigma,
                     label = "inl_3sigma",
                 ),

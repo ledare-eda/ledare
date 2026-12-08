@@ -592,7 +592,7 @@ message Expectation {
     Tolerance within_relative = 8;
     // The value's condition held true, a bool of a measure's result, or
     // every one of a path across a collection,
-    // `is_true(every(cycles.cycles.decided), label = ...)`, as the Python's
+    // `is_true(worst(cycles.cycles.decided), label = ...)`, as the Python's
     // `expect_true` holds them; always true where set.
     bool is_true = 14;
   }
@@ -610,7 +610,7 @@ message Expectation {
   bool each = 11;
   // Whether the value is several figures, every one held to the limit, as
   // one measurement of the one nearest failing, which records its key
-  // (`ledare.Every`): `every(curve.current_budget)`, a path of a measure's
+  // (`ledare.Every`): `worst(curve.current_budget)`, a path of a measure's
   // result across a collection's elements. `each` isn't set beside it.
   bool every = 13;
   // Whether the value is the sum of several figures, one measurement:

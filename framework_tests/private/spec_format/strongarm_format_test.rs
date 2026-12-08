@@ -144,8 +144,8 @@ fn a_decision_is_checked_by_its_bool() {
     // ComparatorCycles' `decided`, the Python's `_decided`; its decision,
     // -1, 0 or 1, is no condition.
     let refused = spec_with(
-        "is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
-        "is_true(every(cycles.cycles.decision), label = \"correct_decisions\")",
+        "is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        "is_true(worst(cycles.cycles.decision), label = \"correct_decisions\")",
     );
     assert_eq!(
         refused,

@@ -32,7 +32,7 @@ function f64Of(text) {
 }
 
 const membersCache = new WeakMap();
-// Every member of an `every(...)` statistic cell, decoded from `cell.em`
+// Every member of a `worst(...)` statistic cell, decoded from `cell.em`
 // (`[keys, f64ValuesB64, f64EstimatesB64]`): `[{key, value, estimate}]`, or
 // null where the report kept no members.
 export function everyMembers(cell) {

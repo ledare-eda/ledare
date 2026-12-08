@@ -2647,7 +2647,7 @@ impl<'t> Reader<'t> {
         }
         // A value written `each(...)`, several figures, each held to the
         // limit apart: a path across a collection, or a dict written here,
-        // its entries in their order; `every(...)` of such a path, every
+        // its entries in their order; `worst(...)` of such a path, every
         // figure held to it; or `sum(...)` of one, its figures added; and
         // the flag.
         let mut each = false;
@@ -2672,16 +2672,40 @@ impl<'t> Reader<'t> {
                     }
                     map
                 }
-                Py::Call(call) if index == 0 && word_of(call) == Some(EVERY) => {
+                Py::Call(call) if index == 0 && word_of(call) == Some(WORST) => {
                     let read = &call.arguments;
                     let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                        return self.fail(call.range(), EVERY_READS);
+                        return self.fail(call.range(), WORST_READS);
                     };
                     if let Py::Dict(_) = path {
-                        return self.fail(call.range(), EVERY_READS);
+                        return self.fail(call.range(), WORST_READS);
                     }
                     every = true;
                     path
+                }
+                Py::Call(call) if index == 0 && word_of(call) == Some(FORMER_WORST) => {
+                    let written = match (
+                        call.arguments.args.as_ref(),
+                        call.arguments.keywords.as_ref(),
+                    ) {
+                        ([arg], []) if !matches!(arg, Py::Dict(_)) => {
+                            let range = arg.range();
+                            let inner =
+                                &self.text[range.start().to_usize()..range.end().to_usize()];
+                            if !inner.contains('\n') {
+                                format!("worst({inner})")
+                            } else {
+                                "worst(...)".to_string()
+                            }
+                        }
+                        _ => "worst(...)".to_string(),
+                    };
+                    return self.fail(
+                        call.range(),
+                        format!(
+                            "every(...) is now worst(...): write {written}, which holds every element and records the one nearest failing"
+                        ),
+                    );
                 }
                 Py::Call(call) if index == 0 && word_of(call) == Some(SUM) => {
                     let read = &call.arguments;
@@ -2791,8 +2815,11 @@ pub(crate) const EACH: &str = "each";
 
 /// The word of an expectation's value of several, every one held to the
 /// limit, one measurement of the one nearest failing:
-/// `every(curve.current_budget)`.
-pub(crate) const EVERY: &str = "every";
+/// `worst(curve.current_budget)`.
+pub(crate) const WORST: &str = "worst";
+
+/// The earlier word for `worst(...)`, refused with what to write now.
+const FORMER_WORST: &str = "every";
 
 /// The word of an expectation's value of the sum of several figures, one
 /// measurement: `sum(abs(layout().coupling["ibias"]))`.
@@ -2801,8 +2828,8 @@ pub(crate) const SUM: &str = "sum";
 /// What `sum(...)` reads, as its refusals say.
 const SUM_READS: &str = "sum(...) adds the figures of one path across a collection's elements, or of an expression of it, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget)";
 
-/// What `every(...)` reads, as its refusals say.
-const EVERY_READS: &str = "every(...) reads one path of a measure's result across a collection's elements, as every(curve.current_budget) or every(cycles.cycles[1:].decision_time)";
+/// What `worst(...)` reads, as its refusals say.
+const WORST_READS: &str = "worst(...) reads one path of a measure's result across a collection's elements, as worst(curve.current_budget) or worst(cycles.cycles[1:].decision_time)";
 
 /// What `each(...)` reads, as its refusals say.
 const EACH_READS: &str = "each(...) reads one path of a measure's result across a collection's elements, as each(headroom.voltages) or each(curve.current_budget), or one dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})";

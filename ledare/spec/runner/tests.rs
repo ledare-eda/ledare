@@ -3643,7 +3643,7 @@ spec(
     );
     assert!(plan_with(&measured_bound_file, &msgs_tol_vv, &base_block, &[], false).is_ok());
 
-    // 10. `each`, `every`, and `sum` value wrappers with scalar eligible limits.
+    // 10. `each`, `worst`, and `sum` value wrappers with scalar eligible limits.
     // Under `each(...)`, the plan refusal names the written label template.
     let each_scalar = spec_text(
         r#"
@@ -3668,7 +3668,7 @@ spec(
         r#"
         "t": test(
             measures = [gain := bench().gain],
-            expect = [between(every(gain.levels), r().low, r().high, label = "all_lvl")],
+            expect = [between(worst(gain.levels), r().low, r().high, label = "all_lvl")],
         ),
         "#,
     );

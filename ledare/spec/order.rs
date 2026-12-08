@@ -3,7 +3,7 @@
 
 //! The order in which a value, or a measurement, is the one nearest failing
 //! (decisions/specs.md, "A test holds several values to one limit by
-//! stating it of every one of them (`every`), ..." and "A margin is the
+//! stating it of every one of them (`worst`), ..." and "A margin is the
 //! signed distance from the value to the bound that applies, ..."): of
 //! several values that an expectation holds to its limit, the one of least
 //! margin; of a label's measurements, its worst, which a summary and a

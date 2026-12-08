@@ -920,7 +920,7 @@ struct Checker<'s> {
     /// taken (`take_reads`), which the entry that holds them answers for.
     reads: Vec<AxisRead>,
     /// Whether a measure's figure may read across a collection, every
-    /// element's, as the value of `each(...)` or `every(...)` does, and the
+    /// element's, as the value of `each(...)` or `worst(...)` does, and the
     /// collections that the figures typed since read across, each by its
     /// whole path (`crossed_value`).
     crossable: Cell<bool>,
@@ -1183,7 +1183,7 @@ impl Checker<'_> {
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
-    /// `every(...)` or `sum(...)` of `expression`, in `scope`, a test's, and
+    /// `worst(...)` or `sum(...)` of `expression`, in `scope`, a test's, and
     /// whether each is a spread of samples: typed as an expectation's value
     /// is (`value`), with one path that reads across a collection, a map or
     /// a list, every element's figure, of a measure's result
@@ -1256,7 +1256,7 @@ impl Checker<'_> {
 
     /// An expectation that holds its value's conditions true, `is_true(...)`,
     /// as the Python's `expect_true` does: its value a path of one of
-    /// `measures`' results to a bool, or `every(...)` of a path across a
+    /// `measures`' results to a bool, or `worst(...)` of a path across a
     /// collection to a bool of each element; no guideline, and never
     /// `each(...)`, as the expectation core refuses it (several.rs,
     /// `functional`); else each error a diagnostic.
@@ -1267,14 +1267,14 @@ impl Checker<'_> {
         measures: &BTreeMap<String, MeasureFacts>,
     ) {
         const EXAMPLE: &str =
-            "as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")";
+            "as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")";
         let label = &expectation.label;
         let place = at(&expectation.place);
         if expectation.each {
             self.error(
                 file,
                 place,
-                format!("{label}: is_true holds every condition true, every(...), as one measurement naming the first that is false, not each a measurement of its own: {EXAMPLE}"),
+                format!("{label}: is_true holds every condition true, worst(...), as one measurement naming the first that is false, not each a measurement of its own: {EXAMPLE}"),
             );
             return;
         }
@@ -1282,7 +1282,7 @@ impl Checker<'_> {
             self.error(
                 file,
                 place,
-                format!("{label}: is_true holds every condition true, every(...), not a sum of figures, sum(...): {EXAMPLE}"),
+                format!("{label}: is_true holds every condition true, worst(...), not a sum of figures, sum(...): {EXAMPLE}"),
             );
             return;
         }
@@ -1299,7 +1299,7 @@ impl Checker<'_> {
             self.error(
                 file,
                 place,
-                format!("{label}: every(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {{}}"),
+                format!("{label}: worst(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {{}}"),
             );
         }
         let Some(value) = expectation.value.as_option() else {
@@ -1361,7 +1361,7 @@ impl Checker<'_> {
             Ok(reading) if reading.crossed.is_none() && expectation.every => self.error(
                 file,
                 valued,
-                format!("{label}: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, {EXAMPLE}"),
+                format!("{label}: worst(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, {EXAMPLE}"),
             ),
             Ok(reading) => {
                 if let Err(why) = self.bound(root, reading.keyed.as_ref(), instance, typed) {
@@ -1926,7 +1926,7 @@ impl Checker<'_> {
     /// What `path` reads of the layout's coupling, `layout().coupling`, in a
     /// spec's expectation: the capacitance in F that the extracted block's
     /// wiring couples into a sensitive net of its source schematic, by the
-    /// net, a map of it by aggressor, which `each(...)`, `every(...)` and
+    /// net, a map of it by aggressor, which `each(...)`, `worst(...)` and
     /// `sum(...)` read across, an expression of it too, or one aggressor's;
     /// else why not, saying what it reads. The runner holds the nets to the
     /// block's, which its schematic declares.
@@ -1940,7 +1940,7 @@ impl Checker<'_> {
                 };
                 if !self.crossable.get() {
                     return Err(Some(format!(
-                        "layout().coupling[{q_victim}] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[{q_victim}])), each(...) or every(...), or one aggressor's, layout().coupling[{q_victim}][\"outa\"]",
+                        "layout().coupling[{q_victim}] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[{q_victim}])), each(...) or worst(...), or one aggressor's, layout().coupling[{q_victim}][\"outa\"]",
                         q_victim = crate::print::quote(&victim)
                     )));
                 }
@@ -3905,11 +3905,11 @@ impl Checker<'_> {
                         file,
                         at(&expectation.place),
                         format!(
-                            "{label}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {{}}, as \"current_budget\""
+                            "{label}: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {{}}, as \"current_budget\""
                         ),
                     );
                 }
-                self.crossed_value(file, "every", &expectation.value, &scope)
+                self.crossed_value(file, "worst", &expectation.value, &scope)
             } else if expectation.sum {
                 // One measurement, of the figures' sum.
                 if label.contains("{}") {

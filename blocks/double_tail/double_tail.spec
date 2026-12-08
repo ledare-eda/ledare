@@ -149,15 +149,15 @@ spec(
             conditions = decisions,
             measures = [cycles := bench().decisions],
             expect = [
-                is_true(every(cycles.cycles.decided), label = "correct_decisions"),
+                is_true(worst(cycles.cycles.decided), label = "correct_decisions"),
                 at_most(
-                    every(cycles.cycles.decision_time),
+                    worst(cycles.cycles.decision_time),
                     r().max_decision_time,
                     label = "decision_time",
                 ),
-                at_most(every(cycles.cycles.kickback), kickback, label = "kickback"),
+                at_most(worst(cycles.cycles.kickback), kickback, label = "kickback"),
                 at_most(
-                    every(abs(cycles.residuals)),
+                    worst(abs(cycles.residuals)),
                     kickback,
                     label = "residual",
                     doc = """
@@ -166,7 +166,7 @@ spec(
                     """,
                 ),
                 at_most(
-                    every(cycles.cycles[1:].reset_high),
+                    worst(cycles.cycles[1:].reset_high),
                     0.05 * condition().vdd,
                     label = "reset_level",
                     doc = """
@@ -175,7 +175,7 @@ spec(
                     """,
                 ),
                 at_least(
-                    every(cycles.cycles[1:].precharge_level),
+                    worst(cycles.cycles[1:].precharge_level),
                     (1 - 0.05) * condition().vdd,
                     label = "precharge_level",
                     doc = """
@@ -184,7 +184,7 @@ spec(
                     """,
                 ),
                 at_least(
-                    every(cycles.cycles[1:].energy),
+                    worst(cycles.cycles[1:].energy),
                     load_cv2,
                     label = "energy",
                     doc = """
@@ -194,7 +194,7 @@ spec(
                         measurement's sign.
                     """,
                 ),
-                at_most(every(cycles.cycles[1:].energy), r().max_energy, label = "energy_budget"),
+                at_most(worst(cycles.cycles[1:].energy), r().max_energy, label = "energy_budget"),
             ],
             doc = """
                 Small inputs of either sign are resolved within the time limit, moving the inputs
@@ -213,7 +213,7 @@ spec(
         "late_clkb": test(
             conditions = decisions,
             measures = [cycles := bench().late_clkb],
-            expect = [is_true(every(cycles.cycles.decided), label = "correct_decisions_late_clkb")],
+            expect = [is_true(worst(cycles.cycles.decided), label = "correct_decisions_late_clkb")],
             doc = """
                 With clkb as late as the clock generator may make it, inputs of either sign in turn
                 are still decided correctly. (The decisions take longer, where the margin is
