@@ -2851,7 +2851,7 @@ mod reading {
     }
 
     #[test]
-    fn judged_field_accepts_bare_each_and_every_and_refuses_expressions() {
+    fn judged_field_accepts_bare_each_and_worst_and_refuses_expressions() {
         use crate::results_html::{JudgedField, judged_field};
         let exp = |value: &str, measures: &[&str]| proto::Expectation {
             value: value.into(),

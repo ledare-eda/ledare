@@ -116,11 +116,9 @@ within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, la
 ```
 
 It is a spelling: the report's record, `Measurement.every`, keeps its name, and
-a report's bytes are as they were but where an error's words name the word. The
-checker refuses `every` with what to write now, as it refuses each form of an
-earlier version. A functional check reads
-`is_true(worst(cycles.cycles.decided), ...)`. It changes 21 expectations of the
-blocks' specs, and the decision that named the word
+a report's bytes are as they were but where an error's words name the word. A
+functional check reads `is_true(worst(cycles.cycles.decided), ...)`. It changes
+21 expectations of the blocks' specs, and the decision that named the word
 ([decisions/specs.md](../internal/decisions/specs.md#expectations), "A test
 holds several values to one limit by stating it of every one of them ...").
 
@@ -961,8 +959,8 @@ words, with the step that revises it:
 - "A spec's formula may bind a dict by key, ...": the three reductions read one
   as `sum` does (3).
 - "The format grows by additions, each a field or a word that a port adds when
-  it needs it, ...": a word that is renamed and its earlier form refused (1),
-  the reductions a closed table (3), and a formula of a list of axes' names (5).
+  it needs it, ...": a word that is renamed (1), the reductions a closed table
+  (3), and a formula of a list of axes' names (5).
 - "An axis of the block's own is `sweep("iin", q("5e-6 A"), q("20e-6 A"))` among
   a product of conditions, ..." and "A table of cases chosen by an axis of the
   block's own is a formula, ...": an axis of points, and the current DAC's

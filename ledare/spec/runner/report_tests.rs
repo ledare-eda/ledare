@@ -593,7 +593,7 @@ fn measured(found: &[(&str, f64, &str)]) -> Vec<(String, f64, String)> {
 }
 
 #[test]
-fn each_and_every_read_across_a_collection_by_its_keys_in_its_order() {
+fn each_and_worst_read_across_a_collection_by_its_keys_in_its_order() {
     // A list by its positions, from 0; a slice by its positions in the
     // whole list, as Python keeps them for `start`; a map of messages by
     // its keys, sorted; named elements by their names, in their list's

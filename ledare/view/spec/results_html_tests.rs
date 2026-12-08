@@ -300,7 +300,7 @@ mod places {
     }
 
     #[test]
-    fn each_and_every_over_a_placed_collection_carry_limits_and_member_key() {
+    fn each_and_worst_over_a_placed_collection_carry_limits_and_member_key() {
         use buffa::Message;
         use measurement_rust_proto::ledare::{Condition, Every, Limit, Measurement, limit};
         use spec_fixtures::protocol::response::Outcome;
@@ -478,7 +478,7 @@ spec(
     }
 
     #[test]
-    fn an_empty_collection_key_is_kept_on_each_and_every_lines() {
+    fn an_empty_collection_key_is_kept_on_each_and_worst_lines() {
         let view = crate::proto::BenchView {
             tests: vec![crate::proto::Test {
                 name: "t".into(),
