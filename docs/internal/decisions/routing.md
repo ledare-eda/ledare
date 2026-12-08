@@ -4284,26 +4284,29 @@ conflicts unchanged at 236, all 102/102 `Result` messages byte-identical modulo
 (`metric_corpus.binpb`), total work drops from 4.545 to 3.730 units (-17.9%;
 `Narrow` 3.662 to 2.819 units, -23.0%; `Minimize` 0.883 to 0.911 units, +0.028
 units across 64 calls; `cpsat_rust_test` wall time 5.32 s to 3.12 s) with zero
-outcome, optimum, or conflict-core changes. It also speeds up tricky and
-freed-order (`--free=*`) solves with identical drawn geometry:
-`order_row_track_far` 2.77 s to 1.01 s (2.74×), `expansion_e2_test` 90.13 s to
-33.22 s (2.71×), `strongarm` gf180mcuD `--free=*` on 1 worker 47.20 s to 4.15 s
-(11.4×), `miller_ota` gf180mcuD `--free=*` on 4 workers 9.07 s to 4.54 s
-(2.00×), and `current_dac` sky130A `--free=*` on 4 workers (limits 200/400)
-47.89 s / 221.5 units to 44.55 s / 192.1 units. The pin is a commit of main
-after 9.15 that holds the fixes of those answers (google/or-tools#5552, #5293
-and #5564), of others in cuts and the LP, and of level-zero propagation that
-crept across the box until it ran out of memory; //third_party/ortools patches
-it, a test of its own holds the issues' reproducers and the creep's, and it
-moves to v10.0's tag once there is one (pdks_and_tools.md, "OR-Tools' CP-SAT is
-built from source by Bazel, ..."). The solver's faults are caught by the exact
-check of every point, in C++ and again in the crate `metric`, and by
-`cpsat_rust_test`, which solves 64 of the exported solves, a few of each
-layout's and kind's and the three faults, as recorded. Single-worker solves keep
-`use_objective_lb_search(true)`: turning it off left single-worker CP-SAT in
-linear scan (`MinimizeIntegerVariableWithLinearScanAndLazyEncoding`), which
-stepped down a wide ±2^31 box domain one unit per feasible solution with zero
-conflicts and negligible deterministic time, hanging >1,000 s on
+outcome, optimum, solve-count, or conflict-core changes (three untied `Minimize`
+calls — `double_tail_authored_sky130A` #90, `quad_start` #0, and
+`two_quads_start` #1 — move to alternate optimal points at the same objective
+value). It also speeds up tricky and freed-order (`--free=*`) solves with
+identical drawn geometry: `order_row_track_far` 2.77 s to 1.01 s (2.74×),
+`expansion_e2_test` 90.13 s to 33.22 s (2.71×), `strongarm` gf180mcuD `--free=*`
+on 1 worker 47.20 s to 4.15 s (11.4×), `miller_ota` gf180mcuD `--free=*` on 4
+workers 9.07 s to 4.54 s (2.00×), and `current_dac` sky130A `--free=*` on 4
+workers (limits 200/400) 47.89 s / 221.5 units to 44.55 s / 192.1 units. The pin
+is a commit of main after 9.15 that holds the fixes of those answers
+(google/or-tools#5552, #5293 and #5564), of others in cuts and the LP, and of
+level-zero propagation that crept across the box until it ran out of memory;
+//third_party/ortools patches it, a test of its own holds the issues'
+reproducers and the creep's, and it moves to v10.0's tag once there is one
+(pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel, ..."). The
+solver's faults are caught by the exact check of every point, in C++ and again
+in the crate `metric`, and by `cpsat_rust_test`, which solves 64 of the exported
+solves, a few of each layout's and kind's and the three faults, as recorded.
+Single-worker solves keep `use_objective_lb_search(true)`: turning it off left
+single-worker CP-SAT in linear scan
+(`MinimizeIntegerVariableWithLinearScanAndLazyEncoding`), which stepped down a
+wide ±2^31 box domain one unit per feasible solution with zero conflicts and
+negligible deterministic time, hanging >1,000 s on
 `ledare/layout/stick/expansion/fixtures/order_row_track_far.stk` (16 s with it
 on). Multi-worker solves (`--workers=<n>`, tool-only, through the drawing
 program's flags) leave `use_objective_lb_search` off on the base parameters and

@@ -439,51 +439,6 @@ fn probing_is_disabled_in_single_and_multi_worker_parameters() {
 }
 
 #[test]
-fn level_zero_creep_models_prove_infeasible_within_a_unit_without_probing() {
-    // Three-row level-zero creep (x >= y, y >= z + 2, x + y == 2z over the
-    // ±2^31 box) and case 2643's seven-row model from
-    // third_party/ortools/README.md: disabling presolve probing routes
-    // level-zero propagation through search load instead, and both models
-    // must still prove infeasibility well within one deterministic unit.
-    let three_rows = rows(
-        &[
-            (&[(0, 1), (1, -1)], Some(0), None),
-            (&[(1, 1), (2, -1)], Some(2), None),
-            (&[(0, 1), (1, 1), (2, -2)], Some(0), Some(0)),
-        ],
-        3,
-        0,
-    );
-    let min_three = minimized(&three_rows, &[(0, 1)], &[], 10.0).unwrap();
-    assert_eq!(min_three.outcome, Outcome::Infeasible);
-    assert!(min_three.work < 1.0, "work={}", min_three.work);
-    let solve_three = solved(&three_rows, &[&[(0, 1)]], &[0, 1, 2], &[], 10.0).unwrap();
-    assert_eq!(solve_three.outcome, Outcome::Infeasible);
-    assert!(solve_three.work < 1.0, "work={}", solve_three.work);
-
-    // Case 2643: r1=0, r2=1, zero=2, a=3, b=4, g=5.
-    let case_2643 = rows(
-        &[
-            (&[(1, 1), (4, -1)], Some(2), None),
-            (&[(0, 1), (1, -1)], Some(0), None),
-            (&[(1, 1), (0, -1)], Some(0), None),
-            (&[(1, 1), (0, 1), (4, -2)], Some(0), Some(0)),
-            (&[(5, 1), (0, -1), (3, 1)], Some(0), None),
-            (&[(5, 1), (0, 1), (3, -1)], Some(0), None),
-            (&[(2, 1)], Some(0), Some(0)),
-        ],
-        6,
-        0,
-    );
-    let min_2643 = minimized(&case_2643, &[(3, -1)], &[], 10.0).unwrap();
-    assert_eq!(min_2643.outcome, Outcome::Infeasible);
-    assert!(min_2643.work < 1.0, "work={}", min_2643.work);
-    let solve_2643 = solved(&case_2643, &[&[(3, -1)]], &[], &[], 10.0).unwrap();
-    assert_eq!(solve_2643.outcome, Outcome::Infeasible);
-    assert!(solve_2643.work < 1.0, "work={}", solve_2643.work);
-}
-
-#[test]
 fn deterministic_work_is_invariant_across_prior_solves_without_probing() {
     // Big-M and difference rows resembling a metric solve: solving across
     // different prior call histories on the same thread (which advance
@@ -558,6 +513,7 @@ fn deterministic_work_is_invariant_across_prior_solves_without_probing() {
         assert_eq!(s.work.to_bits(), baseline.work.to_bits());
         assert_eq!(m.outcome, baseline_min.outcome);
         assert_eq!(m.objective, baseline_min.objective);
+        assert_eq!(m.point, baseline_min.point);
         assert_eq!(m.work.to_bits(), baseline_min.work.to_bits());
         assert_eq!(n.outcome, baseline_narrow.outcome);
         assert_eq!(n.rows, baseline_narrow.rows);
