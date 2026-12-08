@@ -8,7 +8,7 @@ can't be a test's target, so they call the functions, as
 layout_file_bzl_test.bzl calls layout_file.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":block_attributes.bzl", "layout_golden_problem", "processes_of", "written")
+load(":block_attributes.bzl", "child_forms_problem", "layout_golden_problem", "processes_of", "written")
 
 visibility(["//ledare/..."])
 
@@ -247,6 +247,49 @@ def _layout_golden_impl(ctx):
 
 _layout_golden_test = unittest.make(_layout_golden_impl)
 
+def _child_forms_impl(ctx):
+    """`child_forms` is valid only on a layoutless variant, with known non-reduced forms."""
+    env = unittest.begin(ctx)
+    asserts.equals(env, None, child_forms_problem("v", True, None))
+    asserts.equals(env, None, child_forms_problem("v", False, None))
+    asserts.equals(env, None, child_forms_problem("v", False, {}))
+    asserts.equals(env, None, child_forms_problem("v", False, {"first": "extracted"}))
+    asserts.equals(env, None, child_forms_problem("v", False, {"first": "schematic"}))
+
+    asserts.equals(
+        env,
+        "child_forms: v has a layout (`layout = True`), so it cannot state child_forms: state `layout = False` on a variant that simulates children in stated forms",
+        child_forms_problem("v", True, {"first": "extracted"}),
+    )
+    asserts.equals(
+        env,
+        "child_forms: v has a layout (`layout = True`), so it cannot state child_forms: state `layout = False` on a variant that simulates children in stated forms",
+        child_forms_problem("v", True, {}),
+    )
+    asserts.equals(
+        env,
+        "child_forms: v has a blank or untrimmed child field \"\"",
+        child_forms_problem("v", False, {"": "extracted"}),
+    )
+    asserts.equals(
+        env,
+        "child_forms: v has a blank or untrimmed child field \" first \"",
+        child_forms_problem("v", False, {" first ": "extracted"}),
+    )
+    asserts.equals(
+        env,
+        "child_forms: v states form \"postlayout\" for child `first`, which isn't one of \"extracted\", \"reduced\", \"schematic\"",
+        child_forms_problem("v", False, {"first": "postlayout"}),
+    )
+    asserts.equals(
+        env,
+        "child_forms: v states form \"reduced\" for child `first`, which isn't implemented yet",
+        child_forms_problem("v", False, {"first": "reduced"}),
+    )
+    return unittest.end(env)
+
+_child_forms_test = unittest.make(_child_forms_impl)
+
 def block_attributes_bzl_test_suite(name):
     """The tests of block_attributes.bzl, `<name>_<case>` each, and `name`, a suite.
 
@@ -255,6 +298,7 @@ def block_attributes_bzl_test_suite(name):
     """
     tests = {
         "block_processes": _block_processes_test,
+        "child_forms": _child_forms_test,
         "layout_golden": _layout_golden_test,
         "pdks": _pdks_test,
         "stated": _stated_test,

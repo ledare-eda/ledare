@@ -4788,6 +4788,56 @@ private `name_<pdk>_postlayout_simulations` target (exposes internal pool
 targets across packages and breaks for variants that inherit children from a
 base block in another package).
 
+**A layoutless variant carrying `child_forms` splices its extracted children's
+`BlockUnderTest` files in a separate pure-Rust pool action (`LedareSplice`,
+`//ledare/spec/dut:splice`) after `LedareBlockUnderTest`, keeping targets
+without `child_forms` byte-for-byte unchanged.** In
+`ledare/spec/simulation.bzl`, when `LedareBlockInfo.carries_forms` is false the
+pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` as before;
+when true, `LedareBlockUnderTest` writes `block_under_test_schematic.binpb` and
+`LedareSplice` combines it with the parent's `<name>_<pdk>_declarations.binpb`
+(carried on `LedareCircuitInfo.declarations`) and each stated child's
+`LedareBlockUnderTestFilesInfo.extracted[pdk]` into `block_under_test.binpb`
+(exposed as `RunnerPoolInfo.block_under_test` and fed to `spec_runner`).
+`LedareSplice` swaps only top-module instances whose `Declarations` field
+(`Instance.child`) matches a stated field (recording unplaced fields as
+`unplaced: true`), verifies each swapped instance's module matches the child's
+`schematic.top` and port set, adds the child's `dut.modules` and `annotated`
+(including `places` so `bench_view::op::snapshot` joins extracted cards to
+schematic devices), drops unreachable modules and annotations, enforces
+one-name-one-module equality on both `Module` and `Annotated` across retained
+parent sub-modules and placed children, clears the spliced top's `intents` (so
+axis-mounted extracted children and mixed-form pairs pass `validate`, while
+floating-gate checks remain on the source schematic), checks cycles and ASCII
+case clashes, re-hashes and renames only the spliced top (`<base>_<12-hex>`),
+and canonicalizes the package. For stress estimates on PDKs such as `gf180mcuD`,
+it checks that every MOSFET-bearing placed child (`chosen.fingers > 0`, ignoring
+passive-only children) agrees on the same estimate choice, aggregates
+placement-weighted `fingers` and sorted unique `ChosenStress.children`, and
+merges `StressCoefficients`. The spliced `SpecReport` keeps
+`netlist == SCHEMATIC` (no own LVS), records each stated field in
+`SpecReport.child_forms` (`ChildForm`: field, target, form, module, passing LVS
+cell and GDS SHA-256, child resting lines, and unplaced status) and populates
+`SpecReport.resting` with the child-forms headline and `<field>: ...` child
+lines (retaining the parent's schematic `"without ..."` resting lines only when
+schematic MOSFETs remain in the spliced netlist). Shard merges refuse differing
+`child_forms` (`ledare/spec/merges.rs`); `ledare/spec/words.rs` attributes
+child-owned `ChosenStress` entries to the children's exceptions files (skipping
+parent-exception zero-finger and `own_scale == 1.0` checks in
+`estimate_problems` while keeping every netlisted and read-back check), prints
+indented `resting` lines in `print_summary` when
+`!report.child_forms.is_empty()` (leaving plain targets unchanged), and
+`ledare/signoff/table/spec.rs` normalizes `<field>: ...` resting lines and
+child-owned stress sentences (step 4 of `docs/proposals/child_forms.md`).
+*Rejected:* splicing inside `LedareBlockUnderTest` or Python (would change
+actions for targets without forms and add Python startup/protobuf overhead to
+every pool); swapping every instance of a child's module transitively across
+sub-modules (would silently change grandchildren a child target never stated and
+prevent two fields of one circuit from taking different forms); marking the
+spliced report `EXTRACTED` (readers branch on `EXTRACTED` for targets that
+passed their own LVS); keeping the parent top's `intents` on the spliced top
+(breaks `validate` on axis-mounted extracted children and mixed-form pairs).
+
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
 port is the ground, `gnd`, every Python testbench's, onto which the fixture's
@@ -7333,16 +7383,22 @@ wide).
 **A spec check before layout reads none of the block's layout, and leaves each
 test that needs the drawn layout to the check after layout, which judges it: the
 test is Unchecked before layout, neither planned nor judged, and the report
-names it (the owner's decision of 2026-12-05).** A test needs the drawn layout
-where it measures a population of the gradients' cases, which shift each finger
-by its place in the drawn cell, or where an expectation reads the cell's size,
-`layout().area` or `layout().width`; a read of the wiring's coupling,
-`layout().coupling`, needs none, as it is 0 of every aggressor before layout.
-`_block_checks` gives the check before layout no `layout`, and its block under
-test no `--cells`, so that it has no area and no fingers' places; the pool's
-rule gives the runner's planning and reports `--defer-layout` where the check
-reads no cells (`defers_layout` in ledare/spec/simulation.bzl), and the runner
-leaves those tests out whole (`plan::needs_layout`, `checked`), after
+names it (the owner's decision of 2026-12-05).** A layoutless variant that
+explicitly states `child_forms` (`docs/proposals/child_forms.md`, step 4) is the
+one exception for its children's layouts: its check before layout still reads
+none of the target's own layout (which it does not draw, leaving area and
+gradient tests Unchecked), and reads each extracted child's layout only through
+that child's `BlockUnderTest` file (`<child>_block_under_test_files`), while
+every target without `child_forms` reads no layout actions at all. A test needs
+the drawn layout where it measures a population of the gradients' cases, which
+shift each finger by its place in the drawn cell, or where an expectation reads
+the cell's size, `layout().area` or `layout().width`; a read of the wiring's
+coupling, `layout().coupling`, needs none, as it is 0 of every aggressor before
+layout. `_block_checks` gives the check before layout no `layout`, and its block
+under test no `--cells`, so that it has no area and no fingers' places; the
+pool's rule gives the runner's planning and reports `--defer-layout` where the
+check reads no cells (`defers_layout` in ledare/spec/simulation.bzl), and the
+runner leaves those tests out whole (`plan::needs_layout`, `checked`), after
 `unsimulated`'s kinds, with which it composes: a test that `unsimulated` leaves
 out waits for no check. Each shard's report names every test that it leaves,
 with its expectations' labels, as the spec writes them, and why

@@ -1177,6 +1177,33 @@ repository, so that in a project that uses Ledare every variant was taken for
 another package's, also in its block's own (reported from a downstream
 converter, 2026-12).
 
+**A layoutless `ledare_variant` may state `child_forms` (`field -> form`) to
+simulate selected children from their extracted layouts; `child_forms` is not
+inherited, sweeps of form-carrying targets are refused, and form-carrying
+children are refused until recursive splicing lands (step 4 of
+`docs/proposals/child_forms.md`).** `child_forms` is accepted only on
+`ledare_variant` with `layout = False` (refused at load time when `layout` is
+true, when a field name is blank or untrimmed, when a form is unknown, or for
+`"reduced"`, which is not yet designed). A target *carries* forms
+(`LedareBlockInfo.carries_forms` and
+`LedareBlockUnderTestFilesInfo.carries_forms`) iff its own `child_forms` dict is
+non-empty. A variant of a target that carries forms must state `child_forms`
+explicitly (repeating its forms or writing `child_forms = {}` for a plain
+schematic); omitting it fails analysis, naming its base's forms, so a variant
+never inherits extracted child forms silently. Analysis also refuses any field
+not among the block's effective children, `"schematic"` on a child that carries
+no forms (omit the field instead), `"extracted"` on a child missing the process,
+a layout, or a spec (naming the field, child target, and process),
+`ledare_sweep` on any target carrying forms (while non-sweep `ledare_values` of
+a form-carrying target remains allowed), and — until step 6 adds recursive
+`"schematic"` splicing — any block or variant whose effective child carries
+forms (naming the field, child, and fix). *Rejected:* permitting `child_forms`
+on `ledare_block` or on a laid-out variant (would change the meaning of a
+block's schematic check before layout); inheriting `child_forms` automatically
+across variants (could hide extracted children behind an unstated variant);
+naming extracted forms as separate child targets in `children` (would force
+duplicate sibling targets without their own suites).
+
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked
 on its provider where one sweep's target builds on another's; `ledare_sweep`

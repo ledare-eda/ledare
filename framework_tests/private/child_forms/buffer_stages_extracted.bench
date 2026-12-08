@@ -1,0 +1,165 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+edge = q("20e-12 s")
+cycle = q("8e-9 s")
+
+transfer = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(q("0 V"), at = (4, 18)),
+        "DUT": dut(at = (18, 12)),
+        "CL": capacitor(q("0 F"), at = (28, 18)),
+    },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (9, 12), side = "top"),
+        label("out", at = (25, 12), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+)
+
+cycled = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("1e-9 s"),
+                rise = edge,
+                fall = edge,
+                width = q("4e-9 s"),
+                period = q("10e-9 s"),
+            ),
+            at = (4, 18),
+        ),
+        "DUT": dut(at = (22, 12)),
+        "CL": capacitor(r().load, at = (32, 18)),
+    },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (11, 12), side = "top"),
+        label("out", at = (29, 12), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+)
+
+cycling = fixture(
+    parameters = [period := parameter("s")],
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = period / 4,
+                rise = edge,
+                fall = edge,
+                width = period / 2 - edge,
+                period = period,
+            ),
+            at = (4, 18),
+        ),
+        "XDRIVER": driver(dut(), child = "X1", at = (22, 12)),
+        "DUT": dut(at = (34, 12)),
+        "CL": capacitor(r().load, at = (44, 18)),
+    },
+    wires = [
+        wire("insource", ["VIN.p", "XDRIVER.a"]),
+        wire("in", ["XDRIVER.y", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("insource", at = (11, 12), side = "top"),
+        label("in", at = (28, 12), side = "top"),
+        label("out", at = (41, 12), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+)
+
+bench(
+    measurements = {
+        "transfer_curve": logic_transfer(
+            transfer,
+            source = "VIN",
+            output = "out",
+            supply = condition().vdd,
+            points = 400,
+            inverting = False,
+            level = condition().vdd / 2,
+        ),
+        "propagation_delay": propagation_delay(
+            cycled,
+            input = "in",
+            output = "out",
+            level = condition().vdd / 2,
+            inverting = False,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+        ),
+        "energy_per_cycle": energy_per_cycle(
+            cycled,
+            source = "VDD",
+            supply = condition().vdd,
+            start = q("0 s"),
+            end = cycle,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+        ),
+        "driven_delay": propagation_delay(
+            testbench(cycling, period = cycle),
+            input = "in",
+            output = "out",
+            level = condition().vdd / 2,
+            inverting = False,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+            doc = """
+                The buffer's propagation delay when driven by XDRIVER (four chained copies of its
+                first stage, an extracted inverter), exercising multi-placed extracted cards under
+                Monte Carlo.
+            """,
+        ),
+        "dc_point": operating_point(
+            transfer,
+            voltages = ["out"],
+            probes = ["DUT.mid"],
+            doc = """
+                DC operating point of the spliced buffer with input at 0 V, probing internal net
+                `mid` and allowing operating-point device join inspection.
+            """,
+        ),
+    },
+)

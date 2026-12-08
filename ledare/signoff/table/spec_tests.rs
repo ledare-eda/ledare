@@ -960,3 +960,61 @@ fn the_gate_holds_each_clause_to_its_kind() {
         );
     }
 }
+
+#[test]
+fn the_spec_line_for_spliced_child_forms_attributes_stress_and_passes_consistency() {
+    let (mut before, _) = reports();
+    before[0].resting = vec![
+        "with first as extracted from its layout; the wiring between buffer's children isn't drawn"
+            .to_string(),
+        "first: without Ledare's roughly estimated diffusion's stress".to_string(),
+    ];
+    before[0].stressed.push(ChosenStress {
+        estimate: "estimated_diffusion_stress".to_string(),
+        phrase: "diffusion's stress".to_string(),
+        firmness: "Ledare's rough estimate".to_string(),
+        estimated: "Ledare's roughly estimated".to_string(),
+        basis: "another PDK's figure".to_string(),
+        source: "SKY130's coefficients".to_string(),
+        missing: "GF's cards set it to 0".to_string(),
+        fingers: 4,
+        declined: true,
+        sessions: 1,
+        instances: 4,
+        scaled: 4,
+        scales: vec![0.0],
+        read_back_sessions: 1,
+        read_back_instances: 4,
+        read_back_fingers: 4,
+        read_back_scales: vec![0.0],
+        children: vec!["//blocks/inverter:inverter".to_string()],
+        ..Default::default()
+    });
+    let line = spec_line(&before, &[], &none(), false).unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::OK));
+    assert_eq!(
+        line.resting,
+        "before layout, with first as extracted from its layout; the wiring between buffer's \
+         children isn't drawn and first: without the PDK package's roughly estimated diffusion's \
+         stress"
+    );
+    assert!(line.result.contains(
+        "In extracted child `//blocks/inverter:inverter`, its 4 extracted fingers are left without \
+         the PDK package's rough estimate of the diffusion's stress, from another PDK's figure, \
+         SKY130's coefficients, as GF's cards set it to 0. `//blocks/inverter:inverter`'s \
+         exceptions file declines it"
+    ));
+    let processes = vec![crate::table::process_table(
+        "gf180mcuD",
+        &[Slot::line(line)],
+    )];
+    let introduction = crate::render::introduction(&processes);
+    let table = signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
+        target: "//t:t".to_string(),
+        block: "//t".to_string(),
+        processes,
+        introduction,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+}

@@ -20,7 +20,7 @@ and branch that asks for it shares
 request, ...").
 """
 
-load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
+load("//ledare:block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_process", "effective_child_block_under_test_files")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:pdk.bzl", "PdkInfo")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
@@ -1472,6 +1472,15 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         fail("%s: the circuit is %s's, not %s's" % (ctx.label, circuit_info.block, info.block))
     if circuit_info.pdk != pdk:
         fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
+    carries_forms = getattr(info, "carries_forms", False)
+    if carries_forms:
+        if ctx.attr.extraction or ctx.attr.layout:
+            fail("%s: %s carries child_forms, so it cannot run a post-layout spec check" % (ctx.label, info.block))
+        if not circuit_info.declarations:
+            fail("%s: %s carries child_forms, which requires schematic declarations on %s" % (ctx.label, info.block, pdk))
+        raw_block = ctx.actions.declare_file(name + "/block_under_test_schematic.binpb")
+    else:
+        raw_block = block
     dut_runner = (ctx.attr.dut or ctx.attr._block_under_test)[DefaultInfo].files_to_run
     single_cpu_action(
         ctx,
@@ -1495,7 +1504,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             "--taken-estimates=" + found.path
             for found in taken
         ] + (["--process-data=" + of_data.process.path] if of_data.process else []) + [
-            "--out=" + block.path,
+            "--out=" + raw_block.path,
         ],
         inputs = (
             [circuit_info.circuit, parameters_file, requirements_file, data.descriptors] +
@@ -1504,10 +1513,64 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             taken +
             ([of_data.process] if of_data.process else [])
         ),
-        outputs = [block],
+        outputs = [raw_block],
         mnemonic = "LedareBlockUnderTest",
         progress_message = "Building the block under test of %{label}",
     )
+    if carries_forms:
+        child_files = effective_child_block_under_test_files(
+            ctx.label,
+            info,
+            ctx.attr.base_block_under_test_files,
+            ctx.attr.child_block_under_test_files,
+        )
+        splice_args = [
+            "--parent=" + raw_block.path,
+            "--declarations=" + circuit_info.declarations.path,
+        ]
+        splice_inputs = [raw_block, circuit_info.declarations]
+        for field in sorted(info.child_forms):
+            form = info.child_forms[field]
+            if field not in child_files:
+                fail("%s: child_forms names unknown child field `%s` of %s" % (ctx.label, field, info.block))
+            found_child = child_files[field]
+            if pdk not in found_child.processes:
+                fail("%s: child_forms states %r for child `%s` (%s), which is not on %s (only on %s)" % (
+                    ctx.label,
+                    form,
+                    field,
+                    found_child.block,
+                    pdk,
+                    ", ".join(found_child.processes),
+                ))
+            if form == "extracted":
+                if not found_child.has_layout or not found_child.has_spec or pdk not in found_child.extracted:
+                    fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but it has no extracted block under test there" % (
+                        ctx.label,
+                        field,
+                        found_child.block,
+                        pdk,
+                    ))
+                child_but = found_child.extracted[pdk]
+            else:
+                fail("%s: child_forms states unsupported form %r for child `%s` (%s)" % (
+                    ctx.label,
+                    form,
+                    field,
+                    found_child.block,
+                ))
+            splice_args.append("--child=%s|%s|%s|%s" % (field, form, found_child.block, child_but.path))
+            splice_inputs.append(child_but)
+        splice_args.append("--out=" + block.path)
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._splice[DefaultInfo].files_to_run,
+            args = splice_args,
+            inputs = splice_inputs,
+            outputs = [block],
+            mnemonic = "LedareSplice",
+            progress_message = "Splicing child forms into %{label}",
+        )
     types = data.types
     named = runner_files(data)
     requests = {
@@ -1803,10 +1866,18 @@ def _spec_simulations_impl(ctx):
 # layout, of a block with a layout, the cells that its layout action drew,
 # from the layout's LedareLayoutInfo.
 _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
+    # For a layoutless variant carrying `child_forms`, its base block's
+    # `<base>_block_under_test_files`, used with `child_block_under_test_files`
+    # to resolve each stated child's `BlockUnderTest` file without a cycle with
+    # this target's own `<name>_block_under_test_files`.
+    "base_block_under_test_files": attr.label(providers = [LedareBlockUnderTestFilesInfo]),
     # The block's `name` (`name_library` for an unfinished
     # block, or for one without a spec), whose LedareBlockInfo
     # says what to plan.
     "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    # For a layoutless variant carrying `child_forms`, its own declared
+    # children's `<child>_block_under_test_files`, keyed by field.
+    "child_block_under_test_files": attr.string_keyed_label_dict(providers = [LedareBlockUnderTestFilesInfo]),
     # The target's own `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
     # fed to the shared Rust program `//ledare/spec/dut:block_under_test` (or
     # to a test's custom `dut` wrapper).
@@ -1846,6 +1917,11 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     ),
     "_runner": attr.label(
         default = "//ledare/spec/runner:spec_runner",
+        executable = True,
+        cfg = "exec",
+    ),
+    "_splice": attr.label(
+        default = "//ledare/spec/dut:splice",
         executable = True,
         cfg = "exec",
     ),

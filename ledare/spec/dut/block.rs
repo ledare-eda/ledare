@@ -151,7 +151,8 @@ pub fn own_fill(pdk: &Pdk, found: OwnFill) -> Vec<String> {
 
 /// Whether any netlist module of `source` contains a MOSFET device
 /// (`block.py`'s `_has_mosfets`).
-fn has_mosfets(source: &Package) -> bool {
+#[must_use]
+pub fn has_mosfets(source: &Package) -> bool {
     source.modules.iter().any(|module| {
         let Some(module::Body::Netlist(netlist)) = &module.body else {
             return false;

@@ -29,6 +29,8 @@ use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{Package, module};
 use compile_rust_proto::ledare::sim as compile;
 use dut_places::{Tree, attach_places, places_proto, units, units_proto};
+#[cfg(test)]
+use dut_records::encode_block_under_test;
 use dut_rust_proto::ledare::dut::{BlockCase, BlockUnderTest};
 use estimate_part_rust_proto::ledare::{EstimatePart, estimate_part::Fills};
 use exceptions_rust_proto::ledare::TakenEstimates;
@@ -717,29 +719,10 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     })
 }
 
-/// Encodes `message` deterministically in ascending field-number order,
-/// matching Python protobuf (upb) byte for byte: buffa writes fields 1..=14,
-/// `coupling_field_bytes` writes field 15 in upb's map key order, and buffa
-/// writes fields 17..=18.
-fn encode_block_under_test(mut message: BlockUnderTest) -> Vec<u8> {
-    let coupling = std::mem::take(&mut message.coupling);
-    let facts = std::mem::take(&mut message.facts);
-    let taken = std::mem::take(&mut message.taken);
-    let mut out = message.encode_to_vec();
-    out.extend_from_slice(&dut_records::coupling::coupling_field_bytes(&coupling));
-    let tail = BlockUnderTest {
-        facts,
-        taken,
-        ..Default::default()
-    };
-    out.extend_from_slice(&tail.encode_to_vec());
-    out
-}
-
 fn run<I: IntoIterator<Item = String>>(argv: I) -> Result<(), Error> {
     let args = parse_args(argv)?;
     let message = build(&args)?;
-    let bytes = encode_block_under_test(message);
+    let bytes = dut_records::encode_block_under_test(message);
     write_atomic(&args.out, &bytes)?;
     Ok(())
 }

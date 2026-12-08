@@ -10,9 +10,13 @@ with the user that day ([The user's direction](#the-users-direction)), and
 revised the same day after five reviews of #288, which read the simulator's side
 ([Where the code stands](#where-the-code-stands)). On 2026-12-08, Step 1's
 repository experiments ran on real blocks (downstream SAR ADC timing remains
-pending), Step 2 was implemented in `ledare/toolbox/ngspice/compile`, and Step 3
+pending), Step 2 was implemented in `ledare/toolbox/ngspice/compile`, Step 3
 added `<name>_block_under_test_files` and `LedareBlockUnderTestFilesInfo` in
-`ledare/block_info.bzl` and `ledare/ledare.bzl`; Steps 4 to 7 remain unbuilt
+`ledare/block_info.bzl` and `ledare/ledare.bzl`, and Step 4 landed the
+`child_forms` attribute on layoutless `ledare_variant`, the pure-Rust splice
+program (`//ledare/spec/dut:splice`), report/summary/table wording, Starlark
+refusal tests, and the two dual-PDK specimens in
+`framework_tests/private/child_forms`; Steps 5 to 7 remain unbuilt
 ([Steps](#steps); [Open](#open), 1). It does not wait on
 [done/block_under_test_in_rust.md](done/block_under_test_in_rust.md), written
 the same day ([The splice](#the-splice)). The figures of this repository are of
@@ -619,19 +623,33 @@ network, good for gain and power and approximate for 12-bit settling.
    `//blocks/buffer`. No existing check changes. Durable decision recorded in
    [specs.md](../internal/decisions/specs.md#the-runner).
 
-4. **The attribute, the splice and the report.** `child_forms` on a variant
-   without a layout, for extracted children, with its refusals; a child that
-   carries forms is refused in any field until step 6, which gives the pool its
-   spliced file. The splice's program and the pool's action; the report's record
-   of the forms, its words, its record of the stress with whose choice it is,
-   and the spec test's lines. Two specimens in `framework_tests/private`, on
-   both PDKs: the buffer with both stages extracted, whose own verification adds
-   a Monte Carlo test of the fixture that its driver is in; and a parent of
-   `//blocks/buffer`, the laid-out block, with it extracted, whose bench probes
-   `mid`. Recorded in decisions/specs.md, whose entry on the check before layout
-   gains that such a variant's reads its children's layouts, and in
-   decisions/blocks.md, and written in docs/writing_a_block.md's "Variants" and
-   "Blocks of blocks".
+4. **The attribute, the splice and the report** *(done on 2026-12-08)*. Added
+   `child_forms` on layoutless `ledare_variant` (`ledare/ledare.bzl`,
+   `ledare/block_attributes.bzl`, `ledare/block_info.bzl`,
+   `ledare/values_rule.bzl`) with all load-time and analysis-time refusals
+   (including refusing form-carrying children in any field until Step 6,
+   refusing `ledare_sweep` on form-carrying targets, and requiring explicit
+   non-inherited `child_forms` or `{}` on variants of form-carrying targets).
+   Added the pure-Rust splice binary (`//ledare/spec/dut:splice`) and the
+   `LedareSplice` pool action (`ledare/spec/simulation.bzl`, emitted only when
+   `carries_forms` is true so targets without forms remain byte-for-byte
+   identical), plus `SpecReport.child_forms` (`ChildForm`),
+   `ChosenStress.children`, shard-merge checks (`ledare/spec/merges.rs`),
+   child-attributed wording and `print_summary` resting lines
+   (`ledare/spec/words.rs`), and sign-off table normalization
+   (`ledare/signoff/table/spec.rs`). Verified by Rust unit tests
+   (`//ledare/spec/dut:splice_test`, `splice_judging_imports_test`,
+   `reading_rust_test`, `signoff/table`), Starlark load/analysis tests
+   (`//ledare/tests/child_forms_test`), and two dual-PDK (`sky130A` and
+   `gf180mcuD`) specimens in `framework_tests/private/child_forms`
+   (`buffer_stages_extracted` with Monte Carlo on
+   `cycling`/`driver(dut(), child = "X1")` and `buffer_parent_extracted` probing
+   `DUT.XBUF.mid`). Durable decisions recorded in
+   [specs.md](../internal/decisions/specs.md#the-runner) (and
+   [specs.md](../internal/decisions/specs.md#area-power-and-delay)) and
+   [blocks.md](../internal/decisions/blocks.md#all-blocks), and documented in
+   [writing_a_block.md](../writing_a_block.md#variants) and
+   [writing_a_block.md](../writing_a_block.md#blocks-of-blocks).
 
 5. **The view and the summary.** The toggle, the box, the badges and the tree,
    described in docs/bench_format.md.

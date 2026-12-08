@@ -21,8 +21,8 @@ load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMET
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
-load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
-load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_layout", "check_process", "exposed_by")
+load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "processes_of", "written")
+load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_layout", "check_process", "effective_child_block_under_test_files", "exposed_by", "format_child_forms")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
@@ -764,31 +764,12 @@ def _block_under_test_files_impl(ctx):
         for pdk in info.processes
         if pdk in ctx.attr.extracted_pools
     }
-    children = dict(ctx.attr.base[LedareBlockUnderTestFilesInfo].children) if ctx.attr.base else {}
-    for field, target in ctx.attr.children.items():
-        children[field] = target[LedareBlockUnderTestFilesInfo]
-    for field in children:
-        if field not in info.children:
-            fail("%s: unexpected block_under_test_files for unknown child field `%s` of %s" % (
-                ctx.label,
-                field,
-                info.block,
-            ))
-    for field, child in info.children.items():
-        if field not in children:
-            fail("%s: missing block_under_test_files for child `%s` (%s)" % (
-                ctx.label,
-                field,
-                child.info.block,
-            ))
-        if children[field].label != child.info.label:
-            fail("%s: child `%s`'s block_under_test_files is %s's, not %s's" % (
-                ctx.label,
-                field,
-                children[field].label,
-                child.info.label,
-            ))
-    ordered_children = {field: children[field] for field in info.children}
+    ordered_children = effective_child_block_under_test_files(
+        ctx.label,
+        info,
+        ctx.attr.base,
+        ctx.attr.children,
+    )
     own_files = [schematic[pdk] for pdk in info.processes if pdk in schematic] + [
         extracted[pdk]
         for pdk in info.processes
@@ -805,7 +786,7 @@ def _block_under_test_files_impl(ctx):
         DefaultInfo(files = depset(own_files)),
         LedareBlockUnderTestFilesInfo(
             block = info.block,
-            carries_forms = False,
+            carries_forms = getattr(info, "carries_forms", False),
             children = ordered_children,
             extracted = extracted,
             has_layout = bool(info.layout),
@@ -993,6 +974,19 @@ def _variant_block(ctx, pdk):
     # checks are those of a target without a layout.
     if not ctx.attr.layoutless and not info.layout:
         fail("%s: the variant's block %s has no layout, so the variant has none to draw or check: state `layout = False` in its ledare_variant, or of a sweep's variant in its ledare_sweep" % (ctx.attr.source, info.block))
+    if getattr(info, "carries_forms", False):
+        if getattr(ctx.attr, "sweep", ""):
+            fail("%s: %s carries child_forms (%s), and ledare_sweep of a target that carries child_forms isn't supported yet" % (
+                ctx.attr.sweep,
+                info.block,
+                format_child_forms(info.child_forms),
+            ))
+        if not getattr(ctx.attr, "child_forms_stated", False):
+            fail("%s: its block %s carries child_forms (%s), which a variant doesn't inherit: state `child_forms` explicitly (each field again, or `child_forms = {}` for none)" % (
+                ctx.attr.source,
+                info.block,
+                format_child_forms(info.child_forms),
+            ))
     return info
 
 _MERGE_PARAMETERS = attr.label(
@@ -1212,6 +1206,14 @@ def _block_parameters_impl(ctx):
         own_descriptors = ctx.file.descriptors
         variant = []
 
+    for field, found in children.items():
+        if getattr(found.info, "carries_forms", False):
+            fail("%s: child `%s` (%s) carries child_forms (%s); using a child that carries child_forms isn't supported yet: name a child target that carries no forms" % (
+                ctx.attr.source,
+                field,
+                found.info.block,
+                format_child_forms(found.info.child_forms),
+            ))
     passed = _merge_child_arguments(children, pdk)
     descriptor_sets = []
     seen_desc = {}
@@ -1271,6 +1273,8 @@ _BLOCK_PARAMETERS_ATTRS = {
     # the variant's merge over, the message, descriptors and children; or
     # else `message`, `descriptors`, and optional `children`.
     "block": attr.label(providers = [LedareBlockInfo]),
+    # Whether the variant explicitly stated `child_forms` (including `{}`).
+    "child_forms_stated": attr.bool(),
     # Dict from a field of the parent's parameters message to the target of
     # the child that fills it in, a block's `name`; a variant's, the
     # children that it puts in place of its block's there, each a block's
@@ -1399,6 +1403,7 @@ _block_proto_binary = rule(
         # For a variant: the base block's target (`LedareBlockInfo`), never the
         # variant's own `_block`.
         "block": attr.label(providers = [LedareBlockInfo]),
+        "child_forms_stated": attr.bool(),
         "descriptors": attr.label(allow_single_file = [".binpb"]),
         "kind": attr.string(mandatory = True, values = ["parameters", "requirements"]),
         "layoutless": attr.bool(),
@@ -1407,6 +1412,7 @@ _block_proto_binary = rule(
         "pdk": attr.string(),
         "source": attr.string(),
         "src": attr.label(mandatory = True, allow_single_file = [".txtpb", ".binpb"]),
+        "sweep": attr.string(),
         # For a block's requirements: its `verification`, whose
         # requirements message and descriptors read them.
         "verification": attr.label(providers = [LedareVerificationInfo]),
@@ -1453,7 +1459,7 @@ def _schematic_circuit_impl(ctx):
         ),
         # For the checks of a target without a layout, in the
         # place of the circuit that its layout would draw.
-        LedareCircuitInfo(block = info.block, circuit = ctx.outputs.circuit, pdk = pdk, pdk_info = pdk_info),
+        LedareCircuitInfo(block = info.block, circuit = ctx.outputs.circuit, declarations = out.declarations, pdk = pdk, pdk_info = pdk_info),
         OutputGroupInfo(**groups),
     ]
 
@@ -3120,6 +3126,19 @@ def _block_impl(ctx):
     # `testonly`, ...").
     if base:
         _swept_base(ctx.attr.block, base)
+        if getattr(base, "carries_forms", False):
+            if sweep:
+                fail("%s: %s carries child_forms (%s), and ledare_sweep of a target that carries child_forms isn't supported yet" % (
+                    sweep,
+                    base.block,
+                    format_child_forms(base.child_forms),
+                ))
+            if not ctx.attr.child_forms_stated:
+                fail("%s: its block %s carries child_forms (%s), which a variant doesn't inherit: state `child_forms` explicitly (each field again, or `child_forms = {}` for none)" % (
+                    ctx.attr.block,
+                    base.block,
+                    format_child_forms(base.child_forms),
+                ))
     _swept_children(ctx.attr.block, ctx.attr.children, sweep)
     exceptions_info = ctx.attr.exceptions[_ExceptionsInfo]
     if ctx.attr.facts:
@@ -3366,6 +3385,94 @@ def _block_impl(ctx):
                     pdk_info.label,
                 ))
 
+    # Check `child_forms` and effective children carrying forms
+    # (proposals/child_forms.md): only a layoutless variant may carry forms,
+    # every stated field must exist and be valid, `"schematic"` is refused on a
+    # child without forms, `"extracted"` requires layout+spec on every process,
+    # and until Step 6 any effective child carrying forms is refused.
+    child_forms = dict(ctx.attr.child_forms)
+    if child_forms:
+        if not base or not ctx.attr.layoutless:
+            fail("%s: child_forms is only valid on a ledare_variant with `layout = False`" % ctx.attr.block)
+        for field in sorted(child_forms):
+            form = child_forms[field]
+            if form not in CHILD_FORMS:
+                fail("%s: child_forms states form %r for child `%s`, which isn't one of %s" % (
+                    ctx.attr.block,
+                    form,
+                    field,
+                    ", ".join(["%r" % each for each in CHILD_FORMS]),
+                ))
+            if form == "reduced":
+                fail("%s: child_forms states form \"reduced\" for child `%s`, which isn't implemented yet" % (
+                    ctx.attr.block,
+                    field,
+                ))
+            if field not in shared.children:
+                fail("%s: child_forms names unknown child field `%s`; %s's children are %s" % (
+                    ctx.attr.block,
+                    field,
+                    base.block,
+                    ", ".join(["`%s`" % each for each in shared.children]) or "none",
+                ))
+            child_info = shared.children[field].info
+            if form == "schematic" and not getattr(child_info, "carries_forms", False):
+                fail("%s: child_forms states \"schematic\" for child `%s` (%s), which carries no child_forms: omit `%s` from child_forms, as a child without forms is already a plain schematic" % (
+                    ctx.attr.block,
+                    field,
+                    child_info.block,
+                    field,
+                ))
+            if form == "extracted":
+                for pdk in ctx.attr.processes:
+                    if pdk not in child_info.processes:
+                        fail("%s: child_forms states \"extracted\" for child `%s` (%s), which has no parameters on %s (only on %s)" % (
+                            ctx.attr.block,
+                            field,
+                            child_info.block,
+                            pdk,
+                            ", ".join(child_info.processes),
+                        ))
+                    if not child_info.layout:
+                        fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but %s has no layout" % (
+                            ctx.attr.block,
+                            field,
+                            child_info.block,
+                            pdk,
+                            child_info.block,
+                        ))
+                    if not child_info.spec:
+                        fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but %s has no spec" % (
+                            ctx.attr.block,
+                            field,
+                            child_info.block,
+                            pdk,
+                            child_info.block,
+                        ))
+    for field, child in shared.children.items():
+        if getattr(child.info, "carries_forms", False):
+            stated = child_forms.get(field)
+            if stated == "extracted":
+                fail("%s: child `%s` (%s) carries child_forms (%s), so it has no layout and cannot be simulated as \"extracted\"" % (
+                    ctx.attr.block,
+                    field,
+                    child.info.block,
+                    format_child_forms(child.info.child_forms),
+                ))
+            if stated == "schematic":
+                fail("%s: child `%s` (%s) carries child_forms (%s); simulating a child that carries child_forms as \"schematic\" isn't supported yet" % (
+                    ctx.attr.block,
+                    field,
+                    child.info.block,
+                    format_child_forms(child.info.child_forms),
+                ))
+            fail("%s: child `%s` (%s) carries child_forms (%s), which must be stated explicitly by its parent (only a layoutless ledare_variant may state child_forms, and a child carrying forms isn't supported yet): name a child target that carries no forms" % (
+                ctx.attr.block,
+                field,
+                child.info.block,
+                format_child_forms(child.info.child_forms),
+            ))
+
     # Its `block` holds no repository, which this target's label does.
     target_label = Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))
 
@@ -3375,6 +3482,8 @@ def _block_impl(ctx):
     # their own tests (_matching_arguments).
     providers.append(LedareBlockInfo(
         block = ctx.attr.block,
+        carries_forms = bool(child_forms),
+        child_forms = child_forms,
         children = shared.children,
         diagram = shared.diagram,
         electromigration_opt_out = exceptions_info.electromigration_opt_out,
@@ -3441,6 +3550,12 @@ and `estimate_reasons` have them on a process.""",
 
 def _sweep_estimates_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
+    if getattr(info, "carries_forms", False):
+        fail("%s: %s carries child_forms (%s), and ledare_sweep of a target that carries child_forms isn't supported yet" % (
+            ctx.attr.sweep,
+            info.block,
+            format_child_forms(info.child_forms),
+        ))
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     own = ctx.attr.extract[_ExceptionsInfo]
@@ -3522,6 +3637,11 @@ _sweep_estimates = rule(
 # variant's, `_sweep_block`'s, which has `sweep` too.
 _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     "block": attr.string(mandatory = True),
+    # Dict from child field to stated form (`ledare_variant`'s `child_forms`,
+    # only with `layoutless = True`); empty for targets carrying no forms.
+    "child_forms": attr.string_dict(),
+    # Whether `ledare_variant` explicitly stated `child_forms` (including `{}`).
+    "child_forms_stated": attr.bool(),
     # Dict from a field of the block's parameters to its child's
     # target, a block's `name`, for a parent; a variant's, the children
     # that it puts in place of its block's there, each a block's or a
@@ -3809,6 +3929,7 @@ _block_requirements = rule(
     attrs = {
         # For a variant: its block's target (`name`).
         "block": attr.label(providers = [LedareBlockInfo]),
+        "child_forms_stated": attr.bool(),
         # Raw requirement file (`.txtpb` or `.binpb`), for standalone tests.
         "file": attr.label(allow_single_file = [".txtpb", ".binpb"]),
         # Stage-1 compiled raw requirement file (`name_<pdk>_requirements_file_binary`).
@@ -3821,6 +3942,7 @@ _block_requirements = rule(
         "pdk": attr.string(mandatory = True),
         # What errors name: the block/variant and the process.
         "source": attr.string(mandatory = True),
+        "sweep": attr.string(),
         # For a block: its `verification`.
         "verification": attr.label(providers = [LedareVerificationInfo]),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
@@ -4231,7 +4353,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False):
+def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False, base_block_under_test_files = None, child_block_under_test_files = None):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -4277,6 +4399,12 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
         (`_block_checks`' `layout_manual`), tagging its post-layout spec
         pool `no-pool-gate` beside `manual` so `pool_gate` skips it; refused
         before layout.
+      base_block_under_test_files: For a layoutless variant carrying
+        `child_forms`, its base block's `<base>_block_under_test_files` target;
+        None otherwise.
+      child_block_under_test_files: For a layoutless variant carrying
+        `child_forms`, dict from child field name to that child's
+        `<child>_block_under_test_files` target; None otherwise.
 
     Returns:
       The label of its reports, `<name>_report`.
@@ -4289,7 +4417,22 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
         fail("%s: a block's spec check before layout reads none of its layout, so it takes no `layout` (%s) without `extraction` (decisions/specs.md, \"A spec check before layout reads none of the block's layout, ...\")" % (name, layout))
     if layout_manual and not extraction:
         fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
-    report = _spec_check_report(name, block, pdk, shard_count, layout = layout, extraction = extraction, lvs = lvs, test_tags = test_tags, stages = stages, tests = tests, layout_manual = layout_manual, circuit = circuit)
+    report = _spec_check_report(
+        name,
+        block,
+        pdk,
+        shard_count,
+        layout = layout,
+        extraction = extraction,
+        lvs = lvs,
+        test_tags = test_tags,
+        stages = stages,
+        tests = tests,
+        layout_manual = layout_manual,
+        circuit = circuit,
+        base_block_under_test_files = base_block_under_test_files,
+        child_block_under_test_files = child_block_under_test_files,
+    )
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -4314,7 +4457,7 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
     )
     return report
 
-def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = None, dut_deps = [], layout_manual = False, circuit = None):
+def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = None, dut_deps = [], layout_manual = False, circuit = None, base_block_under_test_files = None, child_block_under_test_files = None):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4346,6 +4489,10 @@ def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction 
         "tests": tests,
     } if tests else {}
     pool_kwargs["circuit"] = circuit
+    if base_block_under_test_files != None:
+        pool_kwargs["base_block_under_test_files"] = base_block_under_test_files
+    if child_block_under_test_files:
+        pool_kwargs["child_block_under_test_files"] = child_block_under_test_files
     if dut_module:
         dut = name + "_block_under_test"
         py_binary(
@@ -5873,6 +6020,7 @@ def _ledare_variant_impl(
         children,
         clear,
         inherit_estimates,
+        child_forms = None,
         sweep = "",
         estimates = None,
         stages_argument = "",
@@ -5927,6 +6075,11 @@ def _ledare_variant_impl(
     golden_problem = layout_golden_problem(name, layout, layout_golden, golden_spdx, here, variant = True)
     if golden_problem:
         fail(golden_problem)
+    forms_problem = child_forms_problem(name, layout, child_forms)
+    if forms_problem:
+        fail(forms_problem)
+    child_forms_stated = child_forms != None
+    forms = dict(child_forms) if child_forms else {}
     package = native.package_name()
 
     # Its `visibility`, with the calling package in it, as a block's.
@@ -5961,6 +6114,11 @@ def _ledare_variant_impl(
         param_file_bin = None
         if pdk in raw_parameters_files:
             param_file_bin = name + "_" + pdk + "_parameters_file_binary"
+            bin_extra = {}
+            if sweep:
+                bin_extra["sweep"] = sweep
+            if child_forms_stated:
+                bin_extra["child_forms_stated"] = True
             _block_proto_binary(
                 name = param_file_bin,
                 testonly = testonly,
@@ -5974,6 +6132,7 @@ def _ledare_variant_impl(
                 source = source,
                 src = raw_parameters_files[pdk],
                 visibility = library_visibility,
+                **bin_extra
             )
             param_file_bin = ":" + param_file_bin
         target = name + "_" + pdk + "_parameters"
@@ -5981,6 +6140,11 @@ def _ledare_variant_impl(
         # A sweep's, with the sweep's label, by a rule of its own, which
         # alone has `sweep` (`_sweep_parameters`), so that they may set any
         # field and place the sweep's own child variants.
+        param_extra = {}
+        if sweep:
+            param_extra["sweep"] = sweep
+        if child_forms_stated:
+            param_extra["child_forms_stated"] = True
         (_sweep_parameters if sweep else _block_parameters)(
             name = target,
             testonly = testonly,
@@ -5993,13 +6157,18 @@ def _ledare_variant_impl(
             layoutless = not layout,
             source = source,
             visibility = _package_default(),
-            **({"sweep": sweep} if sweep else {})
+            **param_extra
         )
         built["parameters"][pdk] = ":" + target
 
         req_file_bin = None
         if pdk in raw_requirements_files:
             req_file_bin = name + "_" + pdk + "_requirements_file_binary"
+            req_bin_extra = {}
+            if sweep:
+                req_bin_extra["sweep"] = sweep
+            if child_forms_stated:
+                req_bin_extra["child_forms_stated"] = True
             _block_proto_binary(
                 name = req_file_bin,
                 testonly = testonly,
@@ -6013,9 +6182,15 @@ def _ledare_variant_impl(
                 source = source,
                 src = raw_requirements_files[pdk],
                 visibility = library_visibility,
+                **req_bin_extra
             )
             req_file_bin = ":" + req_file_bin
         target = name + "_" + pdk + "_requirements"
+        req_extra = {}
+        if sweep:
+            req_extra["sweep"] = sweep
+        if child_forms_stated:
+            req_extra["child_forms_stated"] = True
         _block_requirements(
             name = target,
             testonly = testonly,
@@ -6026,6 +6201,7 @@ def _ledare_variant_impl(
             layoutless = not layout,
             source = source,
             visibility = _package_default(),
+            **req_extra
         )
         built["requirements"][pdk] = ":" + target
 
@@ -6034,6 +6210,15 @@ def _ledare_variant_impl(
     # `sweep` (`_sweep_block`).
     # Its own children in place of some of its block's, with their cells,
     # circuits and view inputs, as a parent's are given.
+    block_extra = {}
+    if sweep:
+        block_extra["estimates"] = estimates
+        block_extra["stages_argument"] = stages_argument
+        block_extra["sweep"] = sweep
+    if child_forms_stated:
+        block_extra["child_forms_stated"] = True
+        if forms:
+            block_extra["child_forms"] = forms
     (_sweep_block if sweep else _block)(
         name = library,
         testonly = testonly,
@@ -6054,7 +6239,7 @@ def _ledare_variant_impl(
         stages = simulation_stages,
         verification = verification,
         visibility = library_visibility,
-        **({"estimates": estimates, "stages_argument": stages_argument, "sweep": sweep} if sweep else {})
+        **block_extra
     )
     _schematic(
         name = library + "_schematic",
@@ -6108,7 +6293,33 @@ def _ledare_variant_impl(
         layout_manual = bool(layout_manual),
         base = block,
         children = children,
+        child_forms = forms,
     )
+
+def _variant_child_forms_impl(name, visibility, child_forms):
+    _ = visibility
+    _ = child_forms
+    fail("%s: _variant_child_forms is a private attribute carrier for ledare_variant" % name)
+
+# Private attribute carrier so `ledare_variant` receives `child_forms = None`
+# when omitted and `child_forms = {}` when explicitly stated as `{}` (Bazel
+# symbolic macros default direct `attr.string_dict()` to `{}`, whereas
+# `inherit_attrs` passes `None` when omitted).
+_variant_child_forms = macro(
+    doc = "Private attribute carrier for ledare_variant's child_forms.",
+    implementation = _variant_child_forms_impl,
+    attrs = {
+        "child_forms": attr.string_dict(
+            doc = """Optional dict from a field of the block's children to the
+form in which this variant simulates it (`"extracted"`, or `"schematic"` for a
+child that carries forms; `"reduced"` is reserved and refused until
+implemented). Only valid on a variant with `layout = False`. Not inherited: a
+variant of a target that carries forms must state `child_forms` explicitly
+(each field again, or `child_forms = {}` for none).""",
+            configurable = False,
+        ),
+    },
+)
 
 ledare_variant = macro(
     doc = """A declared parameter set of a block, and every check of the block at it.
@@ -6190,6 +6401,7 @@ packages may name of it beside it, the package's default where the BUILD
 file states none).
 """,
     implementation = _ledare_variant_impl,
+    inherit_attrs = _variant_child_forms,
     attrs = {
         "block": attr.label(
             doc = """The block's target, its `name`, e.g. "//blocks/inverter".""",
@@ -6824,6 +7036,12 @@ _sweep_runs_entry_test = rule(
 
 def _sweep_pdk_entry_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
+    if getattr(info, "carries_forms", False):
+        fail("%s: %s carries child_forms (%s), and ledare_sweep of a target that carries child_forms isn't supported yet" % (
+            ctx.label,
+            info.block,
+            format_child_forms(info.child_forms),
+        ))
     pdk = ctx.attr.pdk
     check_process(info, pdk)
 
@@ -10023,7 +10241,8 @@ def _block_checks(
         tests = [],
         layout_manual = False,
         base = None,
-        children = {}):
+        children = {},
+        child_forms = {}):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -10116,6 +10335,9 @@ def _block_checks(
         None for a block.
       children: Dict from child field to child target Label declared directly
         on this block or variant, used by `name_block_under_test_files`.
+      child_forms: Dict from child field to stated simulation form on a
+        layoutless variant (`ledare_variant`'s `child_forms`), or None/empty
+        when no child forms are carried.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -10130,6 +10352,10 @@ def _block_checks(
     # Whether its layout's targets exist: a target without a layout has the
     # circuit's checks alone (`_circuit_checks`).
     draws = layout
+
+    has_child_forms = bool(child_forms)
+    splice_base = base.same_package_label(base.name + "_block_under_test_files") if (has_child_forms and base) else None
+    splice_children = _children_block_under_test_files(children) if has_child_forms else None
 
     # Its cells on each process, for the blocks that place it. Manual: the
     # GDS of a block that no other may use fails to build, and only a
@@ -10411,6 +10637,8 @@ def _block_checks(
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
+                base_block_under_test_files = splice_base,
+                child_block_under_test_files = splice_children,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
 
@@ -10439,6 +10667,9 @@ def _block_checks(
                 )
             programs.append(Label("//ledare/spec/dut:block_under_test"))
             planners.append(Label("//ledare/spec/dut:block_under_test"))
+            if has_child_forms:
+                programs.append(Label("//ledare/spec/dut:splice"))
+                planners.append(Label("//ledare/spec/dut:splice"))
         if not draws:
             # Of a target without a layout, the checks that read no drawn
             # cells, of the circuit from its schematic alone, as below.
