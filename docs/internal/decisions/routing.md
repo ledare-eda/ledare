@@ -3299,103 +3299,118 @@ in one passive gap where no statement holds them equal (the wire that it saves
 is the lengths' to weigh, and either gap stands beside a passive row).
 
 **Frames of rows stand side by side, each placed as one frame's rows, aligned at
-their top or bottom rows or at named rows' rails, each as near the frames before
-it as the rules allow, but at least the gap stated from the one before.**
-`place_rows` given frames (a script's
-`place_rows([...], gaps = [...], align = ...)`, a diagram's frames;
+their top or bottom rows, at named single-row horizontal-axis anchors (rails,
+single-subcell rows of cells, or self-image passive rows), or by a spanning tree
+of single-row links, each as near the frames before it as the rules allow, but
+at least the gap stated from the one before.** `place_rows` given frames (a
+script's `place_rows([...], gaps = [...], align = ...)`, a diagram's frames;
 rows/native.rs's `place_frames`) takes `frame(name, rows, gaps = [...])`, rows
 as it takes them alone, and places each frame as it places rows, about an axis
 of its own; rows' names are unique across the frames, as a diagram names them.
-`align`, `"top"`, `"bottom"` or a row of each frame, left to right, has no
-default: native placement takes what it places stated ("Expose native rows
-before authored routing, with explicit spacing"), and none is the natural one
-(the Miller OTA's frames aligned at their tops on gf180mcuD,
-proposals/done/composition.md's decision 3, and at its three bottom rails since
-Commit 18d176680, each frame then as tall as its own routing needs; at its
-ground rail and its resistor's tap's on sky130A). Named rows, each a tap row or
-a resistor row with its tap, stand with their rails' middles level, so that a
-run along one line joins them: aligned at their bottoms, a resistor's rail
-stands above a tap row's (150 nm on gf180mcuD, 50 on sky130A), as its envelope
-holds its tap's implant. The first frame stands where `place_rows` would put its
-rows, its axis at x = 0 and its bottom row's diffusion from y = 0, from which
-stated pins count. Each frame stands as near the frames before it as the rules
-between their shapes allow: by `spacing.clearance`, as a row of cells places
-blocks, implants and wells among them; by a passive row's drawing's clearance
-from its envelope, as the rows above and below it keep it: a resistor's by every
-shape of the other frame ("A row of resistors is centred on the axis, ..."), a
-capacitor's by its shapes on the capacitor's bottom plate's layer alone ("A row
-of a capacitor, or of its units, keeps its plate's space ..."); and with n+ and
-p+ implants apart, which no rule spaces but which mustn't overlap, as a frame
-starts at the one before's envelope, which leaves the rows' implants out, where
-`Layout.side_by_side` started a block at the box of those before it (defensive:
-it sets no frame's place in `frame_cases.py`'s frames or in the Miller OTA's,
-the only block of the 59 with frames, on either PDK, facing.rs's `IMPLANTS`).
-These rules between the frames' shapes are what the one solve keeps between the
-frames at the heights that it gives them ("Frames side by side are placed in the
-one solve, ..."). But it stands at least the stated gap from the one before,
-between their envelopes, the boxes of their rows', which is stated as a gap
-between rows is: `auto` (normally, and where none are stated), `at_least(n)`,
-which a lowering widens, or a number of nm, pinned ("A gap between native rows
-is pinned, or at least a value, ..."). `finish` finds each frame's rows among
-its own shapes, as their diffusion's bands overlap across frames, and a `clear`
-keeps rows of one frame clear. `frame_cases.py`'s three cases, three frames
-each, aligned at their tops and at their bottoms, and PAIRS pass DRC and LVS on
-both PDKs, at the gaps that the lowering derives and at the pinned ones that
-proposals/done/composition.md's step 5 stated. A frame may hold rows of cells,
-and so subcells, placed as one frame's rows are, about its own axis
-(proposals/frame_fill.md, step 7): the frames' facing reads a row of cells'
-cells' shapes, every one at every depth on the layout's nets, as the row's own
-stacking and `beside_cells` read them (`stacking::Cells`), each owned by its row
-of cells, so that it moves with the row, and keeps them by the rules that the
-rows' placement keeps already, with no rule of the frames' own (the user's
-decision 14: "so we don't have duplicate implementation"): where a frame's cells
-face another frame's, what cells side by side keep (`beside_cells`), and where
-they face another frame's rows, what a row of cells stacked with other rows
-keeps (`stacking::cells_gap`), beside `spacing.clearance`'s rules between any
-two shapes: the seam's table between their layers, the layers present those that
-the two shapes' rows draw, a row of cells' its cells' (as the stacking reads a
-row of cells and a row, and `beside_cells` the cells before a cell and the
-cell), a MIM capacitor's bottom plate's space by its piece, two cuts of a layer
-whose PDK holds its arrays further apart past the arrays' reach, and a row of
-transistors' or taps' implant and well out of the row of cells' box. Both the
-placement and the lowering read them, so they are pairs of shapes, each with its
-space, as the facing's are (`placed::cell_rules`, which rows/seams.rs,
-rows/stacking.rs and rows/instances.rs call too): the arrays' reach ungated, as
-across rows, whose gaps a lowering widens, as it widens a gap between frames,
-which widens a cluster that the gate passed into an array. An `exclude_fill`'s
-members stand in one frame, which the placement holds, and the boxes that its
-statement draws there keep the other frames' fill exclusions their space: one
-over a row's cells is a shape of the frame, owned by the row (rows/native.rs,
-`held_bridges`), and a group's areas in two rows or more are a band across,
-which the other frames' fill exclusions keep their space from whatever the rows'
-heights (rows/facing.rs, `facing_bands`), as what box a statement draws turns on
-gaps and heights that a lowering moves (layout_library.md, "Frames side by side
-keep each `exclude_fill`'s members in one frame, ..."). The placement keeps the
+`align`, `"top"`, `"bottom"` or a row of each frame, left to right (and in Stick
+diagrams mixing `align_axes(...)` with `"top"`/`"bottom"` or rail straps, a
+spanning tree of single-row links `Declarations.align_links` ->
+`placed::Align::Links` rooted at frame `0`), has no default: native placement
+takes what it places stated ("Expose native rows before authored routing, with
+explicit spacing"), and none is the natural one (the Miller OTA's frames aligned
+at their tops on gf180mcuD, proposals/done/composition.md's decision 3, and at
+its three bottom rails since Commit 18d176680, each frame then as tall as its
+own routing needs; at its ground rail and its resistor's tap's on sky130A).
+Named rows stand with their horizontal axes level on the grid (`2 * grid`
+parity), each naming one single-row placement-time axis anchor: a rail (a tap
+row, or a resistor or diode row with its tap, standing with their rails' middles
+level so that a run along one line joins them: aligned at their bottoms, a
+resistor's rail stands above a tap row's, 150 nm on gf180mcuD and 50 on sky130A,
+as its envelope holds its tap's implant), a single-subcell row of cells whose
+subcell records a settled horizontal axis (`Geometry.twice_axis_y`, not
+quarter-turned), or a self-image passive row (`DeclaredFrame.images` with
+`a == b`; see "Frames side by side align at their horizontal (`mirror_y`) axes
+through one single-row anchor per frame: ..."). The first frame stands where
+`place_rows` would put its rows, its axis at x = 0 and its bottom row's
+diffusion from y = 0, from which stated pins count. Each frame stands as near
+the frames before it as the rules between their shapes allow: by
+`spacing.clearance`, as a row of cells places blocks, implants and wells among
+them; by a passive row's drawing's clearance from its envelope, as the rows
+above and below it keep it: a resistor's by every shape of the other frame ("A
+row of resistors is centred on the axis, ..."), a capacitor's by its shapes on
+the capacitor's bottom plate's layer alone ("A row of a capacitor, or of its
+units, keeps its plate's space ..."); and with n+ and p+ implants apart, which
+no rule spaces but which mustn't overlap, as a frame starts at the one before's
+envelope, which leaves the rows' implants out, where `Layout.side_by_side`
+started a block at the box of those before it (defensive: it sets no frame's
+place in `frame_cases.py`'s frames or in the Miller OTA's, the only block of the
+59 with frames, on either PDK, facing.rs's `IMPLANTS`). These rules between the
+frames' shapes are what the one solve keeps between the frames at the heights
+that it gives them ("Frames side by side are placed in the one solve, ..."). But
+it stands at least the stated gap from the one before, between their envelopes,
+the boxes of their rows', which is stated as a gap between rows is: `auto`
+(normally, and where none are stated), `at_least(n)`, which a lowering widens,
+or a number of nm, pinned ("A gap between native rows is pinned, or at least a
+value, ..."). `finish` finds each frame's rows among its own shapes, as their
+diffusion's bands overlap across frames, and a `clear` keeps rows of one frame
+clear. `frame_cases.py`'s three cases, three frames each, aligned at their tops
+and at their bottoms, and PAIRS pass DRC and LVS on both PDKs, at the gaps that
+the lowering derives and at the pinned ones that proposals/done/composition.md's
+step 5 stated. A frame may hold rows of cells, and so subcells, placed as one
+frame's rows are, about its own axis (proposals/frame_fill.md, step 7): the
+frames' facing reads a row of cells' cells' shapes, every one at every depth on
+the layout's nets, as the row's own stacking and `beside_cells` read them
+(`stacking::Cells`), each owned by its row of cells, so that it moves with the
+row, and keeps them by the rules that the rows' placement keeps already, with no
+rule of the frames' own (the user's decision 14: "so we don't have duplicate
+implementation"): where a frame's cells face another frame's, what cells side by
+side keep (`beside_cells`), and where they face another frame's rows, what a row
+of cells stacked with other rows keeps (`stacking::cells_gap`), beside
+`spacing.clearance`'s rules between any two shapes: the seam's table between
+their layers, the layers present those that the two shapes' rows draw, a row of
+cells' its cells' (as the stacking reads a row of cells and a row, and
+`beside_cells` the cells before a cell and the cell), a MIM capacitor's bottom
+plate's space by its piece, two cuts of a layer whose PDK holds its arrays
+further apart past the arrays' reach, and a row of transistors' or taps' implant
+and well out of the row of cells' box. Both the placement and the lowering read
+them, so they are pairs of shapes, each with its space, as the facing's are
+(`placed::cell_rules`, which rows/seams.rs, rows/stacking.rs and
+rows/instances.rs call too): the arrays' reach ungated, as across rows, whose
+gaps a lowering widens, as it widens a gap between frames, which widens a
+cluster that the gate passed into an array. An `exclude_fill`'s members stand in
+one frame, which the placement holds, and the boxes that its statement draws
+there keep the other frames' fill exclusions their space: one over a row's cells
+is a shape of the frame, owned by the row (rows/native.rs, `held_bridges`), and
+a group's areas in two rows or more are a band across, which the other frames'
+fill exclusions keep their space from whatever the rows' heights
+(rows/facing.rs, `facing_bands`), as what box a statement draws turns on gaps
+and heights that a lowering moves (layout_library.md, "Frames side by side keep
+each `exclude_fill`'s members in one frame, ..."). The placement keeps the
 cells' shapes beside the rows' own (`Placement.cell_shapes`, each with its
 marker's group), none of which the drawing step draws, as it places the cells,
 and writes each frame's rows of cells, its markers' groups and the boxes that it
 holds (placed.proto's `Frame.cells`, `fill_markers`, `bridges`), so that the
 lowering keeps what the placement and its replay keep; the lowering's request
 adds the cells' shapes to their frame's shapes (draw/lowering_request.rs). A
-frame of rows of cells aligns at a tap row that it holds, a substrate tie
-spanning its cells, or at its top or bottom, a row of cells having no rail of
-its own. A meet joins two rows of one frame, placed with that frame's rows; one
-whose rows stand in two frames is refused, as are cells abutting across frames,
-which nothing states: each frame stands as far from the ones before it as the
-rules between their shapes ask, and an instance is placed once across the
-frames. *Rejected:* another name than proposals/done/composition.md's `frame`
-for the declaration, which its section 1 left open: `stack`, `column` and
-`group` were the rows engine's or are a picture's already, and `frame` clashed
-with no name that `layout.py` exported, as `capacitor` did in step 4, only with
-the rows engine's `frames.py`, whose frames were the same idea, stacks side by
-side, and which step 9 deleted; one frame through `place_frames` (it is
-`place_rows`); a default alignment; the gaps between frames as the rows engine's
-`Corridor` lanes, counted before the routing (the picture states what stands in
-a gap); alignment by the frames' drawn extents, routing included, as `Beside`
-aligned them (the routing comes after placement); named rows aligned at their
-envelopes (a resistor row's holds the implant, not the rail) or rows without a
-rail (nothing to join), or the names in any order (each names one frame's row,
-left to right, as the gaps do); a rail drawn taller to meet another's middle
+frame of rows of cells aligns at a single-subcell row of cells whose subcell
+records a settled horizontal axis (not quarter-turned; proposals/frame_fill.md,
+step 11), at a tap row that it holds, a substrate tie spanning its cells, or at
+its top or bottom: a row of cells has no rail of its own. A meet joins two rows
+of one frame, placed with that frame's rows; one whose rows stand in two frames
+is refused, as are cells abutting across frames, which nothing states: each
+frame stands as far from the ones before it as the rules between their shapes
+ask, and an instance is placed once across the frames. *Rejected:* another name
+than proposals/done/composition.md's `frame` for the declaration, which its
+section 1 left open: `stack`, `column` and `group` were the rows engine's or are
+a picture's already, and `frame` clashed with no name that `layout.py` exported,
+as `capacitor` did in step 4, only with the rows engine's `frames.py`, whose
+frames were the same idea, stacks side by side, and which step 9 deleted; one
+frame through `place_frames` (it is `place_rows`); a default alignment; the gaps
+between frames as the rows engine's `Corridor` lanes, counted before the routing
+(the picture states what stands in a gap); alignment by the frames' drawn
+extents, routing included, as `Beside` aligned them (the routing comes after
+placement); named rows aligned at their envelopes (a resistor row's holds the
+implant, not the rail) or rows without a rail or single-row horizontal axis
+(nothing to align on — multi-subcell rows, unmirrored transistor rows, and
+paired passive rows without a middle rail or subcell; see "Frames side by side
+align at their horizontal (`mirror_y`) axes through one single-row anchor per
+frame: ..."), or the names in any order (each names one frame's row, left to
+right, as the gaps do); a rail drawn taller to meet another's middle
 (`rail_widths`, a number for one PDK's implant); frames apart by their
 envelopes' clearance alone (they would stand apart by their widest rows' wells
 wherever any of their rows face); refusing a frame that holds a row of cells, as
@@ -3650,10 +3665,12 @@ what crosses between them, so that what stands in one frame faces nothing in the
 other by its written order, as the frames' heights are the solve's
 (stick_format.md, "The layout and its frames"); where the proof needs two such
 apart, the completion relates them as any two objects. Rows that alignment puts
-at one height have their rails level, so that a run between them is straight
-("Frames of rows stand side by side, ..."). *Rejected:* several layouts side by
-side, composed, or joined by named connectors (the gap's routing would belong to
-neither, and its orders would be stated by neither).
+at one height stand with their rails or horizontal axes level (held at their
+placed vertical offset by one 2-variable equality per link across the spanning
+tree), so that a run between rails is straight and mirrored frames share one
+horizontal axis ("Frames of rows stand side by side, ..."). *Rejected:* several
+layouts side by side, composed, or joined by named connectors (the gap's routing
+would belong to neither, and its orders would be stated by neither).
 
 The frames' height and width count as the cell's box's, which holds every shape
 that they draw, in the objective's lengths ("The lowering's objective is
@@ -12371,12 +12388,13 @@ diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
   before it, is refused at its place.
 - A frame's gaps are stated only where a gap statement states one of them, the
   others `auto`, as `place_rows` reads omitted gaps.
-- The frames stand level as `align` says, or else at the rails that the layout's
-  straps join across them, directly or through each other, a row of resistors'
-  body by its row's name: one group of one rail of each frame, as
-  `place_frames`'s `align` is one tuple. Straps that join separate groups, or a
-  group of more or fewer rails than one of each frame, are refused, as a
-  constraint that the diagram didn't write or one that the placement can't hold.
+- The frames stand level as `align` says, or as `align_axes(...)` says, or else
+  at the rails that the layout's straps join across them, directly or through
+  each other, a row of resistors' or diode's body by its row's name: one group
+  of one rail of each frame, as `place_frames`'s `align` is one tuple. Straps
+  that join separate groups, or a group of more or fewer rails than one of each
+  frame, are refused, as a constraint that the diagram didn't write or one that
+  the placement can't hold.
 - A row of resistors' body takes none of a tap row's options, which its row of
   Python's states none of either: `resolve` refuses `contact_rows`, `width` and
   `ring` on it, and the expansion refuses them rather than drop them.
@@ -12407,6 +12425,50 @@ placement draws a row of resistors' tap itself, and Python's `resistors(...)`
 states none); a substrate tap as a statement of the diagram's that the drawing
 step draws after the lowering, a field of `Expanded` (rows.md, "Taps are rows.
 ...", gives why).
+
+**Frames side by side align at their horizontal (`mirror_y`) axes through one
+single-row anchor per frame: Stick's `align_axes(*items)` and procedural
+scripts' widened `place_rows(..., align = (...))`.** In Stick diagrams,
+`align_axes(*items)` in `layout(statements = [...])` takes two or more `Frame`
+and `Rail` references (including resistor/diode body rails, with `when` and
+`why`). A `Rail` argument places an unmirrored frame: in a frame with a
+whole-frame `mirror_y`, naming an off-axis rail is refused and tells the author
+to name the frame itself (so a rail cannot silently bypass a mirrored frame's
+axis), while naming the frame's exact axis rail is accepted as an alias. Each
+`Frame` resolves to its whole-frame `mirror_y` (without `within`)'s single-row
+placement-time axis anchor: a self-image tap rail, a single-subcell `cells` row
+(`mirror_y(..., axis = row)`, reading `Geometry.twice_axis_y` through its
+placement transform, refusing unset axes and quarter turns), or a self-image
+passive row (`DeclaredFrame.images` with `a == b`, reading its netted bounding
+box `y0 + y1`). A frame whose only placement-time axis source is a pair of
+passive rows (`a != b`) or a correspondence (free or pin-anchored) is refused
+with the remedy to add a rail on the axis or wrap the frame in a subcell. When
+`align_axes` covers every frame, expansion emits `Declarations.align` as a row
+tuple (refusing a redundant `layout(align = ...)`) and reuses
+`placed::Align::Named`. When it covers a subset, expansion combines it with
+`layout(align = "top" | "bottom")` or inter-frame rail straps into a rooted
+spanning tree of `n - 1` single-row links (`Declarations.align_links` ->
+`placed::Align::Links`), deduplicating identical rail links and refusing cycles
+on different rows or unreached frames. `place_frames_linked` resolves every link
+in topological order from frame `0`, checks `2 * grid` parity
+(`(twice_ref - twice_own) % (2 * grid) == 0`, keeping the existing rail-parity
+error wording when all named rows are rails), and computes all vertical frame
+offsets before the left-to-right horizontal facing loop; `place_again` preserves
+both `align_links` and each frame's `images`. Lowering (`row_places`,
+`least_gaps`, `apart_in_solve`), `centroids`, and the logical view read
+`placed::align_links` in topological order so every alignment constraint stays a
+2-variable difference equality and widening a gap inside an intermediate frame
+carries its linked subtree without artificially pinning intermediate rows.
+Procedural scripts widen only the existing per-frame row-name tuple
+`place_rows(..., align = (...))` so each string entry remains strictly a row
+name (never colliding with a rail named `"top"` or `"bottom"`). *Rejected:* a
+`layout(align = "axis")` shorthand in Stick (second spelling beside
+`align_axes`); a two-row `MIDPOINT(upper, lower)` anchor with 3-/4-variable
+`Constraints::summed` alignment constraints (widens the constraint solver and
+room/centroid machinery for a narrow case cleanly solved by an axis rail or
+subcell); `align = "axis"` or `align_axes = [...]` in procedural scripts;
+restricting `AlignLink` to `reference < frame` (forbids valid non-monotone
+strap+axis trees like `bias -- right -- left`).
 
 ## Procedural layouts
 

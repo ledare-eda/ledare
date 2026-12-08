@@ -935,6 +935,7 @@ fn statement(statement: &Statement) -> P {
         StatementKind::Meet { a, b } => ("meet", vec![contact_set(a), contact_set(b)], k),
         StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),
         StatementKind::ExcludeFill { rows } => ("exclude_fill", rows.iter().map(name).collect(), k),
+        StatementKind::AlignAxes { items } => ("align_axes", items.iter().map(name).collect(), k),
     };
     call(word, args, keywords.entry(&statement.entry))
 }

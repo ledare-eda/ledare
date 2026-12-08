@@ -1409,6 +1409,11 @@ fn place_again(
         declarations.frames.push(DeclaredFrame {
             rows: rows.rows.iter().map(|r| declared(&r.name)).collect(),
             gaps: rows.stated.iter().map(stated_of).collect(),
+            images: original
+                .frames
+                .first()
+                .map(|f| f.images.clone())
+                .unwrap_or_default(),
             ..Default::default()
         });
         at.frames.push(Gaps {
@@ -1436,7 +1441,7 @@ fn place_again(
             )));
         }
         let mut k = 0;
-        for frame in &rows.frames {
+        for (frame_idx, frame) in rows.frames.iter().enumerate() {
             let n = frame.rows.len().saturating_sub(1);
             declarations.frames.push(DeclaredFrame {
                 name: frame.name.clone(),
@@ -1445,6 +1450,11 @@ fn place_again(
                     .iter()
                     .map(stated_of)
                     .collect(),
+                images: original
+                    .frames
+                    .get(frame_idx)
+                    .map(|f| f.images.clone())
+                    .unwrap_or_default(),
                 ..Default::default()
             });
             at.frames.push(Gaps {
@@ -1455,6 +1465,7 @@ fn place_again(
         }
         declarations.gaps = rows.frame_gaps.iter().map(stated_of).collect();
         declarations.align = original.align.clone();
+        declarations.align_links = original.align_links.clone();
     }
     declarations.meets = original.meets.clone();
     declarations.fill_groups = original.fill_groups.clone();

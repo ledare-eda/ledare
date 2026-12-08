@@ -1,0 +1,214 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two dual-axis subcells of deliberately different heights aligned with an unmirrored bias frame's
+    ground rail at one shared horizontal axis by `align_axes(left, right, ground_c)`
+    (proposals/frame_fill.md, step 11).
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def stage_one():
+    """Tall quad: M1 | M2 over tie over M3 | M4 with 10 um outer gaps."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vl := column(
+                        "vss",
+                        width = pin_width,
+                        to = ["top", "bottom"],
+                        pin = True,
+                        why = """
+                            the placer's m4 lands on the pin by via3, whose m3 pad on sky130A is 320
+                            nm across, wider than m3's least; on gf180mcuD m3's least holds it
+                        """,
+                    ),
+                    left_end(top, upper, tie, lower, bottom),
+                    right_end(top, upper, tie, lower, bottom),
+                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    top := rail("vss", contacts(upper, "vss"), vl, vr),
+                    t_drains1 := track(
+                        wire("outn1", contacts(upper, "outn1"), to = "left", pin = True),
+                        wire("outp1", contacts(upper, "outp1"), to = "right", pin = True),
+                    ),
+                    upper := row("M1 | M2", sd = "up"),
+                    t_gates1 := track(
+                        wire("inp1", gate(upper, "inp1"), to = "left", pin = True),
+                        wire("inn1", gate(upper, "inn1"), to = "right", pin = True),
+                    ),
+                    tie := rail("vss", vl, vr),
+                    t_gates2 := track(
+                        wire("inp2", gate(lower, "inp2"), to = "left", pin = True),
+                        wire("inn2", gate(lower, "inn2"), to = "right", pin = True),
+                    ),
+                    lower := row("M3 | M4", sd = "down"),
+                    t_drains2 := track(
+                        wire("outn2", contacts(lower, "outn2"), to = "left", pin = True),
+                        wire("outp2", contacts(lower, "outp2"), to = "right", pin = True),
+                    ),
+                    bottom := rail("vss", contacts(lower, "vss"), vl, vr),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"inp1": "inn1", "outn1": "outp1", "inp2": "inn2", "outn2": "outp2"},
+                        columns = {vl: vr},
+                    ),
+                    mirror_y(
+                        nets = {"inp1": "inp2", "inn1": "inn2", "outn1": "outn2", "outp1": "outp2"},
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            exact_gap(upper, tie, 10000),
+            exact_gap(tie, lower, 10000),
+        ],
+    )
+
+
+def stage_two():
+    """Shorter quad: M5 | M6 over tie over M7 | M8 with 2 um outer gaps."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vl := column(
+                        "vss",
+                        width = pin_width,
+                        to = ["top", "bottom"],
+                        pin = True,
+                        why = """
+                            the placer's m4 lands on the pin by via3, whose m3 pad on sky130A is 320
+                            nm across, wider than m3's least; on gf180mcuD m3's least holds it
+                        """,
+                    ),
+                    left_end(top, upper, tie, lower, bottom),
+                    right_end(top, upper, tie, lower, bottom),
+                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    top := rail("vss", contacts(upper, "vss"), vl, vr),
+                    t_drains1 := track(
+                        wire("outn3", contacts(upper, "outn3"), to = "left", pin = True),
+                        wire("outp3", contacts(upper, "outp3"), to = "right", pin = True),
+                    ),
+                    upper := row("M5 | M6", sd = "up"),
+                    t_gates1 := track(
+                        wire("inp3", gate(upper, "inp3"), to = "left", pin = True),
+                        wire("inn3", gate(upper, "inn3"), to = "right", pin = True),
+                    ),
+                    tie := rail("vss", vl, vr),
+                    t_gates2 := track(
+                        wire("inp4", gate(lower, "inp4"), to = "left", pin = True),
+                        wire("inn4", gate(lower, "inn4"), to = "right", pin = True),
+                    ),
+                    lower := row("M7 | M8", sd = "down"),
+                    t_drains2 := track(
+                        wire("outn4", contacts(lower, "outn4"), to = "left", pin = True),
+                        wire("outp4", contacts(lower, "outp4"), to = "right", pin = True),
+                    ),
+                    bottom := rail("vss", contacts(lower, "vss"), vl, vr),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"inp3": "inn3", "outn3": "outp3", "inp4": "inn4", "outn4": "outp4"},
+                        columns = {vl: vr},
+                    ),
+                    mirror_y(
+                        nets = {"inp3": "inp4", "inn3": "inn4", "outn3": "outn4", "outp3": "outp4"},
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            exact_gap(upper, tie, 3000),
+            exact_gap(tie, lower, 3000),
+        ],
+    )
+
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(stage_a),
+                right_end(stage_a),
+                vss_a := column("vss"),
+            ],
+            rows = [
+                stage_a := cells(
+                    stage_one(),
+                    above = [
+                        t_va_top := track(
+                            wire(
+                                "vss",
+                                contacts(stage_a, "vss"),
+                                va_top := via(vss_a),
+                                layer = "m4",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_y(axis = stage_a),
+            ],
+        ),
+        right := frame(
+            columns = [
+                left_end(stage_b),
+                right_end(stage_b),
+                vss_b := column("vss"),
+            ],
+            rows = [
+                stage_b := cells(
+                    stage_two(),
+                    above = [
+                        t_vb_top := track(
+                            wire(
+                                "vss",
+                                contacts(stage_b, "vss"),
+                                vb_top := via(vss_b),
+                                layer = "m4",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_y(axis = stage_b),
+            ],
+        ),
+        bias := frame(
+            columns = [
+                left_end(bias_row, ground_c),
+                bias_col := column("bias", to = "top", pin = "top"),
+                right_end(bias_row, ground_c),
+            ],
+            rows = [
+                t_bias := track(wire("bias", [gate(bias_row, "bias"), bias_col])),
+                bias_row := row("M9", sd = "down"),
+                ground_c := rail("vss", contacts(bias_row, "vss"), pin = True),
+            ],
+            straps = [
+                strap("bias", contacts(bias_row, "bias"), gate(bias_row, "bias")),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", va_gnd := via(vss_a), vb_gnd := via(vss_b), ground_c, layer = "m2"),
+    ],
+    statements = [
+        align_axes(left, right, ground_c),
+        above(va_top, va_gnd),
+        above(vb_top, vb_gnd),
+        least_gap(left, right, 6000),
+        least_gap(right, bias, 6000),
+        pass_through(stage_a, stage_b),
+    ],
+)

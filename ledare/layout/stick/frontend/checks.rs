@@ -3871,11 +3871,13 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                StatementKind::AlignAxes { .. } => {}
             }
         }
         if !duplicate_excluded {
             self.exclude_fill_spans();
         }
+        self.align_axes();
         // The nets of `single_cuts`: no `cuts` on their joins, and their
         // partners and images named too.
         for (net, &range) in &single {
@@ -3905,6 +3907,145 @@ impl<'a> Checker<'a> {
         }
         if !single.is_empty() {
             self.cuts_of_single(&single);
+        }
+    }
+
+    /// Check `align_axes(...)` statements: multi-frame layout only, distinct
+    /// frames per statement, shared-frame statements merged into one connected
+    /// group without assigning two different items to one frame, and no
+    /// `layout(align = ...)` when every frame is already covered.
+    fn align_axes(&mut self) {
+        let mut statements: Vec<(Span, &[Id])> = Vec::new();
+        for s in &self.v.statements {
+            if let StatementKind::AlignAxes { items } = &s.kind {
+                statements.push((s.range, items.as_slice()));
+            }
+        }
+        if statements.is_empty() {
+            return;
+        }
+        if self.v.frames.len() < 2 {
+            for &(range, _) in &statements {
+                self.fail(
+                    range,
+                    "this `align_axes` aligns frames side by side, but the layout has only one \
+                     frame",
+                );
+            }
+            return;
+        }
+        let frame_of = |item: Id| -> Option<usize> {
+            match &self.v.thing(item).def {
+                Def::Frame(_) => self.v.frames.iter().position(|&f| f == item),
+                Def::Rail(_) => self.v.thing(item).frame,
+                _ => None,
+            }
+        };
+        let mut groups: Vec<(BTreeMap<usize, Id>, Span)> = Vec::new();
+        let mut has_error = false;
+        for (range, items) in statements {
+            let mut own: BTreeMap<usize, Id> = BTreeMap::new();
+            let mut ok = true;
+            for &item in items {
+                let Some(f) = frame_of(item) else {
+                    ok = false;
+                    continue;
+                };
+                if let Some(&first) = own.get(&f) {
+                    ok = false;
+                    has_error = true;
+                    if first == item {
+                        self.fail(
+                            range,
+                            format!("{} is named twice in this `align_axes`", self.name(item)),
+                        );
+                    } else {
+                        let frame_desc = self.v.thing(self.v.frames[f]).label.as_ref().map_or_else(
+                            || "the same frame".to_string(),
+                            |label| format!("frame `{label}`"),
+                        );
+                        self.fail(
+                            range,
+                            format!(
+                                "{} and {} both belong to {frame_desc}: `align_axes` aligns at \
+                                 most one axis or rail of each frame",
+                                self.name(first),
+                                self.name(item),
+                            ),
+                        );
+                    }
+                } else {
+                    own.insert(f, item);
+                }
+            }
+            if !ok {
+                continue;
+            }
+            let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|(g, _)| own.keys().any(|f| g.contains_key(f)));
+            let first_range = meeting.first().map_or(range, |(_, r)| *r);
+            let mut merged = BTreeMap::new();
+            for (g, _) in meeting {
+                for (f, item) in g {
+                    merged.insert(f, item);
+                }
+            }
+            let mut conflict = false;
+            for (f, item) in own {
+                if let Some(&earlier) = merged.get(&f)
+                    && earlier != item
+                {
+                    conflict = true;
+                    has_error = true;
+                    let frame_desc = self.v.thing(self.v.frames[f]).label.as_ref().map_or_else(
+                        || "the same frame".to_string(),
+                        |label| format!("frame `{label}`"),
+                    );
+                    self.fail(
+                        range,
+                        format!(
+                            "this `align_axes` names {} of {frame_desc}, where an earlier \
+                             `align_axes` names {}: one frame can't stand level at two different \
+                             rows",
+                            self.name(item),
+                            self.name(earlier),
+                        ),
+                    );
+                } else {
+                    merged.insert(f, item);
+                }
+            }
+            groups = apart;
+            if !conflict {
+                groups.push((merged, first_range));
+            }
+        }
+        if has_error {
+            return;
+        }
+        groups.sort_by_key(|(_, range)| (range.start, range.end));
+        if groups.len() > 1 {
+            for (_, range) in groups.iter().skip(1) {
+                self.fail(
+                    *range,
+                    "this `align_axes` aligns frames apart from an earlier `align_axes`: frames \
+                     aligned by `align_axes` must form one connected group (or connect through a \
+                     shared frame)",
+                );
+            }
+            return;
+        }
+        if let Some((group, range)) = groups.first()
+            && group.len() == self.v.frames.len()
+            && self.v.align.is_some()
+        {
+            self.fail(
+                *range,
+                "this `align_axes` already aligns every frame of the layout, so \
+                 `layout(align = ...)` has no uncovered frame to align: drop `align` from \
+                 `layout(...)`",
+            );
         }
     }
 

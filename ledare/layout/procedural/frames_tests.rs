@@ -127,13 +127,15 @@ fn frames_refuse_their_arguments_in_their_words() {
         (
             "place_rows([left, right])",
             "`place_rows` takes `align = ` of frames, which is left out: \"top\", \"bottom\", \
-             or a tuple of rows' names, one of each frame, left to right, whose rails the \
-             frames stand level at, as frames side by side stand level",
+             or a tuple of rows' names, one of each frame, left to right, standing level at each \
+             row's rail, single-subcell horizontal axis, or self-image middle, as frames side by \
+             side stand level",
         ),
         (
             "place_rows([left, right], align = 1)",
             "`align` is an int: \"top\", \"bottom\", or a tuple of rows' names, one of each \
-             frame, left to right, whose rails the frames stand level at",
+             frame, left to right, standing level at each row's rail, single-subcell horizontal \
+             axis, or self-image middle",
         ),
         (
             "place_rows([left, right], gaps = [least_gap(\"pair\", \"ground\", 10)], align = \

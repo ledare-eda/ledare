@@ -80,15 +80,59 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         "cells_axis",
         &[("left", true, true), ("bias", false, false)],
     ),
+    // Step 11's: aligning frames side by side at their horizontal axes,
+    // including subcells of different heights, different-net axis rails,
+    // self-image passive rows, and procedural scripts.
+    (
+        "different_net_rails",
+        &[("left", false, true), ("right", false, true)],
+    ),
+    (
+        "self_image_cap_axis",
+        &[("mos", false, true), ("caps", false, true)],
+    ),
+    (
+        "subcells_axes_bottom",
+        &[
+            ("left", true, true),
+            ("right", true, true),
+            ("bias", false, false),
+        ],
+    ),
+    (
+        "subcells_axes_rail",
+        &[
+            ("left", true, true),
+            ("right", true, true),
+            ("bias", false, false),
+        ],
+    ),
+    (
+        "subcells_aligned_script",
+        &[
+            ("left", true, true),
+            ("right", true, true),
+            ("bias", false, false),
+        ],
+    ),
 ];
 
-/// The fixtures whose frames' ties stand level, so that each frame mirrored
-/// top to bottom is so about one height: `axes_level`'s by their
-/// correspondences, `axis_script`'s by a tie and a correspondence, and
+/// The fixtures whose frames' horizontal axes stand level, so that each frame
+/// mirrored top to bottom is so about one height: `axes_level`'s by their
+/// correspondences, `axis_script`'s by a tie and a correspondence,
 /// `edge_script`'s by a tie and a free correspondence of the vss rail's end
-/// at the right edge with itself, which the drawing reads of the lowering's
-/// points as it does any node's.
-const LEVEL: &[&str] = &["axes_level", "axis_script", "edge_script"];
+/// at the right edge with itself, and step 11's fixtures aligned by
+/// `align_axes` or procedural `align`.
+const LEVEL: &[&str] = &[
+    "axes_level",
+    "axis_script",
+    "edge_script",
+    "different_net_rails",
+    "self_image_cap_axis",
+    "subcells_axes_bottom",
+    "subcells_axes_rail",
+    "subcells_aligned_script",
+];
 
 /// The mirrored strips that hold no square in their mirrored parts, each
 /// fixture's on each PDK, by their frames: frames shorter than GF180MCU's

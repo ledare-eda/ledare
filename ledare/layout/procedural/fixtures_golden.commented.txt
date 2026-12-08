@@ -1502,7 +1502,7 @@ provenance:
   $frame.right: frames.stk.star:13:13: the offset of the frame `right`, as the rows place it
 
 == frames_align_left_out.stk.star
-frames_align_left_out.stk.star:9:5: `place_rows` takes `align = ` of frames, which is left out: "top", "bottom", or a tuple of rows' names, one of each frame, left to right, whose rails the frames stand level at, as frames side by side stand level
+frames_align_left_out.stk.star:9:5: `place_rows` takes `align = ` of frames, which is left out: "top", "bottom", or a tuple of rows' names, one of each frame, left to right, standing level at each row's rail, single-subcell horizontal axis, or self-image middle, as frames side by side stand level
     place_rows([left, right])
     ^^^^^^^^^^^^^^^^^^^^^^^^^
 

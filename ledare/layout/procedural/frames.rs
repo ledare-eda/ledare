@@ -48,7 +48,8 @@ pub(crate) const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exac
 
 /// What `align` is.
 const ALIGN: &str = "\"top\", \"bottom\", or a tuple of rows' names, one of each frame, left to \
-                     right, whose rails the frames stand level at";
+                     right, standing level at each row's rail, single-subcell horizontal axis, \
+                     or self-image middle";
 
 /// What `images` holds.
 const IMAGES: &str = "a list of pairs of rows of a capacitor, of capacitor units or of resistors, \

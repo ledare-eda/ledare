@@ -869,11 +869,21 @@ entries. A wire or rail of either frame may list it.
 
 Heights in two frames have nothing to do with each other, except where a strap
 joins two rails, or a wire of one frame lists something of the other, or `align`
-is written, or a `most_gap` bounds a join of one frame and a join of the other
-up and down (see [Stating a choice](#stating-a-choice)): `align = "top"` holds
-the tops of the frames' top rows level, and `align = "bottom"` the bottoms of
-their bottom rows. (Today's third way, the middles of two named rails, is a
-strap between the two rails.)
+or `align_axes` is written, or a `most_gap` bounds a join of one frame and a
+join of the other up and down (see [Stating a choice](#stating-a-choice)):
+`align = "top"` holds the tops of the frames' top rows level, and
+`align = "bottom"` the bottoms of their bottom rows. Without `align` or
+`align_axes`, inter-frame straps that join one rail of each frame hold those
+rails' middles level. `align_axes(item, ...)` in `statements` holds two or more
+frames' horizontal (`mirror_y`) axes and rails level at one height — across
+rails of different nets, subcells of different heights, or self-image passive
+rows — with no inter-frame strap required (see
+[Other statements](#other-statements)). Where `align_axes` covers only a subset
+of frames, the remaining frames align by `align = "top"` or `align = "bottom"`,
+or by inter-frame rail straps that connect them into one spanning tree without
+overconstraining any two frames on different rows. Two aligned axes must share
+grid parity (their difference in `2 * y` must be divisible by `2 * grid`); a
+half-step mismatch is refused, naming both frames and anchors.
 
 So where a column joins lines of two frames, nothing says which of its joins
 there stands above the other, and its run from one to the other would go up or
@@ -2832,6 +2842,7 @@ require(test: F<Bool>, *, why: Text) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
 exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
+align_axes(*items: Ref<Frame | Rail>) -> Statement
 ```
 
 | Statement | Means |
@@ -2851,11 +2862,12 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
 | `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows: their areas, kept from the fill. |
+| `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. A `Rail` argument places an unmirrored frame: in a frame with a whole-frame `mirror_y`, an off-axis rail is refused (telling the author to name the frame instead), while the frame's own axis rail is accepted as an alias. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
-too, but `abut`'s edges and the rows of `pass_through` and `exclude_fill`, which
-are written one by one. (In a symmetry statement `nets` and `columns` are dicts,
-and `nets` may be `schematic()`.)
+too, but `abut`'s edges, the rows of `pass_through` and `exclude_fill`, and the
+items of `align_axes`, which are written one by one. (In a symmetry statement
+`nets` and `columns` are dicts, and `nets` may be `schematic()`.)
 
 ### Stating a choice
 
@@ -3445,6 +3457,24 @@ rows or the drawn cell, as below.
   touching another statement's exclusion or an unnamed placed block's stated
   exclusion. The fill: their areas kept from the fill, merged where the PDK asks
   it.
+- **`align_axes(item, ...)`.** Reading: two or more items, each a `Frame` or a
+  `Rail` (including a resistor or diode row's `body` rail). `resolve`: a layout
+  of several frames, at most one item per frame, merging statements that share a
+  frame into one group (refusing conflicting items on a shared frame, disjoint
+  groups, and `layout(align = ...)` when every frame is already covered). The
+  expansion: each named frame resolves to its whole-frame `mirror_y`'s
+  single-row placement-time axis anchor (a self-image tap rail, a single-subcell
+  `cells` row named by `mirror_y(..., axis = row)`, or a self-image capacitor
+  row `a == b`), and each named rail places an unmirrored frame (in a frame with
+  a whole-frame `mirror_y`, an off-axis rail is refused and tells the author to
+  name the frame; the frame's own axis rail is accepted as an alias), emitting
+  `Declarations.align` when every frame is covered or a spanning tree
+  `Declarations.align_links` rooted at frame `0` combining with
+  `layout(align = "top" | "bottom")` or inter-frame rail straps. The placement
+  (`place_frames`) aligns each link on the PDK's grid (refusing unset subcell
+  axes, quarter-turned subcells, and half-grid parity mismatches), and the
+  lowering keeps each aligned pair level through `place_again`, `centroids`, and
+  the logical view.
 
 ### The symmetry statements and their listed points
 
@@ -3595,8 +3625,9 @@ those checks in some variants.
 - a `meet` of other than two whole sets, `contact_set(of, net)`; a
   `pass_through` that names no row, or names other than rows of cells; an
   `exclude_fill` that names no row, or names other than rows of cells, of
-  resistors or of a capacitor; a symmetry statement's `nets` that is neither a
-  literal dict nor `schematic()`, which takes no argument.
+  resistors or of a capacitor; an `align_axes` that names fewer than two items,
+  or names other than frames and rails; a symmetry statement's `nets` that is
+  neither a literal dict nor `schematic()`, which takes no argument.
 
 ### Each variant checks
 

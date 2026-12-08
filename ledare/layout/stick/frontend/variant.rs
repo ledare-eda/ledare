@@ -1222,6 +1222,12 @@ pub enum StatementKind {
         /// The rows of cells, resistors or capacitors, in the order written.
         rows: Vec<Id>,
     },
+    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
+    /// axes and rails at one height across frames side by side.
+    AlignAxes {
+        /// The frames and rails, in the order written.
+        items: Vec<Id>,
+    },
 }
 
 /// A point that the symmetry statements that compare it give no image.

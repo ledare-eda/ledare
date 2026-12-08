@@ -43,8 +43,8 @@ use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
 use ledare_literals::quoted;
 use placed::{
-    Align, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach,
-    Stepped,
+    Align, AlignLink, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach,
+    StepReach, Stepped,
 };
 use python_format::{format_fixed, format_g, true_divide};
 use tech::{LeastRows, Tech};
@@ -215,6 +215,29 @@ pub struct Frame {
     pub rows: Vec<Native>,
     pub gaps: Vec<StatedGap>,
     pub images: Vec<RowImage>,
+}
+
+/// One end of a vertical alignment link between frames
+/// (`declarations.proto`'s `AlignAnchor`): a frame's top row's top, its
+/// bottom row's bottom, or the horizontal axis (or rail middle) of one
+/// named row of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeclaredAlignAnchor {
+    Top,
+    Bottom,
+    Row(String),
+}
+
+/// One vertical alignment link between two frames (`declarations.proto`'s
+/// `AlignLink`): frame `frame` (`1..n-1`)'s `anchor` aligns with frame
+/// `reference` (its parent in a spanning tree rooted at frame `0`)'s
+/// `ref_anchor`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclaredAlignLink {
+    pub frame: usize,
+    pub reference: usize,
+    pub anchor: DeclaredAlignAnchor,
+    pub ref_anchor: DeclaredAlignAnchor,
 }
 
 /// The members and passive rows of one `exclude_fill` group
@@ -4872,11 +4895,39 @@ pub fn place_frames(
     apart: Option<&[i64]>,
     meets: &[Meet],
 ) -> Placing<Placement> {
+    place_frames_linked(
+        given,
+        frames,
+        gaps,
+        align,
+        &[],
+        rail_widths,
+        at,
+        apart,
+        meets,
+    )
+}
+
+/// Like [`place_frames`], with an optional tree of per-frame vertical
+/// alignment links (`Declarations.align_links`) in place of `align`.
+#[allow(clippy::too_many_arguments)]
+pub fn place_frames_linked(
+    given: &Given<'_>,
+    frames: &[Option<Frame>],
+    gaps: &[StatedGap],
+    align: &Value,
+    align_links: &[DeclaredAlignLink],
+    rail_widths: &[(String, Value)],
+    at: Option<&[Vec<i64>]>,
+    apart: Option<&[i64]>,
+    meets: &[Meet],
+) -> Placing<Placement> {
     owned(frames_placed(
         given,
         frames,
         gaps,
         align,
+        align_links,
         rail_widths,
         at,
         apart,
@@ -4892,6 +4943,7 @@ fn frames_placed(
     frames: &[Option<Frame>],
     gaps: &[StatedGap],
     align: &Value,
+    align_links: &[DeclaredAlignLink],
     rail_widths: &[(String, Value)],
     at: Option<&[Vec<i64>]>,
     apart: Option<&[i64]>,
@@ -4971,7 +5023,19 @@ fn frames_placed(
             return refused(wrong_frame_gap(pair[0], pair[1], gap));
         }
     }
-    let named = named_rows(&frames, align)?;
+    if !align_links.is_empty() && !matches!(align, Value::None) {
+        return refused("place_frames: specify either align or align_links, not both");
+    }
+    let ordered_links = if align_links.is_empty() {
+        Vec::new()
+    } else {
+        validate_align_links(&frames, align_links)?
+    };
+    let named = if ordered_links.is_empty() {
+        named_rows(&frames, align)?
+    } else {
+        Vec::new()
+    };
     let taps: Vec<(String, String)> = frames
         .iter()
         .flat_map(|f| {
@@ -5099,12 +5163,72 @@ fn frames_placed(
     let first = placed[0].clone();
     let mut moved: Vec<Placement> = vec![first.clone()];
     let mut offsets = vec![0];
-    let middles = rail_middles(tech, &frames, &placed, &named, align)?;
+    let named_twice = named_anchors(given, &frames, &placed, &named, align)?;
     let side = align.str();
+    let step = 2 * i128::from(tech.grid());
+    let mut dy_by_frame = vec![0i64; placed.len()];
+    let mut resolved_links: Vec<AlignLink> = Vec::with_capacity(ordered_links.len());
+    if !ordered_links.is_empty() {
+        for link in &ordered_links {
+            let own = resolve_anchor(
+                given,
+                &frames[link.frame],
+                &placed[link.frame],
+                &link.anchor,
+                "place_frames",
+            )?;
+            let target = resolve_anchor(
+                given,
+                &frames[link.reference],
+                &placed[link.reference],
+                &link.ref_anchor,
+                "place_frames",
+            )?;
+            let target_twice = target.twice_y + 2 * i128::from(dy_by_frame[link.reference]);
+            let diff = target_twice - own.twice_y;
+            if !(own.is_edge && target.is_edge) && diff.rem_euclid(step) != 0 {
+                if own.is_rail && target.is_rail {
+                    return refused(format!(
+                        "place_frames: frame {}'s rail and frame {}'s rail can't stand level on \
+                         the {} nm grid, the rails being {} and {} tall: make a tap row's a grid \
+                         step taller or shorter (rail_width)",
+                        quoted(&frames[link.reference].name),
+                        quoted(&frames[link.frame].name),
+                        tech.grid(),
+                        target.detail,
+                        own.detail,
+                    ));
+                }
+                return refused(format!(
+                    "place_frames: frame {}'s {} (at y = {} nm) and frame {}'s {} (at y = {} nm) \
+                     can't stand level on the {} nm grid (their axes differ by {} nm, which is \
+                     not a multiple of the grid): adjust a gap between mirrored rows inside one \
+                     of the frames or its subcell by a grid step so both axes share grid parity",
+                    quoted(&frames[link.reference].name),
+                    target.detail,
+                    halved(target_twice),
+                    quoted(&frames[link.frame].name),
+                    own.detail,
+                    halved(own.twice_y),
+                    tech.grid(),
+                    halved(diff),
+                ));
+            }
+            dy_by_frame[link.frame] = stacking::reached(diff / 2, "a frame")?;
+            resolved_links.push(AlignLink {
+                frame: link.frame,
+                reference: link.reference,
+                row: own.row,
+                ref_row: target.row,
+            });
+        }
+    }
     for k in 1..placed.len() {
         let native = &placed[k];
-        let dy = if !middles.is_empty() {
-            devices::floor(middles[0] - middles[k], 2)?
+        let dy = if !ordered_links.is_empty() {
+            dy_by_frame[k]
+        } else if !named_twice.is_empty() {
+            stacking::reached((named_twice[0] - named_twice[k]) / 2, "a frame")?
         } else if side == Some("bottom") {
             first.rows[first.rows.len() - 1].envelope.y0
                 - native.rows[native.rows.len() - 1].envelope.y0
@@ -5144,7 +5268,9 @@ fn frames_placed(
         offsets.push(dx);
     }
     let bridges: Vec<Vec<Bridge>> = moved.iter().map(|p| held_bridges(tech, p)).collect();
-    let aligned = if !named.is_empty() {
+    let aligned = if !resolved_links.is_empty() {
+        Align::Links(resolved_links)
+    } else if !named.is_empty() {
         Align::Named(named)
     } else if side == Some("top") {
         Align::Top
@@ -5292,66 +5418,348 @@ fn named_rows(frames: &[Frame], align: &Value) -> Placing<Vec<String>> {
     Ok(names)
 }
 
-/// Twice the middle of each frame's named row's rail across y, as placed
-/// alone, left to right; none where the frames align at their top or
-/// bottom rows (native.py's `_rail_middles`).
-fn rail_middles(
-    tech: &Tech,
+/// Half of `twice`, as a height in nm, ".5" where it is odd.
+fn halved(twice: i128) -> String {
+    let sign = if twice < 0 { "-" } else { "" };
+    let whole = twice.unsigned_abs();
+    let half = if whole % 2 == 1 { ".5" } else { "" };
+    format!("{sign}{}{half}", whole / 2)
+}
+
+/// Validate `links` for `frames`: `n - 1` links covering frames `1..n` once
+/// each and forming a spanning tree rooted at frame `0`, with every named row
+/// present in its frame, returned in topological order (parent before child).
+fn validate_align_links(
+    frames: &[Frame],
+    links: &[DeclaredAlignLink],
+) -> Placing<Vec<DeclaredAlignLink>> {
+    if links.len() + 1 != frames.len() {
+        return refused(format!(
+            "place_frames align_links needs {} links for {} frames, not {}",
+            frames.len() - 1,
+            frames.len(),
+            links.len()
+        ));
+    }
+    let mut by_frame: Vec<Option<DeclaredAlignLink>> = vec![None; frames.len()];
+    let check_anchor = |f_idx: usize, anchor: &DeclaredAlignAnchor| -> Placing<()> {
+        let DeclaredAlignAnchor::Row(name) = anchor else {
+            return Ok(());
+        };
+        let f = &frames[f_idx];
+        let rows: Vec<Value> = f.rows.iter().map(Native::name_value).collect();
+        if !rows.iter().any(|r| r.str() == Some(name.as_str())) {
+            let listed: Vec<String> = rows
+                .iter()
+                .map(|r| match r {
+                    Value::Str(s) => s.clone(),
+                    other => other.repr(),
+                })
+                .collect();
+            return refused(format!(
+                "place_frames align_links: frame {} has no row {} (its rows are {})",
+                quoted(&f.name),
+                quoted(name),
+                listed.join(", ")
+            ));
+        }
+        Ok(())
+    };
+    for link in links {
+        if link.frame == 0
+            || link.frame >= frames.len()
+            || link.reference >= frames.len()
+            || link.reference == link.frame
+        {
+            return refused(format!(
+                "place_frames align_links links frame {} to frame {}: expected distinct frames in \
+                 0..{} with frame >= 1",
+                link.frame,
+                link.reference,
+                frames.len()
+            ));
+        }
+        if by_frame[link.frame].is_some() {
+            return refused(format!(
+                "place_frames align_links links frame {} ({}) more than once",
+                link.frame,
+                quoted(&frames[link.frame].name)
+            ));
+        }
+        check_anchor(link.frame, &link.anchor)?;
+        check_anchor(link.reference, &link.ref_anchor)?;
+        by_frame[link.frame] = Some(link.clone());
+    }
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); frames.len()];
+    for (frame, link) in by_frame.iter().enumerate().skip(1) {
+        let link = link.as_ref().expect("every frame 1..n linked");
+        children[link.reference].push(frame);
+    }
+    let mut ordered = Vec::with_capacity(links.len());
+    let mut queue = std::collections::VecDeque::from([0usize]);
+    while let Some(parent) = queue.pop_front() {
+        for &child in &children[parent] {
+            ordered.push(by_frame[child].clone().expect("child linked"));
+            queue.push_back(child);
+        }
+    }
+    if ordered.len() != links.len() {
+        return refused(
+            "place_frames align_links forms a cycle instead of a tree rooted at frame 0",
+        );
+    }
+    Ok(ordered)
+}
+
+/// One resolved alignment anchor in a placed frame: its row name, twice its
+/// vertical coordinate (`2 * y`), whether it is a rail or a frame edge, and
+/// a short label for parity refusal messages.
+struct ResolvedAnchor {
+    row: String,
+    twice_y: i128,
+    is_rail: bool,
+    is_edge: bool,
+    detail: String,
+}
+
+/// Resolve `anchor` in `frame`'s placed `native` rows.
+fn resolve_anchor(
+    given: &Given<'_>,
+    frame: &Frame,
+    native: &Placement,
+    anchor: &DeclaredAlignAnchor,
+    context: &str,
+) -> Placing<ResolvedAnchor> {
+    match anchor {
+        DeclaredAlignAnchor::Top => {
+            let row = &native.rows[0];
+            Ok(ResolvedAnchor {
+                row: row.name.clone(),
+                twice_y: 2 * i128::from(row.envelope.y1),
+                is_rail: false,
+                is_edge: true,
+                detail: format!("top of row {}", quoted(&row.name)),
+            })
+        }
+        DeclaredAlignAnchor::Bottom => {
+            let row = &native.rows[native.rows.len() - 1];
+            Ok(ResolvedAnchor {
+                row: row.name.clone(),
+                twice_y: 2 * i128::from(row.envelope.y0),
+                is_rail: false,
+                is_edge: true,
+                detail: format!("bottom of row {}", quoted(&row.name)),
+            })
+        }
+        DeclaredAlignAnchor::Row(name) => {
+            let found: Vec<(usize, &Row)> = native
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.name == *name)
+                .collect();
+            let [(row_idx, row)] = found.as_slice() else {
+                return Err(Failure::Error(Error::value(format!(
+                    "{} values to unpack (expected 1{})",
+                    if found.is_empty() {
+                        "not enough"
+                    } else {
+                        "too many"
+                    },
+                    if found.is_empty() { ", got 0" } else { "" }
+                ))));
+            };
+            if let Some(rail) = &row.rail {
+                let rect = rail.shape.rect;
+                return Ok(ResolvedAnchor {
+                    row: name.clone(),
+                    twice_y: i128::from(rect.y0) + i128::from(rect.y1),
+                    is_rail: true,
+                    is_edge: false,
+                    detail: format!("{name}'s {} nm", rect.height()),
+                });
+            }
+            if matches!(row.declaration, Native::Instances(_)) {
+                let [cell] = row.placements.as_slice() else {
+                    return refused(format!(
+                        "{context}: row {} of frame {} has no rail and places no subcell alone; \
+                         frames align at named rows' rails, single-subcell rows of cells with a \
+                         recorded horizontal axis, or self-image passive rows",
+                        quoted(name),
+                        quoted(&frame.name)
+                    ));
+                };
+                if !given.children.subcells.contains_key(&cell.name) {
+                    return refused(format!(
+                        "{context}: row {} of frame {} has no rail and places no subcell alone; \
+                         frames align at named rows' rails, single-subcell rows of cells with a \
+                         recorded horizontal axis, or self-image passive rows",
+                        quoted(name),
+                        quoted(&frame.name)
+                    ));
+                }
+                if cell.transform.rotation.rem_euclid(180) == 90 {
+                    return refused(format!(
+                        "{context}: row {} of frame {} turns subcell `{}` by {}, which lays its \
+                         horizontal axis across, where no height can stand on it",
+                        quoted(name),
+                        quoted(&frame.name),
+                        cell.name,
+                        cell.transform.rotation
+                    ));
+                }
+                let geometry = given.children.cells.get(&cell.cell).and_then(|lib| {
+                    lib.cells.iter().find_map(|c| match &c.body {
+                        Some(cell_rust_proto::ledare::cell::Body::Geometry(g))
+                            if c.name == lib.top =>
+                        {
+                            Some(g)
+                        }
+                        _ => None,
+                    })
+                });
+                let Some(own) = geometry.and_then(|g| g.twice_axis_y) else {
+                    let unsettled = geometry.map(|g| g.axis_unsettled.as_str()).unwrap_or("");
+                    let why = if unsettled.is_empty() {
+                        "its layout says of no height that it is its own image about it: a \
+                         diagram's `mirror_y` without `within` in its one frame, or a script's \
+                         `top_to_bottom(axis = ...)`, says it"
+                    } else {
+                        unsettled
+                    };
+                    return refused(format!(
+                        "{context}: row {} of frame {} places subcell `{}`, whose own drawing \
+                         records no horizontal axis: {why}",
+                        quoted(name),
+                        quoted(&frame.name),
+                        cell.name
+                    ));
+                };
+                let beyond = || {
+                    Failure::Error(Error::Overflow(format!(
+                        "{context}: subcell `{}` in row {} of frame {} moves its axis past 128 \
+                         bits",
+                        cell.name,
+                        quoted(name),
+                        quoted(&frame.name)
+                    )))
+                };
+                let (_, low) = cell.transform.wide_point(0, 0).ok_or_else(beyond)?;
+                let (_, high) = cell.transform.wide_point(0, 1).ok_or_else(beyond)?;
+                let twice_y = (high - low) * i128::from(own) + 2 * low;
+                return Ok(ResolvedAnchor {
+                    row: name.clone(),
+                    twice_y,
+                    is_rail: false,
+                    is_edge: false,
+                    detail: format!("subcell `{}` in row {}", cell.name, quoted(name)),
+                });
+            }
+            if frame
+                .images
+                .iter()
+                .any(|img| img.a == img.b && img.a == *row_idx)
+            {
+                let bounds = devices::bounding(
+                    native
+                        .owners
+                        .entries
+                        .iter()
+                        .filter(|(shape, owner)| owner == name && !shape.net.is_empty())
+                        .map(|(shape, _)| shape.rect),
+                )?;
+                let twice_y = i128::from(bounds.y0) + i128::from(bounds.y1);
+                return Ok(ResolvedAnchor {
+                    row: name.clone(),
+                    twice_y,
+                    is_rail: false,
+                    is_edge: false,
+                    detail: format!("self-image row {}", quoted(name)),
+                });
+            }
+            if frame
+                .images
+                .iter()
+                .any(|img| img.a != img.b && (img.a == *row_idx || img.b == *row_idx))
+            {
+                return refused(format!(
+                    "{context}: row {} of frame {} is paired with another passive row rather than \
+                     its own image; aligning frames at a horizontal axis anchors a single row (a \
+                     rail, a single-subcell row of cells, or a self-image passive row): add a \
+                     rail on the axis or wrap the frame in a subcell",
+                    quoted(name),
+                    quoted(&frame.name)
+                ));
+            }
+            refused(format!(
+                "{context}: row {} of frame {} has no rail; frames align at named rows' rails, a \
+                 tap row's or a resistor or diode row's tap's, a single-subcell row of cells with \
+                 a recorded horizontal axis, or a self-image passive row",
+                quoted(name),
+                quoted(&frame.name)
+            ))
+        }
+    }
+}
+
+/// Twice the vertical anchor coordinate of each frame's named row, as placed
+/// alone, left to right; empty where the frames align at their top or bottom
+/// rows or via `align_links`.
+fn named_anchors(
+    given: &Given<'_>,
     frames: &[Frame],
     placed: &[Placement],
     named: &[String],
     align: &Value,
-) -> Placing<Vec<i64>> {
-    let mut middles = Vec::new();
-    let mut heights = Vec::new();
-    for ((name, f), native) in named.iter().zip(frames).zip(placed) {
-        let found: Vec<&Row> = native.rows.iter().filter(|r| r.name == *name).collect();
-        let [row] = found.as_slice() else {
-            return Err(Failure::Error(Error::value(format!(
-                "{} values to unpack (expected 1{})",
-                if found.is_empty() {
-                    "not enough"
-                } else {
-                    "too many"
-                },
-                if found.is_empty() { ", got 0" } else { "" }
-            ))));
-        };
-        let Some(rail) = &row.rail else {
-            // A row of cells' cells' rails are its pins, of no row's.
-            let cells = if matches!(row.declaration, Native::Instances(_)) {
-                ": a frame of rows of cells aligns at a tap row that it holds, or at its top \
-                 or bottom"
-            } else {
-                ""
-            };
-            return refused(format!(
-                "place_frames align={}: row {} of frame {} has no rail; frames align at named \
-                 rows' rails, a tap row's or a resistor row's tap's{cells}",
-                align.repr(),
-                quoted(name),
-                quoted(&f.name)
-            ));
-        };
-        let rail = rail.shape.rect;
-        middles.push(rail.y0 + rail.y1);
-        heights.push(format!("{name}'s {} nm", rail.height()));
+) -> Placing<Vec<i128>> {
+    if named.is_empty() {
+        return Ok(Vec::new());
     }
-    let step = 2 * tech.grid();
-    if middles
+    let context = format!("place_frames align={}", align.repr());
+    let mut anchors = Vec::with_capacity(named.len());
+    for ((name, f), native) in named.iter().zip(frames).zip(placed) {
+        anchors.push(resolve_anchor(
+            given,
+            f,
+            native,
+            &DeclaredAlignAnchor::Row(name.clone()),
+            &context,
+        )?);
+    }
+    let step = 2 * i128::from(given.tech.grid());
+    let all_rails = anchors.iter().all(|a| a.is_rail);
+    if let Some((k, bad)) = anchors
         .iter()
-        .any(|m| (m - middles[0]).rem_euclid(step) != 0)
+        .enumerate()
+        .skip(1)
+        .find(|(_, a)| (a.twice_y - anchors[0].twice_y).rem_euclid(step) != 0)
     {
+        if all_rails {
+            let heights: Vec<&str> = anchors.iter().map(|a| a.detail.as_str()).collect();
+            return refused(format!(
+                "{context}: the rails' middles can't stand level on the {} nm grid, the rails \
+                 being {} tall: make a tap row's a grid step taller or shorter (rail_width)",
+                given.tech.grid(),
+                heights.join(", ")
+            ));
+        }
+        let diff = anchors[0].twice_y - bad.twice_y;
         return refused(format!(
-            "place_frames align={}: the rails' middles can't stand level on the {} nm grid, \
-             the rails being {} tall: make a tap row's a grid step taller or shorter \
-             (rail_width)",
-            align.repr(),
-            tech.grid(),
-            heights.join(", ")
+            "{context}: frame {}'s {} (at y = {} nm) and frame {}'s {} (at y = {} nm) can't \
+             stand level on the {} nm grid (their axes differ by {} nm, which is not a multiple \
+             of the grid): adjust a gap between mirrored rows inside one of the frames or its \
+             subcell by a grid step so both axes share grid parity",
+            quoted(&frames[0].name),
+            anchors[0].detail,
+            halved(anchors[0].twice_y),
+            quoted(&frames[k].name),
+            bad.detail,
+            halved(bad.twice_y),
+            given.tech.grid(),
+            halved(diff),
         ));
     }
-    Ok(middles)
+    Ok(anchors.into_iter().map(|a| a.twice_y).collect())
 }
 
 /// The box of `rows`' envelopes.
@@ -5650,7 +6058,35 @@ fn merged(
     let place = match &align {
         Align::Top => "their top rows' tops".to_string(),
         Align::Bottom => "their bottom rows' bottoms".to_string(),
-        Align::Named(names) => format!("the middles of rows {}'s rails", names.join(", ")),
+        Align::Named(names) => {
+            let all_rails = names.iter().zip(&placed).all(|(name, native)| {
+                native
+                    .rows
+                    .iter()
+                    .find(|r| r.name == *name)
+                    .is_some_and(|r| r.rail.is_some())
+            });
+            if all_rails {
+                format!("the middles of rows {}'s rails", names.join(", "))
+            } else {
+                format!("the horizontal axes of rows {}", names.join(", "))
+            }
+        }
+        Align::Links(links) => {
+            let parts: Vec<String> = links
+                .iter()
+                .map(|link| {
+                    format!(
+                        "{}:{} to {}:{}",
+                        frames[link.frame].name,
+                        link.row,
+                        frames[link.reference].name,
+                        link.ref_row
+                    )
+                })
+                .collect();
+            format!("linked rows ({})", parts.join(", "))
+        }
     };
     let mut lines = vec![format!(
         "Native frames, left to right, aligned at {place}; gaps between them (nm): {}, stated \

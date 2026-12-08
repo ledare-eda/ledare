@@ -228,12 +228,16 @@ to bottom and about what (below), which states nothing until `place_rows` takes
 it, and `place_rows` takes two frames or more, left to right, each placed about
 an axis of its own, the gaps between neighbouring frames in its `gaps`, each
 named by the two frames' names, and `align`, where they stand level: `"top"`,
-`"bottom"`, or a tuple of rows' names, one of each frame, left to right, whose
-rails stand at one height. Placement spaces frames side by side by their rows'
-drawn shapes, not by the boxes that `exclude_fill` statements draw, so where two
-frames carry separate statements whose drawn boxes stand nearer than the PDK's
-fill-exclusion space (DE.4 on gf180mcuD), `finish` refuses them; widen the gap
-between the frames in `place_rows`' `gaps`.
+`"bottom"`, or a tuple of rows' names, one of each frame, left to right, each
+naming a rail (tap row or resistor/diode body rail), a single-subcell `cells`
+row whose subcell records a horizontal axis (`top_to_bottom(axis = ...)` or a
+stick subcell's `mirror_y`, not quarter-turned), or a self-image passive row
+declared in `images = [(r, r)]`, standing level at their horizontal axes (whose
+`2 * y` coordinates must agree modulo `2 * grid`). Placement spaces frames side
+by side by their rows' drawn shapes, not by the boxes that `exclude_fill`
+statements draw, so where two frames carry separate statements whose drawn boxes
+stand nearer than the PDK's fill-exclusion space (DE.4 on gf180mcuD), `finish`
+refuses them; widen the gap between the frames in `place_rows`' `gaps`.
 
 **Row images** (`images = [...]` on `frame`, or on a single-frame `place_rows`)
 state that two rows of a capacitor, of capacitor units or of resistors of that
@@ -303,7 +307,8 @@ place_rows([left, right], gaps = [least_gap("left", "right", 500)], align = "bot
 A frame among several may hold rows of cells, and so subcells, as a diagram's
 does: the rows' placement places them as one frame's rows, about its own axis,
 their cells' shapes keeping the frames apart, and a frame of rows of cells
-aligns at a tap row that it holds or at its top or bottom
+aligns at a tap row that it holds, at a single-subcell `cells` row whose subcell
+records a horizontal axis, or at its top or bottom
 ([layout.md, Frames side by side](layout.md#frames-side-by-side)). A `meet`
 joins two rows of one frame's list, and the host refuses one whose rows stand in
 two frames (`cells_frames.stk.star`), as the placement does.

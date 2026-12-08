@@ -419,12 +419,30 @@ pub(crate) fn gap_of(m: &view::Gap) -> Result<Gap, String> {
     }
 }
 
-/// The alignment (`_align_of`): refused where it is set to neither, or to a
-/// side that is neither top nor bottom.
+/// The alignment (`_align_of`): refused where it is set to none of its
+/// forms, to a side that is neither top nor bottom, or to a link with a
+/// negative frame index.
 fn align_of(m: &view::Align) -> Result<Align, String> {
     use view::align::{Align as A, Side};
     match &m.align {
         Some(A::Rows(named)) => Ok(Align::Named(named.rows.clone())),
+        Some(A::Links(links)) => {
+            let mut out = Vec::with_capacity(links.links.len());
+            for (k, link) in links.links.iter().enumerate() {
+                let frame = usize::try_from(link.frame)
+                    .map_err(|_| format!("align.links[{k}]: frame {} is negative", link.frame))?;
+                let reference = usize::try_from(link.reference).map_err(|_| {
+                    format!("align.links[{k}]: reference {} is negative", link.reference)
+                })?;
+                out.push(placed::AlignLink {
+                    frame,
+                    reference,
+                    row: link.row.clone(),
+                    ref_row: link.ref_row.clone(),
+                });
+            }
+            Ok(Align::Links(out))
+        }
         None => Err("align is set, but is neither a side nor rows".to_string()),
         Some(A::Side(EnumValue::Known(Side::TOP))) => Ok(Align::Top),
         Some(A::Side(EnumValue::Known(Side::BOTTOM))) => Ok(Align::Bottom),

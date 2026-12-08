@@ -25,6 +25,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows.facing import Edges
 from ledare.layout.rows.placed import (
     Align,
+    AlignLink,
     Apart,
     Gap,
     MatchedGroup,
@@ -228,12 +229,27 @@ class Rows:
         """Each frame's row that the alignment holds where it stands, by its
         index in ``rows``, left to right (`placed.aligned`). Refused, frame
         by frame as `placed.aligned` reads them, where it can't be read: a
-        frame that holds no row, and, but for frames aligned at their tops
-        or bottoms, a frame of which the alignment names no row, or names
-        one that isn't of it; a request's rows that the decoding takes, which
-        `placed.aligned` would fail on (decisions/routing.md, "The
-        lowering's requests and its results ... are messages ...")."""
+        frame that holds no row, an invalid `AlignLink` spanning tree, or,
+        but for frames aligned at their tops or bottoms, a frame of which
+        the alignment names no row, or names one that isn't of it; a
+        request's rows that the decoding takes, which `placed.aligned` would
+        fail on (decisions/routing.md, "The lowering's requests and its
+        results ... are messages ...")."""
         frames = [f.name for f in self.frames]
+        if (
+            isinstance(self.align, tuple)
+            and self.align
+            and isinstance(self.align[0], AlignLink)
+        ):
+            try:
+                return aligned(
+                    frames,
+                    [r.frame for r in self.rows],
+                    [r.name for r in self.rows],
+                    self.align,
+                )
+            except (ValueError, TypeError) as error:
+                raise LayoutError(str(error)) from None
         own: dict[str, list[str]] = {}
         for r in self.rows:
             own.setdefault(r.frame, []).append(r.name)

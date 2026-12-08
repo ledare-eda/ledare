@@ -62,7 +62,10 @@ pub fn declared(declarations: &message::Declarations) -> Read<message::Declarati
         && frame.name.is_empty()
         && !frame.other
     {
-        if declarations.align.is_set() || !declarations.gaps.is_empty() {
+        if declarations.align.is_set()
+            || !declarations.align_links.is_empty()
+            || !declarations.gaps.is_empty()
+        {
             return Err(refused(
                 "the rows of one frame of no name, place_rows's, have no gaps between frames \
                  and no alignment"
@@ -83,7 +86,17 @@ pub fn declared(declarations: &message::Declarations) -> Read<message::Declarati
         found.frames.push(made);
     }
     found.gaps = between;
-    found.align = buffa::MessageField::some(value_message(&align(declarations.align.as_option())?));
+    if !declarations.align_links.is_empty() {
+        if declarations.align.is_set() {
+            return Err(refused(
+                "the frames' align and align_links cannot both be set".to_string(),
+            ));
+        }
+        found.align_links = declarations.align_links.clone();
+    } else {
+        found.align =
+            buffa::MessageField::some(value_message(&align(declarations.align.as_option())?));
+    }
     Ok(found)
 }
 

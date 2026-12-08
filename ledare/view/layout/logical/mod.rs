@@ -807,37 +807,107 @@ fn row_gaps(rows: &Rows) -> (BTreeMap<String, RowGap>, BTreeMap<String, RowGap>)
     (above, below)
 }
 
-/// Each frame's row that the frames' alignment holds level with the first
-/// frame's, by its index in `rows.rows`, frame by frame, left to right, as
-/// the lowering reads it (placed.rs's `aligned`, which row_places.rs's
-/// `frame_rows` ties each to the first frame's): a frame's top row where the
-/// frames are aligned at their tops, its bottom row where at their bottoms,
-/// else the row of it that the alignment names. None where it can't be read,
-/// which the lowering refuses.
-fn aligned_rows(rows: &Rows) -> Option<Vec<usize>> {
+/// For each frame `k >= 1`, the alignment link `(reference, own_row, ref_row)`
+/// tying frame `k`'s `own_row` to its parent frame `reference`'s `ref_row` in
+/// the spanning tree rooted at frame `0`, indexed by `k - 1`. None where the
+/// alignment can't be read, which the lowering refuses.
+fn align_links(rows: &Rows) -> Option<Vec<(usize, usize, usize)>> {
     use placed_rust_proto::ledare::rows::align;
     let stated = rows.align.as_option()?.align.as_ref()?;
-    let mut found = Vec::with_capacity(rows.frames.len());
-    for (k, frame) in rows.frames.iter().enumerate() {
-        let mut own = rows
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.frame == frame.name)
-            .map(|(i, _)| i);
-        found.push(match stated {
-            align::Align::Side(side) => match side.as_known()? {
-                align::Side::TOP => own.next()?,
-                align::Side::BOTTOM => own.next_back()?,
-                _ => return None,
-            },
-            align::Align::Rows(named) => {
-                let name = named.rows.get(k)?;
-                own.find(|&i| &rows.rows[i].name == name)?
-            }
-        });
+    if rows.frames.is_empty() {
+        return Some(Vec::new());
     }
-    Some(found)
+    let frame_rows: Vec<Vec<usize>> = rows
+        .frames
+        .iter()
+        .map(|frame| {
+            rows.rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.frame == frame.name)
+                .map(|(i, _)| i)
+                .collect()
+        })
+        .collect();
+    if frame_rows.iter().any(Vec::is_empty) {
+        return None;
+    }
+    match stated {
+        align::Align::Side(side) => {
+            let pick = |indices: &[usize]| -> Option<usize> {
+                match side.as_known()? {
+                    align::Side::TOP => indices.first().copied(),
+                    align::Side::BOTTOM => indices.last().copied(),
+                    _ => None,
+                }
+            };
+            let first = pick(&frame_rows[0])?;
+            let mut out = Vec::with_capacity(rows.frames.len().saturating_sub(1));
+            for indices in &frame_rows[1..] {
+                out.push((0, pick(indices)?, first));
+            }
+            Some(out)
+        }
+        align::Align::Rows(named) => {
+            let find = |k: usize| -> Option<usize> {
+                let name = named.rows.get(k)?;
+                frame_rows[k]
+                    .iter()
+                    .copied()
+                    .find(|&i| &rows.rows[i].name == name)
+            };
+            let first = find(0)?;
+            let mut out = Vec::with_capacity(rows.frames.len().saturating_sub(1));
+            for k in 1..rows.frames.len() {
+                out.push((0, find(k)?, first));
+            }
+            Some(out)
+        }
+        align::Align::Links(links) => {
+            if links.links.len() + 1 != rows.frames.len() {
+                return None;
+            }
+            let mut ordered: Vec<Option<(usize, usize, usize)>> = vec![None; links.links.len()];
+            for link in &links.links {
+                let frame = usize::try_from(link.frame).ok()?;
+                let reference = usize::try_from(link.reference).ok()?;
+                if frame == 0
+                    || frame >= rows.frames.len()
+                    || reference >= rows.frames.len()
+                    || reference == frame
+                {
+                    return None;
+                }
+                if ordered[frame - 1].is_some() {
+                    return None;
+                }
+                let own_row = frame_rows[frame]
+                    .iter()
+                    .copied()
+                    .find(|&i| rows.rows[i].name == link.row)?;
+                let ref_row = frame_rows[reference]
+                    .iter()
+                    .copied()
+                    .find(|&i| rows.rows[i].name == link.ref_row)?;
+                ordered[frame - 1] = Some((reference, own_row, ref_row));
+            }
+            let resolved: Vec<(usize, usize, usize)> =
+                ordered.into_iter().collect::<Option<_>>()?;
+            // Reject cycles so the walk to frame 0 always terminates.
+            for start in 1..rows.frames.len() {
+                let mut cur = start;
+                let mut steps = 0;
+                while cur != 0 {
+                    steps += 1;
+                    if steps >= rows.frames.len() {
+                        return None;
+                    }
+                    cur = resolved[cur - 1].0;
+                }
+            }
+            Some(resolved)
+        }
+    }
 }
 
 /// What the gaps between rows `a` and `b` of one frame make of the two, each
@@ -925,7 +995,7 @@ fn row_places(rows: &Rows, gap_below: &BTreeMap<String, RowGap>) -> BTreeMap<Str
         return out;
     };
     let by = &rows.rows[stays].name;
-    let aligned = aligned_rows(rows);
+    let links = align_links(rows);
     for (i, r) in rows.rows.iter().enumerate() {
         let same_frame = rows.frames.is_empty() || r.frame == rows.rows[stays].frame;
         let place = if i == stays {
@@ -937,20 +1007,47 @@ fn row_places(rows: &Rows, gap_below: &BTreeMap<String, RowGap>) -> BTreeMap<Str
                 (None, None) => RowPlace::Held { by: by.clone() },
             }
         } else {
-            // Its frame's stack is tied to the first frame's at their
-            // aligned rows alone: from the row to its frame's aligned row,
-            // across to the first frame's, and on to the row that stays.
+            // Walk the alignment link chain from this frame back to frame 0,
+            // checking gaps along each frame segment to `stays`.
             let frame = rows.frames.iter().position(|f| f.name == r.frame);
-            match (&aligned, frame) {
-                (Some(aligned), Some(k)) => {
-                    let (open_own, unknown_own) = between(rows, gap_below, i, aligned[k]);
-                    let (open_first, unknown_first) = between(rows, gap_below, aligned[0], stays);
-                    match (open_own.or(open_first), unknown_own.or(unknown_first)) {
-                        (Some(why), _) => RowPlace::Moves {
+            match (&links, frame) {
+                (Some(links), Some(k)) if k > 0 => {
+                    let mut cur_frame = k;
+                    let mut cur_row = i;
+                    let mut open: Option<(String, usize, usize)> = None;
+                    let mut unknown: Option<String> = None;
+                    let mut last_link = None;
+                    while cur_frame > 0 {
+                        let (reference, own_row, ref_row) = links[cur_frame - 1];
+                        let (o, u) = between(rows, gap_below, cur_row, own_row);
+                        if open.is_none()
+                            && let Some(why) = o
+                        {
+                            open = Some((why, own_row, ref_row));
+                        }
+                        if unknown.is_none() {
+                            unknown = u;
+                        }
+                        last_link = Some((own_row, ref_row));
+                        cur_frame = reference;
+                        cur_row = ref_row;
+                    }
+                    let (o, u) = between(rows, gap_below, cur_row, stays);
+                    if open.is_none()
+                        && let Some(why) = o
+                        && let Some((own_row, ref_row)) = last_link
+                    {
+                        open = Some((why, own_row, ref_row));
+                    }
+                    if unknown.is_none() {
+                        unknown = u;
+                    }
+                    match (open, unknown) {
+                        (Some((why, own_row, ref_row)), _) => RowPlace::Moves {
                             why: format!(
                                 "{why}, and the frames' alignment holds only row `{}` level with \
                                  row `{}`",
-                                rows.rows[aligned[k]].name, rows.rows[aligned[0]].name
+                                rows.rows[own_row].name, rows.rows[ref_row].name
                             ),
                         },
                         (None, Some(why)) => RowPlace::Unknown { why },

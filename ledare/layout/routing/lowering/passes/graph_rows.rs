@@ -2313,12 +2313,46 @@ fn apart_in_solve<S: Solver + Clone>(
     a: &str,
     b: &str,
 ) -> bool {
-    let Ok(aligned) = rows.aligned() else {
+    if a == b {
+        return false;
+    }
+    let Ok(links) = rows.align_links() else {
         return false;
     };
     let pinned = |name: &str| constraints.pinned.contains_key(&format!("$row.{name}"));
-    let level = |name: &str| aligned.iter().any(|&k| rows.rows[k].name == name);
-    !(a == b || (pinned(a) && pinned(b)) || (level(a) && level(b)))
+    if pinned(a) && pinned(b) {
+        return false;
+    }
+    let Some(start) = rows.rows.iter().position(|r| r.name == a) else {
+        return true;
+    };
+    let Some(target) = rows.rows.iter().position(|r| r.name == b) else {
+        return true;
+    };
+    let mut stack = vec![start];
+    let mut seen = vec![false; rows.rows.len()];
+    seen[start] = true;
+    while let Some(cur) = stack.pop() {
+        if cur == target {
+            return false;
+        }
+        for &(_, _, row, ref_row) in &links {
+            let next = if row == cur {
+                Some(ref_row)
+            } else if ref_row == cur {
+                Some(row)
+            } else {
+                None
+            };
+            if let Some(n) = next
+                && !seen[n]
+            {
+                seen[n] = true;
+                stack.push(n);
+            }
+        }
+    }
+    true
 }
 
 /// The refusal of a frame of no row where the cell's edges move with its
