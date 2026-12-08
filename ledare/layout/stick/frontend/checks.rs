@@ -59,6 +59,11 @@ pub(crate) struct Index<'v> {
     /// What joins each column: the line where, the via, and the layer of
     /// what it joins there (a wire's, m1 for a rail, a strap's).
     pub landings: BTreeMap<Id, Vec<(Id, Id, String)>>,
+    /// Column vias bracketed with contacts of a `Def::Cells` row on the
+    /// column's own layer: in expansion such a landing can become a flush
+    /// cell-pin node (with no orderable metal of its own) or continue an
+    /// upright rail pin (splitting the column into separate runs).
+    pub flush_cell_vias: BTreeSet<Id>,
     /// Each column's height in its frame's lines, top and bottom, an edge
     /// that it reaches past every line; `None` for one that no line of its
     /// frame joins and that reaches no edge.
@@ -107,6 +112,7 @@ impl<'v> Index<'v> {
             column: BTreeMap::new(),
             ends: BTreeMap::new(),
             landings: BTreeMap::new(),
+            flush_cell_vias: BTreeSet::new(),
             span: BTreeMap::new(),
             layers: BTreeMap::new(),
             maybe: BTreeMap::new(),
@@ -166,6 +172,23 @@ impl<'v> Index<'v> {
             match &thing.def {
                 Def::Wire(wire) => {
                     index.metal(&wire.net, &wire.layer);
+                    for item in &wire.joins {
+                        if let Item::Group(joins) = item
+                            && joins.iter().any(|j| match j {
+                                Join::Contacts(c) => index.cells(c.of),
+                                Join::Gate(g) => index.cells(g.of),
+                                _ => false,
+                            })
+                        {
+                            for join in joins {
+                                if let Join::Via(via) = join
+                                    && variant.column(variant.via(*via).column).layer == wire.layer
+                                {
+                                    index.flush_cell_vias.insert(*via);
+                                }
+                            }
+                        }
+                    }
                     for join in wire.joins.iter().flat_map(Item::joins) {
                         match join {
                             Join::Via(via) => {
@@ -200,6 +223,23 @@ impl<'v> Index<'v> {
         }
         for strap in all_straps(variant) {
             index.metal(&strap.net, &strap.layer);
+            for item in &strap.joins {
+                if let Item::Group(joins) = item
+                    && joins.iter().any(|j| match j {
+                        StrapJoin::Contacts(c) => index.cells(c.of),
+                        StrapJoin::Gate(g) => index.cells(g.of),
+                        _ => false,
+                    })
+                {
+                    for join in joins {
+                        if let StrapJoin::Via(via) = join
+                            && variant.column(variant.via(*via).column).layer == strap.layer
+                        {
+                            index.flush_cell_vias.insert(*via);
+                        }
+                    }
+                }
+            }
             let joins = || strap.joins.iter().flat_map(Item::joins);
             if joins().any(|j| matches!(j, StrapJoin::Contacts(c) if index.cells(c.of))) {
                 index.pinned(&strap.net, &strap.layer);
@@ -497,22 +537,86 @@ impl<'v> Index<'v> {
             .then_some(*first)
     }
 
+    /// Whether `column` draws at least one vertical segment (more than one
+    /// height in its frame or a landing in another frame).
+    fn column_has_vertical_segment(&self, column: Id) -> bool {
+        let Some(&(f, _)) = self.column.get(&column) else {
+            return false;
+        };
+        self.span.get(&column).is_some_and(|&(t, b)| t < b)
+            || self
+                .landings
+                .get(&column)
+                .into_iter()
+                .flatten()
+                .any(|(line, ..)| self.line.get(line).is_some_and(|&(lf, _)| lf != f))
+    }
+
+    /// Whether `column` may be split into separate vertical runs by continuing
+    /// an upright cell rail pin (a flush cell-pin landing on a column with
+    /// vertical runs). Such columns are left to the expansion's emitted-graph
+    /// check rather than treated as one single-x whole in the front end.
+    pub(crate) fn column_may_split_on_cells(&self, column: Id) -> bool {
+        self.column_has_vertical_segment(column)
+            && self
+                .landings
+                .get(&column)
+                .into_iter()
+                .flatten()
+                .any(|(_, via, _)| self.flush_cell_vias.contains(via))
+    }
+
+    /// Layers on which `id` (a column or column via) is guaranteed to emit
+    /// orderable metal in expansion's `left_of` handling (excluding flush cell
+    /// pins whose `node_layers` are empty, and excluding columns that a
+    /// continued upright cell rail pin may split into separate runs).
+    fn guaranteed_orderable_layers(&self, id: Id) -> BTreeSet<String> {
+        match &self.variant.thing(id).def {
+            Def::Via(_) => {
+                if self.flush_cell_vias.contains(&id) {
+                    BTreeSet::new()
+                } else {
+                    self.metal_of_via(id)
+                        .into_iter()
+                        .map(|(layer, ..)| layer)
+                        .collect()
+                }
+            }
+            Def::Column(c) => {
+                if self.column_may_split_on_cells(id) {
+                    return BTreeSet::new();
+                }
+                let mut layers = BTreeSet::new();
+                if self.column_has_vertical_segment(id) {
+                    layers.insert(c.layer.clone());
+                }
+                let Some(&(f, _)) = self.column.get(&id) else {
+                    return layers;
+                };
+                for (line, via, from) in self.landings.get(&id).into_iter().flatten() {
+                    if !self.flush_cell_vias.contains(via)
+                        && let Some(&(lf, _)) = self.line.get(line)
+                        && lf == f
+                    {
+                        layers.extend(self.between(from, &c.layer));
+                    }
+                }
+                layers
+            }
+            _ => BTreeSet::new(),
+        }
+    }
+
     /// Strict `left_of` column edges within one frame where both named items
-    /// (columns or column vias) have known orderable metal on at least one
-    /// selected layer. Cases where a relevant layer exists only on placed pins
-    /// are left to the expansion.
+    /// (columns or column vias) are guaranteed to emit orderable metal on at
+    /// least one selected layer, and neither column may be split into separate
+    /// runs by a continued upright cell rail pin. Flush cell-pin and split
+    /// cases are left to the expansion's emitted-graph check.
     pub(crate) fn effective_left_of_edges(&self) -> Vec<(Id, Id)> {
         let col_of = |id: Id| match &self.variant.thing(id).def {
             Def::Column(_) => Some(id),
             Def::Via(via) => Some(via.column),
             _ => None,
-        };
-        let item_layers = |id: Id| -> BTreeSet<String> {
-            let metal = match &self.variant.thing(id).def {
-                Def::Via(_) => self.metal_of_via(id),
-                _ => self.metal_of(id),
-            };
-            metal.into_iter().map(|(layer, ..)| layer).collect()
         };
         let mut edges = Vec::new();
         for s in &self.variant.statements {
@@ -522,11 +626,15 @@ impl<'v> Index<'v> {
             let (Some(cx), Some(cy)) = (col_of(*a), col_of(*b)) else {
                 continue;
             };
-            if cx == cy || self.column.get(&cx).map(|p| p.0) != self.column.get(&cy).map(|p| p.0) {
+            if cx == cy
+                || self.column.get(&cx).map(|p| p.0) != self.column.get(&cy).map(|p| p.0)
+                || self.column_may_split_on_cells(cx)
+                || self.column_may_split_on_cells(cy)
+            {
                 continue;
             }
-            let lx = item_layers(*a);
-            let ly = item_layers(*b);
+            let lx = self.guaranteed_orderable_layers(*a);
+            let ly = self.guaranteed_orderable_layers(*b);
             let shares_layer = lx
                 .iter()
                 .any(|l| ly.contains(l) && layers.as_ref().is_none_or(|named| named.contains(l)));
@@ -540,9 +648,10 @@ impl<'v> Index<'v> {
     /// Whether the written bound order or an effective `left_of` statement
     /// forces two columns `a` and `b` of one frame strictly apart across x:
     /// returns `(left, right, why)` when they cannot stand at one x, excluding
-    /// two single-station columns standing only on pins of one row of cells.
+    /// two single-station columns standing only on pins of one row of cells
+    /// and leaving columns that may split on continued cell rails to expansion.
     pub(crate) fn columns_forced_apart(&self, a: Id, b: Id) -> Option<(Id, Id, ForcedApart)> {
-        if a == b {
+        if a == b || self.column_may_split_on_cells(a) || self.column_may_split_on_cells(b) {
             return None;
         }
         let (pa, pb) = (self.column_place(a)?, self.column_place(b)?);
@@ -569,11 +678,21 @@ impl<'v> Index<'v> {
         let mut edges: Vec<(Id, Id)> = self
             .column_pairs
             .iter()
-            .filter(|(l, r, _)| !same_cells_row(*l, *r))
+            .filter(|(l, r, _)| {
+                !same_cells_row(*l, *r)
+                    && !self.column_may_split_on_cells(*l)
+                    && !self.column_may_split_on_cells(*r)
+            })
             .map(|(l, r, _)| (*l, *r))
             .collect();
         edges.extend(left_of_edges);
-        let order = Order::new(&self.ends, &edges, &self.end_pairs, BTreeSet::new());
+        let end_pairs: Vec<(Id, Id, Against)> = self
+            .end_pairs
+            .iter()
+            .copied()
+            .filter(|(col, ..)| !self.column_may_split_on_cells(*col))
+            .collect();
+        let order = Order::new(&self.ends, &edges, &end_pairs, BTreeSet::new());
         if order.forced(pa, pb) {
             return Some((a, b, ForcedApart::BoundChain));
         }
@@ -586,12 +705,21 @@ impl<'v> Index<'v> {
     /// Finds strict-order contradictions across all effective `mirror_y`
     /// column-equality pairs of frame `frame` (such as transitive chains
     /// `a == mid` and `mid == c` with `left_of(a, c)`, or multi-class cycles
-    /// `a == b`, `c == d`, `a < c`, `d < b`).
-    fn mirror_y_transitive_conflicts(
+    /// `a == b`, `c == d`, `a < c`, `d < b`). Columns that may split across
+    /// continued upright cell rail pins are left to expansion's emitted-graph
+    /// check.
+    pub(crate) fn mirror_y_transitive_conflicts(
         &self,
         frame: usize,
         equalities: &[(Id, Id, Span)],
     ) -> Vec<(Span, String)> {
+        let equalities: Vec<(Id, Id, Span)> = equalities
+            .iter()
+            .copied()
+            .filter(|&(a, b, _)| {
+                !self.column_may_split_on_cells(a) && !self.column_may_split_on_cells(b)
+            })
+            .collect();
         if equalities.is_empty() {
             return Vec::new();
         }
@@ -611,7 +739,7 @@ impl<'v> Index<'v> {
             k
         };
         let mut component_span: BTreeMap<Kind, Span> = BTreeMap::new();
-        for &(a, b, range) in equalities {
+        for &(a, b, range) in &equalities {
             let (ka, kb) = (Kind::Column(a), Kind::Column(b));
             let (ra, rb) = (find(&mut parent, ka), find(&mut parent, kb));
             let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
@@ -630,7 +758,7 @@ impl<'v> Index<'v> {
         }
         // Collect merged column equivalence classes (size >= 2).
         let mut members: BTreeMap<Kind, BTreeSet<Id>> = BTreeMap::new();
-        for &(a, b, _) in equalities {
+        for &(a, b, _) in &equalities {
             for col in [a, b] {
                 let root = find(&mut parent, Kind::Column(col));
                 members.entry(root).or_default().insert(col);
@@ -650,7 +778,11 @@ impl<'v> Index<'v> {
         type EdgeWhy = Option<(Id, Id, &'static str)>;
         let mut adj: BTreeMap<Kind, Vec<(Kind, EdgeWhy)>> = BTreeMap::new();
         for (l, r, _) in &self.column_pairs {
-            if self.column.get(l).is_some_and(|&(cf, _)| cf == frame) && !same_cells_row(*l, *r) {
+            if self.column.get(l).is_some_and(|&(cf, _)| cf == frame)
+                && !same_cells_row(*l, *r)
+                && !self.column_may_split_on_cells(*l)
+                && !self.column_may_split_on_cells(*r)
+            {
                 let u = rep(&mut parent, Kind::Column(*l));
                 let v = rep(&mut parent, Kind::Column(*r));
                 adj.entry(u)
@@ -673,7 +805,9 @@ impl<'v> Index<'v> {
             adj.entry(u).or_default().push((v, None));
         }
         for &(col, band, against) in &self.end_pairs {
-            if !self.column.get(&col).is_some_and(|&(cf, _)| cf == frame) {
+            if !self.column.get(&col).is_some_and(|&(cf, _)| cf == frame)
+                || self.column_may_split_on_cells(col)
+            {
                 continue;
             }
             let c = rep(&mut parent, Kind::Column(col));

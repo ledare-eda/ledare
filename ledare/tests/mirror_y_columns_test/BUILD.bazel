@@ -32,6 +32,7 @@ _PARAMETERS = pdk_parameters_files(
 
 _FIXTURES = {
     "about_track": "plain_stage.schi.star",
+    "about_track_plain": "plain_stage.schi.star",
     "edge_only": "plain_stage.schi.star",
     "paired": "stage.schi.star",
     "unpaired": "stage.schi.star",

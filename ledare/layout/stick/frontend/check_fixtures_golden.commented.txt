@@ -1217,28 +1217,31 @@ listed: mirror_y_columns.stk:66:44: "outp" at `load_p`'s contacts of "outp" on `
 
 == mirror_y_columns_hint.stk
 passes on: gf180mcuD, sky130A
-listed: mirror_y_columns_hint.stk:11:17: `on_c`'s end at the top edge has no image under the symmetry statement at line 32 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:11:17: `on_c`'s end at the top edge has no image under the symmetry statement at line 38 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
                 on_c := column("outn", to = "top"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns_hint.stk:12:17: `op_c`'s end at the bottom edge has no image under the symmetry statement at line 32 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:12:17: `op_c`'s end at the bottom edge has no image under the symmetry statement at line 38 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
                 op_c := column("outp", to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns_hint.stk:13:17: `wide_u`'s end at the top edge has no image under the symmetry statement at line 32 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:13:17: `wide_u`'s end at the top edge has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
                 wide_u := column("tail", width = 900, to = "top"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns_hint.stk:14:17: `wide_l`'s end at the bottom edge has no image under the symmetry statement at line 32 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:14:17: `wide_l`'s end at the bottom edge has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
                 wide_l := column("tail", to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns_hint.stk:19:59: "outn" at `on_c` on `t_outn` has no image under the symmetry statement at line 32 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:22:59: "outn" at `on_c` on `t_outn` has no image under the symmetry statement at line 38 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
                     wire("outn", contacts(upper, "outn"), on_c),
                                                           ^^^^
-listed: mirror_y_columns_hint.stk:20:34: "tail" at `wide_u` on `t_outn` has no image under the symmetry statement at line 32 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:23:34: "tail" at `wide_u` on `t_outn` has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
                     wire("tail", wide_u, to = "right"),
                                  ^^^^^^
-listed: mirror_y_columns_hint.stk:26:59: "outp" at `op_c` on `t_outp` has no image under the symmetry statement at line 32 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:28:52: "vss" at `tr_c` on `t_tr_c` has no image under the symmetry statements at lines 38, 40 that compare it (in gf180mcuD, sky130A)
+                t_tr_c := track(wire("vss", vss_c, tr_c)),
+                                                   ^^^^
+listed: mirror_y_columns_hint.stk:32:59: "outp" at `op_c` on `t_outp` has no image under the symmetry statement at line 38 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
                     wire("outp", contacts(lower, "outp"), op_c),
                                                           ^^^^
-listed: mirror_y_columns_hint.stk:27:34: "tail" at `wide_l` on `t_outp` has no image under the symmetry statement at line 32 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns_hint.stk:33:34: "tail" at `wide_l` on `t_outp` has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
                     wire("tail", wide_l, to = "right"),
                                  ^^^^^^
 

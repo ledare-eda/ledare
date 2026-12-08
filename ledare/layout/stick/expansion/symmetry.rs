@@ -30,14 +30,14 @@
 //!   axis with itself, which the lowering holds there. A row's own
 //!   contacts, which the rows place, pair with nothing, as a picture's
 //!   terminals don't;
-//! - two joins with columns, their vias or junctions; two column ends at the
-//!   cell's top or bottom edge, their boundary nodes (whose coordinate across
-//!   the edge the lowering skips while equating or reflecting x); two free
-//!   ends, or a free end and a join with a column, their nodes; two ends of
-//!   rails where straps land, the straps' vias there; a point that is its own
-//!   image, its node with itself, but a free end, which only another image
-//!   holds (`_ends_held`). A wire's end at a left or right edge pairs with
-//!   nothing.
+//! - two joins with columns, their vias or junctions; for explicit, distinct
+//!   pairs of `mirror_y(columns = {a: b})`, two column ends at the cell's top
+//!   or bottom edge, their boundary nodes (whose coordinate across the edge
+//!   the lowering skips while holding x equal); two free ends, or a free end
+//!   and a join with a column, their nodes; two ends of rails where straps
+//!   land, the straps' vias there; a point that is its own image, its node
+//!   with itself, but a free end, which only another image holds
+//!   (`_ends_held`). A wire's end at a left or right edge pairs with nothing.
 //!
 //! A statement's `about` is two contacts that are each other's images,
 //! which the graph holds as pins, as the lowering reads the centre from the
@@ -63,6 +63,7 @@ use graph_rust_proto::ledare::routing::{
     Correspondence, HeadPairs, Pair,
     correspondence::{Axis, Transform},
     node,
+    segment::Direction as SegmentDir,
 };
 use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
@@ -336,14 +337,18 @@ impl Expander<'_> {
     }
 
     /// The node of `point`, of one node: its column's station there, its
-    /// column's top or bottom boundary node, or what its join made.
-    fn node_at(&self, point: &Point) -> Option<String> {
+    /// column's top or bottom boundary node for an explicit, distinct pair of
+    /// `mirror_y(columns = ...)`, or what its join made.
+    fn node_at(&self, s: &Symmetry, point: &Point) -> Option<String> {
         match (&point.line, &point.place) {
             (Line::Line(line), Place::Column(column)) => {
                 let name = &self.stations.get(&(*column, *line))?.name;
                 self.made.contains(name).then(|| name.clone())
             }
-            (Line::Edge(edge @ (Edge::Top | Edge::Bottom)), Place::Column(column)) => {
+            (Line::Edge(edge @ (Edge::Top | Edge::Bottom)), Place::Column(column))
+                if s.kind == SymmetryKind::MirrorY
+                    && s.column(*column).is_some_and(|other| other != *column) =>
+            {
                 let name = format!("{}.{}", self.label(*column), edge);
                 self.has_node(&name).then_some(name)
             }
@@ -747,7 +752,7 @@ impl Expander<'_> {
                 // A free end that is its own image holds nothing.
                 (Place::End(..), _) if a == b => {}
                 _ => {
-                    if let (Some(p), Some(q)) = (self.node_at(a), self.node_at(b)) {
+                    if let (Some(p), Some(q)) = (self.node_at(s, a), self.node_at(s, b)) {
                         push(p, q);
                     }
                 }
@@ -955,9 +960,11 @@ impl Expander<'_> {
     /// For a track-only `mirror_y(..., about = track)` whose axis height is
     /// free (`s.judged.free`), ties the free centre `$centre.<name>.y` to
     /// `track`'s drawn height when `pairs` holds no matched point on `track`:
-    /// if `track` draws one unambiguous straight horizontal run, pairs one of
-    /// its nodes with itself so the lowering holds `$centre.y == track.y`;
-    /// otherwise refuses at `s.range` with why `track` has no single height.
+    /// groups `track`'s drawn wire nodes by actual y-equality in the graph
+    /// (horizontal segments, `Via.at`/`Via.on`, and pins on one rail source);
+    /// if all drawn wire nodes share one height, pairs one of them with itself
+    /// so the lowering holds `$centre.y == track.y`; otherwise refuses at
+    /// `s.range` with why `track` has no single height.
     fn anchor_about_track(
         &mut self,
         s: &Symmetry,
@@ -973,40 +980,29 @@ impl Expander<'_> {
                 .iter()
                 .any(|n| matches!(&n.kind, Some(node::Kind::Boundary(b)) if b.name == name))
         };
-        let mut runs: Vec<(String, BTreeSet<String>)> = Vec::new();
+        let mut wire_nodes: Vec<String> = Vec::new();
+        let mut wire_seen: BTreeSet<String> = BTreeSet::new();
         let mut all_nodes: BTreeSet<String> = BTreeSet::new();
+        let mut push_wire_node = |n: &str| {
+            if self.has_node(n) {
+                all_nodes.insert(n.to_string());
+                if wire_seen.insert(n.to_string()) {
+                    wire_nodes.push(n.to_string());
+                }
+            }
+        };
         for &w in &t.wires {
             let Some(made) = self.wires_made.get(&w) else {
                 continue;
             };
-            if !made.runs.is_empty() {
-                for run in &made.runs {
-                    let mut nodes_in_order: Vec<String> = Vec::new();
-                    let mut set: BTreeSet<String> = BTreeSet::new();
-                    for &k in run {
-                        let (_, left, right) = &made.pieces[k];
-                        for n in [left, right] {
-                            if self.has_node(n) && set.insert(n.clone()) {
-                                nodes_in_order.push(n.clone());
-                            }
-                        }
-                    }
-                    let anchor = nodes_in_order
-                        .iter()
-                        .find(|n| !is_boundary(n))
-                        .or_else(|| nodes_in_order.first())
-                        .cloned();
-                    if let Some(anchor) = anchor {
-                        all_nodes.extend(set.iter().cloned());
-                        runs.push((anchor, set));
-                    }
+            if !made.pieces.is_empty() {
+                for (_, left, right) in &made.pieces {
+                    push_wire_node(left);
+                    push_wire_node(right);
                 }
             } else {
                 for n in &made.metal {
-                    if self.has_node(n) {
-                        all_nodes.insert(n.clone());
-                        runs.push((n.clone(), BTreeSet::from([n.clone()])));
-                    }
+                    push_wire_node(n);
                 }
             }
         }
@@ -1023,37 +1019,113 @@ impl Expander<'_> {
         {
             return true;
         }
-        match runs.as_slice() {
-            [(anchor, _)] => {
-                pairs.push((anchor.clone(), anchor.clone()));
-                true
+        if wire_nodes.is_empty() {
+            self.fail(
+                s.range,
+                format!(
+                    "this mirror_y names {} as its `about`, which draws no wire to place the axis \
+                     height on: draw a wire on {}, or leave `about` out",
+                    self.variant.name(track),
+                    self.variant.name(track),
+                ),
+            );
+            return false;
+        }
+        // Group `all_nodes` by guaranteed y-equality in the emitted graph:
+        // horizontal LEFT/RIGHT segments, Via.at / Via.on, and Pin nodes on the
+        // same placed source (e.g. both ends of one continued horizontal rail).
+        let mut parent: BTreeMap<String, String> =
+            all_nodes.iter().map(|n| (n.clone(), n.clone())).collect();
+        let find = |parent: &mut BTreeMap<String, String>, start: &str| -> String {
+            let mut cur = start.to_string();
+            let mut trail = Vec::new();
+            while let Some(p) = parent.get(&cur) {
+                if *p == cur {
+                    break;
+                }
+                trail.push(cur.clone());
+                cur = p.clone();
             }
-            [] => {
-                self.fail(
-                    s.range,
-                    format!(
-                        "this mirror_y names {} as its `about`, which draws no wire to place the \
-                         axis height on: draw a wire on {}, or leave `about` out",
-                        self.variant.name(track),
-                        self.variant.name(track),
-                    ),
-                );
-                false
+            for node in trail {
+                parent.insert(node, cur.clone());
             }
-            many => {
-                self.fail(
-                    s.range,
-                    format!(
-                        "this mirror_y names {} as its `about`, which has {} separate horizontal \
-                         runs that need not share one y, so its drawn height is ambiguous: give \
-                         `about` a track with one straight run, or pair points on it",
-                        self.variant.name(track),
-                        many.len(),
-                    ),
-                );
-                false
+            cur
+        };
+        let unite = |parent: &mut BTreeMap<String, String>, a: &str, b: &str| {
+            let (ra, rb) = (find(parent, a), find(parent, b));
+            if ra != rb {
+                let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+                parent.insert(merged, root);
+            }
+        };
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::LEFT | SegmentDir::RIGHT)
+            ) && all_nodes.contains(&seg.start)
+                && all_nodes.contains(&seg.end)
+            {
+                unite(&mut parent, &seg.start, &seg.end);
             }
         }
+        let mut pins_by_source: BTreeMap<&str, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Via(v)) if all_nodes.contains(&v.name) => {
+                    if let Some(at) = &v.at
+                        && all_nodes.contains(at)
+                    {
+                        unite(&mut parent, &v.name, at);
+                    }
+                    if let Some(span) = v.on.as_option() {
+                        if all_nodes.contains(&span.first) {
+                            unite(&mut parent, &v.name, &span.first);
+                        }
+                        if all_nodes.contains(&span.second) {
+                            unite(&mut parent, &v.name, &span.second);
+                        }
+                    }
+                }
+                Some(node::Kind::Pin(p)) if all_nodes.contains(&p.name) => {
+                    match pins_by_source.entry(p.source.as_str()) {
+                        std::collections::btree_map::Entry::Occupied(e) => {
+                            unite(&mut parent, e.get(), &p.name);
+                        }
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(p.name.clone());
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut components: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for n in &wire_nodes {
+            let root = find(&mut parent, n);
+            components.entry(root).or_default().push(n.clone());
+        }
+        if components.len() == 1 {
+            let nodes = components.into_values().next().expect("single component");
+            let anchor = nodes
+                .iter()
+                .find(|n| !is_boundary(n))
+                .or_else(|| nodes.first())
+                .expect("non-empty component")
+                .clone();
+            pairs.push((anchor.clone(), anchor));
+            return true;
+        }
+        self.fail(
+            s.range,
+            format!(
+                "this mirror_y names {} as its `about`, which has {} separate horizontal runs \
+                 that Stick does not hold at one height, so its drawn height is ambiguous: give \
+                 `about` a track whose drawn wire holds one height, or pair points on it",
+                self.variant.name(track),
+                components.len(),
+            ),
+        );
+        false
     }
 
     /// For a `mirror_y` whose axis height is free (`s.judged.free`) in a
@@ -1063,19 +1135,31 @@ impl Expander<'_> {
     /// `Transform::MIRROR_Y` with `free = [Y]` reads `about` for neither axis.
     fn free_mirror_y_about(&self, frame: Id) -> Option<(String, String)> {
         let variant = self.variant;
-        for &line in &variant.frame(frame).rows {
-            if matches!(variant.thing(line).def, Def::Track(_)) {
-                continue;
-            }
-            let band = self.lines.band(line);
-            let Some(name) = variant.thing(band).label.as_deref() else {
-                continue;
-            };
-            let Some(row) = self.placed.row(name) else {
-                continue;
-            };
+        let frame_rows = || {
+            variant
+                .frame(frame)
+                .rows
+                .iter()
+                .filter(|&&line| !matches!(variant.thing(line).def, Def::Track(_)))
+                .filter_map(|&line| variant.thing(self.lines.band(line)).label.as_deref())
+                .filter_map(|name| self.placed.row(name))
+        };
+        for row in frame_rows() {
             for contact in &row.contacts {
                 if let Some(node) = self.pin_nodes.get(&contact.name) {
+                    return Some((node.clone(), node.clone()));
+                }
+            }
+        }
+        // Continued horizontal rails emit `Pin` nodes via `rail_pin` without
+        // recording them in `pin_nodes`; any such `Pin` belonging to a row of
+        // `frame` is also a valid native pin for `Correspondence.about`.
+        for row in frame_rows() {
+            for contact in &row.contacts {
+                if let Some(node) = self.graph.nodes.iter().find_map(|n| match &n.kind {
+                    Some(node::Kind::Pin(p)) if p.source == contact.name => Some(&p.name),
+                    _ => None,
+                }) {
                     return Some((node.clone(), node.clone()));
                 }
             }

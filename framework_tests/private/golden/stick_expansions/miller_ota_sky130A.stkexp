@@ -1484,14 +1484,6 @@ correspondences:
     ground/driver.vss.sd.5 ~ ground/driver.vss.sd.9
     ground/driver.vss.sd.6 ~ ground/driver.vss.sd.8
     ground/driver.vss.sd.7 ~ ground/driver.vss.sd.7
-    vss_left.top ~ vss_right.top
-    out_left.top ~ out_right.top
-    vdd_left.top ~ vdd_right.top
-    inn_left.top ~ inp_right.top
-    ibias.top ~ ibias.top
-    vss_left.bottom ~ vss_right.bottom
-    out_left.bottom ~ out_right.bottom
-    vdd_left.bottom ~ vdd_right.bottom
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): half_turn about source.out.sd.1, source.out.sd.9, free in y
     inn_left@t3 ~ inp_right@t0
     inp_step@t3 ~ inn_step@t0

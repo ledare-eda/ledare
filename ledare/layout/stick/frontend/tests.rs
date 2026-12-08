@@ -5089,3 +5089,173 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
         nep_v.unpaired
     );
 }
+
+#[test]
+fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion() {
+    let facts = cells_facts();
+    // Direct `left_of` between two single-station columns bracketed on a
+    // `Def::Cells` row on their own layer: expansion may make flush pin nodes
+    // with no orderable metal, so the front end leaves the check to expansion.
+    let direct_flush = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                a := column(\"topn\", over = contact_set(strips, \"topn\")),
+                b := column(\"topp\", over = contact_set(strips, \"topp\")),
+                right_end(strips),
+                ae := column(\"topn\", to = \"bottom\"),
+                be := column(\"topp\", to = \"top\"),
+            ],
+            rows = [
+                strips := cells(\"XC\"),
+            ],
+            straps = [
+                strap(\"topn\", [contacts(strips, \"topn\"), a], ae, layer = \"m3\"),
+                strap(\"topp\", [contacts(strips, \"topp\"), b], be, layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"topn\": \"topp\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, b, layers = [\"m3\"]),
+    ],
+)
+";
+    let ok = resolved_with(direct_flush, &facts);
+    assert!(ok.is_ok(), "{ok:?}");
+
+    // Transitive `a == b == c` with `left_of(a, c, layers = ["m3"])` over flush
+    // cell-pin columns is also left to expansion.
+    let transitive_flush = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                a := column(\"topn\", over = contact_set(strips, \"topn\")),
+                b := column(\"topp\", over = contact_set(strips, \"topp\")),
+                c := column(\"topn\", over = contact_set(strips, \"topn\")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells(\"XC\"),
+            ],
+            straps = [
+                strap(\"topn\", [contacts(strips, \"topn\"), a], layer = \"m3\"),
+                strap(\"topn\", [contacts(strips, \"topn\"), c], layer = \"m3\"),
+                strap(\"topp\", [contacts(strips, \"topp\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"topn\": \"topp\"}, columns = {a: b}),
+                mirror_y(nets = {\"topn\": \"topp\"}, columns = {b: c}),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c, layers = [\"m3\"]),
+    ],
+)
+";
+    let ok = resolved_with(transitive_flush, &facts);
+    assert!(ok.is_ok(), "{ok:?}");
+
+    // A column bracketed on cells rows on its own layer (`m1`) with vertical
+    // runs may continue upright rail pins and split into separate runs at
+    // different x, so the front end does not contract `a == up == c`.
+    let split_rail = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                right_end(upper, lower),
+                a := column(\"vss\", layer = \"m3\"),
+                c := column(\"vss\", layer = \"m3\"),
+            ],
+            rows = [
+                ta := track(wire(\"vss\", a, to = \"right\")),
+                t_up := track(wire(\"vss\", up, to = \"right\")),
+                upper := cells(\"XP\", turned = {\"XP\": 90}),
+                lower := cells(\"XN\", turned = {\"XN\": 90}),
+                t_dn := track(wire(\"vss\", up, to = \"right\")),
+                tc := track(wire(\"vss\", c, to = \"right\")),
+            ],
+            straps = [
+                strap(\"vss\", [contacts(upper, \"vss\"), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(lower, \"vss\"), up], layer = \"m1\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {up: a}, within = [ta, t_up]),
+                mirror_y(columns = {up: c}, within = [t_dn, tc]),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c),
+    ],
+)
+";
+    let ok = resolved_with(split_rail, &facts);
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
+#[test]
+fn mirror_y_hint_skips_transitive_conflict_across_statements() {
+    let facts = pair_facts();
+    let make = |stmts: &str, left_of_stmt: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                vss_c := column(\"vss\"),
+                a := column(\"vss\"),
+                mid := column(\"vss\"),
+                c := column(\"vss\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(wire(\"vss\", vss_c, a)),
+                tb := track(wire(\"vss\", vss_c, mid)),
+                tc := track(wire(\"vss\", vss_c, c)),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+{stmts}            ],
+        ),
+    ],
+    statements = [
+{left_of_stmt}    ],
+)
+"
+        )
+    };
+    let forward = "                mirror_y(columns = {a: mid}, within = [ta, tb]),\n                mirror_y(within = [tb, tc]),\n";
+    let reversed = "                mirror_y(within = [tb, tc]),\n                mirror_y(columns = {a: mid}, within = [ta, tb]),\n";
+    // Positive control: without `left_of(a, c)`, `columns = {c: mid}` is hinted.
+    let base = resolved_with(&make(forward, ""), &facts).unwrap();
+    assert!(
+        base.unpaired.iter().any(|u| {
+            u.hint.as_deref().is_some_and(|h| {
+                h.contains("columns = {c: mid}") || h.contains("columns = {mid: c}")
+            })
+        }),
+        "expected baseline transitive hint, got {:?}",
+        base.unpaired
+    );
+    // With `left_of(a, c)`, pairing `mid` with `c` would contradict `a == mid`
+    // transitively, so neither statement order suggests a hint.
+    for stmts in [forward, reversed] {
+        let v = resolved_with(&make(stmts, "        left_of(a, c),\n"), &facts).unwrap();
+        assert!(
+            v.unpaired.iter().all(|u| u.hint.is_none()),
+            "expected no hint when transitive order conflicts, got {:?}",
+            v.unpaired
+        );
+    }
+}

@@ -8,6 +8,7 @@ target: "paired"
 target: "unpaired"
 target: "edge_only"
 target: "about_track"
+target: "about_track_plain"
 
 unchecked {
   check: "electromigration"

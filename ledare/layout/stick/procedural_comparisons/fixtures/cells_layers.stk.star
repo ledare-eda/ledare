@@ -126,7 +126,7 @@ def layout():
 
     correspondence(
         "mirror_x(nets = {\"inp\": \"inn\", \"outp\": \"outn\"}, columns = {ci: cq, co: cn})",
-        [(ci, cq), (co, cn), (cn_pin, co_pin), (tops[0], tops[3]), (tops[1], tops[2])],
+        [(ci, cq), (co, cn), (cn_pin, co_pin)],
         kind = "mirror_x",
         about = (outn, outp),
         unpaired = [inn, inp],

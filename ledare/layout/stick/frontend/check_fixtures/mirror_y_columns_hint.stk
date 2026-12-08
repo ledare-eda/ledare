@@ -12,6 +12,9 @@ layout(
                 op_c := column("outp", to = "bottom"),
                 wide_u := column("tail", width = 900, to = "top"),
                 wide_l := column("tail", to = "bottom"),
+                tr_a := column("vss"),
+                tr_mid := column("vss"),
+                tr_c := column("vss"),
             ],
             rows = [
                 rail_u := rail("vss", vss_c),
@@ -20,6 +23,9 @@ layout(
                     wire("tail", wide_u, to = "right"),
                 ),
                 upper := row("M1", sd = "up"),
+                t_tr_a := track(wire("vss", vss_c, tr_a)),
+                t_tr_b := track(wire("vss", vss_c, tr_mid)),
+                t_tr_c := track(wire("vss", vss_c, tr_c)),
                 ground := rail("vss", vss_c),
                 lower := row("M2", sd = "down"),
                 t_outp := track(
@@ -30,7 +36,12 @@ layout(
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
+                mirror_y(columns = {tr_a: tr_mid}, within = [t_tr_a, t_tr_b]),
+                mirror_y(within = [t_tr_b, t_tr_c]),
             ],
         ),
+    ],
+    statements = [
+        left_of(tr_a, tr_c),
     ],
 )

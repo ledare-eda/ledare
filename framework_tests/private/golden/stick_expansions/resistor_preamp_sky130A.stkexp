@@ -1979,13 +1979,6 @@ correspondences:
     base/tail2.vss.sd.5 ~ base/tail2.vss.sd.9
     base/tail2.vss.sd.6 ~ base/tail2.vss.sd.8
     base/tail2.vss.sd.7 ~ base/tail2.vss.sd.7
-    vdd_left.top ~ vdd_right.top
-    outn_left.top ~ outp_right.top
-    vss_left.top ~ vss_right.top
-    vdd_left.bottom ~ vdd_right.bottom
-    inn_left.bottom ~ inp_right.bottom
-    vss_left.bottom ~ vss_right.bottom
-    ibias.bottom ~ ibias.bottom
   mirror_x(nets = {"outn": "outp"}, columns = {outp_left: outn_right}, within = [o3, o3]): mirror_x about loads.R1.b, loads.R2.b
     outp_left@o3 ~ outn_right@o3
     outn_step@o3 ~ o3.outp.right

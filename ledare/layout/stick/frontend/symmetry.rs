@@ -1746,14 +1746,15 @@ fn pairs_none_hint(ix: &Index, candidates: &BTreeSet<(Id, Id)>) -> Option<String
 
 /// Whether two distinct columns `c` and `d` of frame `f` would pass every
 /// pair-compatibility check of `mirror_y` statement `s` (written order,
-/// widths, `unordered`, `over` parts, via `cuts`, and `no_end_pads`) if paired
-/// in `s`'s `columns = {c: d}`.
+/// transitive and multi-class order checks against the frame's effective
+/// `mirror_y` equalities, widths, `unordered`, `over` parts, via `cuts`, and
+/// `no_end_pads`) if paired in `s`'s `columns = {c: d}`.
 fn mirror_y_columns_compatible(
     facts: &Facts,
     p: &Points,
-    f: usize,
-    s: &Symmetry,
+    (f, s): (usize, &Symmetry),
     images: &BTreeMap<Line, Option<Line>>,
+    equalities: &[(Id, Id, Span)],
     (c, d): (Id, Id),
 ) -> bool {
     let ix = p.ix;
@@ -1762,6 +1763,12 @@ fn mirror_y_columns_compatible(
         || widths_alike(v, facts, s, c, d).is_some()
         || unordered_alike(ix, s, images, c, d).is_some()
     {
+        return false;
+    }
+    let mut candidate = Vec::with_capacity(equalities.len() + 1);
+    candidate.extend_from_slice(equalities);
+    candidate.push((c, d, s.range));
+    if !ix.mirror_y_transitive_conflicts(f, &candidate).is_empty() {
         return false;
     }
     if s.about.is_none() {
@@ -1844,8 +1851,16 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
     // For unpaired column points under `mirror_y`, candidate partner columns
     // on the image line that could be listed in `columns`.
     let mut column_hints: BTreeMap<Key, BTreeSet<Id>> = BTreeMap::new();
+    struct FrameStmt<'a> {
+        s: &'a Symmetry,
+        images: BTreeMap<Line, Option<Line>>,
+        pairs: BTreeSet<(Key, Key)>,
+        compares: usize,
+    }
     for (f, &frame) in v.frames.iter().enumerate() {
         let mut frame_judged = Vec::new();
+        let mut frame_equalities: Vec<(Id, Id, Span)> = Vec::new();
+        let mut frame_stmts: Vec<FrameStmt<'_>> = Vec::new();
         for s in &v.frame(frame).symmetry {
             let images = line_images(ix, f, s);
             // The pairs of columns whose `unordered` have been compared
@@ -1916,17 +1931,69 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     }
                 }
             }
+            if s.kind == SymmetryKind::MirrorY {
+                let mut seen: BTreeSet<(Id, Id)> = BTreeSet::new();
+                for (a, b) in &pairs {
+                    if let (Place::Column(ca), Place::Column(cb)) = (&a.1, &b.1)
+                        && ca != cb
+                        && seen.insert((*ca.min(cb), *ca.max(cb)))
+                    {
+                        frame_equalities.push((*ca, *cb, s.range));
+                    }
+                }
+            }
             // Each point's image under this statement.
             let mut image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
             for (a, b) in &pairs {
                 image_of.insert(a, b);
                 image_of.insert(b, a);
             }
-            // Under `mirror_y`, record candidate partner-net columns at the
-            // image line for unpaired column points whose columns aren't in
-            // `columns`, so `stick_check` and `pairs_none` can suggest pairing
-            // them.
+            // Each strap whose every point has an image, and the strap
+            // whose points those images are, its image: as wide as it.
+            let straps: Vec<&Strap> = all_straps(v).collect();
+            for (i, keys) in p.straps.iter().enumerate() {
+                if keys.is_empty() {
+                    continue;
+                }
+                let Some(imaged) = keys
+                    .iter()
+                    .map(|k| image_of.get(k).map(|&k| k.clone()))
+                    .collect::<Option<BTreeSet<Key>>>()
+                else {
+                    continue;
+                };
+                let Some(j) = p.straps.iter().position(|other| *other == imaged) else {
+                    continue;
+                };
+                if i <= j && straps_compared.insert((i, j)) {
+                    diagnostics.extend(strap_widths_alike(v, facts, s, straps[i], straps[j]));
+                }
+            }
+            frame_judged.push(judge(ix, &p, f, s, &images, &pairs));
+            frame_stmts.push(FrameStmt {
+                s,
+                images,
+                pairs,
+                compares,
+            });
+        }
+        // Second pass over frame `f`'s statements once every effective
+        // `mirror_y` equality in the frame is known, so hints never suggest a
+        // pair that the transitive / multi-class order check would refuse.
+        for FrameStmt {
+            s,
+            images,
+            pairs,
+            compares,
+        } in frame_stmts
+        {
+            let mut image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
+            for (a, b) in &pairs {
+                image_of.insert(a, b);
+                image_of.insert(b, a);
+            }
             let mut stmt_hint_pairs: BTreeSet<(Id, Id)> = BTreeSet::new();
+            let mut stmt_accepted = frame_equalities.clone();
             if s.kind == SymmetryKind::MirrorY {
                 for (key, point) in &p.points {
                     if point.frame != f
@@ -1964,7 +2031,14 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                             || other.layers != point.layers
                             || other.dirs != dirs
                             || (point.pin_end && !other.pin_end)
-                            || !mirror_y_columns_compatible(facts, &p, f, s, &images, (c, d))
+                            || !mirror_y_columns_compatible(
+                                facts,
+                                &p,
+                                (f, s),
+                                &images,
+                                &frame_equalities,
+                                (c, d),
+                            )
                         {
                             continue;
                         }
@@ -1974,7 +2048,15 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                         } else {
                             (d, c)
                         };
-                        stmt_hint_pairs.insert(pair);
+                        if !stmt_hint_pairs.contains(&pair) {
+                            let mut combined = Vec::with_capacity(stmt_accepted.len() + 1);
+                            combined.extend_from_slice(&stmt_accepted);
+                            combined.push((pair.0, pair.1, s.range));
+                            if ix.mirror_y_transitive_conflicts(f, &combined).is_empty() {
+                                stmt_accepted.push((pair.0, pair.1, s.range));
+                                stmt_hint_pairs.insert(pair);
+                            }
+                        }
                     }
                 }
             }
@@ -1988,28 +2070,6 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     pairs_none(s.kind, compares, hint.as_deref()),
                 ));
             }
-            // Each strap whose every point has an image, and the strap
-            // whose points those images are, its image: as wide as it.
-            let straps: Vec<&Strap> = all_straps(v).collect();
-            for (i, keys) in p.straps.iter().enumerate() {
-                if keys.is_empty() {
-                    continue;
-                }
-                let Some(imaged) = keys
-                    .iter()
-                    .map(|k| image_of.get(k).map(|&k| k.clone()))
-                    .collect::<Option<BTreeSet<Key>>>()
-                else {
-                    continue;
-                };
-                let Some(j) = p.straps.iter().position(|other| *other == imaged) else {
-                    continue;
-                };
-                if i <= j && straps_compared.insert((i, j)) {
-                    diagnostics.extend(strap_widths_alike(v, facts, s, straps[i], straps[j]));
-                }
-            }
-            frame_judged.push(judge(ix, &p, f, s, &images, &pairs));
         }
         judged.push(frame_judged);
     }

@@ -8415,26 +8415,33 @@ statement's frame, enables `over_parts` for `mirror_y`, and checks only
 effective `mirror_y` pairs (pairs that actually match at least one point pair,
 including matched top/bottom column boundaries) against the bound partial order
 (excluding two single-station columns landing only on one row of cells) and
-effective `left_of` statements (whose items share known orderable metal on a
-selected layer), both directly and transitively across `mirror_y` statements in
-a frame. `expansion/symmetry.rs` emits matched top/bottom column boundary nodes
-in `Correspondence.pairs` (lowering already skips y across top/bottom edges
-while equating or reflecting x), falls back to any taken native pin `(pin, pin)`
-when a track-only `mirror_y` (`free = [Y]`) has no `|` row to supply
-`Correspondence.about`, and anchors a free-`y` `mirror_y(..., about = track)`'s
-centre to the named track's single straight horizontal run when that track has
-no matched point (refusing when the track draws zero or multiple separate runs).
+effective `left_of` statements (whose items are guaranteed to emit orderable
+metal on a selected layer, leaving flush cell-pin stations and columns that a
+continued upright cell rail pin may split into separate runs to the expansion),
+both directly and transitively across `mirror_y` statements in a frame.
+`expansion/symmetry.rs` emits matched top/bottom column boundary nodes in
+`Correspondence.pairs` for explicit, distinct pairs of `mirror_y(columns = ...)`
+(lowering already skips y across top/bottom edges while equating x; leaving
+`mirror_x`, `half_turn`, and unlisted `mirror_y` columns unchanged), falls back
+to any taken native pin `(pin, pin)` when a track-only `mirror_y` (`free = [Y]`)
+has no `|` row to supply `Correspondence.about`, and anchors a free-`y`
+`mirror_y(..., about = track)`'s centre to the named track's single drawn height
+component (grouped by horizontal segments, `Via.at`/`Via.on`, and same-source
+pins) when that track has no matched point, refusing when the track draws no
+wire or several separate horizontal runs that Stick does not hold at one height.
 `expansion/orders.rs`'s `check_x_equalities` runs after `correspond()` over the
-emitted x-equality classes of single-`x` nodes and vertical runs, refusing
-emitted `LEFT_TO_RIGHT` cycles and placed band-end conflicts without falsely
-refusing ineffective column pairs. When a `mirror_y` leaves an unlisted column
-point unpaired despite a matching unpaired column of the partner net at the
-image line (matching layers, mirrored directions, `pin_end`, and passing all
-compatibility checks: bound order, `widths_alike`, `unordered_alike`,
-`over_parts`, via `cuts`, and `no_end_pads`), `Unpaired.hint` (printed by
-`stick_check`, and appended to `pairs_none` when all compared points are such
-columns) suggests `columns = {a: b}`. Procedural layouts (`.stk.star`) need
-nothing, as `image(..., kind = "mirror_y")` and
+emitted x-equality classes of single-`x` nodes and vertical runs (keeping
+separate runs of a continued-rail-split column distinct), refusing emitted
+`LEFT_TO_RIGHT` cycles and placed band-end conflicts without falsely refusing
+ineffective column pairs or absent-metal `left_of` statements. When a `mirror_y`
+leaves an unlisted column point unpaired despite a matching unpaired column of
+the partner net at the image line (matching layers, mirrored directions,
+`pin_end`, and passing all compatibility checks: bound order, transitive and
+multi-class order checks against the frame's effective `mirror_y` equalities,
+`widths_alike`, `unordered_alike`, `over_parts`, via `cuts`, and `no_end_pads`),
+`Unpaired.hint` (printed by `stick_check`, and appended to `pairs_none` when all
+compared points are such columns) suggests `columns = {a: b}`. Procedural
+layouts (`.stk.star`) need nothing, as `image(..., kind = "mirror_y")` and
 `correspondence(..., kind = "mirror_y")` already emit the same
 `Transform::MIRROR_Y` correspondence (proposals/frame_fill.md, step 10).
 *Rejected:* keeping the status quo with one `most_gap(a, b, 0)` per pair (cost

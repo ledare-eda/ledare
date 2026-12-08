@@ -176,3 +176,63 @@ fn free_mirror_y_about_track_anchors_axis_height_on_both_pdks() {
         );
     }
 }
+
+/// The `[min_y0, max_y1]` envelopes of all `m4` `vss` shapes below `y2_axis`
+/// (`tc`) and above `y2_axis` (`ta`).
+fn m4_vss_wire_envelopes(cells: &Library, y2_axis: i64) -> ((i64, i64), (i64, i64)) {
+    let top = cells
+        .cells
+        .iter()
+        .find(|c| c.name == cells.top)
+        .expect("top cell");
+    let Some(cell::Body::Geometry(geometry)) = &top.body else {
+        panic!("{} has no geometry", top.name);
+    };
+    let mut low = (i64::MAX, i64::MIN);
+    let mut high = (i64::MAX, i64::MIN);
+    for s in geometry
+        .shapes
+        .iter()
+        .filter(|s| s.net == "vss" && s.layer == "m4")
+    {
+        let r = s.rect.as_option().expect("shape rect");
+        let dst = if r.y0 + r.y1 < y2_axis {
+            &mut low
+        } else {
+            &mut high
+        };
+        dst.0 = dst.0.min(r.y0);
+        dst.1 = dst.1.max(r.y1);
+    }
+    assert!(low.0 < low.1, "expected m4 vss shapes below axis");
+    assert!(high.0 < high.1, "expected m4 vss shapes above axis");
+    (low, high)
+}
+
+#[test]
+fn plain_free_mirror_y_about_track_anchors_vss_wires_on_both_pdks() {
+    for pdk in PDKS {
+        let cells = read_cells(&format!("CELLS_about_track_plain_{pdk}"));
+        let inp = pin_rect(&cells, "inp");
+        let y2_inp = inp.1 + inp.3;
+        let (low, high) = m4_vss_wire_envelopes(&cells, y2_inp);
+        let y2_low = low.0 + low.1;
+        let y2_high = high.0 + high.1;
+        assert_eq!(
+            y2_low + y2_high,
+            2 * y2_inp,
+            "{pdk}: expected `ta`/`tc` m4 vss wire envelopes (low={low:?}, high={high:?}) \
+             mirrored exactly about `t_inp` (y2={y2_inp})"
+        );
+        assert_eq!(
+            low.0 + high.1,
+            y2_inp,
+            "{pdk}: outer y-edges of `ta`/`tc` m4 vss shapes must mirror about `t_inp`"
+        );
+        assert_eq!(
+            low.1 + high.0,
+            y2_inp,
+            "{pdk}: inner y-edges of `ta`/`tc` m4 vss shapes must mirror about `t_inp`"
+        );
+    }
+}
