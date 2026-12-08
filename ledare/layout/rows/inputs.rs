@@ -514,14 +514,15 @@ pub fn check_pairs_for(
                             }
                         }
                     }
-                } else if part.top_to_bottom {
-                    // A top-to-bottom-only subcell (`part.top_to_bottom && !part.axis`)
-                    // credits pairs whose members it owns whole after `let axis`, so
-                    // it never switches on the parent's `|` transistor check.
+                } else {
+                    // Without a vertical `|` axis, credit only pairs verified
+                    // top to bottom in `part.top_to_bottom_devices` (`part.top_to_bottom`
+                    // describes fill mirroring alone and carries no pair credit
+                    // by itself). Added after `let axis`, so a top-to-bottom
+                    // subcell never switches on the parent's `|` check.
                     // Partial-unit pairs split across subcells keep `Part.pictured` / `|`.
                     for (a, b) in pairs.iter().chain(&mirrors) {
-                        if !in_part(part, a) && !in_part(part, b) && owns(part, a) && owns(part, b)
-                        {
+                        if !in_part(part, a) && !in_part(part, b) && is_t2b_pair(a, b) {
                             top_to_bottom_credits.push((a.clone(), (b.clone(), cells.len() + k)));
                         }
                     }
@@ -687,10 +688,26 @@ pub fn check_pairs_for(
             // pair two rows fits: there is one row.
             let undrawn = !drawn.contains_key(paired);
             let why = if let Some(part) = owner {
-                if part.axis || part.top_to_bottom {
+                if !owns(part, paired) {
+                    if part.axis || part.top_to_bottom_devices.iter().any(|d| d == device) {
+                        format!(
+                            "{device} is in the subcell {}, and {paired} isn't",
+                            part.name
+                        )
+                    } else {
+                        format!(
+                            "{device} is in the subcell {}, which has no axis",
+                            part.name
+                        )
+                    }
+                } else if part.top_to_bottom {
                     format!(
-                        "{device} is in the subcell {}, and {paired} isn't",
-                        part.name
+                        "{device} and {paired} are in the subcell {}, whose `top_to_bottom` \
+                         mirrors its fill without picturing {device} and {paired} as images: give \
+                         `{}` a vertical axis (`|`) or a checked top-to-bottom pairing of \
+                         {device} and {paired} (in a stick diagram, a whole-frame `mirror_y` \
+                         pairing their rows and contacts; in a script, `images` for passive rows)",
+                        part.name, part.name
                     )
                 } else {
                     format!(

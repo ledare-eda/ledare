@@ -56,20 +56,25 @@ message Part {
   // drawing that draws units of a member. A pair that it draws whole it is
   // credited with by owning both members, as before.
   repeated string pictured = 10;
-  // Whether its layout of one frame is its own image top to bottom: in a
-  // diagram, a whole-frame `mirror_y` (without `within`) or a lone callee
-  // with `top_to_bottom` turned 0 or 180; in a script, `top_to_bottom(...)`
-  // before `place_rows(...)` or a lone callee with `top_to_bottom` turned 0
-  // or 180 (proposals/frame_fill.md, step 9). Distinct from vertical `axis`
-  // (`|` at x = 0): a `mirror_y`-only subcell carries `top_to_bottom = true`
-  // and `axis = false`, so its placer's pairs check credits its owned pairs
-  // without switching on the vertical `|` check or left-to-right fill.
+  // Whether this subcell's own layout of one frame explicitly declares
+  // top-to-bottom fill / axis height: in a diagram, a whole-frame `mirror_y`
+  // (without `within`); in a script, `top_to_bottom(...)` called before
+  // single-frame `place_rows(...)` with an explicit axis source (`axis = ...`
+  // or passive row `images`) (proposals/frame_fill.md, step 9). Never
+  // inherited from a callee, and carries no credit for pairs by itself: a
+  // parent frame relying on this subcell as its `axis` requires this flag (or
+  // a recorded `Geometry.twice_axis_y`), while pair credits live in
+  // `top_to_bottom_devices`.
   bool top_to_bottom = 11;
-  // Owned devices pictured top to bottom by paired passive rows
-  // (`DeclaredFrame.images`: two rows of a capacitor, of capacitor units or
-  // of resistors, or a callee's top-to-bottom owned devices turned 0 or 180),
-  // sorted. `frames_mirroring_pairs` skips pairs whose members stand here so
-  // a subcell combining a self-image `M0 | M0` with a top-to-bottom passive
+  // Owned devices and instances verified to be pictured top to bottom,
+  // sorted: pairs from checked `mirror_y` correspondences (in a diagram,
+  // whole-frame `mirror_y` pairing their rows and contacts/gates), passive
+  // row pairs checked as `DeclaredFrame.images` (two rows of a capacitor, of
+  // capacitor units, or of resistors), and `top_to_bottom_devices` composed
+  // device-by-device from any lone callee turned 0 or 180. Without vertical
+  // `axis`, a parent's rows check credits a pair only when both members stand
+  // here; with vertical `axis`, `frames_mirroring_pairs` skips pairs whose
+  // members stand here so a subcell combining `M0 | M0` with a top-to-bottom
   // pair does not falsely mirror its parent frame's fill left to right.
   repeated string top_to_bottom_devices = 12;
 }

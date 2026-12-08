@@ -8975,15 +8975,25 @@ function that a row of cells places, ...", under Procedural layouts).
   placement aligns its rows, or with a row of cells that calls a subcell whose
   part has one, not turned a quarter, which the row stands on its own axis: a
   callee's vertical axis is its caller's, composed level by level. Distinct from
-  vertical `Part.axis`, a single-frame subcell with a whole-frame `mirror_y`
-  (without `within`), a script calling `top_to_bottom(...)` before single-frame
-  `place_rows(...)`, or a caller placing a `top_to_bottom` callee turned 0 or
-  180 sets `Part.top_to_bottom = true`, and records in
-  `Part.top_to_bottom_devices` (sorted) the owned devices pictured top to bottom
-  by `DeclaredFrame.images` plus any callee's `top_to_bottom_devices` and all
-  devices/instances of a `top_to_bottom && !axis` callee (so a caller that also
-  draws a self-image `M0 | M0` never conflates its vertical axis with the
-  callee's top-to-bottom pairs; proposals/frame_fill.md, step 9).
+  vertical `Part.axis`, `Part.top_to_bottom` records ONLY that the subcell's own
+  single-frame layout declares top-to-bottom fill / an explicit horizontal axis
+  height (a whole-frame `mirror_y` without `within` in Stick, or
+  `top_to_bottom(...)` before single-frame `place_rows(...)` with an explicit
+  `axis` or passive `images` in a script); it is never inherited from callees
+  and confers no pair credit by itself. Verified top-to-bottom pair credit lives
+  exclusively in `Part.top_to_bottom_devices` (sorted): in Stick
+  (`symmetry.rs::top_to_bottom_devices`, finalized bottom-up in `resolve.rs`
+  after checking each variant), devices paired by checked whole-frame `mirror_y`
+  correspondences (passive rows, transistor rows with opposite `sd`, matching
+  structure, and paired terminal sets, and non-subcell instance rows); in
+  scripts (`plan.rs`), passive row pairs from single-frame
+  `place_rows(..., images = ...)` intersected with `circuit.pairs`; composed
+  device-by-device across lone 0°/180° callees (so neither a script calling
+  `top_to_bottom(axis = "top")` over unmirrored transistors nor a wrapper
+  placing a rail-only `top_to_bottom` callee beside unmirrored transistors gets
+  pair credit, while a caller combining `M0 | M0` with verified top-to-bottom
+  pairs never conflates its vertical axis with them; proposals/frame_fill.md,
+  step 9).
 - **Its level** is its depth in the call tree, 1 where the block's own layout
   calls it, which the variant's levels and the file's agree on, as each subcell
   is called once. The block bounds it, `ledare_block(subcell_depth = ...)`, as
@@ -9039,20 +9049,21 @@ function that a row of cells places, ...", under Procedural layouts).
   one diagram's rows, doesn't see, but a pair whose members rows of units alone
   draw, which stands in tiles, each diagram that draws units of a member drawing
   as many of the other and picturing the pair about its axis (the next bullet);
-  a real vertical axis (`Part.axis`) or, for pairs owned whole, top-to-bottom
-  symmetry (`Part.top_to_bottom`) in a subcell that draws a pair, itself or
-  through its callees, which the rows' placement reads from its part where its
-  placer places it (`check_pairs_for`, `instances::Subcell`,
-  proposals/frame_fill.md, step 9); no `pins_at`; in any diagram's row, no
-  quarter turn of a subcell that draws a pair of the schematic's, itself or
-  through its callees, as its part owns what they own, for good, by its own
-  reason, as the turn would lay its vertical axis across the row's or its
-  horizontal axis upright, where the block's pairs and its fill are mirrored
-  about those axes (proposals/done/stick_hierarchy.md, "Symmetry across a cut";
-  the rows refuse it too, `PAIRED_TURN`), keyed to the pair, not to the axis,
-  which a subcell of `"M0 | M0"` has with no pair; no subcell named after a
-  device or an instance of the block's circuit, as the row that calls it places
-  it as an instance of its name, which the placement, the drawing and the
+  a real vertical axis (`Part.axis`) or, for each pair owned whole, verified
+  top-to-bottom pair membership (`Part.top_to_bottom_devices`, never blanket
+  `Part.top_to_bottom`) in a subcell that draws a pair, itself or through its
+  callees, which `cuts::Tree::rules` checks per pair and the rows' placement
+  reads from its part where its placer places it (`check_pairs_for`,
+  `instances::Subcell`, proposals/frame_fill.md, step 9); no `pins_at`; in any
+  diagram's row, no quarter turn of a subcell that draws a pair of the
+  schematic's, itself or through its callees, as its part owns what they own,
+  for good, by its own reason, as the turn would lay its vertical axis across
+  the row's or its horizontal axis upright, where the block's pairs and its fill
+  are mirrored about those axes (proposals/done/stick_hierarchy.md, "Symmetry
+  across a cut"; the rows refuse it too, `PAIRED_TURN`), keyed to the pair, not
+  to the axis, which a subcell of `"M0 | M0"` has with no pair; no subcell named
+  after a device or an instance of the block's circuit, as the row that calls it
+  places it as an instance of its name, which the placement, the drawing and the
   flatten would take for the circuit's; no name of a subcell's own that its
   globals read, which its derived source would bind twice. **A subcell whose
   call a `when` drops is neither evaluated nor checked in that variant**, nor
@@ -9227,41 +9238,41 @@ is cut at all, and each layout's drawing, the devices of its own rows, the
 instances of its rows of cells and its calls, each at its row and a call with
 its turn, and each subcell's cut, its ports, each with what joins it on the
 other side, its pins and pass-throughs, whether it has a real vertical axis
-(`axis`) or top-to-bottom symmetry (`top_to_bottom`), and its `pins_at` and
-waivers. What a subcell owns through its callees the crate derives
-(`Tree::owns`). Each refusal stands at the place of what it is about, which the
-items carry as the front end's own kind of place, so that a diagram's
-diagnostics keep their spans, and with them the goldens and the failure places
-that read them. The ports stay each front end's to find, as each reads a cut by
-its own rule: Stick from the metal on either side of it ("A subcell's part is a
-cut of its block's circuit, ..."), a script from its declarations, as a parent's
-metal exists only after the subcell's cell does. A rule of one front end's alone
-stays with it, as the names that a subcell's derived source would bind twice,
-Stick's (`bound_twice`). That a layout's same metal names its own rows of
-transistors' devices alone, the block's own layout any that its call tree draws,
-and which group a statement means, a subcell's part of one among them
-(`same_metal_group`, which the statements' check and the lowering make too,
-through statements.rs), is the crate's too (`same_metal_refused`), each front
-end giving its own reading of its rows: Stick's of a diagram's variant
-(frontend/parts.rs, `unrowed_in`), which it holds of every diagram, whatever
-else is refused, and the host of a subcell's planned cut, once its function has
-run, in a script's words. That a statement naming a placed block's group by its
-members' paths names a block that its layout places, its own rows of cells or
-the subcells that they place at any level, reads each front end's instances, so
-each holds it, worded alike: Stick's `unplaced_paths`, which it runs on a
-derived source alone too, and the host's `stating::unplaced`, over its rows of
-cells and its subcells' parts, in each run, a subcell's naming the subcell.
-*Rejected:* a second copy of the rules in the host (the user's point against
-duplicated complex rules: two copies drift); the rules over Stick's `Variant` or
-`Document` (the host may depend on neither Stick's front end nor its expansion);
-the crate finding the ports (each front end reads its cut otherwise); a
-refusal's place looked up in a front end's tree (a script's host has no Stick
-tree, and the summary carries each place); the pairs given per cut (a pair split
-between two cuts is neither's); the plan checking the whole tree with each cut's
-pins empty (each port would be refused as unpinned); a cut's exports checked in
-the host's own code (a second copy of a rule, worded apart, which the crate
-holds); Stick's words in a script's refusals (`pass_through`, which a script
-hasn't).
+(`axis`) and which owned devices have verified top-to-bottom pair credit
+(`top_to_bottom_devices`), and its `pins_at` and waivers. What a subcell owns
+through its callees the crate derives (`Tree::owns`). Each refusal stands at the
+place of what it is about, which the items carry as the front end's own kind of
+place, so that a diagram's diagnostics keep their spans, and with them the
+goldens and the failure places that read them. The ports stay each front end's
+to find, as each reads a cut by its own rule: Stick from the metal on either
+side of it ("A subcell's part is a cut of its block's circuit, ..."), a script
+from its declarations, as a parent's metal exists only after the subcell's cell
+does. A rule of one front end's alone stays with it, as the names that a
+subcell's derived source would bind twice, Stick's (`bound_twice`). That a
+layout's same metal names its own rows of transistors' devices alone, the
+block's own layout any that its call tree draws, and which group a statement
+means, a subcell's part of one among them (`same_metal_group`, which the
+statements' check and the lowering make too, through statements.rs), is the
+crate's too (`same_metal_refused`), each front end giving its own reading of its
+rows: Stick's of a diagram's variant (frontend/parts.rs, `unrowed_in`), which it
+holds of every diagram, whatever else is refused, and the host of a subcell's
+planned cut, once its function has run, in a script's words. That a statement
+naming a placed block's group by its members' paths names a block that its
+layout places, its own rows of cells or the subcells that they place at any
+level, reads each front end's instances, so each holds it, worded alike: Stick's
+`unplaced_paths`, which it runs on a derived source alone too, and the host's
+`stating::unplaced`, over its rows of cells and its subcells' parts, in each
+run, a subcell's naming the subcell. *Rejected:* a second copy of the rules in
+the host (the user's point against duplicated complex rules: two copies drift);
+the rules over Stick's `Variant` or `Document` (the host may depend on neither
+Stick's front end nor its expansion); the crate finding the ports (each front
+end reads its cut otherwise); a refusal's place looked up in a front end's tree
+(a script's host has no Stick tree, and the summary carries each place); the
+pairs given per cut (a pair split between two cuts is neither's); the plan
+checking the whole tree with each cut's pins empty (each port would be refused
+as unpinned); a cut's exports checked in the host's own code (a second copy of a
+rule, worded apart, which the crate holds); Stick's words in a script's refusals
+(`pass_through`, which a script hasn't).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
@@ -13386,32 +13397,37 @@ axis across, checked at the call too (`axis_row`), whose cell records its height
 (layout_library.md, "A subcell whose layout is its own image top to bottom
 records the height about which, ..."). A script of one frame's
 `top_to_bottom(axis = ...)` names the same three, held to the rows once the
-script has run, which the host writes as `Expanded.top_to_bottom_axes`; when
-`top_to_bottom()` omits `axis` in a single-frame subcell with `images`, the host
-populates `AxisHeight.images` from the single frame's `images`
-(`procedural/recorder.rs::top_to_bottom_axes`, proposals/frame_fill.md, step 9)
-so a script subcell of paired passive rows with no middle rail records
-`Geometry.twice_axis_y` too; with neither `axis` nor `images`, its cell records
-no height, which a frame that relies on it is refused for. Without `axis` the
-frame's `images` give the height, each pair's midpoint, which the drawing holds
-to agree. The host writes it as Stick's expansion writes a diagram's
-(`Expanded.frame_fills`), and the drawing reads the sources where the rows
-finally stand and the lowering drew (layout_library.md, "The drawing program
-writes a layout of several frames' strips, ..."). Refused at the call:
+script has run, which the host writes as `Expanded.top_to_bottom_axes`; both
+`top_to_bottom_axes` and `frame_fills` (`procedural/recorder.rs`,
+proposals/frame_fill.md, step 9) always populate `AxisHeight.images` from the
+frame's `images` *alongside* any explicit `axis` (or alone when `axis` is
+omitted), so a script subcell or frame naming an explicit `axis` that disagrees
+with its paired passive rows' midpoints is refused before writing a height
+rather than suppressing `images`; with neither `axis` nor `images`, a subcell's
+cell records no height, which a frame that relies on it is refused for. After
+the script has run (`procedural/frames.rs::check`), the host also checks every
+`FrameAxis::Cells(row)` against the callee's drawn cell (`Geometry.twice_axis_y`
+/ `axis_unsettled`, falling back to `Part.top_to_bottom` when no drawn cell is
+loaded), refusing a wrapper that declares no top-to-bottom axis of its own at
+the host before drawing. The host writes it as Stick's expansion writes a
+diagram's (`Expanded.frame_fills`), and the drawing reads the sources where the
+rows finally stand and the lowering drew (layout_library.md, "The drawing
+program writes a layout of several frames' strips, ..."). Refused at the call:
 `top_to_bottom = True` with neither `axis` nor `images`, `axis` without it, an
 `axis` that names a row of the frame that is no rail, and either keyword of the
 wrong type; after the run, an `axis` that names no `mirror_y` that the script
-made. `top_to_bottom()` of frames side by side stays refused, its words naming
-the frame's keyword. Nothing of a script's states a frame's strip mirrored left
-to right, as a diagram's `mirror_x` does: a script states no frame's symmetry,
-and a pair that its rows mirror about the frame's axis asks it. *Rejected:*
-guessing a script frame's height from its rows (the user's decision 6); taking
-the first `mirror_y` correspondence whose pins stand in the frame (a script's
-wiring may cross a seam, and a pin's frame says nothing of which frame a
-statement speaks of); `top_to_bottom()` given a frame's name (a second place
-that speaks of a frame, apart from its declaration); a frame's `top_to_bottom`
-without a source where it holds a rail on its axis (which rail is the axis is
-the author's to say).
+made or a row of cells whose callee declares no top-to-bottom axis of its own.
+`top_to_bottom()` of frames side by side stays refused, its words naming the
+frame's keyword. Nothing of a script's states a frame's strip mirrored left to
+right, as a diagram's `mirror_x` does: a script states no frame's symmetry, and
+a pair that its rows mirror about the frame's axis asks it. *Rejected:* guessing
+a script frame's height from its rows (the user's decision 6); taking the first
+`mirror_y` correspondence whose pins stand in the frame (a script's wiring may
+cross a seam, and a pin's frame says nothing of which frame a statement speaks
+of); `top_to_bottom()` given a frame's name (a second place that speaks of a
+frame, apart from its declaration); a frame's `top_to_bottom` without a source
+where it holds a rail on its axis (which rail is the axis is the author's to
+say).
 
 **A block's procedural layout is drawn by two build actions, for each drawing
 after the host's plan, the block's own and each subcell's: the host's,

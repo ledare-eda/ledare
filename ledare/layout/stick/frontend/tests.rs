@@ -4594,9 +4594,9 @@ layout(
         .expect("stage");
     assert!(!core.part.axis);
     assert!(core.part.top_to_bottom);
-    assert!(core.part.top_to_bottom_devices.is_empty());
+    assert_eq!(core.part.top_to_bottom_devices, ["M1", "M2"]);
     assert!(stage.part.axis);
-    assert!(stage.part.top_to_bottom);
+    assert!(!stage.part.top_to_bottom);
     assert_eq!(stage.part.top_to_bottom_devices, ["M1", "M2"]);
 
     // Turning the `mirror_y`-only paired subcell a quarter is still refused.
@@ -4610,6 +4610,233 @@ layout(
             .any(|m| m.contains("the subcell `core` is turned 90, but draws a pair")),
         "{errs:?}"
     );
+}
+
+#[test]
+fn top_to_bottom_refuses_unmirrored_mos_borrowed_flag_and_wrapper_without_own_axis() {
+    let mut facts = pair_facts();
+    facts.module = schematic(&["outn", "outp", "inp", "inn", "tail", "bias", "vss"]);
+    for port in ["outn", "outp", "inp", "inn", "bias"] {
+        facts.ports.insert(
+            port.to_string(),
+            Port {
+                role: Role::Signal,
+                edge: None,
+            },
+        );
+    }
+    facts.pairs.push(("M1".to_string(), "M2".to_string()));
+    facts.images = [
+        ("inp", "inn"),
+        ("inn", "inp"),
+        ("outn", "outp"),
+        ("outp", "outn"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .into();
+    facts.devices.insert(
+        "M0".to_string(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [("d", "tail"), ("g", "bias"), ("s", "vss"), ("b", "vss")]
+                .map(|(t, n)| (t.to_string(), n.to_string()))
+                .into(),
+        },
+    );
+
+    // 1. A Stick subcell with `M1 / M2` side by side in one row under a
+    //    whole-frame `mirror_y` (not pairing two distinct rows) gets no credit
+    //    in `top_to_bottom_devices` and is refused.
+    let side_by_side = "def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(top, pair, bottom), right_end(top, pair, bottom)],
+                rows = [
+                    top := rail(\"vss\", pin = True),
+                    pair := row(
+                        \"M1 / M2\",
+                        above = [t_out := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True), wire(\"outp\", contacts(pair, \"outp\"), pin = True))],
+                        below = [t_in := track(wire(\"inp\", gate(pair, \"inp\"), pin = True), wire(\"inn\", gate(pair, \"inn\"), pin = True))],
+                        sd = \"up\",
+                    ),
+                    bottom := rail(\"vss\"),
+                ],
+                straps = [
+                    strap(\"tail\", contacts(pair, \"tail\"), pin = True),
+                ],
+                symmetry = [mirror_y()],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(s, tail_m), right_end(s, tail_m)],
+            rows = [
+                s := cells(core()),
+                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+            ],
+        ),
+    ],
+    statements = [pass_through(s)],
+)
+";
+    let errs = resolved_with(side_by_side, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m
+                .contains("the subcell `core` draws the pair \"M1\" and \"M2\", but has no axis")),
+        "{errs:?}"
+    );
+
+    // 2. A wrapper placing a rail-only `mirror_y` subcell alongside an
+    //    unmirrored `M1 / M2` row inherits neither `top_to_bottom` nor pair
+    //    credit and is refused.
+    let borrowed = "def tie():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(ground), right_end(ground)],
+                rows = [ground := rail(\"vss\", pin = True)],
+                symmetry = [mirror_y()],
+            ),
+        ],
+    )
+
+
+def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(b, pair), right_end(b, pair)],
+                rows = [
+                    b := cells(tie()),
+                    pair := row(
+                        \"M1 / M2\",
+                        above = [t_out := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True), wire(\"outp\", contacts(pair, \"outp\"), pin = True))],
+                        below = [t_in := track(wire(\"inp\", gate(pair, \"inp\"), pin = True), wire(\"inn\", gate(pair, \"inn\"), pin = True))],
+                        sd = \"up\",
+                    ),
+                ],
+                straps = [
+                    strap(\"tail\", contacts(pair, \"tail\"), pin = True),
+                ],
+            ),
+        ],
+        statements = [pass_through(b)],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(s, tail_m), right_end(s, tail_m)],
+            rows = [
+                s := cells(core()),
+                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+            ],
+        ),
+    ],
+    statements = [pass_through(s)],
+)
+";
+    let errs = resolved_with(borrowed, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m
+                .contains("the subcell `core` draws the pair \"M1\" and \"M2\", but has no axis")),
+        "{errs:?}"
+    );
+
+    // 3. A wrapper around a `mirror_y` subcell without its own `mirror_y(axis = inner)`
+    //    carries `top_to_bottom = false`, so a parent frame relying on
+    //    `mirror_y(axis = stage)` is refused at the front end; adding
+    //    `mirror_y(axis = inner)` in the wrapper passes.
+    let nested_wrapper = |wrapper_sym: &str| {
+        format!(
+            "def core():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(upper, tie, lower), right_end(upper, tie, lower)],
+                rows = [
+                    upper := row(
+                        \"M1\",
+                        above = [t_outn := track(wire(\"outn\", contacts(upper, \"outn\"), pin = True))],
+                        below = [t_inp := track(wire(\"inp\", gate(upper, \"inp\"), pin = True))],
+                        sd = \"up\",
+                    ),
+                    tie := rail(\"vss\", pin = True),
+                    lower := row(
+                        \"M2\",
+                        above = [t_inn := track(wire(\"inn\", gate(lower, \"inn\"), pin = True))],
+                        below = [t_outp := track(wire(\"outp\", contacts(lower, \"outp\"), pin = True))],
+                        sd = \"down\",
+                    ),
+                ],
+                straps = [
+                    strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"), pin = True),
+                ],
+                symmetry = [mirror_y(nets = schematic())],
+            ),
+        ],
+    )
+
+
+def wrapper():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(inner), right_end(inner)],
+                rows = [inner := cells(core())],
+{wrapper_sym}            ),
+        ],
+        statements = [pass_through(inner)],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(stage), right_end(stage)],
+            rows = [stage := cells(wrapper())],
+            symmetry = [mirror_y(axis = stage)],
+        ),
+        frame(
+            columns = [left_end(tail_m), right_end(tail_m)],
+            rows = [
+                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+    statements = [pass_through(stage)],
+)
+"
+        )
+    };
+    let errs = resolved_with(&nested_wrapper(""), &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains(
+            "`stage` places the subcell `wrapper`, whose own layout has no whole-frame `mirror_y`"
+        )),
+        "{errs:?}"
+    );
+    let ok = resolved_with(
+        &nested_wrapper("                symmetry = [mirror_y(axis = inner)],\n"),
+        &facts,
+    )
+    .unwrap();
+    let wrapper = ok
+        .subcells
+        .iter()
+        .find(|s| s.name == "wrapper")
+        .expect("wrapper");
+    assert!(wrapper.part.top_to_bottom);
+    assert_eq!(wrapper.part.top_to_bottom_devices, ["M1", "M2"]);
 }
 
 #[test]

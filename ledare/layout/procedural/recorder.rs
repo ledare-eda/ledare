@@ -426,11 +426,12 @@ impl Recorder {
 
     /// Of a script of one frame of rows that states `top_to_bottom`, the
     /// statement with what establishes its axis height
-    /// (`Expanded.top_to_bottom_axes`): what its `axis` names, or, where
-    /// `axis` is left out and `place_rows` stated `images`, those pairs'
-    /// midpoints (matching multi-frame `FrameAxis::Images`), or nothing,
-    /// which gives no height. None of frames side by side, and where the
-    /// script states no `top_to_bottom`.
+    /// (`Expanded.top_to_bottom_axes`): what its `axis` names (a rail, a
+    /// correspondence, or a row of cells), together with any single-frame
+    /// `images` pairs so the drawing checks every source against the passive
+    /// row midpoints and refuses disagreement before writing the height; or
+    /// nothing where neither is given, which gives no height. None of frames
+    /// side by side, and where the script states no `top_to_bottom`.
     fn top_to_bottom_axes(&self) -> Vec<AxisHeight> {
         let (Some(place), Some(placed)) = (&self.top_to_bottom, &self.placed) else {
             return Vec::new();
@@ -449,19 +450,17 @@ impl Recorder {
             Some(Ok(FrameAxis::Rail(rail))) => height.rails = vec![rail],
             Some(Ok(FrameAxis::Correspondence(named))) => height.correspondence = named,
             Some(Ok(FrameAxis::Cells(row))) => height.cells = vec![row],
-            None if !self.images.is_empty() => {
-                height.images = self
-                    .images
-                    .iter()
-                    .map(|&(upper, lower)| RowPair {
-                        upper: self.rows[upper].name.clone(),
-                        lower: self.rows[lower].name.clone(),
-                        ..Default::default()
-                    })
-                    .collect();
-            }
             _ => {}
         }
+        height.images = self
+            .images
+            .iter()
+            .map(|&(upper, lower)| RowPair {
+                upper: self.rows[upper].name.clone(),
+                lower: self.rows[lower].name.clone(),
+                ..Default::default()
+            })
+            .collect();
         vec![height]
     }
 
@@ -513,16 +512,15 @@ impl Recorder {
                         FrameAxis::Rail(rail) => height.rails = vec![rail.clone()],
                         FrameAxis::Correspondence(named) => height.correspondence = named.clone(),
                         FrameAxis::Cells(row) => height.cells = vec![row.clone()],
-                        FrameAxis::Images => {
-                            height.images = (frame.images.iter())
-                                .map(|image| RowPair {
-                                    upper: name(image.a),
-                                    lower: name(image.b),
-                                    ..Default::default()
-                                })
-                                .collect();
-                        }
+                        FrameAxis::Images => {}
                     }
+                    height.images = (frame.images.iter())
+                        .map(|image| RowPair {
+                            upper: name(image.a),
+                            lower: name(image.b),
+                            ..Default::default()
+                        })
+                        .collect();
                     Some(height)
                 });
                 FrameFill {

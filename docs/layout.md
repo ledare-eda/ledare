@@ -1059,9 +1059,12 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
   ([procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); a
   single-frame subcell may pair passive rows top to bottom when its layout
   states a whole-frame `mirror_y` (without `within`) or calls
-  `top_to_bottom(...)` before `place_rows(...)`, which records
-  `Part.top_to_bottom` and `Part.top_to_bottom_devices` alongside the subcell's
-  horizontal axis height (`Geometry.twice_axis_y`), while scoped
+  `top_to_bottom(...)` before `place_rows(...)`, which records its own
+  top-to-bottom fill/axis flag (`Part.top_to_bottom`, never inherited from
+  callees and conferring no pair credit by itself), verified top-to-bottom
+  paired devices (`Part.top_to_bottom_devices`, composed device-by-device across
+  lone 0°/180° callees), and horizontal axis height (`Geometry.twice_axis_y`,
+  refusing disagreeing sources before writing a height), while scoped
   `mirror_y(within = ...)`, `half_turn` without whole-frame `mirror_y`,
   multi-frame subcells, and scripts calling `top_to_bottom(...)` after
   `place_rows(...)` remain refused.
@@ -1531,8 +1534,8 @@ placed = place_rows([first, second, compensation], align = "top")
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
   axis, a subcell's pairs credited where its vertical axis stands on its frame's
-  or where its whole-frame `mirror_y` / `top_to_bottom` mirrors them top to
-  bottom (leaving left-to-right fill to vertical axes alone).
+  or where its members are verified in `Part.top_to_bottom_devices` (leaving
+  left-to-right fill to vertical axes alone).
 - A symmetry statement speaks of its frame, so a pair that it pictures, two rows
   of a capacitor among them, is its frame's image and no more: the rows' order
   under that frame's statement is what states the pair, and two capacitors in

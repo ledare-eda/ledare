@@ -99,14 +99,14 @@ pub struct Part {
     /// members, sorted (`Part.pictured`), which its placer credits it with
     /// ([`pictured`]).
     pub pictured: Vec<String>,
-    /// Whether its layout of one frame is its own image top to bottom
-    /// (`Part.top_to_bottom`): a whole-frame `mirror_y` (without `within`),
-    /// or a row of cells calling a `top_to_bottom` subcell turned 0 or 180
-    /// ([`top_to_bottom`]).
+    /// Whether this subcell's own layout of one frame declares top-to-bottom
+    /// fill / axis height (`Part.top_to_bottom`): a whole-frame `mirror_y`
+    /// (without `within`), never inherited from a callee ([`top_to_bottom`]).
     pub top_to_bottom: bool,
-    /// Owned devices pictured top to bottom by paired passive rows
-    /// (`Part.top_to_bottom_devices`), sorted, so `frames_mirroring_pairs`
-    /// skips them when this subcell also carries a vertical axis (`M0 | M0`).
+    /// Owned devices and instances verified to be pictured top to bottom
+    /// (`Part.top_to_bottom_devices`), sorted: own pairs pictured by a checked
+    /// whole-frame `mirror_y`, plus verified `top_to_bottom_devices` composed
+    /// device-by-device from lone callees turned 0 or 180.
     pub top_to_bottom_devices: Vec<String>,
 }
 
@@ -180,8 +180,8 @@ impl Part {
             .collect();
         let axis = axis(variant, callees);
         let pictured = pictured(variant, &drawn, axis, &units, &called, facts);
-        let top_to_bottom = top_to_bottom(variant, callees);
-        let top_to_bottom_devices = top_to_bottom_devices(variant, top_to_bottom, &called);
+        let top_to_bottom = top_to_bottom(variant);
+        let top_to_bottom_devices = top_to_bottom_devices(variant, &called, facts);
         Part {
             name: name.to_string(),
             devices,
@@ -607,85 +607,62 @@ fn axis(variant: &Variant, callees: &[&Part]) -> bool {
         })
 }
 
-/// Whether a layout of one frame is its own image top to bottom in a variant
-/// (`Part.top_to_bottom`, proposals/frame_fill.md, step 9): its one frame has
-/// a whole-frame `mirror_y` (without `within`), or a row of cells calls a
-/// `top_to_bottom` subcell turned 0 or 180. A layout of frames side by side
-/// has no single top-to-bottom axis.
-fn top_to_bottom(variant: &Variant, callees: &[&Part]) -> bool {
+/// Whether this subcell's own layout of one frame declares top-to-bottom
+/// fill / axis height (`Part.top_to_bottom`, proposals/frame_fill.md, step 9):
+/// its one frame has a whole-frame `mirror_y` (without `within`). Never
+/// inherited from a callee, and carries no pair credit by itself; a layout of
+/// frames side by side has no single top-to-bottom axis.
+fn top_to_bottom(variant: &Variant) -> bool {
     let [frame] = variant.frames[..] else {
         return false;
     };
-    let frame = variant.frame(frame);
-    if frame
+    variant
+        .frame(frame)
         .symmetry
         .iter()
         .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none())
-    {
-        return true;
-    }
-    frame.rows.iter().any(|&id| match &variant.thing(id).def {
-        Def::Cells(cells) => match &cells.subcell {
-            Some(subcell) => {
-                callees
-                    .iter()
-                    .any(|c| &c.name == subcell && c.top_to_bottom)
-                    && cells
-                        .turned
-                        .iter()
-                        .all(|(name, angle)| name != subcell || angle % 180 == 0)
-            }
-            None => false,
-        },
-        _ => false,
-    })
 }
 
-/// Owned devices pictured top to bottom by paired passive rows
-/// (`Part.top_to_bottom_devices`), sorted: devices in own passive row pairs
-/// (`Capacitors`, `CapacitorUnits`, `Resistors`) paired by `mirror_y` or
-/// `half_turn` without `about`, plus `top_to_bottom_devices` of any callee
-/// turned 0 or 180 (and every device/instance of a `top_to_bottom`-only
-/// callee turned 0 or 180).
-fn top_to_bottom_devices(
+/// Owned devices and instances verified to be pictured top to bottom
+/// (`Part.top_to_bottom_devices`), sorted: pairs of `facts.pairs` pictured top
+/// to bottom by a checked whole-frame `mirror_y` on `variant`'s single frame
+/// (`symmetry::top_to_bottom_devices`), plus `top_to_bottom_devices` composed
+/// device-by-device from any lone callee turned 0 or 180.
+pub(crate) fn top_to_bottom_devices(
     variant: &Variant,
-    top_to_bottom: bool,
     called: &[(&Part, i64)],
+    facts: &Facts,
 ) -> Vec<String> {
-    if !top_to_bottom || variant.frames.len() != 1 {
+    if variant.frames.len() != 1 {
         return Vec::new();
     }
-    let mut found: BTreeSet<String> = BTreeSet::new();
-    for (a, b) in symmetry::passive_row_images(variant, 0) {
-        for id in [a, b] {
-            match &variant.thing(id).def {
-                Def::Capacitors(variant::Capacitors { pattern, .. })
-                | Def::Resistors(variant::Resistors { pattern, .. }) => {
-                    found.extend(pattern.devices().cloned());
-                }
-                Def::CapacitorUnits(variant::CapacitorUnits { pattern, .. }) => {
-                    found.extend(
-                        pattern
-                            .devices()
-                            .filter(|d| d.as_str() != rows::declarations::EMPTY_PLACE)
-                            .cloned(),
-                    );
-                }
-                _ => {}
-            }
-        }
-    }
+    let mut found: BTreeSet<String> = symmetry::top_to_bottom_devices(variant, facts);
     for (callee, turn) in called {
         if turn % 180 != 0 {
             continue;
         }
         found.extend(callee.top_to_bottom_devices.iter().cloned());
-        if callee.top_to_bottom && !callee.axis {
-            found.extend(callee.devices.iter().cloned());
-            found.extend(callee.instances.iter().cloned());
-        }
     }
     found.into_iter().collect()
+}
+
+/// [`top_to_bottom_devices`] computed from `variant` and its callees' parts
+/// `callees` (extracting each call's turn from `variant`).
+pub(crate) fn checked_top_to_bottom_devices(
+    variant: &Variant,
+    callees: &[&Part],
+    facts: &Facts,
+) -> Vec<String> {
+    let drawn = drawing(variant, Span::default());
+    let called: Vec<(&Part, i64)> = drawn
+        .calls
+        .iter()
+        .filter_map(|call| {
+            let callee = callees.iter().find(|c| c.name == call.subcell)?;
+            Some((*callee, call.turn))
+        })
+        .collect();
+    top_to_bottom_devices(variant, &called, facts)
 }
 
 /// The subcells that `layout`, the block's own or a subcell's, calls in the
@@ -1207,7 +1184,7 @@ fn summary(
             pins,
             pass_throughs,
             axis: part.axis,
-            top_to_bottom: part.top_to_bottom,
+            top_to_bottom_devices: part.top_to_bottom_devices.iter().cloned().collect(),
             statements,
         }
     };

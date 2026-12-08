@@ -359,12 +359,13 @@ pub struct Cut<S> {
     /// pattern has a `|`, or a row of cells that calls a subcell with one and
     /// turns it no quarter; a script's from its declarations alike.
     pub axis: bool,
-    /// Whether its layout of one frame is its own image top to bottom
-    /// (`Part.top_to_bottom`), distinct from vertical [`Cut::axis`]: a
-    /// diagram's whole-frame `mirror_y` (without `within`), a script's
-    /// `top_to_bottom(...)` before `place_rows(...)`, or a lone callee with
-    /// `top_to_bottom` turned 0 or 180.
-    pub top_to_bottom: bool,
+    /// Owned devices and instances verified to be pictured top to bottom
+    /// (`Part.top_to_bottom_devices`): pairs from checked `mirror_y`
+    /// correspondences or passive row `images`, plus verified credits
+    /// composed device-by-device from lone callees turned 0 or 180. A pair
+    /// owned by this subcell without vertical [`Cut::axis`] is accepted only
+    /// when both of its members stand here.
+    pub top_to_bottom_devices: BTreeSet<String>,
     /// Its statements that the rules read, in the order of its layout.
     pub statements: Vec<Statement<S>>,
 }
@@ -516,9 +517,9 @@ impl<S: Clone> Tree<S> {
     ///   subcell that a subcell calls is its placer's to join, as one that
     ///   the block calls is the block's;
     /// - a subcell that draws a pair, itself or through the subcells that it
-    ///   calls, has a real vertical axis ([`Cut::axis`]) or top-to-bottom
-    ///   symmetry ([`Cut::top_to_bottom`]), composed level by level, as the
-    ///   rows' check of its pairs is silent without one;
+    ///   calls, has a real vertical axis ([`Cut::axis`]) or both members of
+    ///   that pair verified in [`Cut::top_to_bottom_devices`], composed level
+    ///   by level, as the rows' check of its pairs is silent without one;
     /// - a subcell states no `pins_at`, as its pins are its placer's to
     ///   join, at no edge of the block's, and it waives, by
     ///   `allow_unrelated_conductors`, only a matched group that it draws
@@ -755,38 +756,48 @@ impl<S: Clone> Tree<S> {
             if scope.ran(index) {
                 found.extend(self.exports_refused(cut, words));
             }
-            if scope.planned()
-                && !cut.axis
-                && !cut.top_to_bottom
-                && let Some((a, b)) = self.pair_in(&self.owns(index))
-            {
-                // Drawn by a subcell that it calls, at some level, rather
-                // than by its own rows.
-                let through = owner
-                    .get(a.as_str())
-                    .map(|&(o, _)| o)
-                    .filter(|&o| o != k)
-                    .map(|o| format!(", which {} draws,", names[o]))
-                    .unwrap_or_else(|| ",".to_string());
-                let calls = match words {
-                    Words::Diagram => " or a row of cells that calls a subcell with one",
-                    Words::Script => " or a row of cells that places a subcell with one",
-                };
-                let top_to_bottom = match words {
-                    Words::Diagram => "or a whole-frame `mirror_y` (without `within`)",
-                    Words::Script => "or `top_to_bottom(...)` called before `place_rows(...)`",
-                };
-                found.push(Refusal::new(
-                    at.clone(),
-                    format!(
-                        "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
-                         axis: a subcell that draws a pair has a real vertical axis at its x = 0, \
-                         in its one frame, through a row whose pattern has a `|`{}, \
-                         {top_to_bottom} for top-to-bottom symmetry",
-                        cut.name,
-                        if through == "," { "" } else { calls }
-                    ),
-                ));
+            if scope.planned() && !cut.axis {
+                let owned = self.owns(index);
+                if let Some((a, b)) = self.pairs.iter().find(|(a, b)| {
+                    owned.contains(a.as_str())
+                        && owned.contains(b.as_str())
+                        && !(cut.top_to_bottom_devices.contains(a.as_str())
+                            && cut.top_to_bottom_devices.contains(b.as_str()))
+                }) {
+                    // Drawn by a subcell that it calls, at some level, rather
+                    // than by its own rows.
+                    let through = owner
+                        .get(a.as_str())
+                        .map(|&(o, _)| o)
+                        .filter(|&o| o != k)
+                        .map(|o| format!(", which {} draws,", names[o]))
+                        .unwrap_or_else(|| ",".to_string());
+                    let calls = match words {
+                        Words::Diagram => " or a row of cells that calls a subcell with one",
+                        Words::Script => " or a row of cells that places a subcell with one",
+                    };
+                    let top_to_bottom = match words {
+                        Words::Diagram => {
+                            "or a whole-frame `mirror_y` (without `within`) pairing their rows \
+                             and contacts top to bottom"
+                        }
+                        Words::Script => {
+                            "or passive rows paired top to bottom with `top_to_bottom(...)` \
+                             before single-frame `place_rows(..., images = ...)`"
+                        }
+                    };
+                    found.push(Refusal::new(
+                        at.clone(),
+                        format!(
+                            "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
+                             axis: a subcell that draws a pair has a real vertical axis at its x = \
+                             0, in its one frame, through a row whose pattern has a `|`{}, \
+                             {top_to_bottom}",
+                            cut.name,
+                            if through == "," { "" } else { calls }
+                        ),
+                    ));
+                }
             }
             if scope.ran(index) {
                 found.extend(self.statements_refused(cut, k, &drawers, &names, words));

@@ -316,21 +316,25 @@ two frames (`cells_frames.stk.star`), as the placement does.
 
 A frame's `axis` names what establishes its axis height: a rail of the frame, a
 `mirror_y` correspondence, or a row of cells of the frame that places a subcell
-alone whose own layout is its own image top to bottom, whose cell records the
+alone whose own layout establishes a top-to-bottom axis, whose cell records the
 height, which the placement moves into the frame; one that turns its subcell a
 quarter, which lays the subcell's axis across, or places none or other cells
-beside it, is refused at the call. A subcell's script of one frame's
+beside it, is refused at the call, and one whose callee's own layout declares no
+top-to-bottom axis (a wrapper without its own `top_to_bottom(axis = ...)`) is
+refused at the host before drawing. A subcell's script of one frame's
 `top_to_bottom()` takes `axis` alike, a rail, a `mirror_y` correspondence or a
-row of cells, held to the rows once the script has run — or, when `axis` is
-omitted, takes the single frame's `images` (each pair's midpoint) — so it states
-the height about which it is its own image, which its cell records for a frame
-of its placer that relies on it (see [layout.md, Fill](layout.md#fill)). Call
-`top_to_bottom(...)` before `place_rows(...)` when the subcell owns a paired
-device or pairs passive rows with `images` so the plan records its top-to-bottom
-symmetry (`Part.top_to_bottom` and `Part.top_to_bottom_devices`). The block's
-own layout of one frame mirrors its fill about its drawn box's middle row, which
-reads no source, and refuses `axis` once the script has run, as Stick refuses a
-`mirror_y`'s `axis` there.
+row of cells, held to the rows once the script has run — and any single-frame
+(or multi-frame) `images` pairs are checked alongside an explicit `axis` (or
+used alone when `axis` is omitted), refusing disagreement before writing
+`Geometry.twice_axis_y` (see [layout.md, Fill](layout.md#fill)). Call
+`top_to_bottom(...)` before `place_rows(...)` when the subcell pairs passive
+rows with `images` so the plan records its own top-to-bottom flag
+(`Part.top_to_bottom`) and placement-checked passive pairs
+(`Part.top_to_bottom_devices`); `top_to_bottom(...)` alone never credits
+unmirrored transistor rows and is never inherited by a wrapper from its callees.
+The block's own layout of one frame mirrors its fill about its drawn box's
+middle row, which reads no source, and refuses `axis` once the script has run,
+as Stick refuses a `mirror_y`'s `axis` there.
 
 ## Rows of cells
 
@@ -784,24 +788,26 @@ def layout():
   row of capacitor units' included, whose vertical axis the cut carries and
   whose pairs its parent's check credits, as of a mirrored row of resistors) or
   a row of cells that places a subcell with one, turned no quarter, or — for
-  pairs that the subcell owns whole — `top_to_bottom(...)` called before
-  single-frame `place_rows(...)` (or a row of cells placing a `top_to_bottom`
-  subcell, turned no quarter), which sets `Part.top_to_bottom` and lets
-  single-frame `place_rows(..., images = ...)` pair two passive rows top to
-  bottom (`Part.top_to_bottom_devices`); a paired subcell is turned no quarter
-  itself (a quarter turn lays a vertical axis across or a horizontal axis
-  upright); a subcell is named after no device or instance of the circuit,
-  states no `pins_at`, as its pins are its placer's to join, at no edge of the
-  block's, waives (`allow_unrelated_conductors`) only a matched group that it
-  draws whole itself, and states the same metal (`same_metal`) of its own rows'
-  devices alone, of the devices that it names directly, where the block's own
-  layout may name any: of a group whole, or, at `"none"`, of every member that
-  its rows draw of a group that other layouts draw too, as a diagram's subcell
-  may ([stick_format.md, Subcells](stick_format.md#subcells)); a part at
-  `"equal"` is refused at its statement, and one that leaves out a member that
-  its rows draw after its run. A subcell's run doesn't see the block's own
-  layout's statements, which the plan stops at its rows, so that the block's own
-  layout states such a group whole at `"none"` is its `finish` check, from the
+  pairs that the subcell owns whole — verified top-to-bottom pair membership
+  (`Part.top_to_bottom_devices`): placement-checked passive rows paired by
+  single-frame `place_rows(..., images = ...)` after `top_to_bottom(...)`,
+  composed device-by-device across lone 0°/180° callees (`Part.top_to_bottom`
+  itself records only the subcell's own top-to-bottom fill / axis declaration,
+  is never inherited from callees, and confers no pair credit for unmirrored
+  transistors); a paired subcell is turned no quarter itself (a quarter turn
+  lays a vertical axis across or a horizontal axis upright); a subcell is named
+  after no device or instance of the circuit, states no `pins_at`, as its pins
+  are its placer's to join, at no edge of the block's, waives
+  (`allow_unrelated_conductors`) only a matched group that it draws whole
+  itself, and states the same metal (`same_metal`) of its own rows' devices
+  alone, of the devices that it names directly, where the block's own layout may
+  name any: of a group whole, or, at `"none"`, of every member that its rows
+  draw of a group that other layouts draw too, as a diagram's subcell may
+  ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
+  is refused at its statement, and one that leaves out a member that its rows
+  draw after its run. A subcell's run doesn't see the block's own layout's
+  statements, which the plan stops at its rows, so that the block's own layout
+  states such a group whole at `"none"` is its `finish` check, from the
   subcell's cell's record of its statement and of the groups that it may mean,
   as the call tree's checks find them (`Geometry.partial_same_metal`), of which
   the block states any one whole
@@ -1443,10 +1449,12 @@ states itself,** as it states its images:
   [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
   is refused: a frame among several states it of its own strip. Its `axis` is a
   subcell's alone, the height about which the subcell's own layout is its own
-  image, which its cell records for a frame of its placer that relies on it (a
-  subcell omitting `axis` uses its single-frame `images` when present; calling
-  `top_to_bottom(...)` before `place_rows(...)` also marks `Part.top_to_bottom`
-  for cut checks and allows single-frame `images` to pair passive rows); the
+  image, which its cell records for a frame of its placer that relies on it
+  (single-frame `images` are always checked alongside an explicit `axis`, or
+  used alone when `axis` is omitted, and disagreeing sources are refused before
+  writing `Geometry.twice_axis_y`; calling `top_to_bottom(...)` before
+  `place_rows(...)` also lets single-frame `images` pair passive rows into
+  `Part.top_to_bottom_devices`, while conferring no pair credit by itself); the
   block's own layout refuses `axis`, as its fill reads no source.
 - **`frame(..., top_to_bottom = True, axis = ...)`** asks for that frame's strip
   of the fill to be mirrored top to bottom about its axis height, as a diagram's
@@ -1457,13 +1465,15 @@ states itself,** as it states its images:
   whose centre it is; a `mirror_y` correspondence by its name, whose centre it
   is, the midpoint of its `about` pins or, where its centre is free across the
   lines, the height about which the lowering placed its pairs; or a row of cells
-  of the frame that places a subcell alone whose own layout is its own image top
-  to bottom, the height that its cell records, moved where the row places it.
-  Without `axis` the frame takes its `images`, each pair's midpoint, which must
-  agree. `top_to_bottom = True` with neither, `axis` without it, an `axis` that
-  names a row of the frame that is neither a rail nor such a row of cells, and
-  one that names no `mirror_y` that the script made are refused, at the call or
-  once the script has run; the drawing refuses a frame whose sources give two
+  of the frame that places a subcell alone whose own layout establishes a
+  top-to-bottom axis, the height that its cell records, moved where the row
+  places it. Any `images` on the frame are always checked alongside `axis` (or
+  used alone when `axis` is omitted), and every source must agree on one height.
+  `top_to_bottom = True` with neither, `axis` without it, an `axis` that names a
+  row of the frame that is neither a rail nor such a row of cells, a row of
+  cells whose callee's own layout declares no top-to-bottom axis, and an `axis`
+  that names no `mirror_y` that the script made are refused, at the call or once
+  the script has run; the drawing refuses a frame whose sources give two
   heights. Nothing of a script's states a frame's strip mirrored left to right:
   a pair that its rows mirror about its axis does.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its

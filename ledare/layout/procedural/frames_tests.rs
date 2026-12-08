@@ -320,6 +320,30 @@ fn a_frame_top_to_bottom_takes_its_images() {
         .collect();
     assert_eq!(images, [("upper", "lower")]);
     assert!(axis.rails.is_empty() && axis.correspondence.is_empty());
+
+    // An explicit `axis` alongside `images` keeps BOTH sources so drawing
+    // checks that they agree on one height instead of suppressing `images`.
+    let both = program(
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+         caps = frame(\"caps\", [\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"up\"),\n\
+             rail(\"mid\", \"vss\"),\n\
+             capacitor_units(\"lower\", \"CV CU\", legs = \"down\"),\n\
+         ], images = [(\"lower\", \"upper\")], top_to_bottom = True, axis = \"mid\")\n\
+         place_rows([mos, caps], align = \"bottom\")\n",
+    );
+    let both_outputs = run(&symmetric_units_inputs(&both)).unwrap_or_else(|e| panic!("{e:?}"));
+    let [_, caps_both] = &both_outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", both_outputs.expanded.frame_fills);
+    };
+    let [both_axis] = &caps_both.top_to_bottom[..] else {
+        panic!("{caps_both:?}");
+    };
+    assert_eq!(both_axis.rails, ["mid"]);
+    let both_images: Vec<(&str, &str)> = (both_axis.images.iter())
+        .map(|pair| (pair.upper.as_str(), pair.lower.as_str()))
+        .collect();
+    assert_eq!(both_images, [("upper", "lower")]);
 }
 
 /// A frame's `top_to_bottom` and `axis` are refused at its call where

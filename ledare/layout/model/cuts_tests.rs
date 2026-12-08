@@ -49,7 +49,7 @@ fn cut(name: &str, drawing: Drawing<At>) -> Cut<At> {
         pins: Vec::new(),
         pass_throughs: Vec::new(),
         axis: true,
-        top_to_bottom: false,
+        top_to_bottom_devices: BTreeSet::new(),
         statements: Vec::new(),
     }
 }
@@ -391,8 +391,8 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_has_an_axis() {
                 "def s",
                 "the subcell `s` draws the pair \"M1\" and \"M2\", but has no axis: a subcell that \
                  draws a pair has a real vertical axis at its x = 0, in its one frame, through a \
-                 row whose pattern has a `|`, or a whole-frame `mirror_y` (without `within`) for \
-                 top-to-bottom symmetry"
+                 row whose pattern has a `|`, or a whole-frame `mirror_y` (without `within`) \
+                 pairing their rows and contacts top to bottom"
                     .to_string()
             ),
             (
@@ -400,17 +400,23 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_has_an_axis() {
                 "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, \
                  but has no axis: a subcell that draws a pair has a real vertical axis at its x = \
                  0, in its one frame, through a row whose pattern has a `|` or a row of cells that \
-                 calls a subcell with one, or a whole-frame `mirror_y` (without `within`) for \
-                 top-to-bottom symmetry"
+                 calls a subcell with one, or a whole-frame `mirror_y` (without `within`) pairing \
+                 their rows and contacts top to bottom"
                     .to_string()
             ),
         ]
     );
 
-    // Top-to-bottom symmetry alone (`top_to_bottom = true`, `axis = false`)
-    // qualifies a paired subcell, while a quarter turn is still refused.
-    tree.subcells[0].top_to_bottom = true;
-    tree.subcells[1].top_to_bottom = true;
+    // Verified `top_to_bottom_devices` credits only the pairs whose members
+    // both appear there (never an unverified sibling pair), while a quarter
+    // turn is still refused.
+    tree.subcells[0]
+        .top_to_bottom_devices
+        .extend(["M1".to_string(), "M2".to_string()]);
+    assert_eq!(refusals(&tree).len(), 1, "t is still unverified");
+    tree.subcells[1]
+        .top_to_bottom_devices
+        .extend(["M3".to_string(), "M4".to_string()]);
     assert_eq!(refusals(&tree), []);
     tree.block.calls[0].turn = 90;
     assert_eq!(
@@ -752,8 +758,8 @@ fn a_scripts_refusals_speak_its_words() {
         planned[5],
         "the subcell `s` draws the pair \"M5\" and \"M6\", but has no axis: a subcell that draws \
          a pair has a real vertical axis at its x = 0, in its one frame, through a row whose \
-         pattern has a `|`, or `top_to_bottom(...)` called before `place_rows(...)` for \
-         top-to-bottom symmetry"
+         pattern has a `|`, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+         single-frame `place_rows(..., images = ...)`"
     );
     let ran: Vec<String> = tree
         .check_ran(0, Words::Script)
@@ -799,8 +805,8 @@ fn a_scripts_axis_refusal_names_a_row_of_cells_that_places_a_subcell() {
             "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, but \
           has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its \
           one frame, through a row whose pattern has a `|` or a row of cells that places a subcell \
-          with one, or `top_to_bottom(...)` called before `place_rows(...)` for top-to-bottom \
-          symmetry"
+          with one, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+          single-frame `place_rows(..., images = ...)`"
         ]
     );
 }

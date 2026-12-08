@@ -1193,9 +1193,7 @@ fn line_images(ix: &Index, frame: usize, s: &Symmetry) -> BTreeMap<Line, Option<
     line_images_in(ix.variant, &ix.lines[frame], |id| ix.height(id), frame, s)
 }
 
-/// [`line_images`] over `lines` of `frame`, with line lookup `height`, so
-/// [`passive_row_images`] can read a frame's top-to-bottom passive row pairs
-/// directly from `frame.rows` before `symmetry::check` runs.
+/// [`line_images`] over `lines` of `frame`, with line lookup `height`.
 fn line_images_in(
     v: &Variant,
     lines: &[Id],
@@ -2630,64 +2628,292 @@ fn own_tracks(v: &Variant, band: Id) -> Option<(&[Id], &[Id])> {
     }
 }
 
-/// The pairs of distinct passive rows (both `Capacitors`, both
-/// `CapacitorUnits`, or both `Resistors`) in `variant`'s frame `frame` that
-/// a `mirror_y`, or a `half_turn` without `about`, makes each other's images
-/// top to bottom (`DeclaredFrame.images`), read directly from `frame.rows` so
-/// `parts::Part::of` can populate `Part.top_to_bottom_devices` before
-/// `symmetry::check` runs.
-pub(crate) fn passive_row_images(variant: &Variant, frame: usize) -> Vec<(Id, Id)> {
-    let Some(&frame_id) = variant.frames.get(frame) else {
-        return Vec::new();
-    };
-    let mut lines: Vec<Id> = Vec::new();
-    for &id in &variant.frame(frame_id).rows {
-        match &variant.thing(id).def {
-            Def::Row(Row { above, below, .. }) | Def::Cells(Cells { above, below, .. }) => {
-                lines.extend(above);
-                lines.push(id);
-                lines.extend(below);
-            }
-            _ => lines.push(id),
+/// Whether the patterns `pa` and `pb` place `a` and `b` at matching slots
+/// across two rows paired top to bottom under `mirror_y` (which preserves x):
+/// the two patterns have the same half structure and lengths, every slot where
+/// one holds `a` the other holds `b` (and vice versa), and at least one such
+/// paired slot exists. Returns the halves (`None`, or `Some(Left)`/`Some(Right)`)
+/// of `pa` that contain `a` (and correspondingly `b` in `pb`), plus those of
+/// `pa` that contain `b` (and `a` in `pb`).
+type Halves = Vec<Option<Half>>;
+type SetKey<'a> = (Id, Option<Half>, &'a str, bool);
+
+fn matching_mirror_y_halves(
+    pa: &Pattern,
+    pb: &Pattern,
+    a: &str,
+    b: &str,
+) -> Option<(Halves, Halves)> {
+    let check_slice = |sa: &[String], sb: &[String]| -> Option<(bool, bool)> {
+        if sa.len() != sb.len() {
+            return None;
         }
+        let mut ab = false;
+        let mut ba = false;
+        for (u, v) in sa.iter().zip(sb) {
+            if u == a {
+                if v != b {
+                    return None;
+                }
+                ab = true;
+            } else if u == b {
+                if v != a {
+                    return None;
+                }
+                ba = true;
+            } else if v == a || v == b {
+                return None;
+            }
+        }
+        Some((ab, ba))
+    };
+    let mut a_in_pa = Vec::new();
+    let mut b_in_pa = Vec::new();
+    match (&pa.right, &pb.right) {
+        (None, None) => {
+            let (ab, ba) = check_slice(&pa.left, &pb.left)?;
+            if ab {
+                a_in_pa.push(None);
+            }
+            if ba {
+                b_in_pa.push(None);
+            }
+        }
+        (Some(ra), Some(rb)) => {
+            let (ab_l, ba_l) = check_slice(&pa.left, &pb.left)?;
+            let (ab_r, ba_r) = check_slice(ra, rb)?;
+            if ab_l {
+                a_in_pa.push(Some(Half::Left));
+            }
+            if ab_r {
+                a_in_pa.push(Some(Half::Right));
+            }
+            if ba_l {
+                b_in_pa.push(Some(Half::Left));
+            }
+            if ba_r {
+                b_in_pa.push(Some(Half::Right));
+            }
+        }
+        _ => return None,
     }
-    let pos: BTreeMap<Id, usize> = lines.iter().enumerate().map(|(at, &id)| (id, at)).collect();
-    let mut pairs: BTreeSet<(Id, Id)> = BTreeSet::new();
-    for s in &variant.frame(frame_id).symmetry {
-        let pictures = match s.kind {
-            SymmetryKind::MirrorY => true,
-            SymmetryKind::HalfTurn => s.about.is_none(),
-            SymmetryKind::MirrorX => false,
+    if a_in_pa.is_empty() && b_in_pa.is_empty() {
+        return None;
+    }
+    Some((a_in_pa, b_in_pa))
+}
+
+/// Owned devices and instances of `variant`'s single frame that a checked
+/// whole-frame `mirror_y` (without `within`) pictures top to bottom as pairs
+/// of `facts.pairs` (`Part.top_to_bottom_devices`):
+///
+/// - passive rows (`Capacitors`, `CapacitorUnits`, `Resistors`) paired as
+///   distinct rows in `s.judged.lines` (which placement checks as
+///   `DeclaredFrame.images`), where a schematic pair `(a, b)` stands across
+///   the two rows;
+/// - transistor rows (`Row`) paired as distinct rows in `s.judged.lines` with
+///   opposite `sd` sides, matching `dummies`/`butted` and pattern slots for
+///   `(a, b)`, `s.partner` mapping `a`'s terminal nets to `b`'s, and
+///   `s.judged.images` pairing every contact/gate set of `a` with its partner
+///   set of `b`;
+/// - instance rows (`Cells`, not subcells) paired as distinct rows in
+///   `s.judged.lines` with matching pattern slots for `(a, b)`, `s.partner`
+///   mapping `a`'s port nets to `b`'s, and `s.judged.images` pairing every
+///   contact set of `a` with its partner set of `b`.
+pub(crate) fn top_to_bottom_devices(variant: &Variant, facts: &Facts) -> BTreeSet<String> {
+    let [frame_id] = variant.frames[..] else {
+        return BTreeSet::new();
+    };
+    let pair_allowed = |x: &str, y: &str| -> bool {
+        if x == y {
+            return false;
+        }
+        let mut x_other = false;
+        let mut y_other = false;
+        for (a, b) in &facts.pairs {
+            if (a == x && b == y) || (a == y && b == x) {
+                return true;
+            }
+            if a == x || b == x {
+                x_other = true;
+            }
+            if a == y || b == y {
+                y_other = true;
+            }
+        }
+        !x_other && !y_other
+    };
+    let collect_passive_slots =
+        |pa: &Pattern, pb: &Pattern, found: &mut BTreeSet<String>| match (&pa.right, &pb.right) {
+            (None, None) if pa.left.len() == pb.left.len() => {
+                for (x, y) in pa.left.iter().zip(&pb.left) {
+                    if x != rows::declarations::EMPTY_PLACE
+                        && y != rows::declarations::EMPTY_PLACE
+                        && pair_allowed(x, y)
+                    {
+                        found.insert(x.clone());
+                        found.insert(y.clone());
+                    }
+                }
+            }
+            (Some(ra), Some(rb)) if pa.left.len() == pb.left.len() && ra.len() == rb.len() => {
+                for (x, y) in pa.left.iter().zip(&pb.left).chain(ra.iter().zip(rb)) {
+                    if x != rows::declarations::EMPTY_PLACE
+                        && y != rows::declarations::EMPTY_PLACE
+                        && pair_allowed(x, y)
+                    {
+                        found.insert(x.clone());
+                        found.insert(y.clone());
+                    }
+                }
+            }
+            _ => {}
         };
-        if !pictures {
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    for s in &variant.frame(frame_id).symmetry {
+        if s.kind != SymmetryKind::MirrorY || s.within.is_some() {
             continue;
         }
-        let images = line_images_in(
-            variant,
-            &lines,
-            |id| pos.get(&id).copied().map(|at| (frame, at)),
-            frame,
-            s,
-        );
-        for (a, b) in images {
-            let (Line::Line(a), Some(Line::Line(b))) = (a, b) else {
-                continue;
-            };
-            if a >= b {
+        let mut paired_sets: BTreeSet<(SetKey<'_>, SetKey<'_>)> = BTreeSet::new();
+        for (p, q) in &s.judged.images {
+            if let (Line::Line(lp), Place::Set(sp), Line::Line(lq), Place::Set(sq)) =
+                (p.line, &p.place, q.line, &q.place)
+                && lp == sp.of.band
+                && lq == sq.of.band
+            {
+                let x = (sp.of.band, sp.of.half, sp.net.as_str(), sp.gate);
+                let y = (sq.of.band, sq.of.half, sq.net.as_str(), sq.gate);
+                paired_sets.insert((x, y));
+                paired_sets.insert((y, x));
+            }
+        }
+        for &(row_a, row_b) in &s.judged.lines {
+            if row_a == row_b {
                 continue;
             }
-            let same_passive = matches!(
-                (&variant.thing(a).def, &variant.thing(b).def),
-                (Def::Capacitors(_), Def::Capacitors(_))
-                    | (Def::CapacitorUnits(_), Def::CapacitorUnits(_))
-                    | (Def::Resistors(_), Def::Resistors(_))
-            );
-            if same_passive {
-                pairs.insert((a, b));
+            match (&variant.thing(row_a).def, &variant.thing(row_b).def) {
+                (Def::Capacitors(ca), Def::Capacitors(cb)) => {
+                    collect_passive_slots(&ca.pattern, &cb.pattern, &mut found);
+                }
+                (Def::CapacitorUnits(ua), Def::CapacitorUnits(ub)) if ua.legs != ub.legs => {
+                    collect_passive_slots(&ua.pattern, &ub.pattern, &mut found);
+                }
+                (Def::Resistors(ra), Def::Resistors(rb))
+                    if ra.tap != rb.tap
+                        && ra.pattern.right.is_none()
+                        && rb.pattern.right.is_none() =>
+                {
+                    collect_passive_slots(&ra.pattern, &rb.pattern, &mut found);
+                }
+                (Def::Row(ra), Def::Row(rb))
+                    if ra.sd != rb.sd && ra.dummies == rb.dummies && ra.butted == rb.butted =>
+                {
+                    for (a, b) in &facts.pairs {
+                        let Some((a_halves, b_halves)) =
+                            matching_mirror_y_halves(&ra.pattern, &rb.pattern, a, b)
+                        else {
+                            continue;
+                        };
+                        let (Some(da), Some(db)) = (facts.devices.get(a), facts.devices.get(b))
+                        else {
+                            continue;
+                        };
+                        let (Some(ag), Some(bg)) = (da.net("g"), db.net("g")) else {
+                            continue;
+                        };
+                        let (Some(ad), Some(bd)) = (da.net("d"), db.net("d")) else {
+                            continue;
+                        };
+                        let (Some(as_), Some(bs)) = (da.net("s"), db.net("s")) else {
+                            continue;
+                        };
+                        let (Some(ab), Some(bb)) = (da.net("b"), db.net("b")) else {
+                            continue;
+                        };
+                        let nets_match = s.partner(ag) == bg
+                            && s.partner(ab) == bb
+                            && ((s.partner(ad) == bd && s.partner(as_) == bs)
+                                || (s.partner(ad) == bs && s.partner(as_) == bd));
+                        if !nets_match {
+                            continue;
+                        }
+                        let mut ok = true;
+                        for (band_x, band_y, dev_x, halves) in
+                            [(row_a, row_b, da, &a_halves), (row_b, row_a, da, &b_halves)]
+                        {
+                            for &half in halves {
+                                for (term, gate) in [("d", false), ("s", false), ("g", true)] {
+                                    let Some(net) = dev_x.net(term) else {
+                                        ok = false;
+                                        break;
+                                    };
+                                    let partner = s.partner(net);
+                                    if !paired_sets.contains(&(
+                                        (band_x, half, net, gate),
+                                        (band_y, half, partner, gate),
+                                    )) {
+                                        ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if ok {
+                            found.insert(a.clone());
+                            found.insert(b.clone());
+                        }
+                    }
+                }
+                (Def::Cells(ca), Def::Cells(cb))
+                    if ca.subcell.is_none() && cb.subcell.is_none() =>
+                {
+                    for (a, b) in &facts.pairs {
+                        let Some((a_halves, b_halves)) =
+                            matching_mirror_y_halves(&ca.pattern, &cb.pattern, a, b)
+                        else {
+                            continue;
+                        };
+                        let (Some(da), Some(db)) = (facts.devices.get(a), facts.devices.get(b))
+                        else {
+                            continue;
+                        };
+                        if da.terminals.len() != db.terminals.len()
+                            || da.terminals.is_empty()
+                            || !da
+                                .terminals
+                                .iter()
+                                .all(|(port, net)| db.net(port) == Some(s.partner(net)))
+                        {
+                            continue;
+                        }
+                        let mut ok = true;
+                        for (band_x, band_y, halves) in
+                            [(row_a, row_b, &a_halves), (row_b, row_a, &b_halves)]
+                        {
+                            for &half in halves {
+                                for net in da.terminals.values() {
+                                    let partner = s.partner(net);
+                                    if !paired_sets.contains(&(
+                                        (band_x, half, net.as_str(), false),
+                                        (band_y, half, partner, false),
+                                    )) {
+                                        ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if ok {
+                            found.insert(a.clone());
+                            found.insert(b.clone());
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }
-    pairs.into_iter().collect()
+    found
 }
 
 /// What a subcell's layout, `variant`, still refuses for passive rows paired

@@ -2393,9 +2393,9 @@ fn top_to_bottom_resistor_image_refusals_and_hints() {
 #[test]
 fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() {
     // 1. A `mirror_y`-only subcell (`top_to_bottom = true`, `axis = false`)
-    //    owning (M1, M2) is credited by its placer without switching on the
-    //    parent's `|` check for unmirrored transistor rows (M3, M4), and
-    //    `frames_mirroring_pairs` does not mirror its frame left to right.
+    //    gets NO pair credit from `top_to_bottom` alone: owning (M1, M2) with
+    //    empty `top_to_bottom_devices` is refused, telling the author what the
+    //    subcell must state.
     let cell = module(
         &["inp", "inn", "outp", "outn", "vb", "vss"],
         vec![
@@ -2406,17 +2406,14 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
         ],
         vec![sym("M1", "M2"), sym("M3", "M4")],
     );
-    let stage_part = Part {
+    let unverified_part = Part {
         name: "stage".to_string(),
         devices: vec!["M1".to_string(), "M2".to_string()],
         axis: false,
         top_to_bottom: true,
+        top_to_bottom_devices: Vec::new(),
         ..Default::default()
     };
-    let subcells = vec![message::Subcell {
-        part: MessageField::some(stage_part),
-        ..Default::default()
-    }];
     let left_rows = [Native::Instances(Instances {
         name: Value::from("s"),
         left: names("stage"),
@@ -2444,15 +2441,55 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
         ],
         ..Default::default()
     };
-    check_pairs_for(&package(&cell), &cell, &decls, &subcells, false)
-        .expect("mirror_y-only subcell credits its pair without triggering | check");
-    let mirrored = frames_mirroring_pairs(&cell, &decls, &subcells).expect("frames check");
+    let err = check_pairs_for(
+        &package(&cell),
+        &cell,
+        &decls,
+        &[message::Subcell {
+            part: MessageField::some(unverified_part),
+            ..Default::default()
+        }],
+        false,
+    )
+    .expect_err("top_to_bottom flag alone must not credit unverified pairs");
+    let words = format!("{err}");
     assert!(
-        mirrored.is_empty(),
-        "mirror_y-only subcell must not trigger left-to-right fill: {mirrored:?}"
+        words.contains(
+            "M1 and M2 are in the subcell stage, whose `top_to_bottom` mirrors its fill without \
+             picturing M1 and M2 as images"
+        ),
+        "{words}"
     );
 
-    // 2. A subcell combining an unpaired vertical axis (`M0 | M0`, `axis = true`)
+    // 2. When `top_to_bottom_devices` carries the verified pair `["M1", "M2"]`,
+    //    the placer credits (M1, M2) without switching on the parent's `|`
+    //    check for unmirrored transistor rows (M3, M4), and
+    //    `frames_mirroring_pairs` does not mirror its frame left to right —
+    //    even for a wrapper with `top_to_bottom = false` carrying verified
+    //    credits from its callee.
+    for t2b in [true, false] {
+        let stage_part = Part {
+            name: "stage".to_string(),
+            devices: vec!["M1".to_string(), "M2".to_string()],
+            axis: false,
+            top_to_bottom: t2b,
+            top_to_bottom_devices: vec!["M1".to_string(), "M2".to_string()],
+            ..Default::default()
+        };
+        let subcells = vec![message::Subcell {
+            part: MessageField::some(stage_part),
+            ..Default::default()
+        }];
+        check_pairs_for(&package(&cell), &cell, &decls, &subcells, false)
+            .expect("verified top_to_bottom_devices credits its pair without triggering | check");
+        let mirrored = frames_mirroring_pairs(&cell, &decls, &subcells).expect("frames check");
+        assert!(
+            mirrored.is_empty(),
+            "top-to-bottom subcell must not trigger left-to-right fill: {mirrored:?}"
+        );
+    }
+
+    // 3. A subcell combining an unpaired vertical axis (`M0 | M0`, `axis = true`)
     //    with a top-to-bottom passive pair (`C1`, `C2` in `top_to_bottom_devices`)
     //    credits (C1, C2) without switching on `|` or triggering left-to-right fill.
     let cap_cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);

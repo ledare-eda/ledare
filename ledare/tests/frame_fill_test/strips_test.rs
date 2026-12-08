@@ -96,6 +96,10 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         &[("left", false, true), ("side", false, false)],
     ),
     (
+        "subcell_mirror_y_nested_caps_script",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    (
         "subcell_mirror_y_res",
         &[("left", false, true), ("side", false, false)],
     ),

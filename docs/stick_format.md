@@ -348,10 +348,14 @@ layout(
     of capacitor units whose pattern has a `|`, or a row of cells that calls a
     subcell with one, not turned a quarter, which the row stands on its own
     axis, so that a callee's axis is its caller's, level by level up to the
-    block's — or, for pairs that the subcell owns whole, top-to-bottom symmetry
-    on its one frame: a whole-frame `mirror_y` (without `within`), or a row of
-    cells calling a `top_to_bottom` subcell not turned a quarter
-    (`Part.top_to_bottom` and `Part.top_to_bottom_devices`);
+    block's — or, for pairs that the subcell owns whole, verified top-to-bottom
+    symmetry on its one frame (`Part.top_to_bottom_devices`): a whole-frame
+    `mirror_y` (without `within`) that pairs those devices' rows or passive rows
+    as images, or a row of cells calling a subcell with verified
+    `top_to_bottom_devices` not turned a quarter (distinct from
+    `Part.top_to_bottom`, which records only that the subcell's own one-frame
+    layout states a whole-frame `mirror_y`, is never inherited from callees, and
+    confers no pair credit by itself);
   - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
     subcell's, stands as a turned child block does: its pins and its bound turn
@@ -2805,16 +2809,19 @@ What follows from the statements:
   subcell whose own layout is its own image top to bottom: the statement relies
   on the subcell's axis height for its frame's fill, as a source beside the
   others. A subcell's layout of one frame whose `mirror_y` without `within` has
-  sources that give one height records it in its cell, or, where they give none
-  or several, why, which a frame that relies on it quotes when the drawing
-  refuses it; its placement moves the height into the frame, turned 180 or
-  mirrored the other way up. Each variant refuses an `axis` on a statement with
-  `within`, which asks nothing of the fill; in the block's own layout of one
-  frame, whose fill is mirrored about its box's middle row and reads no source;
-  of a row of another frame, of a row of the schematic's instances, of a row
-  that turns its subcell a quarter, which lays the subcell's axis across, and of
-  a row that the statement's lines don't make their own image, the middle band
-  of an odd number, as the subcell's axis then stands off the frame's.
+  sources that give one height records it in its cell, refuses at its statement
+  if its sources disagree on two heights, or, where they give none, records why,
+  which a frame that relies on it quotes when the drawing refuses it; its
+  placement moves the height into the frame, turned 180 or mirrored the other
+  way up. Each variant refuses an `axis` on a statement with `within`, which
+  asks nothing of the fill; in the block's own layout of one frame, whose fill
+  is mirrored about its box's middle row and reads no source; of a row of
+  another frame, of a row of the schematic's instances, of a row that turns its
+  subcell a quarter, which lays the subcell's axis across, of a row that the
+  statement's lines don't make their own image, the middle band of an odd
+  number, as the subcell's axis then stands off the frame's, and of a row whose
+  subcell's own layout states no whole-frame `mirror_y` (a wrapper without its
+  own `mirror_y` doesn't inherit its callee's).
 
 ### Other statements
 

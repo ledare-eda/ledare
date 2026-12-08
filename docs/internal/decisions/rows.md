@@ -155,26 +155,33 @@ once they are declared. A paired capacitor or resistor in a row without an axis
 that nothing pictures is refused with what to write: a `mirror_y`, or a
 `half_turn` without `about`, of its frame whose band order pairs its row with
 the row that draws its pair (or `|` for resistors in one row). A single-frame
-subcell may picture a top-to-bottom pair — of transistors under a whole-frame
-`mirror_y` (or a script's `top_to_bottom(...)` called before `place_rows(...)`),
-or of passive rows (capacitors, capacitor units, or resistors) under the same
-whole-frame top-to-bottom symmetry — carrying `Part.top_to_bottom` and
-`Part.top_to_bottom_devices` distinct from vertical `Part.axis` at x = 0 (a
-subcell of frames side by side has neither, in both Stick's `parts::axis` /
-`parts::top_to_bottom` and a script's `plan.rs`; proposals/frame_fill.md, step
-9). Both Stick's front end (`symmetry.rs::subcell_capacitor_pairs`) and a
-script's `images` (`procedural/frames.rs::images_in`) still refuse pairing two
-different passive rows in a multi-frame subcell or in a single-frame subcell
-without whole-frame `mirror_y` (scoped `within` or `half_turn` alone) or
-`top_to_bottom(...)` before `place_rows(...)`. In a parent layout,
-`rows/inputs.rs::check_pairs_for` credits pairs owned whole by a
-`part.top_to_bottom && !part.axis` subcell (and pairs in
-`part.top_to_bottom_devices`) into `pictured` *after* `let axis = ...` (so a
-`mirror_y` subcell never turns on the parent's `|` transistor check), while
-`frames_mirroring_pairs` reads `part.axis` alone and skips pairs whose members
-are both in `part.top_to_bottom_devices` (so neither a `mirror_y`-only subcell
-nor a subcell combining `M0 | M0` with a top-to-bottom pair falsely triggers
-left-to-right fill in the parent frame, leaving top-to-bottom fill to
+subcell may picture a top-to-bottom pair — of transistors, passive rows
+(capacitors, capacitor units, or resistors), or non-subcell instances under a
+checked whole-frame `mirror_y` in Stick, or of placement-checked passive rows
+under `top_to_bottom(...)` called before single-frame
+`place_rows(..., images = ...)` in a script — carrying `Part.top_to_bottom`
+(strictly the subcell's own fill/axis declaration, never inherited from callees
+and conferring no pair credit by itself) and `Part.top_to_bottom_devices`
+(strictly verified paired devices, composed device-by-device across lone 0°/180°
+callees), distinct from vertical `Part.axis` at x = 0 (a subcell of frames side
+by side has neither, in both Stick's `parts::axis` / `parts::top_to_bottom` and
+a script's `plan.rs`; proposals/frame_fill.md, step 9). Both Stick's front end
+(`symmetry.rs::subcell_capacitor_pairs`) and a script's `images`
+(`procedural/frames.rs::images_in`) still refuse pairing two different passive
+rows in a multi-frame subcell or in a single-frame subcell without whole-frame
+`mirror_y` (scoped `within` or `half_turn` alone) or `top_to_bottom(...)` before
+`place_rows(...)`. In a parent layout, `rows/inputs.rs::check_pairs_for` credits
+only pairs whose members are both in `part.top_to_bottom_devices` when
+`!part.axis` into `pictured` *after* `let axis = ...` (so a `mirror_y` subcell
+never turns on the parent's `|` transistor check, a script's
+`top_to_bottom(axis = "top")` over unmirrored transistors or a wrapper placing a
+rail-only `top_to_bottom` callee beside unmirrored transistors gets zero pair
+credit, and a wrapper composing verified `top_to_bottom_devices` from a callee
+still credits those verified pairs even with `part.top_to_bottom = false`),
+while `frames_mirroring_pairs` reads `part.axis` alone and skips pairs whose
+members are both in `part.top_to_bottom_devices` (so neither a `mirror_y`-only
+subcell nor a subcell combining `M0 | M0` with a top-to-bottom pair falsely
+triggers left-to-right fill in the parent frame, leaving top-to-bottom fill to
 `mirror_y(axis = row)` / `frame(..., axis = row)`). Partial-unit capacitor pairs
 split across subcells keep `Part.pictured` / `|` rules. A row of cells is
 checked as a row of resistors: an instance that the schematic pairs stands in a

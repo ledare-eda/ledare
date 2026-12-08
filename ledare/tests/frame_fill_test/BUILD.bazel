@@ -109,15 +109,18 @@ _FIXTURES = {
 # `mirror_y` correspondence that pairs the vss rail's end at the right edge
 # with itself, a boundary whose height the lowering holds on the free
 # centre (edge_axis.stk.star); step 9's script counterpart of
-# `subcell_mirror_y_caps`, whose subcell calls `top_to_bottom()` before
-# `place_rows` with `images` and no middle rail; and step 11's procedural
-# script aligning two subcells of different heights with an unmirrored bias
-# frame's rail via `place_rows(..., align = ("stage_a", "stage_b", "ground_c"))`.
+# `subcell_mirror_y_caps` (and its depth-2 nested wrapper with explicit
+# `top_to_bottom(axis = "inner")`), whose subcell calls `top_to_bottom()`
+# before `place_rows` with `images` and no middle rail; and step 11's
+# procedural script aligning two subcells of different heights with an
+# unmirrored bias frame's rail via
+# `place_rows(..., align = ("stage_a", "stage_b", "ground_c"))`.
 _SCRIPTS = {
-    "axis_script": ("axis.stk.star", "units.schi.star"),
-    "edge_script": ("edge_axis.stk.star", "units.schi.star"),
-    "subcell_mirror_y_caps_script": ("subcell_mirror_y_caps_script.stk.star", "subcell_caps.schi.star"),
-    "subcells_aligned_script": ("subcells_aligned_script.stk.star", "aligned_subcells.schi.star"),
+    "axis_script": ("axis.stk.star", "units.schi.star", 1),
+    "edge_script": ("edge_axis.stk.star", "units.schi.star", 1),
+    "subcell_mirror_y_caps_script": ("subcell_mirror_y_caps_script.stk.star", "subcell_caps.schi.star", 1),
+    "subcell_mirror_y_nested_caps_script": ("subcell_mirror_y_nested_caps_script.stk.star", "subcell_caps.schi.star", 2),
+    "subcells_aligned_script": ("subcells_aligned_script.stk.star", "aligned_subcells.schi.star", 1),
 }
 
 ledare_exceptions(
@@ -149,18 +152,29 @@ ledare_exceptions(
         parameters_message = _MESSAGE,
         pdks = PDKS,
         schematic = schematic,
+        subcell_depth = depth,
         deps = [":frame_fill_py_pb2"],
     )
-    for name, (layout, schematic) in sorted(_SCRIPTS.items())
+    for name, (layout, schematic, depth) in sorted(_SCRIPTS.items())
 ]
 
-# The diagrams that the drawing refuses, drawn in the test's process as a
-# tool draws a diagram, of their schematics' fixtures' blocks, on both PDKs
-# (refusals_test.py): a frame whose `mirror_y` has no source of its axis
-# height (no_source.stk, of `rail_axis`'s schematic), and a frame whose
-# `mirror_y`'s correspondence stands off its tie's centre, its rows of two
-# heights (sources_disagree.stk, of `heights`'s). Medium: it draws each up to
-# its refusal, before `finish`, four drawings of 60 s together.
+# The diagrams and scripts that the host or drawing refuses, drawn in the
+# test's process as a tool draws them, of their schematics' fixtures' blocks,
+# on both PDKs (refusals_test.py):
+# - no_source.stk: a frame whose `mirror_y` has no source of its axis height;
+# - sources_disagree.stk: a frame whose `mirror_y`'s correspondence stands off
+#   its tie's centre;
+# - subcell_mirror_y_unchecked_mos.stk.star: `top_to_bottom(axis = "top")` on
+#   unmirrored `M1 / M2` receives no pair credit;
+# - subcell_mirror_y_borrowed_axis.stk.star: a caller placing a rail-only
+#   `top_to_bottom` subcell beside unmirrored `M1 / M2` borrows no flag;
+# - subcell_mirror_y_nested_caps_no_axis.stk.star: a wrapper around `caps`
+#   without its own `top_to_bottom(axis = "inner")` is refused at the host
+#   when its parent frame relies on `axis = "stage"`;
+# - subcell_mirror_y_off_axis_caps.stk.star: `top_to_bottom(axis = "off_axis")`
+#   disagreeing with paired passive row `images` is refused before writing
+#   `Geometry.twice_axis_y`.
+# Medium: each case runs up to its refusal on both PDKs.
 py_test(
     name = "refusals_test",
     size = "medium",
@@ -172,14 +186,21 @@ py_test(
         "--pair-only=$(rlocationpath align_axes_pair_only.stk)",
         "--unsettled-subcell=$(rlocationpath align_axes_unsettled_subcell.stk)",
         "--off-axis-rail=$(rlocationpath align_axes_off_axis_rail.stk)",
+        "--unchecked-mos=$(rlocationpath subcell_mirror_y_unchecked_mos.stk.star)",
+        "--borrowed-axis=$(rlocationpath subcell_mirror_y_borrowed_axis.stk.star)",
+        "--nested-caps-no-axis=$(rlocationpath subcell_mirror_y_nested_caps_no_axis.stk.star)",
+        "--off-axis-caps=$(rlocationpath subcell_mirror_y_off_axis_caps.stk.star)",
         "--loads-descriptors=$(rlocationpath :rail_axis_parameters_descriptors)",
         "--heights-descriptors=$(rlocationpath :heights_parameters_descriptors)",
         "--caps-descriptors=$(rlocationpath :capacitors_beside_parameters_descriptors)",
         "--cells-descriptors=$(rlocationpath :cells_axis_parameters_descriptors)",
         "--comp-descriptors=$(rlocationpath :different_net_rails_parameters_descriptors)",
+        "--subcell-mos-descriptors=$(rlocationpath :subcell_mirror_y_mos_parameters_descriptors)",
+        "--subcell-caps-descriptors=$(rlocationpath :subcell_mirror_y_caps_script_parameters_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--script-host=$(rlocationpath //ledare/layout/procedural:script_layout)",
         "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
     ],
     data = [
@@ -189,12 +210,19 @@ py_test(
         "align_axes_unsettled_subcell.stk",
         "no_source.stk",
         "sources_disagree.stk",
+        "subcell_mirror_y_borrowed_axis.stk.star",
+        "subcell_mirror_y_nested_caps_no_axis.stk.star",
+        "subcell_mirror_y_off_axis_caps.stk.star",
+        "subcell_mirror_y_unchecked_mos.stk.star",
         ":capacitors_beside_parameters_descriptors",
         ":cells_axis_parameters_descriptors",
         ":different_net_rails_parameters_descriptors",
         ":heights_parameters_descriptors",
         ":rail_axis_parameters_descriptors",
+        ":subcell_mirror_y_caps_script_parameters_descriptors",
+        ":subcell_mirror_y_mos_parameters_descriptors",
         "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
@@ -207,9 +235,13 @@ py_test(
         ":frame_fill_py_pb2",
         ":heights_description",
         ":rail_axis_description",
+        ":subcell_mirror_y_caps_script_description",
+        ":subcell_mirror_y_mos_description",
         "//ledare:block",
         "//ledare/layout:errors",
         "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:testing",

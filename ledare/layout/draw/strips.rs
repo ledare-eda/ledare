@@ -124,15 +124,7 @@ pub fn strips(
             let whose = format!("the frame `{}`'s", frame.name);
             match settled(&whose, asked, expanded, drawn, rows, drawing)? {
                 Ok(twice) => Some(twice_i64(twice, said)?),
-                Err(Unsettled { at, words }) => {
-                    let text = std::fs::read(std::path::Path::new(said.path))
-                        .map_err(|error| os_unread(said.path, said.path, &error))?;
-                    let place = failure_words::located_at(said.name, &text, at as usize)
-                        .map_err(|error| raised(said.path.as_bytes(), error.class, error.words))?;
-                    return Err(
-                        Failure::Refused(format!("{}: {place}: {words}", said.block)).into(),
-                    );
-                }
+                Err(Unsettled { at, words, .. }) => return Err(refuse_at(said, at, &words)),
             }
         };
         written.push(FillStrip {
@@ -154,12 +146,28 @@ pub fn strips(
     Ok(())
 }
 
+/// Formats a refusal located at byte offset `at` of `said`'s file.
+fn refuse_at(said: &Said<'_>, at: u32, words: &str) -> Refusal {
+    let text = match std::fs::read(std::path::Path::new(said.path)) {
+        Ok(text) => text,
+        Err(error) => return os_unread(said.path, said.path, &error).into(),
+    };
+    let place = match failure_words::located_at(said.name, &text, at as usize) {
+        Ok(place) => place,
+        Err(error) => return raised(said.path.as_bytes(), error.class, error.words).into(),
+    };
+    Failure::Refused(format!("{}: {place}: {words}", said.block)).into()
+}
+
 /// Why a frame's axis height can't be settled: where its statement's text
-/// starts, and what to say there.
+/// starts, what to say there, and whether its sources actively disagreed on
+/// distinct heights (refused even in a subcell's own drawing before writing
+/// a height) versus providing no source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unsettled {
     pub at: u32,
     pub words: String,
+    pub disagree: bool,
 }
 
 /// The one height, twice over, about which frame `frame`'s strip is
@@ -186,6 +194,7 @@ fn height_of(whose: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i128
                      draw a rail or a pair of capacitor or resistor rows on its axis",
                     axis.statement
                 ),
+                disagree: false,
             });
         };
         let distinct: BTreeSet<i128> = sources.iter().map(|s| s.twice).collect();
@@ -203,6 +212,7 @@ fn height_of(whose: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i128
                     distinct.len(),
                     said.join(", ")
                 ),
+                disagree: true,
             });
         }
         match settled {
@@ -219,6 +229,7 @@ fn height_of(whose: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i128
                         axis.statement,
                         halved(first.twice)
                     ),
+                    disagree: true,
                 });
             }
             Some(_) => {}
@@ -250,6 +261,7 @@ fn settled(
                 return Ok(Err(Unsettled {
                     at: axis.start,
                     words,
+                    disagree: false,
                 }));
             }
         }
@@ -338,9 +350,11 @@ fn subcells(axis: &AxisHeight, drawing: &Drawing) -> Result<Vec<Source>, String>
 /// (`Expanded.top_to_bottom_axes`), that height twice over, which its cell
 /// records for a frame of its placer that relies on it
 /// (`Geometry.twice_axis_y`), its sources read as a frame's among several
-/// are; or, where they give none or several, why, in a refusal's words
-/// (`Geometry.axis_unsettled`), which that frame quotes, as nothing else
-/// refuses the subcell's own fill, mirrored about its box's middle row.
+/// are: refused at the statement's place before writing a height where the
+/// sources actively disagree on distinct heights; or, where they give none,
+/// recording why in a refusal's words (`Geometry.axis_unsettled`), which a
+/// frame relying on the subcell quotes, as nothing else refuses the
+/// subcell's own fill, mirrored about its box's middle row.
 fn own_axis(
     drawing: &mut Drawing,
     name: &str,
@@ -348,16 +362,35 @@ fn own_axis(
     drawn: &Drawn,
     said: &Said<'_>,
 ) -> Result<(), Refusal> {
-    let asked = &expanded.top_to_bottom_axes;
-    if asked.is_empty() {
+    if expanded.top_to_bottom_axes.is_empty() {
         return Ok(());
     }
     let found = placed(drawing)?;
     let none = Rows::default();
     let rows = found.rows.as_option().unwrap_or(&none);
+    own_axis_in(drawing, name, expanded, drawn, rows, said)
+}
+
+fn own_axis_in(
+    drawing: &mut Drawing,
+    name: &str,
+    expanded: &Expanded,
+    drawn: &Drawn,
+    rows: &Rows,
+    said: &Said<'_>,
+) -> Result<(), Refusal> {
+    let asked = &expanded.top_to_bottom_axes;
+    if asked.is_empty() {
+        return Ok(());
+    }
     let whose = format!("the subcell `{name}`'s");
     match settled(&whose, asked, expanded, drawn, rows, drawing)? {
         Ok(twice) => drawing.cell.twice_axis_y = Some(twice_i64(twice, said)?),
+        Err(Unsettled {
+            at,
+            words,
+            disagree: true,
+        }) => return Err(refuse_at(said, at, &words)),
         Err(Unsettled { words, .. }) => drawing.cell.axis_unsettled = words,
     }
     Ok(())
