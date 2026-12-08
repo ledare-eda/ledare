@@ -1276,6 +1276,86 @@ mod join {
     }
 
     #[test]
+    fn after_layout_a_line_of_groups_holds_the_groups_that_it_runs() {
+        use buffa::EnumValue;
+        use measurement_rust_proto::ledare::{
+            ConditionMember, ConditionReduction, Group, ReductionKind,
+        };
+        // A spread over the temperature at each corner, narrowed after layout
+        // to ss's whole group: the extracted check's line holds ss's group
+        // alone, tt's not run after layout and no group of its own.
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "            measures = [gain := bench().gain],\n",
+                    "            measures = [gain := bench().gain],\n            after_layout = after_layout(\n                conditions = corners(\"ss\") * temperatures(-40, 125),\n                why = \"the slow corner alone after layout\",\n            ),\n",
+                )
+                .replace(
+                    "at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),",
+                    "at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"5 dB\"), label = \"gain\"),",
+                )
+                .into_boxed_str(),
+        );
+        let mut found = check(Netlist::EXTRACTED, "amp_0_extracted", [34.0, 31.0, 33.0]);
+        let report = &mut found.reports[0];
+        let mut m = crate::testing::measured("response", "gain", "ss", -40.0, 2.0, 0.0);
+        m.condition
+            .as_option_mut()
+            .expect("a condition")
+            .temperature = buffa::MessageField::none();
+        m.limit = buffa::MessageField::some(measurement_rust_proto::ledare::Limit {
+            kind: Some(measurement_rust_proto::ledare::limit::Kind::AtMost(5.0)),
+            ..Default::default()
+        });
+        m.margin = 3.0;
+        m.passed = true;
+        m.group = buffa::MessageField::some(Group {
+            kept: vec!["corner".into()],
+            conditions: vec![2, 3],
+            reductions: vec![ConditionReduction {
+                kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+                over: vec!["temperature".into()],
+                per: vec!["corner".into()],
+                members: [2, 3]
+                    .into_iter()
+                    .map(|c| ConditionMember {
+                        conditions: vec![c],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        report.measurements.retain(|x| x.test != "test_response");
+        report.measurements.push(m.clone());
+        for summary in &mut report.expectations {
+            if summary.test == "test_response" && summary.label == "gain" {
+                summary.evaluations = 1;
+                summary.failures = 0;
+                summary.passed = true;
+                summary.worst = buffa::MessageField::some(m.clone());
+            }
+        }
+        report.errors.clear();
+        let built = made_of(spec, None, Some(found)).expect("view builds");
+        let results = built.extracted.as_option().expect("extracted results");
+        let line = results
+            .lines
+            .iter()
+            .find(|l| l.test == "response" && l.label == "gain")
+            .expect("gain line");
+        let groups: Vec<(&str, &[u32], bool)> = line
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.indices.as_slice(), g.cell.measured))
+            .collect();
+        assert_eq!(groups, [("ss, over temperature", &[2, 3][..], true)]);
+        assert_eq!(line.worst_group, Some(0));
+        assert!(!crate::fill::line_has_error(line, &[]));
+    }
+
+    #[test]
     fn omitted_postlayout_cells_are_marked_not_run_and_not_errors() {
         use spec_report_rust_proto::ledare::PostlayoutSubset;
 

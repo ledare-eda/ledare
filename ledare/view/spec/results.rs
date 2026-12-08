@@ -1386,7 +1386,7 @@ impl Filler<'_> {
             // Its expectations held at groups of its conditions, of a
             // reduction over them, with the groups that the report's cases
             // are of, planned as the runner plans them.
-            let planned = expanded.as_ref().ok().and_then(|expanded| {
+            let mut planned = expanded.as_ref().ok().and_then(|expanded| {
                 spec_runner::report::cases(
                     spec_test,
                     &resolved_conditions,
@@ -1423,6 +1423,18 @@ impl Filler<'_> {
             } else {
                 None
             };
+            // Of a check after layout that runs a subset of the test's
+            // conditions, the groups that it runs, each whole, as the plan
+            // holds them; a group that it doesn't run has no place.
+            if let (Some(active), Some(planned)) = (&active_runner_indices, planned.as_mut()) {
+                for case in &mut planned.grouped {
+                    case.groups.retain(|members| {
+                        members
+                            .iter()
+                            .all(|&member| u32::try_from(member).is_ok_and(|m| active.contains(&m)))
+                    });
+                }
+            }
             let is_omitted = |i: usize| -> bool {
                 let Some(active) = active_runner_indices.as_ref() else {
                     return false;
