@@ -2862,7 +2862,7 @@ align_axes(*items: Ref<Frame | Rail>) -> Statement
 | `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows: their areas, kept from the fill. |
-| `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
+| `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. A `Rail` argument places an unmirrored frame: in a frame with a whole-frame `mirror_y`, an off-axis rail is refused (telling the author to name the frame instead), while the frame's own axis rail is accepted as an alias. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
 too, but `abut`'s edges, the rows of `pass_through` and `exclude_fill`, and the
@@ -3465,8 +3465,11 @@ rows or the drawn cell, as below.
   expansion: each named frame resolves to its whole-frame `mirror_y`'s
   single-row placement-time axis anchor (a self-image tap rail, a single-subcell
   `cells` row named by `mirror_y(..., axis = row)`, or a self-image capacitor
-  row `a == b`), emitting `Declarations.align` when every frame is covered or a
-  spanning tree `Declarations.align_links` rooted at frame `0` combining with
+  row `a == b`), and each named rail places an unmirrored frame (in a frame with
+  a whole-frame `mirror_y`, an off-axis rail is refused and tells the author to
+  name the frame; the frame's own axis rail is accepted as an alias), emitting
+  `Declarations.align` when every frame is covered or a spanning tree
+  `Declarations.align_links` rooted at frame `0` combining with
   `layout(align = "top" | "bottom")` or inter-frame rail straps. The placement
   (`place_frames`) aligns each link on the PDK's grid (refusing unset subcell
   axes, quarter-turned subcells, and half-grid parity mismatches), and the

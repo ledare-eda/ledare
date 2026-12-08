@@ -1415,17 +1415,21 @@ it, but the diagram's rows and tracks are fixed in its text.
         Each `Frame` argument names a frame whose whole-frame `mirror_y`
         (without `within`) supplies a single-row placement-time axis source
         (below); each `Rail` argument names a tap row (or a resistor or diode
-        row's `body` rail) whose middle stands level with the named frames'
-        axes, so an unmirrored frame such as `fd_ota`'s `bias` can stand its
-        `vss` rail on the shared axis without a strap when its neighbours' rails
-        live inside subcells. `align_axes` takes at least two items from
-        distinct frames. It carries `when` and `why` like every Stick statement,
-        so conditional frames (`frame(..., when = ...)`, as in `miller_ota.stk`)
-        stay aligned by variant: multiple `align_axes` statements that share a
-        frame merge into one shared axis group (for example,
-        `align_axes(left, right)` with `align_axes(left, extra, when = gf180)`),
-        while disjoint `align_axes` groups with no shared frame are refused so a
-        layout has one shared horizontal axis.
+        row's `body` rail) of an unmirrored frame whose middle stands level with
+        the named frames' axes, so an unmirrored frame such as `fd_ota`'s `bias`
+        can stand its `vss` rail on the shared axis without a strap when its
+        neighbours' rails live inside subcells. In a frame with a whole-frame
+        `mirror_y`, naming an off-axis rail is refused (telling the author to
+        name the frame itself so a rail cannot bypass the mirrored frame's
+        axis), while naming that frame's own axis rail is accepted as an alias.
+        `align_axes` takes at least two items from distinct frames. It carries
+        `when` and `why` like every Stick statement, so conditional frames
+        (`frame(..., when = ...)`, as in `miller_ota.stk`) stay aligned by
+        variant: multiple `align_axes` statements that share a frame merge into
+        one shared axis group (for example, `align_axes(left, right)` with
+        `align_axes(left, extra, when = gf180)`), while disjoint `align_axes`
+        groups with no shared frame are refused so a layout has one shared
+        horizontal axis.
 
         - *Combining with `align`, unmirrored frames, and `straps`.* Where
           `align_axes` covers every frame of the variant, `layout(align = ...)`
@@ -1609,6 +1613,9 @@ it, but the diagram's rows and tracks are fixed in its text.
           telling the author to add `mirror_y(...)`, drop the frame from
           `align_axes` and align it with `align = "top" | "bottom"`, or name a
           rail of the frame if it stands on the axis;
+        - an off-axis rail of a frame with a whole-frame `mirror_y` named in
+          `align_axes`, telling the author to name the frame itself instead
+          (only that frame's axis rail is accepted as an alias);
         - a frame whose only placement-time axis source is a pair of passive
           rows (`DeclaredFrame.images` with `a != b`, no middle rail or
           subcell), explaining that axis alignment anchors a single row per

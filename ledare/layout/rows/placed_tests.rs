@@ -89,10 +89,10 @@ fn align_links_handles_trees_and_refuses_cycles_or_missing_rows() {
             ref_row: "b1".into(),
         },
     ]);
-    assert_eq!(
+    assert!(matches!(
         align_links(&frames, &rows, &names, Some(&cycle)),
-        Err(Unaligned::Index)
-    );
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("form a cycle")
+    ));
     // Unknown row name is refused.
     let unknown = Align::Links(vec![
         AlignLink {
@@ -108,10 +108,61 @@ fn align_links_handles_trees_and_refuses_cycles_or_missing_rows() {
             ref_row: "b0".into(),
         },
     ]);
-    assert_eq!(
+    assert!(matches!(
         align_links(&frames, &rows, &names, Some(&unknown)),
-        Err(Unaligned::Unnamed)
-    );
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("names nope, which is no row of it")
+    ));
+    // Wrong link count, out-of-range frame, duplicate frame, and empty frame are refused.
+    let short = Align::Links(vec![AlignLink {
+        frame: 1,
+        reference: 0,
+        row: "a1".into(),
+        ref_row: "a0".into(),
+    }]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&short)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("gives 1 links for 3 frames")
+    ));
+    let out_of_range = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 9,
+            row: "a1".into(),
+            ref_row: "a0".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 0,
+            row: "b2".into(),
+            ref_row: "b0".into(),
+        },
+    ]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&out_of_range)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("out of range")
+    ));
+    let duplicate = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 0,
+            row: "a1".into(),
+            ref_row: "a0".into(),
+        },
+        AlignLink {
+            frame: 1,
+            reference: 2,
+            row: "b1".into(),
+            ref_row: "b2".into(),
+        },
+    ]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&duplicate)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("links it more than once")
+    ));
+    assert!(matches!(
+        align_links(&["f0", "f1", "empty"], &rows, &names, Some(&links)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("frame empty holds no row")
+    ));
 }
 
 #[test]

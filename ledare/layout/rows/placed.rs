@@ -191,17 +191,21 @@ pub enum Align {
 }
 
 /// Why [`aligned`] or [`align_links`] has no answer: Python's errors where its
-/// rows don't hold what it reads.
+/// rows don't hold what it reads, or a descriptive message for an invalid
+/// `Align::Links` spanning tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unaligned {
     /// Python's `KeyError` of a frame that holds no row.
     NoRows(String),
     /// Python's `IndexError` where `align` names fewer rows than there are
-    /// frames, or none, or a link references a frame out of order.
+    /// frames, or none.
     Index,
     /// Python's `RuntimeError` where a frame holds no row that `align`
     /// names, as `next` raised `StopIteration` in a generator.
     Unnamed,
+    /// An invalid `Align::Links` spanning tree, with its descriptive reason
+    /// (shared across `placed`, `LoweredRows`, and Python's `Rows.aligned`).
+    InvalidLinks(String),
 }
 
 impl fmt::Display for Unaligned {
@@ -210,6 +214,7 @@ impl fmt::Display for Unaligned {
             Unaligned::NoRows(frame) => f.write_str(&ledare_literals::quoted(frame)),
             Unaligned::Index => f.write_str("tuple index out of range"),
             Unaligned::Unnamed => f.write_str("generator raised StopIteration"),
+            Unaligned::InvalidLinks(words) => f.write_str(words),
         }
     }
 }
@@ -280,50 +285,91 @@ pub fn align_links(
     if frames.is_empty() {
         return Ok(Vec::new());
     }
-    let own = frame_rows_map(frames, row_frames)?;
     match align {
         Some(Align::Links(links)) => {
+            let why = "where each frame's rows are aligned with another frame's";
+            let own = frame_rows_map(frames, row_frames).map_err(|err| match err {
+                Unaligned::NoRows(frame) => {
+                    Unaligned::InvalidLinks(format!("frame {frame} holds no row, {why}"))
+                }
+                other => other,
+            })?;
             if links.len() + 1 != frames.len() {
-                return Err(Unaligned::Index);
+                return Err(Unaligned::InvalidLinks(format!(
+                    "the frames' alignment gives {} links for {} frames, {why}",
+                    links.len(),
+                    frames.len()
+                )));
             }
             let mut by_frame: Vec<Option<(usize, usize, usize)>> = vec![None; frames.len()];
-            for link in links {
+            for (k, link) in links.iter().enumerate() {
                 if link.frame == 0
                     || link.frame >= frames.len()
                     || link.reference >= frames.len()
                     || link.reference == link.frame
-                    || by_frame[link.frame].is_some()
                 {
-                    return Err(Unaligned::Index);
+                    return Err(Unaligned::InvalidLinks(format!(
+                        "align.links[{k}] links frame {} to frame {} out of range, {why}",
+                        link.frame, link.reference
+                    )));
+                }
+                if by_frame[link.frame].is_some() {
+                    return Err(Unaligned::InvalidLinks(format!(
+                        "frame {}: the frames' alignment links it more than once, {why}",
+                        frames[link.frame].as_ref()
+                    )));
                 }
                 let row = *own[link.frame]
                     .iter()
                     .find(|&&i| row_names[i].as_ref() == link.row)
-                    .ok_or(Unaligned::Unnamed)?;
+                    .ok_or_else(|| {
+                        Unaligned::InvalidLinks(format!(
+                            "frame {}: the frames' alignment names {}, which is no row of it, \
+                             {why}",
+                            frames[link.frame].as_ref(),
+                            link.row
+                        ))
+                    })?;
                 let ref_row = *own[link.reference]
                     .iter()
                     .find(|&&i| row_names[i].as_ref() == link.ref_row)
-                    .ok_or(Unaligned::Unnamed)?;
+                    .ok_or_else(|| {
+                        Unaligned::InvalidLinks(format!(
+                            "frame {}: the frames' alignment names {}, which is no row of it, \
+                             {why}",
+                            frames[link.reference].as_ref(),
+                            link.ref_row
+                        ))
+                    })?;
                 by_frame[link.frame] = Some((link.reference, row, ref_row));
             }
             // Topological order from root 0: guarantees every link forms a
             // spanning tree rooted at 0 (no cycles).
             let mut children: Vec<Vec<usize>> = vec![Vec::new(); frames.len()];
             for (frame, entry) in by_frame.iter().enumerate().skip(1) {
-                let (reference, _, _) = entry.ok_or(Unaligned::Index)?;
+                let (reference, _, _) = entry.expect("every frame 1..n linked");
                 children[reference].push(frame);
             }
+            let mut visited = vec![false; frames.len()];
+            visited[0] = true;
             let mut resolved = Vec::with_capacity(links.len());
             let mut queue = std::collections::VecDeque::from([0usize]);
             while let Some(parent) = queue.pop_front() {
                 for &child in &children[parent] {
                     let (reference, row, ref_row) = by_frame[child].expect("child linked");
+                    visited[child] = true;
                     resolved.push((child, reference, row, ref_row));
                     queue.push_back(child);
                 }
             }
             if resolved.len() != links.len() {
-                return Err(Unaligned::Index);
+                let cycle_frame = (1..frames.len())
+                    .find(|&f| !visited[f])
+                    .expect("unvisited frame in cycle");
+                return Err(Unaligned::InvalidLinks(format!(
+                    "frame {}: the frames' alignment links form a cycle, {why}",
+                    frames[cycle_frame].as_ref()
+                )));
             }
             Ok(resolved)
         }

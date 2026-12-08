@@ -336,12 +336,9 @@ impl Rows {
         let frames: Vec<&str> = self.frames.iter().map(|f| f.name.as_str()).collect();
         let row_frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
         let row_names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
-        if let Some(Align::Links(_)) = &self.align {
-            self.align_links()?;
-            return Ok(
-                placed::aligned(&frames, &row_frames, &row_names, self.align.as_ref())
-                    .unwrap_or_else(|unaligned| panic!("an alignment that reads: {unaligned:?}")),
-            );
+        if matches!(&self.align, Some(Align::Links(_))) {
+            return placed::aligned(&frames, &row_frames, &row_names, self.align.as_ref())
+                .map_err(|err| err.to_string());
         }
         let named: &[String] = match &self.align {
             Some(Align::Named(names)) => names,
@@ -390,84 +387,14 @@ impl Rows {
         }
         let row_frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
         let row_names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
-        let why = "where each frame's rows are aligned with another frame's";
-        let Some(Align::Links(links)) = &self.align else {
-            let held = self.aligned()?;
-            return Ok((1..frames.len())
-                .map(|k| (k, 0, held[k], held[0]))
-                .collect());
-        };
-        let mut own_by_frame: Vec<Vec<&str>> = Vec::with_capacity(frames.len());
-        for frame in &frames {
-            let own: Vec<&str> = row_frames
-                .iter()
-                .zip(&row_names)
-                .filter(|(f, _)| *f == frame)
-                .map(|(_, n)| *n)
-                .collect();
-            if own.is_empty() {
-                return Err(format!("frame {frame} holds no row, {why}"));
-            }
-            own_by_frame.push(own);
+        if matches!(&self.align, Some(Align::Links(_))) {
+            return placed::align_links(&frames, &row_frames, &row_names, self.align.as_ref())
+                .map_err(|err| err.to_string());
         }
-        if links.len() + 1 != frames.len() {
-            return Err(format!(
-                "the frames' alignment gives {} links for {} frames, {why}",
-                links.len(),
-                frames.len()
-            ));
-        }
-        let mut parent = vec![None; frames.len()];
-        for (k, link) in links.iter().enumerate() {
-            if link.frame == 0
-                || link.frame >= frames.len()
-                || link.reference >= frames.len()
-                || link.reference == link.frame
-            {
-                return Err(format!(
-                    "align.links[{k}] links frame {} to frame {} out of range, {why}",
-                    link.frame, link.reference
-                ));
-            }
-            if parent[link.frame].is_some() {
-                return Err(format!(
-                    "frame {}: the frames' alignment links it more than once, {why}",
-                    frames[link.frame]
-                ));
-            }
-            parent[link.frame] = Some(link.reference);
-            if !own_by_frame[link.frame].contains(&link.row.as_str()) {
-                return Err(format!(
-                    "frame {}: the frames' alignment names {}, which is no row of it, {why}",
-                    frames[link.frame], link.row
-                ));
-            }
-            if !own_by_frame[link.reference].contains(&link.ref_row.as_str()) {
-                return Err(format!(
-                    "frame {}: the frames' alignment names {}, which is no row of it, {why}",
-                    frames[link.reference], link.ref_row
-                ));
-            }
-        }
-        // Check that links form a spanning tree rooted at frame 0 (no cycles).
-        for start in 1..frames.len() {
-            let mut cur = start;
-            let mut steps = 0;
-            while cur != 0 {
-                steps += 1;
-                if steps >= frames.len() {
-                    return Err(format!(
-                        "frame {}: the frames' alignment links form a cycle, {why}",
-                        frames[start]
-                    ));
-                }
-                cur = parent[cur].expect("frame linked");
-            }
-        }
-        Ok(
-            placed::align_links(&frames, &row_frames, &row_names, self.align.as_ref())
-                .unwrap_or_else(|unaligned| panic!("an alignment that reads: {unaligned:?}")),
-        )
+        let held = self.aligned()?;
+        Ok((1..frames.len())
+            .map(|k| (k, 0, held[k], held[0]))
+            .collect())
     }
 
     /// The rows as a gap's floor reads them (`row_gaps::Row`), top to

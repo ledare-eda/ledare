@@ -1510,12 +1510,63 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
         "            symmetry = [mirror_y(nets = schematic())],\n",
     );
     let cycle = layout(
-        &[f_left_extra, f_right_extra, f_bias],
+        &[f_left_extra.clone(), f_right_extra.clone(), f_bias],
         "    straps = [strap(\"vdd\", t1, t2, layer = \"m2\"), strap(\"vss\", g1, gb, layer = \"m2\")],\n    statements = [align_axes(left, right)],\n",
     );
     let errs = expanded(&cycle).unwrap_err();
     assert!(
         errs.iter().any(|m| m.contains("overconstrains")),
+        "{errs:?}"
+    );
+
+    // 11. Refusal: off-axis rail of a frame with whole-frame `mirror_y`.
+    let off_axis = layout(
+        &[f_left_extra.clone(), f_right_extra.clone()],
+        "    statements = [align_axes(left, t2), least_gap(left, right, 6000)],\n",
+    );
+    let errs = expanded(&off_axis).unwrap_err();
+    assert!(
+        errs.iter().any(|m| {
+            m.contains("not on frame `right`'s horizontal `mirror_y` axis")
+                && m.contains("name frame `right` itself")
+        }),
+        "{errs:?}"
+    );
+
+    // 12. Alias: naming a mirrored frame's own axis rail is accepted as an alias for the frame.
+    let on_axis_alias = layout(
+        &[f_left_extra.clone(), f_right_extra],
+        "    statements = [align_axes(left, g2), least_gap(left, right, 6000)],\n",
+    );
+    let found = expanded(&on_axis_alias).unwrap();
+    assert!(found.align_links.is_empty());
+    assert_eq!(
+        value(found.align.as_option().unwrap()),
+        Value::Tuple(vec![Value::Str("g1".into()), Value::Str("g2".into())])
+    );
+
+    // 13. Refusal: off-axis rail of an unlabelled frame with whole-frame `mirror_y`.
+    let f_right_unlabelled = frame(
+        "",
+        "t2, u2, g2, l2, b2",
+        "                t2 := rail(\"vdd\"),
+                u2 := row(\"M3\", sd = \"up\"),
+                g2 := rail(\"vss\"),
+                l2 := row(\"M4\", sd = \"down\"),
+                b2 := rail(\"vdd\"),
+",
+        "            symmetry = [mirror_y(nets = schematic())],\n",
+    );
+    let off_axis_unlabelled = layout(
+        &[f_left_extra, f_right_unlabelled],
+        "    statements = [align_axes(left, t2)],\n",
+    );
+    let errs = expanded(&off_axis_unlabelled).unwrap_err();
+    assert!(
+        errs.iter().any(|m| {
+            m.contains("not on frame `t2`'s horizontal `mirror_y` axis")
+                && m.contains("label frame `t2` and name the frame itself")
+        }),
         "{errs:?}"
     );
 }

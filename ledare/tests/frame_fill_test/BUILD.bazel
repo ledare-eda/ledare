@@ -65,7 +65,9 @@ _FIXTURES = {
     "cells_pairs": "two_pairs.schi.star",
     # Step 11's fixtures: aligning frames side by side at their horizontal axes.
     # Two `mirror_y` frames with different-net axis rails (vss and vdd) aligned
-    # by `align_axes(left, right)` with no inter-frame strap.
+    # by `align_axes(left, right)` with no inter-frame rail strap, carrying
+    # mirrored differential outputs (`outn`/`outp`) across the gap through
+    # columns paired by `mirror_y(columns = {outn_col: outp_col})`.
     "different_net_rails": "complementary_pairs.schi.star",
     # Two frames mirrored top to bottom, of two heights, level at their top
     # rails, each mirrored about its own axis.
@@ -80,8 +82,8 @@ _FIXTURES = {
     # is a self-image capacitor row (`a == b`), aligned by `align_axes`.
     "self_image_cap_axis": "self_image_cap.schi.star",
     # Two subcells of deliberately different heights aligned by
-    # `align_axes(left, right)` with mirrored wires between them, beside an
-    # unmirrored bias frame aligned at the bottom (`align = "bottom"`).
+    # `align_axes(left, right)`, beside an unmirrored bias frame aligned at the
+    # bottom (`align = "bottom"`).
     "subcells_axes_bottom": "aligned_subcells.schi.star",
     # The same two subcells aligned directly with the unmirrored bias frame's
     # ground rail by `align_axes(left, right, ground_c)`.
@@ -157,16 +159,19 @@ py_test(
         "--parity=$(rlocationpath align_axes_parity.stk)",
         "--pair-only=$(rlocationpath align_axes_pair_only.stk)",
         "--unsettled-subcell=$(rlocationpath align_axes_unsettled_subcell.stk)",
+        "--off-axis-rail=$(rlocationpath align_axes_off_axis_rail.stk)",
         "--loads-descriptors=$(rlocationpath :rail_axis_parameters_descriptors)",
         "--heights-descriptors=$(rlocationpath :heights_parameters_descriptors)",
         "--caps-descriptors=$(rlocationpath :capacitors_beside_parameters_descriptors)",
         "--cells-descriptors=$(rlocationpath :cells_axis_parameters_descriptors)",
+        "--comp-descriptors=$(rlocationpath :different_net_rails_parameters_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
     ],
     data = [
+        "align_axes_off_axis_rail.stk",
         "align_axes_pair_only.stk",
         "align_axes_parity.stk",
         "align_axes_unsettled_subcell.stk",
@@ -174,6 +179,7 @@ py_test(
         "sources_disagree.stk",
         ":capacitors_beside_parameters_descriptors",
         ":cells_axis_parameters_descriptors",
+        ":different_net_rails_parameters_descriptors",
         ":heights_parameters_descriptors",
         ":rail_axis_parameters_descriptors",
         "//ledare/layout/draw:draw_for_tests",
@@ -185,6 +191,7 @@ py_test(
     deps = [
         ":capacitors_beside_description",
         ":cells_axis_description",
+        ":different_net_rails_description",
         ":frame_fill_py_pb2",
         ":heights_description",
         ":rail_axis_description",

@@ -819,10 +819,10 @@ impl Expansion<'_> {
         groups
     }
 
-    /// Resolve a `Frame` referenced in `align_axes(...)` to its single-row
-    /// placement-time horizontal axis anchor band (`Id`), or fail at `range`
-    /// naming the exact remedy.
-    fn frame_axis_anchor(&mut self, frame: Id, range: Span) -> Option<Id> {
+    /// The single-row placement-time axis sources declared by frame `frame`'s
+    /// whole-frame `mirror_y` statements (without `within`), and whether any
+    /// statement pairs two distinct passive rows (`a != b`).
+    fn frame_axis_anchors(&self, frame: Id) -> (Vec<Id>, bool) {
         let variant = self.variant;
         let whole_y: Vec<_> = variant
             .frame(frame)
@@ -830,18 +830,6 @@ impl Expansion<'_> {
             .iter()
             .filter(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none())
             .collect();
-        if whole_y.is_empty() {
-            let name = variant.name(frame);
-            self.fail(
-                range,
-                format!(
-                    "frame {name} has no whole-frame `mirror_y` (without `within`) to establish \
-                     its horizontal axis: add `mirror_y(...)` to frame {name}, or name a rail of \
-                     it in `align_axes`"
-                ),
-            );
-            return None;
-        }
         let bodies: BTreeSet<Id> = variant
             .frame(frame)
             .rows
@@ -884,6 +872,32 @@ impl Expansion<'_> {
                 push(cells_row);
             }
         }
+        (single_rows, has_paired_passives)
+    }
+
+    /// Resolve a `Frame` referenced in `align_axes(...)` to its single-row
+    /// placement-time horizontal axis anchor band (`Id`), or fail at `range`
+    /// naming the exact remedy.
+    fn frame_axis_anchor(&mut self, frame: Id, range: Span) -> Option<Id> {
+        let variant = self.variant;
+        let has_whole_y = variant
+            .frame(frame)
+            .symmetry
+            .iter()
+            .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none());
+        if !has_whole_y {
+            let name = variant.name(frame);
+            self.fail(
+                range,
+                format!(
+                    "frame {name} has no whole-frame `mirror_y` (without `within`) to establish \
+                     its horizontal axis: add `mirror_y(...)` to frame {name}, or name a rail of \
+                     it in `align_axes`"
+                ),
+            );
+            return None;
+        }
+        let (single_rows, has_paired_passives) = self.frame_axis_anchors(frame);
         match single_rows.as_slice() {
             [only] => Some(*only),
             [] => {
@@ -919,8 +933,7 @@ impl Expansion<'_> {
                     range,
                     format!(
                         "frame {name}'s `mirror_y` statements give more than one single-row axis \
-                         source ({}): keep one axis row in frame {name}, or name the rail to \
-                         align in `align_axes`",
+                         source ({}): keep one axis row in frame {name}",
                         listed.join(", ")
                     ),
                 );
@@ -957,7 +970,7 @@ impl Expansion<'_> {
         let mut groups: Vec<(BTreeMap<usize, Id>, Span)> = Vec::new();
         let mut failed = false;
         for &(range, items) in statements {
-            let mut own: BTreeMap<usize, Id> = BTreeMap::new();
+            let mut own: BTreeMap<usize, (Id, Id)> = BTreeMap::new();
             for &item in items {
                 let resolved = match &variant.thing(item).def {
                     Def::Frame(_) => {
@@ -967,7 +980,42 @@ impl Expansion<'_> {
                     }
                     Def::Rail(_) => {
                         let band = band_of(variant, frames, item);
-                        frame_of_band(band).map(|f| (f, band))
+                        frame_of_band(band).and_then(|f| {
+                            let frame_id = variant.frames[f];
+                            let has_whole_y = variant
+                                .frame(frame_id)
+                                .symmetry
+                                .iter()
+                                .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none());
+                            if has_whole_y {
+                                let (single_rows, _) = self.frame_axis_anchors(frame_id);
+                                if single_rows.as_slice() != [item] {
+                                    let fix = match &variant.thing(frame_id).label {
+                                        Some(label) => format!(
+                                            "name frame `{label}` itself to align its horizontal \
+                                             axis"
+                                        ),
+                                        None => format!(
+                                            "label frame {} and name the frame itself to align \
+                                             its horizontal axis",
+                                            self.frame_label(f),
+                                        ),
+                                    };
+                                    self.fail(
+                                        range,
+                                        format!(
+                                            "{} is not on frame {}'s horizontal `mirror_y` axis: \
+                                             a rail in `align_axes` places an unmirrored frame; \
+                                             {fix}",
+                                            variant.name(item),
+                                            self.frame_label(f),
+                                        ),
+                                    );
+                                    return None;
+                                }
+                            }
+                            Some((f, band))
+                        })
                     }
                     _ => None,
                 };
@@ -975,9 +1023,9 @@ impl Expansion<'_> {
                     failed = true;
                     continue;
                 };
-                if let Some(&earlier) = own.get(&f) {
+                if let Some(&(_, earlier_item)) = own.get(&f) {
                     failed = true;
-                    if earlier == band {
+                    if earlier_item == item {
                         self.fail(
                             range,
                             format!("{} is named twice in this `align_axes`", variant.name(item)),
@@ -993,7 +1041,7 @@ impl Expansion<'_> {
                         );
                     }
                 } else {
-                    own.insert(f, band);
+                    own.insert(f, (band, item));
                 }
             }
             if failed {
@@ -1009,7 +1057,7 @@ impl Expansion<'_> {
                     merged.insert(f, band);
                 }
             }
-            for (f, band) in own {
+            for (f, (band, _)) in own {
                 if let Some(&earlier) = merged.get(&f)
                     && earlier != band
                 {

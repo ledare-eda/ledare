@@ -5255,6 +5255,7 @@ mod _core {
                 placed::Unaligned::NoRows(frame) => PyKeyError::new_err(frame),
                 placed::Unaligned::Index => PyIndexError::new_err(failure.to_string()),
                 placed::Unaligned::Unnamed => PyRuntimeError::new_err(failure.to_string()),
+                placed::Unaligned::InvalidLinks(words) => PyValueError::new_err(words),
             }
         })
     }
