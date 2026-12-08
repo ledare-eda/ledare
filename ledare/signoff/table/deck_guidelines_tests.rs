@@ -162,11 +162,63 @@ fn a_guideline_that_ledare_judges_has_no_line_of_its_own() {
             .expect("lines")
             .is_empty()
     );
-    assert_eq!(
+    assert!(
         package_guidelines(&report, &[], &Package::default(), None)
             .expect("lines")
-            .len(),
-        1
+            .len()
+            == 1
+    );
+}
+
+#[test]
+fn intent_scope_and_disagreements_surfaces_deck_mismatch_even_without_deck_output() {
+    let matched: BTreeSet<String> = ["V1.4iii".to_string()].into_iter().collect();
+    let signoff = SignoffReport {
+        cell: "toy".into(),
+        pdk: "gf180mcuD".into(),
+        matched_cut_guidelines: vec![MatchedCutJudgement {
+            output: "V1.4iii".into(),
+            cut: Some(Rect {
+                x0: 100,
+                y0: 200,
+                x1: 360,
+                y1: 460,
+                ..Rect::default()
+            })
+            .into(),
+            enclosure_nm: 80,
+            required_nm: 120,
+            ..MatchedCutJudgement::default()
+        }],
+        ..SignoffReport::default()
+    };
+    // Deck has V1.4iii output with 0 violations -> disagrees with Ledare's 80 < 120 nm!
+    let with_output = DrcReport {
+        cell: "toy".into(),
+        pdk: "gf180mcuD".into(),
+        guidelines: vec![output("V1.4iii", "V1.4iii")],
+        ..DrcReport::default()
+    };
+    let (scope, disagreements) =
+        intent_scope_and_disagreements(&with_output, &signoff, &matched).expect("scoped");
+    assert!(scope.is_some(), "expected scope sentence");
+    assert!(
+        disagreements.iter().any(|d| d.contains("disagree")),
+        "expected disagreement: {disagreements:?}"
+    );
+
+    // Even when the deck omits the V1.4iii output altogether, disagreements still surface.
+    let without_output = DrcReport {
+        cell: "toy".into(),
+        pdk: "gf180mcuD".into(),
+        ..DrcReport::default()
+    };
+    let (scope_none, disagreements_none) =
+        intent_scope_and_disagreements(&without_output, &signoff, &matched).expect("scoped");
+    assert!(scope_none.is_none());
+    assert!(
+        disagreements_none.iter().any(|d| d.contains("disagree")),
+        "expected disagreement without output: {disagreements_none:?}"
     );
 }
 

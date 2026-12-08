@@ -1,0 +1,549 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_layout_edit", "ledare_verification", "rules_for_tests")
+load("//ledare:values.bzl", "ledare_values")
+load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
+load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+proto_library(
+    name = "inheritance_proto",
+    srcs = ["inheritance.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "inheritance_py_pb2",
+    deps = [":inheritance_proto"],
+)
+
+[
+    ledare_verification(
+        name = "%s_verification" % stem,
+        bench = "fixture.bench",
+        parameters_message = "ledare.tests.inheritance_test.%s" % msg,
+        requirements_message = "ledare.NoRequirements",
+        spec = "fixture.spec",
+        deps = [
+            ":inheritance_proto",
+            "//ledare:parameters_proto",
+        ],
+    )
+    for stem, msg in [
+        ("leaf_cut", "LeafCutParameters"),
+        ("two_child", "TwoChildParameters"),
+        ("mixed_parent", "MixedParentParameters"),
+        ("wb_child", "WellBiasChildParameters"),
+        ("wb_parent", "WellBiasParentParameters"),
+        ("mc_leaf", "MatchedLeafParameters"),
+        ("mc_middle", "MatchedMiddleParameters"),
+        ("mc_top", "MatchedTopParameters"),
+    ]
+]
+
+_EDIT_DEPS = [
+    ":inheritance_py_pb2",
+    "//ledare/layout:cell_py_pb2",
+    "//ledare/layout:gds",
+    "//ledare/layout:golden_py_pb2",
+    "//ledare/pdk:pdk_py_pb2",
+    "@pypi//gdstk",
+]
+
+ledare_layout_edit(
+    name = "two_child_edit",
+    srcs = ["two_child_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_layout_edit(
+    name = "mc_leaf_edit",
+    srcs = ["mc_leaf_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_layout_edit(
+    name = "mc_middle_edit",
+    srcs = ["mc_middle_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_exceptions(
+    name = "shared_exceptions",
+    src = "exceptions.txtpb",
+    targets = [
+        ":leaf_cut",
+        ":mc_leaf",
+        ":mc_middle_agree",
+        ":mc_middle_listed",
+        ":mc_top",
+        ":mixed_parent",
+        ":parent_adds_second_cut",
+        ":two_child_stated",
+        ":wb_child",
+        ":wb_parent",
+    ],
+)
+
+ledare_exceptions(
+    name = "negative_exceptions",
+    src = "negative_exceptions.txtpb",
+    targets = [
+        ":leaf_unlisted",
+        ":mc_middle_unlisted",
+        ":mc_parent_disagree",
+        ":mc_top_of_unlisted",
+        ":mixed_parent_overpinned",
+        ":parent_of_unlisted",
+        ":two_child_restates_child",
+        ":two_child_unstated",
+        ":two_child_unstated_listed",
+        ":wb_child_declined",
+        ":wb_parent_of_declined",
+        ":wb_parent_port_unlisted",
+        ":wb_parent_restates_child",
+    ],
+)
+
+# ---------------------------------------------------------------------------
+# Scenarios 1, 2, 4, 7: redundant_cuts inheritance, mixed items, fixed cut,
+# unlisted child, and child wrapped inside a cell of the parent's own code.
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "leaf_cut",
+    exceptions = ":shared_exceptions",
+    layout = "leaf_cut.stk",
+    parameters = {"gf180mcuD": {
+        "fingers": 1,
+        "l": {"um": 0.28},
+        "w": {"um": 0.36},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.LeafCutParameters",
+    schematic = "leaf_cut.schi.star",
+    verification = ":leaf_cut_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "two_child_stated",
+    children = {"leaf": ":leaf_cut"},
+    exceptions = ":shared_exceptions",
+    layout = "two_child.stk",
+    layout_edit = ":two_child_edit",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "ledare.tests.inheritance_test.TwoChildParameters",
+    schematic = "two_child.schi.star",
+    verification = ":two_child_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_variant(
+    name = "parent_adds_second_cut",
+    block = ":two_child_stated",
+    exceptions = ":shared_exceptions",
+    parameters = {"gf180mcuD": {"add_second_cut": True}},
+)
+
+fixture_block(
+    name = "mixed_parent",
+    children = {"leaf": ":leaf_cut"},
+    exceptions = ":shared_exceptions",
+    layout = "mixed_parent.stk",
+    parameters = {"gf180mcuD": {
+        "l": {"um": 0.28},
+        "w": {"um": 0.36},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.MixedParentParameters",
+    schematic = "mixed_parent.schi.star",
+    verification = ":mixed_parent_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+# Scenario 7: real leaf_cut wrapped inside a parent's own intermediate cell
+# `UNIT/X1` in both circuit Package and layout Library.
+cells_file(
+    name = "leaf_cut_gf180_cells_file",
+    gds = ":leaf_cut_gf180mcuD_gds",
+)
+
+circuit_file(
+    name = "leaf_cut_gf180_circuit_file",
+    circuit = ":leaf_cut_gf180mcuD_schematic_circuit",
+)
+
+filegroup(
+    name = "leaf_cut_gf180_signoff_report_file",
+    srcs = [":leaf_cut_gf180mcuD_signoff_reports"],
+    output_group = "redundant_cuts",
+)
+
+rust_test(
+    name = "wrapped_child_test",
+    size = "small",
+    srcs = ["wrapped_child_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":leaf_cut_gf180_cells_file",
+        ":leaf_cut_gf180_circuit_file",
+        ":leaf_cut_gf180_signoff_report_file",
+        ":leaf_cut_gf180mcuD_child_baselines",
+        PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        PDK_TARGETS["gf180mcuD"].model_bins_binpb,
+        PDK_TARGETS["gf180mcuD"].signoff_tool_config,
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180_CONFIG": "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].signoff_tool_config,
+        "GF180_DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "GF180_MODEL_BINS": "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].model_bins_binpb,
+        "LEAF_CELLS": "$(rlocationpath :leaf_cut_gf180_cells_file)",
+        "LEAF_CIRCUIT": "$(rlocationpath :leaf_cut_gf180_circuit_file)",
+        "LEAF_INPUTS": "$(rlocationpath :leaf_cut_gf180mcuD_child_baselines)",
+        "LEAF_REPORT": "$(rlocationpath :leaf_cut_gf180_signoff_report_file)",
+    },
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/signoff:answers_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/toolbox/signoff/program:program_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+ledare_values(
+    name = "two_child_unstated_values",
+    block = ":two_child_stated",
+    kind = "parameters",
+    values = {"gf180mcuD": '{"unstated_via": true}'},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "two_child_restates_child",
+    block = ":two_child_stated",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "two_child_unstated",
+    block = ":two_child_stated",
+    exceptions = ":negative_exceptions",
+    parameters_files = {"gf180mcuD": ":two_child_unstated_values_gf180mcuD"},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "two_child_unstated_listed",
+    block = ":two_child_stated",
+    exceptions = ":negative_exceptions",
+    parameters_files = {"gf180mcuD": ":two_child_unstated_values_gf180mcuD"},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "mixed_parent_overpinned",
+    block = ":mixed_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "leaf_unlisted",
+    block = ":leaf_cut",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "parent_of_unlisted",
+    block = ":two_child_stated",
+    children = {"leaf": ":leaf_unlisted"},
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+# ---------------------------------------------------------------------------
+# Scenario 6: well_bias (internal net inherited vs port-fed non-supply stays
+# parent's; sky130A estimated_well_bias declined by child gives no baseline).
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "wb_child",
+    exceptions = ":shared_exceptions",
+    layout = "wb_child.stk",
+    parameters = {
+        "gf180mcuD": {
+            "l": {"um": 0.28},
+            "w": {"um": 1.6},
+        },
+        "sky130A": {
+            "l": {"um": 0.15},
+            "w": {"um": 1.0},
+        },
+    },
+    parameters_message = "ledare.tests.inheritance_test.WellBiasChildParameters",
+    schematic = "wb_child.schi.star",
+    verification = ":wb_child_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "wb_parent",
+    children = {"wb": ":wb_child"},
+    exceptions = ":shared_exceptions",
+    layout = "wb_parent.stk",
+    parameters = {
+        "gf180mcuD": {},
+        "sky130A": {},
+    },
+    parameters_message = "ledare.tests.inheritance_test.WellBiasParentParameters",
+    schematic = "wb_parent.schi.star",
+    verification = ":wb_parent_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "wb_parent_restates_child",
+    block = ":wb_parent",
+    exceptions = ":negative_exceptions",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "wb_parent_port_unlisted",
+    block = ":wb_parent",
+    exceptions = ":negative_exceptions",
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "wb_child_declined",
+    block = ":wb_child",
+    exceptions = ":negative_exceptions",
+    processes = ["sky130A"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "wb_parent_of_declined",
+    block = ":wb_parent",
+    children = {"wb": ":wb_child_declined"},
+    exceptions = ":negative_exceptions",
+    processes = ["sky130A"],
+)
+
+# ---------------------------------------------------------------------------
+# Scenarios 3 & 5: gf180mcuD matched_cuts deck reconciliation (agree vs
+# disagree) and 3-level hierarchy (leaf -> middle worsens -> top unchanged).
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "mc_leaf",
+    exceptions = ":shared_exceptions",
+    layout = "mc_leaf.stk",
+    layout_edit = ":mc_leaf_edit",
+    parameters = {"gf180mcuD": {
+        "l": {"um": 0.28},
+        "shrink_via1_m2": True,
+        "w": {"um": 1.6},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.MatchedLeafParameters",
+    schematic = "mc_leaf.schi.star",
+    verification = ":mc_leaf_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "mc_middle_agree",
+    children = {"leaf": ":mc_leaf"},
+    exceptions = ":shared_exceptions",
+    layout = "mc_middle.stk",
+    layout_edit = ":mc_middle_edit",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "ledare.tests.inheritance_test.MatchedMiddleParameters",
+    schematic = "mc_middle.schi.star",
+    verification = ":mc_middle_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_variant(
+    name = "mc_middle_listed",
+    block = ":mc_middle_agree",
+    exceptions = ":shared_exceptions",
+    parameters = {"gf180mcuD": {"add_worse_via1": True}},
+)
+
+fixture_block(
+    name = "mc_top",
+    children = {"mid": ":mc_middle_listed"},
+    exceptions = ":shared_exceptions",
+    layout = "mc_top.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "ledare.tests.inheritance_test.MatchedTopParameters",
+    schematic = "mc_top.schi.star",
+    verification = ":mc_top_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+ledare_values(
+    name = "mc_middle_worse_values",
+    block = ":mc_middle_agree",
+    kind = "parameters",
+    values = {"gf180mcuD": '{"add_worse_via1": true}'},
+)
+
+ledare_values(
+    name = "mc_parent_disagree_values",
+    block = ":mc_middle_agree",
+    kind = "parameters",
+    values = {"gf180mcuD": '{"disagree_gds_only": true}'},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "mc_middle_unlisted",
+    block = ":mc_middle_agree",
+    exceptions = ":negative_exceptions",
+    parameters_files = {"gf180mcuD": ":mc_middle_worse_values_gf180mcuD"},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "mc_top_of_unlisted",
+    block = ":mc_top",
+    children = {"mid": ":mc_middle_unlisted"},
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "mc_parent_disagree",
+    block = ":mc_middle_agree",
+    exceptions = ":negative_exceptions",
+    parameters_files = {"gf180mcuD": ":mc_parent_disagree_values_gf180mcuD"},
+)
+
+cells_file(
+    name = "mc_parent_disagree_gf180_cells_file",
+    gds = ":mc_parent_disagree_gf180mcuD_gds",
+)
+
+# ---------------------------------------------------------------------------
+# End-to-end verification across judge, tree, table data, and view (Scenarios 1-8).
+# ---------------------------------------------------------------------------
+
+py_test(
+    name = "inheritance_test",
+    size = "small",
+    srcs = ["inheritance_test.py"],
+    args = [
+        "--judge=$(rlocationpath //ledare/signoff/judge)",
+        "--consistency=$(rlocationpath //ledare/signoff/table:consistency)",
+        "--two-child-stated-args=$(rlocationpath :two_child_stated_gf180mcuD_signoff_arguments)",
+        "--two-child-stated-tree-args=$(rlocationpath :two_child_stated_gf180mcuD_signoff_tree_arguments)",
+        "--two-child-restates-args=$(rlocationpath :two_child_restates_child_gf180mcuD_signoff_arguments)",
+        "--two-child-unstated-args=$(rlocationpath :two_child_unstated_gf180mcuD_signoff_arguments)",
+        "--two-child-unstated-listed-args=$(rlocationpath :two_child_unstated_listed_gf180mcuD_signoff_arguments)",
+        "--parent-adds-second-cut-args=$(rlocationpath :parent_adds_second_cut_gf180mcuD_signoff_arguments)",
+        "--mixed-parent-args=$(rlocationpath :mixed_parent_gf180mcuD_signoff_arguments)",
+        "--mixed-parent-tree-args=$(rlocationpath :mixed_parent_gf180mcuD_signoff_tree_arguments)",
+        "--mixed-parent-overpinned-args=$(rlocationpath :mixed_parent_overpinned_gf180mcuD_signoff_arguments)",
+        "--mixed-parent-overpinned-table=$(rlocationpath :mixed_parent_overpinned_signoff_table)",
+        "--mixed-parent-overpinned-table-args=$(rlocationpath :mixed_parent_overpinned_signoff_table_arguments)",
+        "--mixed-parent-overpinned-view=$(rlocationpath :mixed_parent_overpinned_gf180mcuD_signoff_view)",
+        "--leaf-unlisted-args=$(rlocationpath :leaf_unlisted_gf180mcuD_signoff_arguments)",
+        "--parent-of-unlisted-args=$(rlocationpath :parent_of_unlisted_gf180mcuD_signoff_arguments)",
+        "--parent-of-unlisted-tree-args=$(rlocationpath :parent_of_unlisted_gf180mcuD_signoff_tree_arguments)",
+        "--wb-parent-gf180-args=$(rlocationpath :wb_parent_gf180mcuD_signoff_arguments)",
+        "--wb-parent-gf180-tree-args=$(rlocationpath :wb_parent_gf180mcuD_signoff_tree_arguments)",
+        "--wb-parent-sky130-args=$(rlocationpath :wb_parent_sky130A_signoff_arguments)",
+        "--wb-parent-sky130-tree-args=$(rlocationpath :wb_parent_sky130A_signoff_tree_arguments)",
+        "--wb-parent-restates-gf180-args=$(rlocationpath :wb_parent_restates_child_gf180mcuD_signoff_arguments)",
+        "--wb-parent-restates-sky130-args=$(rlocationpath :wb_parent_restates_child_sky130A_signoff_arguments)",
+        "--wb-parent-port-unlisted-gf180-args=$(rlocationpath :wb_parent_port_unlisted_gf180mcuD_signoff_arguments)",
+        "--wb-parent-of-declined-sky130-args=$(rlocationpath :wb_parent_of_declined_sky130A_signoff_arguments)",
+        "--mc-middle-agree-args=$(rlocationpath :mc_middle_agree_gf180mcuD_signoff_arguments)",
+        "--mc-parent-disagree-args=$(rlocationpath :mc_parent_disagree_gf180mcuD_signoff_arguments)",
+        "--mc-parent-disagree-cells=$(rlocationpath :mc_parent_disagree_gf180_cells_file)",
+        "--mc-parent-disagree-table=$(rlocationpath :mc_parent_disagree_signoff_table)",
+        "--mc-parent-disagree-table-args=$(rlocationpath :mc_parent_disagree_signoff_table_arguments)",
+        "--mc-parent-disagree-view=$(rlocationpath :mc_parent_disagree_gf180mcuD_signoff_view)",
+        "--mc-middle-unlisted-args=$(rlocationpath :mc_middle_unlisted_gf180mcuD_signoff_arguments)",
+        "--mc-top-of-unlisted-args=$(rlocationpath :mc_top_of_unlisted_gf180mcuD_signoff_arguments)",
+        "--mc-top-of-unlisted-tree-args=$(rlocationpath :mc_top_of_unlisted_gf180mcuD_signoff_tree_arguments)",
+        "--mc-top-args=$(rlocationpath :mc_top_gf180mcuD_signoff_arguments)",
+        "--mc-top-tree-args=$(rlocationpath :mc_top_gf180mcuD_signoff_tree_arguments)",
+        "--two-child-stated-view=$(rlocationpath :two_child_stated_gf180mcuD_signoff_view)",
+        "--mixed-parent-view=$(rlocationpath :mixed_parent_gf180mcuD_signoff_view)",
+        "--wb-parent-gf180-view=$(rlocationpath :wb_parent_gf180mcuD_signoff_view)",
+        "--wb-parent-sky130-view=$(rlocationpath :wb_parent_sky130A_signoff_view)",
+        "--mc-top-view=$(rlocationpath :mc_top_gf180mcuD_signoff_view)",
+    ],
+    data = [
+        ":leaf_unlisted_gf180mcuD_signoff_arguments",
+        ":mc_middle_agree_gf180mcuD_signoff_arguments",
+        ":mc_middle_unlisted_gf180mcuD_signoff_arguments",
+        ":mc_parent_disagree_gf180_cells_file",
+        ":mc_parent_disagree_gf180mcuD_signoff_arguments",
+        ":mc_parent_disagree_gf180mcuD_signoff_view",
+        ":mc_parent_disagree_signoff_table",
+        ":mc_parent_disagree_signoff_table_arguments",
+        ":mc_top_gf180mcuD_signoff_arguments",
+        ":mc_top_gf180mcuD_signoff_tree_arguments",
+        ":mc_top_gf180mcuD_signoff_view",
+        ":mc_top_of_unlisted_gf180mcuD_signoff_arguments",
+        ":mc_top_of_unlisted_gf180mcuD_signoff_tree_arguments",
+        ":mixed_parent_gf180mcuD_signoff_arguments",
+        ":mixed_parent_gf180mcuD_signoff_tree_arguments",
+        ":mixed_parent_gf180mcuD_signoff_view",
+        ":mixed_parent_overpinned_gf180mcuD_signoff_arguments",
+        ":mixed_parent_overpinned_gf180mcuD_signoff_view",
+        ":mixed_parent_overpinned_signoff_table",
+        ":mixed_parent_overpinned_signoff_table_arguments",
+        ":parent_adds_second_cut_gf180mcuD_signoff_arguments",
+        ":parent_of_unlisted_gf180mcuD_signoff_arguments",
+        ":parent_of_unlisted_gf180mcuD_signoff_tree_arguments",
+        ":two_child_restates_child_gf180mcuD_signoff_arguments",
+        ":two_child_stated_gf180mcuD_signoff_arguments",
+        ":two_child_stated_gf180mcuD_signoff_tree_arguments",
+        ":two_child_stated_gf180mcuD_signoff_view",
+        ":two_child_unstated_gf180mcuD_signoff_arguments",
+        ":two_child_unstated_listed_gf180mcuD_signoff_arguments",
+        ":wb_parent_gf180mcuD_signoff_arguments",
+        ":wb_parent_gf180mcuD_signoff_tree_arguments",
+        ":wb_parent_gf180mcuD_signoff_view",
+        ":wb_parent_of_declined_sky130A_signoff_arguments",
+        ":wb_parent_port_unlisted_gf180mcuD_signoff_arguments",
+        ":wb_parent_restates_child_gf180mcuD_signoff_arguments",
+        ":wb_parent_restates_child_sky130A_signoff_arguments",
+        ":wb_parent_sky130A_signoff_arguments",
+        ":wb_parent_sky130A_signoff_tree_arguments",
+        ":wb_parent_sky130A_signoff_view",
+        "//ledare/signoff/judge",
+        "//ledare/signoff/table:consistency",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

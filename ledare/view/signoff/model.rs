@@ -19,9 +19,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Basis, Bound, CheckedBy, HeldEstimate, Item, LeftOut, Line, Part,
-    Place, ProcessTable, Purpose, Rating, Resting, SignoffTable, held_estimate, left_out, resting,
-    sentence,
+    Acceptance, AcceptedItem, Basis, Bound, CheckedBy, HeldEstimate, Inherited, Item, LeftOut,
+    Line, Part, Place, ProcessTable, Purpose, Rating, Resting, SignoffTable, held_estimate,
+    left_out, resting, sentence,
 };
 use view_common::display;
 
@@ -137,8 +137,29 @@ pub fn display_statement(statement: &str) -> &str {
         "transient_figure" => "block's transient figure",
         "outcome" => "recorded outcome",
         "pad_blocker" => "pad blocker",
+        "inherited" => "inherited",
         other => other,
     }
+}
+
+/// Formats an `Inherited` sentence cleanly from its structured fields (without
+/// markdown link syntax, since `RichText` renders plain text and backtick spans).
+fn display_inherited(inh: &Inherited) -> String {
+    let placements = match inh.instances.len() {
+        0 => String::new(),
+        1..=3 => format!(" ({})", inh.instances.join(", ")),
+        n => format!(" ({n} placements)"),
+    };
+    let pronoun = if inh.count == 1 { "it" } else { "them" };
+    let findings = if inh.count == 1 {
+        "finding"
+    } else {
+        "findings"
+    };
+    format!(
+        "Inherits from `{}`{placements}, as its own sign-off judges {pronoun}: {} {findings}",
+        inh.target, inh.count
+    )
 }
 
 /// Human-readable display label for C1 `Item.quantity`: a matched group's
@@ -567,6 +588,11 @@ pub struct PageModel {
     /// pages without notes stay byte-identical to pages before `Rating::NOTE`.
     #[serde(skip)]
     pub has_notes: bool,
+    /// Whether any line on the page carries an inherited-shortfalls sentence
+    /// (`Sentence.inherited`). Read in Rust by `html.rs` to render the
+    /// Inherited legend item conditionally.
+    #[serde(skip)]
+    pub has_inherited: bool,
     /// Strip legend entries drawn by the shared strip widget inside the live
     /// legend disclosure panel.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1328,6 +1354,15 @@ pub fn build_with_layout(
         .iter()
         .flat_map(|part| &part.lines)
         .any(|line| line.rating.as_known() == Some(Rating::NOTE));
+    let has_inherited = process
+        .parts
+        .iter()
+        .flat_map(|part| &part.lines)
+        .any(|line| {
+            line.sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(sentence::Of::Inherited(_))))
+        });
 
     let mut tabs = vec![TabModel {
         id: "lines".to_owned(),
@@ -1365,6 +1400,7 @@ pub fn build_with_layout(
         has_estimates,
         has_own_transients,
         has_notes,
+        has_inherited,
         legend_strips: build_legend_strips(),
         tabs,
         parts,
@@ -2553,6 +2589,9 @@ fn build_row(
                     notes.push(RichText::parse(&sentence.words));
                 }
             }
+            Some(sentence::Of::Inherited(inh)) => {
+                notes.push(RichText::parse(&display_inherited(inh)));
+            }
         }
     }
 
@@ -3394,11 +3433,12 @@ fn build_item(
     } else {
         String::new()
     };
-    let linked_acceptance = if accepted_flag {
+    let linked_acceptance: Option<(String, Option<&Acceptance>)> = if accepted_flag {
         item.acceptance
             .and_then(|idx| line.sentences.get(idx as usize))
             .and_then(|s| match &s.of {
-                Some(sentence::Of::Acceptance(a)) => Some((s.words.as_str(), a.as_ref())),
+                Some(sentence::Of::Acceptance(a)) => Some((s.words.clone(), Some(a.as_ref()))),
+                Some(sentence::Of::Inherited(inh)) => Some((display_inherited(inh), None)),
                 _ => None,
             })
     } else {
@@ -3410,10 +3450,12 @@ fn build_item(
     } else if !item.accepted.is_empty() {
         item.accepted.clone()
     } else if let Some((words, acc)) = linked_acceptance {
-        if !acc.why.is_empty() {
+        if let Some(acc) = acc
+            && !acc.why.is_empty()
+        {
             acc.why.clone()
         } else {
-            words.to_owned()
+            words
         }
     } else {
         String::new()

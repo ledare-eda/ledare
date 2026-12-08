@@ -754,8 +754,14 @@ and never simulations or report actions. Every block and variant has an
 extraction, of no file where it names none, whose files of estimates are then
 empty at the same paths, so that its first exceptions file reruns no simulation.
 A check that they serve is strict both ways and keeps running, and `unfinished`
-in `BUILD.bazel` is held equal to the file's unfinishing processes.
-[Details](decisions/signoff.md#reports-and-their-tests);
+in `BUILD.bazel` is held equal to the file's unfinishing processes. For
+`redundant_cuts`, `well_bias`, and `matched_cuts`, a parent inherits measured
+shortfalls of verified direct tested children under matching reason-free
+`EffectiveInputs` (compared once in `answers_reading::inheritance` across judge,
+table, and view via `<name>_<pdk>_child_baselines`), listing only what it adds
+or worsens; a parent's own sign-off verdict is then provisional, and the manual
+`<name>_<pdk>_signoff_tree` judges every distinct target in its effective
+hierarchy once. [Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
 **Every layout is checked by signoff DRC and LVS.** DRC runs the PDK's
@@ -810,8 +816,11 @@ which the sign-off table rates Not followed with the reason. So are the cuts
 that the rows record where a source's, a drain's, a tap's or a resistor's head's
 size holds one, with a reason that names what holds it (`Geometry.sized_cuts`).
 Any other single cut fails, listed or not, and the failure names the routing's
-via that drew it, or else its net in the drawing that drew it, to state. A block
-drawn from a stick diagram states them in the diagram instead, its parameters'
+via that drew it, or else its net in the drawing that drew it, to state. In a
+parent block, stated single cuts belonging to verified direct tested children
+are inherited per cut rect, so the parent pins only its own residual count on
+each item (while unstated single cuts always fail at every level). A block drawn
+from a stick diagram states them in the diagram instead, its parameters'
 refused, and its exceptions file's `redundant_cuts` entries give the reasons,
 which its table gives.
 [Details](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);

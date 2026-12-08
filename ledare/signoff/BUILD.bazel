@@ -76,14 +76,18 @@ rust_library(
     srcs = [
         "answers_reading.rs",
         "answers_reading_tests.rs",
+        "inheritance.rs",
+        "inheritance_tests.rs",
     ],
     crate_name = "answers_reading",
     crate_root = "answers_reading.rs",
     edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
+        "//ledare:exceptions_rust_proto",
         "//ledare:literals_rust",
         ":configs_rust",
+        ":items_rust",
         ":report_rust_proto",
         "//ledare:listing_rust",
         "//ledare/layout:cell_rust_proto",

@@ -3399,3 +3399,464 @@ fn tree_mode_judges_multiple_targets_with_isolated_outputs_and_mixed_verdicts() 
         "stderr={stderr}"
     );
 }
+
+#[test]
+fn judge_inherits_child_redundant_cuts_names_child_and_rejects_pdk_mismatch() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::{CheckExceptions, EffectiveInputs, ExtractedItem};
+    use report_rust_proto::ledare::{
+        CellTransform, SignoffReport, StatedCutPart, StatedSingleCuts, TestedChild,
+    };
+
+    let mut ws = Workspace::new("judge_inheritance_rc");
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![CheckEntry {
+                key: "redundant_cuts".into(),
+                basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+                kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                    shape: CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let cut = Rect {
+        x0: 100,
+        y0: 200,
+        x1: 300,
+        y1: 400,
+        ..Default::default()
+    };
+    let child_report = ws.write_proto(
+        "_main/child.binpb",
+        &SignoffReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            checked: vec!["redundant_cuts".into()],
+            stated: vec![StatedSingleCuts {
+                item: "vdd: via1".into(),
+                cuts: 1,
+                why: "tight".into(),
+                singles: vec![cut.clone()],
+                parts: vec![StatedCutPart {
+                    local_item: "vdd: via1".into(),
+                    layer: "via1".into(),
+                    cuts: vec![cut.clone()],
+                    cell: "child".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_report = ws.write_proto(
+        "_main/parent.binpb",
+        &SignoffReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            checked: vec!["redundant_cuts".into()],
+            tested_children: vec![TestedChild {
+                instance: "X1".into(),
+                field: "x1".into(),
+                target: "//blocks/child:child".into(),
+                ..Default::default()
+            }],
+            stated: vec![StatedSingleCuts {
+                item: "vdd: via1".into(),
+                cuts: 1,
+                why: "tight".into(),
+                singles: vec![Rect {
+                    x0: 1100,
+                    y0: 200,
+                    x1: 1300,
+                    y1: 400,
+                    ..Default::default()
+                }],
+                parts: vec![StatedCutPart {
+                    instance: "X1".into(),
+                    field: "x1".into(),
+                    child: "//blocks/child:child".into(),
+                    local_item: "vdd: via1".into(),
+                    layer: "via1".into(),
+                    cuts: vec![cut],
+                    cell: "child".into(),
+                    transform: MessageField::some(CellTransform {
+                        x: 1000,
+                        y: 0,
+                        rotation: 0,
+                        mirror: false,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let empty_inputs = ws.write_proto("_main/empty_inputs.binpb", &EffectiveInputs::default());
+
+    // 1. Parent with no listing passes and stdout names the inherited child.
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//blocks/parent:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=x1|//blocks/child:child|{empty_inputs}"),
+            "--entry=redundant_cuts".into(),
+            format!("--report={parent_report}"),
+            format!("--child-report=x1|{child_report}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains("takes `//blocks/child:child` (X1) as its own sign-off judges it"),
+        "stdout={stdout}"
+    );
+
+    // 2. Parent listing the inherited item fails as StaleListing naming child.
+    let listed = ws.write_proto(
+        "_main/listed.binpb",
+        &CheckExceptions {
+            check: "redundant_cuts".into(),
+            items: vec![ExtractedItem {
+                name: "vdd: via1".into(),
+                at_most: Some(1.0),
+                why: "restated".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//blocks/parent:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=x1|//blocks/child:child|{empty_inputs}"),
+            "--entry=redundant_cuts".into(),
+            format!("--report={parent_report}"),
+            format!("--listed=redundant_cuts|{listed}"),
+            format!("--child-report=x1|{child_report}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains("is `//blocks/child:child`'s, as its own sign-off finds it; remove it"),
+        "stdout={stdout}"
+    );
+
+    // 3. Child report for a different PDK errors the entry.
+    let wrong_pdk_child = ws.write_proto(
+        "_main/wrong_pdk_child.binpb",
+        &SignoffReport {
+            cell: "child".into(),
+            pdk: "other".into(),
+            checked: vec!["redundant_cuts".into()],
+            ..Default::default()
+        },
+    );
+    let xml = ws.dir.join("pdk_mismatch.xml");
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//blocks/parent:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=x1|//blocks/child:child|{empty_inputs}"),
+            "--entry=redundant_cuts".into(),
+            format!("--report={parent_report}"),
+            format!("--child-report=x1|{wrong_pdk_child}"),
+        ],
+        None,
+        Some(&xml),
+    );
+    assert_eq!(status, 1, "stdout={stdout}\nstderr={stderr}");
+    let cases = parse_xml_cases(&xml);
+    assert_eq!(cases[0].1, "error");
+    assert!(
+        cases[0].2.as_deref().unwrap_or("").contains("PDK mismatch"),
+        "{:?}",
+        cases[0]
+    );
+}
+
+#[test]
+fn judge_three_level_matched_cuts_worse_in_middle_and_tree_verdict() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::{CheckExceptions, EffectiveInputs, ExtractedItem};
+    use report_rust_proto::ledare::{
+        CellTransform, FindingPart, MatchedCutPart, SignoffFinding, SignoffReport, TestedChild,
+        finding_part,
+    };
+
+    let mut ws = Workspace::new("judge_three_level_mc");
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![CheckEntry {
+                key: "matched_cuts".into(),
+                basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+                shortfall_uses_figure: true,
+                kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                    shape: CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let empty_inputs = ws.write_proto("_main/empty.binpb", &EffectiveInputs::default());
+    let cut = Rect {
+        x0: 0,
+        y0: 0,
+        x1: 100,
+        y1: 100,
+        ..Default::default()
+    };
+    let t0 = CellTransform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+        ..Default::default()
+    };
+    let mk_finding = |item: &str,
+                      dev: &str,
+                      inst: &str,
+                      field: &str,
+                      child: &str,
+                      local_item: &str,
+                      enc_nm: i64,
+                      tr: Option<CellTransform>| SignoffFinding {
+        hazard: "matched_cuts".into(),
+        item: item.into(),
+        value: (enc_nm as f64) / 1000.0,
+        limit: 0.12,
+        ratio: 120.0 / (enc_nm as f64),
+        unit: "um".into(),
+        at_least: true,
+        may_equal: true,
+        devices: vec![dev.into()],
+        parts: vec![FindingPart {
+            instance: inst.into(),
+            field: field.into(),
+            child: child.into(),
+            local_item: local_item.into(),
+            transform: tr.map_or_else(MessageField::none, MessageField::some),
+            detail: Some(finding_part::Detail::MatchedCut(Box::new(MatchedCutPart {
+                cut_layer: "contact".into(),
+                conductor: "m1".into(),
+                cut: MessageField::some(cut.clone()),
+                enclosure_nm: enc_nm,
+                required_nm: 120,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Leaf has M1: contact at 80 nm (listed at_most: 1.50).
+    let leaf_report = ws.write_proto(
+        "_main/leaf.binpb",
+        &SignoffReport {
+            cell: "leaf".into(),
+            pdk: "toy".into(),
+            checked: vec!["matched_cuts".into()],
+            findings: vec![mk_finding(
+                "M1: contact",
+                "M1",
+                "",
+                "",
+                "",
+                "M1: contact",
+                80,
+                None,
+            )],
+            ..Default::default()
+        },
+    );
+    let leaf_listed = ws.write_proto(
+        "_main/leaf_listed.binpb",
+        &CheckExceptions {
+            check: "matched_cuts".into(),
+            items: vec![ExtractedItem {
+                name: "M1: contact".into(),
+                at_most: Some(1.5),
+                why: "leaf".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    // Middle worsens XL:M1: contact to 40 nm (ratio 3.0).
+    let mid_report = ws.write_proto(
+        "_main/mid.binpb",
+        &SignoffReport {
+            cell: "mid".into(),
+            pdk: "toy".into(),
+            checked: vec!["matched_cuts".into()],
+            tested_children: vec![TestedChild {
+                instance: "XL".into(),
+                field: "xl".into(),
+                target: "//b:leaf".into(),
+                ..Default::default()
+            }],
+            findings: vec![mk_finding(
+                "XL:M1: contact",
+                "XL:M1",
+                "XL",
+                "xl",
+                "//b:leaf",
+                "M1: contact",
+                40,
+                Some(t0.clone()),
+            )],
+            ..Default::default()
+        },
+    );
+    // Top leaves Middle unchanged (40 nm).
+    let top_report = ws.write_proto(
+        "_main/top.binpb",
+        &SignoffReport {
+            cell: "top".into(),
+            pdk: "toy".into(),
+            checked: vec!["matched_cuts".into()],
+            tested_children: vec![TestedChild {
+                instance: "XM".into(),
+                field: "xm".into(),
+                target: "//b:mid".into(),
+                ..Default::default()
+            }],
+            findings: vec![mk_finding(
+                "XM/XL:M1: contact",
+                "XM/XL:M1",
+                "XM",
+                "xm",
+                "//b:mid",
+                "XL:M1: contact",
+                40,
+                Some(t0),
+            )],
+            ..Default::default()
+        },
+    );
+
+    let leaf_args = ws.write_bytes(
+        "_main/leaf.args",
+        format!(
+            "--pdk-list={list_rloc}\n\
+             --block=//b:leaf\n\
+             --self-inputs={empty_inputs}\n\
+             --entry=matched_cuts\n\
+             --report={leaf_report}\n\
+             --listed=matched_cuts|{leaf_listed}\n"
+        )
+        .as_bytes(),
+    );
+    let mid_unlisted_args = ws.write_bytes(
+        "_main/mid_unlisted.args",
+        format!(
+            "--pdk-list={list_rloc}\n\
+             --block=//b:mid\n\
+             --self-inputs={empty_inputs}\n\
+             --child-inputs=xl|//b:leaf|{empty_inputs}\n\
+             --entry=matched_cuts\n\
+             --report={mid_report}\n\
+             --child-report=xl|{leaf_report}\n"
+        )
+        .as_bytes(),
+    );
+    let top_args = ws.write_bytes(
+        "_main/top.args",
+        format!(
+            "--pdk-list={list_rloc}\n\
+             --block=//b:top\n\
+             --self-inputs={empty_inputs}\n\
+             --child-inputs=xm|//b:mid|{empty_inputs}\n\
+             --entry=matched_cuts\n\
+             --report={top_report}\n\
+             --child-report=xm|{mid_report}\n"
+        )
+        .as_bytes(),
+    );
+
+    // Middle unlisted fails quoting leaf's 0.08 um figure.
+    let (status, stdout, _) = ws.run_judge(&[format!("@{mid_unlisted_args}")], None, None);
+    assert_eq!(status, 1, "stdout={stdout}");
+    assert!(
+        stdout.contains("worse than `//b:leaf`'s own sign-off, which measures 0.08 um"),
+        "stdout={stdout}"
+    );
+    // Top's own sign-off passes (inherits from mid's report).
+    let (status, stdout, _) = ws.run_judge(&[format!("@{top_args}")], None, None);
+    assert_eq!(status, 0, "stdout={stdout}");
+    // Top's --tree fails because mid fails!
+    let tree_fail = ws.write_bytes(
+        "_main/tree_fail.args",
+        format!(
+            "--tree\n\
+             --target-args=@@//b:leaf|{leaf_args}\n\
+             --target-args=@@//b:mid|{mid_unlisted_args}\n\
+             --target-args=@@//b:top|{top_args}\n"
+        )
+        .as_bytes(),
+    );
+    let (status, stdout, _) = ws.run_judge(&[format!("@{tree_fail}")], None, None);
+    assert_eq!(status, 1, "stdout={stdout}");
+
+    // Once mid lists XL:M1: contact at_most: 3.0, all three pass in --tree!
+    let mid_listed = ws.write_proto(
+        "_main/mid_listed.binpb",
+        &CheckExceptions {
+            check: "matched_cuts".into(),
+            items: vec![ExtractedItem {
+                name: "XL:M1: contact".into(),
+                at_most: Some(3.0),
+                why: "mid narrowed metal".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mid_listed_args = ws.write_bytes(
+        "_main/mid_listed.args",
+        format!(
+            "--pdk-list={list_rloc}\n\
+             --block=//b:mid\n\
+             --self-inputs={empty_inputs}\n\
+             --child-inputs=xl|//b:leaf|{empty_inputs}\n\
+             --entry=matched_cuts\n\
+             --report={mid_report}\n\
+             --listed=matched_cuts|{mid_listed}\n\
+             --child-report=xl|{leaf_report}\n"
+        )
+        .as_bytes(),
+    );
+    let tree_pass = ws.write_bytes(
+        "_main/tree_pass.args",
+        format!(
+            "--tree\n\
+             --target-args=@@//b:leaf|{leaf_args}\n\
+             --target-args=@@//b:mid|{mid_listed_args}\n\
+             --target-args=@@//b:top|{top_args}\n"
+        )
+        .as_bytes(),
+    );
+    let (status, stdout, stderr) = ws.run_judge(&[format!("@{tree_pass}")], None, None);
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+}

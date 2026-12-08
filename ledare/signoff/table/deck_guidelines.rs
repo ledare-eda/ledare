@@ -75,32 +75,45 @@ pub fn intent_scope(
     signoff: &SignoffReport,
     matched: &BTreeSet<String>,
 ) -> Result<Option<String>, String> {
+    Ok(intent_scope_and_disagreements(report, signoff, matched)?.0)
+}
+
+/// Like [`intent_scope`], also returning any deck/Ledare disagreements from
+/// `guidelines::scope` on the full unfiltered `signoff` report so the table
+/// and view surface shared-cut reconciliation failures alongside the judge.
+pub fn intent_scope_and_disagreements(
+    report: &DrcReport,
+    signoff: &SignoffReport,
+    matched: &BTreeSet<String>,
+) -> Result<(Option<String>, Vec<String>), String> {
     let ids: Vec<&str> = matched.iter().map(String::as_str).collect();
-    let (outside, _) = guidelines::scope(report, signoff, &ids)?;
+    let (outside, disagreements) = guidelines::scope(report, signoff, &ids)?;
     let scoped: BTreeSet<&str> = report
         .guidelines
         .iter()
         .map(|output| output.guideline.as_str())
         .filter(|id| matched.contains(*id))
         .collect();
-    if scoped.is_empty() {
-        return Ok(None);
-    }
-    let counts: Vec<String> = scoped
-        .iter()
-        .map(|name| {
-            let count = outside
-                .iter()
-                .find(|(n, _)| n == name)
-                .map_or(0, |(_, count)| *count);
-            format!("{name} {count}")
-        })
-        .collect();
-    Ok(Some(format!(
-        "Intent scope: matched devices' contacts and first vias, where resistance \
-         variation matters to matching; guideline-deck findings outside it: {}",
-        counts.join(", ")
-    )))
+    let scope = if scoped.is_empty() {
+        None
+    } else {
+        let counts: Vec<String> = scoped
+            .iter()
+            .map(|name| {
+                let count = outside
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map_or(0, |(_, count)| *count);
+                format!("{name} {count}")
+            })
+            .collect();
+        Some(format!(
+            "Intent scope: matched devices' contacts and first vias, where resistance \
+             variation matters to matching; guideline-deck findings outside it: {}",
+            counts.join(", ")
+        ))
+    };
+    Ok((scope, disagreements))
 }
 
 /// `line` with the matched cuts' intent scope after its result, where it is

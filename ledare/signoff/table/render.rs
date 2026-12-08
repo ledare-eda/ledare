@@ -11,7 +11,7 @@
 
 use python_format::is_space;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Line, Part, ProcessTable, Rating, SignoffTable,
+    Basis, Line, Part, ProcessTable, Rating, SignoffTable, sentence::Of as Says,
 };
 
 use crate::heading::rating_words;
@@ -58,6 +58,12 @@ period given by a `transient_figure` entry in its exceptions file, with why: the
 /// out of the heading's counts.
 pub const NOTE_INTRO: &str = "A line marked **Note** records an ungraded observation (not a pass \
 or failure) and is left out of the heading's counts.";
+
+/// What it adds where a line inherits shortfalls from a placed child
+/// (`Sentence.inherited`): that inherited lines rest on the children's own
+/// sign-offs.
+pub const INHERITED_INTRO: &str = "A line that inherits shortfalls from a placed child rests on \
+that child's own sign-off; run the block's `_signoff_tree` test to sign off the whole hierarchy.";
 
 /// A part's name in its heading.
 fn part_words(basis: Basis) -> Result<&'static str, String> {
@@ -186,6 +192,13 @@ pub fn introduction(processes: &[ProcessTable]) -> Vec<String> {
     }
     if lines().any(|line| line.rating.as_known() == Some(Rating::NOTE)) {
         parts.push(NOTE_INTRO.to_string());
+    }
+    if lines().any(|line| {
+        line.sentences
+            .iter()
+            .any(|sentence| matches!(sentence.of, Some(Says::Inherited(_))))
+    }) {
+        parts.push(INHERITED_INTRO.to_string());
     }
     parts
 }

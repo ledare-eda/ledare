@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(x2),
+                right_end(x2),
+            ],
+            rows = [
+                x2 := cells(
+                    "X2",
+                    above = [
+                        t_d1 := track(
+                            wire("d1", contacts(x2, "d1"), layer = "m4", to = "left", pin = "left"),
+                        ),
+                        t_d2 := track(
+                            wire(
+                                "d2",
+                                contacts(x2, "d2"),
+                                layer = "m4",
+                                to = "right",
+                                pin = "right",
+                            ),
+                        ),
+                        t_s := track(
+                            wire(
+                                "s",
+                                contacts(x2, "s"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_g := track(
+                            wire(
+                                "g",
+                                contacts(x2, "g"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

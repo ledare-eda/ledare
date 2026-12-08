@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    M_OWN creates parent-owned stated single cuts on d and s (contact, via1, via2) sharing the exact
+    same item names as X1's inherited cuts.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                d_col := column("d", width = 1000, to = "top", pin = "top"),
+                left_end(x1, ground, m_own),
+                right_end(x1, ground, m_own),
+                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
+                s_col := column("s", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                x1 := cells(
+                    "X1",
+                    above = [
+                        t_xd := track(wire("d", d_col, contacts(x1, "d"), layer = "m4")),
+                        t_xs := track(wire("s", contacts(x1, "s"), s_col, layer = "m4")),
+                        t_xg := track(wire("g", contacts(x1, "g"), g_col, layer = "m4")),
+                    ],
+                ),
+                ground := rail("s", contacts(m_own, "s"), s_col),
+                t_d := track(wire("d", d_col, contacts(m_own, "d"))),
+                m_own := row("M_OWN", sd = "up"),
+                t_g := track(wire("g", gate(m_own, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "s"]),
+    ],
+)

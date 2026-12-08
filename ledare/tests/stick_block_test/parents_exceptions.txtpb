@@ -21,26 +21,12 @@ unchecked {
 guideline_decline {
   check: "redundant_cuts"
   target: "parent_drawn"
-  target: "grandparent_drawn"
   target: "tapping_upright"
   why: "its ports' tracks land on its child's pins by one cut each, as the "
        "fixture draws them"
-  item {
-    name: "d: via3"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item { name: "d: via3" at_most: 2 target: "grandparent_drawn" }
-  item {
-    name: "g: via3"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item { name: "g: via3" at_most: 2 target: "grandparent_drawn" }
+  item { name: "d: via3" at_most: 1 }
+  item { name: "g: via3" at_most: 1 }
   item { name: "s: via3" at_most: 1 target: "parent_drawn" }
-  item { name: "s: via3" at_most: 2 target: "grandparent_drawn" }
 }
 
 guideline_decline {
@@ -65,104 +51,6 @@ guideline_decline {
 
 guideline_decline {
   check: "redundant_cuts"
-  target: "placing"
-  why: "the narrow transistor's source and drain hold one contact each, and "
-       "its rail pin lands on its s column by one cut"
-  item { name: "s: via2" at_most: 8 }
-}
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "gf180mcuD"
-  why: "the narrow transistor's source and drain hold one contact each"
-  item {
-    name: "d: contact"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "d: contact"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "d: contact" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "d: via1"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "d: via1"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "d: via1" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "d: via2"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "d: via2"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "d: via2" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "s: contact"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "s: contact"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "s: contact" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "s: via1"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "s: via1"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "s: via1" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "s: via2"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "s: via2"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "s: via2" at_most: 4 target: "quartered" }
-}
-
-guideline_decline {
-  check: "redundant_cuts"
   pdk: "gf180mcuD"
   target: "quartered"
   why: "the fixture's diagram states every net's cuts single (`single_cuts`), "
@@ -171,96 +59,6 @@ guideline_decline {
   item { name: "d: via3" at_most: 8 }
   item { name: "g: via3" at_most: 10 }
   item { name: "s: via3" at_most: 8 }
-}
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "sky130A"
-  why: "the narrow transistor's source and drain hold one contact each"
-  item {
-    name: "d: mcon"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "d: mcon"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "d: mcon" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "d: via1"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "d: via1"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "d: via1" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "d: via2"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "d: via2"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "d: via2" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "s: mcon"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "s: mcon"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "s: mcon" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "s: via1"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "s: via1"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "s: via1" at_most: 4 target: "placing" target: "quartered" }
-  item {
-    name: "s: via2"
-    at_most: 1
-    target: "parent_drawn"
-    target: "tapping_upright"
-  }
-  item {
-    name: "s: via2"
-    at_most: 2
-    target: "grandparent_drawn"
-    target: "tapping"
-    target: "tapping_script"
-  }
-  item { name: "s: via2" at_most: 4 target: "quartered" }
 }
 
 guideline_decline {

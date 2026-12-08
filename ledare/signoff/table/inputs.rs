@@ -28,6 +28,7 @@ use circuit_rust_proto::ledare::Package;
 use diode_bias_report_rust_proto::ledare::DiodeBiasReport;
 use drc_report_rust_proto::ledare::DrcReport;
 use electromigration_report_rust_proto::ledare::ElectromigrationReport;
+use exceptions_rust_proto::ledare::EffectiveInputs;
 use guidelines::{Decline, GuidelineDeclines};
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
@@ -216,6 +217,16 @@ pub fn unfinishing_keys(list: &PdkList) -> BTreeSet<String> {
     keys
 }
 
+/// One direct laid-out child's decoded baseline on a process: its declared
+/// field, Bazel target, reason-free `EffectiveInputs`, and sign-off report.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChildBaselineInputs {
+    pub field: String,
+    pub target: String,
+    pub inputs: EffectiveInputs,
+    pub signoff: Option<SignoffReport>,
+}
+
 /// What the table reads of one process.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProcessInputs {
@@ -246,6 +257,12 @@ pub struct ProcessInputs {
     /// `--listed-guidelines` files, or the refusal of them, which the lines
     /// give where table.py reads them (`guidelines.listed_declines`).
     pub declines: Result<Vec<Decline>, String>,
+    /// This target's reason-free `EffectiveInputs` on this process
+    /// (`--self-inputs`), where provided.
+    pub self_inputs: Option<EffectiveInputs>,
+    /// Direct laid-out children's decoded baselines (`--child-inputs` and
+    /// `--child-report`), in argument order.
+    pub child_baselines: Vec<ChildBaselineInputs>,
 }
 
 impl Default for ProcessInputs {
@@ -262,6 +279,8 @@ impl Default for ProcessInputs {
             reports: Reports::default(),
             listed: Listed::default(),
             declines: Ok(Vec::new()),
+            self_inputs: None,
+            child_baselines: Vec::new(),
         }
     }
 }
@@ -664,6 +683,45 @@ pub fn read_process(
     let estimate_entries = list.estimates.clone();
     let transient_figures = transient_figures(process, find)?;
     let declines = declines(process, find);
+    let self_inputs: Option<EffectiveInputs> = match &process.self_inputs {
+        Some(rlocation) => Some(
+            decoded(&bytes_of(&located(rlocation, find))?)
+                .map_err(|error| format!("{rlocation} is no EffectiveInputs: {error}"))?,
+        ),
+        None => None,
+    };
+    let mut child_baselines: Vec<ChildBaselineInputs> =
+        Vec::with_capacity(process.child_inputs.len());
+    for (field, target, inputs_rloc) in &process.child_inputs {
+        let inputs: EffectiveInputs = decoded(&bytes_of(&located(inputs_rloc, find))?)
+            .map_err(|error| format!("{inputs_rloc} is no EffectiveInputs: {error}"))?;
+        let signoff_rlocs: Vec<String> = process
+            .child_reports
+            .iter()
+            .filter(|(f, family, _)| f == field && family == "signoff")
+            .map(|(_, _, path)| path.clone())
+            .collect();
+        let signoff: Option<SignoffReport> = binary(
+            "SignoffReport",
+            &signoff_rlocs,
+            |r: &SignoffReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = signoff
+            && rep.pdk != process.pdk
+        {
+            return Err(format!(
+                "child sign-off report for {field} ({target}) is for {}, not {}",
+                rep.pdk, process.pdk
+            ));
+        }
+        child_baselines.push(ChildBaselineInputs {
+            field: field.clone(),
+            target: target.clone(),
+            inputs,
+            signoff,
+        });
+    }
     Ok(ProcessInputs {
         declines,
         pdk: process.pdk.clone(),
@@ -686,5 +744,7 @@ pub fn read_process(
             listed_entries,
             listed_unchecked,
         },
+        self_inputs,
+        child_baselines,
     })
 }

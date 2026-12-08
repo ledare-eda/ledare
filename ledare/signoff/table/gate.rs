@@ -19,7 +19,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 
 use crate::accepts::{
     ACCEPTED_BY, GUIDELINE_DECLINE, KNOWN_VIOLATION, accepting, accepts_item, bound, bounds,
-    of_entries, same_bound,
+    inherits_item, of_entries, same_bound,
 };
 use crate::drc::deck_words;
 use crate::relaxed::counted;
@@ -221,6 +221,19 @@ fn sentence_problems(line: &Line) -> Vec<String> {
                 };
                 if said != sentence.words {
                     found.push("its spec's refusal's words aren't its structure's".to_string());
+                }
+            }
+            Some(Says::Inherited(inherited)) => {
+                if inherited.target.is_empty()
+                    || inherited.instances.is_empty()
+                    || inherited.count <= 0
+                {
+                    found.push("its inheritance sentence is incomplete".to_string());
+                }
+                if crate::signoff::inherited_words(inherited) != sentence.words {
+                    found.push(
+                        "its inheritance sentence's words aren't its structure's".to_string(),
+                    );
                 }
             }
             _ => {}
@@ -688,9 +701,11 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
                 let accepts = usize::try_from(index)
                     .ok()
                     .and_then(|index| line.sentences.get(index))
-                    .is_some_and(
-                        |s| matches!(&s.of, Some(Says::Acceptance(a)) if accepts_item(a, item)),
-                    );
+                    .is_some_and(|s| match &s.of {
+                        Some(Says::Acceptance(a)) => accepts_item(a, item),
+                        Some(Says::Inherited(inh)) => inherits_item(inh, item),
+                        _ => false,
+                    });
                 if !accepts {
                     found.push(format!(
                         "its item `{at}` names a sentence that doesn't accept it"
@@ -711,21 +726,46 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
         }
     }
     // Each acceptance that counts what it accepts is named by that many
-    // items.
+    // items, and each inheritance sentence is named by `count` items whose
+    // direct instances match `instances`.
     for (index, sentence) in line.sentences.iter().enumerate() {
-        let Some(Says::Acceptance(acceptance)) = &sentence.of else {
-            continue;
-        };
-        if acceptance.count == 0 {
-            continue;
-        }
-        let naming = line
-            .items
-            .iter()
-            .filter(|i| i.acceptance.and_then(|at| usize::try_from(at).ok()) == Some(index))
-            .count();
-        if i64::try_from(naming).ok() != Some(acceptance.count) {
-            found.push("its acceptance doesn't count its items".to_string());
+        match &sentence.of {
+            Some(Says::Acceptance(acceptance)) => {
+                if acceptance.count == 0 {
+                    continue;
+                }
+                let naming = line
+                    .items
+                    .iter()
+                    .filter(|i| i.acceptance.and_then(|at| usize::try_from(at).ok()) == Some(index))
+                    .count();
+                if i64::try_from(naming).ok() != Some(acceptance.count) {
+                    found.push("its acceptance doesn't count its items".to_string());
+                }
+            }
+            Some(Says::Inherited(inherited)) => {
+                let matching: Vec<&Item> = line
+                    .items
+                    .iter()
+                    .filter(|i| i.acceptance.and_then(|at| usize::try_from(at).ok()) == Some(index))
+                    .collect();
+                if i64::try_from(matching.len()).ok() != Some(inherited.count) {
+                    found.push("its inheritance sentence doesn't count its items".to_string());
+                }
+                let direct_instances = crate::words::natural_set(
+                    matching
+                        .iter()
+                        .flat_map(|i| &i.places)
+                        .filter_map(|p| p.cell.split('/').next())
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned),
+                );
+                if direct_instances != inherited.instances {
+                    found
+                        .push("its inheritance sentence's instances aren't its items'".to_string());
+                }
+            }
+            _ => {}
         }
     }
     // On a line that doesn't fail, an item that a statement accepts, whose

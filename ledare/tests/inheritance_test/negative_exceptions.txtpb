@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "two_child_restates_child"
+target: "two_child_unstated"
+target: "two_child_unstated_listed"
+target: "mixed_parent_overpinned"
+target: "leaf_unlisted"
+target: "parent_of_unlisted"
+target: "mc_middle_unlisted"
+target: "mc_top_of_unlisted"
+target: "mc_parent_disagree"
+target: "wb_parent_restates_child"
+target: "wb_parent_port_unlisted"
+target: "wb_child_declined"
+target: "wb_parent_of_declined"
+
+unchecked {
+  check: "electromigration"
+  why: "a sign-off inheritance negative fixture that simulates nothing"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "leaf_unlisted"
+  why: "a single-finger narrow transistor fixture"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mixed_parent_overpinned"
+  why: "a single-finger narrow transistor fixture"
+  item { name: "M_OWN" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "two_child_restates_child"
+  why: "deliberately restates leaf_cut's inherited d1: via1"
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "two_child_unstated"
+  target: "parent_of_unlisted"
+  why: "the parent states single_cuts on X1's d1 track alone"
+  item { name: "d1: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "two_child_unstated_listed"
+  why: "deliberately lists unstated d2: via3, which must still fail"
+  item { name: "d1: via3" at_most: 1 }
+  item { name: "d2: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "mixed_parent_overpinned"
+  why: "deliberately over-pins mixed d: contact to 2 instead of own residual 1"
+  item { name: "d: contact" at_most: 2 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "d: via3" at_most: 2 }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+  item { name: "s: via3" at_most: 2 }
+}
+
+guideline_decline {
+  check: "well_bias"
+  target: "wb_parent_restates_child"
+  why: "deliberately restates wb_child's internal X1:MP_INT alongside parent's X1:MP_PORT"
+  item { name: "X1:MP_INT" }
+  item { name: "X1:MP_PORT" }
+}
+
+estimate_decline {
+  pdk: "sky130A"
+  estimate: "estimated_well_bias"
+  target: "wb_child_declined"
+  why: "child declines estimated_well_bias on sky130A so parent gets no baseline"
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "wb_child_declined"
+  why: "2-finger narrow fingers hold one mcon each"
+  item { name: "d: mcon" at_most: 2 }
+  item { name: "int_w: mcon" at_most: 3 }
+  item { name: "vdd: mcon" at_most: 2 }
+  item { name: "vss: mcon" at_most: 2 }
+}
+
+guideline_decline {
+  check: "well_bias"
+  pdk: "sky130A"
+  target: "wb_parent_of_declined"
+  why: "parent lists only its own X1:MP_PORT while child declined estimated_well_bias"
+  item { name: "X1:MP_PORT" }
+}

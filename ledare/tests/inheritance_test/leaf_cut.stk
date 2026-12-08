@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Wide m3 pin columns on d, g, and s let parents land two via3 cuts where they do not state
+    single_cuts, while the narrow NMOS keeps single cuts on contact, via1, and via2 inside this
+    leaf.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(ground, m1),
+                d_col := column(
+                    "d",
+                    width = 1000,
+                    to = "top",
+                    pin = "top",
+                    why = """
+                        wide enough for two via3 cuts from a parent and a second via2 in the
+                        parent_adds_second_cut fixture
+                    """,
+                ),
+                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
+                right_end(ground, m1),
+                s_col := column("s", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                ground := rail("s", contacts(m1, "s"), s_col),
+                t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                m1 := row("M1", sd = "up"),
+                t_g := track(wire("g", gate(m1, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "s"]),
+    ],
+)

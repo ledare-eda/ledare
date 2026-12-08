@@ -116,33 +116,3 @@ known_violation {
   why: "n's column crosses M1's gate alone, and the block states no same metal"
   item { name: "X1:M1/M2: equal_metal_coverage" }
 }
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "gf180mcuD"
-  why: "the narrow transistors' sources and drains hold one contact each"
-  item { name: "d1: contact" at_most: 1 }
-  item { name: "d1: via1" at_most: 1 }
-  item { name: "d1: via2" at_most: 1 }
-  item { name: "d2: contact" at_most: 1 }
-  item { name: "d2: via1" at_most: 1 }
-  item { name: "d2: via2" at_most: 1 }
-  item { name: "s: contact" at_most: 1 }
-  item { name: "s: via1" at_most: 1 }
-  item { name: "s: via2" at_most: 1 }
-}
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "sky130A"
-  why: "the narrow transistors' sources and drains hold one contact each"
-  item { name: "d1: mcon" at_most: 1 }
-  item { name: "d1: via1" at_most: 1 }
-  item { name: "d1: via2" at_most: 1 }
-  item { name: "d2: mcon" at_most: 1 }
-  item { name: "d2: via1" at_most: 1 }
-  item { name: "d2: via2" at_most: 1 }
-  item { name: "s: mcon" at_most: 1 }
-  item { name: "s: via1" at_most: 1 }
-  item { name: "s: via2" at_most: 1 }
-}

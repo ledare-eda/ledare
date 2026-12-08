@@ -13,13 +13,3 @@ unchecked {
        "simulates nothing: it has no spec, which would declare its DC states "
        "and its activity"
 }
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "gf180mcuD"
-  why: "the inverter's own single cuts of vdd, which its stick diagram states "
-       "on gf180mcuD and its own sign-off declines; this specimen's subject is "
-       "the parent's via on a stacked pin"
-  item { name: "vdd: via1" at_most: 2 }
-  item { name: "vdd: via2" at_most: 2 }
-}

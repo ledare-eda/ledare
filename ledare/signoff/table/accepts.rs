@@ -14,8 +14,8 @@ use answers_reading::COUNTED;
 use listing::{Dict, Entry};
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Bound, CheckedBy, Family, Item, LeftOut, Line, Rating, Sentence,
-    Unfinishing, left_out::Whose, sentence::Of as Says,
+    Acceptance, AcceptedItem, Bound, CheckedBy, Family, Inherited, Item, LeftOut, Line, Rating,
+    Sentence, Unfinishing, left_out::Whose, sentence::Of as Says,
 };
 use voltages_reading::python_sort;
 
@@ -43,11 +43,18 @@ pub const GUIDELINE_DECLINE: &str = "guideline_decline";
 /// writes them.
 pub const ENTRIES: [&str; 2] = [KNOWN_VIOLATION, GUIDELINE_DECLINE];
 
+/// What an inherited shortfall's item names as accepting it (`Item.accepted_by`):
+/// excised from the parent's own findings because a verified direct child's own
+/// sign-off judges the same finding under the same effective inputs at a value
+/// no better.
+pub const INHERITED: &str = "inherited";
+
 /// Every word of what accepts an item (signoff_table.proto's
 /// `Item.accepted_by`), in every family: the exceptions file's entries,
 /// the block's statements, its decline of a guideline, its own figure for a
-/// class's transients, and what the finishing passes recorded.
-pub const ACCEPTED_BY: [&str; 15] = [
+/// class's transients, what the finishing passes recorded, and what a placed
+/// child's own sign-off judges (`INHERITED`).
+pub const ACCEPTED_BY: [&str; 16] = [
     KNOWN_VIOLATION,
     "redundant_cuts",
     "no_matched_enclosures",
@@ -63,6 +70,7 @@ pub const ACCEPTED_BY: [&str; 15] = [
     "transient_figure",
     "outcome",
     "pad_blocker",
+    INHERITED,
 ];
 
 /// What accepts an item whose entry may state a bound (`Item.at_most`) in
@@ -475,13 +483,30 @@ pub fn accepted_in(acceptance: &Acceptance, item: &Item) -> Option<Option<usize>
         .map(Some)
 }
 
+/// Whether `inherited` accepts `item`: `item` is marked `INHERITED`, carries
+/// no own reason/bound/alias, and every one of its places names `inherited.target`
+/// and a non-empty instance/cell path.
+pub fn inherits_item(inherited: &Inherited, item: &Item) -> bool {
+    item.accepted_by == INHERITED
+        && item.accepted.is_empty()
+        && item.at_most.is_none()
+        && item.accepted_as.is_empty()
+        && !item.places.is_empty()
+        && item
+            .places
+            .iter()
+            .all(|p| p.child == inherited.target && !p.cell.is_empty())
+}
+
 /// The sentence of `line` that accepts `item`, by its index: the first
-/// whose acceptance does (`accepts_item`); None where none does.
+/// whose acceptance or inheritance does (`accepts_item`, `inherits_item`);
+/// None where none does.
 pub fn accepting(line: &Line, item: &Item) -> Option<u32> {
     line.sentences
         .iter()
         .position(|sentence| match &sentence.of {
             Some(Says::Acceptance(acceptance)) => accepts_item(acceptance, item),
+            Some(Says::Inherited(inherited)) => inherits_item(inherited, item),
             _ => false,
         })
         .and_then(|at| u32::try_from(at).ok())

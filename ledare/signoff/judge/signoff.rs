@@ -17,26 +17,33 @@ use std::path::Path;
 
 use answers_program::drc::known_from;
 use answers_program::signoff::{
-    judge_report, read_signoff_config, read_signoff_report, slice_report, write_signoff_report,
+    judge_report_with_inheritance, read_signoff_config, read_signoff_report, slice_report,
+    write_signoff_report,
 };
-use answers_reading::{Problem, ProblemKind, texts};
+use answers_reading::{ChildBaseline, InheritanceInputs, Problem, ProblemKind, texts};
+use exceptions_rust_proto::ledare::EffectiveInputs;
 use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckToolShape, EstimateFills, PdkList, check_entry::Kind as CheckKind,
 };
 use listing::Taken;
 use report_rust_proto::ledare::SignoffReport;
-use tests_program::files::{Raised, listing_failure, print, print_problems, reader};
+use tests_program::files::{
+    Raised, bytes_of, listing_failure, print, print_problems, reader, runfile,
+};
 
 use crate::arguments::{EntryArgs, ParsedArgs};
 use crate::common::{
-    DescriptorCache, EntryVerdict, check_pdk, missing_report_problem, opt_out_skip_reason,
-    taken_from,
+    DescriptorCache, EntryVerdict, check_pdk, decoded_full, missing_report_problem,
+    opt_out_skip_reason, taken_from,
 };
 
-/// Cache of raw `SignoffReport`s keyed by report rlocation.
+/// Cache of raw `SignoffReport`s, child `SignoffReport`s, and `EffectiveInputs`
+/// keyed by rlocation so shared baselines are decoded once per run.
 #[derive(Default)]
 pub(crate) struct SignoffRunCache {
     reports: HashMap<String, SignoffReport>,
+    child_reports: HashMap<String, SignoffReport>,
+    effective_inputs: HashMap<String, EffectiveInputs>,
     written_reports: usize,
 }
 
@@ -65,6 +72,33 @@ impl SignoffRunCache {
             self.reports.insert(report_rlocation.to_owned(), report);
         }
         Ok(self.reports.get(report_rlocation).expect("inserted report"))
+    }
+
+    fn ensure_effective_inputs(&mut self, rlocation: &str) -> Result<(), Raised> {
+        if !self.effective_inputs.contains_key(rlocation) {
+            let bytes = bytes_of(&runfile(rlocation)?)?;
+            let inputs: EffectiveInputs = decoded_full(&bytes, "ledare.EffectiveInputs")?;
+            self.effective_inputs.insert(rlocation.to_owned(), inputs);
+        }
+        Ok(())
+    }
+
+    fn ensure_child_report(
+        &mut self,
+        expected_pdk: &str,
+        report_rlocation: &str,
+    ) -> Result<(), Raised> {
+        if !self.child_reports.contains_key(report_rlocation) {
+            let report = read_signoff_report(report_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &report.pdk,
+                &format!("child sign-off report {report_rlocation}"),
+            )?;
+            self.child_reports
+                .insert(report_rlocation.to_owned(), report);
+        }
+        Ok(())
     }
 }
 
@@ -331,17 +365,63 @@ pub(crate) fn judge_signoff_entry(
             ));
         }
     };
+    // Load parent effective inputs and direct laid-out children's baselines
+    // (cached across entries sharing reports).
+    if let Some(self_path) = all_args.global.self_inputs.as_deref() {
+        signoff_cache.ensure_effective_inputs(self_path)?;
+    }
+    let child_report_args = entry_args
+        .map(|a| a.child_reports.as_slice())
+        .unwrap_or(&[]);
+    let mut child_links: Vec<(&str, &str, &str, &str)> =
+        Vec::with_capacity(child_report_args.len());
+    for cr in child_report_args {
+        if let Some(ci) = all_args
+            .global
+            .child_inputs
+            .iter()
+            .find(|c| c.field == cr.field)
+        {
+            signoff_cache.ensure_effective_inputs(&ci.path)?;
+            signoff_cache.ensure_child_report(expected_pdk, &cr.path)?;
+            child_links.push((&ci.field, &ci.target, &ci.path, &cr.path));
+        }
+    }
+    let inheritance = InheritanceInputs {
+        self_inputs: all_args
+            .global
+            .self_inputs
+            .as_deref()
+            .and_then(|p| signoff_cache.effective_inputs.get(p)),
+        children: child_links
+            .iter()
+            .map(|&(field, target, inputs_path, report_path)| ChildBaseline {
+                field,
+                target,
+                inputs: signoff_cache
+                    .effective_inputs
+                    .get(inputs_path)
+                    .expect("cached child effective inputs"),
+                report: signoff_cache
+                    .child_reports
+                    .get(report_path)
+                    .expect("cached child signoff report"),
+            })
+            .collect(),
+    };
+
     let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
     // The list's entry names the part of the exceptions file that lists
     // each item, by the basis that it gives the item, as the exceptions'
     // validation reads it, and the bound of each entry to paste.
-    let problems = judge_report(
+    let problems = judge_report_with_inheritance(
         &mut sub_report,
         &sub_taken,
         &known,
         config.as_ref(),
         Some((key, &entry.source, is_guideline)),
         entry,
+        &inheritance,
         out,
     )?;
     if problems.is_empty() {

@@ -186,14 +186,7 @@ pub fn natural_sorted(items: Vec<String>) -> Vec<String> {
 /// The distinct `items` in natural order, breaking ties ("M1" and "M01") by
 /// their code points.
 pub fn natural_set(items: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    let mut keyed: Vec<(Natural, String)> = items
-        .into_iter()
-        .filter(|item| seen.insert(item.clone()))
-        .map(|item| (natural(&item), item))
-        .collect();
-    keyed.sort();
-    keyed.into_iter().map(|(_, item)| item).collect()
+    answers_reading::inheritance::natural_set(items)
 }
 
 /// A sentence of `words` and what it says.

@@ -4260,11 +4260,13 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         ":folded_cascode_cut_gf180mcuD_signoff_view",
+        "//blocks/dac_comparator:dac_comparator_gf180mcuD_signoff_view",
         "//blocks/inverter:inverter_gf180mcuD_signoff_view",
         "//blocks/inverter:inverter_sky130A_signoff_view",
     ],
     edition = RUST_EDITION,
     env = {
+        "DAC_COMPARATOR_GF180_VIEW": "$(rlocationpath //blocks/dac_comparator:dac_comparator_gf180mcuD_signoff_view)",
         "FOLDED_CASCODE_CUT_GF180_VIEW": "$(rlocationpath :folded_cascode_cut_gf180mcuD_signoff_view)",
         "INVERTER_GF180_VIEW": "$(rlocationpath //blocks/inverter:inverter_gf180mcuD_signoff_view)",
         "INVERTER_SKY130_VIEW": "$(rlocationpath //blocks/inverter:inverter_sky130A_signoff_view)",
