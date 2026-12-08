@@ -1381,16 +1381,18 @@ via whose name is a head's pin, whatever its `cuts`: one made before
 one at one cut and not the other, by terminals at them or vias that stand at
 those, is refused at its call; its `about`, the centre, pairs nothing. Where the
 parameters name a head, the routing records the heads that each correspondence
-and image pairs, which the drawing step compares again. A subcell's head named
-by its path is refused where the subcell exports any pin of the head's net, as
-distinct subcells that a layout pairs are compared for no cut choice
-([lowering.md](lowering.md#single-cuts)): a net stated whole is covered in every
-drawing that draws it, but a net of another subcell that the layout pairs with
-it must be stated alike. A row's own contact's cut, which the rows draw, needs
-no statement where the size of what it contacts holds one, as a diagram's
-doesn't ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
-A routing via's single cut that no statement covers fails the sign-off whether
-or not the exceptions file lists it, and the failure names the via by its `at`
+and image pairs, which the drawing step compares again. When a `correspondence`
+or `image` pairs pins of placed subcells or child blocks, the placing layout's
+drawing step also compares the stated single-cut choices reaching each paired
+pin—whole-net `single_cuts`, named gate heads, and named routing vias—across the
+subcells and nested subcells ([lowering.md](lowering.md#single-cuts)); a
+subcell's head on an exported net may be named by its path (`<path>/<pin>`) when
+unpaired, or paired with a matching named head on its mirror partner. A row's
+own contact's cut, which the rows draw, needs no statement where the size of
+what it contacts holds one, as a diagram's doesn't
+([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)). A
+routing via's single cut that no statement covers fails the sign-off whether or
+not the exceptions file lists it, and the failure names the via by its `at`
 entry, a subcell's path, `/` and its name (`first/landing`). Where a single cut
 that no via drew needs its net whole, the failure asks for the net, with its
 mirror image, in an entry's `nets` with no `at`, which states it in every

@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
-use expansion_rust_proto::ledare::stick::UnpairedPin;
+use expansion_rust_proto::ledare::stick::{CellPinPairs, UnpairedPin};
 use graph_rust_proto::ledare::routing::{Correspondence, HeadPairs, Pair, correspondence};
 use procedural_host::{Call, Keywords, described, known_keywords, str_of, strs};
 use starlark::environment::GlobalsBuilder;
@@ -281,6 +281,43 @@ fn unpaired_of(
     Ok(found)
 }
 
+/// The cell's pin of a row of cells that `thing` stands at, by its contact
+/// name in the placed rows: a terminal at a cell's pin, or a via that stands
+/// at one, through the vias that stand at each other.
+fn cell_pin_of(thing: &Thing) -> Option<&str> {
+    let mut thing = thing;
+    while let Kind::Via(via) = &thing.kind {
+        thing = via.at.as_deref()?;
+    }
+    match &thing.kind {
+        Kind::Terminal(terminal) if terminal.cell => Some(terminal.source.as_str()),
+        _ => None,
+    }
+}
+
+/// The rows of cells' pins that `pairs` pair ([`cell_pin_of`]), each distinct
+/// pair once, which the correspondence or the image records for the drawing
+/// step (expansion.proto's `CellPinPairs`); its centre, `about`, pairs
+/// nothing.
+pub(crate) fn recorded_cell_pins(pairs: &[(Arc<Thing>, Arc<Thing>)]) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for (a, b) in pairs {
+        let (Some(first), Some(second)) = (cell_pin_of(a), cell_pin_of(b)) else {
+            continue;
+        };
+        if first == second {
+            continue;
+        }
+        let seen = found
+            .iter()
+            .any(|(x, y)| (x == first && y == second) || (x == second && y == first));
+        if !seen {
+            found.push((first.to_string(), second.to_string()));
+        }
+    }
+    found
+}
+
 /// The head of the placed rows that `thing` stands at, by its gate
 /// terminal's pin, of `heads`: a terminal at the head, or a via that stands
 /// at one, through the vias that stand at each other.
@@ -489,6 +526,21 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
             return Err(call.fail(words));
         }
         let heads = recorded_heads(recorder, &pairs);
+        let cell_pins = recorded_cell_pins(&pairs);
+        if !cell_pins.is_empty() {
+            recorder.cell_pin_pairs.push(CellPinPairs {
+                name: name.clone(),
+                pins: cell_pins
+                    .into_iter()
+                    .map(|(first, second)| Pair {
+                        first,
+                        second,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            });
+        }
         let routing = &mut recorder.routing;
         routing.names.insert(name.clone(), call.place.clone());
         if let Some((one, other)) = &about {

@@ -58,7 +58,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
-use expansion_rust_proto::ledare::stick::{AxisHeight, FrameFill, PassedPin, RowPair, UnpairedPin};
+use expansion_rust_proto::ledare::stick::{
+    AxisHeight, CellPinPairs, FrameFill, PassedPin, RowPair, UnpairedPin,
+};
 use graph_rust_proto::ledare::routing::{
     Correspondence, HeadPairs, Pair,
     boundary::Side as BoundarySide,
@@ -180,6 +182,12 @@ struct Paired {
     /// line or on a track, each with the image set's at its mirror place as
     /// placed, whatever joins take them (graph.proto's `HeadPairs`).
     heads: Vec<(String, String)>,
+    /// The rows of cells' pins that it pairs, by their contact names, each
+    /// distinct pair once: of two sets of rows of cells that it pairs, each
+    /// pin with the image set's at its mirror place on its layer as placed,
+    /// whether joined through a via, on its own metal, or passed through
+    /// (expansion.proto's `CellPinPairs`).
+    cell_pins: Vec<(String, String)>,
     /// Of each contact that it maps to one at its mirror place, which of a
     /// reach's joins each is, where either is one ([`reach::unlike`]).
     links: Vec<(Option<reach::Role>, Option<reach::Role>)>,
@@ -527,6 +535,7 @@ impl Expander<'_> {
                 let Paired {
                     pairs,
                     heads,
+                    cell_pins,
                     links,
                     missed,
                 } = self.pairs(s, centre, &name);
@@ -545,6 +554,25 @@ impl Expander<'_> {
                     self.graph.head_pairs.push(HeadPairs {
                         name: name.clone(),
                         heads: heads
+                            .into_iter()
+                            .map(|(first, second)| Pair {
+                                first,
+                                second,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    });
+                }
+                // The rows of cells' pins that it pairs, written before
+                // anything below can pass the statement over, whether or not
+                // it pairs a routing node: the drawing step compares the
+                // placed cells' stated cut choices across them
+                // (draw/cell_cuts.rs).
+                if !cell_pins.is_empty() {
+                    self.cell_pin_pairs.push(CellPinPairs {
+                        name: name.clone(),
+                        pins: cell_pins
                             .into_iter()
                             .map(|(first, second)| Pair {
                                 first,
@@ -681,6 +709,21 @@ impl Expander<'_> {
         };
         let mut heads: Vec<(String, String)> = Vec::new();
         let mut heads_seen: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut cell_pins: Vec<(String, String)> = Vec::new();
+        let mut cell_pins_seen: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut push_cell_pin = |first: &str, second: &str| {
+            if first.is_empty() || second.is_empty() || first == second {
+                return;
+            }
+            let key = if first <= second {
+                (first.to_string(), second.to_string())
+            } else {
+                (second.to_string(), first.to_string())
+            };
+            if cell_pins_seen.insert(key) {
+                cell_pins.push((first.to_string(), second.to_string()));
+            }
+        };
         // Each pin without an image, its net and what takes it.
         let mut unpaired: Vec<(String, String, Span)> = Vec::new();
         let mut missed: Option<Missed> = None;
@@ -721,6 +764,45 @@ impl Expander<'_> {
                                 };
                                 if heads_seen.insert(key) {
                                     heads.push((p.name.clone(), q.name.clone()));
+                                }
+                            }
+                        }
+                    }
+                    // Two sets of rows of cells that it pairs: each pin with
+                    // the image set's at its mirror place on its layer as
+                    // placed (`images`), whether joined through a via, on its
+                    // own metal, or passed through on paired bands
+                    // (`Expanded.cell_pin_pairs`).
+                    let is_cell_band = |set: &Set| {
+                        matches!(
+                            self.variant.thing(self.lines.band(set.of.band)).def,
+                            Def::Cells(_)
+                        )
+                    };
+                    if is_cell_band(set) && is_cell_band(other) {
+                        if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) {
+                            for p in &x.nodes {
+                                if let Some(q) = y.nodes.iter().find(|q| {
+                                    images(&p.window, &p.layer, &q.window, &q.layer, mirror)
+                                }) {
+                                    push_cell_pin(&p.contact, &q.contact);
+                                }
+                            }
+                        }
+                        if a.line == Line::Line(set.of.band) && b.line == Line::Line(other.of.band)
+                        {
+                            let theirs = self.contacts_of(other);
+                            for p in self.contacts_of(set) {
+                                if let Some(q) = theirs.iter().find(|q| {
+                                    images(
+                                        &window(p),
+                                        contacts::layer_of(p),
+                                        &window(q),
+                                        contacts::layer_of(q),
+                                        mirror,
+                                    )
+                                }) {
+                                    push_cell_pin(&p.name, &q.name);
                                 }
                             }
                         }
@@ -824,6 +906,7 @@ impl Expander<'_> {
         Paired {
             pairs,
             heads,
+            cell_pins,
             links,
             missed,
         }

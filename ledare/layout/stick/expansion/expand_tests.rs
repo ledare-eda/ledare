@@ -4189,3 +4189,75 @@ fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuation
         "expected refusal for left_of(up, a), got {err_ua:?}"
     );
 }
+
+#[test]
+fn symmetry_records_cell_pin_pairs_for_joins_pass_through_and_within_only() {
+    // Two rows of placed cells (`upper` and `lower`, `XV` and `XW`) paired by
+    // `half_turn` with `pass_through` (no routing nodes at all): `cell_pin_pairs`
+    // records their paired cell contacts, while a third row outside `within` is
+    // excluded.
+    let node_less = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(\"X7\"),
+                lower := cells(\"X9\"),
+            ],
+            symmetry = [
+                mirror_x(nets = {\"inp\": \"inn\", \"outp\": \"outn\"}, within = [upper, lower]),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(upper, lower),
+    ],
+)
+";
+    let found = expanded(node_less).expect("node-less cell mirror_x expands");
+    assert_eq!(found.cell_pin_pairs.len(), 1);
+    let pairs: Vec<(&str, &str)> = found.cell_pin_pairs[0]
+        .pins
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![("upper.X7.r", "upper.X7.l"), ("lower.X9.r", "lower.X9.l")],
+        "expected paired pins from node-less pass_through cells, got {pairs:?}"
+    );
+
+    // `within` excludes rows outside its scope (`outside` is NOT paired).
+    let with_outside = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, outside),
+                right_end(upper, lower, outside),
+            ],
+            rows = [
+                upper := cells(\"X7\"),
+                lower := cells(\"X9\"),
+                outside := cells(\"XT\"),
+            ],
+            symmetry = [
+                mirror_x(nets = {\"inp\": \"inn\", \"outp\": \"outn\"}, within = [upper, upper]),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(upper, lower, outside),
+    ],
+)
+";
+    let found = expanded(with_outside).expect("within-scoped cells expand");
+    let all_pins: Vec<(&str, &str)> = found
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|g| g.pins.iter().map(|p| (p.first.as_str(), p.second.as_str())))
+        .collect();
+    assert_eq!(all_pins, vec![("upper.X7.r", "upper.X7.l")]);
+}

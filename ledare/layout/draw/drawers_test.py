@@ -1334,28 +1334,13 @@ class ScriptDrawerTest(unittest.TestCase):
             ["upper.bias.gate.0"],
         )
 
-    def test_a_subcells_head_on_a_net_that_it_exports_is_named_by_its_path_nowhere(
+    def test_an_unpaired_subcells_exported_head_is_named_by_its_path(
         self,
     ) -> None:
-        """A head of a subcell's on a net that the subcell exports a pin of, in
-        whatever form, a terminal at the head, a column that it reaches or an
-        m1 segment from it, which the layout that places the subcell may pair
-        with another subcell's pin: the parameters name it by its path, which
-        the subcell's run refuses at the export of its net, as nothing would
-        hold the other subcell's head alike."""
-        refusal = (
-            "`export` makes a pin of `{net}`, the net of the head `{head}`, which the "
-            "parameters' `single_cuts` name by its path, `{path}/{head}`: a "
-            "correspondence of the layout that places the subcell may pair a pin of the "
-            "net with another subcell's, and the cut choices of two distinct subcells "
-            "that a layout pairs are compared nowhere, a net stated whole, a via's `cuts` "
-            "or a head"
-        )
-        advice = (
-            "state `{net}` whole: that covers `{net}` in every drawing that draws it, but "
-            "a net of another subcell that the layout pairs with `{net}` must be stated "
-            "alike, as nothing compares the two"
-        )
+        """A head of a subcell on a net that the subcell exports (by terminal,
+        by column, or via a helper across a nested subcell) is accepted when no
+        pairing mirrors that pin with another subcell's, and draws with one
+        contact where it draws two unnamed."""
         exported = _edited_script(
             "cut_exported_m1",
             scripts.cut_untaken,
@@ -1363,39 +1348,15 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    for net in ("g", "h"):\n',
                 '    [g] = gate("m", "g")\n    export("g", g)\n    for net in ("h",):\n',
             ),
+            (
+                '    for net in ("d", "g", "h", "s"):\n',
+                '    [g_pin] = contacts("core", "g")\n'
+                '    export("g", segment("g_run", g_pin, boundary("g_left", layer = "m1", side = "left"), layer = "m1", direction = "left"))\n'
+                '    for net in ("d", "h", "s"):\n',
+            ),
         )
         reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
-        paired = _script_on_both("cut_paired_heads", scripts.two_gates)
-        cases = (
-            # Its terminal at the head exported.
-            (exported, "g", "half", "m.g.gate.0"),
-            # A column from the head's access exported.
-            (reached, "h", "half", "m.h.gate.1"),
-            # An m1 segment from the head exported, the two subcells' gate
-            # pins paired by the block's correspondence.
-            (paired, "g1", "half(M1,d1,g1,s)", "m.g1.gate.0"),
-        )
-        for layout, net, path, head in cases:
-            with self.subTest(head=f"{path}/{head}"):
-                named = Stated(
-                    single_cuts=[
-                        SingleCuts(nets=[net], at=[f"{path}/{head}"], why="narrow")
-                    ]
-                )
-                with self.assertRaises(script_layout.ScriptError) as raised:
-                    layout.drawn(named, _gf180())
-                said = " ".join(str(raised.exception).split())
-                self.assertIn(refusal.format(net=net, head=head, path=path), said)
-                self.assertIn(advice.format(net=net), said)
-
-    def test_a_subcells_refusal_of_a_named_head_is_at_its_nets_own_export(
-        self,
-    ) -> None:
-        """A helper that exports both a nested cell's d2 pin and the subcell's
-        g1 head, one `export` called from two places: the refusal of the head
-        named by its path is at the helper's `export`, called for g1, as that
-        call recorded it, and at no other export."""
-        layout = script_drawer.ScriptLayout(
+        nested = script_drawer.ScriptLayout(
             scripts.two_gates,
             diagram.Diagram(
                 _Files.scripts["cut_head_helper"],
@@ -1408,19 +1369,460 @@ class ScriptDrawerTest(unittest.TestCase):
             draw_program=_Files.programs.draw,
             subcell_depth=2,
         )
-        named = Stated(
+        cases = (
+            (exported, "g", "half", "m.g.gate.0"),
+            (reached, "h", "half", "m.h.gate.1"),
+            (nested, "g1", "outer", "m.g1.gate.0"),
+        )
+        for layout, net, path, head in cases:
+            with self.subTest(head=f"{path}/{head}"):
+                plain = layout.drawn(Stated(), _gf180())
+                named = Stated(
+                    single_cuts=[
+                        SingleCuts(nets=[net], at=[f"{path}/{head}"], why="narrow")
+                    ]
+                )
+                one = layout.drawn(named, _gf180())
+                plain_contacts = sum(
+                    1
+                    for s in plain.cell.shapes
+                    if s.scope == path and s.layer == "contact" and s.net == net
+                )
+                one_contacts = sum(
+                    1
+                    for s in one.cell.shapes
+                    if s.scope == path and s.layer == "contact" and s.net == net
+                )
+                self.assertEqual((plain_contacts, one_contacts), (2, 1))
+
+    def test_paired_procedural_subcells_compare_head_via_and_whole_net_single_cuts(
+        self,
+    ) -> None:
+        """Two distinct procedural subcells paired by `correspondence` or
+        `image` (and nested subcells at depth 2) must keep their stated
+        single-cut choices alike across all three statement kinds: whole-net,
+        named routing via, and named gate head."""
+        pdk = _gf180()
+        paired = _script_on_both("cut_paired_heads", scripts.two_gates)
+        left_sub = "half(M1,d1,g1,s)"
+        right_sub = "half(M2,d2,g2,s)"
+
+        # 1. Named gate head (`at`): one side refused with procedural syntax &
+        #    advice; both sides accepted with 1 contact on each gate.
+        one_head = Stated(
             single_cuts=[
-                SingleCuts(nets=["g1"], at=["outer/m.g1.gate.0"], why="narrow")
+                SingleCuts(
+                    nets=["g1"],
+                    at=[f"{left_sub}/m.g1.gate.0"],
+                    why="narrow",
+                )
             ]
         )
-        with self.assertRaises(script_layout.ScriptError) as raised:
-            layout.drawn(named, _gf180())
+        with self.assertRaises(LayoutError) as raised:
+            paired.drawn(one_head, pdk)
         said = str(raised.exception)
+        self.assertIn("`gates` pairs", said)
         self.assertIn(
-            "`export` makes a pin of `g1`, the net of the head `m.g1.gate.0`", said
+            f'single_cuts {{ nets: ["g1"], at: ["{left_sub}/m.g1.gate.0"] }}',
+            said,
         )
-        self.assertIn('emit("g1", g)', said)
-        self.assertNotIn('export("d1", d)', said)
+        self.assertIn(
+            'add the matching head of "g2" to the parameters\' '
+            f'`single_cuts {{ nets: ["g2"], at: ["{right_sub}/<head>"] }}`',
+            said,
+        )
+        both_heads = Stated(
+            single_cuts=[
+                SingleCuts(
+                    nets=["g1", "g2"],
+                    at=[f"{left_sub}/m.g1.gate.0", f"{right_sub}/m.g2.gate.0"],
+                    why="narrow",
+                )
+            ]
+        )
+        drawn_heads = paired.drawn(both_heads, pdk)
+        for scope, net in ((left_sub, "g1"), (right_sub, "g2")):
+            self.assertEqual(
+                sum(
+                    1
+                    for s in drawn_heads.cell.shapes
+                    if s.scope == scope and s.layer == "contact" and s.net == net
+                ),
+                1,
+            )
+
+        # 2. Whole-net `single_cuts` (without `at`): one side refused; both accepted.
+        one_whole = Stated(single_cuts=[SingleCuts(nets=["g1"], why="narrow")])
+        with self.assertRaises(LayoutError) as raised:
+            paired.drawn(one_whole, pdk)
+        said = str(raised.exception)
+        self.assertIn("`gates` pairs", said)
+        self.assertIn('the parameters\' `single_cuts { nets: ["g1"] }`', said)
+        self.assertIn(
+            'add "g2" to the parameters\' `single_cuts { nets: [...] }` (without `at`)',
+            said,
+        )
+        both_whole = Stated(single_cuts=[SingleCuts(nets=["g1", "g2"], why="narrow")])
+        paired.drawn(both_whole, pdk)
+
+        # 3. Named routing via (`at`): pair `(d1, d2)` in `correspondence`,
+        #    naming only `half(M1,d1,g1,s)/drain.via` is refused; both accepted.
+        paired_drains = _edited_script(
+            "cut_paired_heads",
+            scripts.two_gates,
+            (
+                '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
+                '    for net in ("d1", "d2", "g1", "g2"):\n'
+                '        [pin] = contacts("pair", net)\n'
+                '        if net in ("g1", "g2"):\n'
+                '            export(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down"))\n'
+                "        else:\n"
+                "            export(net, pin)\n",
+                '    [d1] = contacts("pair", "d1")\n'
+                '    [d2] = contacts("pair", "d2")\n'
+                '    correspondence("drains", [(d1, d2)], kind = "half_turn", about = (d1, d2), free = ["y"])\n'
+                '    for net, pin in (("d1", d1), ("d2", d2)):\n'
+                '        export(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m3", side = "top"), layer = "m3", direction = "up"))\n'
+                '    for net, pin in (("g1", g1), ("g2", g2)):\n'
+                '        export(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down"))\n',
+            ),
+        )
+        one_via = Stated(
+            single_cuts=[
+                SingleCuts(
+                    nets=["d1"],
+                    at=[f"{left_sub}/drain.via"],
+                    why="narrow",
+                )
+            ]
+        )
+        with self.assertRaises(LayoutError) as raised:
+            paired_drains.drawn(one_via, pdk)
+        said = str(raised.exception)
+        self.assertIn("`drains` pairs", said)
+        self.assertIn(
+            f'single_cuts {{ nets: ["d1"], at: ["{left_sub}/drain.via"] }}',
+            said,
+        )
+        self.assertIn(
+            'add the matching via of "d2" to the parameters\' '
+            f'`single_cuts {{ nets: ["d2"], at: ["{right_sub}/<via>"] }}`',
+            said,
+        )
+        both_vias = Stated(
+            single_cuts=[
+                SingleCuts(
+                    nets=["d1", "d2"],
+                    at=[f"{left_sub}/drain.via", f"{right_sub}/drain.via"],
+                    why="narrow",
+                )
+            ]
+        )
+        paired_drains.drawn(both_vias, pdk)
+
+        # 4. Procedural `image(...)` pairing two subcells' gate pins.
+        imaged = _edited_script(
+            "cut_paired_heads",
+            scripts.two_gates,
+            (
+                '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
+                '    for net in ("d1", "d2", "g1", "g2"):\n'
+                '        [pin] = contacts("pair", net)\n'
+                '        if net in ("g1", "g2"):\n'
+                '            export(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down"))\n'
+                "        else:\n"
+                "            export(net, pin)\n",
+                '    e1 = boundary("edge_g1", layer = "m1", side = "bottom")\n'
+                '    s1 = segment("exit_g1", g1, e1, layer = "m1", direction = "down")\n'
+                '    img = image("gates_img", [e1, s1], kind = "mirror_x", attach = {g1: g2}, about = (g1, g2), free = ["x"])\n'
+                '    export("g1", s1)\n'
+                '    export("g2", img.counterpart(s1))\n'
+                '    for net in ("d1", "d2"):\n'
+                '        [pin] = contacts("pair", net)\n'
+                "        export(net, pin)\n",
+            ),
+        )
+        with self.assertRaises(LayoutError) as raised:
+            imaged.drawn(one_head, pdk)
+        self.assertIn("`gates_img` pairs", str(raised.exception))
+        imaged.drawn(both_heads, pdk)
+
+        # 5. Nested procedural subcells (`subcell_depth=2`): pairing two outer
+        #    subcells whose nested inner subcells hold the gate heads.
+        nested_script = (
+            _Files.scripts["cut_paired_heads"]
+            .read_text()
+            .replace(
+                "def layout():",
+                """def wrap(n, d, g, s):
+    inner = subcell(half, n, d, g, s)
+    place_rows([cells("inner_row", inner)])
+    for net in (d, g, s):
+        [p] = contacts("inner_row", net)
+        export(net, p)
+
+def layout():""",
+            )
+            .replace(
+                '    left = subcell(half, "M1", "d1", "g1", "s")\n'
+                '    right = subcell(half, "M2", "d2", "g2", "s")',
+                '    left = subcell(wrap, "M1", "d1", "g1", "s")\n'
+                '    right = subcell(wrap, "M2", "d2", "g2", "s")',
+            )
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nested_paired_heads.stk.star"
+            path.write_text(nested_script)
+            nested_layout = script_drawer.ScriptLayout(
+                scripts.two_gates,
+                diagram.Diagram(
+                    path,
+                    _Files.stated,
+                    ("gf180mcuD",),
+                    scripts.BLOCK,
+                    script=True,
+                ),
+                _Files.host,
+                draw_program=_Files.programs.draw,
+                subcell_depth=2,
+            )
+            left_nested = f"wrap(M1,d1,g1,s)/{left_sub}/m.g1.gate.0"
+            right_nested = f"wrap(M2,d2,g2,s)/{right_sub}/m.g2.gate.0"
+            with self.assertRaises(LayoutError) as raised:
+                nested_layout.drawn(
+                    Stated(
+                        single_cuts=[
+                            SingleCuts(nets=["g1"], at=[left_nested], why="narrow")
+                        ]
+                    ),
+                    pdk,
+                )
+            self.assertIn(f'at: ["{left_nested}"]', str(raised.exception))
+            nested_layout.drawn(
+                Stated(
+                    single_cuts=[
+                        SingleCuts(
+                            nets=["g1", "g2"],
+                            at=[left_nested, right_nested],
+                            why="narrow",
+                        )
+                    ]
+                ),
+                pdk,
+            )
+
+    def test_paired_stick_subcells_compare_whole_net_via_and_head_single_cuts(
+        self,
+    ) -> None:
+        """Two distinct stick subcells paired by the parent's `mirror_y` (and
+        nested stick subcells at depth 2) must keep their stated single-cut
+        choices alike across whole-net `single_cuts`, a join's `cuts = "one"`,
+        and a `gate` join's `head_cuts = "one"`."""
+        pdk = _gf180()
+        block = scripts.two_gates(Stated(), pdk)
+
+        def draw_stick(text: str, depth: int = 1) -> diagram_drawer.DrawnLayout:
+            with tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                path = work / "paired_stick.stk"
+                path.write_text(text)
+                diag = diagram.Diagram(
+                    path, _Files.stated, ("gf180mcuD",), scripts.BLOCK
+                )
+                variant = diagram.variant_files(
+                    block, pdk, Stated(), work, scripts.two_gates.name
+                )
+                return diagram_drawer.drawn_by_program(
+                    _Files.programs,
+                    diag,
+                    variant,
+                    block,
+                    pdk,
+                    None,
+                    Stated(),
+                    work,
+                    depth,
+                )
+
+        def stick_source(
+            *,
+            left_gate_kw: str = "",
+            right_gate_kw: str = "",
+            left_col_kw: str = "",
+            right_col_kw: str = "",
+            left_stmts: str = "",
+            right_stmts: str = "",
+            nested: bool = False,
+        ) -> str:
+            def half_def(
+                fn: str,
+                dev: str,
+                d: str,
+                g: str,
+                gate_kw: str,
+                col_kw: str,
+                stmts: str,
+            ) -> str:
+                g_join = f'gate(m, "{g}"{gate_kw})'
+                c_join = f"via(g_col{col_kw})" if col_kw else "g_col"
+                return f'''def {fn}():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    d_col := column("{d}", width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                    left_end(ground, m),
+                    right_end(ground, m),
+                    g_col := column("{g}", width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                    s_col := column("s", width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                ],
+                rows = [
+                    ground := rail("s", contacts(m, "s"), s_col),
+                    m := row(
+                        "{dev}",
+                        above = [t_d := track(wire("{d}", d_col, contacts(m, "{d}")))],
+                        sd = "up",
+                    ),
+                    t_g := track(wire("{g}", {g_join}, {c_join})),
+                ],
+            ),
+        ],
+        statements = [{stmts}],
+    )
+'''
+
+            defs = half_def(
+                "left_half", "M1", "d1", "g1", left_gate_kw, left_col_kw, left_stmts
+            ) + half_def(
+                "right_half",
+                "M2",
+                "d2",
+                "g2",
+                right_gate_kw,
+                right_col_kw,
+                right_stmts,
+            )
+            if nested:
+                defs += """def outer_left():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(inner), right_end(inner)],
+                rows = [inner := cells(left_half())],
+            ),
+        ],
+        statements = [pass_through(inner)],
+    )
+
+def outer_right():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(inner), right_end(inner)],
+                rows = [inner := cells(right_half())],
+            ),
+        ],
+        statements = [pass_through(inner)],
+    )
+"""
+                top_left, top_right = "outer_left()", "outer_right()"
+            else:
+                top_left, top_right = "left_half()", "right_half()"
+            return (
+                defs
+                + f"""
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                s_col := column("s", layer = "m4", to = "top", pin = "top"),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells({top_left}),
+                lower := cells({top_right}),
+            ],
+            straps = [
+                strap("s", [contacts(upper, "s"), s_col], layer = "m4"),
+                strap("s", [contacts(lower, "s"), s_col], layer = "m4"),
+            ],
+            symmetry = [
+                mirror_y(nets = {{"g1": "g2", "d1": "d2"}}, within = [upper, lower]),
+            ],
+        ),
+    ],
+    statements = [pass_through(upper, lower)],
+)
+"""
+            )
+
+        # 1. Stick whole-net `single_cuts(["g1"])` mismatch vs alike.
+        with self.assertRaises(LayoutError) as raised:
+            draw_stick(stick_source(left_stmts='single_cuts(["g1"], why = "narrow")'))
+        said = str(raised.exception)
+        self.assertIn('`single_cuts(["g1"])`', said)
+        self.assertIn('add `single_cuts(["g2"])` to `right_half`', said)
+        draw_stick(
+            stick_source(
+                left_stmts='single_cuts(["g1"], why = "narrow")',
+                right_stmts='single_cuts(["g2"], why = "narrow")',
+            )
+        )
+
+        # 2. Stick routing via `cuts = "one"` mismatch vs alike.
+        with self.assertRaises(LayoutError) as raised:
+            draw_stick(stick_source(left_col_kw=', cuts = "one"'))
+        said = str(raised.exception)
+        self.assertIn('from a join\'s `cuts = "one"`', said)
+        self.assertIn(
+            'write `cuts = "one"` on the matching join of "g2" in `right_half`',
+            said,
+        )
+        draw_stick(
+            stick_source(
+                left_col_kw=', cuts = "one"',
+                right_col_kw=', cuts = "one"',
+            )
+        )
+
+        # 3. Stick gate head `head_cuts = "one"` mismatch vs alike.
+        with self.assertRaises(LayoutError) as raised:
+            draw_stick(stick_source(left_gate_kw=', head_cuts = "one"'))
+        said = str(raised.exception)
+        self.assertIn('from a `gate` join\'s `head_cuts = "one"`', said)
+        self.assertIn(
+            'write `head_cuts = "one"` on the matching `gate` join of "g2" in `right_half`',
+            said,
+        )
+        draw_stick(
+            stick_source(
+                left_gate_kw=', head_cuts = "one"',
+                right_gate_kw=', head_cuts = "one"',
+            )
+        )
+
+        # 4. Nested stick subcells (`subcell_depth=2`): head_cuts in inner
+        #    subcell propagated through `outer_left` / `outer_right`.
+        with self.assertRaises(LayoutError) as raised:
+            draw_stick(
+                stick_source(
+                    left_gate_kw=', head_cuts = "one"',
+                    nested=True,
+                ),
+                depth=2,
+            )
+        self.assertIn(
+            'from a `gate` join\'s `head_cuts = "one"`', str(raised.exception)
+        )
+        draw_stick(
+            stick_source(
+                left_gate_kw=', head_cuts = "one"',
+                right_gate_kw=', head_cuts = "one"',
+                nested=True,
+            ),
+            depth=2,
+        )
 
     def test_a_subcells_head_on_a_net_of_its_own_is_named_by_its_path(self) -> None:
         """A head of a subcell's on k, a net that it exports nothing of, which

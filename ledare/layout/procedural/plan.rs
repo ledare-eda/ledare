@@ -314,14 +314,6 @@ pub(crate) fn drawn_statements(
     own_statements(stated, &own, &paths).map_err(|words| vec![Diagnostic::nowhere(words)])
 }
 
-/// The path of the subcell whose run is planned as `planned`, the names of
-/// the subcells that place it from the block's own layout down and its own,
-/// as the parameters' `at` names a subcell's via or head before its `/`.
-pub(crate) fn own_path(planned: &(Planned, usize)) -> String {
-    let (planned, index) = planned;
-    subcell_paths(&planned.parts)[&planned.parts[*index].1.name].clone()
-}
-
 /// The subcells of the plan of the script of `inputs`, each its level and
 /// its part.
 fn planned_parts(inputs: &Inputs) -> Result<Vec<(usize, Part)>, Vec<Diagnostic>> {

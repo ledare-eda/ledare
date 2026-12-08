@@ -3,10 +3,9 @@
 
 """Two separately drawn subcells, `half` called for M1 and for M2, each with
 an m1 segment from its gate head to its bottom edge exported as its gate's
-pin, and the block's correspondence pairing the two gate pins: a head of
-one named by its path would keep one cut where the other keeps two, as no
-check holds two subcells' heads alike, so the subcell's run refuses it
-at the export of its net."""
+pin, and the block's correspondence pairing the two gate pins: naming one
+subcell's head by its path without its partner's is refused when the block's
+layout pairs their pins, while naming both passes."""
 
 def half(n, d, g, s):
     """One transistor with a pin on its head's metal.

@@ -113,6 +113,9 @@ passes through:
   vdd: comparator.XC.vdd
 unpaired pins:
   comparator.XC.vdd under inputs, taken at cells_correspondence.stk.star:15:13
+paired cell pins:
+  inputs:
+    comparator.XC.inp ~ comparator.XC.inn
 provenance:
   topp_land: cells_correspondence.stk.star:19:11: the via `topp_land`, m3 to m4, landing on the cell's pin `comparator.XC.inp`
   comparator.XC.inp: cells_correspondence.stk.star:13:14: one of the pins of `comparator` on "topp"
@@ -170,6 +173,9 @@ meets:
   meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_dac.stk.star:21:5
 excluded from the fill:
   XP, XN: the arrays' areas, merged over the gap between them
+paired cell pins:
+  vss_side:
+    arrays.XP.vss ~ arrays.XN.vss
 provenance:
   vss_rise: cells_dac.stk.star:31:12: the via `vss_rise`, m1 to m2, landing on the cell's pin `arrays.XP.vss`
   arrays.XP.vss: cells_dac.stk.star:30:24: one of the pins of `arrays` on "vss"
@@ -335,6 +341,9 @@ meets:
   meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_list.stk.star:23:5
 excluded from the fill:
   XP, XN: the arrays' areas, merged over the gap between them
+paired cell pins:
+  vss_side:
+    arrays.XP.vss ~ arrays.XN.vss
 provenance:
   vss_rise: cells_list.stk.star:33:12: the via `vss_rise`, m1 to m2, landing on the cell's pin `arrays.XP.vss`
   arrays.XP.vss: cells_list.stk.star:32:24: one of the pins of `arrays` on "vss"

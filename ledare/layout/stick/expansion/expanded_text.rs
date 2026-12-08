@@ -330,6 +330,15 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             );
         }
     }
+    if !expanded.cell_pin_pairs.is_empty() {
+        out.push_str("paired cell pins:\n");
+        for paired in &expanded.cell_pin_pairs {
+            let _ = writeln!(out, "  {}:", paired.name);
+            for pair in &paired.pins {
+                let _ = writeln!(out, "    {} ~ {}", pair.first, pair.second);
+            }
+        }
+    }
     if !expanded.apart.is_empty() {
         out.push_str("apart joins:\n");
         for apart in &expanded.apart {

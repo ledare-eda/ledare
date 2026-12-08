@@ -463,12 +463,6 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
         .map_err(|error| vec![error])?;
     let mut failures = crate::stating::state_at_vias(inputs, &mut recorder);
     failures.extend(checks::check(inputs, &recorder));
-    if let Some(planned) = &planned {
-        failures.extend(checks::exported_heads(
-            &recorder,
-            &crate::plan::own_path(planned),
-        ));
-    }
     failures.extend(crate::frames::check(inputs, &recorder));
     failures.extend(crate::centroids::check(inputs, &recorder));
     failures.extend(crate::feet::check(inputs, &recorder));

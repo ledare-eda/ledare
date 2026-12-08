@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    AxisHeight, Expanded, FillExclusion, FrameFill, FrameIndex, Meeting, Origin, PassedPin,
-    RowPair, UnpairedPin,
+    AxisHeight, CellPinPairs, Expanded, FillExclusion, FrameFill, FrameIndex, Meeting, Origin,
+    PassedPin, RowPair, UnpairedPin,
 };
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
@@ -304,6 +304,9 @@ pub(crate) struct Recorder {
     /// The cells' pins that a `correspondence` lists as having no image,
     /// in the order of the calls (`Expanded.unpaired`).
     pub unpaired: Vec<UnpairedPin>,
+    /// The cells' pins that a `correspondence` or an `image` pairs as mirror
+    /// images, in the order of the calls (`Expanded.cell_pin_pairs`).
+    pub cell_pin_pairs: Vec<CellPinPairs>,
     /// The frames that `frame` declared, in the order of its calls.
     pub frames: Vec<FrameStated>,
     /// The pairs of rows of a single-frame `place_rows(..., images = ...)`
@@ -401,6 +404,7 @@ impl Recorder {
             same_metals: Vec::new(),
             planned: None,
             unpaired: Vec::new(),
+            cell_pin_pairs: Vec::new(),
             frames: Vec::new(),
             images: Vec::new(),
         }
@@ -626,6 +630,7 @@ impl Recorder {
                 fill_exclusions,
                 frames: placed.frames,
                 unpaired: self.unpaired,
+                cell_pin_pairs: self.cell_pin_pairs,
                 ..Default::default()
             },
         }

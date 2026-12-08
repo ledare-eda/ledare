@@ -269,6 +269,8 @@ rust_library(
     srcs = [
         "applied.rs",
         "applied_tests.rs",
+        "cell_cuts.rs",
+        "cell_cuts_tests.rs",
         "lowering.rs",
         "lowering_request.rs",
         "lowering_request_tests.rs",
@@ -286,6 +288,7 @@ rust_library(
         ":failure_words_rust",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
+        "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
         "//ledare:runfiles_rust",
         "//ledare:units_rust_proto",
@@ -293,6 +296,8 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
@@ -1198,8 +1203,6 @@ rust_test(
         "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
     },
     deps = [
-        # The inputs that `met`'s test checks a meet of.
-        "//ledare/layout/model:child_cells_rust",
         "@crates//:buffa-descriptor",
         # A conflict's factor past 64 bits, which its room's request refuses.
         "@crates//:num-bigint",
