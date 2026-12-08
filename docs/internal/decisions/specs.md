@@ -4113,8 +4113,14 @@ label of conditions keep their bytes. A label's evaluations are of one kind, at
 each of its test's conditions or at groups of them: the checker refuses a label
 that an expectation held at conditions and one held at groups share, at the
 later, and keeps one that two of one kind share, so that a label's count is of
-one noun and its line in the view of one kind. A test's `after_layout` subset of
-its conditions, which the check after layout runs alone ("A test may narrow its
+one noun and its line in the view of one kind; of `each(...)` it holds each
+label that its keys give where they are known before a run, the keys of a dict
+that it writes or of a dict by key that it reads, whose keys are the
+collection's (`labels_known`), and of keys that only the measurements know the
+run refuses a label of two kinds before it summarizes it, its test's error and
+no summary, as it refuses one of two units (`summaries::unit_problems`), in
+every shard's report and every merge's. A test's `after_layout` subset of its
+conditions, which the check after layout runs alone ("A test may narrow its
 post-layout conditions ..."), runs each group of each of its reductions over
 conditions whole or not at all, which the plan holds on both checks, as it holds
 the subset itself, before any solve (`groups::whole_after_layout`): after layout
@@ -4127,19 +4133,22 @@ subset keeps (a spread over fewer points after layout would be another claim
 under its label, which its value could only shrink); a label of mixed kinds
 counted as evaluations (each reader would tell the kinds apart by every
 measurement, where the summary's worst tells them by one, and the view's line
-would hold conditions' cells and groups both, which it shows apart); the
-expectation evaluated at each of its group's conditions and the worst kept (a
-group gives one value, which its conditions share); a group's error recorded as
-a measurement of no value (a value of no unit, which the expectation core
-refuses, where the test's error names the member's point); a failed member's
-record kept in the group's record beside a value (a measurement that the error
-leaves unrecorded would hold it nowhere); the records nested, each reduction's
-members holding their earlier reductions' records (a record read by several
-members would be repeated); the members ordered by their values or by their
-points' words (a tie and the first value that is no number would be named by
-what no reader sees in the conditions' order); a group's condition with its
-collapsed axes at their first condition's values (a reader would take it for one
-of its test's, as the proposal's "What a report keeps" refuses).
+would hold conditions' cells and groups both, which it shows apart); an
+`each(...)` over keys known only to the run refused beside any expectation held
+at groups (it would refuse what no key collides in), or its collision left to
+the readers (the rule would not hold); the expectation evaluated at each of its
+group's conditions and the worst kept (a group gives one value, which its
+conditions share); a group's error recorded as a measurement of no value (a
+value of no unit, which the expectation core refuses, where the test's error
+names the member's point); a failed member's record kept in the group's record
+beside a value (a measurement that the error leaves unrecorded would hold it
+nowhere); the records nested, each reduction's members holding their earlier
+reductions' records (a record read by several members would be repeated); the
+members ordered by their values or by their points' words (a tie and the first
+value that is no number would be named by what no reader sees in the conditions'
+order); a group's condition with its collapsed axes at their first condition's
+values (a reader would take it for one of its test's, as the proposal's "What a
+report keeps" refuses).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's

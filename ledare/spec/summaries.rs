@@ -85,11 +85,15 @@ fn named(unit: &str) -> &str {
 }
 
 /// Each expectation whose `measurements` are in more than one unit, or are
-/// quantities at some conditions and numbers at others, with why that
-/// fails it, in the order in which they first name it: a label's
-/// measurements are in one unit at every condition, its limit's, and all
-/// quantities or none, so that its worst and the tables compare them
-/// alike. Units are compared as recorded, "" and any other apart.
+/// quantities at some conditions and numbers at others, or are of a test's
+/// conditions and of groups of them alike, with why that fails it, in the
+/// order in which they first name it: a label's measurements are in one
+/// unit at every condition, its limit's, all quantities or none, and of one
+/// kind, so that its worst and the tables compare them alike and a reader
+/// counts them as conditions or as groups. Units are compared as recorded,
+/// "" and any other apart. A label of two kinds is one that the checker
+/// can't see before a run, of `each(...)` over keys that only the
+/// measurements know (proposals/spec_reductions.md, step 5).
 pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
     let mut found = Vec::new();
     for ((test, label), measured) in by_label(measurements) {
@@ -118,6 +122,18 @@ pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
                 format!(
                     "{test}/{label} is recorded as a quantity at some conditions and as a \
                      number at others: a label's measurements are all quantities or none"
+                ),
+            ));
+        } else if measured.iter().any(|m| m.group.is_set())
+            && measured.iter().any(|m| !m.group.is_set())
+        {
+            found.push((
+                (test, label),
+                format!(
+                    "{test}/{label} is recorded at the test's conditions and at groups of \
+                     them, of a reduction over conditions: a label's measurements are of one \
+                     kind, so give each kind a label of its own, as of an each(...) whose key \
+                     names another expectation's label"
                 ),
             ));
         }

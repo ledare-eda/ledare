@@ -1021,11 +1021,16 @@ spec(
   summary count a group's expectation's evaluations in groups, `over 1 group`,
   its diagnostics `falls short at 1 of 3 group(s)`. A label is of one kind: one
   that an expectation held at groups has labels no expectation held at each
-  condition, which the checker refuses, as its evaluations would be counted as
-  neither. A test's `after_layout(conditions = ...)` runs each group of its
-  reductions over conditions whole or not at all, which the plan holds on both
-  checks: after layout a reduction covers the points that it covers before
-  layout, and the post-layout check runs and reports the groups that it keeps.
+  condition, as its evaluations would be counted as neither. The checker refuses
+  it of every label that it knows, an `each(...)`'s too, its label with each key
+  in its `{}`, of a dict that it writes, `each({"span": ...})`, or of a dict by
+  key that it reads, whose keys are the collection's; of an `each(...)` over
+  keys that only the run's measurements know, the run refuses the label,
+  recording its test's error and no summary of it. A test's
+  `after_layout(conditions = ...)` runs each group of its reductions over
+  conditions whole or not at all, which the plan holds on both checks: after
+  layout a reduction covers the points that it covers before layout, and the
+  post-layout check runs and reports the groups that it keeps.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each

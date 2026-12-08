@@ -250,3 +250,49 @@ fn a_report_of_no_measurements_has_no_summaries() {
     summarize(&mut report).unwrap();
     assert_eq!(report, SpecReport::default());
 }
+
+#[test]
+fn a_label_of_conditions_and_of_groups_is_refused_before_it_is_summarized() {
+    // An each(...) over keys that only the run knows, whose key names a
+    // spread over conditions' label: two conditions' measurements and a
+    // group's under `span`, which no reader could count as one kind.
+    let grouped = || {
+        let mut m = in_unit("span", "K", true);
+        m.group = MessageField::some(measurement_rust_proto::ledare::Group {
+            kept: vec!["corner".to_owned()],
+            conditions: vec![0, 1],
+            ..Default::default()
+        });
+        m
+    };
+    let mut report = SpecReport {
+        measurements: vec![
+            in_unit("span", "K", true),
+            in_unit("span", "K", true),
+            grouped(),
+            grouped(),
+            in_unit("ok", "V", true),
+        ],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(labels(&report), [("t", "ok")]);
+    let errors: Vec<&str> = report.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        errors,
+        [
+            "t/span is recorded at the test's conditions and at groups of them, of a \
+          reduction over conditions: a label's measurements are of one kind, so give each \
+          kind a label of its own, as of an each(...) whose key names another \
+          expectation's label"
+        ]
+    );
+    // Groups alone, or conditions alone, keep their summary.
+    let mut alone = SpecReport {
+        measurements: vec![grouped(), grouped()],
+        ..Default::default()
+    };
+    summarize(&mut alone).unwrap();
+    assert_eq!(labels(&alone), [("t", "span")]);
+    assert!(alone.errors.is_empty());
+}
