@@ -485,47 +485,74 @@ impl Cells {
         Ok(tap_contacts_of(&fingers, &contacts, hazard, every))
     }
 
-    /// The fingers as the butted taps read them, and the top's own taps by
-    /// their nets, as butted_taps.py's `_fingers` and `_taps` gave them.
+    /// The fingers as the butted taps read them, the top's own taps by their
+    /// nets, the top's own recorded transistor rows in the top's frame, and
+    /// the top's own drawn `"diff"` shapes by drawing scope.
     fn butted_inputs(&self) -> Result<ButtedInputs, Failure> {
-        let fingers = butted_fingers(self.found()?);
-        Ok((fingers, own_taps(&self.tree)))
+        let fingers = butted_fingers(&self.tree, self.found()?);
+        let recorded = own_transistor_rows(&self.tree)?;
+        Ok((
+            fingers,
+            own_taps(&self.tree),
+            recorded,
+            own_active_shapes(&self.tree),
+        ))
     }
 
-    /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
-    pub fn butted_taps(&self, hazard: &ButtedTaps) -> Result<Vec<SignoffFinding>, Failure> {
+    /// The butted taps' findings and how many devices the check holds
+    /// (`butted_taps::measure`) by `hazard`: skips measuring rows when the
+    /// PDK leaves the hazard unchecked.
+    pub fn butted_measured(
+        &self,
+        hazard: &ButtedTaps,
+    ) -> Result<(Vec<SignoffFinding>, usize), Failure> {
         if !matches!(
             hazard.answer,
             Some(signoff_rust_proto::ledare::butted_taps::Answer::Limits(_))
         ) {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), 0));
         }
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::findings(&fingers, self.package()?, &taps, hazard).map_err(butted_error)
+        let (fingers, taps, recorded, active) = self.butted_inputs()?;
+        butted_taps::measure(&fingers, self.package()?, &taps, &recorded, &active, hazard)
+            .map_err(butted_error)
+    }
+
+    /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
+    pub fn butted_taps(&self, hazard: &ButtedTaps) -> Result<Vec<SignoffFinding>, Failure> {
+        Ok(self.butted_measured(hazard)?.0)
     }
 
     /// How many devices of the block the butted taps hold
     /// (`butted_taps::held`).
     pub fn butted_held(&self) -> Result<usize, Failure> {
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::held(&fingers, self.package()?, &taps).map_err(butted_error)
+        let (fingers, taps, recorded, active) = self.butted_inputs()?;
+        butted_taps::held(&fingers, self.package()?, &taps, &recorded, &active)
+            .map_err(butted_error)
     }
 
     /// The rows' outer ends that the butted taps hold (`butted_taps::ends`),
     /// each with whether a tap butts it, which the check's tests read.
     pub fn butted_ends(&self) -> Result<Vec<butted_taps::End>, Failure> {
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::ends(&fingers, self.package()?, &taps).map_err(butted_error)
+        let (fingers, taps, recorded, active) = self.butted_inputs()?;
+        butted_taps::ends(&fingers, self.package()?, &taps, &recorded, &active)
+            .map_err(butted_error)
     }
 }
 
-/// The fingers as the butted taps read them, and the top's own taps by
-/// their nets.
-type ButtedInputs = (Vec<butted_taps::Finger>, Vec<(String, Rect)>);
+/// The fingers as the butted taps read them, the top's own taps by their
+/// nets, the top's own recorded transistor rows, and the top's own drawn
+/// `"diff"` shapes by drawing scope.
+type ButtedInputs = (
+    Vec<butted_taps::Finger>,
+    Vec<(String, Rect)>,
+    Vec<butted_taps::RecordedRow>,
+    Vec<(String, Rect)>,
+);
 
 fn butted_error(e: butted_taps::Error) -> Failure {
     match e {
         butted_taps::Error::Missing(name) => Failure::NoModule(name),
+        butted_taps::Error::Ambiguous(message) => Failure::Rebuild(message),
     }
 }
 
@@ -557,16 +584,38 @@ pub fn within_word(within: geometry::Within) -> &'static str {
     }
 }
 
-/// `found` as the butted taps read them.
-fn butted_fingers(found: &[Found]) -> Vec<butted_taps::Finger> {
+/// `found` as the butted taps read them, with each own finger's drawing
+/// scope from its channel shape in `tree`'s top cell.
+fn butted_fingers(tree: &Tree, found: &[Found]) -> Vec<butted_taps::Finger> {
+    let geometry = tree.geometry(0);
+    let mut own_channels: Vec<(Rect, &str)> = geometry
+        .shapes
+        .iter()
+        .zip(&tree.cells()[0].rects)
+        .filter(|(s, _)| s.layer == "diff" && s.net.is_empty())
+        .map(|(s, &r)| (r, s.scope.as_str()))
+        .collect();
+    own_channels.sort_by_key(|(r, _)| (r.y0, r.x0));
+    let mut own_at = 0usize;
     found
         .iter()
-        .map(|f| butted_taps::Finger {
-            path: f.path.clone(),
-            device: f.device.clone(),
-            direction: direction_word(f.direction).to_string(),
-            channel: f.channel,
-            diffusion: f.diffusion,
+        .map(|f| {
+            let scope = if f.path.is_empty() {
+                let matched = own_channels.get(own_at).filter(|(r, _)| *r == f.channel);
+                debug_assert!(matched.is_some(), "own finger channel order matches tree");
+                own_at += 1;
+                matched.map_or("", |&(_, s)| s).to_string()
+            } else {
+                String::new()
+            };
+            butted_taps::Finger {
+                path: f.path.clone(),
+                scope,
+                device: f.device.clone(),
+                direction: direction_word(f.direction).to_string(),
+                channel: f.channel,
+                diffusion: f.diffusion,
+            }
         })
         .collect()
 }
@@ -580,6 +629,87 @@ fn own_taps(tree: &Tree) -> Vec<(String, Rect)> {
         .filter(|(s, _)| s.layer == "tap")
         .map(|(s, r)| (s.net.clone(), *r))
         .collect()
+}
+
+/// The top's own drawn active (`"diff"`) shapes, each with its drawing scope.
+fn own_active_shapes(tree: &Tree) -> Vec<(String, Rect)> {
+    tree.geometry(0)
+        .shapes
+        .iter()
+        .zip(&tree.cells()[0].rects)
+        .filter(|(s, _)| s.layer == "diff")
+        .map(|(s, r)| (s.scope.clone(), *r))
+        .collect()
+}
+
+fn recorded_row(
+    scope: String,
+    active: Rect,
+    direction: &'static str,
+    row: &cell_rust_proto::ledare::TransistorRow,
+) -> butted_taps::RecordedRow {
+    let mut devices: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for g in row.groups.iter().chain(&row.images) {
+        if seen.insert(g.device.as_str()) {
+            devices.push(g.device.clone());
+        }
+    }
+    let has_dummies = (!devices.is_empty()).then_some(row.dummies > 0);
+    butted_taps::RecordedRow {
+        scope,
+        active,
+        direction: Some(direction),
+        devices,
+        has_dummies,
+    }
+}
+
+/// The top cell's own recorded transistor rows, its own and its flattened
+/// subcells', each placed in the top cell's frame with its drawing scope,
+/// direction, and plan (keeping the last entry per subcell path in
+/// first-seen order, as `sources::parts_of` reads them).
+fn own_transistor_rows(tree: &Tree) -> Result<Vec<butted_taps::RecordedRow>, Failure> {
+    let geometry = tree.geometry(0);
+    let mut rows: Vec<butted_taps::RecordedRow> = geometry
+        .transistor_rows
+        .iter()
+        .map(|row| {
+            recorded_row(
+                String::new(),
+                cell_tree::rect(row.active.as_option()),
+                "y",
+                row,
+            )
+        })
+        .collect();
+    let mut by_path: HashMap<&str, usize> = HashMap::new();
+    let mut order: Vec<&str> = Vec::new();
+    for (k, scope) in geometry.subcells.iter().enumerate() {
+        if by_path.insert(&scope.path, k).is_none() {
+            order.push(&scope.path);
+        }
+    }
+    for path in order {
+        let scope = &geometry.subcells[by_path[path]];
+        let placement = geometry::Transform {
+            x: scope.x,
+            y: scope.y,
+            rotation: scope.rotation,
+            mirror: scope.mirror,
+        };
+        let direction = if scope.rotation.rem_euclid(180) == 90 {
+            "x"
+        } else {
+            "y"
+        };
+        for row in &scope.transistor_rows {
+            let active = cell_tree::rect(row.active.as_option());
+            let placed = placement.checked_rect(&active).ok_or(Failure::Overflow)?;
+            rows.push(recorded_row(scope.path.clone(), placed, direction, row));
+        }
+    }
+    Ok(rows)
 }
 
 /// `run`'s tap distance, of a transistor of `class`, against what `tech`'s

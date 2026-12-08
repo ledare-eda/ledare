@@ -10,7 +10,8 @@
 
 use buffa::MessageField;
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, Geometry, Library, Rect as RectMessage, Shape as ShapeMessage, cell,
+    Cell as CellMessage, Geometry, Library, Rect as RectMessage, RowGroup, Shape as ShapeMessage,
+    SubcellScope, TransistorRow, cell,
 };
 use circuit_rust_proto::ledare::{Device, Module, Netlist, device, module};
 use signoff_rust_proto::ledare::{
@@ -1682,4 +1683,662 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
              stick diagram, {partners}; {stick_two_cuts}"
         )
     );
+}
+
+/// `own_transistor_rows` places the top cell's own recorded transistor rows
+/// and each flattened subcell's rows in the top cell's frame (handling
+/// translation, rotation, mirroring, keeping the last entry per subcell
+/// path in first-seen order, and carrying each row's scope, direction and
+/// plan), and refuses a placement whose move overflows 64 bits.
+#[test]
+fn own_transistor_rows_places_top_and_subcell_records() {
+    let row_rect = |r: Rect, devices: &[&str], dummies: i32| TransistorRow {
+        active: MessageField::some(RectMessage {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        }),
+        groups: devices
+            .iter()
+            .map(|&d| RowGroup {
+                device: d.to_string(),
+                fingers: 1,
+                ..Default::default()
+            })
+            .collect(),
+        dummies,
+        ..Default::default()
+    };
+    let scope_box = || {
+        MessageField::some(RectMessage {
+            x0: 0,
+            y0: 0,
+            x1: 1000,
+            y1: 1000,
+            ..Default::default()
+        })
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                transistor_rows: vec![row_rect(rect(0, 0, 1000, 500), &["M0"], 1)],
+                subcells: vec![
+                    SubcellScope {
+                        path: "dup".to_string(),
+                        x: 100,
+                        y: 200,
+                        r#box: scope_box(),
+                        transistor_rows: vec![row_rect(rect(0, 0, 10, 10), &["OLD"], 0)],
+                        ..Default::default()
+                    },
+                    SubcellScope {
+                        path: "turned".to_string(),
+                        x: 5000,
+                        y: 1000,
+                        rotation: 90,
+                        mirror: false,
+                        r#box: scope_box(),
+                        transistor_rows: vec![row_rect(rect(0, 0, 1000, 400), &["MT"], 0)],
+                        ..Default::default()
+                    },
+                    SubcellScope {
+                        path: "dup".to_string(),
+                        x: 2000,
+                        y: 3000,
+                        mirror: true,
+                        r#box: scope_box(),
+                        transistor_rows: vec![row_rect(rect(0, 100, 600, 500), &["MD"], 0)],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("the tree reads");
+    assert_eq!(
+        own_transistor_rows(&tree),
+        Ok(vec![
+            butted_taps::RecordedRow {
+                scope: String::new(),
+                active: rect(0, 0, 1000, 500),
+                direction: Some("y"),
+                devices: vec!["M0".to_string()],
+                has_dummies: Some(true),
+            },
+            // Last "dup" entry in first-seen order: mirror across x then translate (2000, 3000).
+            butted_taps::RecordedRow {
+                scope: "dup".to_string(),
+                active: rect(2000, 2500, 2600, 2900),
+                direction: Some("y"),
+                devices: vec!["MD".to_string()],
+                has_dummies: Some(false),
+            },
+            // "turned": rotate 90 CCW ((0,0)-(1000,400) -> (-400,0)-(0,1000)) + (5000, 1000).
+            butted_taps::RecordedRow {
+                scope: "turned".to_string(),
+                active: rect(4600, 1000, 5000, 2000),
+                direction: Some("x"),
+                devices: vec!["MT".to_string()],
+                has_dummies: Some(false),
+            },
+        ])
+    );
+
+    let overflow = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                subcells: vec![SubcellScope {
+                    path: "far".to_string(),
+                    x: i64::MAX,
+                    r#box: scope_box(),
+                    transistor_rows: vec![row_rect(rect(1, 0, 10, 10), &[], 0)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let overflow_tree = Tree::read(overflow.encode_to_vec()).expect("the tree reads");
+    assert_eq!(own_transistor_rows(&overflow_tree), Err(Failure::Overflow));
+}
+
+/// End-to-end check through `Cells::butted_ends` of all three review probes:
+/// 1) a parent split row's bounding box enclosing a flattened subcell's row
+///    in its gap stays separated by drawing scope (regardless of record order);
+/// 2) two hand-drawn fingers joined by a narrower `"diff"` neck stay one row;
+/// 3) a wider live finger sharing diffusion with a narrower connected outer
+///    dummy follows that diffusion to the tap abutting the dummy's outer edge.
+#[test]
+fn butted_ends_uses_scopes_active_necks_and_connected_outer_dummies() {
+    let pdk_bytes = gf180().encode_to_vec();
+    let scoped_shape = |layer: &str, r: Rect, net: &str, scope: &str| ShapeMessage {
+        scope: scope.to_string(),
+        ..shape(layer, r, net)
+    };
+    let fet = |name: &str, g: &str, d: &str, s: &str, w: i64, l: i64| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            device_class: "core".to_string(),
+            finger_width_nm: w,
+            length_nm: l,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let row_msg = |r: Rect| TransistorRow {
+        active: MessageField::some(RectMessage {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // Probe 1: parent split row (scope "") overlaps subcell row (scope "sub").
+    let overlap_shapes = vec![
+        // A0 in parent scope ""
+        scoped_shape("diff", rect(0, 0, 500, 2_000), "vss", ""),
+        scoped_shape("diff", rect(500, 0, 750, 2_000), "", ""),
+        scoped_shape("diff", rect(750, 0, 1_250, 2_000), "da0", ""),
+        scoped_shape("poly", rect(500, -300, 750, 2_300), "ga0", ""),
+        scoped_shape("nplus", rect(-100, -100, 1_350, 2_100), "", ""),
+        // A1 in parent scope ""
+        scoped_shape("diff", rect(8_750, 0, 9_250, 8_000), "da1", ""),
+        scoped_shape("diff", rect(9_250, 0, 9_500, 8_000), "", ""),
+        scoped_shape("diff", rect(9_500, 0, 10_000, 8_000), "vss", ""),
+        scoped_shape("poly", rect(9_250, -300, 9_500, 8_300), "ga1", ""),
+        scoped_shape("nplus", rect(8_650, -100, 10_100, 8_100), "", ""),
+        // B0 in subcell scope "sub", standing inside parent row's bounding box
+        scoped_shape("diff", rect(4_000, 3_500, 4_750, 4_500), "vss", "sub"),
+        scoped_shape("diff", rect(4_750, 3_500, 5_000, 4_500), "", "sub"),
+        scoped_shape("diff", rect(5_000, 3_500, 6_000, 4_500), "db0", "sub"),
+        scoped_shape("poly", rect(4_750, 3_200, 5_000, 4_800), "gb0", "sub"),
+        scoped_shape("nplus", rect(3_900, 3_400, 6_100, 4_600), "", "sub"),
+    ];
+    let overlap_lib = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: overlap_shapes,
+                transistor_rows: vec![row_msg(rect(0, 0, 10_000, 8_000))],
+                subcells: vec![SubcellScope {
+                    path: "sub".to_string(),
+                    r#box: MessageField::some(RectMessage {
+                        x0: 4_000,
+                        y0: 3_500,
+                        x1: 6_000,
+                        y1: 4_500,
+                        ..Default::default()
+                    }),
+                    transistor_rows: vec![row_msg(rect(4_000, 3_500, 6_000, 4_500))],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let overlap_pkg = package(vec![(
+        "top",
+        vec![
+            fet("A0", "ga0", "da0", "vss", 2_000, 250),
+            fet("A1", "ga1", "da1", "vss", 8_000, 250),
+            fet("B0", "gb0", "db0", "vss", 1_000, 250),
+        ],
+    )]);
+    let cells = Cells::read(
+        overlap_lib.encode_to_vec(),
+        overlap_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("overlap cell reads");
+    let ends = cells.butted_ends().expect("overlap ends measure");
+    let pairs: Vec<(&str, &str)> = ends.iter().map(|e| (e.device.as_str(), e.side)).collect();
+    assert_eq!(
+        pairs,
+        [
+            ("A0", "left"),
+            ("A1", "right"),
+            ("B0", "left"),
+            ("B0", "right")
+        ]
+    );
+
+    // Probe 2: hand-drawn continuous diffusion across a narrower 1 um neck.
+    let neck_shapes = vec![
+        shape("diff", rect(0, 0, 500, 2_000), "vss"),
+        shape("diff", rect(500, 0, 750, 2_000), ""),
+        shape("diff", rect(750, 0, 2_000, 2_000), "drain"),
+        shape("diff", rect(2_000, 500, 5_000, 1_500), "drain"),
+        shape("diff", rect(5_000, 0, 6_250, 2_000), "drain"),
+        shape("diff", rect(6_250, 0, 6_500, 2_000), ""),
+        shape("diff", rect(6_500, 0, 7_000, 2_000), "vss"),
+        shape("poly", rect(500, -300, 750, 2_300), "g1"),
+        shape("poly", rect(6_250, -300, 6_500, 2_300), "g2"),
+        shape("nplus", rect(-100, -100, 7_100, 2_100), ""),
+        shape("tap", rect(-500, 0, 0, 2_000), "vss"),
+        shape("tap", rect(7_000, 0, 7_500, 2_000), "vss"),
+    ];
+    let neck_lib = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: neck_shapes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let neck_pkg = package(vec![(
+        "top",
+        vec![
+            fet("M1", "g1", "drain", "vss", 2_000, 250),
+            fet("M2", "g2", "drain", "vss", 2_000, 250),
+        ],
+    )]);
+    let cells = Cells::read(
+        neck_lib.encode_to_vec(),
+        neck_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("neck cell reads");
+    let ends = cells.butted_ends().expect("neck ends measure");
+    assert_eq!(
+        ends,
+        [
+            butted_taps::End {
+                device: "M1".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(0, 0, 2_000, 2_000),
+                side: "left",
+                butted: true,
+            },
+            butted_taps::End {
+                device: "M2".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(5_000, 0, 7_000, 2_000),
+                side: "right",
+                butted: true,
+            },
+        ]
+    );
+
+    // Probe 3: wider live finger sharing diffusion with a narrower outer dummy.
+    let step_shapes = vec![
+        shape("diff", rect(0, 0, 500, 2_000), "vss"),
+        shape("diff", rect(500, 0, 750, 2_000), ""),
+        shape("diff", rect(750, 0, 1_500, 2_000), "drain"),
+        shape("diff", rect(1_500, 500, 2_250, 1_500), "drain"),
+        shape("diff", rect(2_250, 500, 2_500, 1_500), ""),
+        shape("diff", rect(2_500, 500, 3_500, 1_500), "vss"),
+        shape("poly", rect(500, -300, 750, 2_300), "g1"),
+        shape("poly", rect(2_250, 200, 2_500, 1_800), "vss"),
+        shape("nplus", rect(-100, -100, 3_600, 2_100), ""),
+        shape("tap", rect(-500, 0, 0, 2_000), "vss"),
+        shape("tap", rect(3_500, 500, 4_000, 1_500), "vss"),
+    ];
+    let step_lib = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: step_shapes,
+                dummies: vec![fet("dummy", "vss", "drain", "vss", 1_000, 250)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let step_pkg = package(vec![(
+        "top",
+        vec![fet("M1", "g1", "drain", "vss", 2_000, 250)],
+    )]);
+    let cells = Cells::read(
+        step_lib.encode_to_vec(),
+        step_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("step cell reads");
+    let ends = cells.butted_ends().expect("step ends measure");
+    assert_eq!(
+        ends,
+        [
+            butted_taps::End {
+                device: "M1".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(0, 0, 1_500, 2_000),
+                side: "left",
+                butted: true,
+            },
+            butted_taps::End {
+                device: "M1".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(0, 500, 3_500, 1_500),
+                side: "right",
+                butted: true,
+            },
+        ]
+    );
+}
+
+/// End-to-end check through `Cells::butted_ends` / `Cells::butted_measured`:
+/// 1) branched hand-drawn diffusion components that do not form one clean row
+///    — both disjoint parallel rows joined by a drain bridge (`branched_cells`)
+///    and a stepped drain bridge whose channels overlap across the row while
+///    the upper drain crosses over the lower gate (`stepped_branch_cells`) —
+///    report `Failure::Rebuild` naming `A, B, C` when checked and skip
+///    measuring when unchecked;
+/// 2) an ambiguous overlapping `TransistorRow` pair produces identical sorted
+///    `Failure::Rebuild` wording in either record order when checked, and skips
+///    row measurement when unchecked.
+#[test]
+fn branched_hand_drawn_active_reports_ambiguity_and_unchecked_skips_it() {
+    let pdk_bytes = gf180().encode_to_vec();
+    let fet = |name: &str, gate: &str, width: i64| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "drain".to_string(),
+            g: gate.to_string(),
+            s: "vss".to_string(),
+            b: "vss".to_string(),
+            device_class: "core".to_string(),
+            finger_width_nm: width,
+            length_nm: 250,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let limits = ButtedTaps {
+        answer: Some(butted_answer::Answer::Limits(Default::default())),
+        ..Default::default()
+    };
+
+    // Probe 1a: parallel rows joined by a vertical drain bridge.
+    let branched_shapes = vec![
+        shape("diff", rect(0, 3_000, 500, 5_000), "vss"),
+        shape("diff", rect(500, 3_000, 750, 5_000), ""),
+        shape("diff", rect(750, 3_000, 6_500, 5_000), "drain"),
+        shape("diff", rect(6_500, 3_000, 6_750, 5_000), ""),
+        shape("diff", rect(6_750, 3_000, 8_000, 5_000), "vss"),
+        shape("diff", rect(2_500, 0, 3_000, 2_000), "vss"),
+        shape("diff", rect(3_000, 0, 3_250, 2_000), ""),
+        shape("diff", rect(3_250, 0, 5_800, 2_000), "drain"),
+        shape("diff", rect(5_000, 2_000, 5_800, 3_000), "drain"),
+        shape("poly", rect(500, 2_700, 750, 5_300), "ga"),
+        shape("poly", rect(3_000, -300, 3_250, 2_300), "gb"),
+        shape("poly", rect(6_500, 2_700, 6_750, 5_300), "gc"),
+        shape("nplus", rect(0, -150, 8_000, 5_150), ""),
+        shape("tap", rect(-500, 3_000, 0, 5_000), "vss"),
+        shape("tap", rect(8_000, 3_000, 8_500, 5_000), "vss"),
+    ];
+    let branched_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: branched_shapes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let branched_pkg = package(vec![(
+        "top",
+        vec![
+            fet("A", "ga", 2_000),
+            fet("B", "gb", 2_000),
+            fet("C", "gc", 2_000),
+        ],
+    )]);
+    let read = Cells::read(
+        branched_lib.encode_to_vec(),
+        branched_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("branched cell reads");
+    assert_eq!(read.fingers().unwrap().len(), 3);
+    assert_eq!(
+        read.butted_measured(&ButtedTaps::default()),
+        Ok((vec![], 0))
+    );
+    assert!(matches!(
+        read.butted_measured(&limits),
+        Err(Failure::Rebuild(msg)) if msg.contains("A, B, C")
+    ));
+    assert!(matches!(
+        read.butted_ends(),
+        Err(Failure::Rebuild(msg)) if msg.contains("A, B, C")
+    ));
+
+    // Probe 1b: stepped drain bridge where B's channel overlaps A/C's by 400 nm
+    // while the upper narrow drain crosses over B's gate.
+    let stepped_branch_shapes = vec![
+        shape("diff", rect(0, 3_000, 500, 5_000), "vss"),
+        shape("diff", rect(500, 3_000, 750, 5_000), ""),
+        shape("diff", rect(750, 3_000, 2_000, 5_000), "drain"),
+        shape("diff", rect(2_000, 4_500, 5_800, 5_000), "drain"),
+        shape("diff", rect(5_800, 3_000, 6_500, 5_000), "drain"),
+        shape("diff", rect(6_500, 3_000, 6_750, 5_000), ""),
+        shape("diff", rect(6_750, 3_000, 8_000, 5_000), "vss"),
+        shape("diff", rect(2_500, 0, 3_000, 3_400), "vss"),
+        shape("diff", rect(3_000, 0, 3_250, 3_400), ""),
+        shape("diff", rect(3_250, 0, 5_500, 3_400), "drain"),
+        shape("diff", rect(5_000, 3_400, 5_500, 4_500), "drain"),
+        shape("poly", rect(500, 2_700, 750, 5_300), "ga"),
+        shape("poly", rect(3_000, -300, 3_250, 3_700), "gb"),
+        shape("poly", rect(6_500, 2_700, 6_750, 5_300), "gc"),
+        shape("nplus", rect(0, -150, 8_000, 5_150), ""),
+        shape("tap", rect(-500, 3_000, 0, 5_000), "vss"),
+        shape("tap", rect(8_000, 3_000, 8_500, 5_000), "vss"),
+    ];
+    let stepped_branch_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: stepped_branch_shapes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let stepped_branch_pkg = package(vec![(
+        "top",
+        vec![
+            fet("A", "ga", 2_000),
+            fet("B", "gb", 3_400),
+            fet("C", "gc", 2_000),
+        ],
+    )]);
+    let read = Cells::read(
+        stepped_branch_lib.encode_to_vec(),
+        stepped_branch_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("stepped branch cell reads");
+    assert_eq!(read.fingers().unwrap().len(), 3);
+    assert_eq!(
+        read.butted_measured(&ButtedTaps::default()),
+        Ok((vec![], 0))
+    );
+    assert!(matches!(
+        read.butted_measured(&limits),
+        Err(Failure::Rebuild(msg)) if msg.contains("A, B, C")
+    ));
+
+    // Ambiguous overlapping TransistorRows in scope "": unchecked skips row
+    // measurement; checked returns identical sorted Failure::Rebuild wording in
+    // either record order.
+    let row_msg = |r: Rect| TransistorRow {
+        active: MessageField::some(RectMessage {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let r_outer = row_msg(rect(0, 0, 1_200, 1_000));
+    let r_inner = row_msg(rect(200, 0, 1_000, 1_000));
+    let build_ambiguous = |rows: Vec<TransistorRow>| {
+        let lib = Library {
+            top: "top".to_string(),
+            cells: vec![CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: transistor(),
+                    transistor_rows: rows,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        Cells::read(
+            lib.encode_to_vec(),
+            package(vec![("top", vec![mosfet("M1", "core")])]).encode_to_vec(),
+            &pdk_bytes,
+        )
+        .expect("ambiguous cell reads")
+    };
+    let amb_a = build_ambiguous(vec![r_outer.clone(), r_inner.clone()]);
+    let amb_b = build_ambiguous(vec![r_inner, r_outer]);
+    assert_eq!(
+        amb_a.butted_measured(&ButtedTaps::default()),
+        Ok((vec![], 0))
+    );
+    let err_a = amb_a.butted_measured(&limits).unwrap_err();
+    let err_b = amb_b.butted_measured(&limits).unwrap_err();
+    assert_eq!(err_a, err_b);
+    assert!(matches!(err_a, Failure::Rebuild(msg) if msg.contains("M1")));
+}
+
+/// Documents the inherited hand-drawn end-calculation behavior on a stepped
+/// narrower terminal extension (`stepped_end_cells`) and an L-shaped drain
+/// elbow (`l_cells`), matching `main` (recorded as a known limitation in
+/// `docs/internal/decisions/signoff.md` and `docs/proposals/frame_fill.md`).
+#[test]
+fn hand_drawn_stepped_end_and_l_elbow_match_main_end_calculation() {
+    let pdk_bytes = gf180().encode_to_vec();
+    let fet = |name: &str, gate: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "drain".to_string(),
+            g: gate.to_string(),
+            s: "vss".to_string(),
+            b: "vss".to_string(),
+            device_class: "core".to_string(),
+            finger_width_nm: 2_000,
+            length_nm: 250,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let limits = ButtedTaps {
+        answer: Some(butted_answer::Answer::Limits(Default::default())),
+        ..Default::default()
+    };
+    let pkg = package(vec![("top", vec![fet("A", "ga"), fet("C", "gc")])]).encode_to_vec();
+
+    // Stepped narrower terminal extension past x = 8000 nm: clipped run stops
+    // at x = 8000 nm rather than reaching the tap at x = 9000 nm.
+    let stepped_end_shapes = vec![
+        shape("diff", rect(0, 3_000, 500, 5_000), "vss"),
+        shape("diff", rect(500, 3_000, 750, 5_000), ""),
+        shape("diff", rect(750, 3_000, 6_500, 5_000), "drain"),
+        shape("diff", rect(6_500, 3_000, 6_750, 5_000), ""),
+        shape("diff", rect(6_750, 3_000, 8_000, 5_000), "vss"),
+        shape("diff", rect(8_000, 3_500, 9_000, 4_500), "vss"),
+        shape("poly", rect(500, 2_700, 750, 5_300), "ga"),
+        shape("poly", rect(6_500, 2_700, 6_750, 5_300), "gc"),
+        shape("nplus", rect(0, 2_850, 9_000, 5_150), ""),
+        shape("tap", rect(-500, 3_000, 0, 5_000), "vss"),
+        shape("tap", rect(9_000, 3_500, 9_500, 4_500), "vss"),
+    ];
+    let stepped_end_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: stepped_end_shapes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let read = Cells::read(stepped_end_lib.encode_to_vec(), pkg.clone(), &pdk_bytes)
+        .expect("stepped end cell reads");
+    let (findings, held) = read.butted_measured(&limits).unwrap();
+    assert_eq!(held, 2);
+    let items: Vec<&str> = findings.iter().map(|f| f.item.as_str()).collect();
+    assert_eq!(items, ["C"]);
+
+    // L-shaped drain elbow joining orthogonal fingers A ("y") and C ("x"):
+    // each direction stands as its own row, flagging the interior elbow edges.
+    let l_shapes = vec![
+        shape("diff", rect(0, 3_000, 500, 5_000), "vss"),
+        shape("diff", rect(500, 3_000, 750, 5_000), ""),
+        shape("diff", rect(750, 3_000, 6_500, 5_000), "drain"),
+        shape("diff", rect(4_500, 5_000, 6_500, 6_500), "drain"),
+        shape("diff", rect(4_500, 6_500, 6_500, 6_750), ""),
+        shape("diff", rect(4_500, 6_750, 6_500, 8_000), "vss"),
+        shape("poly", rect(500, 2_700, 750, 5_300), "ga"),
+        shape("poly", rect(4_200, 6_500, 6_800, 6_750), "gc"),
+        shape("nplus", rect(0, 2_850, 6_650, 8_000), ""),
+        shape("tap", rect(-500, 3_000, 0, 5_000), "vss"),
+        shape("tap", rect(4_500, 8_000, 6_500, 8_500), "vss"),
+    ];
+    let l_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: l_shapes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let read = Cells::read(l_lib.encode_to_vec(), pkg, &pdk_bytes).expect("l cell reads");
+    let (findings, held) = read.butted_measured(&limits).unwrap();
+    assert_eq!(held, 2);
+    let items: Vec<&str> = findings.iter().map(|f| f.item.as_str()).collect();
+    assert_eq!(items, ["A", "C"]);
 }

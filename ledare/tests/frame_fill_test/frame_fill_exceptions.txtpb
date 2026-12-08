@@ -36,6 +36,7 @@ guideline_decline {
   item { name: "M1" }
   item { name: "M2" }
   item { name: "M3" }
+  item { name: "M4" }
   item { name: "M5" }
 }
 
@@ -47,6 +48,8 @@ guideline_decline {
        "where the rows could butt a tap; its source is tied to its body by "
        "its subcell's ground rail instead, as pairs_beside draws them"
   item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
   item { name: "MN4" }
 }
 
@@ -62,6 +65,7 @@ guideline_decline {
   item { name: "M2" }
   item { name: "M3" }
   item { name: "M4" }
+  item { name: "M5" }
 }
 
 guideline_decline {
@@ -94,11 +98,13 @@ guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "pairs_beside"
-  why: "each stands alone in its row, a source at an end, where the rows "
-       "could butt a tap; its source is tied to its body by a rail of its "
-       "row's own instead, as capacitor_pairs_test's `beside` draws its "
-       "transistors"
+  why: "each mirrored pair shares a row with a source at each outer end, "
+       "where the rows could butt a tap; its sources are tied to its body by "
+       "a rail of its row's own instead, as capacitor_pairs_test's `beside` "
+       "draws its transistors"
   item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
   item { name: "MN4" }
 }
 
@@ -106,11 +112,13 @@ guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "rail_axis"
-  why: "each stands alone in its row, a source at an end, where the rows "
-       "could butt a tap; its source is tied to its body by a rail of its "
-       "row's own instead, as capacitor_pairs_test's `beside` draws its "
+  why: "the mirrored pair M1 and M2 share a row with a source at each outer "
+       "end, and M5 and M6 each stand alone in their row, where the rows "
+       "could butt a tap; their sources are tied to their body by a rail of "
+       "each row's own instead, as capacitor_pairs_test's `beside` draws its "
        "transistors"
   item { name: "M1" }
+  item { name: "M2" }
   item { name: "M5" }
   item { name: "M6" }
 }
@@ -162,6 +170,7 @@ guideline_decline {
   item { name: "M3" }
   item { name: "M4" }
   item { name: "M5" }
+  item { name: "M6" }
   item { name: "M7" }
   item { name: "M8" }
   item { name: "M9" }
@@ -177,6 +186,7 @@ guideline_decline {
   item { name: "M1" }
   item { name: "M2" }
   item { name: "M3" }
+  item { name: "M4" }
   item { name: "M5" }
   item { name: "M6" }
   item { name: "M7" }
@@ -196,6 +206,7 @@ guideline_decline {
   item { name: "M3" }
   item { name: "M4" }
   item { name: "M5" }
+  item { name: "M6" }
   item { name: "M7" }
   item { name: "M8" }
   item { name: "M9" }

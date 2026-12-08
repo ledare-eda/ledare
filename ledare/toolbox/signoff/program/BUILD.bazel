@@ -148,6 +148,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/signoff:hazard_fixtures",
+        "//ledare/signoff:report_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_signoff",
         "@rules_python//python/runfiles",
     ],

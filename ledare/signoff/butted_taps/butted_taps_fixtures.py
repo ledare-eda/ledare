@@ -12,11 +12,15 @@ are its own.
 - `unbutted_up`, `unbutted_down`: MP's row, MS's, MD's and MA and MB's
   mirrored row, none butted, turned up or the other way, unrouted.
 - `butted_up`, `butted_down`: the same, all but MD's butted.
+- `framed`: two frames side by side whose rows overlap in y, exercising a
+  tall bridging row beside a butted PMOS row over a dummied NMOS row and
+  interior frame row ends.
 - `placed`: a parent that places `unbutted_up`'s block as X1.
 """
 
 from __future__ import annotations
 
+from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -87,8 +91,90 @@ def _drawn(pdk: pdk_lib.Pdk, butted: bool, up: bool) -> tuple[Block, Cell]:
             'bottom := rail("vss")',
         ),
     )
+    placed.cell.transistor_rows = placed.transistor_rows
     placed.cell.freeze()
     return block, placed.cell
+
+
+def _framed(name: str) -> Fixture:
+    """Two frames side by side whose rows overlap in y: frame `left` has an
+    unbutted pair `MA | MB` above a tall source-off-body bridge `MD`; frame
+    `right` has a butted PMOS `MP` above an unbutted dummied NMOS `MS`. Both
+    `MA | MB`'s right end and `MS`'s left end face the frame gap, and `MD`
+    spans the y between `MS` and `MP`."""
+    pdk = pdk_testing.load(name)
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "MP",
+        core.pmos(w=4000, l=core.min_length_nm, fingers=2),
+        d="w",
+        g="k",
+        s="vdd",
+        b="vdd",
+    )
+    netlist.add(
+        "MS",
+        core.nmos(w=4000, l=core.min_length_nm, fingers=4),
+        d="y",
+        g="g",
+        s="vss",
+        b="vss",
+    )
+    netlist.add(
+        "MD",
+        core.nmos(w=20000, l=core.min_length_nm, fingers=2),
+        d="z",
+        g="h",
+        s="s",
+        b="vss",
+    )
+    one = core.nmos(w=1000, l=core.min_length_nm)
+    netlist.add("MA", one, d="a", g="ga", s="vss", b="vss")
+    netlist.add("MB", one, d="b", g="gb", s="vss", b="vss")
+    netlist.add_intents(Symmetric(("MA", "MB")), ParasiticSymmetry())
+    ports = [inout(n) for n in _PORTS]
+    block = netlist.build("butted_framed", [*ports, supply("vdd"), ground("vss")])
+    text = """
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top_l, pair, mid_l, bridge, bot_l),
+                right_end(top_l, pair, mid_l, bridge, bot_l),
+            ],
+            rows = [
+                top_l := rail("vss"),
+                pair := row("MA | MB", sd = "down"),
+                mid_l := rail("vss"),
+                bridge := row("MD", sd = "down"),
+                bot_l := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(top_r, mp, well_r, sub_r, ms, bot_r),
+                right_end(top_r, mp, well_r, sub_r, ms, bot_r),
+            ],
+            rows = [
+                top_r := rail("vdd"),
+                mp := row("MP", sd = "up", butted = True),
+                well_r := rail("vdd"),
+                sub_r := rail("vss"),
+                ms := row("MS", sd = "down", dummies = 1),
+                bot_r := rail("vss"),
+            ],
+        ),
+    ],
+    align = "bottom",
+)
+"""
+    placed = placed_rows.rows(block, "framed.stk", pdk, text)
+    for k, mosfet in enumerate(placed.dummies, start=1):
+        placed.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
+    placed.cell.transistor_rows = placed.transistor_rows
+    placed.cell.freeze()
+    return Fixture(placed.cell.library(pdk.name), block.package, pdk)
 
 
 def _rows(butted: bool, up: bool) -> fixture_files.Case:
@@ -125,6 +211,7 @@ CASES: dict[str, fixture_files.Case] = {
     "unbutted_down": _rows(butted=False, up=False),
     "butted_up": _rows(butted=True, up=True),
     "butted_down": _rows(butted=True, up=False),
+    "framed": _framed,
     "placed": _placed,
 }
 

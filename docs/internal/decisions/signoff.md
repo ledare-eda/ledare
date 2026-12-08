@@ -9951,37 +9951,97 @@ possible", and its 14.3.4 item 3, "Use butted source and substrate contacts as
 much as possible", are guidelines that its deck doesn't code (drm_16), without a
 figure. The crate ledare/signoff/butted_taps/butted_taps.rs, in the sign-off
 checks' action, reads "wherever possible" as wherever the rows can butt a tap
-(rows.md, "A row states its butted taps, ..."): at a row's outer ends, a row
-being the block's own fingers whose channels overlap across it. It holds the
-device nearest each outer end, past any dummies, whose source, by the circuit,
-is on its body's net, whichever of its terminals stands there now, as the rows
-turn a butted row to put its sources at its outer ends: a mirrored row's devices
-of one finger, whose sources the rows share at the axis unbutted, are held at
-its outer ends, where butting turns them. A source between gates, or at a
-mirrored row's axis, the rows can't butt, and the check holds none there. Frames
-side by side in one band are read as one row, their inner ends not held. A
-device falls short where no tap on its body's net abuts the row's diffusion at
-its end; its finding names the device and its ends, with value, limit and ratio
-0, as the well bias's does, and the block declines it in its exceptions file
-(`guideline_decline`) with its own reason, as any guideline's. It holds the
-block's own fingers, not its placed blocks', whose rows their own layouts draw
-and their own sign-off holds, as a child's layout never depends on its parent.
-Each finding's point (`x_um`, `y_um`) is the middle of the outer edge of its
-device's first unbutted end, where a butted tap would stand, and its `devices`
-the device, so that the sign-off view can show where it is (the user's decision
-of 2026-11-28). `finish` holds the rows' taps to their statements
-(`techniques::unbutted`), each outside its end region's outer edge, so a device
-in a row stated butted never falls short here. gf180mcuD answers the hazard by
-its rule (`ButtedTaps.limits`), sky130A unchecked, as SkyWater's latch-up rules
-are under NDA; a rough estimate of GF180MCU's rule, as its LU.7's is on sky130A,
-would be no figure to hold, and the rows draw butted taps there all the same. G3
-measured each block on gf180mcuD: the Miller OTA's load and driver, which
-butting cost nothing at the block's sizes, it butts; the others its blocks
-decline in their exceptions files, each device with what butting cost where it
-drew, the cell's area or a matched group's rule (the double tail's latch, the
-preamplifier's load), or what stands in its way, a neighbouring row of its
-implant, a picture's shared columns, or the OTA's layout at one more finger of
-its load. *Rejected:* holding every source on its body at an end of a run of
+(rows.md, "A row states its butted taps, ..."): at each row's outer ends. The
+block's own fingers (including those of its flattened subcells) are partitioned
+within each finger's drawing scope by that drawing's recorded transistor rows
+(`Geometry.transistor_rows` for the top cell's own drawing and each flattened
+subcell's `SubcellScope.transistor_rows`, transformed into the top cell, per
+layout_library.md's scope rule), filtering planned fingers by device and
+direction before spatial candidate matching so densely overlapping planned rows
+stay sub-quadratic, using each row's plan (`groups`, `images`, `dummies` and
+placed gate direction) to disambiguate overlapping `active` boxes within a
+scope, and recording unresolved ambiguity (with record boxes sorted by
+coordinates) as a `butted_taps` sign-off error where the check runs (while
+skipping row measurement where the PDK leaves `butted_taps` unchecked) rather
+than picking by record order or aborting unrelated checks. Fingers outside any
+recorded row in their scope (hand-drawn cells or cells without row records) are
+clustered by connected diffusion built from that scope's drawn active (`"diff"`)
+shapes together with its fingers' diffusion runs — using a removal-based
+traversal matching `Rect::touches` so overlapping runs of varying width never
+degenerate quadratically — and accepted as a row only when the component's
+fingers form one clean row (strictly ordered along the row, sharing a common
+band across it, with no diffusion rectangle crossing any channel outside its
+across-band); continuous hand-drawn diffusion across width steps or narrower
+necks stays one row, rows in separate frames or scopes stay apart, and branched
+unrecorded diffusion components (such as parallel rows joined by a vertical or
+stepped drain bridge) report `butted_taps` ambiguity naming their devices rather
+than guessing. Each frame's row stands as its own row, so its outer ends facing
+a frame gap are held alongside those at the cell's outer edges, and a row in one
+frame never chains with rows in another frame through a bridging band across it.
+It holds the device nearest each outer end, past any dummies, whose source, by
+the circuit, is on its body's net, whichever of its terminals stands there now,
+as the rows turn a butted row to put its sources at its outer ends: a mirrored
+row's devices of one finger, whose sources the rows share at the axis unbutted,
+are held at its outer ends, where butting turns them. A source between gates, or
+at a mirrored row's axis, the rows can't butt, and the check holds none there. A
+device falls short where no tap on its body's net abuts the outer end's
+connected diffusion run — following connected diffusion within the row through
+any leading outer dummies (including a narrower hand-drawn outer dummy whose
+width step clips the live device's own `diffusion` run, while ignoring any
+disconnected dummy) and keeping the live device as the finding's owner — at its
+end; its finding names the device and its ends, with value, limit and ratio 0,
+as the well bias's does, and the block declines it in its exceptions file
+(`guideline_decline`) with its own reason, as any guideline's. *Known limitation
+for hand-drawn cells (inherited from `main`):* end checking reads each end
+finger's clipped `Finger.diffusion` run (extended through any connected outer
+dummies), so a narrower stepped terminal extension beyond the outermost finger's
+full-width run with no outer dummy is tested at the clipped run's edge rather
+than at the extension's outer edge, and an L-shaped drain elbow joining
+orthogonal `"x"` and `"y"` fingers treats each direction as its own row and
+flags the interior elbow edges; Ledare's generated layouts always record their
+rows and do not draw either shape. It holds the block's own fingers, not its
+placed blocks', whose rows their own layouts draw and their own sign-off holds,
+as a child's layout never depends on its parent. Each finding's point (`x_um`,
+`y_um`) is the middle of the outer edge of its device's first unbutted end,
+where a butted tap would stand, and its `devices` the device, so that the
+sign-off view can show where it is (the user's decision of 2026-11-28). `finish`
+holds the rows' taps to their statements (`techniques::unbutted`), each outside
+its end region's outer edge, so a device in a row stated butted never falls
+short here. gf180mcuD answers the hazard by its rule (`ButtedTaps.limits`),
+sky130A unchecked, as SkyWater's latch-up rules are under NDA; a rough estimate
+of GF180MCU's rule, as its LU.7's is on sky130A, would be no figure to hold, and
+the rows draw butted taps there all the same. G3 measured each block on
+gf180mcuD: the Miller OTA's load and driver, which butting cost nothing at the
+block's sizes, it butts; the others its blocks decline in their exceptions
+files, each device with what butting cost where it drew, the cell's area or a
+matched group's rule (the double tail's latch, the preamplifier's load), or what
+stands in its way, a neighbouring row of its implant, a picture's shared
+columns, or the OTA's layout at one more finger of its load. *Rejected:*
+clustering every own finger by transitive 1D overlap across the row, as it first
+did (in frames side by side, a row in one frame bridged two rows of another
+frame at different heights into one cluster, swallowed interior frames' row
+ends, and let an outer dummy of a bridged row supply the wrong diffusion box to
+`ends`); matching channels against recorded rows across all scopes by first
+containing `active` box (a parent's split row whose bounding box encloses a
+subcell's row in its gap swallowed the subcell's ends depending on record
+order); propagating row ambiguity out of the sign-off program or measuring
+`butted_held` where the PDK leaves `butted_taps` unchecked (an ambiguous
+overlapping row pair aborted unrelated sign-off checks even on sky130A);
+clustering unrecorded fingers from their clipped `Finger.diffusion` boxes alone
+(a narrower diffusion neck between two wider hand-drawn fingers split one
+continuous row into false interior ends); splitting branched unrecorded
+diffusion components by 1D across-row channel overlap (still hid an exposed
+source when a stepped drain bridge allowed parallel channels' across-projections
+to overlap while the upper narrow drain crossed over the lower gate; reporting
+ambiguity whenever an unrecorded diffusion component does not form one clean row
+avoids ever more geometry heuristics for hand-drawn cells); reading
+`end.diffusion` alone without following connected diffusion through outer
+dummies (a narrower connected outer dummy clipped the live finger's run at the
+width step and hid the tap abutting the dummy's outer edge); clustering by
+connected diffusion alone without the recorded transistor rows (a mirrored row
+whose drains face its axis, or a row with a `/` break, splits its diffusion
+inside the row and would falsely hold inner ends at the axis or break that the
+rows can't butt); holding every source on its body at an end of a run of
 diffusion, as it first did (a mirrored row's sources shared at the axis, which
 butting would turn outwards, went unheld, and a source at the axis, which the
 rows can't butt, was held); holding every source on its body, at an end or not

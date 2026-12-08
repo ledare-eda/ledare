@@ -60,7 +60,7 @@ guideline_decline {
   target: "sliced_row"
   why: "a fixture whose subject isn't the butted taps"
   item { name: "M0" }
-  item { name: "M1" target: "sliced" }
+  item { name: "M1" }
   item { name: "M2" }
 }
 
