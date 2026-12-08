@@ -60,6 +60,7 @@ _AREA_GOLDENS = [
     "//blocks/folded_cascode:folded_cascode_layout_golden.txtpb",
     "//blocks/miller_ota:miller_ota_layout_golden.txtpb",
     "//blocks/fd_ota:fd_ota_layout_golden.txtpb",
+    "//blocks/fd_ota:fd_ota_top_to_bottom_layout_golden.txtpb",
     "//blocks/power_switch:power_switch_layout_golden.txtpb",
     "//blocks/buck_stage:buck_stage_layout_golden.txtpb",
 ]
