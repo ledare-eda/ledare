@@ -3787,4 +3787,36 @@ fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
         &held,
         &pieces
     ));
+
+    // Large balanced interleaved join sets (exercises `BTreeSet::intersection`
+    // linear merge in `shares_join`, including different-net pairs).
+    let even_joins: Vec<String> = (0..64).map(|i| format!("j_{:03}", 2 * i)).collect();
+    let odd_joins: Vec<String> = (0..64).map(|i| format!("j_{:03}", 2 * i + 1)).collect();
+    let even_refs: Vec<&str> = even_joins.iter().map(String::as_str).collect();
+    let odd_refs: Vec<&str> = odd_joins.iter().map(String::as_str).collect();
+    let f_even = fixed_box("e", "m1", "net_a", (0, 0, 100, 100), &even_refs);
+    let f_odd = fixed_box("o", "m1", "net_b", (200, 0, 300, 100), &odd_refs);
+    assert!(!one_conductor(
+        &f_even, &f_odd, &continued, &sources, &held, &pieces
+    ));
+    let mut odd_with_match = odd_joins.clone();
+    odd_with_match.push("j_064".to_string());
+    let odd_match_refs: Vec<&str> = odd_with_match.iter().map(String::as_str).collect();
+    let f_odd_match = fixed_box("o", "m1", "net_b", (200, 0, 300, 100), &odd_match_refs);
+    assert!(one_conductor(
+        &f_even,
+        &f_odd_match,
+        &continued,
+        &sources,
+        &held,
+        &pieces
+    ));
+    assert!(one_conductor(
+        &f_odd_match,
+        &f_even,
+        &continued,
+        &sources,
+        &held,
+        &pieces
+    ));
 }

@@ -618,9 +618,9 @@ impl<S: Solver + Clone> Constraints<S> {
     /// of two between the same variables the same way, the larger. Refused
     /// where the distance as the edge would hold it, past the pinned
     /// variables' values, passes its 64 bits, before it holds or drops it.
-    /// The differences stay checked, their paths grown by the edge, where
-    /// it keeps them so (`still_checked`); else both are found again when
-    /// next asked.
+    /// The differences stay checked where the edge keeps them so
+    /// (`keep_checked`), growing their paths while within budget; else they
+    /// are found again when next asked.
     pub fn add(
         &mut self,
         a: &str,
@@ -707,51 +707,52 @@ impl<S: Solver + Clone> Constraints<S> {
         }
         self.paths.clear();
         self.potentials = None;
-        if !self.still_checked(a, b, held) {
-            self.tied = None;
-            self.differences_checked = false;
-        }
+        self.keep_checked(a, b, held);
         Ok(())
     }
 
-    /// Whether the differences, checked and tied before the edge `b >= a +
-    /// distance` was added, are so with it (`still_checked`), the paths
-    /// between their classes grown by it (`Tied::grow`): where the longest
-    /// path back from `b` to `a` and the edge add up to no more than
-    /// nothing, so that it closes no cycle that adds up to more, and the
-    /// edge back from `b` to `a`, if any, and it add up to less, so that
-    /// they make no tie, which `Tied::new` takes of two such edges by as
-    /// much, whether or not it joins two classes. The path back is asked
-    /// once and kept only where a path kept gives it already
-    /// (`Tied::distance_once`). Where that search, or growing the paths
-    /// kept, runs past the work that the classes allow between two
-    /// buildings of them, they aren't kept either. Otherwise the check of
-    /// all of the differences and their classes are found again where next
-    /// asked, and a cycle that adds up to more is refused there
-    /// (`check_differences`), with the cycle that it finds, as of
-    /// differences never checked; as they are where no distance was asked
-    /// since the check, which keeps no classes to grow.
-    fn still_checked(&mut self, a: &str, b: &str, distance: i64) -> bool {
+    /// Updates `self.differences_checked` and `self.tied` after adding or
+    /// strengthening `b >= a + distance` (`keep_checked`): where the
+    /// differences were checked and tied before it, the edge back from `b` to
+    /// `a`, if any, and it add up to less than nothing (making no new tie),
+    /// and the longest path back from `b` to `a` (asked once via
+    /// `Tied::distance_once`) and it add up to no more than nothing, no
+    /// positive cycle was closed. Feasibility (`differences_checked`) is then
+    /// preserved even if `Tied::grow` exhausts its cache-maintenance budget;
+    /// in that case only `self.tied` is dropped so the next query rebuilds
+    /// classes without re-running a full Bellman-Ford check. Otherwise both
+    /// are cleared so the check and classes are found again when next asked.
+    fn keep_checked(&mut self, a: &str, b: &str, distance: i64) {
         if !self.differences_checked {
-            return false;
+            self.tied = None;
+            return;
         }
         let back_edge = self
             .edge
             .get(&PairRef(b, a) as &dyn PairKey)
             .map(|&k| i128::from(self.edges[k].distance));
         if back_edge.is_some_and(|back| back + i128::from(distance) >= 0) {
-            return false;
+            self.tied = None;
+            self.differences_checked = false;
+            return;
         }
         let Some(tied) = self.tied.as_mut() else {
-            return false;
+            self.differences_checked = false;
+            return;
         };
         let Some(back) = tied.distance_once(b, a, anchored(a)) else {
-            return false;
+            self.tied = None;
+            self.differences_checked = false;
+            return;
         };
         if back.is_some_and(|back| back + i128::from(distance) > 0) {
-            return false;
+            self.tied = None;
+            self.differences_checked = false;
+            return;
         }
-        tied.grow(a, b, distance)
+        if !tied.grow(a, b, distance) {
+            self.tied = None;
+        }
     }
 
     /// `a = b` (`equal`), two differences, each refused as `add` refuses it.
@@ -2303,6 +2304,20 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(Growing::new(
             self.edges.iter().map(|e| (&e.before, &e.after, e.distance)),
         ))
+    }
+
+    /// Grows `paths` by this system's checked differences (`grow_into`),
+    /// passing the feasible potentials proved by [`check_differences`] when
+    /// present so `paths` does not have to recompute them from scratch.
+    pub fn grow_into(&self, paths: &mut Growing<String>) {
+        if let Some(potentials) = self.potentials.as_deref()
+            && potentials.len() == self.variables.len()
+        {
+            let (names, _, edges) = self.indexed_differences();
+            paths.grow_indexed(&names, &edges, potentials);
+            return;
+        }
+        paths.grow(self.edges.iter().map(|e| (&e.before, &e.after, e.distance)));
     }
 
     /// The cycle that the predecessors lead to from `last`, each edge a

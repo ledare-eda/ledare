@@ -1066,7 +1066,8 @@ fn component_potentials(
             for (pos, &lu) in scc.iter().enumerate() {
                 index[lu] = pos as u32;
             }
-            let mut intra: Vec<Vec<(usize, i128)>> = vec![Vec::new(); k];
+            let mut nonneg: Vec<Vec<(usize, i128)>> = vec![Vec::new(); k];
+            let mut neg: Vec<Vec<(usize, i128)>> = vec![Vec::new(); k];
             let mut inter: Vec<(usize, usize, i128)> = Vec::new();
             for (pos, &lu) in scc.iter().enumerate() {
                 let u = comp[lu];
@@ -1080,22 +1081,149 @@ fn component_potentials(
                     }
                     let lv = local_id[v];
                     if scc_id[lv] == cid {
-                        intra[pos].push((index[lv] as usize, w));
+                        let target = index[lv] as usize;
+                        if w >= 0 {
+                            nonneg[pos].push((target, w));
+                        } else {
+                            neg[pos].push((target, w));
+                        }
                     } else {
                         inter.push((lu, lv, w));
                     }
                 }
             }
-            let mut queue: VecDeque<usize> = (0..k).rev().collect();
-            let mut queued = vec![true; k];
-            let mut left = k.saturating_mul(k).saturating_add(k);
-            while let Some(pos) = queue.pop_front() {
-                left = left.checked_sub(1).expect(
-                    "no cycle of differences that adds up to more than nothing, as checked",
-                );
-                queued[pos] = false;
-                let base = comp_pot[scc[pos]];
-                for &(next_pos, w) in &intra[pos] {
+            // In any feasible graph, every strongly connected component of the
+            // non-negative (`w >= 0`) subgraph has only zero-weight internal
+            // edges, and strictly positive edges go strictly forward in
+            // topological order. Settling `nonneg` in topological order first
+            // resolves chains of non-negative edges in one linear pass.
+            let mut nn_index = vec![u32::MAX; k];
+            let mut nn_low = vec![0_u32; k];
+            let mut nn_on_stack = vec![false; k];
+            let mut nn_stack: Vec<usize> = Vec::with_capacity(k);
+            let mut nn_dfs: Vec<(usize, usize)> = Vec::new();
+            let mut nn_id = vec![usize::MAX; k];
+            let mut nn_sccs: Vec<Vec<usize>> = Vec::new();
+            let mut nn_next = 0_u32;
+            for start_p in 0..k {
+                if nn_index[start_p] != u32::MAX {
+                    continue;
+                }
+                nn_index[start_p] = nn_next;
+                nn_low[start_p] = nn_next;
+                nn_next += 1;
+                nn_stack.push(start_p);
+                nn_on_stack[start_p] = true;
+                nn_dfs.push((start_p, 0));
+                while let Some((p, ei)) = nn_dfs.last_mut() {
+                    let edges = &nonneg[*p];
+                    if *ei < edges.len() {
+                        let (q, _) = edges[*ei];
+                        *ei += 1;
+                        if !charge_edge(
+                            &mut work,
+                            #[cfg(test)]
+                            edge_visits,
+                        ) {
+                            return None;
+                        }
+                        if nn_index[q] == u32::MAX {
+                            nn_index[q] = nn_next;
+                            nn_low[q] = nn_next;
+                            nn_next += 1;
+                            nn_stack.push(q);
+                            nn_on_stack[q] = true;
+                            nn_dfs.push((q, 0));
+                        } else if nn_on_stack[q] {
+                            nn_low[*p] = nn_low[*p].min(nn_index[q]);
+                        }
+                    } else {
+                        let p = *p;
+                        nn_dfs.pop();
+                        if let Some(&(parent_p, _)) = nn_dfs.last() {
+                            nn_low[parent_p] = nn_low[parent_p].min(nn_low[p]);
+                        }
+                        if nn_low[p] == nn_index[p] {
+                            let nn_cid = nn_sccs.len();
+                            let mut nn = Vec::new();
+                            while let Some(w) = nn_stack.pop() {
+                                nn_on_stack[w] = false;
+                                nn_id[w] = nn_cid;
+                                nn.push(w);
+                                if w == p {
+                                    break;
+                                }
+                            }
+                            nn_sccs.push(nn);
+                        }
+                    }
+                }
+            }
+            for nn_cid in (0..nn_sccs.len()).rev() {
+                let nn = &nn_sccs[nn_cid];
+                if nn.len() == 1 {
+                    let p = nn[0];
+                    let base = comp_pot[scc[p]];
+                    for &(q, w) in &nonneg[p] {
+                        if !charge_edge(
+                            &mut work,
+                            #[cfg(test)]
+                            edge_visits,
+                        ) {
+                            return None;
+                        }
+                        if q == p {
+                            assert!(
+                                w == 0,
+                                "no cycle of differences that adds up to more than nothing, as checked"
+                            );
+                            continue;
+                        }
+                        let cand = base + w;
+                        if comp_pot[scc[q]] < cand {
+                            comp_pot[scc[q]] = cand;
+                        }
+                    }
+                } else {
+                    let shared = nn
+                        .iter()
+                        .map(|&p| comp_pot[scc[p]])
+                        .max()
+                        .expect("non-empty SCC");
+                    for &p in nn {
+                        comp_pot[scc[p]] = shared;
+                    }
+                    for &p in nn {
+                        for &(q, w) in &nonneg[p] {
+                            if !charge_edge(
+                                &mut work,
+                                #[cfg(test)]
+                                edge_visits,
+                            ) {
+                                return None;
+                            }
+                            if nn_id[q] == nn_cid {
+                                assert!(
+                                    w == 0,
+                                    "no cycle of differences that adds up to more than nothing, as checked"
+                                );
+                            } else {
+                                let cand = shared + w;
+                                if comp_pot[scc[q]] < cand {
+                                    comp_pot[scc[q]] = cand;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Check negative edges once; only if any is violated, propagate
+            // improvements in descending potential order (settling negative-edge
+            // chains in O(E log V) while still detecting positive cycles).
+            let mut heap: BinaryHeap<(i128, usize)> = BinaryHeap::new();
+            for (p, neg_edges) in neg.iter().enumerate() {
+                let base = comp_pot[scc[p]];
+                for &(q, w) in neg_edges {
                     if !charge_edge(
                         &mut work,
                         #[cfg(test)]
@@ -1103,13 +1231,35 @@ fn component_potentials(
                     ) {
                         return None;
                     }
-                    let lv = scc[next_pos];
                     let cand = base + w;
-                    if comp_pot[lv] < cand {
-                        comp_pot[lv] = cand;
-                        if !queued[next_pos] {
-                            queued[next_pos] = true;
-                            queue.push_back(next_pos);
+                    if comp_pot[scc[q]] < cand {
+                        comp_pot[scc[q]] = cand;
+                        heap.push((cand, q));
+                    }
+                }
+            }
+            if !heap.is_empty() {
+                let mut left = k.saturating_mul(k).saturating_add(k);
+                while let Some((val, p)) = heap.pop() {
+                    let base = comp_pot[scc[p]];
+                    if val != base {
+                        continue;
+                    }
+                    left = left.checked_sub(1).expect(
+                        "no cycle of differences that adds up to more than nothing, as checked",
+                    );
+                    for &(q, w) in nonneg[p].iter().chain(&neg[p]) {
+                        if !charge_edge(
+                            &mut work,
+                            #[cfg(test)]
+                            edge_visits,
+                        ) {
+                            return None;
+                        }
+                        let cand = base + w;
+                        if comp_pot[scc[q]] < cand {
+                            comp_pot[scc[q]] = cand;
+                            heap.push((cand, q));
                         }
                     }
                 }
@@ -1950,6 +2100,89 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             self.inner.forget();
         }
         if !pending.is_empty() && !self.inner.grow_wide(pending, &mut self.work) {
+            self.work = self.bound();
+        }
+    }
+
+    /// Adds `edges`, indexed into `names`, reusing feasible `potentials` that
+    /// satisfy every edge already held and every edge in `edges`: avoids
+    /// potential repair when `names` covers every indexed variable, falling
+    /// back to [`Growing::grow`] otherwise.
+    pub fn grow_indexed(
+        &mut self,
+        names: &[&K],
+        edges: &[(usize, usize, i64)],
+        potentials: &[i128],
+    ) {
+        let mut id_of: Vec<Option<usize>> = names
+            .iter()
+            .map(|name| self.index.get(*name).copied())
+            .collect();
+        let mut pending: Vec<(usize, usize, i128)> = Vec::new();
+        for &(u, v, d) in edges {
+            let wide = i128::from(d);
+            if let (Some(bi), Some(ai)) = (id_of[u], id_of[v])
+                && self.inner.already_holds(bi, ai, wide)
+            {
+                continue;
+            }
+            let bi = match id_of[u] {
+                Some(id) => id,
+                None => {
+                    let id = self.at(names[u]);
+                    id_of[u] = Some(id);
+                    id
+                }
+            };
+            let ai = match id_of[v] {
+                Some(id) => id,
+                None => {
+                    let id = self.at(names[v]);
+                    id_of[v] = Some(id);
+                    id
+                }
+            };
+            pending.push((bi, ai, wide));
+        }
+        if self.inner.kept() > self.bound() {
+            self.inner.forget();
+        }
+        if pending.is_empty() {
+            return;
+        }
+        let n = self.inner.len();
+        let mut covered = vec![false; n];
+        let mut covered_count = 0_usize;
+        for id in id_of.iter().copied().flatten() {
+            if !covered[id] {
+                covered[id] = true;
+                covered_count += 1;
+            }
+        }
+        if covered_count != n {
+            if !self.inner.grow_wide(pending, &mut self.work) {
+                self.work = self.bound();
+            }
+            return;
+        }
+        for (i, id) in id_of.into_iter().enumerate() {
+            if let Some(id) = id {
+                self.inner.pot[id] = potentials[i];
+                self.inner.pot_valid[id] = true;
+            }
+        }
+        let mut grown: Vec<(usize, usize, i128)> = Vec::with_capacity(pending.len());
+        for (b, a, d) in pending {
+            if !self.inner.already_holds(b, a, d) {
+                self.inner.insert_edge_raw(b, a, d);
+                grown.push((b, a, d));
+            }
+        }
+        debug_assert!(self.inner.out.iter().enumerate().all(|(b, out)| {
+            out.iter()
+                .all(|&(a, w)| self.inner.pot[a] - self.inner.pot[b] >= w)
+        }));
+        if !self.inner.lengthen_valid_grown(&grown, &mut self.work) {
             self.work = self.bound();
         }
     }

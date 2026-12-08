@@ -1819,14 +1819,20 @@ fn has_joined_source(
             .any(|j| sources.get(j.as_str()).is_some_and(|s| s == target))
 }
 
-/// Whether `a` and `b` share any join without allocating.
+/// Whether `a` and `b` share any join without allocating: uses direct lookups
+/// for tiny or heavily imbalanced sets and `BTreeSet::intersection`'s linear
+/// merge for larger balanced sets.
 #[inline]
 fn shares_join(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }
     let (small, large) = if a.len() <= b.len() { (a, b) } else { (b, a) };
-    small.iter().any(|j| large.contains(j))
+    if small.len() <= 4 || small.len().saturating_mul(8) < large.len() {
+        small.iter().any(|j| large.contains(j))
+    } else {
+        small.intersection(large).next().is_some()
+    }
 }
 
 /// Whether the separation proof takes `a` and `b` as one conductor, and

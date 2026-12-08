@@ -1737,3 +1737,110 @@ fn path_map_randomized_hash_avoids_deterministic_probe_clusters() {
         "randomized PathMap probe count {probes} suggests deterministic clustering"
     );
 }
+
+#[test]
+fn cyclic_batch_growth_and_followup_query_stay_linear_and_keep_witness() {
+    // 4,096-vertex strongly connected cyclic chain: forward edges `v_i ->
+    // v_{i+1}` of weight `-2`, backward edges `v_{i+1} -> v_i` initially `0`
+    // and strengthened to `1` in one batch, plus a negative back edge
+    // `v4095 -> v0` of weight `-8192`.
+    let n = 4_096_usize;
+    let names: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();
+    let name_refs: Vec<&String> = names.iter().collect();
+    let mut initial_edges: Vec<(usize, usize, i64)> = Vec::with_capacity(2 * n);
+    for i in 0..n - 1 {
+        initial_edges.push((i, i + 1, -2));
+        initial_edges.push((i + 1, i, 0));
+    }
+    initial_edges.push((n - 1, 0, -8_192));
+    let init_pots = check_or_potentials(n, &initial_edges, 0).expect("initial feasible");
+
+    let strengthen_batch: Vec<(String, String, i64)> = (0..n - 1)
+        .rev()
+        .map(|i| (names[i + 1].clone(), names[i].clone(), 1))
+        .collect();
+    let last = names[n - 1].as_str();
+
+    // Part A: standalone `Growing::grow` without a caller-supplied witness
+    // repairs the single 4,096-vertex SCC in linear time (via non-negative
+    // subgraph topological sweep), keeps `from[v0]` cached, and answers the
+    // follow-up query with zero edge visits.
+    let mut standalone = Growing::from_indexed(&name_refs, &initial_edges, &init_pots);
+    assert_eq!(
+        standalone.distance("v0", last, false),
+        Some(-2 * (n as i128 - 1))
+    );
+    standalone.inner.edge_visits = 0;
+    standalone.grow(strengthen_batch.iter().map(|(b, a, d)| (b, a, *d)));
+    let grow_visits = standalone.inner.edge_visits;
+    assert!(
+        grow_visits < 100_000,
+        "cyclic batch growth visited {grow_visits} edges"
+    );
+    assert!(
+        standalone.inner.from.get(standalone.index["v0"]).is_some(),
+        "batch growth must keep cached path when repair stays within budget"
+    );
+    assert_eq!(
+        standalone.distance("v0", last, false),
+        Some(-2 * (n as i128 - 1))
+    );
+    assert_eq!(
+        standalone.inner.edge_visits, grow_visits,
+        "follow-up query should hit retained cache with zero edge visits"
+    );
+    assert_eq!(standalone.distance(last, "v0", false), Some(n as i128 - 1));
+
+    // Part B: `Growing::grow_indexed` reusing the fresh feasibility witness
+    // (as `keep_off::Rounds::grow` does) performs zero relaxation scans during
+    // growth and zero on the follow-up query.
+    let mut updated_edges: Vec<(usize, usize, i64)> = Vec::with_capacity(2 * n);
+    for i in (0..n - 1).rev() {
+        updated_edges.push((i + 1, i, 1));
+    }
+    for i in 0..n - 1 {
+        updated_edges.push((i, i + 1, -2));
+    }
+    updated_edges.push((n - 1, 0, -8_192));
+    let updated_pots = check_or_potentials(n, &updated_edges, 0).expect("updated feasible");
+    let mut witnessed = Growing::from_indexed(&name_refs, &initial_edges, &init_pots);
+    assert_eq!(
+        witnessed.distance("v0", last, false),
+        Some(-2 * (n as i128 - 1))
+    );
+    witnessed.inner.edge_visits = 0;
+    witnessed.grow_indexed(&name_refs, &updated_edges, &updated_pots);
+    assert_eq!(
+        witnessed.inner.edge_visits, 0,
+        "witnessed batch growth should inspect zero edges when cached paths do not lengthen"
+    );
+    assert_eq!(
+        witnessed.distance("v0", last, false),
+        Some(-2 * (n as i128 - 1))
+    );
+    assert_eq!(witnessed.inner.edge_visits, 0);
+    assert_eq!(witnessed.distance(last, "v0", false), Some(n as i128 - 1));
+
+    // Part C: negative-edge chain fed by positive edges inside a single SCC
+    // settles in O(E log V) via descending-potential relaxation rather than O(V^2).
+    let m = 1_024_usize;
+    let mut neg_scc: Vec<(String, String, i64)> = Vec::with_capacity(2 * m + 1);
+    for i in (0..m).rev() {
+        neg_scc.push(("s".into(), format!("n{i}"), 10_000 - 2 * i as i64));
+    }
+    for i in 0..m - 1 {
+        neg_scc.push((format!("n{i}"), format!("n{}", i + 1), -1));
+    }
+    neg_scc.push((format!("n{}", m - 1), "s".into(), -20_000));
+    let mut neg_growing = Growing::new(neg_scc.iter().map(|(b, a, d)| (b, a, *d)));
+    let n_last = format!("n{}", m - 1);
+    assert_eq!(
+        neg_growing.distance("s", n_last.as_str(), false),
+        Some(10_000 - (m as i128 - 1))
+    );
+    assert!(
+        neg_growing.inner.edge_visits < 40_000,
+        "negative-chain SCC visited {} edges",
+        neg_growing.inner.edge_visits
+    );
+}

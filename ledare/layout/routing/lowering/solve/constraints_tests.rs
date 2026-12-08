@@ -3297,9 +3297,79 @@ fn growing_reuses_checked_witness_and_matches_distance() {
     let mut g2 = c.growing().expect("growing after reflected_about");
     assert_eq!(g2.distance("$zero", "c", false), Some(45));
 
+    // `grow_into` passes newly checked witness potentials to an existing
+    // `Growing` (as `keep_off::Rounds` does with a fresh closure), and also
+    // falls back cleanly when `differences_checked` was preserved incrementally
+    // without recomputing `potentials`.
+    let mut closure = constraints(5, &[]);
+    add(&mut closure, "$zero", "a", 10, "a >= 10");
+    add(&mut closure, "a", "b", 20, "b >= a + 20");
+    add(&mut closure, "b", "c", 15, "c >= b + 15");
+    add(&mut closure, "c", "d", 30, "d >= c + 30");
+    closure.check_differences().expect("closure feasible");
+    assert!(closure.potentials.is_some());
+    closure.grow_into(&mut g);
+    assert_eq!(g.distance("$zero", "d", false), Some(75));
+    assert_eq!(g.distance("a", "d", true), Some(65));
+
+    add(&mut c, "c", "d", 35, "d >= c + 35");
+    assert!(c.differences_checked && c.potentials.is_none());
+    c.grow_into(&mut g);
+    assert_eq!(g.distance("$zero", "d", false), Some(80));
+
     // Cold `growing()` also checks for positive cycles and reports them.
     let mut bad = constraints(5, &[]);
     add(&mut bad, "x", "y", 10, "y >= x + 10");
     add(&mut bad, "y", "x", 5, "x >= y + 5");
     assert!(matches!(bad.growing(), Err(Error::Constraint { .. })));
+}
+
+#[test]
+fn tied_grow_budget_exhaustion_preserves_proved_feasibility() {
+    // 4,096-vertex acyclic chain `$zero -> v0 -> v1 -> ... -> v4095` plus a
+    // disconnected `a -> b`: once `Tied` is built with witness potentials,
+    // repeated strengthens of `$zero -> v0` prove feasibility via a zero-edge
+    // reverse query (`$zero` has no incoming edges) even when `Tied::grow`
+    // exhausts its potential-repair budget. Feasibility (`differences_checked`)
+    // must remain true so the next self-distance rebuilds `Tied` without
+    // repeating a 4,096-pass Bellman-Ford check.
+    let chain_len = 4_095_usize;
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "v0", 5, "start");
+    for i in 0..chain_len {
+        let u = format!("v{i}");
+        let v = format!("v{}", i + 1);
+        add(&mut c, &u, &v, 0, "chain");
+    }
+    add(&mut c, "a", "b", 5, "other");
+    assert_eq!(c.distance("a", "b"), Ok(Some(5)));
+    assert!(c.differences_checked && c.tied.is_some());
+
+    let mut dropped_tied = false;
+    for step in 2..=200_i64 {
+        add(&mut c, "$zero", "v0", 5 * step, "strengthen");
+        assert!(
+            c.differences_checked,
+            "step {step} cleared proved feasibility on cache-budget exhaustion"
+        );
+        if c.tied.is_none() {
+            dropped_tied = true;
+        }
+        assert_eq!(c.distance("a", "a"), Ok(Some(0)));
+        assert!(c.differences_checked && c.tied.is_some());
+    }
+    assert!(
+        dropped_tied,
+        "expected Tied::grow potential-repair budget exhaustion to drop Tied at least once"
+    );
+    let tail = format!("v{chain_len}");
+    assert_eq!(c.distance("$zero", &tail), Ok(Some(1_000)));
+    // Closing an actual positive cycle afterwards must still clear
+    // `differences_checked` and report the conflict.
+    add(&mut c, &tail, "$zero", -995, "positive cycle");
+    assert!(!c.differences_checked);
+    assert!(matches!(
+        c.distance("a", "a"),
+        Err(Error::Constraint { .. })
+    ));
 }
