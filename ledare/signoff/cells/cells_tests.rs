@@ -10,7 +10,8 @@
 
 use buffa::MessageField;
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, Geometry, Library, Rect as RectMessage, Shape as ShapeMessage, cell,
+    Cell as CellMessage, Geometry, Library, Rect as RectMessage, Shape as ShapeMessage,
+    SubcellScope, TransistorRow, cell,
 };
 use circuit_rust_proto::ledare::{Device, Module, Netlist, device, module};
 use signoff_rust_proto::ledare::{
@@ -1682,4 +1683,105 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
              stick diagram, {partners}; {stick_two_cuts}"
         )
     );
+}
+
+/// `own_transistor_rows` places the top cell's own recorded transistor rows
+/// and each flattened subcell's rows in the top cell's frame (handling
+/// translation, rotation, mirroring, and keeping the last entry per subcell
+/// path in first-seen order), and refuses a placement whose move overflows
+/// 64 bits.
+#[test]
+fn own_transistor_rows_places_top_and_subcell_records() {
+    let row_rect = |r: Rect| TransistorRow {
+        active: MessageField::some(RectMessage {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let scope_box = || {
+        MessageField::some(RectMessage {
+            x0: 0,
+            y0: 0,
+            x1: 1000,
+            y1: 1000,
+            ..Default::default()
+        })
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                transistor_rows: vec![row_rect(rect(0, 0, 1000, 500))],
+                subcells: vec![
+                    SubcellScope {
+                        path: "dup".to_string(),
+                        x: 100,
+                        y: 200,
+                        r#box: scope_box(),
+                        transistor_rows: vec![row_rect(rect(0, 0, 10, 10))],
+                        ..Default::default()
+                    },
+                    SubcellScope {
+                        path: "turned".to_string(),
+                        x: 5000,
+                        y: 1000,
+                        rotation: 90,
+                        mirror: false,
+                        r#box: scope_box(),
+                        transistor_rows: vec![row_rect(rect(0, 0, 1000, 400))],
+                        ..Default::default()
+                    },
+                    SubcellScope {
+                        path: "dup".to_string(),
+                        x: 2000,
+                        y: 3000,
+                        mirror: true,
+                        r#box: scope_box(),
+                        transistor_rows: vec![row_rect(rect(0, 100, 600, 500))],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("the tree reads");
+    assert_eq!(
+        own_transistor_rows(&tree),
+        Ok(vec![
+            rect(0, 0, 1000, 500),
+            // Last "dup" entry in first-seen order: mirror across x then translate (2000, 3000).
+            rect(2000, 2500, 2600, 2900),
+            // "turned": rotate 90 CCW ((0,0)-(1000,400) -> (-400,0)-(0,1000)) + (5000, 1000).
+            rect(4600, 1000, 5000, 2000),
+        ])
+    );
+
+    let overflow = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                subcells: vec![SubcellScope {
+                    path: "far".to_string(),
+                    x: i64::MAX,
+                    r#box: scope_box(),
+                    transistor_rows: vec![row_rect(rect(1, 0, 10, 10))],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let overflow_tree = Tree::read(overflow.encode_to_vec()).expect("the tree reads");
+    assert_eq!(own_transistor_rows(&overflow_tree), Err(Failure::Overflow));
 }

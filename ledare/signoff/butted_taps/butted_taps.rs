@@ -32,10 +32,16 @@
 //! deck answers is DRC's, and one that is unchecked the report lists
 //! without a finding.
 //!
-//! A row is the fingers of one direction whose channels overlap across it,
-//! ordered along it (`rows`). Each row's furthest reach across is kept as
-//! it grows, and the taps are found by their net and their edge, so that a
-//! long row and many taps cost their counts, not their products, as the
+//! A row is a recorded transistor row of the cell (`TransistorRow.active`,
+//! placed in the top cell's frame), each finger assigned to the first recorded
+//! box that contains its channel, matching `source_taps::partitioned`; any
+//! fingers outside recorded rows (as in cells drawn without row records) are
+//! clustered by connected diffusion — touching or overlapping along the row
+//! and strictly overlapping across it — rather than 1D projection overlap, so
+//! rows in separate frames side by side never merge or chain together
+//! (`rows`). Each end reads the diffusion of the device it judges, not the
+//! outermost dummy's. The taps are found by their net and their edge, so that
+//! a long row and many taps cost their counts, not their products, as the
 //! Python's did (`a_long_row_reads_each_finger_once`,
 //! `many_ends_read_their_own_taps`).
 
@@ -84,45 +90,183 @@ pub enum Error {
     Missing(String),
 }
 
-/// `found`'s rows, each of fingers of one direction whose channels overlap
-/// across the row, ordered along it, with their direction: those along y,
-/// then x, each by where it starts across, as the Python ordered them.
-pub fn rows(found: &[&Finger]) -> Vec<(&'static str, Vec<usize>)> {
-    let mut rows = Vec::new();
-    for along in ["y", "x"] {
-        let across = |r: &Rect| {
-            if along == "y" {
-                (r.y0, r.y1)
-            } else {
-                (r.x0, r.x1)
-            }
-        };
-        let mut lined: Vec<usize> = (0..found.len())
-            .filter(|&i| found[i].direction == along)
-            .collect();
-        lined.sort_by_key(|&i| across(&found[i].channel));
-        let mut clusters: Vec<(Vec<usize>, i64)> = Vec::new();
-        for i in lined {
+/// `found`'s rows, each of fingers of one direction, ordered along it, with
+/// their direction: first partitioned by `recorded`, the recorded transistor
+/// rows' `active` boxes in the top cell's frame (each finger assigned to the
+/// first box that contains its channel, matching `source_taps::partitioned`);
+/// any remaining fingers not held by any recorded row are clustered by
+/// connected diffusion (touching or overlapping along the row and strictly
+/// overlapping across it). Ordered by direction ("y" then "x"), then by where
+/// each row starts across and along it.
+pub fn rows(found: &[&Finger], recorded: &[Rect]) -> Vec<(&'static str, Vec<usize>)> {
+    let mut rows: Vec<(&'static str, Vec<usize>)> = Vec::new();
+    let unrecorded: Vec<usize> = if recorded.is_empty() {
+        (0..found.len()).collect()
+    } else {
+        let channels: Vec<Rect> = found.iter().map(|f| f.channel).collect();
+        let mut first: Vec<usize> = vec![usize::MAX; found.len()];
+        meeting::each(&channels, recorded, 0, |f, a| {
             count();
-            let (low, high) = across(&found[i].channel);
-            match clusters.last_mut() {
-                Some((cluster, reach)) if low < *reach => {
-                    cluster.push(i);
-                    *reach = (*reach).max(high);
-                }
-                _ => clusters.push((vec![i], high)),
+            if a < first[f] && recorded[a].contains(&channels[f]) {
+                first[f] = a;
+            }
+        });
+        let mut by_record: Vec<Vec<usize>> = vec![Vec::new(); recorded.len()];
+        let mut left = Vec::new();
+        for (f, &a) in first.iter().enumerate() {
+            if a == usize::MAX {
+                left.push(f);
+            } else {
+                by_record[a].push(f);
             }
         }
-        for (mut cluster, _) in clusters {
-            let key = |i: &usize| {
-                let c = &found[*i].channel;
-                if along == "y" { c.x0 } else { c.y0 }
-            };
-            cluster.sort_by_key(key);
+        for group in by_record {
+            if group.is_empty() {
+                continue;
+            }
+            for along in ["y", "x"] {
+                let mut cluster: Vec<usize> = group
+                    .iter()
+                    .copied()
+                    .filter(|&i| found[i].direction == along)
+                    .collect();
+                if cluster.is_empty() {
+                    continue;
+                }
+                sort_along(found, along, &mut cluster);
+                rows.push((along, cluster));
+            }
+        }
+        left
+    };
+
+    for along in ["y", "x"] {
+        let lined: Vec<usize> = unrecorded
+            .iter()
+            .copied()
+            .filter(|&i| found[i].direction == along)
+            .collect();
+        if lined.is_empty() {
+            continue;
+        }
+        for mut cluster in connected_diffusion(found, &lined, along) {
+            sort_along(found, along, &mut cluster);
             rows.push((along, cluster));
         }
     }
+
+    rows.sort_by_key(|(along, cluster)| {
+        let dir = usize::from(*along != "y");
+        let across_min = cluster
+            .iter()
+            .map(|&i| across_span(&found[i].channel, along).0)
+            .min()
+            .unwrap_or(i64::MAX);
+        let along_min = along_span(&found[cluster[0]].channel, along).0;
+        (dir, across_min, along_min)
+    });
     rows
+}
+
+fn across_span(r: &Rect, along: &str) -> (i64, i64) {
+    if along == "y" {
+        (r.y0, r.y1)
+    } else {
+        (r.x0, r.x1)
+    }
+}
+
+fn along_span(r: &Rect, along: &str) -> (i64, i64) {
+    if along == "y" {
+        (r.x0, r.x1)
+    } else {
+        (r.y0, r.y1)
+    }
+}
+
+fn sort_along(found: &[&Finger], along: &str, cluster: &mut [usize]) {
+    cluster.sort_by_key(|&i| along_span(&found[i].channel, along).0);
+}
+
+/// Clusters `lined` (fingers of direction `along` outside any recorded row)
+/// into connected components of `diffusion`: two diffusions connect when they
+/// touch or overlap along the row and strictly overlap across it (so a
+/// stepped-width continuous run stays one row, while separate frames or
+/// unrelated rows never merge). Identical across-bands are merged linearly
+/// first so a long row of identical or overlapping diffusions visits each
+/// finger once before any 2D sweep.
+fn connected_diffusion(found: &[&Finger], lined: &[usize], along: &str) -> Vec<Vec<usize>> {
+    let mut by_across: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+    for &i in lined {
+        by_across
+            .entry(across_span(&found[i].diffusion, along))
+            .or_default()
+            .push(i);
+    }
+    struct Span {
+        rect: Rect,
+        members: Vec<usize>,
+    }
+    let mut spans: Vec<Span> = Vec::new();
+    for ((a0, a1), mut group) in by_across {
+        group.sort_by_key(|&i| along_span(&found[i].diffusion, along));
+        let mut merged: Vec<(i64, i64, Vec<usize>)> = Vec::new();
+        for i in group {
+            count();
+            let (l0, l1) = along_span(&found[i].diffusion, along);
+            match merged.last_mut() {
+                Some((_, reach, members)) if l0 <= *reach => {
+                    members.push(i);
+                    *reach = (*reach).max(l1);
+                }
+                _ => merged.push((l0, l1, vec![i])),
+            }
+        }
+        for (l0, l1, members) in merged {
+            let rect = if along == "y" {
+                Rect::new(l0, a0, l1, a1)
+            } else {
+                Rect::new(a0, l0, a1, l1)
+            };
+            spans.push(Span { rect, members });
+        }
+    }
+    if spans.len() <= 1 {
+        return spans.into_iter().map(|s| s.members).collect();
+    }
+    let rects: Vec<Rect> = spans.iter().map(|s| s.rect).collect();
+    let mut parent: Vec<usize> = (0..spans.len()).collect();
+    let find = |parent: &mut [usize], mut x: usize| -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    };
+    meeting::each(&rects, &rects, 0, |a, b| {
+        if a >= b {
+            return;
+        }
+        let (ra, rb) = (&rects[a], &rects[b]);
+        let (aa0, aa1) = across_span(ra, along);
+        let (ba0, ba1) = across_span(rb, along);
+        let (al0, al1) = along_span(ra, along);
+        let (bl0, bl1) = along_span(rb, along);
+        if aa0 < ba1 && ba0 < aa1 && al0 <= bl1 && bl0 <= al1 {
+            let ra = find(&mut parent, a);
+            let rb = find(&mut parent, b);
+            if ra != rb {
+                let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
+                parent[hi] = lo;
+            }
+        }
+    });
+    let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (k, span) in spans.into_iter().enumerate() {
+        let root = find(&mut parent, k);
+        components.entry(root).or_default().extend(span.members);
+    }
+    components.into_values().collect()
 }
 
 /// The taps of a cell, by their net and the edge that a run's side would
@@ -197,15 +341,17 @@ impl<'a> Taps<'a> {
 }
 
 /// Each outer end of a row of the block's own fingers of `found`, whose
-/// circuit is `package` and whose cell's own taps are `taps`, each by its
-/// net, where the device nearest it, past any dummies, has its source on
-/// its body's net, by the circuit, whichever of its terminals stands there:
-/// by device, run and side, with whether a tap on that net abuts the row's
-/// diffusion there.
+/// circuit is `package`, whose cell's own taps are `taps` (each by its net),
+/// and whose recorded transistor rows' `active` boxes are `recorded`, where
+/// the device nearest it, past any dummies, has its source on its body's net,
+/// by the circuit, whichever of its terminals stands there: by device, run
+/// and side, with whether a tap on that net abuts the device's diffusion run
+/// there.
 pub fn ends(
     found: &[Finger],
     package: &Package,
     taps: &[(String, Rect)],
+    recorded: &[Rect],
 ) -> Result<Vec<End>, Error> {
     let modules = Modules::of(package);
     let top = modules
@@ -222,7 +368,7 @@ pub fn ends(
     let taps = Taps::of(taps);
     let own: Vec<&Finger> = found.iter().filter(|f| f.path.is_empty()).collect();
     let mut out = Vec::new();
-    for (along, row) in rows(&own) {
+    for (along, row) in rows(&own, recorded) {
         let sides = if along == "y" {
             ["left", "right"]
         } else {
@@ -242,7 +388,7 @@ pub fn ends(
             if (body != &mosfet.s && body != &mosfet.d) || mosfet.s == mosfet.d {
                 continue;
             }
-            let run = own[order[0]].diffusion;
+            let run = end.diffusion;
             out.push(End {
                 device: end.device.clone(),
                 net: body.clone(),
@@ -271,21 +417,23 @@ pub fn point(end: &End) -> (f64, f64) {
 }
 
 /// The butted taps' findings of the fingers `found` of a finished cell,
-/// whose circuit is `package` and whose own taps are `taps`: each device at
-/// a row's end (`ends`) that no tap butts, by its item, once, at the point
-/// of its first such end (`point`), as a finding has one; none where the
-/// PDK doesn't answer the hazard by its rule.
+/// whose circuit is `package`, whose own taps are `taps`, and whose recorded
+/// transistor rows' `active` boxes are `recorded`: each device at a row's
+/// end (`ends`) that no tap butts, by its item, once, at the point of its
+/// first such end (`point`), as a finding has one; none where the PDK
+/// doesn't answer the hazard by its rule.
 pub fn findings(
     found: &[Finger],
     package: &Package,
     taps: &[(String, Rect)],
+    recorded: &[Rect],
     hazard: &ButtedTaps,
 ) -> Result<Vec<SignoffFinding>, Error> {
     let Some(Answer::Limits(rules)) = &hazard.answer else {
         return Ok(Vec::new());
     };
     let mut short: BTreeMap<String, Vec<End>> = BTreeMap::new();
-    for end in ends(found, package, taps)? {
+    for end in ends(found, package, taps, recorded)? {
         if !end.butted {
             short.entry(end.device.clone()).or_default().push(end);
         }
@@ -327,8 +475,13 @@ pub fn findings(
 }
 
 /// How many devices of the block the check holds (`ends`).
-pub fn held(found: &[Finger], package: &Package, taps: &[(String, Rect)]) -> Result<usize, Error> {
-    let ends = ends(found, package, taps)?;
+pub fn held(
+    found: &[Finger],
+    package: &Package,
+    taps: &[(String, Rect)],
+    recorded: &[Rect],
+) -> Result<usize, Error> {
+    let ends = ends(found, package, taps, recorded)?;
     let mut devices: Vec<&str> = ends.iter().map(|e| e.device.as_str()).collect();
     devices.sort_unstable();
     devices.dedup();

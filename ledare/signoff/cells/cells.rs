@@ -485,11 +485,13 @@ impl Cells {
         Ok(tap_contacts_of(&fingers, &contacts, hazard, every))
     }
 
-    /// The fingers as the butted taps read them, and the top's own taps by
-    /// their nets, as butted_taps.py's `_fingers` and `_taps` gave them.
+    /// The fingers as the butted taps read them, the top's own taps by their
+    /// nets, and the top's own recorded transistor rows' `active` boxes in
+    /// the top's frame.
     fn butted_inputs(&self) -> Result<ButtedInputs, Failure> {
         let fingers = butted_fingers(self.found()?);
-        Ok((fingers, own_taps(&self.tree)))
+        let recorded = own_transistor_rows(&self.tree)?;
+        Ok((fingers, own_taps(&self.tree), recorded))
     }
 
     /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
@@ -500,28 +502,29 @@ impl Cells {
         ) {
             return Ok(Vec::new());
         }
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::findings(&fingers, self.package()?, &taps, hazard).map_err(butted_error)
+        let (fingers, taps, recorded) = self.butted_inputs()?;
+        butted_taps::findings(&fingers, self.package()?, &taps, &recorded, hazard)
+            .map_err(butted_error)
     }
 
     /// How many devices of the block the butted taps hold
     /// (`butted_taps::held`).
     pub fn butted_held(&self) -> Result<usize, Failure> {
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::held(&fingers, self.package()?, &taps).map_err(butted_error)
+        let (fingers, taps, recorded) = self.butted_inputs()?;
+        butted_taps::held(&fingers, self.package()?, &taps, &recorded).map_err(butted_error)
     }
 
     /// The rows' outer ends that the butted taps hold (`butted_taps::ends`),
     /// each with whether a tap butts it, which the check's tests read.
     pub fn butted_ends(&self) -> Result<Vec<butted_taps::End>, Failure> {
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::ends(&fingers, self.package()?, &taps).map_err(butted_error)
+        let (fingers, taps, recorded) = self.butted_inputs()?;
+        butted_taps::ends(&fingers, self.package()?, &taps, &recorded).map_err(butted_error)
     }
 }
 
-/// The fingers as the butted taps read them, and the top's own taps by
-/// their nets.
-type ButtedInputs = (Vec<butted_taps::Finger>, Vec<(String, Rect)>);
+/// The fingers as the butted taps read them, the top's own taps by their
+/// nets, and the top's own recorded transistor rows' `active` boxes.
+type ButtedInputs = (Vec<butted_taps::Finger>, Vec<(String, Rect)>, Vec<Rect>);
 
 fn butted_error(e: butted_taps::Error) -> Failure {
     match e {
@@ -580,6 +583,40 @@ fn own_taps(tree: &Tree) -> Vec<(String, Rect)> {
         .filter(|(s, _)| s.layer == "tap")
         .map(|(s, r)| (s.net.clone(), *r))
         .collect()
+}
+
+/// The `active` rectangles of the top cell's own recorded transistor rows,
+/// its own and its flattened subcells', each placed in the top cell's frame
+/// (keeping the last entry per subcell path in first-seen order, as
+/// `sources::parts_of` reads them).
+fn own_transistor_rows(tree: &Tree) -> Result<Vec<Rect>, Failure> {
+    let geometry = tree.geometry(0);
+    let mut actives: Vec<Rect> = geometry
+        .transistor_rows
+        .iter()
+        .map(|row| cell_tree::rect(row.active.as_option()))
+        .collect();
+    let mut by_path: HashMap<&str, usize> = HashMap::new();
+    let mut order: Vec<&str> = Vec::new();
+    for (k, scope) in geometry.subcells.iter().enumerate() {
+        if by_path.insert(&scope.path, k).is_none() {
+            order.push(&scope.path);
+        }
+    }
+    for path in order {
+        let scope = &geometry.subcells[by_path[path]];
+        let placement = geometry::Transform {
+            x: scope.x,
+            y: scope.y,
+            rotation: scope.rotation,
+            mirror: scope.mirror,
+        };
+        for row in &scope.transistor_rows {
+            let active = cell_tree::rect(row.active.as_option());
+            actives.push(placement.checked_rect(&active).ok_or(Failure::Overflow)?);
+        }
+    }
+    Ok(actives)
 }
 
 /// `run`'s tap distance, of a transistor of `class`, against what `tech`'s

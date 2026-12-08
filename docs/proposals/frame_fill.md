@@ -1720,6 +1720,22 @@ it, but the diagram's rows and tracks are fixed in its text.
         rail/self-image fixtures, and dual-axis (`|` + `mirror_y`) subcell
         fixture can land first, and the `mirror_y`-only (no `|`) paired-subcell
         fixture lands once steps 9 and 11 are on `main`.
+12. **Sign-off's butted taps in frames side by side.** Step 4b's left-to-right
+    `fd_ota` layout on `gf180mcuD` failed `butted_taps` with a false positive on
+    `M14`: `butted_taps.rs`'s `rows` clustered all of the flattened cell's own
+    fingers by transitive 1D overlap across the row, ignoring x separation,
+    diffusion connectivity, polarity and the recorded transistor rows. That
+    chained CMFB's PMOS `loads_c` (`M13 | M14`, `butted = True`) with its NMOS
+    `pair_c1` (`M11 | M12`) 12 µm below through rows in other frames, swallowed
+    interior frames' outer row ends (hiding unbutted ends on `M5`, `M7a`, `M7b`,
+    `M10`, `M15` and `M16`), and let `ends` test `M14` against the bridged NMOS
+    dummy's diffusion (`own[order[0]]`) instead of `M14`'s. `butted_taps` now
+    partitions the cell's own fingers (including flattened subcells) by the
+    recorded `TransistorRow.active` boxes (`Geometry.transistor_rows` and each
+    flattened subcell's `SubcellScope.transistor_rows`, matching
+    `source_taps::partitioned`), falls back to connected-diffusion clustering
+    for unrecorded fingers, and tests each judged end device's own diffusion run
+    (`end.diffusion`).
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
@@ -1835,6 +1851,12 @@ moves its Ledare pin. That is unverified until it does.
   rows beside rails, and `stick_format.md`, `layout.md`, and
   `procedural_layouts.md` document cutting a top-to-bottom mirrored block into
   subcells side by side aligned at their axes.
+- signoff.md, "A device at a row's outer end whose source is on its body is held
+  to a tap butted there, ..." (step 12): `butted_taps` partitions the cell's own
+  fingers (including flattened subcells) by the recorded `TransistorRow.active`
+  boxes, with a connected-diffusion fallback for unrecorded fingers, holds every
+  frame's rows' outer ends (including interior ends facing frame gaps), and
+  tests each judged end device's own diffusion run rather than `order[0]`'s.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and

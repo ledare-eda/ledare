@@ -36,6 +36,7 @@ guideline_decline {
   item { name: "M1" }
   item { name: "M2" }
   item { name: "M3" }
+  item { name: "M4" }
   item { name: "M5" }
 }
 
@@ -47,6 +48,8 @@ guideline_decline {
        "where the rows could butt a tap; its source is tied to its body by "
        "its subcell's ground rail instead, as pairs_beside draws them"
   item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
   item { name: "MN4" }
 }
 
@@ -62,6 +65,7 @@ guideline_decline {
   item { name: "M2" }
   item { name: "M3" }
   item { name: "M4" }
+  item { name: "M5" }
 }
 
 guideline_decline {
@@ -99,6 +103,8 @@ guideline_decline {
        "row's own instead, as capacitor_pairs_test's `beside` draws its "
        "transistors"
   item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
   item { name: "MN4" }
 }
 
@@ -111,6 +117,7 @@ guideline_decline {
        "row's own instead, as capacitor_pairs_test's `beside` draws its "
        "transistors"
   item { name: "M1" }
+  item { name: "M2" }
   item { name: "M5" }
   item { name: "M6" }
 }
@@ -162,6 +169,7 @@ guideline_decline {
   item { name: "M3" }
   item { name: "M4" }
   item { name: "M5" }
+  item { name: "M6" }
   item { name: "M7" }
   item { name: "M8" }
   item { name: "M9" }
@@ -177,6 +185,7 @@ guideline_decline {
   item { name: "M1" }
   item { name: "M2" }
   item { name: "M3" }
+  item { name: "M4" }
   item { name: "M5" }
   item { name: "M6" }
   item { name: "M7" }
@@ -196,6 +205,7 @@ guideline_decline {
   item { name: "M3" }
   item { name: "M4" }
   item { name: "M5" }
+  item { name: "M6" }
   item { name: "M7" }
   item { name: "M8" }
   item { name: "M9" }
