@@ -787,49 +787,50 @@ sky130A's li pad 95 nm from the drain's, li.3), the tap at least `tap_length_nm`
 from the edge (CO.5a, CO.5b; licon.5b) and the two columns as far apart as the
 contacts' and the strap cuts' spaces need, their straps joined; every contact on
 a run of diffusion that a tap butts within it by `contact_space_nm` on every
-side, as GF180MCU's deck holds CO.5a and CO.5b of every contact on COMP that
-touches the other implant's (mos.rs's `butted_dimensions`), the row's runs that
-no tap butts as they were, so that a narrow device apart from the butted runs,
-behind a `/`, keeps its least width; and the butting edge at least
-`edge_length_nm` (DF.11). A PDK whose descriptor gives no `butted` has the rows
-refuse them. A row none of whose outer ends is on its bulk is refused, naming
-the ends' nets, and planning turns a butted row to end on its bulk at as many
-outer ends as it can before sharing diffusion as often as it can. A butted row's
-implant is a band of its own, as no neighbour shares its implant
-(`checking::butted`): `stacking::implants` stops it at the butting edges, and
-runs the taps' implant from each to the rows' edge across the band, where it
-meets the neighbours' band, theirs too, cut around gate contacts where the PDK
-keeps p+ off them (SKY130's licon.9). Two butted rows side by side, of the two
-implants, put each one's taps' implant beside the other's, in pieces that both
-PDKs' decks found too narrow (NP.1, NP.2, PP.1, PP.2; nsdm.1, nsdm.2) on the
-inverter; a tap row between them leaves each band whole. The rows report the
-taps (`mos.Row.butts`) apart from their diffusion, and the wells, the implants
-and the tap rows span them (`mos.Row.extent`). `techniques::unbutted` holds the
-drawn cell to the statements in `finish`, as `undummied` holds the dummies: a
-tap at each outer end on the bulk of a row stated butted, none touching a row
-that isn't, and none touching a region on another net, which a butted tap on a
-source off its body would be, each tap outside its end region's outer edge
-(identified by the band's outermost edges `left_x0 = min(r.x0)` and
-`right_x1 = max(r.x1)` so overlapping `[base, pad]` flared outer ends pass while
-inner edges remain refused), none on an inner one. A row that doesn't state it
-draws what it drew before: no golden moved. rows_check_test's butted cases pass
-both PDKs' DRC, turned both ways, mirrored, with dummies, at the narrowest
-fingers, at one end alone, and beside a row of the other implant, and
-dummy_cases' butted row passes DRC and LVS on both. *Rejected:* a butted tap
-between the sources of a row (a source between gates has a gate on each side;
-splitting it would move every finger after it); a statement of devices in the
-schematic (the circuit is the same butted or not, and a technique of the layout
-is the row's, as its dummies are); butted taps that placement chooses wherever a
-source is on its body (it would change every block's layout, for a guideline
-that no result of a spec reads, which G3 measured: the current mirror's row
-butted at both ends 8.7 % larger on gf180mcuD and 9.3 % on sky130A, its results
-after layout within 0.06 %); the figure on every contact of a butted row, as it
-first was (it refused a narrow device between `/` marks whose own run no tap
-butts, which the deck doesn't hold); a butted row beside rows of its implant,
-its implant cut around its taps (the run's band would cover a neighbour's
-diffusion beside the taps, or leave slivers narrower than an implant); the
-neighbours' contacts kept out of the tap's array as G17's are (a butted tap is
-one column of contacts, no array).
+side (Ledare conservatively applies `contact_space_nm`, 100 nm on gf180mcuD, to
+COMP enclosure on all four sides in `mos::butted_dimensions`, whereas GF180MCU's
+deck checks 100 nm implant overlap under CO.5a and CO.5b and 70 nm COMP
+enclosure under CO.4), the row's runs that no tap butts as they were, so that a
+narrow device apart from the butted runs, behind a `/`, keeps its ordinary
+minimum; and the butting edge at least `edge_length_nm` (DF.11). A PDK whose
+descriptor gives no `butted` has the rows refuse them. A row none of whose outer
+ends is on its bulk is refused, naming the ends' nets, and planning turns a
+butted row to end on its bulk at as many outer ends as it can before sharing
+diffusion as often as it can. A butted row's implant is a band of its own, as no
+neighbour shares its implant (`checking::butted`): `stacking::implants` stops it
+at the butting edges, and runs the taps' implant from each to the rows' edge
+across the band, where it meets the neighbours' band, theirs too, cut around
+gate contacts where the PDK keeps p+ off them (SKY130's licon.9). Two butted
+rows side by side, of the two implants, put each one's taps' implant beside the
+other's, in pieces that both PDKs' decks found too narrow (NP.1, NP.2, PP.1,
+PP.2; nsdm.1, nsdm.2) on the inverter; a tap row between them leaves each band
+whole. The rows report the taps (`mos.Row.butts`) apart from their diffusion,
+and the wells, the implants and the tap rows span them (`mos.Row.extent`).
+`techniques::unbutted` holds the drawn cell to the statements in `finish`, as
+`undummied` holds the dummies: a tap at each outer end on the bulk of a row
+stated butted, none touching a row that isn't, and none touching a region on
+another net, which a butted tap on a source off its body would be, each tap
+outside its end region's outer edge (identified by the band's outermost edges
+`left_x0 = min(r.x0)` and `right_x1 = max(r.x1)` so overlapping `[base, pad]`
+flared outer ends pass while inner edges remain refused), none on an inner one.
+A row that doesn't state it draws what it drew before: no golden moved.
+rows_check_test's butted cases pass both PDKs' DRC, turned both ways, mirrored,
+with dummies, at the narrowest fingers, at one end alone, and beside a row of
+the other implant, and dummy_cases' butted row passes DRC and LVS on both.
+*Rejected:* a butted tap between the sources of a row (a source between gates
+has a gate on each side; splitting it would move every finger after it); a
+statement of devices in the schematic (the circuit is the same butted or not,
+and a technique of the layout is the row's, as its dummies are); butted taps
+that placement chooses wherever a source is on its body (it would change every
+block's layout, for a guideline that no result of a spec reads, which G3
+measured: the current mirror's row butted at both ends 8.7 % larger on gf180mcuD
+and 9.3 % on sky130A, its results after layout within 0.06 %); the figure on
+every contact of a butted row, as it first was (it refused a narrow device
+between `/` marks whose own run no tap butts, which the deck doesn't hold); a
+butted row beside rows of its implant, its implant cut around its taps (the
+run's band would cover a neighbour's diffusion beside the taps, or leave slivers
+narrower than an implant); the neighbours' contacts kept out of the tap's array
+as G17's are (a butted tap is one column of contacts, no array).
 
 **A row draws flared ("dog-bone") diffusion pads around contacts where a finger
 is narrower than its region's contact-column height (`w < region_pad_height`),
@@ -859,9 +860,11 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
   sky130A) for non-tap-butting regions (internal shared, shared between groups,
   shared-axis, and non-bulk outer ends), and `tap_pad_h` (additionally raised by
   `limits.tap_contacts` and `limits.edge`: `420 nm` on gf180mcuD, `410 nm` on
-  sky130A) strictly on outer ends physically butting a tap, where `butted_tap`
-  draws the abutted tap at `tap_pad_h`. `mos::group_min_widths` computes this
-  pre-flare position-specific straight minimum per group (driving
+  sky130A) strictly on outer ends physically butting a tap, where `tap_pad_h` is
+  the minimum tap height and `butted_tap` draws the abutted tap at the outer end
+  region's actual height (`max(w, tap_pad_h)`, which is `w` when
+  `w >= tap_pad_h`). `mos::group_min_widths` computes this pre-flare
+  position-specific straight minimum per group (driving
   `building::newly_admitted`, whereas `mos::narrow_fingers` now enforces
   `w < tech.width("diff")`) so PDKs where `limits.tap_contacts` or `limits.edge`
   exceeds `limits.run` never leak `tap_pad_h` into internal or shared-axis
@@ -897,10 +900,11 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
   `830 830 ~ 500 nm`) bit for bit:
   1. Strictly when `axis == "shared" && newly_admitted`, `build_halves`
      propagates `axis_butted` across both halves' entire axis-touching diffusion
-     run and shares `axis_matched` on the central region, unifies joined-head
-     `head_contact_top = min(left, right)`, and verifies full reflected
-     joined-head agreement (`mos::joined_head_spec`, falling back to
-     `join = false` on any disagreement).
+     run and shares `axis_matched` on the central region; when the initial
+     `join` flag is also true (`axis == "shared" && newly_admitted && join`), it
+     further unifies joined-head `head_contact_top = min(left, right)` and
+     verifies full reflected joined-head agreement (`mos::joined_head_spec`,
+     falling back to `join = false` on any disagreement).
   2. For any `newly_admitted` mirrored row (including `axis == "gap"`),
      `build_halves` normalizes S/D terminal `y1` to the unified
      `top = left.top.max(right.top)` so shared central terminals deduplicate
