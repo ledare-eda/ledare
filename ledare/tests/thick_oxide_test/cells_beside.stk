@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A frame of 6 V devices (`thick_oxide`, MN1) beside a frame that holds a row of cells, a subcell
+    of 3.3 V devices (`core`, MP2) in its n-well, with no gap stated: the cell's shapes keep the
+    seam table's figures, under the marker, from the thick-oxide frame's band and shapes.
+"""
+
+
+def core_p():
+    """MP2 of 3.3 V devices under its n-well's tap, which pins every net that crosses the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    a_pin := column("a2", to = "bottom", pin = True),
+                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                    left_end(vdd, pmos),
+                    y_pin := column("y2", to = "bottom", pin = True),
+                    right_end(vdd, pmos),
+                ],
+                rows = [
+                    vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                    pmos := row(
+                        "MP2",
+                        below = [t_y := track(wire("y2", [contacts(pmos, "y2"), y_pin]))],
+                        sd = "up",
+                    ),
+                    t_a := track(wire("a2", a_pin, gate(pmos, "a2"))),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos1, vss1),
+                right_end(nmos1, vss1),
+            ],
+            rows = [
+                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "left", pin = True)),
+                nmos1 := row(
+                    "MN1",
+                    below = [
+                        t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "left", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vss1 := rail("vss", contacts(nmos1, "vss"), pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(cell2),
+                right_end(cell2),
+            ],
+            rows = [
+                cell2 := cells(core_p()),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        pass_through(cell2),
+    ],
+)

@@ -1,0 +1,99 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two cells side by side, each a subcell alone in a frame's row of cells: one of 6 V devices
+    (`thick_oxide`, MN1) that draws a Dualgate band of its own, and one of 3.3 V devices (`core`,
+    MP2) in its n-well, with no gap stated: the two cells stand at the seam table's figures, which
+    take the marker's where a side draws it.
+"""
+
+
+def thick_n():
+    """
+        MN1 of 6 V devices over its substrate's tap, under its Dualgate band, which pins every net
+        that crosses the cut.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    a_pin := column("a1", to = "top", pin = True),
+                    left_end(nmos, vss),
+                    y_pin := column("y1", to = "top", pin = True),
+                    right_end(nmos, vss),
+                    vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    t_a := track(wire("a1", a_pin, gate(nmos, "a1"))),
+                    nmos := row(
+                        "MN1",
+                        below = [t_y := track(wire("y1", [contacts(nmos, "y1"), y_pin]))],
+                        sd = "down",
+                    ),
+                    vss := rail("vss", contacts(nmos, "vss"), vss_pin),
+                ],
+            ),
+        ],
+    )
+
+
+def core_p():
+    """MP2 of 3.3 V devices under its n-well's tap, which pins every net that crosses the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    a_pin := column("a2", to = "bottom", pin = True),
+                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                    left_end(vdd, pmos),
+                    y_pin := column("y2", to = "bottom", pin = True),
+                    right_end(vdd, pmos),
+                ],
+                rows = [
+                    vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                    pmos := row(
+                        "MP2",
+                        below = [t_y := track(wire("y2", [contacts(pmos, "y2"), y_pin]))],
+                        sd = "up",
+                    ),
+                    t_a := track(wire("a2", a_pin, gate(pmos, "a2"))),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss1 := column("vss"),
+                left_end(cell1, tie1),
+                right_end(cell1, tie1),
+            ],
+            rows = [
+                cell1 := cells(
+                    thick_n(),
+                    below = [
+                        t_vss1 := track(wire("vss", vss1, contacts(cell1, "vss"), layer = "m4")),
+                    ],
+                ),
+                tie1 := rail("vss", vss1, pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(cell2),
+                right_end(cell2),
+            ],
+            rows = [
+                cell2 := cells(core_p()),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        pass_through(cell1, cell2),
+    ],
+)

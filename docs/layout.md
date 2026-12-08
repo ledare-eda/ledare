@@ -680,9 +680,16 @@ and `#` before a comment, which `rows/testing.py` reads into rows.
 
 Limits, for now:
 
-- Rows draw only `core` (thin-oxide) transistors on every PDK, refusing other
-  descriptor classes such as `thick_oxide`
+- Rows draw the MOSFET classes that the PDK's descriptor gives a layout: `core`
+  (thin-oxide) on every PDK, and on gf180mcuD its 6 V devices, `thick_oxide`,
+  which the rows draw at the design manual's 5 V/6 V figures under a band of
+  Dualgate over their frame. Other classes, sky130A's `thick_oxide` among them,
+  are refused, naming the PDK and the classes that its rows draw
   ([layout_coverage.md, Isolation](layout_coverage.md#isolation)).
+- A frame's transistors are of one class, and a frame of a class with a marker
+  holds transistor and tap rows alone. A block that mixes classes puts each in a
+  frame of its own, side by side ([Frames side by side](#frames-side-by-side));
+  mixing classes within one frame is refused.
 - A tap row must be the bulk net of NMOS or of PMOS transistors in the rows, or
   a substrate tie (above). PMOS rows next to each other (or to well tap rows)
   are in one well, so they share its bulk net, and all NMOS transistors share
@@ -1544,6 +1551,18 @@ placed = place_rows([first, second, compensation], align = "top")
   put it, every row's x within its frame kept, a frame moving across as a whole,
   and the drawing request draws on them, the routing's pins and objects of its
   rows moved with them.
+- A frame of a class with a marker, gf180mcuD's `thick_oxide`, stands under a
+  band of the marker (Dualgate) that reaches past its diffusion and taps by the
+  marker's enclosure (DV.6's 0.24 µm) and past its poly by its poly enclosure
+  (DV.8's 0.40 µm, and what `finish` may add to a gate's end cap), and holds its
+  wells. Between it and another frame the larger of the two classes' figures
+  holds (NW.2b's 1.7 µm between two frames' n-wells, DF.16's 0.60 µm from one's
+  n-well to the other's diffusion), the band keeps the other frame's diffusion,
+  taps, poly and n-wells 0.24 µm from it, and two bands keep DV.2's 0.44 µm. A
+  cell with a band at a seam keeps the same figures, which the seam's table
+  takes where either side draws the marker. Beside a core frame of the same
+  rows, a thick-oxide frame stands 0.3 µm further off, where its n-well faces
+  the core frame's.
 - A frame may hold rows of cells, and so subcells, each frame's as one frame's
   rows place them, about its own axis: a lone cell or subcell with an axis of
   its own stands on its frame's. Its cells' shapes, every one at every depth, as

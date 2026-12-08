@@ -2593,19 +2593,20 @@ via4.2, and of the manual's assumptions FOMCDSP, NWMCDSP, RPMCDSP, P1G, P1MCDSP,
 NPCMCDSP, PSDMCDSP, NSDMCDSP, LICM1SLCDSP, LI1MCDSP, CTM1CDSP, MM1CDSP, VIMCDSP,
 CAPMCDSP, MM2CDSP, VIM2CDSP, MM3CDSP, VIM3CDSP, MM4CDSP, VIM4CDSP, MM5CDSP,
 PFDSE, PFTSE, NPNWLU, NWPTS, DPTS and PNPTS; on gf180mcuD, at its LV figures
-(the descriptor draws no Dualgate), NW.2a, NW.2b, DF.3a, DF.16, DF.17, PL.3a,
-PL.5a, PL.5b, NP.2, NP.3a, NP.3c, NP.4a, NP.4b, NP.7, PP.2, PP.3a, PP.3c, PP.4a,
-PP.4b, PP.7, SB.2, SB.3, SB.4, SB.5a, SB.5b, SB.14a, SB.14b, SB.15a, SB.15b,
-CO.2a, CO.2b, CO.7, CO.8, Mn.2a, Mn.2b, Vn.2a, Vn.2b, MT.2a, MT.2b, PRES.2, .3,
-.4, .7, .9b, LRES.2, .3, .4, .7, .9b, HRES.1, .3, .5, .6, .8, .12b (RES_MK 20 um
-from RES_MK, whatever its size, as the pinned deck reads a large one by its area
-and edge length alone), PP.5d, NP.11, PP.11, MIMTM.1, .5, .6, .9, DE.4 and
-LPW.2b. Set aside, of the ledgers' spacing entries: those of a layer that the
-descriptor doesn't draw, which no layout of Ledare's has (deep nwell, sky130A's
-hvi, uhvi and vhvi and their devices, hvtp, hvtr, lvtn, ncm, tunm, hvntm, pwbm,
-pwde, nsm, the areaid markers, pads, redistribution and polyimide, fuses, vpp
-capacitors, photodiodes, blockages, fill and mask layers; gf180mcuD's DNWELL,
-Dualgate's MV figures, LDMOS, MVSD and MVPSD, NAT, ESD, OTP, YMTP, SRAM, EEPROM,
+(and at the MV figures of Dualgate's view and its DV.2 and DV.3 where a side
+draws Dualgate, which seams_tests.rs holds), NW.2a, NW.2b, DF.3a, DF.16, DF.17,
+PL.3a, PL.5a, PL.5b, NP.2, NP.3a, NP.3c, NP.4a, NP.4b, NP.7, PP.2, PP.3a, PP.3c,
+PP.4a, PP.4b, PP.7, SB.2, SB.3, SB.4, SB.5a, SB.5b, SB.14a, SB.14b, SB.15a,
+SB.15b, CO.2a, CO.2b, CO.7, CO.8, Mn.2a, Mn.2b, Vn.2a, Vn.2b, MT.2a, MT.2b,
+PRES.2, .3, .4, .7, .9b, LRES.2, .3, .4, .7, .9b, HRES.1, .3, .5, .6, .8, .12b
+(RES_MK 20 um from RES_MK, whatever its size, as the pinned deck reads a large
+one by its area and edge length alone), PP.5d, NP.11, PP.11, MIMTM.1, .5, .6,
+.9, DE.4 and LPW.2b. Set aside, of the ledgers' spacing entries: those of a
+layer that the descriptor doesn't draw, which no layout of Ledare's has (deep
+nwell, sky130A's hvi, uhvi and vhvi and their devices, hvtp, hvtr, lvtn, ncm,
+tunm, hvntm, pwbm, pwde, nsm, the areaid markers, pads, redistribution and
+polyimide, fuses, vpp capacitors, photodiodes, blockages, fill and mask layers;
+gf180mcuD's DNWELL, LDMOS, MVSD and MVPSD, NAT, ESD, OTP, YMTP, SRAM, EEPROM,
 Schottky and BJT markers, fuses, guard ring markers, pads, fill and slots);
 those that set no least space between two shapes (maxima, a minimum and maximum,
 centres, enclosures and extensions, notches, latch-up tap distances, extraction

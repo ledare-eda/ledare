@@ -38,6 +38,10 @@ fn fixture_tech() -> Tech {
         pdk.device_classes.push(dev);
     }
     let layout = pdk.layout.get_or_insert_default();
+    // The fixture states Dualgate's figures of its own, in place of the
+    // shipped descriptor's.
+    layout.layers.retain(|l| l.name != "dualgate");
+    layout.mos_markers.clear();
     let add_layer = |layers: &mut Vec<Layer>, name: &str, gds: i32, space: i64| {
         layers.push(Layer {
             name: name.to_string(),
@@ -488,6 +492,10 @@ fn poly_gds_alias_resistor_is_checked_for_crossing_enclosure_and_outside_space()
 fn disjoint_bands_on_same_marker_enforce_outside_space_against_neighboring_band() {
     let mut pdk = base_gf180();
     let layout = pdk.layout.get_or_insert_default();
+    // The fixture states Dualgate's figures of its own, in place of the
+    // shipped descriptor's.
+    layout.layers.retain(|l| l.name != "dualgate");
+    layout.mos_markers.clear();
     layout.layers.push(Layer {
         name: "dualgate".into(),
         gds: buffa::MessageField::some(GdsLayer {

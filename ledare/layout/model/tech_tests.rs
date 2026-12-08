@@ -1305,19 +1305,37 @@ fn dualgate_marker() -> MosMarker {
     }
 }
 
-/// gf180mcuD's descriptor extended in memory with `dualgate` (55/0) and
-/// `thick_oxide` pointing at it.
+/// gf180mcuD's shipped descriptor, which carries `dualgate` (55/0) and
+/// `thick_oxide` pointing at it (step 4 of proposals/mosfet_classes.md).
 fn gf180_with_dualgate() -> Pdk {
-    let mut pdk = descriptor("gf180mcuD");
-    let layout = pdk.layout.get_or_insert_default();
-    layout.layers.push(marker_layer("dualgate", 55, 0, 440));
-    layout.mos_markers.push(dualgate_marker());
-    layout.mos_classes.push(MosClassLayout {
-        device_class: "thick_oxide".to_string(),
-        markers: vec!["dualgate".to_string()],
-        ..Default::default()
-    });
-    pdk
+    descriptor("gf180mcuD")
+}
+
+#[test]
+fn gf180_ships_dualgate_as_the_proposal_states_it() {
+    let pdk = descriptor("gf180mcuD");
+    let layout = pdk.layout.as_option().expect("layout rules");
+    let layer = layout
+        .layers
+        .iter()
+        .find(|l| l.name == "dualgate")
+        .expect("dualgate layer");
+    assert_eq!(*layer, marker_layer("dualgate", 55, 0, 440));
+    assert_eq!(layout.mos_markers, [dualgate_marker()]);
+    assert_eq!(
+        layout.mos_classes,
+        [
+            MosClassLayout {
+                device_class: "core".to_string(),
+                ..Default::default()
+            },
+            MosClassLayout {
+                device_class: "thick_oxide".to_string(),
+                markers: vec!["dualgate".to_string()],
+                ..Default::default()
+            },
+        ]
+    );
 }
 
 #[test]
@@ -1530,12 +1548,14 @@ fn combining_markers_takes_the_larger_and_normalizes_symmetric_spaces() {
 
 #[test]
 fn drawable_mos_classes_reads_only_mos_classes_with_no_hardcoded_name() {
-    for pdk_name in ["gf180mcuD", "sky130A"] {
-        let t = tech(pdk_name);
-        assert_eq!(t.drawable_mos_classes(), ["core"], "{pdk_name}");
-        assert!(t.draws_mos_class("core"), "{pdk_name}");
-        assert!(!t.draws_mos_class("thick_oxide"), "{pdk_name}");
-    }
+    let gf = tech("gf180mcuD");
+    assert_eq!(gf.drawable_mos_classes(), ["core", "thick_oxide"]);
+    assert!(gf.draws_mos_class("core"));
+    assert!(gf.draws_mos_class("thick_oxide"));
+    let sky = tech("sky130A");
+    assert_eq!(sky.drawable_mos_classes(), ["core"]);
+    assert!(sky.draws_mos_class("core"));
+    assert!(!sky.draws_mos_class("thick_oxide"));
 
     // Descriptor whose unmarked class is named something other than "core".
     let mut renamed = descriptor("gf180mcuD");

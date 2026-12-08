@@ -2127,6 +2127,10 @@ fn gf180_mos_classes_tech() -> Tech {
         pdk.device_classes.push(dev);
     }
     let layout = pdk.layout.get_or_insert_default();
+    // The fixture states Dualgate's figures of its own, in place of the
+    // shipped descriptor's.
+    layout.layers.retain(|l| l.name != "dualgate");
+    layout.mos_markers.clear();
     let add_layer = |layers: &mut Vec<Layer>, name: &str, gds: i32, space: i64| {
         layers.push(Layer {
             name: name.to_string(),

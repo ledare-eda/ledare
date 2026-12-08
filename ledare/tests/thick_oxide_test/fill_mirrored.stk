@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A differential pair of 6 V devices (`thick_oxide`) in a frame whose row mirrors the pair about
+    the frame's own axis (`|`), its wiring under `mirror_x`, a vss rail 100 um above the pair: a
+    mirrored block whose dummy COMP and dummy poly, mirrored left to right, stand inside its
+    Dualgate band, at DCF.6d's and DPF.6d's distances from its edge (frame_fill_test's pairs_beside,
+    one frame of it).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top1, pair1, ground1),
+                vss1_l := column("vss"),
+                inp1_pin := column("inp1", to = "top", pin = "top"),
+                outn1_pin := column("outn1", to = "bottom", pin = "bottom"),
+                outp1_pin := column("outp1", to = "bottom", pin = "bottom"),
+                inn1_pin := column("inn1", to = "top", pin = "top"),
+                vss1_r := column("vss"),
+                right_end(top1, pair1, ground1),
+            ],
+            rows = [
+                top1 := rail("vss", vss1_l, vss1_r),
+                t_gates1 := track(
+                    wire("inp1", [gate(pair1, "inp1"), inp1_pin]),
+                    wire("inn1", [gate(pair1, "inn1"), inn1_pin]),
+                ),
+                pair1 := row("MN1 | MN2", sd = "down"),
+                t_drains1 := track(
+                    wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
+                    wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
+                ),
+                ground1 := rail("vss", contacts(pair1, "vss"), vss1_l, vss1_r, pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp1": "inn1", "outn1": "outp1"},
+                    columns = {inp1_pin: inn1_pin, outn1_pin: outp1_pin, vss1_l: vss1_r},
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(top1, pair1, 100000),
+    ],
+)

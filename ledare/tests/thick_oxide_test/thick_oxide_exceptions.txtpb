@@ -1,0 +1,279 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "alone"
+target: "beside_core"
+target: "butted"
+target: "cells_beside"
+target: "child_seam"
+target: "fill_frames"
+target: "fill_mirrored"
+target: "fill_plain"
+target: "matched"
+target: "narrow"
+target: "narrow_butted"
+target: "ring"
+target: "series"
+target: "stepped"
+target: "two_core"
+target: "two_thick"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of thick-oxide frames, which simulates nothing: it has no "
+       "spec, and so no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "alone"
+  why: "each inverter's devices stand alone in their rows, a source at an "
+       "end, where the rows could butt a tap; the source is tied to its body "
+       "by its rail instead, as the sign-off tests' inverter draws it"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "beside_core"
+  why: "each inverter's devices stand alone in their rows, a source at an "
+       "end, where the rows could butt a tap; the source is tied to its body "
+       "by its rail instead, as the sign-off tests' inverter draws it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "two_thick"
+  why: "each inverter's devices stand alone in their rows, a source at an "
+       "end, where the rows could butt a tap; the source is tied to its body "
+       "by its rail instead, as the sign-off tests' inverter draws it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "matched"
+  why: "the matched pair's outer fingers are MA's, a source at each end, "
+       "which the rows could butt; the pair is tied to its body by its "
+       "rail, so that its fixture shows a matched group and no butted tap, "
+       "which butted shows"
+  item { name: "MA" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "narrow"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the frame's other fixtures draw it"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "ring"
+  why: "its device's sources stand in its guard ring, which ties them to "
+       "its body; its fixture shows a ring, and butted a butted tap"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "series"
+  why: "M2's source stands at the row's end, where the rows could butt a "
+       "tap; its fixture shows a series node drawn without a contact, and "
+       "butted a butted tap"
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "stepped"
+  why: "each device's source stands at an end of the row, where the rows "
+       "could butt a tap; its fixture shows a stepped shared region, and "
+       "butted a butted tap"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "contact_coverage"
+  pdk: "gf180mcuD"
+  target: "stepped"
+  why: "the stepped region's narrower part runs on from its contacts to the "
+       "narrower gate at PL.5's 6 V space, 0.30 um relaxed to 0.33, past "
+       "the PDK package's rough estimate for the 3.3 V figure"
+  item { name: "vss: diff" at_most: 1.15 }
+}
+
+guideline_decline {
+  check: "guard_rings"
+  pdk: "gf180mcuD"
+  target: "ring"
+  why: "a fixture of a thick-oxide frame's guard ring as the rows draw it, "
+       "which the block would widen for 14.3.4 item 4"
+  item { name: "top: top width" }
+  item { name: "top: bottom width" }
+  item { name: "top: left width" }
+  item { name: "top: right width" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "narrow"
+  why: "300 nm fingers, the class's least, narrower than a contact column: "
+       "each of their sources and drains holds one contact, flared around "
+       "it"
+  item { name: "vdd: contact" at_most: 1 }
+  item { name: "vss: contact" at_most: 1 }
+  item { name: "y: contact" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "narrow_butted"
+  why: "300 nm fingers, the class's least, narrower than a contact column: "
+       "each of their sources, drains and butted taps holds one contact, "
+       "flared around it"
+  item { name: "dn: contact" at_most: 1 }
+  item { name: "dp: contact" at_most: 1 }
+  item { name: "vdd: contact" at_most: 4 }
+  item { name: "vss: contact" at_most: 4 }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "series"
+  why: "M1's source is the series node, off its body, which the rows draw "
+       "without a contact between the two gates"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "u_shaped_diffusion"
+  pdk: "gf180mcuD"
+  target: "narrow"
+  why: "each 300 nm finger's contacted regions flare above it, leaving a U "
+       "of COMP over its gate, as every finger narrower than a contact "
+       "column draws one"
+  item { name: "MN" at_most: 1 }
+  item { name: "MP" at_most: 1 }
+}
+
+guideline_decline {
+  check: "u_shaped_diffusion"
+  pdk: "gf180mcuD"
+  target: "narrow_butted"
+  why: "each 300 nm finger's contacted regions flare above it, leaving a U "
+       "of COMP over its gate, as every finger narrower than a contact "
+       "column draws one"
+  item { name: "MN" at_most: 2 }
+  item { name: "MP" at_most: 2 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cells_beside"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the frame's other fixtures draw it"
+  item { name: "MN1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "child_seam"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the frame's other fixtures draw it"
+  item { name: "MN1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "fill_frames"
+  why: "each pair's row stands alone, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "own instead, as frame_fill_test's pairs_beside draws them"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
+  item { name: "MN4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "fill_mirrored"
+  why: "the pair's row stands alone, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "own instead, as frame_fill_test's pairs_beside draws it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+}
+
+known_violation {
+  check: "symmetry"
+  target: "fill_frames"
+  why: "vss's resistance between MN1's and MN4's sources against MN2's and "
+       "MN3's, and inn1's coupling to inp2 against inn2's to inp1: each "
+       "frame is mirrored about its own axis, so the wiring between them, "
+       "and the gates that face each other across the frames' gap, which no "
+       "gap is stated to widen, are the image of nothing, which one axis "
+       "across frames would hold (frame_fill_test's pairs_beside); the fill, "
+       "floating, adds no resistance"
+  item { name: "resistance on vss between MN1.s and MN4.s" }
+  item { name: "capacitance between inn1 and inp2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "fill_plain"
+  why: "each device's row stands alone, its sources at its ends, where the "
+       "rows could butt a tap; its sources are tied to its body by its rail "
+       "instead, as the frame's other fixtures draw them"
+  item { name: "MN1" }
+  item { name: "MN2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "two_core"
+  why: "each inverter's devices stand alone in their rows, a source at an "
+       "end, where the rows could butt a tap; the source is tied to its body "
+       "by its rail instead, as the sign-off tests' inverter draws it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}

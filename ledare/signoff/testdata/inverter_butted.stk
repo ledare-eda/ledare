@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    An inverter whose rows butt their taps at their sources' ends: the PMOS row over its n-well's
+    tap, the NMOS row under its substrate's, the two tap rows between them, as a butted row stands
+    next to no other butted row; the input and the output joined across them by columns.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a_pin := column("a", to = "top", pin = True),
+                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                left_end(pmos, vdd, vss, nmos),
+                y_pin := column("y", to = "top", pin = True),
+                right_end(pmos, vdd, vss, nmos),
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                t_a_pmos := track(wire("a", a_pin, gate(pmos, "a"))),
+                pmos := row(
+                    "MP",
+                    below = [t_y_pmos := track(wire("y", [contacts(pmos, "y"), y_pin]))],
+                    sd = "down",
+                    butted = True,
+                ),
+                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                vss := rail("vss", contacts(nmos, "vss"), vss_pin),
+                nmos := row(
+                    "MN",
+                    above = [t_y_nmos := track(wire("y", [contacts(nmos, "y"), y_pin]))],
+                    sd = "up",
+                    butted = True,
+                ),
+                t_a_nmos := track(wire("a", a_pin, gate(nmos, "a"))),
+            ],
+        ),
+    ],
+)

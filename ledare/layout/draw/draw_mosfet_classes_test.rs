@@ -142,6 +142,10 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
         }
     }
     let layout = pdk.layout.get_or_insert_default();
+    // The fixture states Dualgate's figures of its own, in place of the
+    // shipped descriptor's.
+    layout.layers.retain(|l| l.name != "dualgate");
+    layout.mos_markers.clear();
     if opts.allow_nwell_holes {
         layout.nwell_hole_rule.clear();
     }

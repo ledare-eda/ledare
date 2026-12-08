@@ -35,6 +35,12 @@ request {
       nominal_supply { value: 5 unit: "V" }
       nmos { cell: "nfet_06v0" min_length_nm: 700 min_finger_width_nm: 300 }
       pmos { cell: "pfet_06v0" min_length_nm: 550 min_finger_width_nm: 300 }
+      flared_source_drain {
+        width_nm: 360
+        neck_nm: 330
+        end_nm: 690
+        shared_nm: 1020
+      }
     }
     resistor_classes {
       name: "poly_high"
@@ -258,6 +264,12 @@ request {
       layers {
         name: "diode_mk"
         gds { layer: 115 datatype: 5 }
+      }
+      layers {
+        name: "dualgate"
+        gds { layer: 55 }
+        min_width_nm: 700
+        min_space_nm: 440
       }
       layers {
         name: "hres"
@@ -745,7 +757,33 @@ request {
       }
       latchup_mark_source: "GF180MCU\'s 14.3"
       fill_exclusion_limit { rule: "DE.3" area_nm2: 15000000000 }
+      mos_markers {
+        layer: "dualgate"
+        diffusion_enclosure_nm: 240
+        poly_enclosure_nm: 400
+        outside { layer: "diff" space_nm: 240 rule: "DV.3" }
+        outside { layer: "tap" space_nm: 240 rule: "DV.3" }
+        outside { layer: "poly" space_nm: 240 }
+        outside { layer: "nwell" space_nm: 240 }
+        layers { name: "diff" min_width_nm: 300 min_space_nm: 360 }
+        layers { name: "tap" min_width_nm: 300 min_space_nm: 360 }
+        layers { name: "poly" min_width_nm: 200 }
+        layers { name: "nwell" min_space_nm: 1700 }
+        rules { layer: "poly" other: "diff" space_nm: 300 }
+        rules { layer: "poly" other: "tap" space_nm: 300 }
+        rules { layer: "tap" other: "diff" space_nm: 360 }
+        rules { layer: "diff" other: "tap" space_nm: 360 }
+        rules { layer: "nwell" other: "diff" space_nm: 600 enclosure_nm: 600 }
+        rules { layer: "nwell" other: "tap" space_nm: 160 enclosure_nm: 160 }
+        uncontacted_nm: 400
+        own_wells: true
+        cites: "DV.6"
+        cites: "DV.7"
+        cites: "DV.8"
+        cites: "PL.9"
+      }
       mos_classes { device_class: "core" }
+      mos_classes { device_class: "thick_oxide" markers: "dualgate" }
     }
     signoff {
       tap_distance {

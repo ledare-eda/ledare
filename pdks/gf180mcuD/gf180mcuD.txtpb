@@ -35,6 +35,11 @@ device_classes {
     min_length_nm: 550
     min_finger_width_nm: 300
   }
+  # Default unbutted flared ("dog-bone") source/drain geometry for narrow
+  # 6 V fingers (< 360 nm), which the rows draw under Dualgate with its
+  # poly-to-diffusion neck, PL.5a_MV's 0.30 um relaxed to 0.33
+  # (mos.flared_dimensions of the class's view in ledare/layout).
+  flared_source_drain { width_nm: 360 neck_nm: 330 end_nm: 690 shared_nm: 1020 }
 }
 
 resistor_classes {
@@ -357,7 +362,8 @@ verification {
 }
 
 # The rules of the PDK's KLayout signoff deck (gf180mcu.drc, variant D) that
-# Ledare's layout primitives need, for 3.3 V devices ("core"). Rule names are
+# Ledare's layout primitives need, for 3.3 V devices ("core"), and under
+# Dualgate the 6 V devices' ("thick_oxide", `mos_markers`). Rule names are
 # the deck's. On D, Metal5 is the 11 kA top metal (MT rules); MetalTop (53/0)
 # and Via5 are for six metals and aren't read.
 layout {
@@ -417,6 +423,15 @@ layout {
   layers {
     name: "diode_mk"
     gds { layer: 115 datatype: 5 }
+  }
+  # Dualgate, the 5 V/6 V gate oxide's marker, which the rows draw as a
+  # band over a frame of `thick_oxide` devices (`mos_markers` below):
+  # DV.5's width and DV.2's space.
+  layers {
+    name: "dualgate"
+    gds { layer: 55 datatype: 0 }
+    min_width_nm: 700
+    min_space_nm: 440
   }
   # RESISTOR, around high-resistance poly resistors. HRES.1.
   layers {
@@ -752,8 +767,9 @@ layout {
   rules { layer: "m5" other: "capm_via" enclosure_nm: 10 end_enclosure_nm: 60 }
 
   # Extra spaces across a seam between cells beyond `rules`, layer and cut
-  # figures: the rules outside Dualgate, the LV column, as the descriptor
-  # draws no Dualgate (third_party/drc/gf180mcuD/rules.txtpb).
+  # figures: the rules outside Dualgate, the LV column
+  # (third_party/drc/gf180mcuD/rules.txtpb). Where a side draws Dualgate,
+  # the seam takes the marker's figures besides (`mos_markers` below).
   seam_spaces {
     layer: "contact"
     other: "poly"
@@ -904,8 +920,53 @@ layout {
       edge_length_nm: 300
     }
   }
-  # The layout rules above are for the core (3.3 V) MOSFETs, with no marker.
+  # Dualgate gives whatever stands under it the 5 V/6 V column of the
+  # design manual's rules (15_Dualgate40_1.csv, 15_Dualgate40_2.csv and
+  # the MV figures of 14_COMP, 16_Poly2 and 12_Nwell), which the foundry
+  # deck selects by the marker over a shape, never by a class.
+  mos_markers {
+    layer: "dualgate"
+    diffusion_enclosure_nm: 240  # DV.6
+    poly_enclosure_nm: 400       # DV.8
+    outside { layer: "diff" space_nm: 240 rule: "DV.3" }
+    outside { layer: "tap" space_nm: 240 rule: "DV.3" }
+    # No rule gives a space to poly or to an n-well outside the marker:
+    # one that touches it is the marker's own to the deck (DV.8, PL.9,
+    # NW.2). Ledare keeps both DV.3's figure from it, a choice of its own.
+    outside { layer: "poly" space_nm: 240 }
+    outside { layer: "nwell" space_nm: 240 }
+    # DF.1a, DF.3a.
+    layers { name: "diff" min_width_nm: 300 min_space_nm: 360 }
+    layers { name: "tap" min_width_nm: 300 min_space_nm: 360 }
+    # PL.1.
+    layers { name: "poly" min_width_nm: 200 }
+    # NW.2b: the rows keep any two wells apart as if on two nets, which
+    # covers NW.2a's 0.74 um.
+    layers { name: "nwell" min_space_nm: 1700 }
+    # PL.5a, PL.5b; the extension, PL.4's, stays the base rule's.
+    rules { layer: "poly" other: "diff" space_nm: 300 }
+    rules { layer: "poly" other: "tap" space_nm: 300 }
+    # DF.3a, both ways, as the base rules give it.
+    rules { layer: "tap" other: "diff" space_nm: 360 }
+    rules { layer: "diff" other: "tap" space_nm: 360 }
+    # DF.4c, DF.16.
+    rules { layer: "nwell" other: "diff" enclosure_nm: 600 space_nm: 600 }
+    # DF.4d, DF.17.
+    rules { layer: "nwell" other: "tap" enclosure_nm: 160 space_nm: 160 }
+    # PL.3b's 5 V/6 V figure, a guideline that the package's guidelines
+    # deck checks (PL.3b_MV).
+    uncontacted_nm: 400
+    # DV.9.
+    own_wells: true
+    cites: [ "DV.6", "DV.7", "DV.8", "PL.9" ]
+  }
+  # The layout rules above are for the core (3.3 V) MOSFETs, with no marker;
+  # the 6 V devices stand under Dualgate.
   mos_classes { device_class: "core" }
+  mos_classes {
+    device_class: "thick_oxide"
+    markers: [ "dualgate" ]
+  }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
   # NDMY over every MIM's bottom plate and the areas that a block states
   # fill-sensitive, PMNDMY over those areas alone: DM.8 keeps dummy metal

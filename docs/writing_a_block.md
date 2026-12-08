@@ -328,8 +328,10 @@ description
 - Devices come from a device class (`"core"`, `"thick_oxide"`) rather than a PDK
   cell, so the schematic works on every PDK. Schematics can place, and
   pre-layout benches can simulate, any MOSFET class that a PDK's descriptor
-  defines, including `"thick_oxide"`, but layout rows draw only `"core"`
-  (thin-oxide) transistors today ([layout.md, Rows](layout.md#rows);
+  defines, including `"thick_oxide"`. Layout rows draw `"core"` (thin-oxide)
+  transistors on every PDK and gf180mcuD's `"thick_oxide"` (6 V) ones, each
+  class in frames of its own, side by side; sky130A's `"thick_oxide"` and mixing
+  classes within one frame are refused ([layout.md, Rows](layout.md#rows);
   [layout_coverage.md, Isolation](layout_coverage.md#isolation)). `w` is the
   total width; `fingers` splits it into fingers, and `multiplier` puts that many
   copies in parallel; `size = p().input` takes the four from a

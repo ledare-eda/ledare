@@ -3446,6 +3446,14 @@ class ReportTest(unittest.TestCase):
         ]
         del descriptor.layout.layers[:]
         descriptor.layout.layers.extend(kept)
+        # Nor any MOSFET marker, whose figures of poly the layout rules would
+        # refuse first, nor the classes that name one.
+        del descriptor.layout.mos_markers[:]
+        unmarked = [
+            copy.deepcopy(e) for e in descriptor.layout.mos_classes if not e.markers
+        ]
+        del descriptor.layout.mos_classes[:]
+        descriptor.layout.mos_classes.extend(unmarked)
         block = _shapes_pair(self.pdk, level="moderate")
         cell = _gate_pads(block)
         cell.freeze()

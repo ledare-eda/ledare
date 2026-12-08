@@ -47,6 +47,53 @@ fixtures {
     drop_overlapping { layer: "nplus" over: "nwell" }
     extracted: [ "pfet_03v3", "nfet_03v3" ]
   }
+  # A band of Dualgate drawn over the core inverter as the rows draw one
+  # over a thick-oxide frame, by DV.6's and DV.8's enclosures: the deck
+  # and Magic take its devices for the 6 V ones, which the circuit's
+  # aren't, so that a band that a core frame stood under by mistake
+  # fails both.
+  variants {
+    name: "under_band"
+    band: "dualgate"
+    extracted: [ "pfet_06v0", "nfet_06v0" ]
+  }
+}
+
+# The truth table's 6 V NMOS and PMOS outside DNWELL (:11, :13): an
+# inverter of `thick_oxide` devices drawn by the rows, under the Dualgate
+# band that they draw over its frame, which both LVS match, extracting
+# `nfet_06v0` and `pfet_06v0`.
+fixtures {
+  name: "inverter_thick_oxide"
+  inverter { nmos_width_nm: 1000 device_class: "thick_oxide" }
+  # Dualgate = 1: without the band its devices are the 3.3 V ones, which
+  # the circuit's aren't.
+  variants {
+    name: "without_dualgate"
+    drop: "dualgate"
+    extracted: [ "pfet_03v3", "nfet_03v3" ]
+  }
+}
+
+# The class's least fingers, 300 nm, narrower than a contact column: the
+# rows flare each contacted region to a column's 0.36 um with the 6 V
+# view's 0.33 um neck from its gate, which both LVS take for the devices'
+# junctions as they are, `nfet_06v0` and `pfet_06v0` at their sizes.
+fixtures {
+  name: "inverter_thick_oxide_narrow"
+  inverter { nmos_width_nm: 300 pmos_width_nm: 300 device_class: "thick_oxide" }
+}
+
+# The same fingers, each source at its row's end butted to its tap: each
+# contacted region flared to the butting's 0.42 um.
+fixtures {
+  name: "inverter_thick_oxide_narrow_butted"
+  inverter {
+    nmos_width_nm: 300
+    pmos_width_nm: 300
+    device_class: "thick_oxide"
+    butted: true
+  }
 }
 
 # The truth table's P+ poly unsalicided resistor (:47), and PRES.9a's
@@ -93,6 +140,11 @@ fixtures {
     extracted: "ppolyf_u_3k"
     ledare_matches: true
   }
+  # The truth table's HRS of the 5 V/6 V area (:51): under a band of
+  # Dualgate the deck and Magic take the strip for the 6 V area's, which
+  # no class of the descriptor's is, so that a resistor that stood under a
+  # band by mistake fails both.
+  variants { name: "under_band" band: "dualgate" extracted: "ppolyf_u_1k_6p0" }
 }
 
 # SH.9's separate heads and their nets (drm_05_1.rst:62): two resistors
@@ -140,6 +192,9 @@ fixtures {
   name: "pdiode"
   diode { diode_class: "pdiode" width_nm: 2000 length_nm: 1000 }
   variants { name: "without_diode_mk" drop: "diode_mk" }
+  # The truth table's P+/Nwell diode of the 5 V/6 V area (:29), which no
+  # class of the descriptor's is: under a band of Dualgate both LVS fail.
+  variants { name: "under_band" band: "dualgate" extracted: "diode_pd2nw_06v0" }
 }
 
 # The truth table's N+/LVPWELL diode of the 3.3 V area (:26), DIODE_MK,
@@ -157,4 +212,7 @@ fixtures {
     drop_overlapping { layer: "pplus" over: "lvpwell" }
     extracted: "diode_nd2ps_03v3"
   }
+  # The truth table's N+/LVPWELL diode of the 5 V/6 V area (:27), which no
+  # class of the descriptor's is: under a band of Dualgate both LVS fail.
+  variants { name: "under_band" band: "dualgate" extracted: "diode_nd2ps_06v0" }
 }

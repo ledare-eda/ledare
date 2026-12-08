@@ -45,11 +45,21 @@ message Fixture {
   repeated Variant variants = 5;
 }
 
-// An inverter of the core class, a NMOS `nmos_width_nm` wide and a PMOS
-// twice as wide, each of one finger at the least length, beside its
-// bulk's tap, routed from inverter_case's picture.
+// An inverter of a MOSFET class, a NMOS `nmos_width_nm` wide and a PMOS
+// twice as wide, or `pmos_width_nm`, each of `fingers` fingers at the
+// class's least length, beside its bulk's tap, drawn by the rows from the
+// sign-off tests' diagram of one (ledare/signoff/testdata/inverter.stk, or,
+// `butted`, inverter_butted.stk, whose rows butt their taps), with the
+// bands of the class's markers that the rows draw over its frame.
 message Inverter {
   int64 nmos_width_nm = 1;
+  // The descriptor's device class; "core" where empty.
+  string device_class = 2;
+  // Twice `nmos_width_nm` where 0.
+  int64 pmos_width_nm = 3;
+  // 1 where 0.
+  int32 fingers = 4;
+  bool butted = 5;
 }
 
 // `count` resistors of a class side by side, each `multiplier` strips
@@ -89,6 +99,12 @@ message Variant {
     GdsLayer add = 4;
     // The deck run with an option otherwise.
     DeckOption option = 5;
+    // A marker of the descriptor's (`LayoutRules.mos_markers`) drawn over
+    // the layout's devices as the rows draw a band over a frame of a class
+    // that takes it: one rectangle around the diffusion, the taps and their
+    // poly, by the marker's enclosures, and around the n-wells, but where
+    // no class of the layout's devices takes it.
+    string band = 9;
   }
   // The cells of the devices that the deck extracts, none if empty.
   repeated string extracted = 6;

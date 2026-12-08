@@ -96,9 +96,11 @@ message DeviceClass {
   MosfetCell nmos = 4;
   MosfetCell pmos = 5;
   // Default unbutted flared ("dog-bone") geometry for fingers narrower than
-  // `width_nm` in this device class. Omitted (or all-zero) when the class has
-  // no qualified flared-contact row geometry (e.g., sky130A, or gf180mcuD
-  // thick_oxide while PL.5a_MV/PL.5b_MV row qualification is deferred).
+  // `width_nm` in this device class, as the rows draw it under the class's
+  // markers (gf180mcuD's thick_oxide takes Dualgate's PL.5a_MV/PL.5b_MV
+  // neck). Omitted (or all-zero) when the class has no qualified
+  // flared-contact row geometry (e.g., sky130A, whose least fingers fit a
+  // contact column).
   FlaredSourceDrain flared_source_drain = 6;
 }
 

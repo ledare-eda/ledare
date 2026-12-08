@@ -340,19 +340,36 @@ class IndexTest(unittest.TestCase):
         self.assertIn("core", bare)
         self.assertIn(core.nmos.cell, bare)
         self.assertIn(core.pmos.cell, bare)
-        # thick_oxide has no mos_classes entry yet so it is not drawable.
-        self.assertNotIn("thick_oxide", bare)
-        self.assertNotIn(thick.nmos.cell, bare)
-        self.assertNotIn(thick.pmos.cell, bare)
+        # A MOSFET class is drawable where the descriptor gives it an entry
+        # (gf180mcuD's thick_oxide, under Dualgate) and not otherwise
+        # (sky130A's).
+        entries = {entry.device_class for entry in descriptor.layout.mos_classes}
+        for device_class in descriptor.device_classes:
+            for name in (
+                device_class.name,
+                device_class.nmos.cell,
+                device_class.pmos.cell,
+            ):
+                self.assertEqual(name in bare, device_class.name in entries, name)
 
-        # Adding a marked mos_classes entry makes it drawable.
-        entry = descriptor.layout.mos_classes.add()
-        entry.device_class = "thick_oxide"
-        entry.markers.append("dualgate")
-        with_marked = rules_index.drawable_classes(descriptor, "")
-        self.assertIn("thick_oxide", with_marked)
-        self.assertIn(thick.nmos.cell, with_marked)
-        self.assertIn(thick.pmos.cell, with_marked)
+        # Taking thick_oxide's entry away, or giving it one, changes that.
+        if "thick_oxide" in entries:
+            kept = [
+                e
+                for e in descriptor.layout.mos_classes
+                if e.device_class != "thick_oxide"
+            ]
+            del descriptor.layout.mos_classes[:]
+            descriptor.layout.mos_classes.extend(kept)
+        else:
+            entry = descriptor.layout.mos_classes.add()
+            entry.device_class = "thick_oxide"
+            entry.markers.append("dualgate")
+        varied = rules_index.drawable_classes(descriptor, "")
+        drawn = "thick_oxide" not in entries
+        self.assertEqual("thick_oxide" in varied, drawn)
+        self.assertEqual(thick.nmos.cell in varied, drawn)
+        self.assertEqual(thick.pmos.cell in varied, drawn)
 
         # Renaming the unmarked class away from "core" draws that class, not "core".
         descriptor.layout.mos_classes.clear()

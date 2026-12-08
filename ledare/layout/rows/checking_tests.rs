@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, Polarity, module};
-use pdk_rust_proto::ledare::{GdsLayer, Layer, MarkerSpace, MosClassLayout, MosMarker};
+use pdk_rust_proto::ledare::MosClassLayout;
 
 use super::*;
 use crate::fixtures as fx;
@@ -414,39 +414,8 @@ fn device_class_refusals_read_mos_classes_with_no_hardcoded_name() {
         )]
     );
 
-    // A fixture descriptor whose class entry names a marker is drawn in step 3.
-    let marked = fx::varied("gf180mcuD", |pdk| {
-        let layout = pdk.layout.get_or_insert_default();
-        layout.layers.push(Layer {
-            name: "dualgate".to_string(),
-            gds: Some(GdsLayer {
-                layer: 55,
-                datatype: 0,
-                ..Default::default()
-            })
-            .into(),
-            min_width_nm: 700,
-            min_space_nm: 440,
-            ..Default::default()
-        });
-        layout.mos_markers.push(MosMarker {
-            layer: "dualgate".to_string(),
-            outside: ["diff", "tap", "poly", "nwell"]
-                .into_iter()
-                .map(|l| MarkerSpace {
-                    layer: l.to_string(),
-                    space_nm: 240,
-                    ..Default::default()
-                })
-                .collect(),
-            ..Default::default()
-        });
-        layout.mos_classes.push(MosClassLayout {
-            device_class: "thick_oxide".to_string(),
-            markers: vec!["dualgate".to_string()],
-            ..Default::default()
-        });
-    });
+    // gf180mcuD's class whose entry names a marker (Dualgate) is drawn.
+    let marked = fx::tech("gf180mcuD");
     assert_eq!(on(&marked, "thick_oxide"), []);
 
     // A descriptor whose unmarked class is named "thin" accepts "thin" and refuses "core".

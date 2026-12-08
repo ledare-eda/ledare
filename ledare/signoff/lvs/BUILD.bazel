@@ -46,11 +46,13 @@ py_proto_library(
 
 # The PDK's own LVS deck, KLayout's, and Ledare's LVS, Magic's and
 # netgen's, on the devices that Ledare draws, each fixture as drawn and
-# changed. Small: gf180mcuD's 15 runs of both took 18 s, sky130A's 5, 5 s.
+# changed, and Magic's extraction of the inverters and the bands' variants
+# read cell by cell. Medium: gf180mcuD's 23 runs of both took 20 s alone and
+# passed 60 s beside the whole suite; sky130A's 5, 7 s.
 [
     py_test(
         name = "foundry_lvs_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["foundry_lvs_test.py"],
         args = [
             pdk,
@@ -73,6 +75,7 @@ py_proto_library(
             "//ledare/layout:cell_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout:gds",
+            "//ledare/layout:names",
             "//ledare/layout/devices",
             "//ledare/pdk",
             "//ledare/signoff:placed_rows",
@@ -81,6 +84,7 @@ py_proto_library(
             "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/toolbox/lvs:lvs_check",
+            "//ledare/toolbox/ngspice:simulation",
             "//ledare/toolbox/ngspice/compile:subcircuits",
             "//third_party/python:protobuf",
             "@pypi//gdstk",

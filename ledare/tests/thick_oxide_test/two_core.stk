@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two frames of 3.3 V devices (`core`), each an inverter of the sign-off tests' picture, their
+    rails strapped on m2, and no gap stated: the baseline of beside_core and two_thick, whose gaps
+    the package's test measures against it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a1_pin := column("a1", to = "top", pin = True),
+                vdd1_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                left_end(vdd1, pmos1, nmos1, vss1),
+                y1_pin := column("y1", to = "top", pin = True),
+                right_end(vdd1, pmos1, nmos1, vss1),
+                vss1_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd1 := rail("vdd", contacts(pmos1, "vdd"), vdd1_pin),
+                pmos1 := row(
+                    "MP1",
+                    below = [t_y_pmos1 := track(wire("y1", [contacts(pmos1, "y1"), y1_pin]))],
+                    sd = "up",
+                ),
+                t_a1 := track(wire("a1", a1_pin, gate(pmos1, "a1"), gate(nmos1, "a1"))),
+                nmos1 := row(
+                    "MN1",
+                    below = [t_y_nmos1 := track(wire("y1", [contacts(nmos1, "y1"), y1_pin]))],
+                    sd = "down",
+                ),
+                vss1 := rail("vss", contacts(nmos1, "vss"), vss1_pin),
+            ],
+        ),
+        frame(
+            columns = [
+                a2_pin := column("a2", to = "top", pin = True),
+                left_end(vdd2, pmos2, nmos2, vss2),
+                y2_pin := column("y2", to = "top", pin = True),
+                right_end(vdd2, pmos2, nmos2, vss2),
+            ],
+            rows = [
+                vdd2 := rail("vdd", contacts(pmos2, "vdd")),
+                pmos2 := row(
+                    "MP2",
+                    below = [t_y_pmos2 := track(wire("y2", [contacts(pmos2, "y2"), y2_pin]))],
+                    sd = "up",
+                ),
+                t_a2 := track(wire("a2", a2_pin, gate(pmos2, "a2"), gate(nmos2, "a2"))),
+                nmos2 := row(
+                    "MN2",
+                    below = [t_y_nmos2 := track(wire("y2", [contacts(nmos2, "y2"), y2_pin]))],
+                    sd = "down",
+                ),
+                vss2 := rail("vss", contacts(nmos2, "vss")),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vdd", vdd1, vdd2, layer = "m2"),
+        strap("vss", vss1, vss1_pin, vss2, layer = "m2"),
+    ],
+)

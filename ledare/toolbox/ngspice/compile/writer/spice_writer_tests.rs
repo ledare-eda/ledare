@@ -2388,8 +2388,13 @@ fn flared_source_drain_exact_geometry_and_class_scoping() {
         ]
     );
 
-    // Narrow 300 nm `thick_oxide` devices (`nfet_06v0` and `pfet_06v0`) omit
-    // `flared_source_drain` on `gf180mcuD` and remain on straight `SourceDrain`.
+    // Narrow 300 nm `thick_oxide` devices (`nfet_06v0` and `pfet_06v0`) take
+    // their own class's `flared_source_drain` on `gf180mcuD`, Dualgate's
+    // 330 nm neck (360 / 330 / 690 / 1020 nm), not core's: the drain shared,
+    // 1020 * 360 - 2 * 330 * 60 = 327_600 nm^2, 2 * (360 + 1020) nm around;
+    // the sources two ends, 2 * (690 * 360 - 330 * 60) = 457_200 nm^2,
+    // 4 * (360 + 690) nm around. One end's 228_600 nm^2 and 2.1 um are what
+    // Magic extracts of the rows' 300 nm thick-oxide fingers.
     let n300_hv = Mosfet {
         device_class: "thick_oxide".into(),
         ..mos("nfet_06v0", 300, 700, 2, 1, circuit_pb::Polarity::NMOS)
@@ -2400,11 +2405,11 @@ fn flared_source_drain_exact_geometry_and_class_scoping() {
     };
     assert_eq!(
         mosfet_line("XMN", "d g s b", &n300_hv, &gf, false, 1.0).unwrap(),
-        "XMN d g s b nfet_06v0 w=0.6u l=0.7u nf=2 m=1 ad=0.156p pd=1.64u as=0.264p ps=2.96u par=1"
+        "XMN d g s b nfet_06v0 w=0.6u l=0.7u nf=2 m=1 ad=0.3276p pd=2.76u as=0.4572p ps=4.2u par=1"
     );
     assert_eq!(
         mosfet_line("XMP", "d g s b", &p300_hv, &gf, false, 1.0).unwrap(),
-        "XMP d g s b pfet_06v0 w=0.6u l=0.55u nf=2 m=1 ad=0.156p pd=1.64u as=0.264p ps=2.96u par=1"
+        "XMP d g s b pfet_06v0 w=0.6u l=0.55u nf=2 m=1 ad=0.3276p pd=2.76u as=0.4572p ps=4.2u par=1"
     );
 
     // `sky130A` straight 420 nm regression (core NMOS and PMOS stay straight).
