@@ -3571,6 +3571,147 @@ spec(
         assert_eq!(smp.axis, "spread");
         assert_eq!(smp.statistic, "3 * sigma(m.gain)");
     }
+
+    #[test]
+    fn derived_values_inside_and_around_statistics_match_inline_histograms() {
+        // Exercises derived values both around a statistic (`spread := sigma(...)`
+        // read as `3 * spread`, `mu := mean(...)` read as `abs(mu)`, derived
+        // factor `scale * spread`) and inside a statistic argument
+        // (`scale := condition().supply_scale` read inside `3 * sigma(m.gain * scale)`,
+        // chained `doubled := scale * 2`, and a collection reduction `peak :=
+        // greatest(nom.linearity)` read inside `each(3 * sigma(m.linearity - peak))`),
+        // across two supply scales to verify fresh per-condition evaluation.
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    concat!(
+                        "        \"derived_expr_mc\": test(\n",
+                        "            conditions = corners(\"tt\") * supplies(0.9, 1.1),\n",
+                        "            measures = [\n",
+                        "                m := monte_carlo(bench().gain, samples = 3),\n",
+                        "                nom := bench().gain,\n",
+                        "            ],\n",
+                        "            derived = [\n",
+                        "                spread := sigma(m.gain),\n",
+                        "                mu := mean(m.gain),\n",
+                        "                scale := condition().supply_scale,\n",
+                        "                doubled := scale * 2,\n",
+                        "                scaled_spread := sigma(m.gain * doubled),\n",
+                        "                peak := greatest(nom.linearity),\n",
+                        "            ],\n",
+                        "            expect = [\n",
+                        "                at_most(3 * spread, q(\"10 V/V\"), label = \"scaled_outside\"),\n",
+                        "                at_most(scale * spread, q(\"10 V/V\"), label = \"derived_factor\"),\n",
+                        "                at_most(abs(mu), q(\"10 V/V\"), label = \"abs_mean\"),\n",
+                        "                at_most(3 * sigma(m.gain * scale), q(\"10 V/V\"), label = \"derived_inside\"),\n",
+                        "                at_most(3 * scaled_spread, q(\"20 V/V\"), label = \"both_chained\"),\n",
+                        "                at_most(each(3 * sigma(m.linearity - peak)), q(\"10 1\"), label = \"lin_{}\"),\n",
+                        "            ],\n",
+                        "        ),\n",
+                        "        \"area\": test(",
+                    ),
+                )
+                .into_boxed_str(),
+        );
+        let extracted_bytes = extracted(vec![
+            ("derived_expr_mc/0/m/0", probe_result(2.0, 1.0, &[0.5, 0.7])),
+            ("derived_expr_mc/0/m/1", probe_result(2.2, 1.0, &[0.6, 0.8])),
+            ("derived_expr_mc/0/m/2", probe_result(2.4, 1.0, &[0.7, 0.9])),
+            (
+                "derived_expr_mc/0/nom/0",
+                probe_result(2.0, 1.0, &[0.1, 0.4]),
+            ),
+            ("derived_expr_mc/1/m/0", probe_result(2.0, 1.0, &[0.5, 0.7])),
+            ("derived_expr_mc/1/m/1", probe_result(2.2, 1.0, &[0.6, 0.8])),
+            ("derived_expr_mc/1/m/2", probe_result(2.4, 1.0, &[0.7, 0.9])),
+            (
+                "derived_expr_mc/1/nom/0",
+                probe_result(2.0, 1.0, &[0.2, 0.5]),
+            ),
+        ]);
+        let found = evaluated_check(spec, "derived_expr_mc", extracted_bytes);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("view");
+        let res = results(&view, false);
+
+        let sample_at = |label: &str, cond: u32| -> &crate::proto::Samples {
+            res.samples
+                .iter()
+                .find(|s| s.test == "derived_expr_mc" && s.label == label && s.condition == cond)
+                .unwrap_or_else(|| panic!("missing samples for {label}@{cond}"))
+        };
+        let assert_close = |actual: &[f64], expected: &[f64]| {
+            assert_eq!(actual.len(), expected.len());
+            for (a, e) in actual.iter().zip(expected) {
+                assert!(
+                    (a - e).abs() < 1e-12,
+                    "actual={actual:?} expected={expected:?}"
+                );
+            }
+        };
+
+        // 1. `spread := sigma(m.gain)` read as `3 * spread`.
+        for cond in 0..2 {
+            let s = sample_at("scaled_outside", cond);
+            assert_eq!(s.error, "");
+            assert_eq!(s.note, "");
+            assert_close(&s.values, &[2.0, 2.2, 2.4]);
+            assert_eq!(s.unit, "V/V");
+            assert_eq!(s.axis, "spread");
+        }
+        // 2. Derived numeric factor `scale * spread` sets `axis = "spread"`.
+        for cond in 0..2 {
+            let s = sample_at("derived_factor", cond);
+            assert_eq!(s.error, "");
+            assert_eq!(s.note, "");
+            assert_close(&s.values, &[2.0, 2.2, 2.4]);
+            assert_eq!(s.axis, "spread");
+        }
+        // 3. `mu := mean(m.gain)` read as `abs(mu)` sets `axis = "abs"`.
+        let abs_m = sample_at("abs_mean", 0);
+        assert_eq!(abs_m.error, "");
+        assert_eq!(abs_m.note, "");
+        assert_close(&abs_m.values, &[2.0, 2.2, 2.4]);
+        assert_eq!(abs_m.axis, "abs");
+
+        // 4. `scale := condition().supply_scale` read inside `3 * sigma(m.gain * scale)`.
+        let inside_0 = sample_at("derived_inside", 0);
+        assert_eq!(inside_0.error, "");
+        assert_eq!(inside_0.note, "");
+        assert_close(&inside_0.values, &[1.8, 1.98, 2.16]);
+        assert_eq!(inside_0.unit, "V/V");
+        assert_eq!(inside_0.axis, "spread");
+        let inside_1 = sample_at("derived_inside", 1);
+        assert_eq!(inside_1.error, "");
+        assert_eq!(inside_1.note, "");
+        assert_close(&inside_1.values, &[2.2, 2.42, 2.64]);
+        assert_eq!(inside_1.axis, "spread");
+
+        // 5. Chained derived inside AND outside (`3 * scaled_spread` with `doubled := scale * 2`).
+        let both_0 = sample_at("both_chained", 0);
+        assert_eq!(both_0.error, "");
+        assert_eq!(both_0.note, "");
+        assert_close(&both_0.values, &[3.6, 3.96, 4.32]);
+        assert_eq!(both_0.axis, "spread");
+        let both_1 = sample_at("both_chained", 1);
+        assert_eq!(both_1.error, "");
+        assert_eq!(both_1.note, "");
+        assert_close(&both_1.values, &[4.4, 4.84, 5.28]);
+        assert_eq!(both_1.axis, "spread");
+
+        // 6. Collection-reduction derived value (`peak := greatest(nom.linearity)`)
+        //    read inside `each(3 * sigma(m.linearity - peak))`: peak is 0.4 at cond 0, 0.5 at cond 1.
+        let lin0_c0 = sample_at("lin_0", 0);
+        assert_eq!(lin0_c0.error, "");
+        assert_eq!(lin0_c0.note, "");
+        assert_close(&lin0_c0.values, &[0.1, 0.2, 0.3]);
+        assert_eq!(lin0_c0.axis, "spread");
+        let lin1_c1 = sample_at("lin_1", 1);
+        assert_eq!(lin1_c1.error, "");
+        assert_eq!(lin1_c1.note, "");
+        assert_close(&lin1_c1.values, &[0.2, 0.3, 0.4]);
+        assert_eq!(lin1_c1.axis, "spread");
+    }
 }
 
 /// The limit of a line that its check holds nothing of: its expectation's

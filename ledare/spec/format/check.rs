@@ -1194,19 +1194,6 @@ impl Checker<'_> {
             }
         }
         let mut statistics_read: Vec<(&'static str, Option<At>)> = Vec::new();
-        if converted.statistics.len() > 1 {
-            let first = converted.statistics[0].statistic.name;
-            let second = &converted.statistics[1];
-            self.error(
-                file,
-                second.at,
-                format!(
-                    "an expression holds at most one reduction, and this reads both {first}(...) and {}(...): derive one in derived = [...] and read it here",
-                    second.statistic.name
-                ),
-            );
-            resolved = false;
-        }
         for read in &converted.statistics {
             statistics_read.push((read.statistic.name, read.at));
             for (path, _) in expression::names(&read.argument) {
@@ -1285,19 +1272,33 @@ impl Checker<'_> {
         expression: &Expression,
         scope: &Scope,
     ) -> Option<(String, bool)> {
-        self.estimated_value(file, expression, scope)
+        self.estimated_value(file, expression, scope, false)
             .map(|valued| (valued.unit, valued.sigma))
     }
 
     /// As `value`, and its full typed facts (number, estimate, sigma, fixed,
-    /// direct statistic call).
+    /// direct statistic call). When `max_one_statistic` is set (for a `derived`
+    /// entry), refuses more than one statistic in the expression.
     fn estimated_value(
         &mut self,
         file: File,
         expression: &Expression,
         scope: &Scope,
+        max_one_statistic: bool,
     ) -> Option<Valued> {
         let typed = self.checked(file, expression, scope)?;
+        if max_one_statistic && typed.statistics.len() > 1 {
+            let first = typed.statistics[0].0;
+            let (second, second_at) = typed.statistics[1];
+            self.error(
+                file,
+                second_at.or_else(|| At::of(&expression.place)),
+                format!(
+                    "a derived value holds at most one reduction, and this reads both {first}(...) and {second}(...): derive one in derived = [...] and read it here"
+                ),
+            );
+            return None;
+        }
         let unit = typed.checked.unit().to_string();
         let estimates: BTreeSet<Vec<String>> = typed.estimates.keys().cloned().collect();
         match analysis(&typed.tree, &estimates, &typed.numbers) {
@@ -1387,10 +1388,11 @@ impl Checker<'_> {
         word: &str,
         expression: &Expression,
         scope: &Scope,
+        one_reduction: bool,
     ) -> Option<Valued> {
         self.crossable.set(true);
         self.crossings.borrow_mut().clear();
-        let valued = match self.estimated_value(file, expression, scope) {
+        let valued = match self.estimated_value(file, expression, scope, false) {
             Some(valued) if valued.estimate && word == "sum" => {
                 self.error(
                     file,
@@ -1411,10 +1413,7 @@ impl Checker<'_> {
                 );
                 None
             }
-            Some(valued)
-                if valued.statistic.is_some()
-                    && matches!(word, "sum" | "greatest" | "least" | "peak_to_peak") =>
-            {
+            Some(valued) if one_reduction && valued.statistic.is_some() => {
                 let (stat, stat_at) = valued.statistic.expect("checked above");
                 self.error(
                     file,
@@ -4420,7 +4419,7 @@ impl Checker<'_> {
                 } else {
                     "peak_to_peak"
                 };
-                match self.crossed_value(file, word, expr, &scope) {
+                match self.crossed_value(file, word, expr, &scope, true) {
                     Some(valued) => {
                         let unit = if entry.peak_to_peak {
                             quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
@@ -4438,7 +4437,7 @@ impl Checker<'_> {
                     None => DerivedKind::Unknown,
                 }
             } else {
-                match self.estimated_value(file, expr, &scope) {
+                match self.estimated_value(file, expr, &scope, true) {
                     Some(valued) => DerivedKind::Typed(DerivedFacts {
                         unit: valued.unit,
                         number: valued.number,
@@ -4491,7 +4490,7 @@ impl Checker<'_> {
                     );
                 }
                 if expectation.entries.is_empty() {
-                    self.crossed_value(file, "each", &expectation.value, &scope)
+                    self.crossed_value(file, "each", &expectation.value, &scope, false)
                         .map(|v| (v.unit, v.sigma))
                 } else {
                     self.each_entries(file, label, &expectation.entries, &scope)
@@ -4508,7 +4507,7 @@ impl Checker<'_> {
                         ),
                     );
                 }
-                self.crossed_value(file, "worst", &expectation.value, &scope)
+                self.crossed_value(file, "worst", &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma))
             } else if expectation.sum {
                 // One measurement, of the figures' sum.
@@ -4521,7 +4520,7 @@ impl Checker<'_> {
                         ),
                     );
                 }
-                self.crossed_value(file, "sum", &expectation.value, &scope)
+                self.crossed_value(file, "sum", &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma))
             } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
                 let (word, what) = if expectation.greatest {
@@ -4541,7 +4540,7 @@ impl Checker<'_> {
                     );
                 }
                 let valued = self
-                    .crossed_value(file, word, &expectation.value, &scope)
+                    .crossed_value(file, word, &expectation.value, &scope, true)
                     .map(|v| (v.unit, v.sigma));
                 if expectation.peak_to_peak {
                     valued.map(|(unit, sigma)| {

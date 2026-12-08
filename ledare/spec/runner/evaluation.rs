@@ -316,6 +316,9 @@ impl Reading<'_> {
         if entry.sum {
             self.sum_of(&entry.place, expr, index)
         } else if let Some((kind, word)) = derived_collection_reduction(entry) {
+            // Step 5 (condition reductions) will retain the `CollectionReduction`
+            // member keys returned here so step 7 can attach them to its group
+            // members; step 4 only needs the scalar figure.
             self.reduce_of(&entry.place, expr, kind, word, index)
                 .map(|(figure, _)| figure)
         } else {

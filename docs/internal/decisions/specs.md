@@ -3845,34 +3845,38 @@ many figures would be written once a figure, its limit too).
 (`Test.derived` / `message Derived` in `format.proto`;
 proposals/spec_reductions.md, step 4), typed in written order, evaluated lazily
 once per condition without recursing across derived entries, and never recorded
-as measurements; each expression holds at most one reduction, and every static,
-planning and view pass that inspects what an expectation reads walks
-transitively through `derived`.** Step 4 introduces test-local named figures
-between `measures` and `expect` so a test can share an expression across
-expectations or stage two reductions across two expressions (needed by steps
-5–7, e.g. `kick := greatest(cycles.cycles.kickback)` before reducing `kick` over
-`common_mode`). `message Derived` holds `name`, `place`, `value` and the four
-collection-reduction flags (`sum`, `greatest`, `least`, `peak_to_peak`)
-mirroring `Expectation` (no `doc`, matching `Measure` and `Formula`), read via
-`labelled` and printed on one line where it fits (omitted when empty). Every
-derived entry collapses to a single figure: plain expressions refuse unreduced
-collections, collection reductions stand only as the entry's whole value
-(refusing `each` and `worst`), and every expression in a test holds at most one
-reduction — at most one statistic call, and no collection reduction wrapping any
-statistic (Monte Carlo or gradient sensitivity), while keeping `each`/`worst`
-around a statistic since `each` and `worst` hold collections unreduced. Nothing
-reduces a Monte Carlo estimate (directly or through a derived value), and a
-limit's bound likewise refuses a derived Monte Carlo estimate while
-`is_true(...)` refuses derived values altogether (they hold figures, not
-booleans). Name clashes are refused: duplicate derived names within a test,
-derived names colliding with a spec formula (`unshadowed`) or with a measure of
-the same test; framework words (`layout`, `max`, `greatest`, ...) stay valid
-derived names under Stick's rule because framework words are called
-(`layout()`), and distinct tests may reuse derived names. Self-references,
-forward references and unread derived values are refused (matching formulas: an
-entry read by an unread entry is considered read, leaving only the unread entry
-diagnosed). In the runner (`Reading::derived_get` in
-`ledare/spec/runner/evaluation.rs`), derived entries evaluate lazily on first
+as measurements; each derived value and each new collection reduction holds at
+most one reduction, and every static, planning and view pass that inspects what
+an expectation reads walks transitively through `derived`.** Step 4 introduces
+test-local named figures between `measures` and `expect` so a test can share an
+expression across expectations or stage two reductions across two expressions
+(needed by steps 5–7, e.g. `kick := greatest(cycles.cycles.kickback)` before
+reducing `kick` over `common_mode`). `message Derived` holds `name`, `place`,
+`value` and the four collection-reduction flags (`sum`, `greatest`, `least`,
+`peak_to_peak`) mirroring `Expectation` (no `doc`, matching `Measure` and
+`Formula`), read via `labelled` and printed on one line where it fits (omitted
+when empty). Every derived entry collapses to a single figure: plain expressions
+refuse unreduced collections, collection reductions stand only as the entry's
+whole value (refusing `each` and `worst`), and the one-reduction rule applies to
+the new syntax — each `derived` entry holds at most one reduction (at most one
+statistic call, and no collection reduction wrapping any statistic) and each
+`greatest`/`least`/`peak_to_peak` reduction refuses any statistic (Monte Carlo
+or gradient sensitivity) — while outside `derived` and the new collection
+reductions every form previously accepted on `main` stays accepted (including
+arithmetic combining gradient sensitivities, `sum(...)` over a gradient
+sensitivity as an expectation, gradient sensitivities in limits, and
+`each`/`worst` around statistics). Nothing reduces a Monte Carlo estimate
+(directly or through a derived value), and a limit's bound likewise refuses a
+derived Monte Carlo estimate while `is_true(...)` refuses derived values
+altogether (they hold figures, not booleans). Name clashes are refused:
+duplicate derived names within a test, derived names colliding with a spec
+formula (`unshadowed`) or with a measure of the same test; framework words
+(`layout`, `max`, `greatest`, ...) stay valid derived names under Stick's rule
+because framework words are called (`layout()`), and distinct tests may reuse
+derived names. Self-references, forward references and unread derived values are
+refused (matching formulas: an entry read by an unread entry is considered read,
+leaving only the unread entry diagnosed). In the runner (`Reading::derived_get`
+in `ledare/spec/runner/evaluation.rs`), derived entries evaluate lazily on first
 read and cache per condition in a `RefCell<Vec<Option<Result<Figure, String>>>>`
 using an iterative dependency stack (matching `Values::get`, no recursion);
 `Reading::inline_literals` skips any formula name shadowed by a measure or
@@ -3885,17 +3889,23 @@ transitively through `test.derived`: `spec_format::reachable_expressions`,
 (`expectation.measures`, `expectation.reads_layout`, `member.measures`,
 `readers`, `curves::calls`, `op.rs`, `select.rs`, and an `Unavailable` note
 naming `"derived by the test, as <name>"` for limits reading a derived value),
-and `view/spec/results.rs` (unwrapping chains of bare derived names in
-`Results::samples` so expectations reading a derived Monte Carlo statistic keep
-their histogram tab). *Rejected:* letting a derived name shadow a spec formula
-or test measure (ambiguous and error-prone); permitting unread derived values
-(inconsistent with spec formulas and dead code in specs); permitting two
-reductions in one expression (violates the proposal's one-reduction rule and
-hides multi-stage reductions that steps 5–6 separate); evaluating all derived
-values eagerly per condition (would fail on unused/errored entries or waste work
-when an earlier error stops evaluation); propagating
-`Measurement.collection_reduction` onto a scalar expectation reading a derived
-collection reduction (the proposal reserves the reduction record for a
+and `view/spec/results.rs` (splicing derived entries carrying a Monte Carlo
+statistic into `Results::samples` for both bare aliases and compound expressions
+such as `3 * spread` or `abs(mu)`, and evaluating non-estimate derived values
+lazily per condition in `sample_figure` and `eval_number_at` so derived values
+inside statistic arguments and spread factors produce the same histogram and
+axis as their inline forms). *Rejected:* letting a derived name shadow a spec
+formula or test measure (ambiguous and error-prone); permitting unread derived
+values (inconsistent with spec formulas and dead code in specs); applying the
+one-reduction rule retroactively to existing expectation forms outside `derived`
+and the new collection reductions (would break arithmetic combining two gradient
+sensitivities that `main` already accepts); permitting two reductions inside a
+`derived` entry or a new collection reduction (violates the proposal's
+one-reduction rule and hides multi-stage reductions that steps 5–6 separate);
+evaluating all derived values eagerly per condition (would fail on
+unused/errored entries or waste work when an earlier error stops evaluation);
+propagating `Measurement.collection_reduction` onto a scalar expectation reading
+a derived collection reduction (the proposal reserves the reduction record for a
 reduction's own expectation); refusing framework words as derived names (breaks
 Stick's rule that called framework words stay outside the value namespace).
 

@@ -7453,15 +7453,16 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
         ]
     );
 
-    // One reduction an expression:
-    // 1. Two statistics in one expression (in derived or in expect).
+    // One reduction per expression in `derived` and the new collection
+    // reductions (`greatest`, `least`, `peak_to_peak`):
+    // 1. Two statistics in one `derived` entry are refused.
     assert!(
         with_derived(
-            "bad := threshold_sensitivity(shifts.levels[\"out\"]) + current_factor_sensitivity(shifts.levels[\"out\"])",
-            "at_most(bad, q(\"1 V/(V/m)\"), label = \"k\")"
+            "bad := abs(threshold_sensitivity(shifts.levels[\"out\"])) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels[\"out\"])) * process().current_factor_gradient",
+            "at_most(bad, r().max_offset, label = \"k\")"
         )
         .iter()
-        .any(|d| d.contains("an expression holds at most one reduction, and this reads both threshold_sensitivity(...) and current_factor_sensitivity(...)")),
+        .any(|d| d.contains("a derived value holds at most one reduction, and this reads both threshold_sensitivity(...) and current_factor_sensitivity(...)")),
     );
     assert!(
         with_derived(
@@ -7469,9 +7470,10 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
             "at_most(bad, r().max_offset, label = \"k\")"
         )
         .iter()
-        .any(|d| d.contains("an expression holds at most one reduction, and this reads both sigma(...) and mean(...)")),
+        .any(|d| d.contains("a derived value holds at most one reduction, and this reads both sigma(...) and mean(...)")),
     );
-    // 2. Collection reduction wrapping a gradient sensitivity (two reductions).
+    // 2. Collection reduction wrapping a gradient sensitivity in `derived`
+    //    or in `greatest`/`least`/`peak_to_peak` expectations is refused.
     assert!(
         with_derived(
             "bad := greatest(threshold_sensitivity(shifts.levels))",
@@ -7481,12 +7483,20 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
         .any(|d| d.contains("an expression holds at most one reduction, and greatest(...) holds threshold_sensitivity(...)")),
     );
     assert!(
-        spec_with(
-            "at_most(step.kick, r().max_offset, label = \"kick\")",
-            "at_most(sum(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"k\")"
+        with_derived(
+            "bad := sum(threshold_sensitivity(shifts.levels))",
+            "at_most(bad, q(\"1 V/(V/m)\"), label = \"k\")"
         )
         .iter()
         .any(|d| d.contains("an expression holds at most one reduction, and sum(...) holds threshold_sensitivity(...)")),
+    );
+    assert!(
+        spec_with(
+            "at_most(step.kick, r().max_offset, label = \"kick\")",
+            "at_most(greatest(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("an expression holds at most one reduction, and greatest(...) holds threshold_sensitivity(...)")),
     );
     // 3. Collection reduction wrapping a Monte Carlo statistic in derived.
     assert!(
@@ -7496,6 +7506,54 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
         )
         .iter()
         .any(|d| d.contains("greatest(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples")),
+    );
+    // 4. Regression: forms accepted on main outside `derived` and the new
+    //    collection reductions stay accepted — including arithmetic combining
+    //    two gradient sensitivities (e.g. summing threshold and current-factor
+    //    offset contributions), `each`/`worst`/`sum` over gradient
+    //    sensitivities, and gradient sensitivities in limits.
+    let combined_gradient_forms = replaced(
+        SPEC,
+        "at_most(step.kick, r().max_offset, label = \"kick\")",
+        concat!(
+            "at_most(abs(threshold_sensitivity(shifts.levels[\"out\"])) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels[\"out\"])) * process().current_factor_gradient, r().max_offset, label = \"grad_sum\"),\n",
+            "                at_most(each(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_each_{}\"),\n",
+            "                at_most(worst(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_worst\"),\n",
+            "                at_most(sum(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_sum_all\"),\n",
+            "                at_most(sum(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"grad_sum_one\"),\n",
+            "                within(threshold_sensitivity(shifts.levels[\"out\"]), threshold_sensitivity(shifts.levels[\"out\"]), q(\"1 V/(V/m)\"), label = \"grad_limit\")",
+        ),
+    );
+    assert_eq!(
+        diagnostics(BENCH, &combined_gradient_forms),
+        Vec::<String>::new()
+    );
+    // Combining a derived gradient sensitivity with another gradient
+    // sensitivity in an expectation also works cleanly.
+    assert_eq!(
+        with_derived(
+            "vt_contrib := abs(threshold_sensitivity(shifts.levels[\"out\"])) * process().threshold_gradient",
+            "at_most(vt_contrib + abs(current_factor_sensitivity(shifts.levels[\"out\"])) * process().current_factor_gradient, r().max_offset, label = \"grad_total\")",
+        ),
+        Vec::<String>::new(),
+    );
+    // Two Monte Carlo statistics in a plain expectation keep main's estimate
+    // arithmetic refusal (not the derived one-reduction message).
+    let two_mc_in_expect = spec_with(
+        "at_most(step.kick, r().max_offset, label = \"kick\")",
+        "at_most(sigma(steps.levels[\"out\"]) + mean(steps.levels[\"out\"]), r().max_offset, label = \"mc2\")",
+    );
+    assert!(
+        two_mc_in_expect
+            .iter()
+            .any(|d| d.contains("two statistics") || d.contains("estimate")),
+        "{two_mc_in_expect:?}"
+    );
+    assert!(
+        !two_mc_in_expect
+            .iter()
+            .any(|d| d.contains("at most one reduction")),
+        "{two_mc_in_expect:?}"
     );
 }
 

@@ -796,9 +796,13 @@ spec(
   derived name may not duplicate another derived name, a measure of the same
   test or a formula of the spec, may not refer to itself or a later derived
   value, and must be read somewhere in the test. Another test may reuse the same
-  derived name. Each expression — derived or expectation — holds at most one
-  reduction (one collection reduction or one statistic; a second reduction reads
-  a derived value from the first, and nothing reduces a Monte Carlo estimate).
+  derived name. Each derived value and each new collection reduction
+  (`greatest(...)`, `least(...)`, `peak_to_peak(...)`) holds at most one
+  reduction (a collection reduction or a statistic; a second reduction reads a
+  derived value from the first, and nothing reduces a Monte Carlo estimate);
+  outside `derived` and those reductions, existing forms such as arithmetic
+  combining gradient sensitivities or `sum(...)` over a gradient sensitivity
+  remain accepted.
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
@@ -816,7 +820,8 @@ spec(
   framework's `layout().area`, `layout().width`, `process().threshold_gradient`
   and `process().current_factor_gradient`. A limit's bound reads what an
   expectation's value reads, a measure's figure or a derived value among them,
-  but no statistic of Monte Carlo samples (directly or through a derived value).
+  except a Monte Carlo statistic (an estimate, directly or through a derived
+  value); gradient sensitivities are quantities and may stand in a limit.
 - `layout().area` and `layout().width` are the size of the cell that the block's
   layout draws, which only the check after layout reads: the check before layout
   leaves a test that reads either — directly or through a derived value — out
@@ -867,26 +872,28 @@ spec(
   path across a collection, as `each` reads them, in their order, as Python's
   `sum` adds floats, one measurement, its label without `{}`,
   `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`;
-  it adds no statistic (Monte Carlo or gradient sensitivity), and none of a
-  collection of none. `greatest`, `least` and `peak_to_peak` take `sum`'s
-  operands, one measurement whose label names no key, refusing a dict literal, a
-  statistic, `is_true(...)`, and (at run time) an empty collection: `greatest`
-  and `least` return the greatest and least figures in their operand's unit, and
-  `peak_to_peak` returns the greatest less the least in the unit of its
-  operand's differences (`K` of `degC`, `dB` of a level, the operand's own unit
-  otherwise), converting mixed-unit members into the first member's unit before
-  comparing. When written directly as an expectation's value, each records the
-  member or members that set the value in `Measurement.collection_reduction`,
-  ordered by the collection's order (map keys sorted by Unicode code points,
-  list or slice elements in list order keyed by their position in the whole list
-  from 0, repeated named messages in list order keyed by `name`): on a tie, the
-  first member in that order is named; if any member is NaN, all three return
-  NaN (failing the expectation) and record the first NaN member in that order;
-  if all members are the same infinity (`inf - inf`), `peak_to_peak` returns NaN
-  and names the first member as both ends. (A scalar expectation reading a
-  derived collection reduction leaves `Measurement.collection_reduction` unset.)
-  A formula's dict by key weighs each element by its own key's value,
-  `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
+  it adds no statistic of Monte Carlo samples (and inside `derived`, no
+  statistic at all), and none of a collection of none. `greatest`, `least` and
+  `peak_to_peak` take `sum`'s operands, one measurement whose label names no
+  key, refusing a dict literal, any statistic (Monte Carlo or gradient
+  sensitivity), `is_true(...)`, and (at run time) an empty collection:
+  `greatest` and `least` return the greatest and least figures in their
+  operand's unit, and `peak_to_peak` returns the greatest less the least in the
+  unit of its operand's differences (`K` of `degC`, `dB` of a level, the
+  operand's own unit otherwise), converting mixed-unit members into the first
+  member's unit before comparing. When written directly as an expectation's
+  value, each records the member or members that set the value in
+  `Measurement.collection_reduction`, ordered by the collection's order (map
+  keys sorted by Unicode code points, list or slice elements in list order keyed
+  by their position in the whole list from 0, repeated named messages in list
+  order keyed by `name`): on a tie, the first member in that order is named; if
+  any member is NaN, all three return NaN (failing the expectation) and record
+  the first NaN member in that order; if all members are the same infinity
+  (`inf - inf`), `peak_to_peak` returns NaN and names the first member as both
+  ends. (A scalar expectation reading a derived collection reduction leaves
+  `Measurement.collection_reduction` unset.) A formula's dict by key weighs each
+  element by its own key's value, `sum(abs(layout().coupling["inp"]) * swings)`
+  ([Formulas](#formulas)).
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each
@@ -925,7 +932,8 @@ spec(
   other value, in `1` too. A statistic divided by a quantity is an estimate of a
   number, which the value states in a unit,
   `to(sigma(gains.gain) / r().target, "V/V")`; the checker refuses it without
-  one. A limit is a quantity, no statistic.
+  one. A limit is a quantity, never a Monte Carlo statistic (directly or through
+  a derived value).
 - Parenthesize an expression as its steps are to round,
   `r * (condition().vdd / 2)`: each operation rounds, so the order of the steps
   is part of the double that it gives.

@@ -4389,3 +4389,33 @@ fn needs_layout_and_limit_units_walk_through_derived_values() {
     assert!(outcomes[0].decided && outcomes[0].refused);
     assert!(!outcomes[1].decided && !outcomes[1].refused);
 }
+
+#[test]
+fn combined_gradient_sensitivities_plan_as_on_main() {
+    // Regression: arithmetic combining two gradient sensitivities (e.g.
+    // summing threshold and current-factor contributions) and `sum` over a
+    // gradient sensitivity plan cleanly outside `derived` and the new
+    // collection reductions.
+    let tests = r#"
+        "slopes": test(
+            measures = [cases := gradients(bench().gain)],
+            expect = [
+                at_most(
+                    abs(threshold_sensitivity(cases.errors[0])) * process().threshold_gradient
+                        + abs(current_factor_sensitivity(cases.errors[0])) * process().current_factor_gradient,
+                    q("10 mV"),
+                    label = "gradient_total",
+                ),
+                at_most(
+                    sum(threshold_sensitivity(cases.errors)),
+                    q("1 V/(V/m)"),
+                    label = "gradient_sum",
+                ),
+            ],
+        ),
+    "#;
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found = planned(tests, &types, 1, &unsimulated).expect("combined gradients plan");
+    assert_eq!(found["probe"].requests.requests.len(), 16);
+}
