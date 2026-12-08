@@ -4697,6 +4697,7 @@ fn after_layout_rejects_repeated_authored_condition_at_supply_cap_but_merges_dis
     // Pre-layout resolved order for `tt` is [0.9 (0), 1.0 (1), cap (2)], so the
     // single capped condition keeps full-list index 2.
     assert_eq!(calls[0].id, "slewing/2/m/0");
+}
 
 /// What planning `test`, a test's entry of the tests' spec, gives of its
 /// reductions over conditions: every reason that it can't plan.

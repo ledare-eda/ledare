@@ -3926,41 +3926,44 @@ where it plans, before any solve (proposals/spec_reductions.md, step 5).** The
 comparator's kickback asked for a spread over its input, and the proposal
 answers a class: a declared set of a test's points reduced to a figure. What is
 implicit may only make a check stricter, so both lists are written and a test
-that later sweeps another axis makes the reduction an error until its author
-says which list the axis is in. The model holds `AxisNames over` and
-`AxisNames per` on `Expectation` and `Derived` beside the three words' flags
-(format.proto), each its names written in place, `Reference`s, or a spec's
-formula of a list of axes' names by its name, a formula's kind of its own
-(`Formula.axes`, `kept = ["corner", "temperature"]`), which `over` and `per`
-alone read; the printer writes one name as a string and several as a list, so a
-list of one prints as its string, and `over = []` and `per = []` are refused, so
-that each reduction has one canonical text; and `per` stands beside `over`
-alone. `sum(...)` takes neither, as corners are no population. The axes are
-computed once, in `spec_format::axes`, which the checker and the runner share:
-of the condition's own, `corner`, `passive_corner`, `temperature` and `supply`,
-each that any product of a test's conditions states, a product that states none
-at its nominal value; of the block's own, each that every product sweeps, a
-sweep's name or a table of points', whose columns are read and are no axes
-(`TestAxes`); a test in which only some products sweep one holds no reduction
-over conditions, refused at the reduction. A measure's figure varies over every
-axis of its test's, a read of the condition over the axis that it reads where
-the test has it (`condition().vdd` and `.supply_scale` the supply,
-`.temperature` the temperature, `condition()["x"]` the axis that assigns `x`), a
-formula over what it reads, itself or through the formulas above it
-(`Formulas::condition_reads`), and a derived value that a reduction over
-conditions gave over its `per`, with its `over` and what its argument collapsed
-collapsed (`Reach`). The checker holds each name that an expression reads, a
-derived value's, and an expectation's value and its bounds together, as operands
-of one comparison, to vary over no axis that a reduction among them collapsed,
-refusing each at its place; of a value that is a reduction over conditions the
-reduction stands as one operand of its `per`. A reduction's argument is a figure
-at each condition: a path across a collection is refused in words that point to
-a derived value, `kick := greatest(...)`, as an expression holds one reduction;
-a statistic of Monte Carlo samples, itself or through a derived value, is
-refused until a statistic reads a reduction of each sample (step 6), and one of
-the gradients' cases for good. Each refusal stands at the name or the formula
-that it is about, and one that names nothing, an axis named in neither list, at
-the argument; an entry refused so is read by what reads it as of no axis, so
+that later sweeps another axis that the argument varies over, as a measure's
+figure varies over every axis of its test's, makes the reduction an error until
+its author says which list the axis is in; a reduction of what doesn't vary over
+the new axis, as of `condition().temperature` beside an added supply, stays as
+it was. The model holds `AxisNames over` and `AxisNames per` on `Expectation`
+and `Derived` beside the three words' flags (format.proto), each its names
+written in place, `Reference`s, or a spec's formula of a list of axes' names by
+its name, a formula's kind of its own (`Formula.axes`,
+`kept = ["corner", "temperature"]`), which `over` and `per` alone read; the
+printer writes one name as a string and several as a list, so a list of one
+prints as its string, and `over = []` and `per = []` are refused, so that each
+reduction has one canonical text; and `per` stands beside `over` alone.
+`sum(...)` takes neither, as corners are no population. The axes are computed
+once, in `spec_format::axes`, which the checker and the runner share: of the
+condition's own, `corner`, `passive_corner`, `temperature` and `supply`, each
+that any product of a test's conditions states, a product that states none at
+its nominal value; of the block's own, each that every product sweeps, a sweep's
+name or a table of points', whose columns are read and are no axes (`TestAxes`);
+a test in which only some products sweep one holds no reduction over conditions,
+refused at the reduction. A measure's figure varies over every axis of its
+test's, a read of the condition over the axis that it reads where the test has
+it (`condition().vdd` and `.supply_scale` the supply, `.temperature` the
+temperature, `condition()["x"]` the axis that assigns `x`), a formula over what
+it reads, itself or through the formulas above it (`Formulas::condition_reads`),
+and a derived value that a reduction over conditions gave over its `per`, with
+its `over` and what its argument collapsed collapsed (`Reach`). The checker
+holds each name that an expression reads, a derived value's, and an
+expectation's value and its bounds together, as operands of one comparison, to
+vary over no axis that a reduction among them collapsed, refusing each at its
+place; of a value that is a reduction over conditions the reduction stands as
+one operand of its `per`. A reduction's argument is a figure at each condition:
+a path across a collection is refused in words that point to a derived value,
+`kick := greatest(...)`, as an expression holds one reduction; a statistic of
+Monte Carlo samples, itself or through a derived value, is refused until a
+statistic reads a reduction of each sample (step 6), and one of the gradients'
+cases for good. Each refusal stands at the name or the formula that it is about,
+and one that names nothing, an axis named in neither list, at the argument; a
+derived value refused so is read by what reads it as one that didn't check, so
 that one fault is one diagnostic. `supply` joins `names::CONDITION_OWN`, so that
 no axis of a block's is named as one of the condition's own. The groups' rules
 need the resolved conditions, the PDK's cap among them, so the runner holds them

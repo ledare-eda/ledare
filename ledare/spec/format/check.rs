@@ -4548,7 +4548,7 @@ impl Checker<'_> {
                 read_derived: &read_derived,
             };
             let scope = Scope::Test(&test_scope);
-            let kind = if let Some(over) = entry.over.as_option()
+            let mut kind = if let Some(over) = entry.over.as_option()
                 && (entry.greatest || entry.least || entry.peak_to_peak)
             {
                 let word = if entry.greatest {
@@ -4632,9 +4632,12 @@ impl Checker<'_> {
                     let operands = self.operands(test, axes, &derived_reach, &[expr]);
                     self.uncollapsed(at(&entry.place), &operands)
                 };
+                // A derived value refused here is read as one that didn't
+                // check, so that what reads it is refused here alone.
+                if !held {
+                    kind = DerivedKind::Unknown;
+                }
                 let reach = match self.formulas.get(&file) {
-                    // What reads a derived value refused here is refused
-                    // here alone.
                     _ if !held => Reach::default(),
                     Some(facts) => axes::Scope {
                         axes,
@@ -5138,7 +5141,7 @@ impl Checker<'_> {
         if let Some((population, read)) = population_read(test, expression) {
             let why = match population {
                 Population::MonteCarlo => {
-                    "a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold the statistic at each condition apart"
+                    "a statistic of Monte Carlo samples: a reduction over conditions of each sample isn't supported yet"
                 }
                 Population::Gradients => {
                     "a statistic of the gradients' cases, which a reduction over conditions doesn't reduce: hold the sensitivity at each condition apart"

@@ -968,24 +968,27 @@ spec(
   `condition().supply_scale` the supply, `condition().temperature` the
   temperature and `condition()["iin"]` its axis; a formula over what it reads;
   and a derived value that a reduction over conditions gave over the axes of its
-  `per`. So a test that later sweeps another axis makes the reduction an error
-  until a list names it, a choice in the spec's text. Each list is an axis's
-  name, `"temperature"`, a list of them, `["corner", "supply"]`, or a spec's
-  formula of a list of axes' names by its name ([Formulas](#formulas)).
-  `sum(...)` takes neither, as a sum over conditions is refused. What reads a
-  reduction's result reads nothing that varies over an axis that it collapsed,
-  itself or through a formula or a derived value: a derived value's operands,
-  and an expectation's value and its bounds together, so that
-  `at_most(spread, condition().vdd * ...)` of a spread over the supply is
-  refused, and a bound may read a spread as a value may. `greatest` and `least`
-  give their argument's unit and `peak_to_peak` its differences', and the label
-  names no key. Where the check is planned, before anything simulates, the
-  groups are of the conditions as they resolve, a supply above the PDK's cap at
-  the cap: two values equal in one unit are one point, and a table of points'
-  row is one by its columns' values. Every group covers the same points of the
-  collapsed axes, by their values, not their count, and at least two, so that a
-  spread over unlike sets is a test of its own each; and a test whose resolved
-  conditions hold one point twice holds no reduction over conditions.
+  `per`. So a test that later sweeps another axis that the argument varies over,
+  as a measure's figure varies over every axis, makes the reduction an error
+  until a list names it, a choice in the spec's text; a reduction of what
+  doesn't vary over the new axis, as of `condition().temperature` beside an
+  added supply, stays as it was. Each list is an axis's name, `"temperature"`, a
+  list of them, `["corner", "supply"]`, or a spec's formula of a list of axes'
+  names by its name ([Formulas](#formulas)). `sum(...)` takes neither, as a sum
+  over conditions is refused. What reads a reduction's result reads nothing that
+  varies over an axis that it collapsed, itself or through a formula or a
+  derived value: a derived value's operands, and an expectation's value and its
+  bounds together, so that `at_most(spread, condition().vdd * ...)` of a spread
+  over the supply is refused, and a bound may read a spread as a value may.
+  `greatest` and `least` give their argument's unit and `peak_to_peak` its
+  differences', and the label names no key. Where the check is planned, before
+  anything simulates, the groups are of the conditions as they resolve, a supply
+  above the PDK's cap at the cap: two values equal in one unit are one point,
+  and a table of points' row is one by its columns' values. Every group covers
+  the same points of the collapsed axes, by their values, not their count, and
+  at least two, so that a spread over unlike sets is a test of its own each; and
+  a test whose resolved conditions hold one point twice holds no reduction over
+  conditions.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each

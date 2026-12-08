@@ -287,6 +287,13 @@ fn what_reads_a_reductions_result_varies_over_no_axis_that_it_collapsed() {
             "at_most(total, q(\"5 uA\"), label = \"drift\")",
             "spec:46:54: peak_to_peak(...)'s argument doesn't vary over \"supply\": over and per name the axes that it varies over, corner and temperature",
         ),
+        // A derived value refused for its axes, reduced again, is refused
+        // where it stands alone.
+        (
+            "scaled := spread * condition().supply_scale, total := peak_to_peak(scaled, over = \"temperature\", per = \"corner\"),",
+            "at_most(total, q(\"5 uA\"), label = \"drift\")",
+            "spec:46:36: condition().supply_scale varies over supply, which a reduction over conditions read beside it collapsed: what reads a reduction's result reads nothing that varies over an axis that it collapsed, itself or through a formula or a derived value, as the result has one value across that axis",
+        ),
     ];
     let got: Vec<Vec<String>> = refused
         .iter()
@@ -378,7 +385,7 @@ fn a_reduction_over_conditions_names_each_axis_of_its_argument_once() {
             )
         ),
         [
-            "spec:32:42: peak_to_peak(...) over the test's conditions reduces one figure at each condition, and this reads a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold the statistic at each condition apart"
+            "spec:32:42: peak_to_peak(...) over the test's conditions reduces one figure at each condition, and this reads a statistic of Monte Carlo samples: a reduction over conditions of each sample isn't supported yet"
         ]
     );
     assert_eq!(
