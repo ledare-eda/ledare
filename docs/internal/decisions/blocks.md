@@ -2491,22 +2491,35 @@ networks); accepting matching scalar midpoints while ignoring metastability or
 raw samples; copying the DAC's 100 ohm application boundary into a comparator
 without an application requirement.
 
-**StrongARM keeps an opposite-history regression on both production layouts,
-using built requirements and refined integration; internal reset traces are
-diagnostic, not a threshold criterion.** The block-local
+**StrongARM keeps an offset-centred opposite-history regression on both
+production layouts, using built requirements and refined integration; internal
+reset traces are diagnostic, not a threshold criterion.** The block-local
 `strongarm_history_test` reads the production geometry, extraction and passing
 LVS with each target's built parameters and requirements, so a scratch clock or
-size override cannot certify the block. At SKY130 fs, 27 °C, nominal supply and
-common mode 0.8 of the supply, ±0.25 mV must decide its own sign after both +10
-and -10 mV histories, with 800 and 1600 steps per period in trapezoidal
-integration and 1600 in Gear. The README records the old 2 ns negative control
-and the new run's status. This regression supplements the normal threshold,
-timing, PVT, mismatch and gradient checks; it is no universal reset or
-history-independence claim. *Rejected:* treating an output-reset level or a ramp
-threshold bracket as proof of independence from earlier inputs; bounding
-internal-root residuals as though they were input-referred offset; a zero-input
-polarity requirement or a new sub-mV timing limit; changing the framework's
-default integrator for this block-local case.
+size override cannot certify the block. It guards the opposite-history window
+rather than the static offset, which `test_systematic_offset` holds to
+`±max_systematic_offset` (±1.5 mV) over the full PVT grid. At SKY130 fs, 27 °C,
+nominal supply and common mode 0.8 of the supply, each shard first locates the
+layout's static offset `V_off` with its own integration settings — the midpoint
+of the coarsely bisected `[+10 mV, x]` and `[−10 mV, x]` thresholds — and
+asserts `|V_off| ≤ max_systematic_offset`. Then `V_off ± 0.25 mV` must decide
+`sign(x)` after both +10 and −10 mV histories, with 800 and 1600 steps per
+period in trapezoidal integration and 1600 in Gear. Centring on `V_off`
+decouples the reset-history check from benign microvolt offset drift while still
+failing both signs on both layouts for the old 2 ns incomplete-reset clock,
+where the history window is 1,238 µV on three levels (1,328 µV on four tracks)
+versus 4.4 µV (5.0 µV) at 3 ns. The README records the 2 ns negative control and
+the 3 ns results. This regression supplements the normal threshold, timing, PVT,
+mismatch and gradient checks; it is no universal reset or history-independence
+claim. *Rejected:* a fixed zero-centred probe at ±0.25 mV (three-levels'
+built-in crossing asymmetry already left only 2.6–4.3 µV of margin between
+`V_th(−10 mV)` and +0.25 mV, so the +6.8 µV offset shift under frame-fill step
+14 crossed +0.25 mV even though the 4.4 µV history window did not widen);
+treating an output-reset level or a ramp threshold bracket as proof of
+independence from earlier inputs; bounding internal-root residuals as though
+they were input-referred offset; a zero-input polarity requirement or a new
+sub-mV timing limit; changing the framework's default integrator for this
+block-local case.
 
 **The StrongARM's reset switches have dummy switches on `clkb`, whose ratios its
 parameters require.** As the clock turns the reset switches off, their channels'

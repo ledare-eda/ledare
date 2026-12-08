@@ -187,17 +187,33 @@ to 1.5 or 2 µm at 2 ns was also discarded: the extracted half-widths were
 results, not adopted geometries.
 
 The block-local `strongarm_history_test` in `BUILD.bazel` reads each layout's
-production extraction, passing LVS and built parameters and requirements. At
-SKY130 fs, 27 °C, nominal supply and common mode 0.8 of the supply, it applies
-`[+10, x, x, -10, x, x]` mV for each of `x = -0.25` and `+0.25` mV. Each small
-input must decide its own sign after either history, on both layouts, with
-trapezoidal integration at 800 and 1600 steps per period and Gear at 1600: the
-decisions' call of the bench's ComparatorCycles at that condition, its
-differences, its step and its integration changed, run alone (`bench_calls.py`),
-and again saving the internal roots, its precharged nets, which must decide
-alike. The old 2 ns default at trapezoidal 800 failed both signs as a negative
-control, retaining `[+, +, +, -, -, -]`. All six shards pass at 3 ns with the
-adopted 160 nm tail. At the reset sample, 2% of a period before evaluation, the
+production extraction, passing LVS and built parameters and requirements. It
+guards the opposite-history window rather than the static offset, which
+`test_systematic_offset` already holds to ±1.5 mV (`max_systematic_offset`) over
+the full PVT grid. At SKY130 fs, 27 °C, nominal supply and common mode 0.8 of
+the supply, each shard first locates the layout's static offset `V_off` with its
+own integration settings — the midpoint of the coarsely bisected `[+10 mV, x]`
+and `[−10 mV, x]` thresholds (`≤ 50 µV` bracket) — and asserts
+`|V_off| ≤ max_systematic_offset`. It then applies
+`[+10, V_off + x, V_off + x, −10, V_off + x, V_off + x]` mV for each of
+`x = −0.25` and `+0.25` mV. Each small input must decide `sign(x)` after either
+history, on both layouts, with trapezoidal integration at 800 and 1600 steps per
+period and Gear at 1600: the decisions' call of the bench's ComparatorCycles at
+that condition, its differences, its step and its integration changed, run alone
+(`bench_calls.py`), and again saving the internal roots, its precharged nets,
+which must decide alike.
+
+A fixed zero-centred probe at `±0.25 mV` was rejected after the frame-fill step
+14 spacing change: three-levels' built-in output-crossing asymmetry already
+placed its static offset around `+243.5` to `+245.2 µV` (`V_th(−10 mV) = +245.7`
+to `+247.4 µV`, only `2.6` to `4.3 µV` below `+250 µV`), and a `−0.38 aF` shift
+in `C(outp, vss) − C(outn, vss)` moved that offset by `+6.8 µV` while leaving
+the history window unchanged at `4.4 µV` (`5.0 µV` on four tracks). Against the
+former `2 ns` clock, where the measured input-referred history window is
+`1,238 µV` on three levels (`1,328 µV` on four tracks), the offset-centred test
+still fails both `x = −0.25` and `+0.25` mV on both layouts (retaining
+`[+, +, +, −, −, −]`), while passing all six shards at `3 ns` on both pre- and
+post-step-14 layouts. At the reset sample, 2% of a period before evaluation, the
 two histories' root-differential separation falls from about 575 to 9.71 µV on
 three levels and from 663 to 7.20 µV on four tracks, using refined trapezoidal
 integration. The largest remaining absolute differential in these probes is
