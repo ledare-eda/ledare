@@ -662,18 +662,20 @@ network, good for gain and power and approximate for 12-bit settling.
    `bench_view.css`), the in-place sliding recursive box (fields, forms,
    targets, LVS cell/GDS digest, unplaced notice, nested grandchildren ready for
    Step 6, and undrawn-wiring note) with Escape/freeze and scroll-into-view for
-   click-opened disclosures (`js/detail.mjs`), `"What the results rest on"`
-   holding and counting all spliced `resting` lines, and per-instance form
-   badges (`"extracted"` / `"schematic"`) in the embedded schematic views
-   (`js/tab_schematic.mjs`, `js/embedded.mjs`), keeping the stage label
-   `"before layout"`. Also fixed `ledare/view/schematic/js/main.mjs` so
-   `level_fragment` views take `parts`, `nets`, `intents`, and `anchors` from
-   their shared module instead of overwriting them with empty defaults. Verified
-   by Rust and jsdom unit tests (`//ledare/view/spec/...`,
-   `//ledare/view/schematic/...`) and dual-PDK plus real-HTML jsdom end-to-end
-   tests on `buffer_stages_extracted`, `buffer_parent_extracted`, and plain
-   `buffer_parent` (`//framework_tests/private/child_forms/...`), documented in
-   [bench_format.md](../bench_format.md), and recorded in
+   click-opened disclosures (`js/detail.mjs`, including both the clicked row and
+   its `.dclaim` detail header), `"What the results rest on"` holding and
+   counting all spliced `resting` lines, and per-instance form badges
+   (`"extracted"` / `"schematic"`) in the embedded schematic views
+   (`js/children.mjs`, `js/tab_schematic.mjs`, `js/embedded.mjs`), keeping the
+   stage label `"before layout"`. Targets without `child_forms` omit the
+   Children templates (`live::live_for`), styles (`children.css`,
+   `html::shadow_style_for`), and shared-level badge lookup so plain pages keep
+   their baseline markup, CSS, and interactive Schematic tab unchanged. Verified
+   by Rust and jsdom unit tests (`//ledare/view/spec/...`) and dual-PDK plus
+   real-HTML jsdom end-to-end tests on `buffer_stages_extracted`,
+   `buffer_parent_extracted`, plain `buffer_parent`, and plain drawn
+   `//blocks/buffer` (`//framework_tests/private/child_forms/...`), documented
+   in [bench_format.md](../bench_format.md), and recorded in
    [specs.md](../internal/decisions/specs.md#the-runner). Steps 6–7 remain.
 
 6. **Depth.** A child stated as `"schematic"` that carries forms, which step 4

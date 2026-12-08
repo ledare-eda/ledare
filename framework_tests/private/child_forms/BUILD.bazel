@@ -301,9 +301,11 @@ js_test(
         ":buffer_parent_sky130A_verification_view",
         ":buffer_stages_extracted_sky130A_verification_view",
         "//:node_modules/jsdom",
+        "//blocks/buffer:buffer_sky130A_prelayout_verification_view",
     ],
     entry_point = "view_e2e_test.mjs",
     env = {
+        "PLAIN_DRAWN_VIEW_HTML": "$(rootpath //blocks/buffer:buffer_sky130A_prelayout_verification_view)",
         "PLAIN_VIEW_HTML": "$(rootpath :buffer_parent_sky130A_verification_view)",
         "SPLICED_VIEW_HTML": "$(rootpath :buffer_stages_extracted_sky130A_verification_view)",
     },
