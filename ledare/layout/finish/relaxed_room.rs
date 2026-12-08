@@ -1311,7 +1311,7 @@ pub fn blocker(
     let line_view = view_under(tech, &line.rect, near)?;
     let line_tech = line_view.as_ref().unwrap_or(tech);
     blocker_in(
-        tech, line_tech, None, room, line, strips, near, clearance, same_net, true,
+        tech, line_tech, None, room, line, strips, near, clearance, same_net, true, true,
     )
 }
 
@@ -1353,7 +1353,7 @@ pub fn pair_blocker_at(
         net: b.net.to_string(),
         relaxed_strip: false,
     });
-    blocker_in(
+    let why = blocker_in(
         tech,
         tech_a,
         Some(tech_b),
@@ -1364,7 +1364,12 @@ pub fn pair_blocker_at(
         clearance.into(),
         false,
         false,
-    )
+        false,
+    )?;
+    if why.is_empty() && pair_wide_stub(tech, room, a, b, near)? {
+        return Ok(WIDE_STUB_SPACE.into());
+    }
+    Ok(why)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1379,6 +1384,7 @@ fn blocker_in(
     clearance: i128,
     same_net: bool,
     check_markers: bool,
+    check_wide_stub: bool,
 ) -> Result<String, Failure> {
     if strips.is_empty() {
         return Ok("no addition".into());
@@ -1459,7 +1465,7 @@ fn blocker_in(
     if near_plate(tech, room, line.layer, strips, near)? {
         return Ok(PLATE_SPACE.into());
     }
-    if near_wide_stub(tech, room, line, strips, near)? {
+    if check_wide_stub && near_wide_stub(tech, room, line, strips, near)? {
         return Ok(WIDE_STUB_SPACE.into());
     }
     Ok(String::new())
@@ -2129,6 +2135,97 @@ pub fn near_wide_stub(
         }
     }
     Ok(false)
+}
+
+/// Whether adding simultaneous shapes `a` and `b` creates a wide-metal stub
+/// spacing violation between them, resolving each shape's attachment and
+/// same-net connectivity through `near` (symmetric in `a` and `b`).
+pub fn pair_wide_stub(
+    tech: &Tech,
+    room: &Room,
+    a: Metal<'_>,
+    b: Metal<'_>,
+    near: &Near,
+) -> Result<bool, Failure> {
+    if a.layer != b.layer || room.wide_metal.is_empty() {
+        return Ok(false);
+    }
+    if tech.wide_stubs(a.layer)? == tech::WideStubs::Region {
+        return Ok(false);
+    }
+    let Some(layer_wide) = room.wide_metal.layers(tech)?.get(a.layer) else {
+        return Ok(false);
+    };
+    if !a.net.is_empty() && a.net == b.net && a.rect.touches(&b.rect) {
+        return Ok(false);
+    }
+    let (dx, dy) = offsets(&a.rect, &b.rect);
+    let most = layer_wide.most_space.unsigned_abs();
+    if dx >= most || dy >= most {
+        return Ok(false);
+    }
+    let (zones_a, chain_a) = zones_reached_by(layer_wide, near, a.layer, a.net, &[a.rect]);
+    let (zones_b, chain_b) = zones_reached_by(layer_wide, near, b.layer, b.net, &[b.rect]);
+    if zones_a.is_empty() && zones_b.is_empty() {
+        return Ok(false);
+    }
+    if !a.net.is_empty() && a.net == b.net {
+        if zones_a.iter().any(|k| zones_b.binary_search(k).is_ok()) {
+            return Ok(false);
+        }
+        if !zones_a.is_empty()
+            && !zones_b.is_empty()
+            && same_net_reaches_any_zone(near, a.layer, a.net, &[a.rect], layer_wide, &zones_b)
+        {
+            return Ok(false);
+        }
+    }
+    for &k in &zones_a {
+        let zone = &layer_wide.zones[k];
+        if zone.blocks_attached(&[a.rect], &chain_a, &[b.rect]) {
+            return Ok(true);
+        }
+    }
+    for &k in &zones_b {
+        let zone = &layer_wide.zones[k];
+        if zone.blocks_attached(&[b.rect], &chain_b, &[a.rect]) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether any shape in `starts` reaches any zone in `targets` through touching
+/// shapes of `net` on `layer` in `near` (traversing through zone members as
+/// well, used only on the slow path when two distinct same-net wide zones
+/// stand within `most_space`).
+fn same_net_reaches_any_zone(
+    near: &Near,
+    layer: &str,
+    net: &str,
+    starts: &[Rect],
+    layer_wide: &LayerWide,
+    targets: &[usize],
+) -> bool {
+    let mut visited: HashSet<Rect> = starts.iter().copied().collect();
+    let mut queue: VecDeque<Rect> = starts.iter().copied().collect();
+    while let Some(cur) = queue.pop_front() {
+        for n in near.near(&[layer], &cur, 0) {
+            if n.net != net || !n.rect.touches(&cur) {
+                continue;
+            }
+            if targets.iter().any(|&k| {
+                let z = &layer_wide.zones[k];
+                z.has_member(&n.rect) || z.touches(&n.rect)
+            }) {
+                return true;
+            }
+            if visited.insert(n.rect) {
+                queue.push_back(n.rect);
+            }
+        }
+    }
+    false
 }
 
 /// Whether `rect` is already a pre-pass member of any wide zone of `net` in

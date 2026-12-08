@@ -32,7 +32,7 @@ use relaxed_fill::{
 };
 use relaxed_room::{
     Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, narrow_corner, near_plate,
-    near_wide_stub, plate_breaks, reach, wide_stub_breaks,
+    near_wide_stub, pair_wide_stub, plate_breaks, reach, wide_stub_breaks,
 };
 use relaxed_widths::{Axis, mirror, mirror_axes};
 use statements::{Relaxation, Relaxed};
@@ -1187,7 +1187,7 @@ fn contested_pads(
         // together, the one may grow a plate or wide piece within the other's.
         clash = clash
             || near_plate(tech, room, &a.layer, &[a.rect], &alone)?
-            || near_wide_stub(tech, room, a.metal(), &[a.rect], &alone)?;
+            || pair_wide_stub(tech, room, a.metal(), b.metal(), near)?;
         if clash {
             for &number in owners[one].iter().chain(owners[other].iter()) {
                 contested

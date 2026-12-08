@@ -912,13 +912,26 @@ fn notch_fill_inner(
                     tech.space(&fill.layer, None)?.into(),
                     false,
                 )?;
-                if !why.is_empty() {
+                if !why.is_empty() && why != WIDE_STUB_SPACE {
                     if why == PLATE_SPACE {
                         cross_plate = true;
-                    } else if why == WIDE_STUB_SPACE {
-                        cross_wide = true;
                     } else {
                         return Ok((Vec::new(), FILL_ROOM.into()));
+                    }
+                } else if !cross_wide {
+                    for s in new.iter().chain(&each) {
+                        if s.net != fill.net
+                            && relaxed_room::pair_wide_stub(
+                                tech,
+                                room,
+                                fill.metal(),
+                                s.metal(),
+                                near,
+                            )?
+                        {
+                            cross_wide = true;
+                            break;
+                        }
                     }
                 }
             } else {

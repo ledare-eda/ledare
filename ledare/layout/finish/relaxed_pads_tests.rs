@@ -4893,3 +4893,109 @@ fn contested_and_mirrored_pads_keep_wide_metal_space_together() {
         ]
     );
 }
+
+#[test]
+fn contested_pads_preserve_earlier_round_bridge_connectivity_under_reflection() {
+    // Two wide m5 pieces on the same net stand 640 nm apart. In round 1, an
+    // earlier pad bridges them; round 2 discovers two pads on the opposing
+    // edges that protrude 30 nm toward each other (580 nm apart: >= 440 nm
+    // normal space, < 600 nm wide-metal space). Because the round-1 bridge
+    // already joined the two wide pieces, `contested_pads` accepts both in
+    // both original and reflected orientations; without the bridge, both are
+    // withheld as `CONTESTED_PAD` in both orientations.
+    let gf = gf();
+    let keep = |layer: &str, rect: Rect, net: &str| Kept {
+        layer: layer.into(),
+        rect,
+        net: net.into(),
+        relaxed_strip: false,
+    };
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let p1 = keep("m5", tx(r(0, 0, 12_000, 12_000)), "p");
+        let p2 = keep("m5", tx(r(12_640, 0, 24_640, 12_000)), "p");
+        let bridge_cut = keep("capm_via", tx(r(11_680, 570, 11_940, 830)), "p");
+        let bridge_pad = keep("m5", tx(r(11_800, 200, 12_840, 1_200)), "p");
+        let cut1 = keep("capm_via", tx(r(11_680, 5_370, 11_940, 5_630)), "p");
+        let cut2 = keep("capm_via", tx(r(12_700, 5_370, 12_960, 5_630)), "p");
+        let pad1 = keep("m5", tx(r(11_590, 5_280, 12_030, 5_720)), "p");
+        let pad2 = keep("m5", tx(r(12_610, 5_280, 13_050, 5_720)), "p");
+        let mut test_room = room(r(-30_000, -5_000, 30_000, 20_000));
+        test_room.wide_metal = vec![p1.clone(), p2.clone()].into();
+        let images = HashMap::new();
+
+        // Bridged in round 1: round-2 pair draws cleanly in both orientations.
+        let obstacles: Vec<Scoped> = [
+            p1.clone(),
+            p2.clone(),
+            bridge_cut.clone(),
+            cut1.clone(),
+            cut2.clone(),
+        ]
+        .into_iter()
+        .map(own)
+        .collect();
+        let mut cuts = vec![own(bridge_cut.clone())];
+        let mut given = GivenCut(vec![
+            (bridge_cut.rect, p1.clone(), bridge_pad.clone()),
+            (cut1.rect, p1.clone(), pad1.clone()),
+            (cut2.rect, p2.clone(), pad2.clone()),
+        ]);
+        let mut discovered = false;
+        let mut discover = |added: &Kept| -> Vec<Scoped> {
+            if !discovered && added.rect == bridge_pad.rect {
+                discovered = true;
+                vec![own(cut1.clone()), own(cut2.clone())]
+            } else {
+                Vec::new()
+            }
+        };
+        let bridged = end_pads_discovering(
+            &gf,
+            &gf,
+            &test_room,
+            &mut cuts,
+            &obstacles,
+            &options(&images, &[]),
+            &mut given,
+            &mut discover,
+        )
+        .expect("bridged");
+        assert_eq!(bridged.len(), 3, "reflect={reflect}: {bridged:?}");
+        assert!(
+            bridged.iter().all(|o| o.pad.is_some() && o.why.is_empty()),
+            "bridged pair must draw (reflect={reflect}): {bridged:?}"
+        );
+
+        // Unbridged: the same pair is withheld as `CONTESTED_PAD` in both orientations.
+        let unbridged_obstacles: Vec<Scoped> = [p1.clone(), p2.clone(), cut1.clone(), cut2.clone()]
+            .into_iter()
+            .map(own)
+            .collect();
+        let mut unbridged_given = GivenCut(vec![(cut1.rect, p1, pad1), (cut2.rect, p2, pad2)]);
+        let unbridged = end_pads(
+            &gf,
+            &gf,
+            &test_room,
+            &[own(cut1), own(cut2)],
+            &unbridged_obstacles,
+            &options(&images, &[]),
+            &mut unbridged_given,
+        )
+        .expect("unbridged");
+        assert_eq!(
+            unbridged
+                .iter()
+                .map(|o| (o.pad.is_some(), o.why.as_str()))
+                .collect::<Vec<_>>(),
+            [(false, CONTESTED_PAD), (false, CONTESTED_PAD)],
+            "unbridged reflect={reflect}"
+        );
+    }
+}

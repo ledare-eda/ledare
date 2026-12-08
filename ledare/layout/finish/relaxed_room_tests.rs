@@ -2482,5 +2482,38 @@ fn wide_stub_breaks_is_order_independent_mirror_invariant_and_scales() {
             Ok(vec![]),
             "bridged exact check reflect={reflect}"
         );
+
+        // `pair_wide_stub` is symmetric in `(a, b)` and respects `near`
+        // connectivity (both earlier-round bridges and multi-hop extensions).
+        let m_p1 = Metal {
+            layer: "m5",
+            rect: pad_stub,
+            net: "p",
+        };
+        let m_p2 = Metal {
+            layer: "m5",
+            rect: tx(r(12_600, 5_700, 14_000, 6_300)),
+            net: "p",
+        };
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p1, m_p2, &unbridged_near),
+            Ok(true),
+            "unbridged pair_wide_stub (a, b) reflect={reflect}"
+        );
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p2, m_p1, &unbridged_near),
+            Ok(true),
+            "unbridged pair_wide_stub (b, a) reflect={reflect}"
+        );
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p1, m_p2, &bridged_near),
+            Ok(false),
+            "bridged pair_wide_stub (a, b) reflect={reflect}"
+        );
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p2, m_p1, &bridged_near),
+            Ok(false),
+            "bridged pair_wide_stub (b, a) reflect={reflect}"
+        );
     }
 }
