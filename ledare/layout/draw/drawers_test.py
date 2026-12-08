@@ -2124,7 +2124,7 @@ layout(
         moved = {name: (x, y) for name, x, y in unpaired.lowered.points}
         self.assertLess(moved["end"][0], moved["lift"][0])
         # Where the solve places it on gf180mcuD, the one PDK drawn here.
-        self.assertEqual(moved["lift"][0], -1090)
+        self.assertEqual(moved["lift"][0], -1610)
 
     def test_frames_stand_side_by_side_aligned_at_their_bottoms(self) -> None:
         """The left frame's rows stand left of the right frame's, their

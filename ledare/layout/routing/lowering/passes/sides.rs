@@ -21,18 +21,19 @@
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use constraints::Constraints;
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
+use graph_rows::OrderBound;
 use metric::Solver;
 use placing::{Expr, Footprint, PieceWidths, Wide};
 use results::{Clusters, ClustersIndex, Way};
 use shapes::Shape;
 use spacings::Asked;
 use statements::Relation;
-use tech::Tech;
+use tech::{Tech, WideStubs};
 
 /// A pad of `via`'s that some of the ways of its cuts make larger than its
 /// one cut's, near a shape of another net's, or of its own that the proof
@@ -906,6 +907,464 @@ const RELATIONS: [Relation; 4] = [
     Relation::Below,
     Relation::Above,
 ];
+
+/// Footprint edges as a compact fixed array `[x0, y0, x1, y1]`.
+fn edges_of(f: &Footprint) -> [Expr; 4] {
+    [f.x0.clone(), f.y0.clone(), f.x1.clone(), f.y1.clone()]
+}
+
+/// One side of an [`OrderBound`] (`first` or `second`), viewed by reference.
+struct BoundEnd<'a> {
+    owner: &'a str,
+    layer: &'a str,
+    net: &'a str,
+    edges: &'a [Expr; 4],
+    faces: bool,
+}
+
+/// Drop each [`NearPair`] from `near` whose separation is algebraically
+/// dominated by every option of some open-order choice in `choice_bounds`
+/// (`without_dominated`).
+///
+/// Soundness in both the decide pass and the draw pass requires that for a
+/// non-empty choice `choice_bounds[c]`, every option `k` emits a non-room
+/// [`OrderBound`] matching one of `pair`'s open sides `s` on the same axis,
+/// direction, and unpinned variables, with exact `i128` nm distance `>=` the
+/// decide-pass side distance and Draw-stable clearance (`base_offset_ord +
+/// base_kept`) covering both the non-wide side spacing and any draw-pass
+/// wide-metal clearance that the rebuilt order is not guaranteed to enforce
+/// (accounting for shrinking one-axis-fixed `static_width`, zero `own_space`
+/// overrides, and any offset between the ordered box and the actual shape `q`),
+/// and with matching choice-pad provenance so grid rounding in
+/// `choice_footprints` cannot weaken the order relative to `near_sides` in the
+/// draw pass. Because `choice_bounds` is captured from the discovery problem
+/// before `held_open` bars stated options, pinning a matching `order` statement
+/// never changes which pairs are dropped.
+pub fn without_dominated(
+    near: Vec<NearPair>,
+    footprints: &[Footprint],
+    choice_bounds: &[Vec<Vec<OrderBound>>],
+    pinned: &BTreeMap<String, i64>,
+    spaces: &Spaces<'_>,
+    ways: &Ordered<String, Ordered<Way, Vec<Shape>>>,
+) -> Result<Vec<NearPair>, Error> {
+    if near.is_empty() || choice_bounds.is_empty() {
+        return Ok(near);
+    }
+    let tech = spaces.tech;
+    let clustered_idx = spaces.clustered.index();
+
+    // Index each choice via's unique footprint on a layer, and collect all
+    // choice-pad boxes so non-choice `q` never matches a choice pad whose
+    // Decide-pass edges are rounded out to the grid.
+    type ChoicePadEntry<'a> = Option<(&'a Footprint, [Expr; 4])>;
+    let mut choice_pad: HashMap<(&str, &str), ChoicePadEntry<'_>> = HashMap::new();
+    let mut choice_boxes: HashSet<(&str, &str, [Expr; 4])> = HashSet::new();
+    for f in footprints {
+        if ways.get(f.owner.as_str()).is_none() {
+            continue;
+        }
+        let edges = edges_of(f);
+        choice_boxes.insert((f.layer.as_str(), f.net.as_str(), edges.clone()));
+        choice_pad
+            .entry((f.owner.as_str(), f.layer.as_str()))
+            .and_modify(|slot| *slot = None)
+            .or_insert(Some((f, edges)));
+    }
+
+    // A choice can only dominate a NearPair for pad box `K` if EVERY option
+    // of the choice contains at least one bound mentioning `K`.
+    type BoxKey<'a> = (&'a str, &'a str, &'a [Expr; 4]);
+    let mut by_pad: HashMap<BoxKey<'_>, Vec<usize>> = HashMap::new();
+    for (c_idx, options) in choice_bounds.iter().enumerate() {
+        let Some((first_opt, rest)) = options.split_first() else {
+            continue;
+        };
+        let mut common: HashSet<BoxKey<'_>> = HashSet::new();
+        for b in first_opt {
+            if !b.first_layer.is_empty() {
+                common.insert((b.first_layer.as_str(), b.first_net.as_str(), &b.first_edges));
+            }
+            if !b.second_layer.is_empty() {
+                common.insert((
+                    b.second_layer.as_str(),
+                    b.second_net.as_str(),
+                    &b.second_edges,
+                ));
+            }
+        }
+        for opt in rest {
+            if common.is_empty() {
+                break;
+            }
+            let mut present: HashSet<BoxKey<'_>> = HashSet::new();
+            for b in opt {
+                if !b.first_layer.is_empty() {
+                    present.insert((b.first_layer.as_str(), b.first_net.as_str(), &b.first_edges));
+                }
+                if !b.second_layer.is_empty() {
+                    present.insert((
+                        b.second_layer.as_str(),
+                        b.second_net.as_str(),
+                        &b.second_edges,
+                    ));
+                }
+            }
+            common.retain(|k| present.contains(k));
+        }
+        for key in common {
+            by_pad.entry(key).or_default().push(c_idx);
+        }
+    }
+
+    if by_pad.is_empty() {
+        return Ok(near);
+    }
+
+    fn unpin_exact<'a>(
+        pinned: &BTreeMap<String, i64>,
+        before: &'a str,
+        after: &'a str,
+        distance: i128,
+    ) -> (&'a str, &'a str, i128) {
+        let (ua, pa) = match pinned.get(before) {
+            Some(&at) => ("$zero", i128::from(at)),
+            None => (before, 0),
+        };
+        let (ub, pb) = match pinned.get(after) {
+            Some(&at) => ("$zero", i128::from(at)),
+            None => (after, 0),
+        };
+        (ua, ub, distance + pa - pb)
+    }
+
+    // Lazily cached upper bounds on Draw-pass wide_space for choice pads on a
+    // conductor layer, used only when `!faces` (e.g. against a layerless
+    // object) or on a `WideStubs::Whole` layer where a choice via's pad could
+    // widen a connected metal piece in the draw pass.
+    let mut layer_whole: HashMap<String, bool> = HashMap::new();
+    let mut layer_max_choice_wide: HashMap<String, i128> = HashMap::new();
+    let mut via_max_wide: HashMap<(String, String), i128> = HashMap::new();
+
+    let mut is_whole = |layer: &str| -> Result<bool, Error> {
+        if let Some(&v) = layer_whole.get(layer) {
+            return Ok(v);
+        }
+        let v = tech.wide_stubs(layer)? == WideStubs::Whole;
+        layer_whole.insert(layer.to_string(), v);
+        Ok(v)
+    };
+
+    let mut max_via_wide = |via: &str, layer: &str| -> Result<i128, Error> {
+        let key = (via.to_string(), layer.to_string());
+        if let Some(&v) = via_max_wide.get(&key) {
+            return Ok(v);
+        }
+        let mut best = 0_i128;
+        if let Some(of) = ways.get(via) {
+            for (_, shapes) in of.iter() {
+                if let Some(b) =
+                    Rect::bounding(shapes.iter().filter(|s| s.layer == layer).map(|s| s.rect))
+                {
+                    let w = i128::from(placing::wide_space_of(
+                        tech,
+                        layer,
+                        placing::narrowest(&b),
+                        || format!("{via}'s pad on {layer}"),
+                    )?);
+                    best = best.max(w);
+                }
+            }
+        }
+        via_max_wide.insert(key, best);
+        Ok(best)
+    };
+
+    let mut max_layer_wide = |layer: &str| -> Result<i128, Error> {
+        if let Some(&v) = layer_max_choice_wide.get(layer) {
+            return Ok(v);
+        }
+        let mut best = 0_i128;
+        for (via, of) in ways.iter() {
+            for (_, shapes) in of.iter() {
+                if let Some(b) =
+                    Rect::bounding(shapes.iter().filter(|s| s.layer == layer).map(|s| s.rect))
+                {
+                    let w = i128::from(placing::wide_space_of(
+                        tech,
+                        layer,
+                        placing::narrowest(&b),
+                        || format!("{via}'s pad on {layer}"),
+                    )?);
+                    best = best.max(w);
+                }
+            }
+        }
+        layer_max_choice_wide.insert(layer.to_string(), best);
+        Ok(best)
+    };
+
+    let mut kept = Vec::with_capacity(near.len());
+    for pair in near {
+        let Some(Some((p_fp, p_edges))) = choice_pad.get(&(pair.via.as_str(), pair.layer.as_str()))
+        else {
+            kept.push(pair);
+            continue;
+        };
+        let Some(candidates) = by_pad.get(&(p_fp.layer.as_str(), p_fp.net.as_str(), p_edges))
+        else {
+            kept.push(pair);
+            continue;
+        };
+        let q = pair
+            .other
+            .as_ref()
+            .expect("the shape that a near pair's pad comes near");
+        let q_edges = edges_of(q);
+        let q_is_choice = pair.base.is_none() && ways.get(q.owner.as_str()).is_some();
+
+        let mut open_mask = [false; 4];
+        for o in &pair.open {
+            if o.side < 4 {
+                open_mask[o.side] = true;
+            }
+        }
+        if !open_mask.iter().any(|&v| v) {
+            kept.push(pair);
+            continue;
+        }
+        let pair_sides: [(&str, &str, i128); 4] = [
+            unpin_exact(
+                pinned,
+                &pair.sides[0].before,
+                &pair.sides[0].after,
+                pair.sides[0].distance,
+            ),
+            unpin_exact(
+                pinned,
+                &pair.sides[1].before,
+                &pair.sides[1].after,
+                pair.sides[1].distance,
+            ),
+            unpin_exact(
+                pinned,
+                &pair.sides[2].before,
+                &pair.sides[2].after,
+                pair.sides[2].distance,
+            ),
+            unpin_exact(
+                pinned,
+                &pair.sides[3].before,
+                &pair.sides[3].after,
+                pair.sides[3].distance,
+            ),
+        ];
+
+        let pair_base_offsets: [i128; 4] = [
+            unpin_exact(
+                pinned,
+                &p_fp.x1.variable,
+                &q.x0.variable,
+                p_fp.x1.offset - q.x0.offset,
+            )
+            .2,
+            unpin_exact(
+                pinned,
+                &q.x1.variable,
+                &p_fp.x0.variable,
+                q.x1.offset - p_fp.x0.offset,
+            )
+            .2,
+            unpin_exact(
+                pinned,
+                &p_fp.y1.variable,
+                &q.y0.variable,
+                p_fp.y1.offset - q.y0.offset,
+            )
+            .2,
+            unpin_exact(
+                pinned,
+                &q.y1.variable,
+                &p_fp.y0.variable,
+                q.y1.offset - p_fp.y0.offset,
+            )
+            .2,
+        ];
+
+        let non_wide_side = {
+            let mut g = spacing::layer_space(tech, &p_fp.layer, &q.layer)?;
+            let spaced_dist = spacings::least_distance(spaces.spaced, p_fp, q);
+            if spaced_dist > g {
+                g = spaced_dist;
+            }
+            let own = Some((p_fp.owner.as_str(), p_fp.layer.as_str()));
+            let array = if pair.base.is_some() {
+                clustered_idx.before_gap(p_fp, q, own)
+            } else {
+                clustered_idx.gap(p_fp, q, own)
+            };
+            i128::from(g).max(array)
+        };
+
+        let same_conductor = p_fp.layer == q.layer && tech.is_conductor(&p_fp.layer);
+        let (p_wide_decide, q_wide_decide, whole_stubs) = if same_conductor {
+            let what = || {
+                format!(
+                    "{}'s pads near {} ({}, {})",
+                    p_fp.owner, q.owner, q.layer, q.net
+                )
+            };
+            let pw = i128::from(placing::wide_space_of(
+                tech,
+                &p_fp.layer,
+                spaces.widths.width(p_fp),
+                what,
+            )?);
+            let qw = i128::from(placing::wide_space_of(
+                tech,
+                &q.layer,
+                spaces.widths.width(q),
+                what,
+            )?);
+            (pw, qw, is_whole(&p_fp.layer)?)
+        } else {
+            (0, 0, false)
+        };
+
+        let mut dominated = false;
+        for &c_idx in candidates {
+            let options = &choice_bounds[c_idx];
+            if options.is_empty() {
+                continue;
+            }
+            let mut all_options_cover = true;
+            for opt_bounds in options {
+                let mut opt_covers = false;
+                'bounds: for b in opt_bounds {
+                    let (ua_ord, ub_ord, dist_ord) =
+                        unpin_exact(pinned, &b.before, &b.after, b.distance);
+                    let first = BoundEnd {
+                        owner: &b.first_owner,
+                        layer: &b.first_layer,
+                        net: &b.first_net,
+                        edges: &b.first_edges,
+                        faces: b.first_faces,
+                    };
+                    let second = BoundEnd {
+                        owner: &b.second_owner,
+                        layer: &b.second_layer,
+                        net: &b.second_net,
+                        edges: &b.second_edges,
+                        faces: b.second_faces,
+                    };
+                    let sides_to_check: [usize; 2] = if b.across { [0, 1] } else { [2, 3] };
+                    for s in sides_to_check {
+                        if !open_mask[s] {
+                            continue;
+                        }
+                        if ua_ord != pair_sides[s].0 || ub_ord != pair_sides[s].1 {
+                            continue;
+                        }
+                        let (p_ord, q_ord) = if s == 0 || s == 2 {
+                            (&first, &second)
+                        } else {
+                            (&second, &first)
+                        };
+                        if p_ord.layer != p_fp.layer
+                            || p_ord.net != p_fp.net
+                            || p_ord.edges != p_edges
+                        {
+                            continue;
+                        }
+                        if q_is_choice {
+                            if q_ord.layer != q.layer
+                                || q_ord.net != q.net
+                                || q_ord.edges != &q_edges
+                            {
+                                continue;
+                            }
+                        } else if !q_ord.layer.is_empty()
+                            && choice_boxes.contains(&(q_ord.layer, q_ord.net, q_ord.edges.clone()))
+                        {
+                            continue;
+                        }
+                        // Decide-pass dominance requires the exact emitted
+                        // bound distance to cover the decide-pass side.
+                        if dist_ord < pair_sides[s].2 {
+                            continue;
+                        }
+                        // In the draw pass, `wide_space` in `order_differences`
+                        // can shrink if a choice pad has one fixed wide span
+                        // and one variable narrow span in Decide, so only
+                        // `b.base_kept` (the non-`wide_space` floor) is
+                        // unconditionally Draw-stable. The rebuilt order
+                        // additionally guarantees `>= wide_space_draw` for an
+                        // end only when no zero `own_space` override discards
+                        // `wide_space`, that end faces the other on the same
+                        // layer/owner (and exact edges off `Whole` layers), and
+                        // `q` does not protrude past the ordered box
+                        // (`base_offset_ord >= base_offset_side`).
+                        let base_offset_ord = dist_ord - b.kept;
+                        let stable_ord = base_offset_ord + b.base_kept;
+                        let base_offset_side = pair_base_offsets[s];
+                        let mut stable_needed = base_offset_side + non_wide_side;
+                        if same_conductor {
+                            let p_faces_guaranteed = !b.zero_override
+                                && p_ord.faces
+                                && p_ord.owner == p_fp.owner
+                                && p_ord.layer == p_fp.layer
+                                && base_offset_ord >= base_offset_side;
+                            if !p_faces_guaranteed {
+                                let bound = if whole_stubs {
+                                    max_layer_wide(&p_fp.layer)?.max(p_wide_decide)
+                                } else {
+                                    max_via_wide(&pair.via, &p_fp.layer)?
+                                };
+                                stable_needed = stable_needed.max(base_offset_side + bound);
+                            }
+                            let q_faces_guaranteed = !b.zero_override
+                                && q_ord.faces
+                                && q_ord.owner == q.owner
+                                && q_ord.layer == q.layer
+                                && (whole_stubs || q_ord.edges == &q_edges)
+                                && base_offset_ord >= base_offset_side;
+                            if !q_faces_guaranteed {
+                                let bound = if q_is_choice {
+                                    if whole_stubs {
+                                        max_layer_wide(&q.layer)?.max(q_wide_decide)
+                                    } else {
+                                        max_via_wide(&q.owner, &q.layer)?
+                                    }
+                                } else if pair.base.is_none() && whole_stubs {
+                                    max_layer_wide(&p_fp.layer)?.max(q_wide_decide)
+                                } else {
+                                    q_wide_decide
+                                };
+                                stable_needed = stable_needed.max(base_offset_side + bound);
+                            }
+                        }
+                        if stable_ord >= stable_needed {
+                            opt_covers = true;
+                            break 'bounds;
+                        }
+                    }
+                }
+                if !opt_covers {
+                    all_options_cover = false;
+                    break;
+                }
+            }
+            if all_options_cover {
+                dominated = true;
+                break;
+            }
+        }
+        if !dominated {
+            kept.push(pair);
+        }
+    }
+    Ok(kept)
+}
 
 #[cfg(test)]
 #[path = "sides_tests.rs"]

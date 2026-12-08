@@ -26,7 +26,7 @@ use constraints::{Constraints, row};
 use exact::{Ordered, floor_div, floor_div_wide};
 use geometry::Rect;
 use graph_order::{Holders, Key, Places, UNHELD};
-use graph_rows::{OrderSpaces, Pair, order_differences, pair};
+use graph_rows::{OrderBound, OrderSpaces, Pair, order_differences, order_differences_with, pair};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
@@ -235,6 +235,10 @@ struct Completed {
 pub struct Opened {
     pub stated: Vec<SpatialOrder>,
     pub choices: Vec<Vec<(String, SpatialOrder)>>,
+    /// For each choice in `choices`, in matching order, the non-room
+    /// [`OrderBound`]s of each of its options as built in the discovery
+    /// problem (before `held_open` bars any stated option).
+    pub choice_bounds: Vec<Vec<Vec<OrderBound>>>,
     pub rows: Vec<WideRow>,
     pub held: Vec<(SpatialOrder, Option<SpatialOrder>)>,
 }
@@ -888,11 +892,34 @@ fn first_ruled_out<S: Solver + Clone>(
 /// pair asks for them by building the decide pass again (`How.explain`),
 /// so that a pass finds no path of a pair that its proof holds apart, as
 /// it holds most.
+#[cfg(test)]
 fn open_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     forced: &[SpatialOrder],
     pairs: &[Vec<SpatialOrder>],
     differences: &dyn Fn(&SpatialOrder) -> Result<Vec<Wide>, Error>,
+    big: i128,
+    choose: bool,
+    explain: &dyn Fn(&[SpatialOrder]) -> bool,
+) -> Result<Completed, Error> {
+    let with_bounds = |order: &SpatialOrder, _collect: bool| Ok((differences(order)?, Vec::new()));
+    open_orders_with(
+        constraints,
+        forced,
+        pairs,
+        &with_bounds,
+        big,
+        choose,
+        explain,
+    )
+}
+
+#[allow(clippy::type_complexity)]
+fn open_orders_with<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    forced: &[SpatialOrder],
+    pairs: &[Vec<SpatialOrder>],
+    differences: &dyn Fn(&SpatialOrder, bool) -> Result<(Vec<Wide>, Vec<OrderBound>), Error>,
     big: i128,
     choose: bool,
     explain: &dyn Fn(&[SpatialOrder]) -> bool,
@@ -929,7 +956,7 @@ fn open_orders<S: Solver + Clone>(
         Ok(())
     };
     for order in forced {
-        let found = differences(order)?;
+        let (found, _) = differences(order, false)?;
         if let Some(k) = first_ruled_out(constraints, &found)? {
             explaining(constraints, &[(order.clone(), found[k].clone())])?;
             ruled.push(vec![order.clone()]);
@@ -939,7 +966,7 @@ fn open_orders<S: Solver + Clone>(
         opened.stated.push(order.clone());
     }
     for (i, options) in pairs.iter().enumerate() {
-        let mut taken: Vec<(String, SpatialOrder, Vec<Wide>)> = Vec::new();
+        let mut taken: Vec<(String, SpatialOrder, Vec<Wide>, Vec<OrderBound>)> = Vec::new();
         let mut rows_of: Vec<WideRow> = Vec::new();
         let mut holds: Option<(&SpatialOrder, Vec<Wide>)> = None;
         // Each relation that the differences rule out, with the first of
@@ -948,7 +975,7 @@ fn open_orders<S: Solver + Clone>(
         for (k, order) in options.iter().enumerate() {
             let z = format!("$binary.order.{i}.{k}");
             let mut rows_k = Vec::new();
-            let found = differences(order)?;
+            let (found, bounds) = differences(order, choose)?;
             if let Some(j) = first_ruled_out(constraints, &found)? {
                 out.push((order.clone(), found[j].clone()));
                 continue;
@@ -981,14 +1008,14 @@ fn open_orders<S: Solver + Clone>(
                 holds = Some((order, found));
                 break;
             }
-            taken.push((z, order.clone(), found));
+            taken.push((z, order.clone(), found, bounds));
             rows_of.extend(rows_k);
         }
         if holds.is_some() || taken.len() == 1 {
             let (order, diffs) = match holds {
                 Some((order, diffs)) => (order.clone(), diffs),
                 None => {
-                    let (_, order, diffs) = taken.pop().expect("one taken option");
+                    let (_, order, diffs, _) = taken.pop().expect("one taken option");
                     (order, diffs)
                 }
             };
@@ -1006,7 +1033,7 @@ fn open_orders<S: Solver + Clone>(
             opened.rows.extend(rows_of);
             let items = &taken[0].1.items;
             opened.rows.push(WideRow::new(
-                taken.iter().map(|(z, _, _)| (z.clone(), 1)).collect(),
+                taken.iter().map(|(z, _, _, _)| (z.clone(), 1)).collect(),
                 1,
                 None,
                 &format!(
@@ -1015,9 +1042,14 @@ fn open_orders<S: Solver + Clone>(
                 ),
                 items,
             ));
-            opened
-                .choices
-                .push(taken.into_iter().map(|(z, o, _)| (z, o)).collect());
+            let mut option_orders = Vec::with_capacity(taken.len());
+            let mut option_bounds = Vec::with_capacity(taken.len());
+            for (z, o, _, bounds) in taken {
+                option_orders.push((z, o));
+                option_bounds.push(bounds);
+            }
+            opened.choices.push(option_orders);
+            opened.choice_bounds.push(option_bounds);
         }
     }
     Ok(Completed {
@@ -1787,9 +1819,15 @@ pub fn opened_orders<S: Solver + Clone>(
     forced.sort_by_cached_key(key);
     pairs.sort_by_cached_key(|os| key(&os[0]));
     let spaces = given.order_spaces;
-    let differences = |order: &SpatialOrder| -> Result<Vec<Wide>, Error> {
-        Ok(order_differences(spaces, order, &labelled(order, 0))?)
-    };
+    let differences =
+        |order: &SpatialOrder, collect: bool| -> Result<(Vec<Wide>, Vec<OrderBound>), Error> {
+            let label = labelled(order, 0);
+            if collect {
+                Ok(order_differences_with(spaces, order, &label)?)
+            } else {
+                Ok((order_differences(spaces, order, &label)?, Vec::new()))
+            }
+        };
     // A run's last segment, by which a relation along it names the run, by
     // the run's first, which names its footprint.
     let mut run_of: HashMap<&str, &str> = HashMap::new();
@@ -1818,7 +1856,7 @@ pub fn opened_orders<S: Solver + Clone>(
     };
     let mut ruled: Vec<Vec<SpatialOrder>> = Vec::new();
     let mut explained: Option<Vec<Ruled>> = None;
-    let opened = open_orders(
+    let opened = open_orders_with(
         constraints,
         &forced,
         &pairs,

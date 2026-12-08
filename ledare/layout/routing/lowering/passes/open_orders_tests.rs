@@ -2334,3 +2334,92 @@ fn thin_cell_rail_below_wide_metal_space_keeps_opposing_straps_ordered() {
         }]
     );
 }
+
+#[test]
+fn open_orders_with_captures_choice_bounds_before_held_open_bars_options() {
+    // Pinning a matching order in `held` bars the choice's other option in
+    // `held_open`, but `Opened.choice_bounds` is captured by `open_orders_with`
+    // from the discovery problem beforehand so pinning a matching order never
+    // alters which near pairs `sides::without_dominated` drops.
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let pad_a = at(
+        "A",
+        "A",
+        &Shape::new("m1", Rect::new(-100, -100, 100, 100), "na"),
+        BTreeSet::new(),
+    );
+    let pad_b = at(
+        "B",
+        "B",
+        &Shape::new("m1", Rect::new(-100, -100, 100, 100), "nb"),
+        BTreeSet::new(),
+    );
+    let mut extents = Ordered::new();
+    extents.insert("A".into(), vec![pad_a]);
+    extents.insert("B".into(), vec![pad_b]);
+    let objects = Ordered::new();
+    let widened_by = Ordered::new();
+    let spaced = Asked::default();
+    let clustered = Clusters::default();
+    let widths = PieceWidths::default();
+    let spaces = OrderSpaces {
+        tech: &tech,
+        extents,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &objects,
+        default_space: 230,
+        widened_by: &widened_by,
+        spaced: &spaced,
+        clustered,
+        widths,
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let pair = vec![
+        order(Direction::LEFT_TO_RIGHT, ["A", "B"], &["m1"]),
+        order(Direction::BOTTOM_TO_TOP, ["A", "B"], &["m1"]),
+    ];
+    let run = |held: &[SpatialOrder]| {
+        let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+        let differences =
+            |o: &SpatialOrder, collect: bool| -> Result<(Vec<Wide>, Vec<OrderBound>), Error> {
+                let label = labelled(o, 0);
+                if collect {
+                    Ok(order_differences_with(&spaces, o, &label)?)
+                } else {
+                    Ok((order_differences(&spaces, o, &label)?, Vec::new()))
+                }
+            };
+        let completed = open_orders_with(
+            &mut c,
+            &[],
+            std::slice::from_ref(&pair),
+            &differences,
+            10_000,
+            true,
+            &|_| false,
+        )
+        .expect("opened");
+        held_open(
+            completed.opened,
+            held,
+            &[],
+            std::slice::from_ref(&pair),
+            true,
+            &mut c,
+            &spaces,
+        )
+        .expect("held_open")
+    };
+    let unpinned = run(&[]);
+    let pinned = run(&[pair[0].clone()]);
+    assert_eq!(unpinned.choice_bounds.len(), 1);
+    assert_eq!(unpinned.choice_bounds[0].len(), 2);
+    assert_eq!(
+        pinned.choice_bounds, unpinned.choice_bounds,
+        "pinning a stated order must leave choice_bounds unchanged"
+    );
+    // And `held_open` still barred the non-stated option in `pinned.rows`.
+    assert!(pinned.rows.len() > unpinned.rows.len());
+}

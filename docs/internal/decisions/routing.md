@@ -7230,6 +7230,113 @@ the 1121 that the fixtures take are the differences', which need no statement,
 and stated they contradicted); and sides that no statement pins (the contract
 has every discrete choice stated).
 
+**The decide pass drops each `NearPair` from `near_sides` whose separation is
+algebraically dominated by every option of some open-order choice
+(`sides::without_dominated`), keeping only non-dominated `$binary.side.*`
+choices in the solve and in `choices.txtpb`.** `graph_footprints` places each
+choice via's variable `$pad.<via>.<layer>.*` footprints into
+`order_spaces.extents`, so `open_orders` choices already enforce pad separation
+across every option of a choice, whereas `near_sides` checks only unconditional
+difference edges (`proofs::proven`) and re-emits redundant `$binary.side.*`
+choices (often twice for choice-via-to-choice-via pairs). To prune only
+algebraically implied pairs without false positives in either the decide pass or
+the draw pass, `graph_rows::order_differences_with` retains non-room
+`OrderBound` metadata alongside each option's differences and
+`open_orders::open_orders_with` captures `Opened.choice_bounds` from the
+statement-free discovery problem before `held_open` bars stated options
+(preserving `choice_bounds` when a matching `order` statement is pinned).
+`sides::without_dominated` drops a `NearPair` only when some non-empty choice in
+`choice_bounds` has *every* option emitting a non-room `OrderBound` matching one
+of `pair.open`'s sides on the same axis (`across`), direction, unpinned
+variables, layer, net, and exact `i128` nm clearance (both decide-pass
+`dist_ord >= dist_side` and draw-stable `base_offset_ord + base_kept` covering
+non-wide side spacing plus any draw-pass wide-metal requirement not guaranteed
+by the rebuilt order), subject to four soundness guards:
+
+- *Non-room bounds only (`room.is_none()`)*: end-pad rooms are kept only across
+  nets under `room_kept` and are not drawn metal, so room differences are
+  omitted from `OrderBound` and never dominate a `NearPair`.
+- *Exact layer and exact `i128` nm distance*: comparing grid-rounded ceilings
+  could drop a pair when `dist_ord < dist_side` in nm despite equal grid
+  ceilings, and matching only variable names could conflate cross-layer bounds
+  on the same items.
+- *Choice-pad provenance*: in the decide pass, choice-via pad footprints use
+  variable edges rounded out to the grid, whereas in the draw pass they resolve
+  to fixed rectangles; `p` (and `q` when `q` is a choice via) must match its
+  exact choice-pad `[x0, y0, x1, y1]` footprint edges, and non-choice `q` must
+  not match a choice-pad box.
+- *Draw-pass `wide_space` and Draw-stable clearance*: `OrderBound` records
+  `kept`, `base_kept` (the Draw-stable floor computed without `first_faces` /
+  `second_faces` `wide_space`, which can shrink in Draw when a choice pad has
+  one fixed wide span and one variable narrow span in Decide), and whether an
+  explicit object spacing of zero (`own_space == 0`) overrode the layer and
+  `wide_space` gap (`zero_override`). Beyond decide-pass dominance
+  (`dist_ord >= dist_side`), the draw pass requires
+  `base_offset_ord + base_kept` to cover the non-wide side spacing
+  (`layer_space`, `spacings`, and tight `Clusters` gap) plus the draw-pass
+  `wide_space` upper bound of any end that the rebuilt order is not guaranteed
+  to enforce. An end is guaranteed in the rebuilt order only when
+  `!zero_override`, it faces the other on the same layer and owner (and exact
+  footprint edges off `WideStubs::Whole` layers), and `q` does not protrude past
+  the ordered box (`base_offset_ord >= base_offset_side`). Whenever that
+  guarantee does not hold — including under a shrinking one-axis-fixed choice
+  pad against an object box holding a wide shape, a zero object override, a
+  layerless object, protruding metal, or a `WideStubs::Whole` layer (such as
+  `gf180mcuD` `m5`) where a choice via's pad could widen a merged metal piece —
+  `base_offset_ord + base_kept` must already cover the full draw-pass
+  `wide_space` bound so the rebuilt order still implies `near_sides` in the draw
+  pass.
+
+Explicit `side(...)` statements continue to be enforced and validated by
+`held_sides` whether or not the pair would otherwise be pruned. Because pruned
+side binaries leave `ties` before coordinate tie-breaks, a tied via or pin
+landing can shift at an identical objective and bounding box (among checked-in
+blocks, `miller_ota` gf180mcuD and `ota_low_offset` sky130A move with identical
+bounding boxes, pin counts, and clean DRC/LVS; 34 `pins_sha256` digests update
+across 8 golden files — 33 across 7 `*_golden.txtpb` files plus the mirrored
+`stick_miller_ota_gf180mcuD_layouts.txtpb` entry — with 0 bounding-box or
+pin-count changes), and `choices.txtpb` reports only remaining non-dominated
+open sides.
+
+Benchmarks (`-c opt`, stacked on `cp_model_probing_level = 0`): across all 59
+checked-in block layouts (102 `LoweringRequest`s), `side_pairs` drop from 4,390
+to 3,141 (−28.5%), `side_bins` from 7,684 to 4,857 (−36.8%), and total binaries
+from 16,413 to 13,586 (−17.2%) with zero objective changes across all 102
+requests. At fixed `random_seed = 1`, total checked-in work shifts from 17.375
+to 20.482 solely because `folded_cascode` gf180mcuD hits a 1-in-30 Lead-0 primal
+search outlier on seed 1 (4.277 → 7.752 work, 75 → 224 conflicts; the other 58
+blocks drop from 13.098 to 12.730, −2.8%). Across a 30-seed sweep
+(`random_seed = 1..30`) on `folded_cascode` gf180mcuD, pruning wins 27/30 seeds
+(90%), cutting median work from 4.649 to 4.179 (−10.1%), mean from 5.076 to
+4.353 (−14.2%), p90 from 5.451 to 4.668 (−14.4%), and max from 14.168 (seed 23)
+to 7.752 (−45.3%); across the top 6 heaviest checked-in blocks (30 seeds on
+`folded_cascode` gf180mcuD, 10 seeds each on `current_dac` ×2, `miller_ota` ×2,
+and `resistor_preamp` sky130A), the sum of medians drops from 11.734 to 10.768
+(−8.2%) and the sum of means from 12.263 to 11.057 (−9.8%). On multi-frame
+fixtures (`frames_golden_test`, 14 cases), `side_bins` drop from 5,478 to 1,713
+(−68.7%), total work from 4.880 to 3.538 (−27.5%), and wall time from 5.86 s to
+4.77 s (−18.6%). On freed-order (`--free=*`, 10 cases, limits `50/100k/200`),
+`side_bins` drop from 6,711 to 3,618 (−46.1%) and total binaries from 13,644 to
+10,551 (−22.7%), cutting 1-worker work (9 solved) from 60.49 to 41.70 (−31.1%,
+wall 78.2 s → 54.5 s, −30.4%) and 4-worker work from 45.05 to 36.12 (−19.8% on
+the common 9; 208.10 → 177.13, −14.9% across all 10 including `current_dac`
+sky130A).
+
+*Rejected:* heuristic pruning by item names or grid-rounded ceilings (unsound
+for rooms, cross-layer pairs, sub-grid clearance shortfalls, choice-pad
+rounding, and draw-pass `wide_space`); restricting pruning to 2-option
+open-order choices or choice-to-choice pairs (worse multi-seed median and tail
+on `folded_cascode` gf180mcuD — 10-seed 2-option-only median 4.498, mean 6.507,
+max 24.680 — while forfeiting most multi-frame and freed-order wins where 3- and
+4-option choices dominate); and second-pass tightening of stale big-M slacks in
+`open_orders_with` (although 3,869 of 7,815 `open_orders` rows on
+`folded_cascode` gf180mcuD tighten after later forced or single-option pairs add
+difference edges, tightening only the 46 `units_big` rows is bit-for-bit
+identical across 30 seeds because CP-SAT presolve already tightens them, while
+tightening all finite slacks triggers degenerate Glop simplex stalls — 50.0
+work-limit timeouts in 70 conflicts and 163,399 LP iterations on seeds 17 and
+20, and 29.95 work on seed 2 even without side pruning).
+
 **A crossing's second cuts and the lifts it overlaps at both ends of mirrored
 segments take their rooms together.** Vias that lift at opposite ends of two
 mirrored segments need not be mirror images themselves. Their pads overlap the

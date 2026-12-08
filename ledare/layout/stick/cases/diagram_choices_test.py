@@ -22,7 +22,7 @@ column where it starts, each found from the text alone
   join's: each join written with its room's `cuts`, at its place, its
   column in characters;
 - the lowerings that take sides, the dummy switches' stepped case on
-  sky130A and the widths' square on gf180mcuD: each side with its via
+  sky130A and the widths' layers case on gf180mcuD: each side with its via
   placed and its item placed, or named as the existing geometry that no
   object holds, some of them at the snippet of their joins.
 
@@ -245,15 +245,18 @@ class SidesTest(_Checks):
                     "clk_pin@t_clk": (21, "clk_pin"),
                 },
             ),
+            # `widths layers` (rather than `widths square`, whose pad sides on
+            # gf180mcuD are all algebraically dominated by open_orders choices)
+            # exercises remaining non-dominated contact and column-landing sides.
             (
                 "widths",
-                "square",
+                "layers",
                 "gf180mcuD",
-                "widths_square.stk",
+                "widths_layers.stk",
                 {
-                    "t_out.out/sw.out.sd.1.via": (21, 'contacts(sw, "out")'),
-                    "vss_pin@taps": (22, "vss_pin"),
-                    "vss_col@taps": (22, "vss_col"),
+                    "t_out.out/sw.out.sd.1.via": (20, 'contacts(sw, "out")'),
+                    "t_out.out/sw.out.sd.8.via": (20, 'contacts(sw, "out")'),
+                    "vss_pin@taps": (21, "vss_pin"),
                 },
             ),
         ):

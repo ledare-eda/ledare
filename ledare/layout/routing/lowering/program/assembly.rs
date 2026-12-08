@@ -1378,7 +1378,21 @@ fn solved<S: Solver + Clone>(
     // (docs/proposals/done/lowering_objective.md, "One derivation").
     let deciding = !how.dry && !how.drawing;
     let mut near = if deciding {
-        near_pairs(read, assembled, &base, how.choices, &orders.clustered)?
+        let found = near_pairs(read, assembled, &base, how.choices, &orders.clustered)?;
+        let spaces = sides::Spaces {
+            tech: read.tech,
+            spaced: &read.spaced,
+            clustered: &orders.clustered,
+            widths: &assembled.order_spaces.widths,
+        };
+        sides::without_dominated(
+            found,
+            &assembled.footprints,
+            &orders.opened.choice_bounds,
+            &assembled.constraints.pinned,
+            &spaces,
+            &assembled.pad_sets.kind_pads,
+        )?
     } else {
         Vec::new()
     };
