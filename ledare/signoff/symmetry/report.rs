@@ -15,8 +15,8 @@ use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_report_rust_proto::ledare::{
-    GroupParasitics, MemberComparison as Member, MirrorComparison, ParasiticRule, SymmetryMismatch,
-    SymmetryReport,
+    CouplingPlacement, GroupParasitics, MemberComparison as Member, MirrorComparison,
+    ParasiticRule, SymmetryMismatch, SymmetryReport,
 };
 
 use crate::Raised;
@@ -93,6 +93,25 @@ pub fn report(
                 devices: c.of.devices.clone(),
                 mirror_nets: c.mirror_of.nets.clone(),
                 mirror_devices: c.mirror_of.devices.clone(),
+                ..Default::default()
+            })
+            .collect();
+        found.coupling_placements = comparison
+            .coupling_placements
+            .iter()
+            .map(|p| CouplingPlacement {
+                quantity: p.quantity.to_string(),
+                mirror: p.mirror.to_string(),
+                value: p.value,
+                mirror_value: p.mirror_value,
+                capacitance: p.capacitance,
+                mirror_capacitance: p.mirror_capacitance,
+                unit: p.unit.to_string(),
+                ported: p.ported,
+                nets: p.of.nets.clone(),
+                devices: p.of.devices.clone(),
+                mirror_nets: p.mirror_of.nets.clone(),
+                mirror_devices: p.mirror_of.devices.clone(),
                 ..Default::default()
             })
             .collect();

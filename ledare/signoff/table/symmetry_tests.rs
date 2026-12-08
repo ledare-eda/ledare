@@ -1846,3 +1846,63 @@ fn the_lines_of_every_double() {
         assert!(composed.iter().all(|(_, n)| *n > 0), "{composed:?}");
     }
 }
+
+#[test]
+fn coupling_placement_line_is_unlisted_when_empty_and_note_when_present() {
+    use symmetry_report_rust_proto::ledare::CouplingPlacement;
+
+    let empty = toy();
+    let unlisted = coupling_placement_line(&empty).expect("unlisted");
+    assert_eq!(unlisted.family.as_known(), Some(Family::COUPLING_PLACEMENT));
+    assert_eq!(unlisted.key, "coupling_placement");
+    assert_eq!(unlisted.rating.as_known(), Some(UNLISTED));
+
+    let mut with = toy();
+    with.coupling_placements = vec![
+        CouplingPlacement {
+            quantity: "coupling placement of tail to clk at M1.s".into(),
+            mirror: "coupling placement of tail to clk at M2.s".into(),
+            value: 10.0,
+            mirror_value: 10.0,
+            capacitance: 12.0,
+            mirror_capacitance: 12.0,
+            unit: "ohm".into(),
+            ported: false,
+            nets: vec!["tail".into(), "clk".into()],
+            devices: vec!["M1".into()],
+            mirror_nets: vec!["tail".into(), "clk".into()],
+            mirror_devices: vec!["M2".into()],
+            ..Default::default()
+        },
+        CouplingPlacement {
+            quantity: "coupling placement of vdd to clk at M3.s".into(),
+            mirror: "coupling placement of vdd to clk at M4.s".into(),
+            value: 0.0,
+            mirror_value: 4.5,
+            capacitance: 6.0,
+            mirror_capacitance: 6.0,
+            unit: "ohm".into(),
+            ported: true,
+            nets: vec!["vdd".into(), "clk".into()],
+            devices: vec!["M3".into()],
+            mirror_nets: vec!["vdd".into(), "clk".into()],
+            mirror_devices: vec!["M4".into()],
+            ..Default::default()
+        },
+    ];
+    let note_line = coupling_placement_line(&with).expect("note line");
+    assert_eq!(
+        note_line.family.as_known(),
+        Some(Family::COUPLING_PLACEMENT)
+    );
+    assert_eq!(note_line.rating.as_known(), Some(Rating::NOTE));
+    assert_eq!(note_line.items.len(), 2);
+    // Worst difference first (port 4.5 ohm), followed by worst internal (0 ohm).
+    assert_eq!(note_line.items[0].value, 4.5);
+    assert!(note_line.items[0].detail.contains("port"));
+    assert_eq!(note_line.items[1].value, 0.0);
+    assert!(note_line.items[1].detail.contains("internal"));
+    assert!(note_line.items.iter().all(|i| !i.held && !i.over));
+    assert_eq!(problems_of_line(&note_line), Vec::<String>::new());
+    assert_eq!(crate::gate::contract_of(&note_line), Vec::<String>::new());
+}

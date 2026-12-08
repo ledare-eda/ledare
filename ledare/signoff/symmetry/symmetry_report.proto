@@ -55,6 +55,36 @@ message SymmetryReport {
   // In the test's, the reason that the target's `unchecked` gives for the
   // drops; empty in the report action's.
   string drops_unchecked = 11;
+  // Coupling-placement diagnostic across mirrored terminals on resistive nets
+  // (proposals/frame_fill.md, step 21): resistance-weighted effective
+  // resistance Σ (C_ab / C_tot) · R_eff(a, t) compared with its mirror image.
+  // Diagnostic only: never affects `compared`, `mismatches`, or pass/fail.
+  repeated CouplingPlacement coupling_placements = 12;
+}
+
+// Coupling-placement diagnostic on a resistive net: resistance-weighted
+// effective resistance from a net's coupling attachment subnodes (to another
+// net) to a schematic device terminal, compared against its mirror image.
+message CouplingPlacement {
+  string quantity = 1;
+  string mirror = 2;
+  // Resistance-weighted effective resistance at the terminal and at its
+  // mirror image, in ohms.
+  double value = 3;
+  double mirror_value = 4;
+  // Total coupling capacitance of the net pair and its mirror image, in fF.
+  double capacitance = 5;
+  double mirror_capacitance = 6;
+  // "ohm".
+  string unit = 7;
+  // Whether the host net (or its mirror image) is a port of the top module.
+  bool ported = 8;
+  // What the diagnostic and its mirror image are of, as SymmetryMismatch
+  // places them on the layout: [host_net, coupled_net] and [device(s)].
+  repeated string nets = 9;
+  repeated string devices = 10;
+  repeated string mirror_nets = 11;
+  repeated string mirror_devices = 12;
 }
 
 // A parasitic compared with its mirror image's.

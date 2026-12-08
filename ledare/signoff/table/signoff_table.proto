@@ -144,6 +144,8 @@ enum Family {
   FILL_MIRRORED = 24;      // `fill_mirrored_line`, the top cell's own fill
                            // mirrored across the middle row against across
                            // the axis alone
+  COUPLING_PLACEMENT = 25; // `coupling_placement_line`, resistance-weighted
+                           // coupling-placement diagnostic on resistive nets
 }
 
 message Line {

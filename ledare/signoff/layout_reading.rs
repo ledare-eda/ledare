@@ -22,8 +22,8 @@ use circuit_rust_proto::ledare::match_group::Electrical;
 use lvs_report_rust_proto::ledare::LvsReport;
 use python_format::format_general;
 use symmetry_report_rust_proto::ledare::{
-    GroupParasitics as Group, MemberComparison as Comparison, ParasiticRule as Rule,
-    SymmetryReport as Report,
+    CouplingPlacement, GroupParasitics as Group, MemberComparison as Comparison,
+    ParasiticRule as Rule, SymmetryReport as Report,
 };
 
 /// The keys of the checks that the symmetry test reads (`SYMMETRY`,
@@ -688,6 +688,46 @@ pub fn summary(report: &Report) -> Result<String, DivisionByZero> {
                 c.unit,
                 format_general(c.limit, 3),
                 c.unit
+            ));
+        }
+        if !report.coupling_placements.is_empty() {
+            let worst_of = |ported: bool| -> Option<&CouplingPlacement> {
+                report
+                    .coupling_placements
+                    .iter()
+                    .filter(|p| p.ported == ported)
+                    .max_by(|a, b| {
+                        (a.value - a.mirror_value)
+                            .abs()
+                            .total_cmp(&(b.value - b.mirror_value).abs())
+                            .then_with(|| b.quantity.cmp(&a.quantity))
+                    })
+            };
+            let describe_placement = |kind: &str, p: &CouplingPlacement| -> String {
+                format!(
+                    "worst {kind} {} {} ({}: {} {} vs {}: {} {}, {} fF)",
+                    format_general((p.value - p.mirror_value).abs(), 3),
+                    p.unit,
+                    p.quantity,
+                    format_general(p.value, 4),
+                    p.unit,
+                    p.mirror,
+                    format_general(p.mirror_value, 4),
+                    p.unit,
+                    format_general(p.capacitance.max(p.mirror_capacitance), 3),
+                )
+            };
+            let mut parts: Vec<String> = Vec::new();
+            if let Some(p) = worst_of(false) {
+                parts.push(describe_placement("internal", p));
+            }
+            if let Some(p) = worst_of(true) {
+                parts.push(describe_placement("port", p));
+            }
+            lines.push(format!(
+                "  Coupling placement (diagnostic, {} compared): {}",
+                report.coupling_placements.len(),
+                parts.join("; ")
             ));
         }
     } else if report.groups.is_empty() {

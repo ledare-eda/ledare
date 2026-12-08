@@ -466,6 +466,46 @@ fn note_legend_is_emitted_in_rust_only_when_a_note_line_exists() {
 }
 
 #[test]
+fn coupling_placement_note_line_renders_with_note_legend_and_quiet_badge() {
+    let mut table = sample_table();
+    table.processes[0].parts[0].lines.push(Line {
+        family: signoff_table_rust_proto::ledare::signoff::table::Family::COUPLING_PLACEMENT.into(),
+        key: "coupling_placement".to_owned(),
+        check: "Coupling placement".to_owned(),
+        basis: Basis::RULE.into(),
+        rating: Rating::NOTE.into(),
+        result: "Resistance-weighted coupling placement across 2 mirrored terminal pairs \
+                 (diagnostic only; no pass/fail): worst internal 0 ohm; worst port 4.5 ohm"
+            .to_owned(),
+        joined: true,
+        by: "The symmetry check's coupling-placement diagnostic".to_owned(),
+        sentences: vec![Sentence {
+            words: "Resistance-weighted coupling placement across 2 mirrored terminal pairs \
+                    (diagnostic only; no pass/fail): worst internal 0 ohm; worst port 4.5 ohm"
+                .to_owned(),
+            of: Some(sentence::Of::Note(Box::default())),
+            ..Sentence::default()
+        }],
+        items: vec![signoff_table_rust_proto::ledare::signoff::table::Item {
+            item: "coupling placement of vdd to clk at M3.s".to_owned(),
+            role: "coupling placement".to_owned(),
+            quantity: "coupling placement".to_owned(),
+            value: 4.5,
+            unit: "ohm".to_owned(),
+            detail: "0 ohm against its mirror image's, coupling placement of vdd to clk at M4.s, \
+                     4.5 ohm (4.5 ohm apart; 6 fF; port)"
+                .to_owned(),
+            ..Default::default()
+        }],
+        ..Line::default()
+    });
+    let rendered = render(&table, "sky130A", &Options::default(), true).unwrap();
+    assert!(rendered.contains("Coupling placement"));
+    assert!(rendered.contains("worst port 4.5 ohm"));
+    assert!(rendered.contains("<span class=\"rate quiet\">Note</span>"));
+}
+
+#[test]
 fn unimplemented_entries_render_inside_closed_left_out_drawer_only() {
     use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
 

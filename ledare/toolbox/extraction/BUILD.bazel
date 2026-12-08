@@ -50,6 +50,8 @@ py_proto_library(
 rust_library(
     name = "extraction",
     srcs = [
+        "coupling_center.rs",
+        "coupling_center_tests.rs",
         "diffusions.rs",
         "diffusions_tests.rs",
         "extract.rs",

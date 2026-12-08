@@ -2732,10 +2732,65 @@ substrate that extraction without resistance leaves out. The original fix
 shortened the inverter's post-layout delay by 7 % on both PDKs and the
 StrongARM's decision time on GF180MCU by 22 %; the former Python correction
 spread coupling over network nodes, moving that decision time by another 0.2 %
-and doubling simulation time. *Rejected:* correcting Magic's undocumented `.ext`
-and `.res.ext` formats in Python; grounding coupling; labelling every net (which
-did not prevent double counting); treating a negative compensation record as a
-negative physical capacitor.
+and doubling simulation time.
+
+On a port-less multi-node resistive net (such as a differential pair's `tail`),
+Magic's `extresist` still lumps all inter-net coupling and floating-fill
+coupling onto one arbitrary `capsnode` (the subnode of largest float32
+`rn_area`, breaking ties in tile order), which can bias a symmetric net onto one
+branch and flip sign under unrelated extraction tweaks (proposals/frame_fill.md,
+step 21). `ledare/toolbox/extraction/coupling_center.rs` runs after
+`small_resistors::fold` (so every remaining resistor is `>= 1 mΩ`) and before
+`floating::eliminate` (so floating-fill couplings are centred before Schur
+elimination turns them into substrate and inter-net terms): for any port-less
+multi-node resistive component whose non-substrate coupling capacitors all
+attach to a single subnode, it relocates those capacitors to the component's
+electrical 1-median minimizing `Σ_j w_j R_eff(i, j)` weighted by device-terminal
+multiplicity (falling back to pre-fill substrate capacitance, then uniform node
+weights), splitting near-ties within 1 % of the minimum cost equally while
+conserving capacitance per net pair to the printed precision (nine significant
+digits). The single-attachment guard leaves the pass a clean no-op if Magic ever
+distributes coupling across multiple subnodes. To keep extraction bounded in
+time, memory, and split-card count while treating mirrored nets alike, dense
+Cholesky centering is capped at `MAX_CENTER_NODES = 1024` (~8 MiB; corpus max
+across all 59 blocks is 375 subnodes on `ota_low_offset_sky130A`'s `x`; larger
+nets stay as Magic lumped them, counted in `Centered::skipped_large` and noted
+on stderr) and near-tied medians are capped at `MAX_TIE_SET = 16` (corpus max is
+9 on `folded_cascode_gf180mcuD`'s `tail`, max split product 18; nets above 16
+primary ties narrow by the symmetric secondary unweighted `Σ R_eff` over all
+subnodes — within 1 %, then `1e-9` — and fall back symmetrically to Magic's
+lumping in `Centered::skipped_ties` if more than 16 subnodes remain
+indistinguishable, bounding any pair to at most 256 split cards). Unlike the
+2026 spreading correction — which spread coupling across every subnode
+(`2×–7.6×` more coupling cards, doubling simulation time and causing KLU fill-in
+blowup on `fd_ota`) — placing coupling at one electrical centre (with occasional
+1 % near-tie splits) adds only a small number of capacitors (`+11 %` across
+symmetric blocks), adds no extraction overhead (`32.0 -> 31.9 s` across 59
+blocks), and speeds up full-corpus post-layout simulations by 6.7 %
+(`11,448.5 -> 10,677.0 s` across 4,621 actions) while keeping `strongarm` on
+`sky130A` in the same 5 µV threshold bracket across shipped taps-only
+(`diff = 1, tap = 0`), step 16's all-active-layer prototype
+(`diff = 0, tap = 0`, which flipped Magic's `tail` `capsnode` and, before step
+21, moved the worst-corner upper threshold by 544 µV and the `fs -40 °C`
+threshold by 635 µV), and pre-step-16 all-at-1 (`diff = 1, tap = 1`).
+Device-terminal multiplicity beat pre-fill `C_sub` weighting on raw
+pre-`floating::eliminate` netlists across all 20 symmetric layouts: strictly
+better or equal self-mirror symmetry on every net (`0.0010` vs `0.0106 Ω` on
+`preamp_gf180mcuD` `tail`, `0.0042` vs `0.0254 Ω` on `resistor_preamp_sky130A`
+`tail`, where asymmetric internal-tile substrate capacitance pulled `C_sub`
+off-axis) and `0/11` vs `2/11` tie-set cardinality mismatches on mirrored net
+pairs (`strongarm` `M1.d`/`M10.d`). Ported nets stay lumped at their pins for
+now; bounded spatial hubs (`k ≤ 2–4` per ported net) are left for later once
+shown not to regress KLU fill-in. *Rejected:* correcting Magic's undocumented
+`.ext` and `.res.ext` formats in Python; grounding coupling; labelling every net
+(which did not prevent double counting); treating a negative compensation record
+as a negative physical capacitor; spreading coupling across every subnode of
+every net (KLU fill-in blowup); deterministic tie-breaking on `max rn_area`
+(permanently biases off-axis mirror twins and fails under 1-ULP area
+differences); pre-fill `C_sub` weighting for the 1-median (worse symmetry on
+`preamp` and `resistor_preamp` `tail`, and asymmetric tie-set cardinalities on
+`strongarm` `M1.d`/`M10.d`); giving the 9-digit rounding remainder of an `n`-way
+split to the last card (would break exact symmetry across equal branches).
 
 **A pin's nodes in its net's resistor network are within their tiles.** A pin
 that covers more than one of Magic's tiles of its layer, as a strap does where a
@@ -3577,12 +3632,15 @@ know whether the block is extracted.
 **A net that wire resistance splits has a node with its name.** Magic names only
 the nodes of a net's network (`mid.n3`, `mid.t2`), so there was nothing to
 probe. The node that gets the net's name is the network's node with the most
-capacitance, where patched Magic puts the net's coupling capacitances, so it is
-found from the netlist alone. Elsewhere on the net, the voltage differs by the
-drop across the network's resistors. *Rejected:* the node nearest the net's
-location (it needs the undocumented .res.ext file); a device's terminal, such as
-the first schematic device's drain (the copies of a device with multipliers make
-the choice arbitrary).
+capacitance, where patched Magic or `coupling_center` puts the net's coupling
+capacitances, so it is found from the netlist alone; ties within `1e-12`
+relative tolerance break deterministically by lexicographic node name
+(`named.rs`) so tied electrical 1-medians with equal split coupling do not
+depend on floating-point summation order. Elsewhere on the net, the voltage
+differs by the drop across the network's resistors. *Rejected:* the node nearest
+the net's location (it needs the undocumented .res.ext file); a device's
+terminal, such as the first schematic device's drain (the copies of a device
+with multipliers make the choice arbitrary).
 
 ## The symmetry test
 
@@ -3663,6 +3721,33 @@ resistance from the pin only (on a net on the axis, its pin is on one side);
 accepting mirror-image names in `known_violations` (reverses the strict
 canonical naming rule in "The symmetry test reads `symmetry` and `drops`, ..."
 and allows ambiguous exception names).
+
+**The symmetry report and sign-off table diagnose coupling-placement asymmetry
+across mirrored terminals (diagnostic only, no pass/fail yet).** Whole-net
+capacitance comparison sums every capacitor between two nets, so it cannot see
+when coupling capacitance is lumped asymmetrically onto one side of a resistive
+net (whether on a port-less net or an off-axis port). For each mirrored terminal
+pair `(t, t')` on resistive nets whose coupling pair `(A, B)` is covered by
+`MirrorParasitics`, `ledare/signoff/symmetry/compare.rs` computes the
+resistance-weighted effective resistance
+`Σ_{a ∈ A} (C(a, B) / C_tot(A, B)) · R_eff(a, t)` via
+`networks::weighted_resistances` (summing attachment capacitances, solver
+distributions, and parallel-finger values in sorted order, so serialized
+`SymmetryReport` bytes repeat exactly across runs on identical inputs and the
+coupling-placement entries don't depend on the order of capacitor cards; the
+order of resistor cards can still move them by rounding) and records it
+alongside its mirror image in `SymmetryReport.coupling_placements`, tagged as
+internal (`!ported`) or port (`ported`), without affecting `compared`,
+`mismatches`, or pass/fail. `layout_reading::summary` prints the worst internal
+and worst port differences, and the sign-off table and view expose the
+diagnostic on its own `Coupling placement` line (`Family::COUPLING_PLACEMENT`,
+rated `Rating::NOTE`, excluded from pass/fail counts, unlisted when empty) with
+interactive layout places so asymmetric lumping stays visible on both port-less
+nets and off-axis ports (proposals/frame_fill.md, step 21). *Rejected:* gating
+on coupling placement immediately (ports stay lumped for now and carry
+`0.03–2.5 Ω` off-axis pin differences, and port-less residuals on Magic's
+asymmetrically simplified buses such as `folded_cascode` `bpc` and `double_tail`
+`tail1` need calibration before setting a hard limit).
 
 **Resistances between terminals come from a sparse factorization of the net's
 network.** The symmetry test compares the effective resistance between two

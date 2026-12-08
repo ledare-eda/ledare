@@ -7,7 +7,8 @@
 //! layout's GDS that Magic reads (`flat`), the same bytes as extraction.py's
 //! `_flat` wrote; and the extraction itself (`extract`), with the readers of
 //! Magic's files (`readers`), the resistors under the least of Ledare's
-//! netlists (`small_resistors`), the floating fill (`floating`), the nets'
+//! netlists (`small_resistors`), the port-less coupling centre
+//! (`coupling_center`), the floating fill (`floating`), the nets'
 //! names (`named`) and each transistor's diffusion (`diffusions`, of
 //! `regions`), the same netlist as extraction.py's `extract_parasitics`
 //! wrote, whose marks are the fields of the extraction's typed result
@@ -15,6 +16,7 @@
 //! each extracted passive's size in nanometres on the typed result
 //! (`sizes`).
 
+pub mod coupling_center;
 pub mod diffusions;
 pub mod extract;
 pub mod flat;

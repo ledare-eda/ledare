@@ -10,7 +10,8 @@
 //! points and its MIM capacitors' plates read (`readers`), a copy with every
 //! net labelled extracted again, the diodes in the netlists' units
 //! (`in_netlist_units`), the two nodes of each resistor under the least of
-//! Ledare's netlists joined (`small_resistors`, Ledare's own step), the
+//! Ledare's netlists joined (`small_resistors`, Ledare's own step), coupling
+//! capacitances on port-less resistive nets centred (`coupling_center`), the
 //! floating fill taken out (`floating`), the nets
 //! named (`named`) and checked against the schematic (`net_names::check`),
 //! the turned MIM capacitors swapped back (`turned::intended`), each
@@ -30,7 +31,7 @@ use net_names::{Card, NAMES_ERROR, Raised};
 use pdk_rust_proto::ledare::Pdk;
 use sha2::{Digest, Sha256};
 
-use crate::{diffusions, flat, floating, named, readers, small_resistors};
+use crate::{coupling_center, diffusions, flat, floating, named, readers, small_resistors};
 
 /// Why the extraction failed: a tool, eda.py's ToolError, or what Python
 /// raised, the class by its traceback's name.
@@ -118,6 +119,8 @@ pub struct Found {
     /// The squares of the block's own fill taken out, and the areas that its
     /// cells state fill-sensitive.
     pub own_fill: (u64, u64),
+    /// Summary counters from port-less coupling capacitance centering.
+    pub coupling_center: coupling_center::Centered,
 }
 
 /// What the extraction found: Magic's netlist, parsed, named and given its
@@ -627,8 +630,11 @@ pub fn extract_parasitics(
     })?;
     // The squares of the block's own fill, each a conductor that joins no
     // net, taken out; but the substrate, which only capacitors touch where
-    // no pin is on it.
+    // no pin is on it. Centre coupling on port-less resistive nets first so
+    // inter-net and floating-fill couplings both sit at the net's electrical
+    // centre before fill elimination runs.
     let kept: HashSet<String> = readers::substrates(&ext).into_iter().collect();
+    let (spice, centered) = coupling_center::center(&spice, &kept)?;
     let (spice, taken) = floating::eliminate(&spice, &kept)?;
     let mut problem = None;
     let mut spice = spice;
@@ -685,6 +691,7 @@ pub fn extract_parasitics(
             points,
             estimated_squares: estimated,
             own_fill: (squares, stated),
+            coupling_center: centered,
         },
         netlist,
     })

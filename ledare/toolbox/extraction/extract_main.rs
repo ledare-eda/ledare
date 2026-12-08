@@ -383,7 +383,24 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         points,
         estimated_squares,
         own_fill,
+        coupling_center,
     } = extracted.found;
+    if coupling_center.skipped_large > 0 {
+        eprintln!(
+            "extract: coupling centering skipped {} port-less resistive net(s) exceeding {} \
+             subnodes (left as Magic lumped them)",
+            coupling_center.skipped_large,
+            extraction::coupling_center::MAX_CENTER_NODES,
+        );
+    }
+    if coupling_center.skipped_ties > 0 {
+        eprintln!(
+            "extract: coupling centering skipped {} port-less resistive net(s) with more than {} \
+             tied median subnodes after secondary tie-breaking (left as Magic lumped them)",
+            coupling_center.skipped_ties,
+            extraction::coupling_center::MAX_TIE_SET,
+        );
+    }
     let found = extraction_cards::Found {
         gds_sha256,
         naming_problem,

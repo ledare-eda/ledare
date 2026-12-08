@@ -341,3 +341,66 @@ fn the_marks_are_made_on_the_report() {
     assert_eq!(judged.mismatches[0].known, "accepted");
     assert!(problems.is_empty(), "{problems:?}");
 }
+
+#[test]
+fn coupling_placement_summary_reports_internal_and_port_without_gating() {
+    use symmetry_report_rust_proto::ledare::CouplingPlacement;
+
+    let mut clean = Report {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        symmetric: true,
+        compared: 1,
+        comparisons: vec![MirrorComparison {
+            quantity: "capacitance between inp and vss".into(),
+            mirror: "capacitance between inn and vss".into(),
+            value: 1.0,
+            mirror_value: 1.0,
+            unit: "fF".into(),
+            limit: 0.02,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let without = summary(&clean).expect("summary");
+    assert!(!without.contains("Coupling placement"));
+
+    clean.coupling_placements = vec![
+        CouplingPlacement {
+            quantity: "coupling placement of tail to clk at M1.s".into(),
+            mirror: "coupling placement of tail to clk at M2.s".into(),
+            value: 10.0,
+            mirror_value: 10.0,
+            capacitance: 12.0,
+            mirror_capacitance: 12.0,
+            unit: "ohm".into(),
+            ported: false,
+            nets: vec!["tail".into(), "clk".into()],
+            devices: vec!["M1".into()],
+            mirror_nets: vec!["tail".into(), "clk".into()],
+            mirror_devices: vec!["M2".into()],
+            ..Default::default()
+        },
+        CouplingPlacement {
+            quantity: "coupling placement of vdd to clk at M3.s".into(),
+            mirror: "coupling placement of vdd to clk at M4.s".into(),
+            value: 0.0,
+            mirror_value: 4.5,
+            capacitance: 6.0,
+            mirror_capacitance: 6.0,
+            unit: "ohm".into(),
+            ported: true,
+            nets: vec!["vdd".into(), "clk".into()],
+            devices: vec!["M3".into()],
+            mirror_nets: vec!["vdd".into(), "clk".into()],
+            mirror_devices: vec!["M4".into()],
+            ..Default::default()
+        },
+    ];
+    let mut marks = Vec::new();
+    assert!(parasitic_problems(&clean, &[], &mut marks).is_empty());
+    let with = summary(&clean).expect("summary");
+    assert!(with.contains("Coupling placement (diagnostic, 2 compared):"));
+    assert!(with.contains("worst internal 0 ohm"));
+    assert!(with.contains("worst port 4.5 ohm"));
+}

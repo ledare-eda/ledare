@@ -15,7 +15,7 @@
 //! replaced (proposals/done/layout_in_rust.md, step 16h), and every block's
 //! symmetry reports are held to main's bytes by each MR that edits it.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use circuit::devices;
@@ -76,15 +76,33 @@ pub struct Compared {
     pub mirror_of: Rc<Of>,
 }
 
+/// A coupling-placement diagnostic entry comparing `Σ (C_ab / C_tot) · R_eff(a, t)`
+/// at a terminal `t` on a resistive net against its mirror image `t'`.
+/// Diagnostic only: never counted in `compared` or `mismatches`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CouplingPlacement {
+    pub quantity: Rc<str>,
+    pub mirror: Rc<str>,
+    pub value: f64,
+    pub mirror_value: f64,
+    pub capacitance: f64,
+    pub mirror_capacitance: f64,
+    pub unit: &'static str,
+    pub ported: bool,
+    pub of: Rc<Of>,
+    pub mirror_of: Rc<Of>,
+}
+
 /// How many parasitics were compared, those that differ, the nets that the
 /// mirrored pairs give no mirror image, sorted, and each value compared
-/// within a limit (`Comparison`).
+/// within a limit (`Comparison`), plus diagnostic coupling-placement figures.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Comparison {
     pub compared: usize,
     pub mismatches: Vec<Mismatch>,
     pub unmirrored: Vec<String>,
     pub comparisons: Vec<Compared>,
+    pub coupling_placements: Vec<CouplingPlacement>,
 }
 
 /// The mirror images of the nets and devices of a flat netlist, by their
@@ -141,6 +159,26 @@ impl FlatMirror {
         }
         Of {
             nets: vec![self.net_name(net)],
+            devices: named,
+        }
+    }
+
+    /// What a coupling-placement diagnostic on `net` coupled to `other` at
+    /// `device` is of: both nets and the terminal's device(s), as places name
+    /// them.
+    fn coupling_placement_of(&self, net: &str, other: &str, device: &str) -> Of {
+        let mut named: Vec<String> = Vec::new();
+        for one in device.split('+') {
+            let name = self
+                .device_names
+                .get(one)
+                .map_or_else(|| one.to_string(), String::clone);
+            if !named.contains(&name) {
+                named.push(name);
+            }
+        }
+        Of {
+            nets: vec![self.net_name(net), self.net_name(other)],
             devices: named,
         }
     }
@@ -804,7 +842,230 @@ pub fn compare(
             );
         }
     }
+    found.coupling_placements = coupling_placements(
+        cards, package, &known, &mirrors, &ports, &terminals, &networks,
+    )?;
     found.unmirrored = mirrors.flat.unmirrored.iter().cloned().collect();
+    Ok(found)
+}
+
+/// Computes diagnostic coupling-placement comparisons across mirrored schematic
+/// terminals on resistive nets: `Σ (C_ab / C_tot) · R_eff(a, t)` compared
+/// against its mirror image `t'`. Never changes `compared` or `mismatches`.
+fn coupling_placements(
+    cards: &[Card<'_>],
+    package: &Package,
+    known: &HashSet<String>,
+    mirrors: &Mirrors,
+    ports: &HashSet<&str>,
+    terminals: &[(&str, Vec<(Named<'_>, &str)>)],
+    networks: &HashMap<String, Vec<networks::Resistor>>,
+) -> Result<Vec<CouplingPlacement>, Raised> {
+    // Per-(host_net, coupled_net) capacitance distribution across host subnodes,
+    // in farads, skipping intra-net and non-positive capacitors. Values per
+    // subnode are collected and summed in sorted order so both repeated runs
+    // and reordered capacitor cards give bit-identical totals and weights.
+    let mut raw_pair: BTreeMap<(String, String), BTreeMap<String, Vec<f64>>> = BTreeMap::new();
+    for card in cards {
+        if card.kind()? != 'C' {
+            continue;
+        }
+        let [node_a, node_b] = names::two(&card.nodes())?;
+        let farads = names::number(card.value()?, 0)?;
+        if !(farads > 0.0 && farads.is_finite()) {
+            continue;
+        }
+        let net_a = names::net(node_a, known);
+        let net_b = names::net(node_b, known);
+        if net_a == net_b {
+            continue;
+        }
+        raw_pair
+            .entry((net_a.clone(), net_b.clone()))
+            .or_default()
+            .entry(node_a.to_string())
+            .or_default()
+            .push(farads);
+        raw_pair
+            .entry((net_b, net_a))
+            .or_default()
+            .entry(node_b.to_string())
+            .or_default()
+            .push(farads);
+    }
+    let by_pair: BTreeMap<(String, String), BTreeMap<String, f64>> = raw_pair
+        .into_iter()
+        .map(|(pair, nodes)| {
+            let summed = nodes
+                .into_iter()
+                .map(|(node, mut vals)| {
+                    vals.sort_by(f64::total_cmp);
+                    (node, vals.into_iter().sum())
+                })
+                .collect();
+            (pair, summed)
+        })
+        .collect();
+
+    struct Partner<'a> {
+        other: &'a str,
+        dist: &'a BTreeMap<String, f64>,
+        total_ff: f64,
+    }
+
+    // Group coupled partners by host net. Both outer and inner maps are
+    // `BTreeMap`s so sums and solver distributions always iterate in sorted
+    // subnode order.
+    let mut partners_of: BTreeMap<&str, Vec<Partner<'_>>> = BTreeMap::new();
+    for ((host, other), dist) in &by_pair {
+        let total_ff = dist.values().sum::<f64>() / 1e-15;
+        if total_ff > 0.0 {
+            partners_of.entry(host.as_str()).or_default().push(Partner {
+                other: other.as_str(),
+                dist,
+                total_ff,
+            });
+        }
+    }
+
+    // Keyed by (host_net, coupled_net, device, end_label).
+    type PlacementKey<'a> = (&'a str, &'a str, Named<'a>);
+    struct Entry<'a> {
+        values: Vec<f64>,
+        display_terminal: Named<'a>,
+        capacitance_ff: f64,
+        has_resistors: bool,
+    }
+
+    let mut entries: HashMap<PlacementKey<'_>, Entry<'_>> = HashMap::new();
+    for (net, on_net) in terminals {
+        if on_net.is_empty() {
+            continue;
+        }
+        let Some(partners) = partners_of.get(*net) else {
+            continue;
+        };
+        let mut selected: Vec<&Partner<'_>> = Vec::new();
+        for partner in partners {
+            let Some(mirrored) = mirrors.through(&[net, partner.other]) else {
+                continue;
+            };
+            let image_net = mirrored.net(net);
+            let image_other = mirrored.net(partner.other);
+            if required(
+                package,
+                Kind::Capacitance,
+                &[net, partner.other],
+                &[image_net, image_other],
+            )? {
+                selected.push(partner);
+            }
+        }
+        if selected.is_empty() {
+            continue;
+        }
+        let res = networks.get(*net).map(Vec::as_slice).unwrap_or(&[]);
+        let has_resistors = !res.is_empty();
+        let term_nodes: Vec<&str> = on_net.iter().map(|&(_, node)| node).collect();
+        let per_partner: Vec<Option<Vec<f64>>> = if has_resistors {
+            let dists: Vec<Vec<(&str, f64)>> = selected
+                .iter()
+                .map(|partner| partner.dist.iter().map(|(n, &w)| (n.as_str(), w)).collect())
+                .collect();
+            networks::weighted_resistances(net, res, &term_nodes, &dists)?
+        } else {
+            vec![Some(vec![0.0; on_net.len()]); selected.len()]
+        };
+        for (partner, maybe_vals) in selected.into_iter().zip(per_partner) {
+            let Some(vals) = maybe_vals else {
+                continue;
+            };
+            for (&(named, _), val) in on_net.iter().zip(vals) {
+                let key = (*net, partner.other, end(named));
+                entries
+                    .entry(key)
+                    .or_insert_with(|| Entry {
+                        values: Vec::new(),
+                        display_terminal: named,
+                        capacitance_ff: partner.total_ff,
+                        has_resistors,
+                    })
+                    .values
+                    .push(val);
+            }
+        }
+    }
+
+    let seen_devices: HashSet<&str> = entries.keys().map(|(_, _, (dev, _))| *dev).collect();
+    let mut keys: Vec<PlacementKey<'_>> = entries.keys().copied().collect();
+    keys.sort_unstable();
+
+    let mut compared_keys: HashSet<PlacementKey<'_>> = HashSet::new();
+    let mut found: Vec<CouplingPlacement> = Vec::new();
+    for key in keys {
+        if compared_keys.contains(&key) {
+            continue;
+        }
+        let (net, other, (dev, label)) = key;
+        let Some(mirrored) = mirrors.through(&[net, other]) else {
+            continue;
+        };
+        let mut dev_images: Vec<&str> = dev.split('+').map(|d| mirrored.device(d)).collect();
+        dev_images.sort_unstable();
+        let image_dev = dev_images.join("+");
+        let Some(&stored_dev) = seen_devices.get(image_dev.as_str()) else {
+            continue;
+        };
+        let image_key: PlacementKey<'_> =
+            (mirrored.net(net), mirrored.net(other), (stored_dev, label));
+        if image_key == key {
+            continue;
+        }
+        let Some(other_entry) = entries.get(&image_key) else {
+            continue;
+        };
+        let entry = &entries[&key];
+        if !entry.has_resistors && !other_entry.has_resistors {
+            continue;
+        }
+        compared_keys.insert(key);
+        compared_keys.insert(image_key);
+
+        let mean = |vals: &[f64]| {
+            let mut sorted = vals.to_vec();
+            sorted.sort_by(f64::total_cmp);
+            sorted.iter().sum::<f64>() / (sorted.len() as f64)
+        };
+        let value = mean(&entry.values);
+        let mirror_value = mean(&other_entry.values);
+        let quantity: Rc<str> = format!(
+            "coupling placement of {net} to {other} at {}",
+            terminal(entry.display_terminal)
+        )
+        .into();
+        let mirror: Rc<str> = format!(
+            "coupling placement of {} to {} at {}",
+            image_key.0,
+            image_key.1,
+            terminal(other_entry.display_terminal)
+        )
+        .into();
+        let of = Rc::new(mirrored.coupling_placement_of(net, other, dev));
+        let mirror_of =
+            Rc::new(mirrored.coupling_placement_of(image_key.0, image_key.1, stored_dev));
+        found.push(CouplingPlacement {
+            quantity,
+            mirror,
+            value,
+            mirror_value,
+            capacitance: entry.capacitance_ff,
+            mirror_capacitance: other_entry.capacitance_ff,
+            unit: "ohm",
+            ported: ports.contains(net) || ports.contains(image_key.0),
+            of,
+            mirror_of,
+        });
+    }
     Ok(found)
 }
 

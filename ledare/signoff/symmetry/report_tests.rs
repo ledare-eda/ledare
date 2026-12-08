@@ -557,6 +557,88 @@ fn a_collected_calibration_answers_as_the_planner_did() {
     );
 }
 
+#[test]
+fn coupling_placement_report_bytes_are_deterministic_across_runs_and_card_orders() {
+    use buffa::Message as _;
+
+    let card = |line: &str| Item {
+        item: Some(item::Item::Card(Box::new(Card {
+            words: line.split(' ').map(String::from).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let build = |cap_lines: &[&str]| -> SymmetryReadings {
+        let mut net = netlist();
+        // Extend `tail` with a chain of subnodes so coupling sums span many
+        // attachment nodes with non-power-of-two femtofarad weights whose
+        // floating-point sum depends on iteration order if unsorted.
+        for line in [
+            "R10 tail.n1 tail.n3 1.1",
+            "R11 tail.n3 tail.n4 1.3",
+            "R12 tail.n4 tail.n5 1.7",
+            "R13 tail.n5 tail.n6 1.9",
+            "R14 tail.n6 tail.n7 2.3",
+            "R15 tail.n7 tail.n8 2.9",
+            "R16 tail.n8 tail.n9 3.1",
+            "R17 tail.n9 tail.n2 3.7",
+        ] {
+            net.body.push(card(line));
+        }
+        for line in cap_lines {
+            net.body.push(card(line));
+        }
+        SymmetryReadings {
+            spec: true,
+            typical_state: Some("fed".to_string()),
+            netlist: MessageField::some(net),
+            ..Default::default()
+        }
+    };
+
+    let caps = [
+        "C10 tail.n3 vss 0.11f",
+        "C11 tail.n4 vss 0.13f",
+        "C12 tail.n5 vss 0.17f",
+        "C13 tail.n6 vss 0.19f",
+        "C14 tail.n7 vss 0.23f",
+        "C15 tail.n8 vss 0.29f",
+        "C16 tail.n9 vss 0.31f",
+        "C17 tail.n3 vss 0.37f",
+        "C18 tail.n5 vss 0.41f",
+    ];
+    let pkg = pair(&[&["M2", "M1"]]);
+    let pdk = pdk("gf180mcuD");
+    let sizes = Sizes::new();
+    let given = build(&caps);
+
+    let first = report(&pkg, &pdk, &sizes, &given, None).unwrap();
+    assert!(!first.coupling_placements.is_empty());
+    let first_bytes = first.encode_to_vec();
+    for _ in 0..20 {
+        let again = report(&pkg, &pdk, &sizes, &given, None).unwrap();
+        assert_eq!(again.encode_to_vec(), first_bytes);
+    }
+
+    // Reordering the coupling cards must leave every CouplingPlacement entry
+    // bit-for-bit identical.
+    let cp_bytes = |rep: &SymmetryReport| -> Vec<Vec<u8>> {
+        rep.coupling_placements
+            .iter()
+            .map(|p| p.encode_to_vec())
+            .collect()
+    };
+    let expected_cp = cp_bytes(&first);
+    let reversed: Vec<&str> = caps.iter().copied().rev().collect();
+    let interleaved = [
+        caps[4], caps[0], caps[8], caps[2], caps[6], caps[1], caps[7], caps[3], caps[5],
+    ];
+    for permuted in [&reversed[..], &interleaved[..]] {
+        let rep = report(&pkg, &pdk, &sizes, &build(permuted), None).unwrap();
+        assert_eq!(cp_bytes(&rep), expected_cp);
+    }
+}
+
 /// The unit that a collected sigma request is of.
 fn unit_of(request: &calibration::Request) -> circuit_rust_proto::ledare::Mosfet {
     match request {

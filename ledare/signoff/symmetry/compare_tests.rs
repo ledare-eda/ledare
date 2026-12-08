@@ -671,3 +671,118 @@ fn parallel_devices_wired_opposite_ways_keep_each_member_s_terminal_labels() {
         ]
     );
 }
+
+#[test]
+fn coupling_placement_diagnostic_measures_portless_and_ported_asymmetry_without_gating() {
+    // Differential pair whose `tail` is port-less and `vdd` is a port.
+    let ports = ["inp", "inn", "outp", "outn", "clk", "vdd", "vss"];
+    let nets = ["inp", "inn", "outp", "outn", "clk", "vdd", "vss", "tail"];
+    let package = Package {
+        top: "top".into(),
+        modules: vec![Module {
+            name: "top".into(),
+            ports: ports
+                .iter()
+                .map(|n| Port {
+                    name: n.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            body: Some(Body::Netlist(Box::new(Circuit {
+                nets: nets.iter().map(|n| n.to_string()).collect(),
+                devices: vec![
+                    mosfet("M1", "outp", "inp", "tail"),
+                    mosfet("M2", "outn", "inn", "tail"),
+                    mosfet("M3", "outp", "clk", "vdd"),
+                    mosfet("M4", "outn", "clk", "vdd"),
+                ],
+                intents: vec![
+                    intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                        a: "M1".into(),
+                        b: "M2".into(),
+                        ..Default::default()
+                    }))),
+                    intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                        a: "M3".into(),
+                        b: "M4".into(),
+                        ..Default::default()
+                    }))),
+                    intent(intent::Kind::MirrorParasitics(Box::new(MirrorParasitics {
+                        capacitance: true,
+                        resistance: true,
+                        ..Default::default()
+                    }))),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Case 1: lumped asymmetrically on port-less `tail` (at tail.t0) and
+    // off-axis on ported `vdd` (at vdd.t0).
+    let lumped = netlist(&[
+        "X1 outp inp tail.t0 vss nfet",
+        "X2 outn inn tail.t1 vss nfet",
+        "X3 outp clk vdd.t0 vss nfet",
+        "X4 outn clk vdd.t1 vss nfet",
+        "R0 tail.t0 tail.n0 10",
+        "R1 tail.n0 tail.t1 10",
+        "R2 vdd vdd.t0 4",
+        "R3 vdd.t0 vdd.t1 8",
+        "C0 tail.t0 clk 10f",
+        "C1 vdd.t0 clk 6f",
+    ]);
+    let found = compare(&cards(&lumped), &package, &HashMap::new()).expect("compare");
+    // Diagnostic never affects pass/fail or compared counts.
+    assert!(found.mismatches.is_empty(), "{:?}", found.mismatches);
+
+    let tail_clk = found
+        .coupling_placements
+        .iter()
+        .find(|p| p.quantity.contains("tail to clk"))
+        .expect("tail to clk diagnostic");
+    assert!(!tail_clk.ported);
+    assert!((tail_clk.value - 0.0).abs() < 1e-9);
+    assert!((tail_clk.mirror_value - 20.0).abs() < 1e-9);
+    assert!((tail_clk.capacitance - 10.0).abs() < 1e-9);
+    assert_eq!(tail_clk.of.nets, vec!["tail", "clk"]);
+    assert_eq!(tail_clk.of.devices, vec!["M1"]);
+    assert_eq!(tail_clk.mirror_of.devices, vec!["M2"]);
+
+    let vdd_clk = found
+        .coupling_placements
+        .iter()
+        .find(|p| p.quantity.contains("vdd to clk"))
+        .expect("vdd to clk diagnostic");
+    assert!(vdd_clk.ported);
+    assert!((vdd_clk.value - 0.0).abs() < 1e-9);
+    assert!((vdd_clk.mirror_value - 8.0).abs() < 1e-9);
+
+    // Case 2: weighted split on `tail` (20 % on tail.t0, 80 % on tail.n0):
+    // M1.s sees 0.2*0 + 0.8*10 = 8 ohm; M2.s sees 0.2*20 + 0.8*10 = 12 ohm.
+    let split = netlist(&[
+        "X1 outp inp tail.t0 vss nfet",
+        "X2 outn inn tail.t1 vss nfet",
+        "X3 outp clk vdd.t0 vss nfet",
+        "X4 outn clk vdd.t1 vss nfet",
+        "R0 tail.t0 tail.n0 10",
+        "R1 tail.n0 tail.t1 10",
+        "R2 vdd vdd.t0 4",
+        "R3 vdd.t0 vdd.t1 8",
+        "C0 tail.t0 clk 2f",
+        "C1 tail.n0 clk 8f",
+    ]);
+    let found_split = compare(&cards(&split), &package, &HashMap::new()).expect("compare");
+    assert_eq!(found_split.compared, found.compared);
+    assert!(found_split.mismatches.is_empty());
+    let tail_split = found_split
+        .coupling_placements
+        .iter()
+        .find(|p| p.quantity.contains("tail to clk"))
+        .expect("tail split diagnostic");
+    assert!((tail_split.value - 8.0).abs() < 1e-9);
+    assert!((tail_split.mirror_value - 12.0).abs() < 1e-9);
+    assert!((tail_split.capacitance - 10.0).abs() < 1e-9);
+}
