@@ -4211,12 +4211,21 @@ the runner evaluates the key, then the case that it chooses, and no other, at
 each condition, refusing a value that it has no case of (formulas.rs, `Values`).
 What a case reads is held to the conditions that reach it alone, as the runner
 reads it there alone: a read in a case stands where the table's axis is the
-case's key (`Guard`, the keys of the cases that read alike together), so that a
-test sweeps an axis that a case reads where each product of its conditions that
-sweeps the table's axis to the case's key does, and a table that a case reads
-has a case of each value to which those products sweep its axis; the checker
-tells it of each product factor by factor, as a condition of a product is one of
-each factor's, never expanding a sum within a product. A calibration's bias,
+case's key (`Guard`), so that a test sweeps an axis that a case reads where each
+product of its conditions that sweeps the table's axis to the case's key does,
+and a table that a case reads has a case of each value to which those products
+sweep its axis; the checker tells it of each product factor by factor, as a
+condition of a product is one of each factor's, never expanding a sum within a
+product. A read's guards hold each axis once, to the keys that all of its cases
+allow, and a read whose guards allow no key of an axis, as in case 0 of a table
+over `mode` within case 1 of another, is left out, as it is read at no
+condition. A formula keeps each read once: of two, one whose guards allow every
+condition that the other's do is kept alone, and two whose guards differ in one
+axis's keys alone are joined, with those keys together (`tidied`). So a chain of
+tables over one axis, each choosing between two formulas of the one before it,
+keeps each read once, not once for each of the chain's paths through their
+cases, which made a chain of 16 such tables take over 30 s to check. A
+calibration's bias,
 `bias = {0: q("100 mV"), 1: condition()["trim"]}[condition()["mode"]]`, asks
 `trim` of the conditions that sweep `mode` to 1 alone, so that a test of the
 normal mode, or a product of a sum that sweeps `mode` to 0, sweeps no `trim`
@@ -4287,8 +4296,10 @@ combination of `sweep` and `points`. The runner adds `Assigned::Point` to
 resolved condition's sorted `swept` map, and `ledare/view/spec/fill.rs` formats
 the axis by its kind. A column of `points(...)` is refused as the key of a table
 of cases, both at the table's key when the name is only a `points` column and at
-the test when a name is swept in one test and a `points` column in another: a
-column is read and is not an axis (whereas a table chooses by an axis swept with
+the test when a name is swept in one test and a `points` column in another,
+where a condition that assigns the column reaches the table, as a read in a
+table's case is held to the conditions that reach the case alone: a column is
+read and is not an axis (whereas a table chooses by an axis swept with
 `sweep(...)`), `points(...)` exists specifically to write correlated values in
 rows instead of indexing tables, and keying a table on a column would complicate
 `Choice`'s 1-to-1 unit correlation with sibling columns; refusing it is simple,

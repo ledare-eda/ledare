@@ -1161,8 +1161,9 @@ in its written unit, with no record of the table's axis name.
   the same name through `sweep(...)` and `points(...)`, or through two
   `points(...)`, is refused.
 - A column of `points(...)` does not choose a table of cases: a table's key is
-  an axis swept with `sweep(...)` in `1`. Use `points(...)` where each point's
-  values are quantities written in place (such as the current DAC's
+  an axis swept with `sweep(...)` in `1`, and a test whose conditions assign the
+  key as a column where they reach the table is refused. Use `points(...)` where
+  each point's values are quantities written in place (such as the current DAC's
   `transition`), and a table of cases where a case's values are computed
   formulas (such as its `output_case`, whose levels compute from `r()` and
   `condition().vdd`).

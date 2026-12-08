@@ -1283,6 +1283,72 @@ fn a_test_reads_what_a_tables_case_reads_where_it_reaches_the_case() {
     );
 }
 
+#[test]
+fn a_column_of_points_is_refused_as_a_key_where_its_conditions_reach_the_table() {
+    // The trim codes' table, in the trimmed case alone, and a normal mode
+    // whose conditions assign trim_code as a column of points.
+    let nested = "trim_bias = {0: q(\"80 mV\"), 1: q(\"120 mV\")}[condition()[\"trim_code\"]]\nbias = {0: q(\"100 mV\"), 1: trim_bias}[condition()[\"mode\"]]\n";
+    let pointed = |mode: &str| {
+        format!(
+            "sweep(\"mode\", q(\"{mode} 1\")) * points(\"transition\", columns = [\"trim_code\", \"after\"], rows = [[q(\"2 1\"), q(\"3 1\")]])"
+        )
+    };
+    let trimmed = "sweep(\"mode\", q(\"1 1\")) * sweep(\"trim_code\", q(\"0 1\"))";
+    // A condition that doesn't reach the table, of a test of its own or of a
+    // product of a sum.
+    assert_eq!(
+        calibrated(nested, &[("normal", &pointed("0")), ("trimmed", trimmed)]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        calibrated(
+            nested,
+            &[("both", &format!("{} + {trimmed}", pointed("0")))]
+        ),
+        Vec::<String>::new()
+    );
+    // One that reaches it is refused.
+    assert_eq!(
+        calibrated(
+            nested,
+            &[("both", &format!("{} + {trimmed}", pointed("1")))]
+        ),
+        [
+            "spec:11:31: trim_bias, a table of trim_code, is read by test both, whose conditions assign trim_code as a column of points(\"transition\", ...): a table's key is an axis swept with sweep(...), not a column of points"
+        ]
+    );
+}
+
+#[test]
+fn a_chain_of_tables_over_one_axis_reads_each_once() {
+    // Each stage a table over mode of two formulas of the stage before it:
+    // a read through the chain stands in a case of each stage, and the
+    // checker keeps it once for all of them, not once for each of the
+    // chain's 2^16 paths through their cases, which it took over 30 s of an
+    // optimized build to check.
+    let mut formulas = String::from("stage_0 = condition()[\"trim\"]\n");
+    for stage in 1..=16 {
+        let before = stage - 1;
+        formulas.push_str(&format!(
+            "low_{stage} = stage_{before} + q(\"1 mV\")\nhigh_{stage} = stage_{before} + q(\"2 mV\")\nstage_{stage} = {{0: low_{stage}, 1: high_{stage}}}[condition()[\"mode\"]]\n"
+        ));
+    }
+    let tests = "        \"probe\": test(\n            conditions = sweep(\"mode\", q(\"0 1\"), q(\"1 1\")) * sweep(\"trim\", q(\"80 mV\")),\n            expect = [at_most(stage_16, q(\"2 V\"), label = \"value\")],\n        ),\n";
+    let spec = format!(
+        "{formulas}\nspec(\n    no_dc_state = \"probe\",\n    no_activity = \"probe\",\n    no_steering = \"probe\",\n    tests = {{\n{tests}    }},\n)\n"
+    );
+    let started = std::time::Instant::now();
+    assert_eq!(
+        diagnostics("bench(measurements = {})\n", &spec),
+        Vec::<String>::new()
+    );
+    let took = started.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(10),
+        "the chain took {took:?}"
+    );
+}
+
 /// The tests' spec with `swings` bound as its top formula and the `kick`
 /// expectation of its `settled` test replaced by `expectation`.
 fn weighed(swings: &str, expectation: &str) -> String {
