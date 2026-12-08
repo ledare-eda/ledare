@@ -171,9 +171,9 @@ butting edge (`DF.11`, `300 nm`) and the tap contact column (`420 nm`).
    dog-bone area and perimeter only for device classes that declare qualified
    flared geometry (`DeviceClass.flared_source_drain`, when
    `finger_width_nm < width_nm`). Unqualified classes (such as `gf180mcuD`
-   `thick_oxide` `nfet_06v0`/`pfet_06v0`, whose `PL.5b` minimum is `300 nm` and
-   whose row qualification is deferred) omit `flared_source_drain` and remain on
-   the straight `SourceDrain` formula.
+   `thick_oxide` `nfet_06v0`/`pfet_06v0`, whose `PL.5a_MV`/`PL.5b_MV` minimum is
+   `300 nm` and whose row qualification is deferred) omit `flared_source_drain`
+   and remain on the straight `SourceDrain` formula.
 
 ## Step 0 probe results (`gf180mcuD`)
 
@@ -280,12 +280,24 @@ Compute effective per-group and per-region dimensions **once** after dummy
 insertion and diffusion-run classification (`diffusion_runs`), and pass that
 same geometry to **both** `sketched(...)` and `drawn(...)`:
 
-- **Pad height per group
-  (`pad_height(tech, dims, is_butted_run, is_butted_end)`):**
-  - Ordinary run: `contact_column_width(dims.contact, dims.diff_ends)`.
-  - Butted run:
-    `contact_column_width(dims.contact, dims.diff_ends).max(limits.edge).max(limits.tap_contacts)`
-    (`420 nm` on `gf180mcuD`).
+- **Position-specific straight minimum / pad height per group
+  (`pad_height(tech, dims, butted_limits, is_butted_run, is_butted_end)`):**
+  Matches the exact position-specific thresholds of `mos::narrow_fingers`
+  (`mos.rs:570-605`) so tap-end minima (`limits.edge`, `limits.tap_contacts`)
+  apply **only** to ends that physically butt a tap
+  (`(k == 0 && left_butted) || (k == last && right_butted)`):
+  - Start from `least = contact_column_width(dims.contact, dims.diff_ends)`
+    (`360 nm` on `gf180mcuD`, `290 nm` on `sky130A`).
+  - If `is_butted_run`: `least = least.max(limits.run)` (`420 nm` on
+    `gf180mcuD`, `290 nm` on `sky130A`).
+  - If `is_butted_end`:
+    `least = least.max(limits.tap_contacts).max(limits.edge)` (`420 nm` on
+    `gf180mcuD`, `410 nm` on `sky130A`).
+  - Consequently, on any PDK where `limits.tap_contacts` or `limits.edge`
+    exceeds `limits.run` (such as `sky130A`, `410 nm > 290 nm`), an interior or
+    axis-facing finger between `290` and `405 nm` (e.g., `350 nm` in a direct
+    `sky130A` `500 ~ 350 nm` mirrored butted row with bulk-facing `500 nm` outer
+    ends) keeps its `290 nm` run threshold and does **not** flare.
 - **Effective `Dimensions` per group
   (`effective_dimensions(tech, least, dims, width, pad_h)`):**
   - When `width >= pad_h`: returns `dims` unchanged (guaranteeing bit-for-bit
@@ -341,22 +353,25 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     On a newly supported flared row, this can cause two kinds of shared-axis
     collisions:
     - When the axis-facing group is narrow enough to flare in a butted run
-      (`last.width < butted_pad_h`, e.g., `385 nm` on `gf180mcuD`), the two
-      halves would disagree on the central region (`640 nm` flared vs `520 nm`
-      straight) and on internal pitches (`640 nm` vs `520 nm`, causing
-      `mos.rs:1764-1771`'s joined head reflection to draw two misaligned cut
-      arrays `15 nm` apart).
-    - Even when the axis-facing group is straight (`last.width >= butted_pad_h`)
-      —and even when **no flared pad is emitted anywhere in the row** because
-      every narrow finger sits between two Case A steps (e.g., a mirrored
-      `gf180mcuD` butted row with `385 385 ~ 830 nm` or `500 500 ~ 385 ~ 830 nm`
-      groups per half, bulk-facing outer ends, and an unmarked first boundary
-      sharing diffusion on only one half)—the ordinary half would emit `830 nm`
-      shared-axis cuts at `y = 70–290` and `540–760 nm` while the butted half
-      emits one centered cut at `y = 305–525 nm`. All three survive
-      `unique(shapes)` at `x = 0`, leaving `15 nm` gaps against the `250 nm`
-      minimum (`CO.2a`), and splitting gate heads does not resolve those
-      source/drain cuts.
+      (`last.width < pad_height(..., is_butted_run = true, is_butted_end = false)`,
+      e.g., `385 nm < 420 nm` on `gf180mcuD`), the two halves would disagree on
+      the central region (`640 nm` flared vs `520 nm` straight) and on internal
+      pitches (`640 nm` vs `520 nm`, causing `mos.rs:1764-1771`'s joined head
+      reflection to draw two misaligned cut arrays `15 nm` apart).
+    - Even when the axis-facing group is straight (`last.width >= limits.run`,
+      e.g., `830 nm` on `gf180mcuD`), a mixed-run mirrored butted row with
+      bulk-facing outer ends and an unmarked first boundary sharing diffusion on
+      only one half produces the same shared-axis collision—both when an
+      off-axis group emits a flared pad (e.g., `385 385 ~ 830 nm`, whose
+      `385 nm` bulk-facing outer end flares to `420 nm`) and when **no flared
+      pad is emitted anywhere in the row** because the narrow finger sits
+      between two Case A steps (e.g., `500 500 ~ 385 ~ 830 nm`, whose `500 nm`
+      outer ends are straight and both `500 ~ 385` and `385 ~ 830` are Case A).
+      In both rows, the ordinary half would emit `830 nm` shared-axis cuts at
+      `y = 70–290` and `540–760 nm` while the butted half emits one centered cut
+      at `y = 305–525 nm`. All three survive `unique(shapes)` at `x = 0`,
+      leaving `15 nm` gaps against the `250 nm` minimum (`CO.2a`), and splitting
+      gate heads does not resolve those source/drain cuts.
     - Moreover, even with equal horizontal spans, if the ordinary half still
       contains an isolated ordinary group whose contacts sit lower than the
       butted half's `420 nm` pads (e.g., an isolated ordinary `385 nm` middle
@@ -364,14 +379,18 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
       `420 nm` pads), the two halves would compute `head_contact_top` `20 nm`
       apart vertically and emit overlapping joined-head cut arrays that `unique`
       cannot deduplicate. Therefore, before calling `placed_halves` or
-      `mos_row`, define `newly_admitted` as whether **either half contains any
-      group narrower than its run's straight contacted minimum**
-      (`g.width < pad_h_for(butted_runs.contains(&runs[k]))`, i.e., any row that
-      would have been refused by the pre-proposal straight-width check at
-      `mos.rs:1323-1336`—covering flared-axis rows, flared-off-axis rows such as
-      `385 385 ~ 830 nm`, and Case A-only rows such as `500 500 ~ 385 ~ 830 nm`,
-      while remaining `false` for every previously valid all-straight row such
-      as a mixed-run `830 ~ 500 nm` row):
+      `mos_row`, define `newly_admitted` using the exact same position-specific
+      threshold as `pad_height` and `mos::narrow_fingers` (`mos.rs:570-605`):
+      whether **either half contains any group `k` with
+      `g.width < pad_height(tech, dims, butted_limits, is_butted_run, is_butted_end)`**
+      (i.e., any row that would have been refused by the pre-proposal
+      straight-width checks at `mos.rs:570-605` and `mos.rs:1323-1336`—covering
+      flared-axis rows, flared-off-axis rows such as `385 385 ~ 830 nm`, and
+      Case A-only rows such as `500 500 ~ 385 ~ 830 nm`, while remaining `false`
+      for every previously valid straight row, including mixed-run
+      `830 ~ 500 nm` on `gf180mcuD` and direct `500 ~ 350 nm` on `sky130A` where
+      the `500 nm` tap-butting outer end satisfies `410 nm` and the `350 nm`
+      shared-axis group satisfies the `290 nm` run minimum):
     1. **Scoped `axis_butted` and `axis_matched` propagation:** Whenever
        `axis == "shared"` AND `newly_admitted` is true (preserving every
        previously valid all-straight mirrored row such as `830 ~ 500 nm`
@@ -687,10 +706,11 @@ equal to `mos.dimensions(Tech(pdk), length)` (an explicit, test-enforced
 exception to the general derived-figure rule in
 [pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#pdks)). Because
 different device classes on the same PDK have different poly-to-diffusion
-clearance rules (`PL.5a = 100 nm` on `gf180mcuD` `core` vs `PL.5b = 300 nm` on
-`thick_oxide`, whose flared row qualification is deferred), attach the optional
-default unbutted flared geometry **per `DeviceClass`** rather than globally on
-`SourceDrain`:
+clearance rules (`PL.5a` for unrelated COMP/guard rings and `PL.5b` for related
+COMP both require `100 nm` for LV `core` vs `300 nm` for MV `thick_oxide` on
+`gf180mcuD`, where thick-oxide flared row qualification is deferred), attach the
+optional default unbutted flared geometry **per `DeviceClass`** rather than
+globally on `SourceDrain`:
 
 ```protobuf
 message DeviceClass {
@@ -703,7 +723,7 @@ message DeviceClass {
   // Default unbutted flared ("dog-bone") geometry for fingers narrower than
   // `width_nm` in this device class. Omitted (or all-zero) when the class has
   // no qualified flared-contact row geometry (e.g., sky130A, or gf180mcuD
-  // thick_oxide while PL.5b row qualification is deferred).
+  // thick_oxide while PL.5a_MV/PL.5b_MV row qualification is deferred).
   FlaredSourceDrain flared_source_drain = 6;
 }
 
@@ -723,9 +743,10 @@ message FlaredSourceDrain {
     `device_classes` `"thick_oxide"` (`nfet_06v0`, `pfet_06v0`) omits
     `flared_source_drain` so a legal `300 nm` `nfet_06v0` or `pfet_06v0` stays
     on the straight `SourceDrain` formula instead of inheriting core's `110 nm`
-    neck while `PL.5b` thick-oxide row qualification is deferred. When
-    `thick_oxide` is later qualified, it populates its own `flared_source_drain`
-    on `device_classes` `"thick_oxide"` without a schema change.
+    neck while `PL.5a_MV`/`PL.5b_MV` thick-oxide row qualification is deferred.
+    When `thick_oxide` is later qualified, it populates its own
+    `flared_source_drain` on `device_classes` `"thick_oxide"` without a schema
+    change.
   - `sky130A`: omitted on all device classes.
 - **Validation:** `source_drain(m, geometry, flared)` in `spice_writer.rs` (and
   `source_drain_test.py` / `pdk_files_test.py`) accepts `None` / all-zero or a
@@ -807,8 +828,11 @@ message FlaredSourceDrain {
    boundary sharing on only one half, verifying a single deduplicated centered
    `830 nm` shared-axis cut at `y = 305–525 nm`), a straight mirrored
    `830 ~ 500 nm` mixed-run regression verifying the ordinary half's `830 nm`
-   group keeps 2 contacts, and the `830 nm` `gf180mcuD` straight butted
-   `head_contact_top` boundary).
+   group keeps 2 contacts, a direct `sky130A` `500 ~ 350 nm` mirrored butted
+   preservation regression (where `limits.tap_contacts = 410 nm` exceeds
+   `limits.run = 290 nm`, verifying `newly_admitted == false` and that the
+   `350 nm` shared axis stays straight without flaring to `410 nm`), and the
+   `830 nm` `gf180mcuD` straight butted `head_contact_top` boundary).
 2. **Step 2 — Descriptor `DeviceClass.flared_source_drain` and pre-layout
    `spice_writer.rs`:** Add `FlaredSourceDrain` on `DeviceClass` in `pdk.proto`
    and populate it on `gf180mcuD.txtpb`'s `core` class only (leaving
@@ -820,9 +844,10 @@ message FlaredSourceDrain {
    checks).
 3. **Step 3 — Routed DRC, extraction, LVS, and sign-off qualification:** Extend
    `rows_check_test.py`, `check_test.py`, and sign-off fixture tests on
-   `gf180mcuD` (plus straight `420 nm` NMOS/PMOS ordinary and butted guards on
-   `sky130A`, and straight `420 ~ 1500 nm` stepped `matching` and `matched_cuts`
-   preservation regressions) covering:
+   `gf180mcuD` (plus straight `420 nm` NMOS/PMOS ordinary and butted guards and
+   a direct `500 ~ 350 nm` mirrored butted preservation guard on `sky130A`, and
+   straight `420 ~ 1500 nm` stepped `matching` and `matched_cuts` preservation
+   regressions) covering:
    - Boundary widths (`220, 225, 300, 355, 360, 415, 420 nm`), NMOS and PMOS,
      ordinary and `butted=True`, odd multi-finger and left-only/right-only
      butts, `dummies > 0` + `butted=True` + `matched=True`, mixed-run 3-finger
