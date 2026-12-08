@@ -333,33 +333,46 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     the left and right halves independently, an unmarked boundary whose facing
     nets match on one half and differ on the other can put the axis-facing group
     in a butted run on only one half (even when both halves have bulk-facing
-    outer ends as required by `check_butted_row`). Across `axis="shared"`, the
-    two halves' axis-touching runs merge into **one physical connected COMP
-    run**, so `CO.5a`/`CO.5b` applies to that entire merged run and both halves
-    must also agree on the joined gate head (`mos.rs:1764-1771` reflects each
-    half's own gate span around the axis, so mismatched internal pitches—such as
-    `640 nm` vs `520 nm` on a 3-finger `385 nm` group—would draw two overlapping
-    contact arrays with `15 nm` cut spacing). Therefore, before calling
-    `placed_halves` or `mos_row`:
-    1. `build_halves` propagates
+    outer ends as required by `check_butted_row`). When the axis-facing group is
+    narrow enough to flare in a butted run (`last.width < butted_pad_h`, e.g.,
+    `< 420 nm` on `gf180mcuD`), the two halves would otherwise disagree on the
+    central region (`640 nm` flared vs `520 nm` straight at `385 nm`) and on
+    internal pitches (`640 nm` vs `520 nm`, causing `mos.rs:1764-1771`'s joined
+    head reflection to draw two misaligned cut arrays `15 nm` apart). Moreover,
+    even with equal horizontal spans, if the ordinary half still contains an
+    isolated ordinary group whose contacts sit lower than the butted half's
+    `420 nm` pads (e.g., an isolated ordinary `385 nm` middle group whose cuts
+    start at `y = 80 nm` vs `100 nm` on the left half's `420 nm` pads), the two
+    halves would compute `head_contact_top` `20 nm` apart vertically and emit
+    overlapping joined-head cut arrays that `unique` cannot deduplicate.
+    Therefore, before calling `placed_halves` or `mos_row`:
+    1. **Scoped `axis_butted` propagation:** Only when `axis == "shared"` AND
+       `last.width < butted_pad_h` (so all-straight rows such as a mixed-run
+       `830 ~ 500 nm` mirrored row are preserved bit-for-bit, keeping the
+       ordinary half's `830 nm` 2-contact column untouched), `build_halves`
+       propagates
        `axis_butted = left_last_in_butted_run || right_last_in_butted_run` to
        **both** halves' entire axis-touching diffusion run (via `RowOptions`),
        and agrees on `axis_matched = last.matched || image_last.matched` for the
        central shared-axis region. Both halves' axis-touching runs then use the
        same `pad_h`, internal pitch, and `axis_region` (a multiple of
-       `2 * grid`), so `sketched` and `drawn` emit identical symmetric central
-       `base`, `pad`, `contact`, and `strap` shapes centered at `x = 0` (after
-       shifting by `-half.end`), which `unique(shapes)` deduplicates cleanly.
-    2. For a joined gate head (`options.join`), `build_halves` also verifies
-       that both halves' last-head spans to the axis are equal (e.g., from their
-       pre-axis sketches). When `axis_butted` is propagated, symmetric
-       axis-facing groups—including the mixed-run 3-finger `385 nm` case—produce
-       the exact same span (`4,880 nm`, one deduplicated 10-contact array); if
-       asymmetric partner widths or matchedness inside a multi-group head run
-       still produce unequal spans to the axis, `build_halves` sets
-       `join = false` so each half draws its own separate head spaced by
-       `head_spacing` across the axis, preventing misaligned overlapping cut
-       arrays.
+       `2 * grid`), emitting identical symmetric central `base`, `pad`,
+       `contact`, and `strap` shapes centered at `x = 0` (after shifting by
+       `-half.end`).
+    2. **Unified joined-head geometry (horizontal and vertical):** When
+       `options.join` is true and either half has any flared region,
+       `build_halves` computes one shared
+       `head_contact_top = left_head_contact_top.min(right_head_contact_top)`
+       (the stricter/lower clearance of the two halves) and passes it to both
+       halves via `RowOptions`, AND verifies that the **full** reflected
+       joined-head geometry (horizontal span to axis, `head_contact_top`,
+       `head.matched`, and `head_cuts`) agrees on both halves. When it agrees
+       (including the mixed-run 3-group `385 nm` case with an isolated ordinary
+       middle group on the right), both halves emit the exact same joined head
+       and `unique(shapes)` deduplicates it cleanly; if any property still
+       disagrees (e.g., asymmetric partner widths or matchedness inside a
+       multi-group head run), `build_halves` sets `join = false` so each half
+       draws its own separate head spaced by `head_spacing` across the axis.
     3. Update `building.rs:385` to `left.active.y1.max(right.active.y1)` so
        `Row.active` is symmetric even if halves differ in height.
 
@@ -611,10 +624,13 @@ message SourceDrain {
    `frames_tests.rs`, and `techniques_tests.rs` (covering `undummied`,
    `unbutted`, `unmarked_sharing`, an untaken outer contact on `220 nm`
    `gf180mcuD`, a straight `420 ~ 1500 nm` `untaken_pads` regression, a
-   mixed-run 3-finger `385 nm` `axis="shared"` row with joined gate head built
-   via an unmarked asymmetric net boundary and bulk-facing outer ends on both
-   halves, and the `830 nm` `gf180mcuD` straight butted `head_contact_top`
-   boundary).
+   mixed-run 3-finger `385 nm` `axis="shared"` row with joined gate head—both
+   with matching head heights and with an isolated ordinary `385 nm` middle
+   group on one half creating a `20 nm` `head_contact_top` difference—built via
+   an unmarked asymmetric net boundary and bulk-facing outer ends on both
+   halves, a straight mirrored `830 ~ 500 nm` mixed-run regression verifying the
+   ordinary half's `830 nm` group keeps 2 contacts, and the `830 nm` `gf180mcuD`
+   straight butted `head_contact_top` boundary).
 2. **Step 2 — Descriptor `SourceDrain` and pre-layout `spice_writer.rs`:** Add
    the four optional `flared_*` fields to `pdk.proto` and `gf180mcuD.txtpb`,
    implement flared area/perimeter and partial/inconsistent field rejection in
