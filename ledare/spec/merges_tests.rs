@@ -269,6 +269,41 @@ fn a_label_in_two_units_is_its_error_once_through_merges() {
 }
 
 #[test]
+fn a_label_of_two_kinds_that_each_shard_refused_is_its_error_once_with_its_label() {
+    // Each shard holds a gain at a condition and a group's under one label,
+    // and refuses it; their merge says it once, of that label.
+    let grouped = |corner: &str| {
+        let mut m = gain(corner, 1.0, None);
+        m.group = MessageField::some(measurement_rust_proto::ledare::Group {
+            kept: vec!["corner".to_owned()],
+            conditions: vec![0, 1],
+            ..Default::default()
+        });
+        m
+    };
+    let shards = [
+        shard(vec![gain("ss", 1.0, None), grouped("ss")]),
+        shard(vec![gain("ff", 1.0, None), grouped("ff")]),
+    ];
+    assert!(
+        shards
+            .iter()
+            .all(|s| s.errors.len() == 1 && s.expectations.is_empty())
+    );
+    let merged = merged_one(&shards);
+    assert!(merged.expectations.is_empty());
+    let errors: Vec<(&str, &str)> = merged
+        .errors
+        .iter()
+        .map(|e| (e.test.as_str(), e.label.as_str()))
+        .collect();
+    assert_eq!(errors, [("test_gain", "gain")]);
+    let mut again = merged_one(&[merged]);
+    summarize(&mut again).unwrap();
+    assert_eq!(again.errors.len(), 1);
+}
+
+#[test]
 fn no_shards_merge_to_no_reports() {
     assert!(merge(&[]).unwrap().is_empty());
     assert_eq!(

@@ -7464,3 +7464,63 @@ fn after_layout_runs_a_reductions_whole_groups_dealt_with_its_conditions() {
     }
     assert_eq!(measured, 3);
 }
+
+#[test]
+fn a_groups_records_name_its_expectation_by_its_position_and_a_members_key() {
+    // A label is no expectation's identity: each group's measurement and
+    // error records its expectation's position among its test's, and of
+    // each({...}) its member's key; nothing else records either.
+    let pool = pool();
+    let mut responses = extracted(&pool, &gains());
+    responses
+        .responses
+        .iter_mut()
+        .find(|r| r.id == "response/3/gain/0")
+        .expect("the call")
+        .outcome = Some(protocol::response::Outcome::Error(
+        "the type raised".to_string(),
+    ));
+    let tests = over_conditions(
+        r#"spread := peak_to_peak(gain.gain, over = "supply", per = "corner")"#,
+        r#"
+                at_least(gain.gain, q("2 V/V"), label = "gain"),
+                at_most(spread, q("2 V/V"), label = "span"),
+                at_least(spread, q("0 V/V"), label = "span"),
+                at_most(each({"lo": spread, "hi": spread}), q("2 V/V"), label = "{}_spread"),
+            "#,
+    );
+    let found = simple_report(&tests, &responses);
+    for m in labelled(&found, "gain") {
+        assert!(!m.group.is_set(), "{m:?}");
+    }
+    // The two bounds of one label, each its own expectation's.
+    let span: Vec<(i32, String)> = labelled(&found, "span")
+        .iter()
+        .map(|m| (m.group.expectation, m.group.key.clone()))
+        .collect();
+    assert_eq!(span, [(1, String::new()), (2, String::new())]);
+    for (label, key) in [("lo_spread", "lo"), ("hi_spread", "hi")] {
+        let keyed: Vec<(i32, &str)> = labelled(&found, label)
+            .iter()
+            .map(|m| (m.group.expectation, m.group.key.as_str()))
+            .collect();
+        assert_eq!(keyed, [(3, key)], "{label}");
+    }
+    // ss's groups erred, each its expectation's; the condition's error none.
+    let mut owned: Vec<(Option<i32>, &str, usize)> = found
+        .errors
+        .iter()
+        .map(|e| (e.expectation, e.label.as_str(), e.group_conditions.len()))
+        .collect();
+    owned.sort();
+    let size = labelled(&found, "span")[0].group.conditions.len();
+    assert_eq!(
+        owned,
+        [
+            (None, "", 0),
+            (Some(1), "span", size),
+            (Some(2), "span", size),
+            (Some(3), "{}_spread", size),
+        ]
+    );
+}

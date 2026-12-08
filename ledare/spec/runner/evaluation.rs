@@ -215,6 +215,7 @@ impl Evaluation<'_> {
     pub fn group(
         &self,
         test: &Test,
+        index: usize,
         stated: &Expectation,
         kept: &[String],
         conditions: &[usize],
@@ -240,6 +241,7 @@ impl Evaluation<'_> {
             kept: kept.to_vec(),
             conditions: conditions.iter().map(|&index| index_of(index)).collect(),
             reductions: case.records.into_inner(),
+            expectation: index_of(index),
             ..Default::default()
         };
         let recorded_condition = group_condition(condition, vdd, &grouping.points.axes, kept);
@@ -247,7 +249,16 @@ impl Evaluation<'_> {
         for mut measurement in measurements {
             measurement.test = format!("test_{}", test.name);
             measurement.condition = MessageField::some(recorded_condition.clone());
-            measurement.group = MessageField::some(group.clone());
+            let mut of = group.clone();
+            // Of each({...}), its member's key, which its label has.
+            if let Some(entry) = stated
+                .entries
+                .iter()
+                .find(|entry| stated.label.replacen("{}", &entry.name, 1) == measurement.label)
+            {
+                of.key = entry.name.clone();
+            }
+            measurement.group = MessageField::some(of);
             recorded.measurements.push(measurement);
         }
         recorded.error = stopped;

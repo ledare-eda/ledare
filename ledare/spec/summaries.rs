@@ -144,10 +144,13 @@ pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
 /// Records, as an error of its test, each expectation of `report` that
 /// `unit_problems` finds, in the order of their tests and labels, once, as
 /// a report merged from one that records it already has it, of no
-/// condition; drops its summary, so that no worst of them is read; and
-/// returns them, by test and label. Every summary of a report, a run's, a
-/// shard's or a merge's, passes through it (`summarize`, and the crate
-/// `reading`'s `merges::merge`).
+/// condition, and of shards that each found it the first's alone; of a
+/// label of two kinds, at the test's conditions and at groups of them,
+/// with the label (`TestError.label`), whose line alone it is of; drops
+/// its summary, so that no worst of them is read; and returns them, by
+/// test and label. Every summary of a report, a run's, a shard's or a
+/// merge's, passes through it (`summarize`, and the crate `reading`'s
+/// `merges::merge`).
 pub fn refuse_mixed_units(report: &mut SpecReport) -> HashSet<(String, String)> {
     let mut problems: Vec<((String, String), String)> = unit_problems(&report.measurements)
         .into_iter()
@@ -161,6 +164,25 @@ pub fn refuse_mixed_units(report: &mut SpecReport) -> HashSet<(String, String)> 
         .expectations
         .retain(|s| !refused.contains(&(s.test.clone(), s.label.clone())));
     problems.sort();
+    // Each problem's error once, the first that a shard recorded.
+    let said: HashSet<(&str, &str)> = problems
+        .iter()
+        .map(|((test, _), message)| (test.as_str(), message.as_str()))
+        .collect();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    report.errors.retain(|e| {
+        e.condition.is_set()
+            || !said.contains(&(e.test.as_str(), e.message.as_str()))
+            || seen.insert((e.test.clone(), e.message.clone()))
+    });
+    // Of a label of two kinds, the label, as `unit_problems` finds it.
+    let kinds: HashSet<(String, String)> = by_label(&report.measurements)
+        .into_iter()
+        .filter(|(_, measured)| {
+            measured.iter().any(|m| m.group.is_set()) && measured.iter().any(|m| !m.group.is_set())
+        })
+        .map(|((test, label), _)| (test.to_owned(), label.to_owned()))
+        .collect();
     let recorded: HashSet<(&str, &str)> = report
         .errors
         .iter()
@@ -170,10 +192,18 @@ pub fn refuse_mixed_units(report: &mut SpecReport) -> HashSet<(String, String)> 
     let added: Vec<TestError> = problems
         .into_iter()
         .filter(|((test, _), message)| !recorded.contains(&(test.as_str(), message.as_str())))
-        .map(|((test, _), message)| TestError {
-            test,
-            message,
-            ..Default::default()
+        .map(|((test, label), message)| {
+            let label = if kinds.contains(&(test.clone(), label.clone())) {
+                label
+            } else {
+                String::new()
+            };
+            TestError {
+                test,
+                message,
+                label,
+                ..Default::default()
+            }
         })
         .collect();
     report.errors.extend(added);

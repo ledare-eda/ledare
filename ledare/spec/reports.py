@@ -41,8 +41,9 @@ def summarize(report: spec_report_pb2.SpecReport) -> None:
     """Fills in `report.expectations` from its measurements, a summary of
     each of their tests and labels, sorted by them, with its worst
     measurement (ledare/spec/order.rs, `worst`), but of a label that they
-    record in more than one unit, or as quantities and numbers, which it
-    records as its test's error instead, once (`unit_problems`), so that no
+    record in more than one unit, or as quantities and numbers, or at the
+    test's conditions and at groups of them, which it records as its test's
+    error instead, once (`unit_problems`), so that no
     worst of them is read. Every summary of a report, a run's, a shard's or
     a merge's (`reading.merge`), passes through that check. The expectation
     core summarizes it (ledare/spec/summaries.rs), and its bytes replace
@@ -53,10 +54,11 @@ def summarize(report: spec_report_pb2.SpecReport) -> None:
 
 def unit_problems(report: spec_report_pb2.SpecReport) -> dict[tuple[str, str], str]:
     """Each expectation of `report` whose measurements are in more than one
-    unit, or are quantities at some conditions and numbers at others, by
-    its test and label, and why that fails it: a label's measurements are
-    in one unit at every condition, the unit of the limit that the spec
-    states, and all quantities or none, so that its worst and the tables
+    unit, or are quantities at some conditions and numbers at others, or
+    are of the test's conditions and of groups of them, by its test and
+    label, and why that fails it: a label's measurements are in one unit at
+    every condition, the unit of the limit that the spec states, all
+    quantities or none, and of one kind, so that its worst and the tables
     compare them alike (decisions/specs.md, "A measurement's figures reach
     the core as quantities, ..."). Units are compared as recorded, "" and
     any other apart, as the expectation core finds them

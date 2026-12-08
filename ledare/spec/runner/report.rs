@@ -346,12 +346,19 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
             points,
         };
         for (expectation, kept, groups) in &found.grouped {
+            // Its position among the test's expectations, which its groups'
+            // records name it by.
+            let index = test
+                .expectations
+                .iter()
+                .position(|stated| std::ptr::eq(stated, *expectation))
+                .unwrap_or_default();
             for members in groups {
                 position += 1;
                 if !dealt.contains(&(position - 1)) {
                     continue;
                 }
-                let recorded = evaluation.group(test, expectation, kept, members, &grouping);
+                let recorded = evaluation.group(test, index, expectation, kept, members, &grouping);
                 report.measurements.extend(recorded.measurements);
                 if let Some(message) = recorded.error {
                     let first = members[0];
@@ -369,6 +376,7 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
                             .iter()
                             .map(|&member| i32::try_from(member).unwrap_or(i32::MAX))
                             .collect(),
+                        expectation: Some(i32::try_from(index).unwrap_or(i32::MAX)),
                         ..Default::default()
                     });
                 }

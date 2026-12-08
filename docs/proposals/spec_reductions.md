@@ -884,9 +884,17 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
      `Measurement` gains what [a report keeps](#what-a-report-keeps), and its
      condition lacks the collapsed axes, a temperature or a supply among them,
      which `describe_condition` and what shows its words must then take: the
-     datasheet, the sign-off table and the Python's reading. Summaries and
-     merges need no change. The datasheet's and the sweep's words of a summary's
-     evaluations, which are groups there, do.
+     datasheet, the sign-off table and the Python's reading. A group's
+     measurement and its error record the expectation that they are of, by its
+     position among its test's, and of `each({...})` its member's key, as a
+     label is no expectation's identity: two expectations may share one.
+     Summaries and merges keep summarizing by test and label, but refuse a label
+     whose measurements are of two kinds, at the test's conditions and at groups
+     of them, which only a run can find of an `each(...)` over keys that its
+     measurements alone know: its test's error, with its label, once however its
+     shards came, and no summary, as a label of two units is refused. The
+     datasheet's and the sweep's words of a summary's evaluations, which are
+     groups there, change too.
    - *The views.* The verification view tells a group's measurement by its mark
      before it joins a condition, and gives it a place of its own: a line's
      cells are indexed by its test's conditions and its worst found by a

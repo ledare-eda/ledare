@@ -287,6 +287,10 @@ fn a_label_of_conditions_and_of_groups_is_refused_before_it_is_summarized() {
           expectation's label"
         ]
     );
+    // Its error names the label, whose line alone it is of; a label of two
+    // units names none, as before.
+    let labelled: Vec<&str> = report.errors.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labelled, ["span"]);
     // Groups alone, or conditions alone, keep their summary.
     let mut alone = SpecReport {
         measurements: vec![grouped(), grouped()],

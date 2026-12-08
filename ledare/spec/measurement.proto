@@ -159,6 +159,15 @@ message Group {
   // two groups of `spread`: widest's, spread's two, then narrowest's, whose
   // members name spread's two before it.
   repeated ConditionReduction reductions = 3;
+  // The expectation that the measurement is of, by its position among its
+  // test's expectations, as the spec lists them: a label is no
+  // expectation's identity, as two expectations may share one, so a reader
+  // tells a group's expectation, its groups and its errors by this
+  // (`TestError.expectation`).
+  int32 expectation = 4;
+  // Of `each({...})`, the key of the member that the measurement is of, as
+  // its label has it in its `{}`; empty of any other expectation.
+  string key = 5;
 }
 
 // A reduction over a test's conditions at one of its groups: `greatest`,
