@@ -33,13 +33,13 @@ use crate::elements::SWITCH_VALUES;
 use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
-    Activity, AfterLayout, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, AxisNames,
-    Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions,
-    Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed,
-    Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow,
-    Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep,
-    Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula,
-    label, measure, source, wire_step,
+    Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
+    Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
+    Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
+    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place,
+    PointRow, Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
+    Sweep, Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation,
+    formula, label, measure, source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;

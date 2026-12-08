@@ -35,9 +35,9 @@ use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::elements;
 use crate::expression;
 use crate::model::{
-    Activity, AfterLayout, Axis, Bench, ConditionOverride, Conditions, DcState, Derived, Element, AxisNames,
-    Expectation, Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label, LabelSide,
-    Measure, Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element,
+    Activity, AfterLayout, Axis, AxisNames, Bench, ConditionOverride, Conditions, DcState, Derived,
+    Element, Expectation, Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label,
+    LabelSide, Measure, Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element,
     expectation, formula, label, measure, source, wire_step,
 };
 use crate::prose;

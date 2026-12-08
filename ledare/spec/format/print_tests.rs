@@ -20,13 +20,13 @@ use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
-    Activity, AfterLayout, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, AxisNames,
-    Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions,
-    Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed,
-    Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow,
-    Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep,
-    Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula,
-    label, measure, source, wire_step,
+    Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
+    Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
+    Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
+    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place,
+    PointRow, Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
+    Sweep, Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation,
+    formula, label, measure, source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};

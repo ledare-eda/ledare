@@ -21,7 +21,8 @@ use quantity::evaluator::{Binary, Node};
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Axis, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis, expectation, formula, label, measure, wire_step, AxisNames,
+    Axis, AxisNames, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place,
+    Reason, Reference, Spec, argument, axis, expectation, formula, label, measure, wire_step,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
