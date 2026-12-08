@@ -296,6 +296,17 @@ pub fn merge_gaps(pdk: &str) -> [i64; 4] {
     [-tech.grid(), 0, space - tech.grid(), space]
 }
 
+/// The drawn space of one layer against itself: Ledare's drawn space for a
+/// metal, and the cut's minimum space for a via cut.
+fn drawn_layer_space(tech: &Tech, layer: &str) -> i64 {
+    if tech.is_metal(layer) {
+        tech.drawn_space(layer, None, LeastRows::default())
+            .expect("the metal's drawn space")
+    } else {
+        tech.cut(layer).expect("the cut's rules").space_nm
+    }
+}
+
 /// An m2 run, `direction` from a via at an m1 pin at the origin, m1 to m2,
 /// to a via from m2 to m3 that only the run holds; or, with `gap`, that a
 /// wall holds so far off that their m2 pads' facing edges are `gap` apart,
@@ -324,40 +335,42 @@ pub fn joined(
             .iter()
             .find(|p| p.name == "vb")
             .expect("vb's point");
-        let high: Vec<geometry::Rect> = free
+        let high: Vec<(String, geometry::Rect)> = free
             .shapes
             .iter()
             .filter(|o| o.owner == "vb")
             .filter_map(|o| o.shape.as_option())
             .map(|s| {
                 let r = s.rect.as_option().expect("a rect");
-                geometry::Rect::new(r.x0, r.y0, r.x1, r.y1).moved(-at.x, -at.y)
+                (
+                    s.layer.clone(),
+                    geometry::Rect::new(r.x0, r.y0, r.x1, r.y1).moved(-at.x, -at.y),
+                )
             })
             .collect();
-        let high_m2 = free
-            .shapes
+        let high_m2 = high
             .iter()
-            .filter(|o| o.owner == "vb")
-            .filter_map(|o| o.shape.as_option())
-            .position(|s| s.layer == "m2")
-            .map(|k| high[k])
+            .find(|(layer, _)| layer == "m2")
+            .map(|(_, r)| *r)
             .expect("vb's m2 pad");
         let a = on(&low, "m2");
         let horizontal = direction == Direction::RIGHT;
         let nearest = high
             .iter()
-            .map(|r| if horizontal { r.x0 } else { r.y0 })
+            .map(|(_, r)| if horizontal { r.x0 } else { r.y0 })
             .min()
+            .expect("vb's shapes");
+        let most = high
+            .iter()
+            .map(|(layer, _)| drawn_layer_space(&tech, layer))
+            .max()
             .expect("vb's shapes");
         let at = if horizontal {
             a.x1 - high_m2.x0
         } else {
             a.y1 - high_m2.y0
         } + gap;
-        let edge = at + nearest
-            - tech
-                .drawn_space("m2", None, LeastRows::default())
-                .expect("m2's drawn space");
+        let edge = at + nearest - most;
         if horizontal {
             objects.push(object("wall", rect(-6000, 2000, edge, 2400)));
             orders.push(order(Order::LEFT_TO_RIGHT, &["wall", "vb"], &[]));
@@ -408,6 +421,11 @@ pub fn just_past(pdk: &str, close: bool) -> JustPast {
         .expect("the regions of two cuts");
     let pads = stack(&tech, "m1", "m2", &["m1"], regions);
     let behind = on(&pads, "m1").x0 - pads.iter().map(|p| p.rect.x0).min().expect("pads");
+    let most = pads
+        .iter()
+        .map(|p| drawn_layer_space(&tech, &p.layer))
+        .max()
+        .expect("pads");
     let gap = if close {
         space - tech.grid()
     } else {
@@ -430,10 +448,7 @@ pub fn just_past(pdk: &str, close: bool) -> JustPast {
         orders: vec![order(Order::LEFT_TO_RIGHT, &["wall", "v"], &[])],
         ..Default::default()
     };
-    let drawn_space = tech
-        .drawn_space("m1", None, LeastRows::default())
-        .expect("m1's drawn space");
-    let wall = rect(-6000, 2000, rail.x1 + gap - drawn_space - behind, 2400);
+    let wall = rect(-6000, 2000, rail.x1 + gap - most - behind, 2400);
     let request = request_on(
         pdk,
         bend(pdk),
@@ -466,6 +481,11 @@ pub fn straps(pdk: &str) -> Straps {
     let rail = geometry::Rect::new(-4000, 0, 0, 2000);
     let pads = stack(&tech, "m1", "m2", &["m1"], Vec::new());
     let behind = on(&pads, "m1").x0 - pads.iter().map(|p| p.rect.x0).min().expect("pads");
+    let most = pads
+        .iter()
+        .map(|p| drawn_layer_space(&tech, &p.layer))
+        .max()
+        .expect("pads");
     let gap = space - grid;
     let top = rail.y0 + width + space;
     let strap = geometry::Rect::new(rail.x1 - grid - width, top, rail.x1 - grid, 3000);
@@ -486,10 +506,7 @@ pub fn straps(pdk: &str) -> Straps {
         ],
         ..Default::default()
     };
-    let drawn_space = tech
-        .drawn_space("m1", None, LeastRows::default())
-        .expect("m1's drawn space");
-    let wall = rect(-6000, 4000, rail.x1 + gap - drawn_space - behind, 4400);
+    let wall = rect(-6000, 4000, rail.x1 + gap - most - behind, 4400);
     let request = request_on(
         pdk,
         bend(pdk),

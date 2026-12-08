@@ -410,15 +410,15 @@ pub fn run_a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point() {
         (
             "gf180mcuD",
             "\
-contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.09 um:
+contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.06 um:
   up@strap.bias.b_left-up: native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
   most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.45 um",
+  left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.42 um",
             "\
-contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.09 um:
+contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.06 um:
   up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
   most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
+  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.42 um
 Where the diagram writes them:
 cells_most_gap_pin_tight.stk:22:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(\"bias\", b_left, [contacts(strips, \"bias\"), up], layer = \"m3\"),

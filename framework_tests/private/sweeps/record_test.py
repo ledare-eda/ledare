@@ -109,11 +109,11 @@ class OwnRecordTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            row.split()[:9], ["base", "3.5x7.5", "0", "ok", "-", "-", "ok", "2", "2"]
+            row.split()[:9], ["base", "3.5x7.4", "0", "ok", "-", "-", "ok", "2", "2"]
         )
         (variant,) = self.record.variants
         self.assertAlmostEqual(variant.width_um, 3.5, delta=0.05)
-        self.assertAlmostEqual(variant.height_um, 7.5, delta=0.05)
+        self.assertAlmostEqual(variant.height_um, 7.44, delta=0.05)
         self.assertNotIn("error", row)
         self.assertNotIn("Check errors:", self.table)
 

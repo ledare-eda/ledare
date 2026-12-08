@@ -66,35 +66,35 @@ _FREE = ("top gaps=auto", "bottom gaps=at_least_2500_1000", "wide gaps=auto")
 DERIVED = {
     ("top gaps=auto", "gf180mcuD"): (
         (2260, 1610),
-        (1115, 2290, 900, 965, 3995, 900, 835),
+        (1115, 2735, 725, 965, 4170, 725, 835),
     ),
     ("top gaps=auto", "sky130A"): (
         (1620, 1515),
-        (920, 5810, 565, 565, 7165, 565, 840),
+        (600, 6450, 405, 405, 7485, 405, 840),
     ),
     ("bottom gaps=at_least_2500_1000", "gf180mcuD"): (
         (2500, 1610),
-        (900, 2060, 1970, 900, 2855, 965, 420),
+        (630, 1590, 1970, 630, 2315, 965, 420),
     ),
     ("bottom gaps=at_least_2500_1000", "sky130A"): (
         (2500, 2130),
-        (565, 1965, 565, 565, 370, 845, 840),
+        (405, 1775, 405, 405, 370, 845, 840),
     ),
     ("wide gaps=auto", "gf180mcuD"): (
         (2260, 650),
-        (1115, 3290, 900, 965, 4995, 900, 835),
+        (1115, 3735, 725, 965, 5170, 725, 835),
     ),
     ("wide gaps=auto", "sky130A"): (
         (1620, 960),
-        (920, 6810, 565, 565, 8165, 565, 840),
+        (600, 7450, 405, 405, 8485, 405, 840),
     ),
     ("level gaps=auto", "gf180mcuD"): (
         (2260, 1610),
-        (965, 2060, 4520, 965, 3615, 965, 835),
+        (965, 1520, 4250, 965, 2805, 965, 835),
     ),
     ("level gaps=auto", "sky130A"): (
         (1620, 1515),
-        (920, 1610, 3565, 565, 2965, 565, 840),
+        (600, 1930, 3255, 405, 2965, 415, 840),
     ),
 }
 
@@ -105,19 +105,19 @@ DERIVED = {
 PINNED = {
     ("top gaps=2000_2500", "gf180mcuD"): (
         (2260, 2500),
-        (1115, 2290, 900, 965, 3995, 900, 835),
+        (1115, 2735, 725, 965, 4170, 725, 835),
     ),
     ("top gaps=2000_2500", "sky130A"): (
         (2000, 2500),
-        (920, 5810, 565, 565, 7165, 565, 840),
+        (600, 6450, 405, 405, 7485, 405, 840),
     ),
     ("bottom gaps=2000_2500", "gf180mcuD"): (
         (2260, 2500),
-        (900, 5525, 965, 1490, 5315, 965, 420),
+        (1135, 7670, 965, 630, 4670, 965, 420),
     ),
     ("bottom gaps=2000_2500", "sky130A"): (
         (2000, 2500),
-        (565, 1255, 565, 565, 370, 645, 840),
+        (405, 1575, 405, 405, 370, 645, 840),
     ),
 }
 
@@ -127,17 +127,21 @@ PINNED = {
 _WIDE_PINNED_REFUSAL = (
     "contradictory geometry constraints: these 4 can't all hold, as they add "
     "up to 0 >= 1.85 um:\n"
-    "  out_pin/t_out_source-cc (frames_top.stk:33:17): up alignment: "
-    "o_cc.x = o_src.x\n"
-    "  o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
-    "o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
-    "$frame.compensation >= o_cc.x + 9.605 um\n"
     "  frame compensation as stated from frame second, or as the rules "
     "between their shapes ask: $frame.second >= $frame.compensation - 9.74 um\n"
     "  left_of(source, out_pin): row.source (frames_top.stk:38:17) left of "
     "out_pin/t_out_source-cc (frames_top.stk:33:17): "
     "o_src.x >= $frame.second + 1.985 um\n"
+    "  out_pin/t_out_source-cc (frames_top.stk:33:17): up alignment: "
+    "o_cc.x = o_src.x\n"
+    "  o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
+    "o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
+    "$frame.compensation >= o_cc.x + 9.605 um\n"
     "Where the diagram writes them:\n"
+    "frames_top.stk:38:17: row.source: the bound of `source`, as the rows "
+    "place it\n"
+    '                source := row("MP2", sd = "up"),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:33:17: out_pin/t_out_source-cc: a piece of `out_pin`\n"
     '                out_pin := column("out", pin = True),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
@@ -149,18 +153,14 @@ _WIDE_PINNED_REFUSAL = (
     "frames_top.stk:53:17: row.rz: the bound of `rz`, as the rows place it\n"
     "                rz := resistors(\n"
     "                ^^^^^^^^^^^^^^^^\n"
-    "frames_top.stk:38:17: row.source: the bound of `source`, as the rows "
-    "place it\n"
-    '                source := row("MP2", sd = "up"),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "More room between the rows and the frames would let them all hold, at "
-    "the least power to load 665 nm (placed 160), load to input 1120 nm "
-    "(placed 240), input to ground 665 nm (placed 160), power2 to source "
-    "665 nm (placed 160), source to driver 2440 nm (placed 240), driver to "
-    "ground2 665 nm (placed 160), cc to rz 760 nm (placed 420) and frames "
+    "the least power to load 415 nm (placed 160), load to input 530 nm "
+    "(placed 240), input to ground 370 nm (placed 160), power2 to source "
+    "370 nm (placed 160), source to driver 1600 nm (placed 240), driver to "
+    "ground2 370 nm (placed 160), cc to rz 760 nm (placed 420) and frames "
     "second to compensation 1850 nm (placed 0, pinned): frames' "
     "gaps=[2260, 1850] nm, left to right, and the frames' own, top to bottom: "
-    "first's gaps=[665, 1120, 665]; second's gaps=[665, 2440, 665]; "
+    "first's gaps=[415, 530, 370]; second's gaps=[370, 1600, 370]; "
     "compensation's gaps=[760] nm."
 )
 
@@ -198,8 +198,8 @@ _WIDE_NEARER_REFUSAL = (
     "More room between the frames would let them all hold, at the least "
     "frames second to compensation 1850 nm (placed 1845): "
     "frames' gaps=[2260, 1850] nm, left to right, and the "
-    "frames' own, top to bottom: first's gaps=[665, 1120, 665]; second's "
-    "gaps=[665, 2440, 665]; compensation's gaps=[760] nm."
+    "frames' own, top to bottom: first's gaps=[1115, 3735, 725]; second's "
+    "gaps=[965, 5170, 725]; compensation's gaps=[835] nm."
 )
 
 # Exact refusal raised when `alike` names a pair spanning two frames of WIDE.
@@ -215,8 +215,6 @@ _ALIKE_ACROSS_FRAMES_REFUSAL = (
 _NARROW_STATEMENT_REFUSAL = (
     "contradictory geometry constraints: these 3 can't all hold, as they add "
     "up to 0 >= 0.5 um:\n"
-    "  frame compensation as stated from frame second, or as the rules "
-    "between their shapes ask: $frame.second >= $frame.compensation - 5.25 um\n"
     "  left_of(source, out_pin): row.source (frames_top_narrow.stk:38:17) "
     "left of out_pin/t_out_source-cc (frames_top_narrow.stk:33:17): "
     "o_src.x >= $frame.second + 0.71 um\n"
@@ -225,6 +223,8 @@ _NARROW_STATEMENT_REFUSAL = (
     "of row.cc (frames_top_narrow.stk:52:17) on m3, 1.2 um apart on m3 by "
     "row.cc (frames_top_narrow.stk:52:17)'s own space: "
     "$frame.compensation >= o_src.x + 5.04 um\n"
+    "  frame compensation as stated from frame second, or as the rules "
+    "between their shapes ask: $frame.second >= $frame.compensation - 5.25 um\n"
     "Where the diagram writes them:\n"
     "frames_top_narrow.stk:38:17: row.source: the bound of `source`, as the "
     "rows place it\n"
@@ -252,9 +252,9 @@ _NARROW_STATEMENT_REFUSAL = (
     "        exact_gap(second, compensation, 1000, when = pinned),\n"
     "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "The lowering widens the others itself, at the least: power to load "
-    "405 nm (placed 65), input to ground 405 nm (placed 65), power2 to source "
-    "405 nm (placed 65), source to driver 1370 nm (placed 370) and driver to "
-    "ground2 405 nm (placed 65)."
+    "245 nm (placed 65), input to ground 245 nm (placed 65), power2 to source "
+    "245 nm (placed 65), source to driver 1210 nm (placed 370) and driver to "
+    "ground2 245 nm (placed 65)."
 )
 
 # Exact placement refusal raised when TOP's first frame gap is pinned at
@@ -573,15 +573,26 @@ class LowerTest(unittest.TestCase):
             ("second", "compensation", 1850, 0, False),
         )
         self.assertEqual(str(error), _WIDE_PINNED_REFUSAL)
-        # Stated so, every gap pinned where the room puts it, the rows' and
-        # the frames', the frames hold the routing, each gap where stated;
-        # the compensation a grid step nearer, they don't.
-        rows = [
-            [g.least for g in found.gaps if g.frame == f.name]
-            for f in _rows(wide).frames
-        ]
+        # Stated so, the frames pinned where the room puts them (the room's
+        # own rows' gaps are the single-cut pass's, before the decide pass's
+        # multi-cut end pads, decisions/routing.md "A lowering that can't
+        # hold on native rows ..."), the frames hold the routing at those
+        # gaps; pinning those derived rows' gaps with them holds every gap
+        # where stated, and the compensation a grid step nearer doesn't.
         frames = [g.least for g in found.frames]
         self.assertEqual(frames, [2260, 1850])
+        free_rows = _wide(_between(*frames))
+        self.assertEqual(_gaps(_rows(free_rows))[0], tuple(frames))
+        rows = [
+            [
+                a.envelope.y0 - b.envelope.y1
+                for a, b in zip(
+                    _rows(free_rows).rows, _rows(free_rows).rows[1:], strict=False
+                )
+                if a.frame == f.name and b.frame == f.name
+            ]
+            for f in _rows(free_rows).frames
+        ]
         drawing = _wide(_pinned(frames, rows))
         self.assertEqual(
             _gaps(_rows(drawing)), (tuple(frames), tuple(g for r in rows for g in r))

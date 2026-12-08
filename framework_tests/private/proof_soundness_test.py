@@ -148,7 +148,7 @@ _EXPECTED_NO_LOWERING_DIAGRAM_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
         "gf180mcuD unit fingers*2",
     ): (
         "declarations",
-        "current_dac.stk:157:13: this `require` fails, where p().unit.fingers = 4 "
+        "current_dac.stk:164:13: this `require` fails, where p().unit.fingers = 4 "
         "and p().unit.multiplier = 1 and p().reference_units = 2: the current "
         "DAC's diagram is written for four reference fingers, one a place "
         "(in current_dac on gf180mcuD)\n"
@@ -160,7 +160,7 @@ _EXPECTED_NO_LOWERING_DIAGRAM_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
         "gf180mcuD steering fingers*2",
     ): (
         "declarations",
-        "current_dac.stk:161:13: this `require` fails, where p().steering.fingers = 4 "
+        "current_dac.stk:168:13: this `require` fails, where p().steering.fingers = 4 "
         "and p().steering.multiplier = 1: the current DAC's diagram is written for "
         "two fingers of each LSB switch, one a place (in current_dac on gf180mcuD)\n"
         "            p().steering.fingers * p().steering.multiplier == 2,\n"
@@ -171,7 +171,7 @@ _EXPECTED_NO_LOWERING_DIAGRAM_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
         "sky130A unit fingers+1",
     ): (
         "declarations",
-        "current_dac.stk:157:13: this `require` fails, where p().unit.fingers = 3 "
+        "current_dac.stk:164:13: this `require` fails, where p().unit.fingers = 3 "
         "and p().unit.multiplier = 1 and p().reference_units = 2: the current "
         "DAC's diagram is written for four reference fingers, one a place "
         "(in current_dac on sky130A)\n"
@@ -183,7 +183,7 @@ _EXPECTED_NO_LOWERING_DIAGRAM_ERRORS: dict[tuple[str, str], tuple[str, str]] = {
         "sky130A steering fingers+1",
     ): (
         "declarations",
-        "current_dac.stk:161:13: this `require` fails, where p().steering.fingers = 3 "
+        "current_dac.stk:168:13: this `require` fails, where p().steering.fingers = 3 "
         "and p().steering.multiplier = 1: the current DAC's diagram is written for "
         "two fingers of each LSB switch, one a place (in current_dac on sky130A)\n"
         "            p().steering.fingers * p().steering.multiplier == 2,\n"

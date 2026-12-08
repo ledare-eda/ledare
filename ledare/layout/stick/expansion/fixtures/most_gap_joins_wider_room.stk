@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-room = 5095 if pdk() == "gf180mcuD" else 4885
+room = 5040 if pdk() == "gf180mcuD" else 4885
 
 layout(
     frames = [

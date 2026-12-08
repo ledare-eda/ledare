@@ -168,12 +168,12 @@ class DacSymmetryTest(unittest.TestCase):
         # since the end pads' room holds them uncrossed (step 8).
         derived = {
             "gf180mcuD": (
-                *(2665, 1885, 2665, 1885, 3625, 2375),
-                *(465, 955, 465, 465, 1770, 465, 465, 955, 465),
+                *(2610, 1775, 2610, 1775, 3570, 2265),
+                *(465, 1270, 465, 465, 1770, 465, 465, 1270, 465),
             ),
             "sky130A": (
                 *(925, 390, 925, 390, 1275, 795),
-                *(200, 240, 200, 200, 590, 200, 200, 240, 200),
+                *(100, 240, 100, 100, 590, 100, 100, 240, 100),
             ),
         }
         for name, gaps in derived.items():
@@ -200,7 +200,7 @@ class DacTechniquesTest(unittest.TestCase):
         self.assertEqual(
             str(raised.exception),
             f"{_BLOCK}: its stick diagram fails in the variant:\n"
-            'current_dac.stk:16:17: `vdd` on "vdd" stands within the rows\' ends '
+            'current_dac.stk:19:17: `vdd` on "vdd" stands within the rows\' ends '
             "over the bands that a `clear` keeps clear of other nets (in "
             "current_dac on gf180mcuD)\n"
             '                vdd := column("vdd", to = "bottom", pin = "bottom"),\n'

@@ -58,21 +58,24 @@ pictures that drew it before
 rows' gates share one via between the rows, their gate straps facing each other
 on one wire (`gate(pmos, "a"), gate(nmos, "a")`), from which the input steps
 left on m2 to an m3 column from the bottom edge to the top, the whole column its
-pin (`pin = True`). The drains join on an m3 column that goes on up to the top
-edge as the output's pin. Both reach the top so that a parent joins one
-inverter's output to the next one's input where their pins overlap, as the
-buffer's diagram does with a track over the two: for any second stage that the
-inverter draws, up to 7.8 times as wide as the first on gf180mcuD and, with the
-well tap below, 4.4 times on sky130A, where the rows' reach rule refuses it
-([buffer](../buffer)). The input's pin spans its column so that they overlap
-whatever height each stage's rows take: with the rows' gaps in the lowering's
-one solve, the least span before the wires' length (decisions/routing.md, "The
-lowering's objective is lexicographic: ..."), a second stage 4.3 times the first
-on sky130A stood its input's pin, at the top edge alone, above the first's
-output's, and the join had no overlap. `vdd`'s strap stands between the two
-pins, which keeps the input's column from running beside the output's: they
-coupled 0.10 fF on sky130A and 0.05 fF on gf180mcuD as the picture drew them
-(decisions/blocks.md, "Inverter").
+pin (`pin = True`). The drains join on an m3 column that runs from the NMOS's
+drain up to the top edge, exporting the whole column as the output's pin
+(`to = "top", pin = True`). Both reach the top and export their whole columns so
+that a parent's straight m4 track joins one inverter's output to the next one's
+input where their pins overlap, as the buffer's diagram does across the full
+range of second stages that the inverter draws: from 0.6 up to 7.8 times as wide
+as the first on gf180mcuD and, with the well tap below, from 0.35 up to 4.4
+times on sky130A, where the rows' reach rule refuses it ([buffer](../buffer)).
+Both signal pins span their columns so that they overlap whatever height either
+stage's rows take: with the rows' gaps in the lowering's one solve, the least
+span before the wires' length (decisions/routing.md, "The lowering's objective
+is lexicographic: ..."), a second stage 4.3 times the first on sky130A stood its
+input's pin, at the top edge alone, above the first's output's, and a narrow
+step-down stage (0.35 to 0.45 times on sky130A) stood below the first's PMOS
+drain once native access lanes and layerless orders took per-layer spacing.
+`vdd`'s strap stands between the two pins, which keeps the input's column from
+running beside the output's: they coupled 0.10 fF on sky130A and 0.05 fF on
+gf180mcuD as the picture drew them (decisions/blocks.md, "Inverter").
 
 The buffer runs its supplies and its stages' joins over it on m3 and m4, and the
 inverter states nothing for it: a parent routes over a block on m1 to m5, where

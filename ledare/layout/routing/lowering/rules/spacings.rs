@@ -330,6 +330,26 @@ pub fn least_distance(spaced: &Asked, a: &Footprint, b: &Footprint) -> i64 {
     between_distance(spaced, &a.layer, &a.net, &b.net)
 }
 
+/// What a spacing asks between nets `a` and `b` on `layer`, or the drawn
+/// space between two nets where that is more (`between_nets`).
+pub fn between_nets(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
+    between(spaced, layer, a, b)
+}
+
+/// What Ledare's relaxed space asks between `net` on `layer` and an object of
+/// no declared net, where no `least_spaces` statement covers `net` on `layer`
+/// (`from_unknown_net`).
+pub fn from_unknown_net(spaced: &Asked, layer: &str, net: &str) -> Option<Least> {
+    let drawn = drawn_space(spaced, layer)?;
+    if spaced.least.iter().any(|s| s.covers(net, "", layer)) {
+        return None;
+    }
+    Some(Least {
+        distance: drawn,
+        by: DRAWN.into(),
+    })
+}
+
 /// How far apart `least` keeps nets `a`'s and `b`'s shapes on `layer`, 0
 /// where it asks nothing (`asked`).
 pub fn asked(spaced: Option<&Asked>, layer: &str, a: &str, b: &str) -> i64 {

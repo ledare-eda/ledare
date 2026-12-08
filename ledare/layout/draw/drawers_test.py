@@ -291,8 +291,14 @@ class DiagramDrawerTest(unittest.TestCase):
             '                ground := rail("s", contacts(m1, "s"), s_col),\n',
             said,
         )
-        # A name in a statement that a reason quotes keeps its words.
-        self.assertIn("at='t_d.d/m1.d.sd.1.via', why=...", said)
+        # An `on m1` order against the rail separates only m1, at m1's relaxed
+        # space, without dragging the via's m2 end-pad room into the conflict.
+        self.assertIn(
+            "on m1, 0.255 um apart on m1 by Ledare's relaxed space, which "
+            "least_spaces(...) would let stand at the least",
+            said,
+        )
+        self.assertNotIn("no_end_pads", said)
         # The order has no place, which its rows name as their source: the
         # diagram labels it by its text, which their reasons quote.
         self.assertIn("above(t_d, m1): t_d.d/m1.d.sd.1-d_col", said)
@@ -304,7 +310,7 @@ class DiagramDrawerTest(unittest.TestCase):
             "More room between the rows would let them all hold, at the least these, "
             "which the diagram pins nearer: raise each, or remove it to let the "
             "lowering derive the gap:\n"
-            "conflict.stk:23:9: exact_gap(ground, m1, 0): 515 nm at the least "
+            "conflict.stk:23:9: exact_gap(ground, m1, 0): 460 nm at the least "
             "(placed 160)\n"
             "        exact_gap(ground, m1, 0),\n"
             "        ^^^^^^^^^^^^^^^^^^^^^^^^\n",
@@ -341,7 +347,7 @@ class DiagramDrawerTest(unittest.TestCase):
             with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                 layout.draw(_DRAWN, _gf180())
         self.assertIn(
-            f"wrapped.stk:23:9: exact_gap(ground, m1, {length}): 515 nm "
+            f"wrapped.stk:23:9: exact_gap(ground, m1, {length}): 460 nm "
             "at the least (placed 160)\n"
             "        exact_gap(\n"
             "        ^^^^^^^^^^\n",

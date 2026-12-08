@@ -366,9 +366,9 @@ fn add<S: Solver + Clone>(
 /// What `access_bounds` reads of a lowering's (`Lanes`): its rules and
 /// graph, each node by name, the pads at each node (`caps`), the accesses
 /// whose cuts the solve chooses, the shapes and pins as placed, what is
-/// drawn before the routing by layer, the space that a layerless object
-/// keeps, the stated spaces, and what moves with each row and frame. What
-/// the reading holds it borrows; what the assembly makes for it, it owns.
+/// drawn before the routing by layer, the stated spaces, and what moves
+/// with each row and frame. What the reading holds it borrows; what the
+/// assembly makes for it, it owns.
 pub struct Lanes<'a> {
     pub tech: &'a Tech,
     pub graph: &'a Graph,
@@ -378,7 +378,6 @@ pub struct Lanes<'a> {
     pub placed_shapes: &'a [Shape],
     pub placed_terminals: Ordered<String, Shape>,
     pub drawn_by_layer: Ordered<String, Vec<Shape>>,
-    pub default_space: i64,
     pub spaced: &'a Asked,
     pub shape_rows: &'a Ordered<Shape, String>,
     pub shape_tops: &'a Ordered<Shape, String>,
@@ -399,7 +398,6 @@ pub struct OwnedLanes {
     placed_shapes: Vec<Shape>,
     placed_terminals: Ordered<String, Shape>,
     drawn_by_layer: Ordered<String, Vec<Shape>>,
-    default_space: i64,
     spaced: Asked,
     shape_rows: Ordered<Shape, String>,
     shape_tops: Ordered<Shape, String>,
@@ -418,7 +416,6 @@ impl Lanes<'_> {
             placed_shapes: self.placed_shapes.to_vec(),
             placed_terminals: self.placed_terminals.clone(),
             drawn_by_layer: self.drawn_by_layer.clone(),
-            default_space: self.default_space,
             spaced: self.spaced.clone(),
             shape_rows: self.shape_rows.clone(),
             shape_tops: self.shape_tops.clone(),
@@ -440,7 +437,6 @@ impl OwnedLanes {
             placed_shapes: &self.placed_shapes,
             placed_terminals: self.placed_terminals.clone(),
             drawn_by_layer: self.drawn_by_layer.clone(),
-            default_space: self.default_space,
             spaced: &self.spaced,
             shape_rows: &self.shape_rows,
             shape_tops: &self.shape_tops,
@@ -491,9 +487,9 @@ pub fn access_bounds<S: Solver + Clone>(
         lane_bounds(
             lanes,
             access,
+            &terminal,
             &landing,
-            &below,
-            &above,
+            (&below, &above),
             &mut edges,
             &mut bounds,
         )?;
@@ -619,7 +615,7 @@ fn lane_metal<S: Solver + Clone>(
         low_x + i128::from(landing.x0),
         low_x + i128::from(landing.x1),
     );
-    let space = i128::from(lanes.default_space);
+    let space = i128::from(tech.drawn_space(&terminal.layer, None, LeastRows::default())?);
     let drawn = lanes
         .drawn_by_layer
         .get(terminal.layer.as_str())
@@ -734,13 +730,17 @@ fn first_min<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
 fn lane_bounds(
     lanes: &Lanes,
     access: &NativeAccess,
+    terminal: &Shape,
     landing: &Rect,
-    below: &[Shape],
-    above: &[Shape],
+    (below, above): (&[Shape], &[Shape]),
     edges: &mut Vec<Wide>,
     bounds: &mut Vec<AccessBound>,
 ) -> Result<(), Error> {
-    let space = i128::from(lanes.default_space);
+    let space = i128::from(
+        lanes
+            .tech
+            .drawn_space(&terminal.layer, None, LeastRows::default())?,
+    );
     let landing_y = format!("{}.y", access.landing);
     let mut bounded = |obstacle: &Shape, side: BoundSide, limit: i128| -> Result<(), Error> {
         let word = match side {
@@ -1149,6 +1149,22 @@ fn layers_of(objects: &Ordered<String, Object>, f: &Footprint) -> Option<Vec<Str
     }
 }
 
+/// The combined layers of one side's selected footprints in an unscoped order:
+/// `None` where any footprint belongs to a layerless placed object (stands for
+/// every layer), `Some(vec![])` where every footprint stands for no layer, else
+/// the sorted unique layers across those footprints.
+fn item_layers<'a>(
+    objects: &Ordered<String, Object>,
+    footprints: impl IntoIterator<Item = &'a Footprint>,
+) -> Option<Vec<String>> {
+    let mut layers = BTreeSet::new();
+    for f in footprints {
+        let ls = layers_of(objects, f)?;
+        layers.extend(ls);
+    }
+    Some(layers.into_iter().collect())
+}
+
 /// The words of an order's direction.
 fn order_word(order: &SpatialOrder) -> Option<&'static str> {
     match order.direction.as_known() {
@@ -1267,16 +1283,31 @@ pub fn order_differences(
                 }
             }
         }
+        let (a_layers, b_layers) = if order.layers.is_empty() {
+            (
+                item_layers(spaces.objects, pairs.iter().map(|&(first, _, _)| first)),
+                item_layers(spaces.objects, pairs.iter().map(|&(_, second, _)| second)),
+            )
+        } else {
+            (None, None)
+        };
         for (first, second, room) in pairs {
             let reason = match room {
                 None => reason.clone(),
                 Some(room) => end_room_words(&reason, room),
             };
-            let key: GapKey = (
-                order.layers.clone(),
-                layers_of(spaces.objects, first),
-                layers_of(spaces.objects, second),
-            );
+            let first_layers = layers_of(spaces.objects, first);
+            let second_layers = layers_of(spaces.objects, second);
+            let (gap_first, gap_second) = if order.layers.is_empty() {
+                match (&first_layers, &second_layers) {
+                    (None, Some(ls)) if !ls.is_empty() => (None, b_layers.clone()),
+                    (Some(ls), None) if !ls.is_empty() => (a_layers.clone(), None),
+                    _ => (first_layers, second_layers),
+                }
+            } else {
+                (first_layers, second_layers)
+            };
+            let key: GapKey = (order.layers.clone(), gap_first, gap_second);
             // Whether a shape of a layer of its own faces the other on that
             // layer, where the order separates them: a shape of the layer,
             // or an object that stands for it, alone, as a child's metal on
@@ -1321,18 +1352,45 @@ pub fn order_differences(
             }
             let mut why = reason.clone();
             let (own, of) = own_space(spaces.objects, &order.layers, first, second);
-            if own > gap || (!of.is_empty() && own == 0) {
+            let touching = !of.is_empty() && own == 0;
+            if own > gap || touching {
                 gap = own;
                 why = format!("{reason}, {} um apart on {of}", um(own.into()));
             }
-            if let Some(least) = spacings::least(spaces.spaced, first, second)
+            let (spacing_layer, least) = if !first.layer.is_empty() && !second.layer.is_empty() {
+                (
+                    first.layer.as_str(),
+                    spacings::least(spaces.spaced, first, second),
+                )
+            } else if !touching {
+                let (shape, other) = if !first.layer.is_empty() {
+                    (first, second)
+                } else {
+                    (second, first)
+                };
+                let found = (!shape.layer.is_empty())
+                    .then(|| spaces.objects.get(other.owner.as_str()))
+                    .flatten()
+                    .filter(|o| o.layers.is_empty() && !o.no_layers)
+                    .and_then(|o| {
+                        if !o.net.is_empty() {
+                            spacings::between_nets(spaces.spaced, &shape.layer, &shape.net, &o.net)
+                        } else {
+                            spacings::from_unknown_net(spaces.spaced, &shape.layer, &shape.net)
+                        }
+                    });
+                (shape.layer.as_str(), found)
+            } else {
+                ("", None)
+            };
+            if let Some(least) = least
                 && least.distance > gap
             {
                 gap = least.distance;
                 why = format!(
                     "{reason}, {} um apart on {} by {}",
                     um(gap.into()),
-                    first.layer,
+                    spacing_layer,
                     least.by
                 );
             }
@@ -2382,13 +2440,31 @@ pub fn extent_undrawn(side: &str) -> String {
     )
 }
 
+/// The drawn space of one layer `layer` against itself: Ledare's drawn space
+/// for a metal (`Tech::drawn_space`), and `spacing::layer_space` for a cut or
+/// non-metal layer.
+fn drawn_layer_space(tech: &Tech, layer: &str) -> Result<i64, Error> {
+    if tech.is_metal(layer) {
+        return Ok(tech.drawn_space(layer, None, LeastRows::default())?);
+    }
+    Ok(spacing::layer_space(tech, layer, layer)?)
+}
+
 /// The space that an order keeps between two of its items' shapes, on the
 /// layers `first` and `second` stand for (None: a layerless object, every
-/// layer), or None where they don't face: the largest of the rules' spaces
-/// between their layers; with the order's layers, only on the same one of
-/// those, but against a layerless object, which faces everything at the
-/// graph's largest space. An object that stands for no layer faces
-/// nothing.
+/// layer), or None where they don't face:
+/// - an object that stands for no layer (`Some(&[])`) faces nothing;
+/// - between two layered items, the largest `layer_space` between their
+///   layers (restricted to the same layer in `order` where `order` names
+///   layers);
+/// - between a layerless object (`None`) and a layered item, only layers in
+///   `order` at `layer_space(l, l)` where `order` names layers (which
+///   `spacings` raises to `drawn_space(l)` for different or unknown nets), or
+///   the largest `drawn_layer_space(l)` over the layered side's layers where
+///   `order` names none;
+/// - between two layerless objects (`(None, None)`), the largest
+///   `drawn_layer_space(l)` over `order` where `order` names layers, else
+///   `default_space`.
 fn order_gap(
     tech: &Tech,
     order: &[String],
@@ -2399,8 +2475,34 @@ fn order_gap(
     if first.is_some_and(<[String]>::is_empty) || second.is_some_and(<[String]>::is_empty) {
         return Ok(None);
     }
-    let (Some(first), Some(second)) = (first, second) else {
-        return Ok(Some(default_space));
+    let (first, second) = match (first, second) {
+        (Some(first), Some(second)) => (first, second),
+        (None, Some(layers)) | (Some(layers), None) => {
+            let mut most: Option<i64> = None;
+            for l in layers {
+                if !order.is_empty() && !order.contains(l) {
+                    continue;
+                }
+                let space = if order.is_empty() {
+                    drawn_layer_space(tech, l)?
+                } else {
+                    spacing::layer_space(tech, l, l)?
+                };
+                most = Some(most.map_or(space, |m| m.max(space)));
+            }
+            return Ok(most);
+        }
+        (None, None) => {
+            if order.is_empty() {
+                return Ok(Some(default_space));
+            }
+            let mut most: Option<i64> = None;
+            for l in order {
+                let space = drawn_layer_space(tech, l)?;
+                most = Some(most.map_or(space, |m| m.max(space)));
+            }
+            return Ok(most);
+        }
     };
     let mut pairs: Vec<(&String, &String)> = first
         .iter()

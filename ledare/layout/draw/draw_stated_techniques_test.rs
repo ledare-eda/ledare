@@ -2248,10 +2248,10 @@ fn metal_of_a_placed_block_nearer_than_a_spacing_asks() {
         step_problems(&checked, "spaced"),
         &[
             "spacing(\"vdd\", \"z\", times=20): vdd's m2 at (-0.655, 6.285)-(-0.135, 6.3) um and \
-             z's at (0.2, 4.53)-(0.6, 4.875) um are 1.41 um apart, less than 5.6 um, 20 times \
+             z's at (0.2, 4.46)-(0.6, 4.805) um are 1.48 um apart, less than 5.6 um, 20 times \
              m2's least spacing (35 more pairs on m2)",
             "spacing(\"vdd\", \"z\", times=20): vdd's m3 at (-0.255, -0.16)-(-0.24, 6.78) um and \
-             z's at (0.185, 0.7)-(0.615, 1.08) um are 0.425 um apart, less than 5.6 um, 20 times \
+             z's at (0.185, 0.77)-(0.615, 1.15) um are 0.425 um apart, less than 5.6 um, 20 times \
              m3's least spacing (65 more pairs on m3)",
         ]
     );

@@ -3076,7 +3076,7 @@ fn orders<'a, S: Solver + Clone>(
     clustered: Option<&Clusters>,
     choices: &[CutChoice],
     completing: bool,
-) -> Result<(i64, OrderSpaces<'a>, Vec<SpatialOrder>), Error> {
+) -> Result<(OrderSpaces<'a>, Vec<SpatialOrder>), Error> {
     let tech = read.tech;
     // The space that a layerless object keeps from everything, as the
     // layout draws two nets' shapes apart (`Tech::drawn_space`).
@@ -3170,7 +3170,7 @@ fn orders<'a, S: Solver + Clone>(
     {
         return Err(Error::Layout("native accesses need unique names".into()));
     }
-    Ok((default_space, order_spaces, stated_held))
+    Ok((order_spaces, stated_held))
 }
 
 /// The accesses whose cuts the solve chooses, with their choices; and what
@@ -3180,7 +3180,6 @@ fn accesses_bounded<'a>(
     read: &'a Read,
     held_rows: &'a RowsHeld,
     pad_sets: &Pads,
-    default_space: i64,
 ) -> (Ordered<String, Vec<CutChoice>>, Lanes<'a>) {
     // What is drawn before the routing, by layer, in its order.
     let mut drawn_by_layer: Ordered<String, Vec<Shape>> = Ordered::new();
@@ -3212,7 +3211,6 @@ fn accesses_bounded<'a>(
         placed_shapes: &read.base_shapes,
         placed_terminals: read.terminals.clone(),
         drawn_by_layer,
-        default_space,
         spaced: &read.spaced,
         shape_rows: &held_rows.shape_rows,
         shape_tops: &held_rows.shape_tops,
@@ -3367,7 +3365,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     pin_lengths(read, held_rows, &local_segments, &mut constraints)?;
     // What follows reads `read` alone, as what it gives borrows it.
     let read: &'a Read<'r> = read;
-    let (default_space, order_spaces, stated_held) = orders(
+    let (order_spaces, stated_held) = orders(
         read,
         held_rows,
         &mut constraints,
@@ -3378,7 +3376,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         choices,
         completing,
     )?;
-    let (access_choice, lanes) = accesses_bounded(read, held_rows, &pad_sets, default_space);
+    let (access_choice, lanes) = accesses_bounded(read, held_rows, &pad_sets);
     // Before the solve and any fill, so that what the proof takes as one
     // conductor is what the fills and the candidates do.
     let joints = proofs::native_joints(

@@ -1556,7 +1556,6 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 placed_shapes: placed,
                 placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
                 drawn_by_layer,
-                default_space: 280,
                 spaced: &spaced,
                 shape_rows: &none,
                 shape_tops: &none,
@@ -2421,21 +2420,21 @@ extent: "#;
 
 /// What `access_bounds` gives on these cases, recorded.
 const ACCESS_BOUNDS: &str = r#"--
-$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
-L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
-bound acc m1 x (-1105, -1300, -1050, -1200) above -720
-bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+$zero -> L.y -860 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1260 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -860
+bound acc m1 w (-1150, 1600, -950, 1700) below 1260
 --
-$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
-L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
-bound acc m1 x (-1105, -1300, -1050, -1200) above -720
-bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+$zero -> L.y -860 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1260 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -860
+bound acc m1 w (-1150, 1600, -950, 1700) below 1260
 --
 --
-$zero -> L.y -620 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
-L.y -> $zero -1020 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
-bound acc m1 x (-1105, -1300, -1050, -1200) above -620
-bound acc m1 w (-1150, 1600, -950, 1700) below 1020
+$zero -> L.y -760 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1160 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -760
+bound acc m1 w (-1150, 1600, -950, 1700) below 1160
 --
 --
 LayoutError: acc: access needs a native pin, via and vertical side
@@ -2454,21 +2453,21 @@ LayoutError: acc: access envelope vias must share the collector track
 --
 UnspecifiedGeometry: acc: native m1 (y) (-1.15, 0)-(-1.1, 0.1) um obstructs the selected access lane alongside its window; select another native window
 --
-$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
-L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
-bound acc m1 x (-1105, -1300, -1050, -1200) above -720
-bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+$zero -> L.y -745 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1145 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -745
+bound acc m1 w (-1150, 1600, -950, 1700) below 1145
 --
-$zero -> L.y -720 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
-L.y -> $zero -1120 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
-bound acc m1 x (-1105, -1300, -1050, -1200) above -720
-bound acc m1 w (-1150, 1600, -950, 1700) below 1120
+$zero -> L.y -745 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1145 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -745
+bound acc m1 w (-1150, 1600, -950, 1700) below 1145
 --
 --
-$zero -> L.y -620 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
-L.y -> $zero -1020 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
-bound acc m1 x (-1105, -1300, -1050, -1200) above -620
-bound acc m1 w (-1150, 1600, -950, 1700) below 1020
+$zero -> L.y -645 'acc: access above native m1 (x) (-1.105, -1.3)-(-1.05, -1.2) um' [acc]
+L.y -> $zero -1045 'acc: access below native m1 (w) (-1.15, 1.6)-(-0.95, 1.7) um' [acc]
+bound acc m1 x (-1105, -1300, -1050, -1200) above -645
+bound acc m1 w (-1150, 1600, -950, 1700) below 1045
 --
 --
 LayoutError: acc: access needs a native pin, via and vertical side
@@ -2809,7 +2808,6 @@ fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![shape("m1", native, "q")])]),
-            default_space: 280,
             spaced: &spaced,
             shape_rows: &none,
             shape_tops: &none,
@@ -2871,10 +2869,14 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             "below",
         ),
     ] {
+        let m1_space = i128::from(
+            tech.drawn_space("m1", None, LeastRows::default())
+                .expect("m1 drawn space"),
+        );
         let limit = if side == "above" {
-            i128::from(native.3) + 280 - i128::from(pad.1)
+            i128::from(native.3) + m1_space - i128::from(pad.1)
         } else {
-            i128::from(native.1) - 280 - i128::from(pad.3)
+            i128::from(native.1) - m1_space - i128::from(pad.3)
         };
         let obstacle = shape("m1", native, "q");
         let lanes = Lanes {
@@ -2892,7 +2894,6 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
-            default_space: 280,
             spaced: &spaced,
             shape_rows: &none,
             shape_tops: &none,
@@ -3527,9 +3528,9 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
         wide: Default::default(),
         widths: Default::default(),
     };
-    // a-b uses the 280 nm default for a layerless object; c's declared
-    // 500 nm on b's physical m1 exceeds that default for b-c. A three-item
-    // order must keep BOTH adjacent gaps, in either vertical direction.
+    // a-b uses m1's drawn space (140 nm on sky130A), not the 280 nm default;
+    // c's declared 500 nm on b's physical m1 holds b-c. A three-item order
+    // must keep BOTH adjacent gaps, in either vertical direction.
     for (direction, items) in [
         (
             Towards::BOTTOM_TO_TOP,
@@ -3551,9 +3552,36 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
             order,
             &[("a.x", 0), ("a.y", 0), ("b.x", 0), ("c.x", 0)],
         );
-        assert_eq!(points["b.y"], 400 + 280);
-        assert_eq!(points["c.y"], 400 + 280 + 400 + 500);
+        assert_eq!(points["b.y"], 400 + 140);
+        assert_eq!(points["c.y"], 400 + 140 + 400 + 500);
     }
+    // Two layerless objects on an unscoped order still take `default_space`.
+    let d_fp = at("d", "d", &shape("", (0, 0, 400, 400), ""), BTreeSet::new());
+    let both_layerless = OrderSpaces {
+        extents: ordered(vec![
+            ("a".into(), spaces.extents.get("a").unwrap().clone()),
+            ("d".into(), vec![d_fp]),
+        ]),
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        widened_by: &none,
+        objects: &objects,
+        default_space: 280,
+        spaced: &Asked::default(),
+        clustered: Clusters::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+        widths: Default::default(),
+        tech: &t,
+    };
+    let pair = SpatialOrder {
+        direction: Towards::BOTTOM_TO_TOP.into(),
+        items: vec!["a".into(), "d".into()],
+        name: "layerless".into(),
+        ..Default::default()
+    };
+    let pair_points = solve_order(&both_layerless, pair, &[("a.x", 0), ("a.y", 0), ("d.x", 0)]);
+    assert_eq!(pair_points["d.y"], 400 + 280);
     let a = at(
         "a",
         "a",
@@ -3578,6 +3606,281 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
                 .unwrap()
                 .is_empty()
         );
+    }
+}
+
+#[test]
+fn an_m1_order_against_a_layerless_rail_keeps_m1_spacing_unaffected_by_m5_and_m3() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let tech = tech(pdk);
+        let m1_drawn = tech.drawn_space("m1", None, LeastRows::default()).unwrap();
+        let m1_least = tech.space("m1", None).unwrap();
+        let m2_drawn = tech.drawn_space("m2", None, LeastRows::default()).unwrap();
+        let m5_drawn = tech.drawn_space("m5", None, LeastRows::default()).unwrap();
+        let m3_drawn = tech.drawn_space("m3", None, LeastRows::default()).unwrap();
+        assert!(m5_drawn > m1_drawn, "{pdk}");
+        let rail = Object {
+            net: "vss".into(),
+            ..Object::of(Rect::new(0, 0, 1000, 400))
+        };
+        let objects = ordered(vec![("native.taps.rail".into(), rail)]);
+        let rail_fp = at(
+            "native.taps.rail",
+            "native.taps.rail",
+            &shape("", (0, 0, 1000, 400), ""),
+            BTreeSet::new(),
+        );
+        let via_of = |net: &str| {
+            vec![
+                at(
+                    "v",
+                    "v",
+                    &shape("m1", (0, 0, 200, 200), net),
+                    BTreeSet::new(),
+                ),
+                at(
+                    "v",
+                    "v",
+                    &shape("via1", (50, 50, 150, 150), net),
+                    BTreeSet::new(),
+                ),
+                at(
+                    "v",
+                    "v",
+                    &shape("m2", (-50, -50, 250, 250), net),
+                    BTreeSet::new(),
+                ),
+            ]
+        };
+        let m2_room = at(
+            "v",
+            "v",
+            &shape("m2", (-100, -100, 300, 300), "d"),
+            BTreeSet::new(),
+        );
+        let none = Ordered::new();
+        let spaced = spacings::spaces_asked(&tech, &[], &[]).unwrap();
+        let unrelaxed = Asked::default();
+
+        // Scoped `on m1` against a layerless rail: only `v`'s m1 footprint is
+        // separated (not via1, m2, or m2's end-pad room), at `m1_drawn`,
+        // regardless of whether `default_space` came from m3 or m5.
+        for default_space in [m1_drawn, m3_drawn, m5_drawn] {
+            let spaces = OrderSpaces {
+                tech: &tech,
+                extents: ordered(vec![
+                    ("native.taps.rail".into(), vec![rail_fp.clone()]),
+                    ("v".into(), via_of("d")),
+                ]),
+                own: Ordered::new(),
+                rooms: ordered(vec![("v".into(), vec![m2_room.clone()])]),
+                widened_by: &none,
+                objects: &objects,
+                default_space,
+                spaced: &spaced,
+                clustered: Clusters::default(),
+                gaps: Default::default(),
+                wide: Default::default(),
+                widths: Default::default(),
+            };
+            let order = scoped(
+                Towards::BOTTOM_TO_TOP,
+                ["native.taps.rail", "v"],
+                "m1",
+                false,
+            );
+            let diffs = order_differences(&spaces, &order, "rail_m1").unwrap();
+            assert_eq!(diffs.len(), 1, "{pdk} default={default_space}: {diffs:?}");
+            assert_eq!(diffs[0].distance, i128::from(400 + m1_drawn), "{pdk}");
+        }
+
+        // Without relaxed drawn space (or on the same net `vss`), the scoped
+        // `on m1` order takes `m1_least` (`layer_space("m1", "m1")`).
+        for (net, asked) in [("d", &unrelaxed), ("vss", &spaced)] {
+            let spaces = OrderSpaces {
+                tech: &tech,
+                extents: ordered(vec![
+                    ("native.taps.rail".into(), vec![rail_fp.clone()]),
+                    ("v".into(), via_of(net)),
+                ]),
+                own: Ordered::new(),
+                rooms: Ordered::new(),
+                widened_by: &none,
+                objects: &objects,
+                default_space: m5_drawn,
+                spaced: asked,
+                clustered: Clusters::default(),
+                gaps: Default::default(),
+                wide: Default::default(),
+                widths: Default::default(),
+            };
+            let order = scoped(
+                Towards::BOTTOM_TO_TOP,
+                ["native.taps.rail", "v"],
+                "m1",
+                false,
+            );
+            let diffs = order_differences(&spaces, &order, "rail_m1").unwrap();
+            assert_eq!(diffs.len(), 1, "{pdk} net={net}");
+            assert_eq!(diffs[0].distance, i128::from(400 + m1_least), "{pdk}");
+        }
+
+        // Unscoped order against the rail: every selected footprint of the
+        // layered item keeps the largest `drawn_layer_space` across that
+        // layered item's selected footprints, never `default_space` (`m5_drawn`).
+        let via1_least = spacing::layer_space(&tech, "via1", "via1").unwrap();
+        let via_most = m1_drawn.max(via1_least).max(m2_drawn);
+        let spaces = OrderSpaces {
+            tech: &tech,
+            extents: ordered(vec![
+                ("native.taps.rail".into(), vec![rail_fp.clone()]),
+                ("v".into(), via_of("d")),
+            ]),
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            widened_by: &none,
+            objects: &objects,
+            default_space: m5_drawn,
+            spaced: &spaced,
+            clustered: Clusters::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+            widths: Default::default(),
+        };
+        let unscoped = SpatialOrder {
+            direction: Towards::BOTTOM_TO_TOP.into(),
+            items: vec!["native.taps.rail".into(), "v".into()],
+            name: "rail_all".into(),
+            ..Default::default()
+        };
+        let points = solve_order(
+            &spaces,
+            unscoped.clone(),
+            &[
+                ("native.taps.rail.x", 0),
+                ("native.taps.rail.y", 0),
+                ("v.x", 0),
+            ],
+        );
+        // v's m2 footprint starts at y = -50, so it binds v.y >= 400 + 50 + via_most.
+        assert_eq!(points["v.y"], i128::from(400 + 50 + via_most), "{pdk}");
+
+        // Where a smaller-spacing pad (m1, y0 = -200) protrudes farther toward
+        // the rail than a larger-spacing pad (m3, y0 = 0), an unscoped order
+        // still keeps the layered item's largest drawn space (m3_drawn, not
+        // m1_drawn and not m5_drawn), in both item orders; while an `own`
+        // order selecting only the m1 footprint keeps m1_drawn.
+        let protruding_m1 = vec![
+            at(
+                "v",
+                "v",
+                &shape("m1", (-100, -200, 300, 200), "d"),
+                BTreeSet::new(),
+            ),
+            at(
+                "v",
+                "v",
+                &shape("m3", (0, 0, 200, 200), "d"),
+                BTreeSet::new(),
+            ),
+        ];
+        let spaces = OrderSpaces {
+            tech: &tech,
+            extents: ordered(vec![
+                ("native.taps.rail".into(), vec![rail_fp.clone()]),
+                ("v".into(), protruding_m1.clone()),
+            ]),
+            own: ordered(vec![("v".into(), vec![protruding_m1[0].clone()])]),
+            rooms: Ordered::new(),
+            widened_by: &none,
+            objects: &objects,
+            default_space: m5_drawn,
+            spaced: &spaced,
+            clustered: Clusters::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+            widths: Default::default(),
+        };
+        let points = solve_order(
+            &spaces,
+            unscoped,
+            &[
+                ("native.taps.rail.x", 0),
+                ("native.taps.rail.y", 0),
+                ("v.x", 0),
+            ],
+        );
+        assert_eq!(points["v.y"], i128::from(400 + 200 + m3_drawn), "{pdk}");
+
+        // Reversed (layered item below layerless rail): m1 protrudes to y1 = 200
+        // (same as m3), or let m1 protrude to y1 = 300 so m1 sets the gap.
+        let protruding_m1_up = vec![
+            at(
+                "v",
+                "v",
+                &shape("m1", (-100, 0, 300, 300), "d"),
+                BTreeSet::new(),
+            ),
+            at(
+                "v",
+                "v",
+                &shape("m3", (0, 0, 200, 200), "d"),
+                BTreeSet::new(),
+            ),
+        ];
+        let spaces_rev = OrderSpaces {
+            tech: &tech,
+            extents: ordered(vec![
+                ("native.taps.rail".into(), vec![rail_fp]),
+                ("v".into(), protruding_m1_up),
+            ]),
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            widened_by: &none,
+            objects: &objects,
+            default_space: m5_drawn,
+            spaced: &spaced,
+            clustered: Clusters::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+            widths: Default::default(),
+        };
+        let unscoped_rev = SpatialOrder {
+            direction: Towards::BOTTOM_TO_TOP.into(),
+            items: vec!["v".into(), "native.taps.rail".into()],
+            name: "v_below_rail".into(),
+            ..Default::default()
+        };
+        let points_rev = solve_order(
+            &spaces_rev,
+            unscoped_rev,
+            &[("v.x", 0), ("v.y", 0), ("native.taps.rail.x", 0)],
+        );
+        assert_eq!(
+            points_rev["native.taps.rail.y"],
+            i128::from(300 + m3_drawn),
+            "{pdk}"
+        );
+
+        // With `own: true`, only `v`'s selected `own` footprint (m1) enters
+        // the unscoped order, so `m1_drawn` applies (not `m3_drawn`).
+        let unscoped_own = SpatialOrder {
+            direction: Towards::BOTTOM_TO_TOP.into(),
+            items: vec!["native.taps.rail".into(), "v".into()],
+            name: "rail_own".into(),
+            own: true,
+            ..Default::default()
+        };
+        let points_own = solve_order(
+            &spaces,
+            unscoped_own,
+            &[
+                ("native.taps.rail.x", 0),
+                ("native.taps.rail.y", 0),
+                ("v.x", 0),
+            ],
+        );
+        assert_eq!(points_own["v.y"], i128::from(400 + 200 + m1_drawn), "{pdk}");
     }
 }
 
@@ -3949,7 +4252,6 @@ fn held_lanes<'a>(
             shape("m1", (-1200, -800, -800, 1200), "x"),
         )]),
         drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
-        default_space: 280,
         spaced,
         shape_rows,
         // No shape whose top another row stands by.
@@ -3964,7 +4266,7 @@ fn a_landings_bound_as_read_is_held_moved_with_its_obstacles_row_and_frame() {
     // The decide pass reads the access's bound above the native metal below
     // its window, which moves with the row r and the frame f, with their
     // offsets there (`landing_bounds`); where the rows stand 600 nm higher
-    // and the frame 400 nm right, the draw pass holds it moved as much,
+    // and the frame 200 nm right, the draw pass holds it moved as much,
     // from the row's offset by the same distance (`held_bounds`): the
     // bound and the difference that reading it again there gives, where no
     // proof sets the metal clear.
@@ -4002,6 +4304,10 @@ fn a_landings_bound_as_read_is_held_moved_with_its_obstacles_row_and_frame() {
     let (edges, bounds) =
         access_bounds(&lanes, &mut constraints(&pinned), None, None).expect("a bound");
     let read = landing_bounds(&lanes, &bounds);
+    let m1_space = tech
+        .drawn_space("m1", None, LeastRows::default())
+        .expect("m1 drawn space");
+    assert_eq!(m1_space, 140);
     assert_eq!(
         read,
         [LandingBound {
@@ -4009,7 +4315,7 @@ fn a_landings_bound_as_read_is_held_moved_with_its_obstacles_row_and_frame() {
                 access: "acc".into(),
                 obstacle: obstacle.clone(),
                 side: BoundSide::Above,
-                limit: -1500 + 280 + 100,
+                limit: -1500 + m1_space + 100,
             },
             row: "$row.r".into(),
             row_offset: 1000,
@@ -4018,8 +4324,8 @@ fn a_landings_bound_as_read_is_held_moved_with_its_obstacles_row_and_frame() {
         }]
     );
     // The rows and the frame placed again: the metal moved with them.
-    let moved = shape("m1", (-750, -1400, -550, -900), "q");
-    let (rows, frames, at) = read_at(&moved, 1600, 700);
+    let moved = shape("m1", (-950, -1400, -750, -900), "q");
+    let (rows, frames, at) = read_at(&moved, 1600, 500);
     let again = held_lanes(
         &tech, &graph, &nodes, &placed, &moved, &rows, &frames, &at, &spaced,
     );
@@ -4030,7 +4336,7 @@ fn a_landings_bound_as_read_is_held_moved_with_its_obstacles_row_and_frame() {
             access: "acc".into(),
             obstacle: moved.clone(),
             side: BoundSide::Above,
-            limit: -900 + 280 + 100,
+            limit: -900 + m1_space + 100,
         }]
     );
     assert_eq!(
@@ -4047,7 +4353,7 @@ fn a_landings_bound_as_read_is_held_moved_with_its_obstacles_row_and_frame() {
     );
     // Read again there, where no proof sets the metal clear: the same bound
     // and the same difference.
-    let pinned = [("$row.r", 1600), ("$frame.f", 700)];
+    let pinned = [("$row.r", 1600), ("$frame.f", 500)];
     let (again_edges, again_bounds) =
         access_bounds(&again, &mut constraints(&pinned), None, None).expect("a bound");
     assert_eq!(again_bounds, held);

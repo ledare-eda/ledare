@@ -174,20 +174,20 @@ class FoldedCascodeRowsTest(unittest.TestCase):
 
 # The rows' gaps, top to bottom, drawn from the diagram.
 _GAPS: tuple[int, ...] = (
-    925,
+    815,
     8500,
-    505,
+    395,
     255,
     4275,
-    750,
-    1630,
-    925,
+    640,
+    1575,
+    815,
     8510,
-    3250,
-    3715,
+    3195,
+    3660,
     420,
-    925,
-    1700,
+    815,
+    1645,
 )
 
 

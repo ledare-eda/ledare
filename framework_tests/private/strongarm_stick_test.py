@@ -227,8 +227,8 @@ class StrongArmClockTest(unittest.TestCase):
 # The rows' gaps, top to bottom, drawn from the diagram, and with the
 # clock's spacing from the outputs stated (`_CLOCK_FROM_OUTPUTS`).
 _CLOCK_GAPS: dict[str, tuple[tuple[int, ...], tuple[int, ...]] | None] = {
-    "gf180mcuD": ((100, 1950, 1570, 160, 1580, 160), (100, 1950, 1820, 160, 1580, 160)),
-    "sky130A": ((65, 310, 755, 65, 300, 65), (65, 310, 845, 65, 300, 65)),
+    "gf180mcuD": ((100, 1840, 1570, 160, 1455, 160), (100, 1840, 1820, 160, 1455, 160)),
+    "sky130A": ((65, 310, 705, 65, 300, 65), (65, 310, 845, 65, 300, 65)),
 }
 
 
@@ -270,8 +270,8 @@ class StrongArmGapsTest(unittest.TestCase):
 
 # The least gaps at which the rows pinned at the least hold, by PDK.
 _ROOM: dict[str, tuple[int, ...]] = {
-    "gf180mcuD": (100, 1580, 1240, 160, 765, 160),
-    "sky130A": (65, 170, 685, 65, 300, 65),
+    "gf180mcuD": (100, 1470, 1240, 160, 710, 160),
+    "sky130A": (65, 170, 525, 65, 300, 65),
 }
 
 

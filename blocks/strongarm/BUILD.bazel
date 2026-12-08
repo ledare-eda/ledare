@@ -520,11 +520,12 @@ py_test(
 )
 
 # Opposite-history reset regression, of the decisions' call of the bench's
-# ComparatorCycles (bench_calls.py): six shards, each running four
-# six-cycle sessions serially, including the separate internal-node
-# capture. Its longest shard took 14.9 s in a full `bazel test //...`
-# (2026-11-20); medium, as each of its four sessions is bounded at 60 s, so
-# that one that stalls fails as itself, which only medium's 300 s holds.
+# ComparatorCycles (bench_calls.py): six shards, each coarsely bisecting
+# V_off from [+10 mV, x] and [-10 mV, x] (<= 50 uV bracket) and then running
+# four six-cycle sessions at V_off +- 0.25 mV serially, including the separate
+# internal-node capture. Its longest shard took 38.4 s (min 33.3 s, avg 36.6 s;
+# 2026-12-08); medium (300 s timeout), as each ngspice session is bounded at
+# 60 s so one that stalls fails as itself.
 py_test(
     name = "strongarm_history_test",
     size = "medium",

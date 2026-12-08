@@ -7,7 +7,8 @@ layout(
             columns = [
                 left_end(ringtop, m1, bottom),
                 bulk_pin := column("vss", to = "top", pin = True),
-                g_pin := column("g", to = "top", pin = True),
+                g_col := column("g"),
+                g_pin := column("g", to = "bottom", pin = True),
                 right_end(ringtop, m1, bottom),
                 a_down := column("a"),
             ],
@@ -15,13 +16,14 @@ layout(
                 ringtop := rail("vss", bulk_pin),
                 m1 := row(
                     "M1",
-                    above = [t_g := track(wire("g", g_pin, gate(m1, "g")))],
+                    above = [t_g := track(wire("g", gate(m1, "g"), g_col))],
                     sd = "down",
                 ),
                 t_a := track(
                     wire("a", contacts(m1, "a"), a_down),
                     wire("a", a_down, layer = "m1", to = "right", pin = "right"),
                 ),
+                t_g_out := track(wire("g", g_col, g_pin)),
                 bottom := rail("vss", contacts(m1, "vss"), ring = ringtop),
             ],
         ),

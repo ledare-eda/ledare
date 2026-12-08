@@ -96,8 +96,11 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # the cell with the dummy switches is 2.8 % smaller; and on
         # gf180mcuD again on 2026-11-22, 3.0 % smaller than its 265.66 um^2
         # then, since the end pads' room holds the via stacks at its gate
-        # accesses uncrossed (step 8).
-        areas = {"gf180mcuD": 257.61, "sky130A": 142.18}
+        # accesses uncrossed (step 8); and on gf180mcuD again on 2026-12-08,
+        # 0.95 % smaller than its 257.61 um^2 then, since a native access's
+        # lane uses the terminal's own metal space rather than the graph's
+        # widest (docs/proposals/frame_fill.md, step 14).
+        areas = {"gf180mcuD": 255.16, "sky130A": 142.18}
         for pdk_name in PDKS:
             pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name):

@@ -1399,9 +1399,16 @@ netlists embedded in the `sky130A` symmetry readings of the OTA (`1,014` to
 `351` resistors), the voltage divider (`15` to `14` resistors), and the double
 tail (`475` to `244` resistors), leaving `cdac`, all `gf180mcuD` symmetry
 readings, all schematic calibration fields, and all electromigration pool
-readings unchanged. Such files' hashes are recorded again, on x86, of what the
-programs then write, and each says so beside it, with the change that moved it
-(python_baselines.proto's `Readings.rerecorded`, the comment of
+readings unchanged. The sixth was native access lanes taking `terminal.layer`'s
+drawn space and layerless-object orders taking their own layers' space rather
+than the graph's widest segment's
+([frame_fill.md](../../proposals/frame_fill.md), step 14;
+[routing.md](routing.md#the-lowering)), which moved `ota`'s and `double_tail`'s
+layouts and therefore their extracted `symmetry` readings on both PDKs (leaving
+all schematic electromigration readings and the unchanged voltage divider and
+CDAC baselines untouched). Such files' hashes are recorded again, on x86, of
+what the programs then write, and each says so beside it, with the change that
+moved it (python_baselines.proto's `Readings.rerecorded`, the comment of
 fixture_pools_test.py's `_DIODE_BOTH`, and the comment of captured_test.py's
 `_RECORDED`); the files that the change doesn't reach keep the Python's hashes,
 and the parsed recordings that it reaches are recorded again by their packages'

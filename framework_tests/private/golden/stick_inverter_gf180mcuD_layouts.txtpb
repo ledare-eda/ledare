@@ -18,28 +18,28 @@
 entries {
   name: "inverter gf180mcuD"
   drawn {
-    sha256: "54f60429b5cc83b479e0eb8d3df8780064092fc4b511bc1db2dc38fc2cd23979"
-    shapes: 173
+    sha256: "31a8b5f045f95f041551fb92c51bbc49eda11a8673f5dc72faf04fa477c8ee0c"
+    shapes: 171
     pins: 4
     cells: 1
-    bbox { x0: -1.8 y0: -0.16 x1: 1.71 y1: 7.35 }
-    description_sha256: "256b52f00e0a2770ad86da25d3898372fc29a1ddfb847457447be466e0607519"
-    pins_sha256: "5a676d7f1063d247512a9da1d13223535384f882882a9ed7d5faed67ba46ae86"
-    shapes_sha256: "c2ab5da4da2f79eb3c6fb013cb66319755b6999c40ecaca2b893f068cfe8ff60"
-    other_sha256: "4eabd7a6504d8231f0fe50a0e9ba5e4f785d5c7a9f6f27ce958bbd9b4c78bbb1"
+    bbox { x0: -1.8 y0: -0.16 x1: 1.71 y1: 7.28 }
+    description_sha256: "1d0758732a16800d25f204fdf2349418b2e99960a91ec5f01aacb730ea5c748b"
+    pins_sha256: "11c8295030ea4be22c9a83544c736b20b0ac5e94d0421f46c9b23cfa5eb1a98a"
+    shapes_sha256: "f32f2eecfcae8a83300ff91e3f053ffe969322b5e659f0f068c2d68b718fdeee"
+    other_sha256: "366129c18f236eb44436b270c8a81b89c803c7db872d7763094500a750659508"
   }
 }
 entries {
   name: "inverter_x3 gf180mcuD"
   drawn {
-    sha256: "2f7599d0134ec247fbc3073e8f80f3d869f113ce2db5969288f506decc613836"
-    shapes: 204
+    sha256: "5e5d0695d94cb44a40671cd49d2df3f3350ebb6059f9906f5d79804010c9fff0"
+    shapes: 201
     pins: 4
     cells: 1
     bbox { x0: -1.8 y0: -0.16 x1: 1.71 y1: 14.32 }
     description_sha256: "9d105b2600bf8b8a4ab1426ead83835202bdb32c6d89459924d3bdeac1bdb7d4"
-    pins_sha256: "a750bf25369c10c469b4326c3888ec061b6210782191bd8c890573c3ae4afe56"
-    shapes_sha256: "f7d6d64e9718ef40455758d0209dae92213c7ce4746786cece078940a3a80ae2"
-    other_sha256: "1ef66ec3d17472bdf16ba0dccabc39ed5e9b82d6668bedfbeab2a7ac04f515bc"
+    pins_sha256: "3c15d2c7b01ee48c19ef6d082e1b8e924f5c84cae8205d2f432e7730c3892d71"
+    shapes_sha256: "dde234229e0dcf7288e4298612bbb01a2e5c71e7171cca7f0b46d7c91e639acf"
+    other_sha256: "64ea845d8ae5a4706b07f90ac9fe50ae4406a201d772960e5d1a2e0ae7e53000"
   }
 }

@@ -179,6 +179,7 @@ const UNFILLED: &[(&str, &str, &str)] = &[
     ("wiring_mirrored", "gf180mcuD", "pair_frame"),
     ("wiring_mirrored", "gf180mcuD", "tail_frame"),
     ("capacitors_beside", "gf180mcuD", "rail_u"),
+    ("capacitors_beside", "gf180mcuD", "c1"),
     ("rail_axis", "gf180mcuD", "pair_frame"),
     ("rail_axis", "gf180mcuD", "loads"),
     ("subcell_mirror_y_both_axes_caps", "gf180mcuD", "left"),

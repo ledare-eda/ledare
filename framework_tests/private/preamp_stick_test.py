@@ -202,7 +202,7 @@ class PreampGapsTest(unittest.TestCase):
         # placed: the room, which the derived gaps exceed where a later
         # solve needs more (derived_gaps_test holds the cell at the derived
         # gaps stated to the derived one's).
-        self.assertEqual(_gaps(_drawn()), (100, 1260, 1510, 1290, 1335))
+        self.assertEqual(_gaps(_drawn()), (100, 1245, 1510, 1180, 1225))
         bands = ("vdd", "load", "quad1", "quad2", "tail", "vss")
         for given in ((0, 0, 0, 0, 0), (0, 590, 0, 0, 0)):
             with self.subTest(gaps=given):
@@ -219,7 +219,7 @@ class PreampGapsTest(unittest.TestCase):
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
                 self.assertEqual(
-                    tuple(g.least for g in room.gaps), (100, 1075, 1105, 995, 1075)
+                    tuple(g.least for g in room.gaps), (100, 1020, 1105, 885, 1020)
                 )
                 # Every thing of the diagram's in the conflict at its place,
                 # the ground tap's rail among them, which only the order
@@ -261,7 +261,7 @@ class PreampGapsTest(unittest.TestCase):
                     )
                 self.assertEqual(
                     [g.least for g in room.gaps if g.least > g.placed],
-                    [1075, 1105, 995, 1075],
+                    [1020, 1105, 885, 1020],
                 )
 
     def test_a_least_gap_is_widened_by_the_lowering_not_named_to_change(

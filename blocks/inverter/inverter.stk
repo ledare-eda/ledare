@@ -38,7 +38,7 @@ layout(
                     pin = True,
                     when = gf180,
                 ),
-                y_pin := column("y", width = pin_width, to = "top", pin = "top"),
+                y_pin := column("y", width = pin_width, to = "top", pin = True),
                 right_end(vdd, pmos, well, nmos, vss),
                 vss_pin := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
             ],

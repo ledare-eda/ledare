@@ -787,7 +787,7 @@ fn obstacle_needs_a_selected_side() {
     applied_to(&mut case.placed, repaired);
 }
 
-/// The lift right of R0 keeps the graph's largest space, m3's, from R0
+/// The lift right of R0 keeps its largest drawn space, m3's, from R0
 /// standing for every layer; standing for m1, only its m1 pad keeps m1's,
 /// and its other pads a grid; standing for diffusion, every pad keeps a
 /// grid. An order on m2, where R0 has no shape, is refused.

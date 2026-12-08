@@ -3,10 +3,24 @@
 
 """Measured SKY130 fs/27 C history regression for both StrongARM layouts.
 
-At nominal VDD and CM=0.8 VDD, run [+10, x, x, -10, x, x] mV continuously,
-for x=-0.25 and +0.25 mV. The prior 2 ns extraction retained the decisions
-[+, +, +, -, -, -]. Each small input must now decide its own sign after
-either history, at the target's BUILT clock and load. No clock/size override.
+Guards the opposite-history window rather than the static offset, which the
+spec's `test_systematic_offset` holds to ±max_systematic_offset (±1.5 mV) over
+the full PVT grid. At nominal VDD and CM=0.8 VDD, each shard first locates the
+layout's static offset `V_off` with its own integration settings — the midpoint
+of the coarsely bisected `[+10 mV, x]` and `[-10 mV, x]` decision thresholds —
+and checks `|V_off| <= max_systematic_offset`. It then runs
+`[+10 mV, V_off + x, V_off + x, -10 mV, V_off + x, V_off + x]` continuously for
+`x = -0.25` and `+0.25 mV`, requiring each small input to decide `sign(x)` at
+the target's BUILT clock and load (no clock/size override).
+
+A fixed probe around 0 V at ±0.25 mV is rejected: the three-level layout's
+built-in crossing asymmetry already puts its static offset around +244..+245 uV
+here, leaving only 2.6..4.3 uV of margin to +0.25 mV; the frame-fill step 14
+spacing change moved that offset by +6.8 uV without widening the 4.4 uV history
+window (against 1,238 uV at the prior 2 ns clock). Centring on `V_off` decouples
+the reset-history check from benign microvolt static-offset drift while still
+rejecting the 2 ns incomplete-reset failure (1,238 uV on three levels, 1,328 uV
+on four tracks) on both signs and both layouts.
 
 Each run is the decisions' call of the bench's ComparatorCycles
 (bench_calls.py) at fs, 27 C and that common mode, its differences and its
@@ -56,8 +70,14 @@ STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
 strongarm = STRONGARM.generator
 
 _ROOTS = ("M1.d", "M10.d")
-# Four sessions per test method (two signs, production and capture each),
-# bounded individually, before Bazel's 300 s timeout.
+_HISTORY_INPUT_V = 10e-3
+_PROBE_OFFSET_V = 0.25e-3
+# Coarse threshold bracket width for locating V_off = 0.5 * (V_th(+10 mV) +
+# V_th(-10 mV)). <= 50 uV bounds the midpoint error to +-25 uV (a tenth of the
+# +-0.25 mV probe) in 7 iterations per threshold from +-2 * max_systematic_offset.
+_BISECT_TOLERANCE_V = 50e-6
+# Each ngspice session is bounded individually, well before Bazel's 300 s
+# shard timeout.
 _SESSION_TIMEOUT_S = 60
 
 
@@ -132,26 +152,75 @@ class HistoryTest(unittest.TestCase):
         requests = bench_calls.call(
             data_spec.found_of(bench_calls.SPEC), block, "test_decisions", condition
         )
+        self._check_history(
+            requests, required, pdk, variant=variant, steps=steps, gear=gear
+        )
+
+    def _check_history(
+        self,
+        requests: data_run.PlannedCalls,
+        required: StrongArmRequirements,
+        pdk: Pdk,
+        *,
+        variant: str,
+        steps: int,
+        gear: bool,
+    ) -> None:
         method = "gear" if gear else "trapezoidal"
-        for small in (-0.25e-3, 0.25e-3):
+        max_offset = value_in(required.max_systematic_offset, "V")
+        bound = 2.0 * max_offset
+        pos_lo, pos_hi = self._bisect_threshold(
+            requests,
+            required,
+            pdk,
+            history_v=_HISTORY_INPUT_V,
+            bound_v=bound,
+            steps=steps,
+            gear=gear,
+        )
+        neg_lo, neg_hi = self._bisect_threshold(
+            requests,
+            required,
+            pdk,
+            history_v=-_HISTORY_INPUT_V,
+            bound_v=bound,
+            steps=steps,
+            gear=gear,
+        )
+        v_pos = 0.5 * (pos_lo + pos_hi)
+        v_neg = 0.5 * (neg_lo + neg_hi)
+        v_off = 0.5 * (v_pos + v_neg)
+        print(
+            f"{variant} {method} {steps} steps: "
+            f"Vth(+10 mV)={v_pos * 1e6:+.2f} uV [{pos_lo * 1e6:+.2f}, {pos_hi * 1e6:+.2f}], "
+            f"Vth(-10 mV)={v_neg * 1e6:+.2f} uV [{neg_lo * 1e6:+.2f}, {neg_hi * 1e6:+.2f}], "
+            f"V_off={v_off * 1e6:+.2f} uV, window={(v_neg - v_pos) * 1e6:+.2f} uV",
+            flush=True,
+        )
+        self.assertLessEqual(
+            abs(v_off),
+            max_offset,
+            f"{variant} {method} {steps} steps: static offset {v_off * 1e6:+.2f} uV "
+            f"exceeds max_systematic_offset {max_offset * 1e6:.0f} uV",
+        )
+        for small in (-_PROBE_OFFSET_V, _PROBE_OFFSET_V):
             with self.subTest(x=small):
-                differences = [10e-3, small, small, -10e-3, small, small]
-                parameters = data_run.parameters_of(
-                    requests, ComparatorCyclesParameters
+                probed = v_off + small
+                differences = [
+                    _HISTORY_INPUT_V,
+                    probed,
+                    probed,
+                    -_HISTORY_INPUT_V,
+                    probed,
+                    probed,
+                ]
+                parameters = self._parameters(
+                    requests, required, differences, steps=steps, gear=gear
                 )
-                del parameters.differences[:]
-                parameters.differences.extend(
-                    Quantity(value=d, unit="V") for d in differences
-                )
-                parameters.max_step.CopyFrom(
-                    Quantity(
-                        value=value_in(required.clock_period, "s") / steps, unit="s"
-                    )
-                )
-                parameters.gear = gear
                 cycles = self._cycles(requests, parameters, pdk)
                 print(
-                    f"{variant} {method} {steps} steps, x={small} V: decisions "
+                    f"{variant} {method} {steps} steps, V_off={v_off * 1e6:+.2f} uV, "
+                    f"x={small * 1e3:+.2f} mV (Vin={probed * 1e6:+.2f} uV): decisions "
                     f"{[c.decision for c in cycles]}, times "
                     f"{[value_in(c.decision_time, 's') for c in cycles]} s",
                     flush=True,
@@ -166,8 +235,9 @@ class HistoryTest(unittest.TestCase):
                     level = value_in(captured[index].precharge_level, "V")
                     self.assertTrue(math.isfinite(level))
                     print(
-                        f"{variant} {method} {steps} steps, x={small} V, cycle {index}: "
-                        f"the lower reset root, of {', '.join(_ROOTS)}: {level} V",
+                        f"{variant} {method} {steps} steps, x={small * 1e3:+.2f} mV, "
+                        f"cycle {index}: the lower reset root, of {', '.join(_ROOTS)}: "
+                        f"{level} V",
                         flush=True,
                     )
                 sign = 1 if small > 0 else -1
@@ -177,6 +247,140 @@ class HistoryTest(unittest.TestCase):
                 )
                 self.assertEqual([c.decision for c in cycles], expected)
                 self.assertEqual([c.decision for c in captured], expected)
+
+    def _parameters(
+        self,
+        requests: data_run.PlannedCalls,
+        required: StrongArmRequirements,
+        differences: list[float],
+        *,
+        steps: int,
+        gear: bool,
+    ) -> ComparatorCyclesParameters:
+        """Build ComparatorCyclesParameters for `differences` at `steps`/`gear`."""
+        parameters = data_run.parameters_of(requests, ComparatorCyclesParameters)
+        del parameters.differences[:]
+        parameters.differences.extend(Quantity(value=d, unit="V") for d in differences)
+        parameters.max_step.CopyFrom(
+            Quantity(value=value_in(required.clock_period, "s") / steps, unit="s")
+        )
+        parameters.gear = gear
+        return parameters
+
+    def _decision_after(
+        self,
+        requests: data_run.PlannedCalls,
+        required: StrongArmRequirements,
+        pdk: Pdk,
+        *,
+        history_v: float,
+        input_v: float,
+        steps: int,
+        gear: bool,
+    ) -> int:
+        """Decision on `input_v` directly after a `history_v` cycle."""
+        parameters = self._parameters(
+            requests, required, [history_v, input_v], steps=steps, gear=gear
+        )
+        return self._cycles(requests, parameters, pdk)[1].decision
+
+    def _bisect_threshold(
+        self,
+        requests: data_run.PlannedCalls,
+        required: StrongArmRequirements,
+        pdk: Pdk,
+        *,
+        history_v: float,
+        bound_v: float,
+        steps: int,
+        gear: bool,
+    ) -> tuple[float, float]:
+        """Coarsely bracket the switching threshold after `history_v` within
+        `[-bound_v, +bound_v]` down to `_BISECT_TOLERANCE_V`."""
+        lo = -bound_v
+        hi = bound_v
+        lo_decision = self._decision_after(
+            requests,
+            required,
+            pdk,
+            history_v=history_v,
+            input_v=lo,
+            steps=steps,
+            gear=gear,
+        )
+        hi_decision = self._decision_after(
+            requests,
+            required,
+            pdk,
+            history_v=history_v,
+            input_v=hi,
+            steps=steps,
+            gear=gear,
+        )
+        self.assertEqual(
+            lo_decision,
+            -1,
+            f"after {history_v * 1e3:+.0f} mV, lower bracket {lo * 1e3:+.2f} mV "
+            f"decided {lo_decision} instead of -1",
+        )
+        self.assertEqual(
+            hi_decision,
+            1,
+            f"after {history_v * 1e3:+.0f} mV, upper bracket {hi * 1e3:+.2f} mV "
+            f"decided {hi_decision} instead of +1",
+        )
+        while hi - lo > _BISECT_TOLERANCE_V:
+            mid = 0.5 * (lo + hi)
+            decision = self._decision_after(
+                requests,
+                required,
+                pdk,
+                history_v=history_v,
+                input_v=mid,
+                steps=steps,
+                gear=gear,
+            )
+            if decision == -1:
+                lo = mid
+            elif decision == 1:
+                hi = mid
+            else:
+                # Undecided at `mid`: try shrinking from each side and stop if
+                # the undecided band itself spans the remaining interval.
+                lo_probe = 0.5 * (lo + mid)
+                hi_probe = 0.5 * (mid + hi)
+                narrowed = False
+                if (
+                    self._decision_after(
+                        requests,
+                        required,
+                        pdk,
+                        history_v=history_v,
+                        input_v=lo_probe,
+                        steps=steps,
+                        gear=gear,
+                    )
+                    == -1
+                ):
+                    lo = lo_probe
+                    narrowed = True
+                if (
+                    self._decision_after(
+                        requests,
+                        required,
+                        pdk,
+                        history_v=history_v,
+                        input_v=hi_probe,
+                        steps=steps,
+                        gear=gear,
+                    )
+                    == 1
+                ):
+                    hi = hi_probe
+                    narrowed = True
+                if not narrowed:
+                    break
+        return lo, hi
 
     def _cycles(
         self,

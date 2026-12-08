@@ -18,7 +18,7 @@ reports {
       hazard: "tap_contacts"
       item: "n-well of MP"
       x_um: 0.0
-      y_um: 4.94
+      y_um: 4.87
       value: 17.285714285714285
       limit: 3.0
       ratio: 0.17355371900826447
@@ -33,15 +33,15 @@ reports {
           devices: "MP"
           contacts {
             x0: -345
-            y0: 6400
+            y0: 6330
             x1: -125
-            y1: 6620
+            y1: 6550
           }
           contacts {
             x0: 125
-            y0: 6400
+            y0: 6330
             x1: 345
-            y1: 6620
+            y1: 6550
           }
           tap_contact_area_nm2: "96800"
           channel_area_nm2: "560000"
@@ -132,7 +132,7 @@ reports {
     pdk: "gf180mcuD"
     errors {
       hazard: "tap_contacts"
-      reason: "inverter_56c632c48946: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_56c632c48946: channel at (-0.14, 0.82)-(0.14, 1.82) um (gate a, between vss and y) is MN or MX, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_56c632c48946: MN has 1 finger in the schematic but 0 in the cell\n  inverter_56c632c48946: MX has 1 finger in the schematic but 0 in the cell"
+      reason: "inverter_56c632c48946: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_56c632c48946: channel at (-0.14, 0.75)-(0.14, 1.75) um (gate a, between vss and y) is MN or MX, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_56c632c48946: MN has 1 finger in the schematic but 0 in the cell\n  inverter_56c632c48946: MX has 1 finger in the schematic but 0 in the cell"
     }
   }
 }
@@ -145,7 +145,7 @@ reports {
       hazard: "tap_contacts"
       item: "n-well of MP"
       x_um: 0.0
-      y_um: 4.94
+      y_um: 4.87
       value: 17.285714285714285
       limit: 99.0
       ratio: 5.7272727272727275
@@ -160,15 +160,15 @@ reports {
           devices: "MP"
           contacts {
             x0: -345
-            y0: 6400
+            y0: 6330
             x1: -125
-            y1: 6620
+            y1: 6550
           }
           contacts {
             x0: 125
-            y0: 6400
+            y0: 6330
             x1: 345
-            y1: 6620
+            y1: 6550
           }
           tap_contact_area_nm2: "96800"
           channel_area_nm2: "560000"

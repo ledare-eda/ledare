@@ -38,7 +38,7 @@ from ledare.layout.fill import fill_mirrored_pb2
 from ledare.signoff import report_pb2
 
 _PDKS = ("gf180mcuD", "sky130A")
-_EXPECTED_MIDDLE_COUNTS = {"gf180mcuD": 0, "sky130A": 32}
+_EXPECTED_MIDDLE_COUNTS = {"gf180mcuD": 0, "sky130A": 36}
 _EXPECTED_REASONS = {
     "gf180mcuD": "KLayout exited unsuccessfully",
     "sky130A": "Magic exited unsuccessfully",

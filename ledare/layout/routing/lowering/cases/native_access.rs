@@ -499,13 +499,20 @@ fn collector(pdk: &'static str) -> Collector {
             ..Default::default()
         })
         .collect();
+    let mut floor_object = object("floor", message(floors[0]));
+    floor_object.layers = vec!["m1".into()];
+    floor_object.spaces = vec![placed::Space {
+        layer: "m1".into(),
+        nm: space,
+        ..Default::default()
+    }];
     let explicit = request_of(
         pdk,
         vec![bounds_released()],
         with_floor(floors[0]),
         manual,
         pins(),
-        Some(vec![object("floor", message(floors[0]))]),
+        Some(vec![floor_object]),
     );
     let mut reverse_graph = graph();
     reverse_graph.accesses.reverse();
@@ -600,6 +607,261 @@ pub fn betweens() -> Vec<Between> {
                 over_a,
                 under_b,
                 request,
+            }
+        })
+        .collect()
+}
+
+/// An `m1` collector lowered without and with an unrelated `m5` segment
+/// elsewhere in the graph (`m5_independent`): `lane_metal` and `lane_bounds`
+/// use `m1`'s drawn space (`terminal.layer`), never the graph's widest
+/// segment's (`m5`).
+pub struct M5Independent {
+    pub pdk: &'static str,
+    pub without_m5: lowering::Request,
+    pub with_m5: lowering::Request,
+}
+
+/// On each PDK, an `m1` collector with native `m1` metal below (`floor`)
+/// and beside `a`'s window (`side`, strictly outside `m1`'s drawn space
+/// from the lane and strictly within `m5`'s), lowered with and without an
+/// unrelated `m5` segment elsewhere in the graph.
+pub fn m5_independent() -> Vec<M5Independent> {
+    PDKS.into_iter()
+        .map(|pdk| {
+            let tech = tech(pdk);
+            let h = half(&tech);
+            let (m1_pad, m2_pad) = pads(&tech);
+            let lane_x1 = m1_pad.x1.max(m2_pad.x1);
+            let m1_space = tech
+                .drawn_space("m1", None, LeastRows::default())
+                .expect("m1's drawn space");
+            let m5_space = tech
+                .drawn_space("m5", None, LeastRows::default())
+                .expect("m5's drawn space");
+            assert!(m5_space > m1_space, "{pdk}: m5 space must exceed m1 space");
+            let pins = || {
+                vec![
+                    given("a", "m1", Rect::new(-h, 0, h, 2000)),
+                    given("b", "m1", Rect::new(4000 - h, 0, 4000 + h, 2000)),
+                ]
+            };
+            let floor = Rect::new(-2000, -m1_space - 200, 6000, -m1_space);
+            // Place `side` strictly outside `lane_x1 + m1_space` (safe for m1)
+            // yet strictly inside `lane_x1 + m5_space` (would obstruct `a`'s
+            // lane if `lane_metal` read `m5`'s drawn space).
+            let side_x0 = lane_x1 + m1_space;
+            assert!(side_x0 < lane_x1 + m5_space, "{pdk}");
+            let side = Rect::new(side_x0, 500, side_x0 + 400, 1500);
+            let base_shapes = || {
+                vec![
+                    drawn("m1", NET, Rect::new(-h, 0, h, 2000)),
+                    drawn("m1", NET, Rect::new(4000 - h, 0, 4000 + h, 2000)),
+                    drawn("m1", "b0", floor),
+                    drawn("m1", "b1", side),
+                ]
+            };
+            let without_m5 = request_of(
+                pdk,
+                vec![bounds_released()],
+                base_shapes(),
+                collected("collector", "m2", [Side::Up, Side::Up]),
+                pins(),
+                None,
+            );
+            let mut g_with_m5 = collected("collector", "m2", [Side::Up, Side::Up]);
+            let m5_w = tech.width("m5").expect("m5's width").max(1000);
+            let m5_a = Rect::new(10_000, 10_000, 10_000 + m5_w, 10_000 + m5_w);
+            let m5_b = Rect::new(14_000, 10_000, 14_000 + m5_w, 10_000 + m5_w);
+            g_with_m5
+                .nodes
+                .push(pin("m5_a", "m5_a", graph::pin::NativeArea::OFF));
+            g_with_m5
+                .nodes
+                .push(pin("m5_b", "m5_b", graph::pin::NativeArea::OFF));
+            g_with_m5.segments.push(segment(
+                "m5_run",
+                "m5",
+                "m5_a",
+                "m5_b",
+                graph::segment::Direction::RIGHT,
+                0,
+                false,
+            ));
+            let mut shapes_with_m5 = base_shapes();
+            shapes_with_m5.push(drawn("m5", "vss", m5_a));
+            shapes_with_m5.push(drawn("m5", "vss", m5_b));
+            let mut pins_with_m5 = pins();
+            pins_with_m5.push(request_pin("m5_a", shape("m5", "vss", message(m5_a))));
+            pins_with_m5.push(request_pin("m5_b", shape("m5", "vss", message(m5_b))));
+            let with_m5 = request_of(
+                pdk,
+                vec![bounds_released()],
+                shapes_with_m5,
+                g_with_m5,
+                pins_with_m5,
+                None,
+            );
+            M5Independent {
+                pdk,
+                without_m5,
+                with_m5,
+            }
+        })
+        .collect()
+}
+
+/// An `m1` order against a layerless tap rail (`native.taps.rail`) lowered
+/// without and with unrelated `m3` and `m5` segments elsewhere in the graph
+/// (`RailOrderIndependent`).
+pub struct RailOrderIndependent {
+    pub pdk: &'static str,
+    pub rail_y1: i64,
+    pub m1_drawn_space: i64,
+    pub without_upper: lowering::Request,
+    pub with_m3_and_m5: lowering::Request,
+}
+
+/// On each PDK, an `m1 -> m2` via `v` pulled down toward an `m2` pin below
+/// `native.taps.rail` (`layers=[]`, `net="vss"`, `role=RAIL`) and stopped by
+/// an `on m1` order `native.taps.rail below v`, lowered with and without
+/// unrelated `m3` and `m5` segments elsewhere in the graph.
+pub fn rail_order_m5_m3_independent() -> Vec<RailOrderIndependent> {
+    PDKS.into_iter()
+        .map(|pdk| {
+            let tech = tech(pdk);
+            let h1 = half(&tech);
+            let grid = tech.grid();
+            let w2 = tech.width("m2").expect("m2's width");
+            let h2 = -(-w2).div_euclid(2 * grid) * grid;
+            let m1_drawn_space = tech
+                .drawn_space("m1", None, LeastRows::default())
+                .expect("m1's drawn space");
+            let m3_drawn = tech
+                .drawn_space("m3", None, LeastRows::default())
+                .expect("m3's drawn space");
+            let m5_drawn = tech
+                .drawn_space("m5", None, LeastRows::default())
+                .expect("m5's drawn space");
+            assert!(m5_drawn > m1_drawn_space, "{pdk}");
+            assert!(m3_drawn > m1_drawn_space, "{pdk}");
+
+            let rail = Rect::new(-2000, -400, 2000, 0);
+            let p_rect = Rect::new(3000 - h1, -1000, 3000 + h1, 3000);
+            let q_rect = Rect::new(-h2, -2000, h2, -1600);
+            let mut rail_obj = object("native.taps.rail", message(rail));
+            rail_obj.net = "vss".into();
+            rail_obj.role = placed::object::Role::RAIL.into();
+
+            let base_graph = || graph_rust_proto::ledare::routing::Graph {
+                nodes: vec![
+                    pin("p", "p", graph::pin::NativeArea::OFF),
+                    pin("q", "q", graph::pin::NativeArea::OFF),
+                    via("v", "m1", "m2", None, None),
+                ],
+                segments: vec![
+                    segment(
+                        "arm",
+                        "m1",
+                        "p",
+                        "v",
+                        graph::segment::Direction::LEFT,
+                        0,
+                        false,
+                    ),
+                    segment(
+                        "drop",
+                        "m2",
+                        "v",
+                        "q",
+                        graph::segment::Direction::DOWN,
+                        0,
+                        false,
+                    ),
+                ],
+                orders: vec![
+                    graph_rust_proto::ledare::routing::SpatialOrder {
+                        direction:
+                            graph_rust_proto::ledare::routing::spatial_order::Direction::BOTTOM_TO_TOP
+                                .into(),
+                        items: vec!["native.taps.rail".into(), "v".into()],
+                        layers: vec!["m1".into()],
+                        name: "above_rail".into(),
+                        ..Default::default()
+                    },
+                    graph_rust_proto::ledare::routing::SpatialOrder {
+                        direction:
+                            graph_rust_proto::ledare::routing::spatial_order::Direction::BOTTOM_TO_TOP
+                                .into(),
+                        items: vec!["native.taps.rail".into(), "arm".into()],
+                        layers: vec!["m1".into()],
+                        name: "arm_above_rail".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let base_shapes = || {
+                vec![
+                    drawn("m1", "vss", rail),
+                    drawn("m1", NET, p_rect),
+                    drawn("m2", NET, q_rect),
+                ]
+            };
+            let base_pins = || vec![given("p", "m1", p_rect), given("q", "m2", q_rect)];
+
+            let without_upper = request_of(
+                pdk,
+                Vec::new(),
+                base_shapes(),
+                base_graph(),
+                base_pins(),
+                Some(vec![rail_obj.clone()]),
+            );
+
+            let mut g_upper = base_graph();
+            let mut shapes_upper = base_shapes();
+            let mut pins_upper = base_pins();
+            for (layer, net, y) in [("m3", "b0", 10_000), ("m5", "b1", 14_000)] {
+                let w = tech.width(layer).expect("width").max(1000);
+                let a = Rect::new(10_000, y, 10_000 + w, y + w);
+                let b = Rect::new(14_000, y, 14_000 + w, y + w);
+                let pa = format!("{layer}_a");
+                let pb = format!("{layer}_b");
+                g_upper
+                    .nodes
+                    .push(pin(&pa, &pa, graph::pin::NativeArea::OFF));
+                g_upper
+                    .nodes
+                    .push(pin(&pb, &pb, graph::pin::NativeArea::OFF));
+                g_upper.segments.push(segment(
+                    &format!("{layer}_run"),
+                    layer,
+                    &pa,
+                    &pb,
+                    graph::segment::Direction::RIGHT,
+                    0,
+                    false,
+                ));
+                shapes_upper.push(drawn(layer, net, a));
+                shapes_upper.push(drawn(layer, net, b));
+                pins_upper.push(request_pin(&pa, shape(layer, net, message(a))));
+                pins_upper.push(request_pin(&pb, shape(layer, net, message(b))));
+            }
+            let with_m3_and_m5 = request_of(
+                pdk,
+                Vec::new(),
+                shapes_upper,
+                g_upper,
+                pins_upper,
+                Some(vec![rail_obj]),
+            );
+            RailOrderIndependent {
+                pdk,
+                rail_y1: rail.y1,
+                m1_drawn_space,
+                without_upper,
+                with_m3_and_m5,
             }
         })
         .collect()

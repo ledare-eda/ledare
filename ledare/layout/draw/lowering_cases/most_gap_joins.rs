@@ -175,8 +175,8 @@ pub fn run_a_most_gap_that_only_a_wider_gap_meets_widens_a_free_one_and_names_a_
     // between its frame's two rows widens, the gap above them pinned. Free,
     // the lowering widens it, and draws the join within the bound; pinned
     // at 1.5 um, the lowering fails, its room naming the pinned gap at the
-    // least that it needs, 5095 nm on gf180mcuD and 4885 on sky130A, no
-    // wider than the free one draws, 5370 and 5045, which its objective
+    // least that it needs, 5040 nm on gf180mcuD and 4885 on sky130A, no
+    // wider than the free one draws, which its objective
     // widens further: the room's solve holds the distance as the lowering's
     // does.
     for pdk in PDKS {

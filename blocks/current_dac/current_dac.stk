@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
+gf180 = pdk() == "gf180mcuD"
+ibias_drain_cuts = "two_y" if gf180 else None
+
 layout(
     frames = [
         frame(
@@ -58,7 +61,9 @@ layout(
                         t_vss_r5 := track(
                             wire("vss", ground_left, contacts(r5, "vss"), ground_right),
                         ),
-                        t_ibias_r5_2 := track(wire("ibias", [contacts(r5, "ibias"), ibias])),
+                        t_ibias_r5_2 := track(
+                            wire("ibias", [contacts(r5, "ibias", cuts = ibias_drain_cuts), ibias]),
+                        ),
                     ],
                     sd = "down",
                     dummies = 1,
@@ -118,7 +123,9 @@ layout(
                 r0 := row(
                     "M3 M3 M0 | M0 M3 M3",
                     below = [
-                        t_ibias_r0 := track(wire("ibias", [contacts(r0, "ibias"), ibias])),
+                        t_ibias_r0 := track(
+                            wire("ibias", [contacts(r0, "ibias", cuts = ibias_drain_cuts), ibias]),
+                        ),
                         t_vss_r0 := track(
                             wire("vss", ground_left, contacts(r0, "vss"), ground_right),
                         ),

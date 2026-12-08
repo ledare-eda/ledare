@@ -23,7 +23,7 @@ under one `mirror_y`: on gf180mcuD the capacitors' fill exclusions stand
 DE.4's 20 um apart, no more, the bound's slack split evenly between C1's
 and C2's own gaps to the transistors' rails, and the gaps between the
 transistors' rows and their rails what the routing alone asks, as with no
-bound: 0.9 um from each rail and 1.355 um from the tie, where the slack
+bound: 0.63 um from each rail and 0.815 um from the tie, where the slack
 once stood between the transistors.
 
     axes_test <the rlocations of <block>_<pdk>_lowered, for beside and
@@ -165,7 +165,7 @@ class AxesTest(unittest.TestCase):
                     "lower-rail_l",
                 )
             ],
-            [900, 1355, 1355, 900],
+            [630, 815, 815, 630],
         )
         # The objective's level of the rows between the capacitors' bound,
         # as the drawing reports it: from rail_l's offset to rail_u's.

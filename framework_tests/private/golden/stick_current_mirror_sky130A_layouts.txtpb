@@ -18,84 +18,84 @@
 entries {
   name: "current_mirror sky130A"
   drawn {
-    sha256: "edf94e551547c59e86d0486afc6fb1c999b466e3ff124de9678a11504f1cf23c"
+    sha256: "13d912138307614a54c76da9c7c6074079d0a0dd8c068a0c668929db7f06d277"
     shapes: 231
     pins: 3
     cells: 1
-    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.46 }
-    description_sha256: "43b70db1f7b9a549ab77e58a1ca4190acd40b80d172d2f492bd4a5b89b81c142"
-    pins_sha256: "892b4b73d9adfbe7254b294a0c994a86eae61683b63f80935be93cce7e9e9771"
-    shapes_sha256: "4c371eaf7cc9298888abe05bfa3898210a07505ab81d5b2d2dc3efd8df7254ec"
-    other_sha256: "b5d9e5215f956c8a4aa45956586d451d84eaaf60a4b2210294b55d45d6f461bc"
+    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.3 }
+    description_sha256: "bac763f74737f482ae853f28a17f58b0c528426307d938b1c2f726b24b89e1c4"
+    pins_sha256: "f8c55acf911d433fe78811ea70d913f7385d9b0007680676dd5383e39c9ab9c9"
+    shapes_sha256: "ad9697d59a549ce8c26cfca3152af1a713ab3607a81d1a42f56ae4ba8464711d"
+    other_sha256: "96e79b26adf7e84fdd920ea5ae1a551e3685f6a057873637aaeaa80b80b694db"
   }
 }
 entries {
   name: "current_mirror_length0p9 sky130A"
   drawn {
-    sha256: "a106313743635882a5e6a8caf85e58c0ab679324bfc30c6b477ecf60249b8a8b"
+    sha256: "e555f4ed590f4989f13c72f3a2d1d2877999559ac5fd3536f5293fcbe0cf3965"
     shapes: 225
     pins: 3
     cells: 1
-    bbox { x0: -3.79 y0: -0.125 x1: 3.79 y1: 3.46 }
-    description_sha256: "3571f741e4404d01a1b9a00519b07dcab36359f71cea8d00b5b4dc1749b18faf"
-    pins_sha256: "e3a2ca2d28115fa1b6f776ec21274aa7647d841ec970e359cd25a055754a1423"
-    shapes_sha256: "ed3f0011d3fb094ed70ed7135c8252459033c4a2fd3bb8ef0a5e0cb43e5adf47"
-    other_sha256: "754257a36bfeab1a2cb95e440f22611cd2ca36884f8002df953b7a798e12cf3f"
+    bbox { x0: -3.79 y0: -0.125 x1: 3.79 y1: 3.3 }
+    description_sha256: "0eb0c48e2ac252bd09b40fb8788337889c0e8556e07e6f019f8a17a0538abb9d"
+    pins_sha256: "48950eca8383c58e301ec3e093686c392d708c04641aa770403e3c2ee6fd3c0c"
+    shapes_sha256: "be9a10dd8d6404c382b8f16f7975276d25cf0d44cfb3a0fb4e842e4084717003"
+    other_sha256: "75e01a24f28cd03c9925119b0b4153df054e0f9298b16e56910f843841317317"
   }
 }
 entries {
   name: "current_mirror_length1p1 sky130A"
   drawn {
-    sha256: "6699e7d88d19b06af170b10ca124f4d1db99df9d642cdb9bd8ceedc0571f99d8"
+    sha256: "3b41064aa6feb82c8e62d17ff5cdb3f766ac2658e661eabd417e7d1be1587110"
     shapes: 237
     pins: 3
     cells: 1
-    bbox { x0: -4.39 y0: -0.125 x1: 4.39 y1: 3.46 }
-    description_sha256: "a2cb7c5854eb3c50129b7d0d8a86bd6249a9e2034030b16bdc95e269b14bc53e"
-    pins_sha256: "a9b6fb4052247a8b1c57bcdaea14cca93deaa6be6561eacd4c24a43942d88ba0"
-    shapes_sha256: "f6747f608b8d757c5fc7413f8741e76268fbe97d1e9854d03e006975b6ae32eb"
-    other_sha256: "00f5ae8f792244df9a66d737c0c6903f1ff335eca260eadf09f6ca1e1ed65690"
+    bbox { x0: -4.39 y0: -0.125 x1: 4.39 y1: 3.3 }
+    description_sha256: "fc78d31864efe2529f0ad2c587bfd375e80fdb62fb4df43cff2efa9cf6318228"
+    pins_sha256: "bcaaed8edbe6c34d43e039986670ffcb35e4ba592cdaeda3ee2f1fd86461c4e9"
+    shapes_sha256: "b41004b5291dbe654dabfe4920961d77adcb80f3450d88b2d5a29299e7586c5a"
+    other_sha256: "a91badfc8ad7e95e630ba121d7cb4631e2593ea5d808d0d962d1959254467c63"
   }
 }
 entries {
   name: "current_mirror_ratio1 sky130A"
   drawn {
-    sha256: "8249db5da9bb7bfc0a393d50eea910a797fb7b87cc2579e8131574b759ab63f7"
+    sha256: "47692ae6fafafb3f4bad688db2f94858e5694f6336b480839485cffc4e620bd6"
     shapes: 320
     pins: 3
     cells: 1
-    bbox { x0: -4.09 y0: -0.125 x1: 4.505 y1: 4.18 }
-    description_sha256: "1102f2a9b46d3499ff4eecb627f7620959e1ea7188c66a3232f08c03e005679f"
-    pins_sha256: "c9bce3c281239670f5f0cc9d557fbe95afb91515a49f90a98f32c86379bf7728"
-    shapes_sha256: "3e99487c64680e8300c9fe98b728cfa71bb5e359c0816ff9dea53e288acc2c51"
-    other_sha256: "3e1482631e72fa33e63945b6c60767466b246d12d5d0960538ecd305d6b0a170"
+    bbox { x0: -4.09 y0: -0.125 x1: 4.505 y1: 4.02 }
+    description_sha256: "1ce10a4ef9b6bc731696943be42a89246238893ca92f4099b115d8549eddc5ec"
+    pins_sha256: "b24713b3cce3f62b7d58257cf39307d719e2108bd5e3e3108dc9ea47bb5d4618"
+    shapes_sha256: "a30c960705df41d5baebe09f0df23a957ed5610b39532f4eb0a79f521fdcc84d"
+    other_sha256: "3a2ab1b2ef3fc28b2d601329f5379a726d0b33fbee81d28ddd0684f1a1f2e594"
   }
 }
 entries {
   name: "current_mirror_width3p6 sky130A"
   drawn {
-    sha256: "8f4edc07b22c8513461351184d6c3820c09902fc75ae63e9cd32dff37e0793d3"
+    sha256: "9cf95e9b259657e203a86b2d267cdee794caac13009dd8e27fe8fbbf071b6a46"
     shapes: 215
     pins: 3
     cells: 1
-    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.19 }
-    description_sha256: "d242aa6df2e488011548bc0ee9d6c2f26ae05b2fdcf80fec0f371e4658c44d55"
-    pins_sha256: "f33ba3c0b7e769190f8e9feb283fab1c24775850ccfbe1dc7fc3b3466db94c94"
-    shapes_sha256: "858746a8678d0a2152bb511241f73ab4b4f2c4e64952752608e59148d9bb9b0c"
-    other_sha256: "96fe580858d183140f8955878747463189c5e52795aa15bafade46e37393aeb3"
+    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.03 }
+    description_sha256: "514e84ed357b412c8039633e0cdcc561759c25fbc264b370ff51f2233df83396"
+    pins_sha256: "83e197e9de87797041e5674fc209ee15431e1c3d0cd54cb26f7f99391e6a66e9"
+    shapes_sha256: "e7fa35eecd629aaec0aeab64bb5612343257f554a3835da872472e2184a43b2c"
+    other_sha256: "a9601aed7aee10d04b4c205e5f1f70d835ffade77ccc0cefd854c5c827dccd38"
   }
 }
 entries {
   name: "current_mirror_width4p4 sky130A"
   drawn {
-    sha256: "375bd2e9e0e6b03a0d3b0f3c80dda114aff03dccde83702231466baf727c99b4"
+    sha256: "644f3177d5f2c33d3d8a385b0edf6b37df31109fe67f5a594c0e343eb132b489"
     shapes: 229
     pins: 3
     cells: 1
-    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.59 }
-    description_sha256: "00482c5f38ed3d4bc252912e27e7280e204938762452b943e4ccb36644e64946"
-    pins_sha256: "973283381d3926952bc2ea7d9f4ba05d642a665ff866773a4b19799ef460a9ec"
-    shapes_sha256: "9eee0eff911a97bb53432a9c6d8d5d5582c13b854a16f1541de1adc58da105fe"
-    other_sha256: "07eb4f2ef0934c6335895402f42dda680cb10cb89db934606bff13acfce7861d"
+    bbox { x0: -4.09 y0: -0.125 x1: 4.09 y1: 3.43 }
+    description_sha256: "2853f78eabc1561e6d5e88ac8fb921734806897df686384f4b5989fb0e1b6eb7"
+    pins_sha256: "397bbb87855b6a535c57ed938f5fab2947ce4ec93f6e2e7a14a934d72703e3ee"
+    shapes_sha256: "732e9821f905244dffa18f297c59c5dcd114f064a4c87cf9e06c2a3a0be63cd9"
+    other_sha256: "52507e9f803ed919bedb374957e4b4befba9078c1369873e2d022d234a5a47ff"
   }
 }

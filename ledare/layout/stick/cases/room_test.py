@@ -77,10 +77,10 @@ _PDKS = ("gf180mcuD", "sky130A")
 # The least gaps that the track case draws in, between the upper row and
 # the tail and between the tail and vss's tap, in nm, as the room of its
 # rows placed as near as the rules let them reports them.
-_LEAST = {"gf180mcuD": (375, 425), "sky130A": (400, 405)}
+_LEAST = {"gf180mcuD": (320, 370), "sky130A": (240, 245)}
 # The gaps that the lowering places the rows at where they are free, as
 # the solve decides the cuts and the gaps together.
-_AUTO = {"gf180mcuD": (635, 685), "sky130A": (560, 405)}
+_AUTO = {"gf180mcuD": (580, 630), "sky130A": (400, 245)}
 
 # Stand-in script for `lower` that forwards call 0 to the real `lower` binary
 # and returns a pre-serialised `Result` on call 1 (the room request), while
@@ -294,10 +294,12 @@ def _stepped(pdk: pdks.Pdk, low: int, high: int, space: int) -> pdks.Pdk:
 # nothing placed in the diagram (gf180mcuD, gaps (0, 0), end pads released).
 _BARE_CONFLICT_REFUSAL = (
     "contradictory geometry constraints: these 4 can't all hold, as they add "
-    "up to 0 >= 0.265 um:\n"
+    "up to 0 >= 0.21 um:\n"
     "  order completed: native.taps.rail below t_tail.tail/tail.tail.sd.3.via: "
-    "native.taps.rail below t_tail.tail/tail.tail.sd.3.via on m1: "
-    "$pad.t_tail.tail/tail.tail.sd.3.via.m1.y0 >= 0.68 um\n"
+    "native.taps.rail below t_tail.tail/tail.tail.sd.3.via on m1, 0.255 um "
+    "apart on m1 by Ledare's relaxed space, which least_spaces(...) would let "
+    "stand at the least: "
+    "$pad.t_tail.tail/tail.tail.sd.3.via.m1.y0 >= 0.625 um\n"
     "  t_tail.tail/tail.tail.sd.3.via: its m1 by its cuts: "
     "t_tail.tail/tail.tail.sd.3.via.y >= "
     "$pad.t_tail.tail/tail.tail.sd.3.via.m1.y0 + 0.19 um\n"
@@ -306,8 +308,8 @@ _BARE_CONFLICT_REFUSAL = (
     "t_tail.tail/tail.tail.sd.3.via.y + 2.145 um\n"
     "  tail above taps as placed, pinned: $row.tail <= 2.75 um\n"
     "More room between the rows would let them all hold, at the least upper to "
-    "tail 375 nm (placed 240) and tail to taps 425 nm (placed 160): "
-    "rows' gaps=[375, 425] nm, top to bottom."
+    "tail 320 nm (placed 240) and tail to taps 370 nm (placed 160): "
+    "rows' gaps=[320, 370] nm, top to bottom."
 )
 
 # Exact located work-limit refusal raised when finding the room of the same
@@ -946,7 +948,7 @@ class WidenedTest(unittest.TestCase):
         # that the routing needs there isn't the lowering's to give, so it
         # fails, and the error names the gap that the layout pins.
         error = _refused(self, "gf180mcuD", (None, 0))
-        self.assertIn("tail to taps 425 nm (placed 160, pinned)", str(error))
+        self.assertIn("tail to taps 370 nm (placed 160, pinned)", str(error))
         assert error.room is not None
         self.assertFalse(error.room.widens)
 

@@ -213,8 +213,8 @@ class BankSymmetryTest(unittest.TestCase):
         # strict order took 350, as the lowering's lengths trade height for
         # the cell's width (proposals/done/lowering_objective.md, step 7).
         derived = {
-            "gf180mcuD": (925, 1150, 925, 480, 2600, 480, 925, 1150, 925),
-            "sky130A": (200, 440, 170, 170, 675, 170, 170, 440, 200),
+            "gf180mcuD": (815, 1150, 815, 470, 2490, 470, 815, 1150, 815),
+            "sky130A": (130, 440, 170, 170, 675, 170, 170, 440, 130),
         }
         for name, gaps in derived.items():
             with self.subTest(pdk=name):

@@ -5,10 +5,10 @@
 # proto-message: ledare.ReportGoldens
 #
 # The reports of the fixtures of
-#   //ledare/signoff/hot_carriers:hot_carriers_pool_reports_golden_test
+#   //ledare/toolbox/signoff/hot_carriers:hot_carriers_pool_reports_golden_test
 # whole, as their checks' programs wrote them. After a change that is meant
 # to change them, update this file with
-#   bazel run //ledare/signoff/hot_carriers:hot_carriers_pool_reports_golden_test -- --update
+#   bazel run //ledare/toolbox/signoff/hot_carriers:hot_carriers_pool_reports_golden_test -- --update
 reports {
   name: "bare_gf180mcuD:hot_carriers"
   hot_carriers {

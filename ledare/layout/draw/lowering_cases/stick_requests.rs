@@ -338,10 +338,10 @@ pub fn stated_back_baseline_choices() -> Vec<(&'static str, &'static str, loweri
             gaps: None,
         },
         Baseline {
-            name: "landings_track_500_sky130A",
+            name: "landings_track_340_sky130A",
             spec: landings_track(),
             pdk: "sky130A",
-            gaps: Some(&[Some(500), Some(500)]),
+            gaps: Some(&[Some(340), Some(340)]),
         },
     ];
     entries
@@ -435,10 +435,10 @@ pub fn stated_back_key_once() -> StatedBackRun {
 
 pub fn stated_back_one_cut_group() -> StatedBackRun {
     run_stated_back(
-        "landings_track_500_sky130A",
+        "landings_track_340_sky130A",
         &landings_track(),
         "sky130A",
-        Some(&[Some(500), Some(500)]),
+        Some(&[Some(340), Some(340)]),
     )
 }
 
