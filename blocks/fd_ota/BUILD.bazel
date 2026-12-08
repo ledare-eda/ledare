@@ -119,4 +119,13 @@ ledare_block(
     ],
 )
 
+[
+    filegroup(
+        name = "fd_ota_%s_cells_for_framework_tests" % pdk,
+        srcs = [":fd_ota_%s_cells.binpb" % pdk],
+        visibility = ["//framework_tests/private:__pkg__"],
+    )
+    for pdk in _PARAMETERS_FILES
+]
+
 license_check(name = "license_query")
