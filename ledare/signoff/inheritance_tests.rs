@@ -2678,3 +2678,490 @@ fn removed_fill_rule_2_keeps_non_fill_checks_and_rejects_fill_reading_checks() {
     assert!(out.residual.findings.is_empty());
     assert_eq!(out.inherited_entries.len(), 1);
 }
+
+#[test]
+fn mos_capacitor_area_subset_inheritance_and_extra_atom_rejection() {
+    let mc_part =
+        |inst: &str, field: &str, child: &str, devices: &[&str], dummies: &[&str], area: &str| {
+            FindingPart {
+                instance: inst.into(),
+                field: field.into(),
+                child: child.into(),
+                local_item: "MOS capacitors".into(),
+                detail: Some(finding_part::Detail::MosCapacitor(Box::new(
+                    MosCapacitorPart {
+                        devices: devices.iter().map(|s| (*s).to_owned()).collect(),
+                        dummies: dummies.iter().map(|s| (*s).to_owned()).collect(),
+                        total_area_nm2: area.into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }
+        };
+
+    let leaf = SignoffReport {
+        cell: "leaf".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["mos_capacitor_area".into()],
+        estimated: vec![EstimatedFigure {
+            hazard: "mos_capacitor_area".into(),
+            estimate: "estimated_mos_capacitor_area".into(),
+            held: 4,
+            ..Default::default()
+        }],
+        findings: vec![SignoffFinding {
+            hazard: "mos_capacitor_area".into(),
+            item: "MOS capacitors".into(),
+            value: 16_000.0,
+            limit: 10_000.0,
+            ratio: 1.6,
+            unit: "um^2".into(),
+            guideline: true,
+            estimate: "estimated_mos_capacitor_area".into(),
+            devices: vec!["MC1".into(), "MC2".into()],
+            parts: vec![mc_part(
+                "",
+                "",
+                "",
+                &["MC1", "MC2"],
+                &["D1", "D2"],
+                "16000000000",
+            )],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let empty = EffectiveInputs::default();
+    let run_parent = |devices: &[&str], dummies: &[&str], area: &str, value: f64| {
+        let parent = SignoffReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            checked: vec!["mos_capacitor_area".into()],
+            tested_children: vec![tested("XL", "xl", "//b:leaf")],
+            estimated: leaf.estimated.clone(),
+            findings: vec![SignoffFinding {
+                hazard: "mos_capacitor_area".into(),
+                item: "MOS capacitors".into(),
+                value,
+                limit: 10_000.0,
+                ratio: value / 10_000.0,
+                unit: "um^2".into(),
+                guideline: true,
+                estimate: "estimated_mos_capacitor_area".into(),
+                devices: devices.iter().map(|d| format!("XL:{d}")).collect(),
+                parts: vec![mc_part("XL", "xl", "//b:leaf", devices, dummies, area)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        apply_inheritance(
+            &parent,
+            &InheritanceInputs {
+                self_inputs: Some(&empty),
+                children: vec![ChildBaseline {
+                    field: "xl",
+                    target: "//b:leaf",
+                    inputs: &empty,
+                    report: &leaf,
+                }],
+            },
+        )
+    };
+
+    // Subset of child devices & dummies with lower total area -> inherited (Rule 3).
+    let subset_out = run_parent(&["MC1"], &["D1"], "12000000000", 12_000.0);
+    assert!(subset_out.residual.findings.is_empty());
+    assert_eq!(subset_out.inherited_entries.len(), 1);
+    assert!(subset_out.worse_than_child.is_empty());
+
+    // Extra device not in child -> parent-owned (even with smaller area).
+    let extra_dev = run_parent(&["MC1", "MC_NEW"], &["D1"], "11000000000", 11_000.0);
+    assert_eq!(extra_dev.residual.findings.len(), 1);
+    assert!(extra_dev.inherited_entries.is_empty());
+    assert!(extra_dev.worse_than_child.is_empty());
+
+    // Extra dummy not in child -> parent-owned (even with smaller area).
+    let extra_dum = run_parent(&["MC1"], &["D1", "D_NEW"], "11000000000", 11_000.0);
+    assert_eq!(extra_dum.residual.findings.len(), 1);
+    assert!(extra_dum.inherited_entries.is_empty());
+    assert!(extra_dum.worse_than_child.is_empty());
+
+    // Subset of devices & dummies but strictly larger area -> parent-owned with WorseThanChild.
+    let worse_subset = run_parent(&["MC1"], &["D1"], "18000000000", 18_000.0);
+    assert_eq!(worse_subset.residual.findings.len(), 1);
+    assert!(worse_subset.inherited_entries.is_empty());
+    let probs = typed_signoff_problems_with_inheritance(
+        &worse_subset.residual,
+        &Known::new(),
+        &|_, _| Section::GuidelineDeclines,
+        &worse_subset,
+    )
+    .unwrap();
+    assert!(
+        probs[0]
+            .text
+            .contains("worse than `//b:leaf`'s own sign-off, which measures 16000 um^2"),
+        "{}",
+        probs[0].text
+    );
+}
+
+#[test]
+fn routing_over_resistors_subset_crossings_and_extra_crossing_rejection() {
+    let lr = |layer: &str, r: Rect| LayerRect {
+        layer: layer.into(),
+        rect: MessageField::some(r),
+        ..Default::default()
+    };
+    let body = rect(0, 0, 100, 1000);
+    let x1 = rect(0, 100, 100, 300);
+    let x2 = rect(0, 500, 100, 600);
+    let x_extra = rect(0, 700, 100, 800);
+
+    let child = SignoffReport {
+        cell: "child".into(),
+        pdk: "sky130A".into(),
+        checked: vec!["routing_over_resistors".into()],
+        findings: vec![SignoffFinding {
+            hazard: "routing_over_resistors".into(),
+            item: "R1".into(),
+            guideline: true,
+            devices: vec!["R1".into()],
+            parts: vec![FindingPart {
+                local_item: "R1".into(),
+                detail: Some(finding_part::Detail::ResistorRouting(Box::new(
+                    ResistorRoutingPart {
+                        body: MessageField::some(body.clone()),
+                        crossings: vec![lr("m1", x1.clone()), lr("m2", x2.clone())],
+                        covered_area_nm2: "30000".into(),
+                        body_area_nm2: "100000".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let empty = EffectiveInputs::default();
+    let run_parent = |crossings: Vec<LayerRect>, covered: &str| {
+        let parent = SignoffReport {
+            cell: "parent".into(),
+            pdk: "sky130A".into(),
+            checked: vec!["routing_over_resistors".into()],
+            tested_children: vec![tested("XL", "xl", "//b:child")],
+            findings: vec![SignoffFinding {
+                hazard: "routing_over_resistors".into(),
+                item: "XL:R1".into(),
+                guideline: true,
+                devices: vec!["XL:R1".into()],
+                parts: vec![FindingPart {
+                    instance: "XL".into(),
+                    field: "xl".into(),
+                    child: "//b:child".into(),
+                    local_item: "R1".into(),
+                    transform: MessageField::some(transform(0, 0, 0, false)),
+                    detail: Some(finding_part::Detail::ResistorRouting(Box::new(
+                        ResistorRoutingPart {
+                            body: MessageField::some(body.clone()),
+                            crossings,
+                            covered_area_nm2: covered.into(),
+                            body_area_nm2: "100000".into(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        apply_inheritance(
+            &parent,
+            &InheritanceInputs {
+                self_inputs: Some(&empty),
+                children: vec![ChildBaseline {
+                    field: "xl",
+                    target: "//b:child",
+                    inputs: &empty,
+                    report: &child,
+                }],
+            },
+        )
+    };
+
+    // One of two crossings dropped on the same body -> inherited (Rule 3).
+    let subset_out = run_parent(vec![lr("m1", x1.clone())], "20000");
+    assert!(subset_out.residual.findings.is_empty());
+    assert_eq!(subset_out.inherited_entries.len(), 1);
+    assert!(subset_out.worse_than_child.is_empty());
+
+    // Different/added crossing not in child -> parent-owned (even with smaller area).
+    let extra_out = run_parent(vec![lr("m3", x_extra)], "10000");
+    assert_eq!(extra_out.residual.findings.len(), 1);
+    assert!(extra_out.inherited_entries.is_empty());
+    assert!(extra_out.worse_than_child.is_empty());
+
+    // Subset crossing with strictly larger covered fraction -> parent-owned with WorseThanChild.
+    let worse_out = run_parent(vec![lr("m1", x1)], "35000");
+    assert_eq!(worse_out.residual.findings.len(), 1);
+    assert!(worse_out.inherited_entries.is_empty());
+    let probs = typed_signoff_problems_with_inheritance(
+        &worse_out.residual,
+        &Known::new(),
+        &|_, _| Section::GuidelineDeclines,
+        &worse_out,
+    )
+    .unwrap();
+    assert!(
+        probs[0]
+            .text
+            .contains("worse than `//b:child`'s own sign-off, which measures 30 %"),
+        "{}",
+        probs[0].text
+    );
+}
+
+#[test]
+fn split_contact_coverage_t_shaped_run_focuses_longest_segment_not_empty_space() {
+    // Asymmetric T-shaped run:
+    //   horizontal bar: (0, 4000) .. (10000, 4200) -> length 10000, center (5.0 um, 4.1 um)
+    //   vertical stem:  (1000, 0) .. (1200, 4000)  -> length 4000,  center (1.1 um, 2.0 um)
+    // Union bbox is (0, 0) .. (10000, 4200) whose center (5.0 um, 2.1 um) lies in
+    // empty space outside both segments!
+    let h_bar = rect(0, 4000, 10000, 4200);
+    let v_stem = rect(1000, 0, 1200, 4000);
+    let t_part = |inst: &str,
+                  field: &str,
+                  child: &str,
+                  local_item: &str,
+                  segs: Vec<Rect>,
+                  squares: f64,
+                  tr: Option<CellTransform>| FindingPart {
+        instance: inst.into(),
+        field: field.into(),
+        child: child.into(),
+        local_item: local_item.into(),
+        transform: tr.map_or_else(MessageField::none, MessageField::some),
+        detail: Some(finding_part::Detail::ContactCoverage(Box::new(
+            ContactCoveragePart {
+                layer: "li".into(),
+                by_squares: true,
+                shapes: segs.clone(),
+                segments: segs,
+                squares,
+                limit_squares: 10.0,
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+
+    let child = SignoffReport {
+        cell: "child".into(),
+        pdk: "sky130A".into(),
+        checked: vec!["contact_coverage".into()],
+        findings: vec![SignoffFinding {
+            hazard: "contact_coverage".into(),
+            item: "sig: li".into(),
+            value: 12.0,
+            limit: 10.0,
+            ratio: 1.2,
+            unit: "squares".into(),
+            x_um: Some(9.99),
+            y_um: Some(8.88),
+            parts: vec![t_part(
+                "",
+                "",
+                "",
+                "sig: li",
+                vec![v_stem.clone(), h_bar.clone()],
+                12.0,
+                None,
+            )],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Place child rotated 90 deg CCW at (20000, 1000):
+    //   h_bar  (0, 4000)-(10000, 4200) -> (-4200, 0)-(-4000, 10000) + (20000, 1000)
+    //                                  = (15800, 1000)-(16000, 11000), center (15.9, 6.0)
+    //   v_stem (1000, 0)-(1200, 4000)  -> (-4000, 1000)-(0, 1200) + (20000, 1000)
+    //                                  = (16000, 2000)-(20000, 2200)
+    // Union bbox center (17.9, 6.0) would sit in empty space!
+    let t_rot90 = transform(20000, 1000, 90, false);
+    let mixed_parent = SignoffReport {
+        cell: "parent".into(),
+        pdk: "sky130A".into(),
+        checked: vec!["contact_coverage".into()],
+        tested_children: vec![tested("X1", "x1", "//b:child")],
+        findings: vec![SignoffFinding {
+            hazard: "contact_coverage".into(),
+            item: "sig: li".into(),
+            value: 14.0,
+            limit: 10.0,
+            ratio: 1.4,
+            unit: "squares".into(),
+            x_um: Some(5.0),
+            y_um: Some(4.1),
+            parts: vec![
+                t_part(
+                    "",
+                    "",
+                    "",
+                    "sig: li",
+                    vec![v_stem.clone(), h_bar.clone()],
+                    14.0,
+                    None,
+                ),
+                t_part(
+                    "X1",
+                    "x1",
+                    "//b:child",
+                    "sig: li",
+                    vec![v_stem.clone(), h_bar.clone()],
+                    12.0,
+                    Some(t_rot90.clone()),
+                ),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let empty = EffectiveInputs::default();
+    let out = apply_inheritance(
+        &mixed_parent,
+        &InheritanceInputs {
+            self_inputs: Some(&empty),
+            children: vec![ChildBaseline {
+                field: "x1",
+                target: "//b:child",
+                inputs: &empty,
+                report: &child,
+            }],
+        },
+    );
+
+    // Split residual (parent-owned) focuses the horizontal bar (5.0, 4.1), not bbox center (5.0, 2.1).
+    assert_eq!(out.residual.findings.len(), 1);
+    let res = &out.residual.findings[0];
+    assert_eq!(res.x_um, Some(5.0));
+    assert_eq!(res.y_um, Some(4.1));
+
+    // Split inherited finding focuses the rotated horizontal bar (15.9, 6.0), not bbox center (17.9, 6.0).
+    assert_eq!(out.inherited_entries.len(), 1);
+    let InheritedEntry::Finding { finding: inh, .. } = &out.inherited_entries[0] else {
+        panic!("expected InheritedEntry::Finding");
+    };
+    assert_eq!(inh.x_um, Some(15.9));
+    assert_eq!(inh.y_um, Some(6.0));
+
+    // Equal-length L-shaped segments break ties deterministically by sorted_rect_key
+    // regardless of segment ordering in the part.
+    let arm_a = rect(0, 0, 5000, 200); // key (0, 0, 5000, 200), center (2.5, 0.1)
+    let arm_b = rect(0, 200, 200, 5200); // key (0, 200, 200, 5200), center (0.1, 2.7)
+    for seg_order in [
+        vec![arm_a.clone(), arm_b.clone()],
+        vec![arm_b.clone(), arm_a.clone()],
+    ] {
+        let tie_parent = SignoffReport {
+            cell: "parent".into(),
+            pdk: "sky130A".into(),
+            checked: vec!["contact_coverage".into()],
+            tested_children: vec![tested("X1", "x1", "//b:child")],
+            findings: vec![SignoffFinding {
+                hazard: "contact_coverage".into(),
+                item: "sig: li".into(),
+                value: 14.0,
+                limit: 10.0,
+                ratio: 1.4,
+                unit: "squares".into(),
+                parts: vec![
+                    t_part("", "", "", "sig: li", seg_order, 14.0, None),
+                    t_part(
+                        "X1",
+                        "x1",
+                        "//b:child",
+                        "sig: li",
+                        vec![v_stem.clone(), h_bar.clone()],
+                        12.0,
+                        Some(t_rot90.clone()),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let tie_out = apply_inheritance(
+            &tie_parent,
+            &InheritanceInputs {
+                self_inputs: Some(&empty),
+                children: vec![ChildBaseline {
+                    field: "x1",
+                    target: "//b:child",
+                    inputs: &empty,
+                    report: &child,
+                }],
+            },
+        );
+        assert_eq!(tie_out.residual.findings[0].x_um, Some(2.5));
+        assert_eq!(tie_out.residual.findings[0].y_um, Some(0.1));
+    }
+
+    // Unsplit single-holder inherited finding preserves its original x_um/y_um verbatim.
+    let unsplit_parent = SignoffReport {
+        cell: "parent".into(),
+        pdk: "sky130A".into(),
+        checked: vec!["contact_coverage".into()],
+        tested_children: vec![tested("X1", "x1", "//b:child")],
+        findings: vec![SignoffFinding {
+            hazard: "contact_coverage".into(),
+            item: "sig: li".into(),
+            value: 12.0,
+            limit: 10.0,
+            ratio: 1.2,
+            unit: "squares".into(),
+            x_um: Some(12.34),
+            y_um: Some(56.78),
+            parts: vec![t_part(
+                "X1",
+                "x1",
+                "//b:child",
+                "sig: li",
+                vec![v_stem, h_bar],
+                12.0,
+                Some(t_rot90),
+            )],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let unsplit_out = apply_inheritance(
+        &unsplit_parent,
+        &InheritanceInputs {
+            self_inputs: Some(&empty),
+            children: vec![ChildBaseline {
+                field: "x1",
+                target: "//b:child",
+                inputs: &empty,
+                report: &child,
+            }],
+        },
+    );
+    assert!(unsplit_out.residual.findings.is_empty());
+    let InheritedEntry::Finding {
+        finding: unsplit_inh,
+        ..
+    } = &unsplit_out.inherited_entries[0]
+    else {
+        panic!("expected InheritedEntry::Finding");
+    };
+    assert_eq!(unsplit_inh.x_um, Some(12.34));
+    assert_eq!(unsplit_inh.y_um, Some(56.78));
+}

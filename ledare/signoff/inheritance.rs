@@ -497,13 +497,13 @@ impl ContactCoverageVal {
     }
 }
 
-/// Atom key for one covered `routing_over_resistors` strip in the child's
-/// top-cell frame.
+/// Key for one covered `routing_over_resistors` strip in the child's top-cell
+/// frame; crossings are stored in `ResistorRoutingBaseline` so parent strips
+/// with a subset of crossings match under Rule 3.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct ResistorRoutingKey {
     item: String,
     body: SortedRectKey,
-    crossings: Vec<(String, SortedRectKey)>,
     limit_bits: u64,
     at_least: bool,
     may_equal: bool,
@@ -511,17 +511,31 @@ struct ResistorRoutingKey {
     estimate: String,
 }
 
-/// Atom key for a `mos_capacitor_area` finding in the child's top-cell frame.
+/// Measured child baseline for one `routing_over_resistors` strip.
+struct ResistorRoutingBaseline {
+    crossings: HashSet<(String, SortedRectKey)>,
+    covered_area_nm2: BigUint,
+    body_area_nm2: BigUint,
+}
+
+/// Key for a `mos_capacitor_area` finding in the child's top-cell frame;
+/// devices and dummies are stored in `MosCapacitorBaseline` so parent findings
+/// with a subset of child capacitors/dummies match under Rule 3.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct MosCapacitorKey {
     item: String,
-    devices: Vec<String>,
-    dummies: Vec<String>,
     limit_bits: u64,
     at_least: bool,
     may_equal: bool,
     guideline: bool,
     estimate: String,
+}
+
+/// Measured child baseline for `mos_capacitor_area`.
+struct MosCapacitorBaseline {
+    devices: HashSet<String>,
+    dummies: HashSet<String>,
+    area: BigUint,
 }
 
 /// Figure-and-net key for a `speed_critical_fanout` finding in the child's
@@ -903,8 +917,8 @@ fn reconstruct_matched_finding(
 
 type TapContactsIndex = HashMap<TapContactsKey, Option<(BigUint, BigUint)>>;
 type ContactCoverageIndex = HashMap<ContactCoverageKey, Option<ContactCoverageVal>>;
-type ResistorRoutingIndex = HashMap<ResistorRoutingKey, Option<(BigUint, BigUint)>>;
-type MosCapacitorIndex = HashMap<MosCapacitorKey, Option<BigUint>>;
+type ResistorRoutingIndex = HashMap<ResistorRoutingKey, Option<ResistorRoutingBaseline>>;
+type MosCapacitorIndex = HashMap<MosCapacitorKey, Option<MosCapacitorBaseline>>;
 type SpeedCriticalIndex = HashMap<SpeedCriticalKey, Option<(Vec<String>, i64)>>;
 
 #[derive(Default)]
@@ -1151,15 +1165,18 @@ fn index_child_resistor_routing(
                 };
                 r
             };
-            let Some(crossings) =
+            let Some(crossings_vec) =
                 lift_and_sort_layer_rects(&crr.crossings, &cp.instance, cp.transform.as_option())
             else {
                 continue;
             };
+            if crossings_vec.is_empty() {
+                continue;
+            }
+            let crossings: HashSet<(String, SortedRectKey)> = crossings_vec.into_iter().collect();
             let key = ResistorRoutingKey {
                 item: cf.item.clone(),
                 body: sorted_rect_key(&lifted_body),
-                crossings,
                 limit_bits: eff_cf.limit.to_bits(),
                 at_least: eff_cf.at_least,
                 may_equal: eff_cf.may_equal,
@@ -1169,14 +1186,19 @@ fn index_child_resistor_routing(
             index
                 .entry(key)
                 .and_modify(|slot| {
-                    if slot
-                        .as_ref()
-                        .is_some_and(|(cov, b)| *cov != child_cov || *b != child_body)
-                    {
+                    if slot.as_ref().is_some_and(|prev| {
+                        prev.crossings != crossings
+                            || prev.covered_area_nm2 != child_cov
+                            || prev.body_area_nm2 != child_body
+                    }) {
                         *slot = None;
                     }
                 })
-                .or_insert(Some((child_cov, child_body)));
+                .or_insert(Some(ResistorRoutingBaseline {
+                    crossings,
+                    covered_area_nm2: child_cov,
+                    body_area_nm2: child_body,
+                }));
         }
     }
     index
@@ -1204,10 +1226,14 @@ fn index_child_mos_capacitor(
         let Some(child_area) = parse_biguint(&cmp.total_area_nm2) else {
             continue;
         };
+        let devices: HashSet<String> = lift_and_sort_devices(&cmp.devices, &cp.instance)
+            .into_iter()
+            .collect();
+        let dummies: HashSet<String> = lift_and_sort_devices(&cmp.dummies, &cp.instance)
+            .into_iter()
+            .collect();
         let key = MosCapacitorKey {
             item: cf.item.clone(),
-            devices: lift_and_sort_devices(&cmp.devices, &cp.instance),
-            dummies: lift_and_sort_devices(&cmp.dummies, &cp.instance),
             limit_bits: eff_cf.limit.to_bits(),
             at_least: eff_cf.at_least,
             may_equal: eff_cf.may_equal,
@@ -1217,11 +1243,17 @@ fn index_child_mos_capacitor(
         index
             .entry(key)
             .and_modify(|slot| {
-                if slot.as_ref().is_some_and(|prev| *prev != child_area) {
+                if slot.as_ref().is_some_and(|prev| {
+                    prev.devices != devices || prev.dummies != dummies || prev.area != child_area
+                }) {
                     *slot = None;
                 }
             })
-            .or_insert(Some(child_area));
+            .or_insert(Some(MosCapacitorBaseline {
+                devices,
+                dummies,
+                area: child_area,
+            }));
     }
     index
 }
@@ -1270,6 +1302,46 @@ fn index_child_speed_critical_fanout(
     index
 }
 
+/// Selects the layout-view focus rectangle for a split `contact_coverage`
+/// finding part: the longest segment of `part` in the parent's top-cell
+/// coordinate frame (breaking ties deterministically by `sorted_rect_key`),
+/// falling back to `fallback` if `segments` is empty or cannot be lifted.
+///
+/// Using the longest segment's center instead of adding per-run focus
+/// coordinates to `ContactCoveragePart` avoids churning `report.proto`,
+/// `cells.rs`, text goldens, and binary report baselines for a UI-only pan/zoom
+/// coordinate, while guaranteeing the focus point lies on drawn geometry of the
+/// run (even for L- or T-shaped runs whose bounding-box center is empty space).
+fn contact_coverage_focus_rect(part: &FindingPart, fallback: &Rect) -> Rect {
+    let Some(finding_part::Detail::ContactCoverage(cc)) = &part.detail else {
+        return fallback.clone();
+    };
+    let mut best: Option<(i128, SortedRectKey, Rect)> = None;
+    for seg in &cc.segments {
+        let Some(lifted) = (if part.instance.is_empty() {
+            Some(seg.clone())
+        } else {
+            apply_cell_transform(part.transform.as_option(), seg)
+        }) else {
+            continue;
+        };
+        let dx = (i128::from(lifted.x1) - i128::from(lifted.x0)).abs();
+        let dy = (i128::from(lifted.y1) - i128::from(lifted.y0)).abs();
+        let len = dx.max(dy);
+        let key = sorted_rect_key(&lifted);
+        let better = match &best {
+            None => true,
+            Some((best_len, best_key, _)) => {
+                len > *best_len || (len == *best_len && key < *best_key)
+            }
+        };
+        if better {
+            best = Some((len, key, lifted));
+        }
+    }
+    best.map_or_else(|| fallback.clone(), |(_, _, r)| r)
+}
+
 /// Reconstructs a `contact_coverage` `SignoffFinding` from a non-empty list of
 /// `(FindingPart, top_segments_bbox)` pairs.
 fn reconstruct_contact_coverage_finding(
@@ -1296,14 +1368,15 @@ fn reconstruct_contact_coverage_finding(
         }
     }
 
-    let (_, best_bbox) = &parts[best_idx];
+    let (best_part, best_bbox) = &parts[best_idx];
+    let focus = contact_coverage_focus_rect(best_part, best_bbox);
     let reconstructed = SignoffFinding {
         x_um: Some(true_divide_wide(
-            i128::from(best_bbox.x0) + i128::from(best_bbox.x1),
+            i128::from(focus.x0) + i128::from(focus.x1),
             2000,
         )),
         y_um: Some(true_divide_wide(
-            i128::from(best_bbox.y0) + i128::from(best_bbox.y1),
+            i128::from(focus.y0) + i128::from(focus.y1),
             2000,
         )),
         value: best_value,
@@ -2338,8 +2411,9 @@ fn apply_contact_coverage_finding<'a>(
 
 /// Checks whether a whole `routing_over_resistors` finding `f` matches a
 /// verified child's own finding under Rules 1–6 (all covered strips held by
-/// the same direct instance, matching lifted body and sorted crossings, exact
-/// BigUint coverage ratio no worse).
+/// the same direct instance, matching lifted body, parent crossings contained
+/// in the child's crossings per Rule 3, and exact BigUint coverage ratio no
+/// worse).
 fn match_resistor_routing<'a>(
     f: &SignoffFinding,
     validator: &BaselineValidator<'a>,
@@ -2393,25 +2467,34 @@ fn match_resistor_routing<'a>(
         let Some(crossings) = lift_and_sort_layer_rects(&prr.crossings, "", None) else {
             return WholeMatch::Owned;
         };
+        if crossings.is_empty() {
+            return WholeMatch::Owned;
+        }
         let key = ResistorRoutingKey {
             item: local_item.to_owned(),
             body: sorted_rect_key(raw_body),
-            crossings,
             limit_bits: f.limit.to_bits(),
             at_least: f.at_least,
             may_equal: f.may_equal,
             guideline: f.guideline,
             estimate: f.estimate.clone(),
         };
-        let Some((child_cov, child_body)) = idx.get(&key).and_then(Option::as_ref) else {
+        let Some(baseline) = idx.get(&key).and_then(Option::as_ref) else {
             all_inherited = false;
             continue;
         };
+        if !crossings.iter().all(|c| baseline.crossings.contains(c)) {
+            all_inherited = false;
+            continue;
+        }
         // Exact zero-tolerance ratio comparison (`covered / body`):
         // no worse iff parent_cov / parent_body <= child_cov / child_body.
-        if &parent_cov * child_body > child_cov * &parent_body {
+        if &parent_cov * &baseline.body_area_nm2 > &baseline.covered_area_nm2 * &parent_body {
             all_inherited = false;
-            let child_pct = biguint_divided(&(child_cov * 100u8), child_body);
+            let child_pct = biguint_divided(
+                &(&baseline.covered_area_nm2 * 100u8),
+                &baseline.body_area_nm2,
+            );
             let candidate = WorseThanChild {
                 child: child.to_owned(),
                 instance: instance.to_owned(),
@@ -2440,8 +2523,9 @@ fn match_resistor_routing<'a>(
 }
 
 /// Checks whether a whole `mos_capacitor_area` finding `f` matches a verified
-/// child's own finding under Rules 1–6 (exact sorted devices & dummies, exact
-/// BigUint `total_area_nm2` comparison, matching effective figure/inputs).
+/// child's own finding under Rules 1–6 (parent devices and dummies contained
+/// in the child's sets per Rule 3, exact BigUint `total_area_nm2` comparison,
+/// and matching effective figure/inputs).
 fn match_mos_capacitor_area<'a>(
     f: &SignoffFinding,
     validator: &BaselineValidator<'a>,
@@ -2470,24 +2554,27 @@ fn match_mos_capacitor_area<'a>(
         .or_insert_with(|| index_child_mos_capacitor(cb.report, cb.inputs));
     let key = MosCapacitorKey {
         item: pp.local_item.clone(),
-        devices: lift_and_sort_devices(&pmp.devices, ""),
-        dummies: lift_and_sort_devices(&pmp.dummies, ""),
         limit_bits: f.limit.to_bits(),
         at_least: f.at_least,
         may_equal: f.may_equal,
         guideline: f.guideline,
         estimate: f.estimate.clone(),
     };
-    let Some(child_area) = idx.get(&key).and_then(Option::as_ref) else {
+    let Some(baseline) = idx.get(&key).and_then(Option::as_ref) else {
         return WholeMatch::Owned;
     };
-    if parent_area <= *child_area {
+    if !pmp.devices.iter().all(|d| baseline.devices.contains(d))
+        || !pmp.dummies.iter().all(|d| baseline.dummies.contains(d))
+    {
+        return WholeMatch::Owned;
+    }
+    if parent_area <= baseline.area {
         WholeMatch::Inherited {
             instance: pp.instance.clone(),
             child: pp.child.clone(),
         }
     } else {
-        let child_um2 = biguint_divided(child_area, &BigUint::from(1_000_000u64));
+        let child_um2 = biguint_divided(&baseline.area, &BigUint::from(1_000_000u64));
         WholeMatch::Worse(WorseThanChild {
             child: pp.child.clone(),
             instance: pp.instance.clone(),
