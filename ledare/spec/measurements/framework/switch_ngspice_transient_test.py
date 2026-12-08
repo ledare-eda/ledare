@@ -4,35 +4,27 @@
 """A switch's control in a transient on the pinned ngspice, as the deck
 compiler writes it (ledare/toolbox/ngspice/docs/decisions.md, "A switch is a
 behavioural current source of its law, ..."): its control's resistor and
-source first in their module, which leave KLU's choice of pivots for the rest
-of the circuit to the circuit, as a transient keeps that choice throughout.
+source first in their module, plus the older VCVS and conductance forms
+that previously triggered KLU pivot growth on stock ngspice 47.
 
 The double tail comparator's extraction on gf180mcuD, with switches of 1 kOhm
 and 1 TOhm in place of its inputs' resistors, which a source `track` opens a
-quarter period into the first cycle, as the decks that found the step-2
-card's failure (testdata/double_tail_extracted_gf180mcuD.spice), an offset
-scan's 60 cycles:
+quarter period into the first cycle (testdata/double_tail_extracted_gf180mcuD.spice),
+an offset scan's 60 cycles:
 
 - around 1.65 V, the switches' control's low pin grounded and on a net that a
-  source holds at 1 V: the deck completes its transient, with as many time
-  points as the same deck whose switches read their control's pins
-  themselves; the step-2 card, a VCVS that holds the control's node, aborts it
-  with "Timestep too small", at 49 ns on Linux x86-64 and at 4.1 ns on an
-  arm64 Mac;
-- around 1.98 V at Monte Carlo seed 12, each MOSFET a unit of its own: the
-  deck completes, with the direct reading's time points; the step-2 card
-  takes 8 % more of them on Linux and aborts at 4.9 ns on the Mac, and with a
-  1 TOhm conductance on its node, the first fix, takes 17 % more on Linux and
-  12.8 % more on the Mac, 28,298 of 25,082 (with the block's own units, which
-  its layout gives, that seed's first fix aborted at 162.5 ns on Linux).
-
-The compiled deck's figures are held exactly, on either machine; the old
-cards' only as worse than it, aborting or taking more time points: where a
-transient on KLU aborts is where its pivots and the last bits of ngspice's
-arithmetic fall, which an arm64 Mac, whose compiler fuses multiplies and adds,
-draws otherwise than Linux (ledare/toolbox/ngspice/docs/decisions.md, "The
-control's resistor and source first in their module," a measured mitigation,
-not a guarantee).
+  source holds at 1 V: on stock unpatched ngspice 47, the step-2 VCVS card
+  aborted with "Timestep too small" (at 49 ns on Linux x86-64 and at 4.1 ns
+  on an arm64 Mac) because KLU kept its initial pivots across refactorizations
+  without checking pivot growth. With `klu_refactor_rgrowth.patch`, both the
+  compiled deck (`R`+`G` first) and the rewritten `vcvs` form complete cleanly
+  with the same time points as the `direct` reading;
+- around 1.98 V at Monte Carlo seed 12, each MOSFET a unit of its own: on
+  stock unpatched ngspice 47, the `vcvs` form took 8 % more time points on
+  Linux (aborting at 4.9 ns on arm64 Mac) and the `conductance` form took
+  17 % more on Linux (12.8 % more on Mac). With `klu_refactor_rgrowth.patch`,
+  the compiled deck, `vcvs`, and `conductance` forms all complete cleanly with
+  the same time points as the `direct` reading.
 """
 
 from __future__ import annotations
@@ -302,11 +294,14 @@ class StepControlTest(unittest.TestCase):
         self.assertEqual(len(vcvs), 0 if form == "direct" else 2, (form, vcvs))
         self.assertEqual(len(shunts), 2 if form == "conductance" else 0, (form, shunts))
 
-    def assert_worse(self, old: _Run, found: _Run) -> None:
-        """`old`, a deck of an old card, did worse than the compiled deck,
-        `found`: it aborted, or took more than 5 % more time points."""
-        if old.aborted is None:
-            self.assertGreater(old.points, 1.05 * found.points, (old, found))
+    def assert_completes_with_same_points(
+        self, run: _Run, expected: _Run, stop: float
+    ) -> None:
+        """`run` completes to `stop` without aborting and takes the same
+        time points as `expected`."""
+        self.assertIsNone(run.aborted, run)
+        self.assertAlmostEqual(run.end, stop, delta=stop * 1e-9)
+        self.assertEqual(run.points, expected.points, (run, expected))
 
     def assert_completes_as_read_directly(
         self, request: request_pb2.SessionRequest, raw: str, stop: float
@@ -319,33 +314,35 @@ class StepControlTest(unittest.TestCase):
         rewritten = _rewritten(request, "direct")
         self.assert_rewritten(rewritten, "direct")
         direct = _run(rewritten, raw)
-        self.assertIsNone(direct.aborted, direct)
-        self.assertEqual(found.points, direct.points)
+        self.assert_completes_with_same_points(direct, found, stop)
         return found
 
-    def test_a_scan_after_layout_completes_where_the_vcvs_aborted(self) -> None:
+    def test_a_scan_after_layout_completes_for_compiled_and_vcvs_forms(self) -> None:
         """The typical corner's scan, the control's low pin grounded and on
-        a net held at 1 V: the step-2 card aborts it, at 49 ns on Linux and at
-        4.1 ns on an arm64 Mac."""
+        a net held at 1 V: the compiled deck matches the direct reading, and
+        with `klu_refactor_rgrowth.patch` the step-2 VCVS form (which aborted
+        on stock KLU at 49 ns on Linux and 4.1 ns on arm64 macOS) also
+        completes cleanly with the same time points."""
         analysis = _transient(_TYPICAL)
         for level in (None, 1.0):
             with self.subTest(level=level):
                 request = _compiled(_bench(_TYPICAL, level), analysis, Condition(_GF))
-                self.assert_completes_as_read_directly(
+                found = self.assert_completes_as_read_directly(
                     request, "0_0.raw", analysis.stop_s
                 )
                 rewritten = _rewritten(request, "vcvs")
                 self.assert_rewritten(rewritten, "vcvs")
                 vcvs = _run(rewritten, "0_0.raw")
-                self.assertIsNotNone(vcvs.aborted, vcvs)
+                self.assert_completes_with_same_points(vcvs, found, analysis.stop_s)
 
     def test_a_monte_carlo_scan_after_layout_takes_the_direct_readings_time_points(
         self,
     ) -> None:
         """The scan of Monte Carlo seed 12, the control's low pin grounded:
-        the step-2 card, and it with a 1 TOhm conductance on its node, do
-        worse, taking 27,146 and 29,338 time points of the compiled deck's
-        25,082 on Linux; on an arm64 Mac the step-2 card aborts at 4.9 ns."""
+        the compiled deck matches the direct reading, and with
+        `klu_refactor_rgrowth.patch` both the step-2 VCVS form and the 1 TOhm
+        conductance form (which took >5 % more time points or aborted on stock
+        KLU) also complete cleanly with the same time points."""
         analysis = _transient(_SAMPLED)
         request = _compiled(
             _bench(_SAMPLED),
@@ -362,7 +359,7 @@ class StepControlTest(unittest.TestCase):
                 rewritten = _rewritten(request, form)
                 self.assert_rewritten(rewritten, form)
                 old = _run(rewritten, "12_0.raw")
-                self.assert_worse(old, found)
+                self.assert_completes_with_same_points(old, found, analysis.stop_s)
 
 
 if __name__ == "__main__":

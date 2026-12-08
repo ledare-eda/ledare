@@ -427,11 +427,10 @@ py_test(
 )
 
 # A switch's control in a transient: the double tail comparator's extraction
-# on gf180mcuD with switches at its inputs completes its offset scans, as a
-# deck whose switches read their control themselves does, where the step-2
-# card aborted the typical corner's, its control grounded and at 1 V, and it
-# and the first fix did worse at Monte Carlo seed 12, on Linux and arm64 macOS
-# alike, whose arithmetic moves where an old card aborts
+# on gf180mcuD with switches at its inputs completes its offset scans for the
+# compiled `R`+`G`-first form, the `direct` reading, and (with
+# `klu_refactor_rgrowth.patch`) the older `vcvs` and `conductance` forms that
+# previously aborted or took >5 % more time points on stock KLU
 # (switch_ngspice_transient_test.py).
 py_test(
     name = "switch_ngspice_transient_test",

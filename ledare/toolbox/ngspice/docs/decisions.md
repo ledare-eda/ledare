@@ -476,6 +476,17 @@ simulator") and of this change's regression:
     no input of a framework test), the cards as written now took 25,082 time
     points at each, the step-2 card 25,809 to 28,381 at 15 seeds and ran past 90
     s at 9, and the first fix 27,917 to 34,279.
+
+  - *Later note (`klu_refactor_rgrowth.patch`, entry below):* once ngspice's KLU
+    interface gained `klu_rgrowth` checking and fresh-pivot re-factorization
+    (`third_party/ngspice/klu_refactor_rgrowth.patch`), that patch removed the
+    stock-KLU reason that forced the `R`+`G` control-first placement over the
+    step-2 VCVS form: both the `vcvs` form (typical corner grounded and at 1 V,
+    and seed 12) and the `conductance` form (seed 12) now complete the double
+    tail comparator's scans cleanly in the same 25,082 time points as the
+    compiled deck and the direct reading (`switch_ngspice_transient_test.py`
+    holds all of them to match). The deck compiler keeps the `R`+`G`
+    control-first form unchanged so existing compiled decks do not churn.
 - **The control's node, resistor and source named with a `#`,**
   `<name>#control`, `R<name>#control` and `G<name>#control` (`switch_control`),
   which no net or device of a circuit holds (`names::is_net_name`, `is_name`),
@@ -705,7 +716,10 @@ the resistor in the switch's place (as the VCVS); a `B` voltage source holding
 the node (as the VCVS); the resistors first and the VCCSs in the switch's place
 (with `cn` on a net that the control's own source stands on, the places after
 that source's took 38,863 time points or aborted); and ngspice re-pivoting where
-a refactorization's pivots grow, or every transient on SPARSE (a change of
+a refactorization's pivots grow (rejected then because no measured simulation
+needed it, and later adopted in `third_party/ngspice/klu_refactor_rgrowth.patch`
+below once `fd_ota` hit KLU pivot growth, removing the stock-KLU reason for
+avoiding the VCVS form above), or every transient on SPARSE (a change of
 ngspice's code or of every deck's solver, which simulates every pool again, for
 a fault that no simulation measured had: on 2026-12-06 the 9,090 requests that
 main `9397f0566`'s planning gave, those whose earlier stages it could plan
@@ -1865,13 +1879,31 @@ ngspice. Re-running the full Bazel post-layout specs
 `//blocks/mirror_bank:mirror_bank_sky130A_postlayout` (749 re-executed
 simulation actions) produced byte-for-byte identical
 `*_postlayout_report_0.txtpb` reports (and cache-hit downstream report actions,
-confirming bit-identical waveforms and sessions across all 749 runs).
-Alternating user+sys CPU overhead on healthy extracted transients measured +3.44
-% on `miller_ota` `sky130A` (4 decks: 15.57 s to 16.10 s) and +2.35 % on
-`folded_cascode` `gf180mcuD` (4 decks: 11.12 s to 11.38 s).
-`//third_party/ngspice:klu_refactor_rgrowth_test` (with direct SMP/KLU unit
-tests in `third_party/ngspice/klu_refactor_rgrowth_unit_test.c` in both native
-and `-mlong-double-64` binary64 variants, and the standalone reproducer
+confirming bit-identical waveforms and sessions across all 749 runs). On the
+full repository merge-train run (9,465 re-executed simulations across all
+blocks), every simulation pool stayed bit-identical except three transient pools
+where the threshold tripped benignly (zero residual checks or rejections, zero
+pass/fail changes, same timepoints as stock KLU and SPARSE): pre-layout `fd_ota`
+`switched_capacitor_step` transients on `gf180mcuD` (tripped at
+`rgrowth = 1.1e-5`–`4.0e-5 < 1e-4`, restored to `4.3e-2`–`6.0e-2` at stock
+`tol = 1e-3`; report deltas `<= 1.7e-10` relative across 288 measurements, 0
+changes in `operating_point`/`amplifier_offset`/`open_loop_response`) and
+`sky130A` (tripped at `rgrowth = 3.3e-5`–`1.0e-4`, restored to `1.0` at
+`tol = 0.1`; report deltas `<= 3.2e-9` relative across 570 measurements), and
+`strongarm_four_tracks` `sky130A` post-layout transients (93/160 requests
+tripped on the 100× relative floor below `1e-2` down to `4.7e-4`, restored to
+`1.0` at stock `tol = 1e-3`; `test_systematic_offset`/`decision_threshold`
+stayed bit-identical and `test_decisions`/`comparator_cycles` moved by
+`<= 9.9e-9` relative across 52 measurements). In
+`//ledare/spec/measurements/framework:switch_ngspice_transient_test`, the patch
+also fixed the stock-KLU VCVS and conductance switch transient failures (all
+forms now complete in 25,082 time points). Alternating user+sys CPU overhead on
+healthy extracted transients measured +3.44 % on `miller_ota` `sky130A` (4
+decks: 15.57 s to 16.10 s) and +2.35 % on `folded_cascode` `gf180mcuD` (4 decks:
+11.12 s to 11.38 s). `//third_party/ngspice:klu_refactor_rgrowth_test` (with
+direct SMP/KLU unit tests in
+`third_party/ngspice/klu_refactor_rgrowth_unit_test.c` in both native and
+`-mlong-double-64` binary64 variants, and the standalone reproducer
 `third_party/ngspice/klu_refactor_rgrowth_repro.cir`) regresses exact ladder
 rung traces and immediate `Common->tol` restoration, `KLU_OUT_OF_MEMORY` fault
 injection preserving `KLUmatrixNumeric` and returning `E_NOMEM`, singular
