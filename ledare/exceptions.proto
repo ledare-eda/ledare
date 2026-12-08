@@ -10,8 +10,10 @@
 // and split per target, process, and check by `exceptions_extract` into binary
 // `CheckExceptions`, `GuidelineDeclines`, `TransientFigures` and
 // `EstimateReasons` messages that tests, sweeps, sign-off tables, and sign-off
-// view data read, and `TakenEstimates` messages, without reasons, that the
-// simulations and the answers' compiles read.
+// view data read, `TakenEstimates` messages, without reasons, that the
+// simulations and the answers' compiles read, and `EffectiveInputs` messages,
+// without reasons, that capture what a target's checks effectively rest on per
+// process.
 
 syntax = "proto3";
 
@@ -232,4 +234,40 @@ message ExtractedEstimateOverride {
 message ExtractedEstimateFigure {
   string name = 1;
   double value = 2;
+}
+
+// What a target's checks effectively rest on for one process, without reasons:
+// every estimate that it declines, every figure that it overrides (scalar and
+// named, across all estimate kinds and checks), its figures for its devices'
+// transients, and every check key that it opts out of on that process
+// (including checks whose opt-out follows another via `opt_out_follows`).
+// Each repeated field is sorted canonically so editing a reason, a comment, or
+// a `known_violation`/`guideline_decline` entry leaves its bytes unchanged.
+// Empty (0 bytes) for a target with none, or without an exceptions file.
+message EffectiveInputs {
+  // All declined estimates on the PDK, sorted by estimate name.
+  repeated string declined = 1;
+  // All overridden estimates on the PDK (both scalar `name == ""` and named
+  // multi-figure overrides), sorted by estimate name and figure name.
+  repeated EffectiveEstimateOverride overridden = 2;
+  // All transient figures on the PDK, sorted by `device_class`.
+  repeated EffectiveTransientFigure transient_figures = 3;
+  // All check keys opted out on the PDK, sorted (including checks whose
+  // opt-out follows another via `opt_out_follows`). Empty in the inheritable
+  // copy used by `ledare_variant(inherit_estimates = True)` and sweeps.
+  repeated string unchecked = 4;
+}
+
+// A target's own figure(s) in place of one of Ledare's estimates, without why.
+message EffectiveEstimateOverride {
+  string estimate = 1;
+  // Sorted by figure `name`; `name == ""` for a scalar override.
+  repeated ExtractedEstimateFigure figures = 2;
+}
+
+// One device class's transient figure, without why.
+message EffectiveTransientFigure {
+  string device_class = 1;
+  double peak = 2;
+  double duty = 3;
 }

@@ -345,10 +345,12 @@ _ExceptionsInfo = provider(
     doc = "Extracted binary exception files for one target.",
     fields = {
         "checks": "Dict from pdk to dict from check key to CheckExceptions binary File; empty without an exceptions file.",
+        "effective_inputs": "Dict from pdk to reason-free EffectiveInputs binary File, of every target, empty files without an exceptions file.",
         "electromigration_opt_out": "CheckExceptions binary File holding only whether electromigration opts out; None without an exceptions file.",
         "estimate_reasons": "Dict from pdk to dict from a reader (`signoff`, `spec`, `table`) to EstimateReasons binary File; empty without an exceptions file.",
         "estimates": "Dict from pdk to dict from a kind of `ESTIMATE_KINDS` to TakenEstimates binary File, of every target, empty files without an exceptions file.",
         "guidelines": "Dict from pdk to GuidelineDeclines binary File; empty without an exceptions file.",
+        "inheritable_effective_inputs": "Dict from pdk to reason-free EffectiveInputs binary File with empty `unchecked`, of every target, empty files without an exceptions file.",
         "pdks": "Dict from each process name to its `PdkInfo`, forwarded from the target's facts.",
         "transient_figures": "Dict from pdk to TransientFigures binary File; empty without an exceptions file.",
         "validation": "Depset of File(s) produced by extraction and PDK validation, wired into `_validation`.",
@@ -371,26 +373,50 @@ def _estimate_files(ctx, processes):
         for pdk in processes
     }
 
+def _effective_inputs_files(ctx, processes):
+    """The reason-free files of a target's effective inputs and their inheritable copy.
+
+    Declared at `<name>/<pdk>/effective_inputs.binpb` and
+    `<name>/<pdk>/inheritable_effective_inputs.binpb` whether or not the target
+    has an exceptions file.
+    """
+    effective = {
+        pdk: ctx.actions.declare_file("%s/%s/effective_inputs.binpb" % (ctx.label.name, pdk))
+        for pdk in processes
+    }
+    inheritable = {
+        pdk: ctx.actions.declare_file("%s/%s/inheritable_effective_inputs.binpb" % (ctx.label.name, pdk))
+        for pdk in processes
+    }
+    return effective, inheritable
+
 def _exceptions_extract_impl(ctx):
     facts = ctx.attr.facts[_FactsInfo]
     facts_validation = depset(transitive = [pdk_info.validation for pdk_info in facts.pdks.values()])
     estimates_out = _estimate_files(ctx, facts.processes)
+    effective_inputs_out, inheritable_effective_inputs_out = _effective_inputs_files(ctx, facts.processes)
     if not ctx.attr.exceptions:
         # A target that names no exceptions takes none of Ledare's
-        # estimates: its files of them are empty, the bytes of an empty
-        # `TakenEstimates`, which the extraction writes too of a file that
-        # declines and overrides nothing.
-        empty = [found for by_kind in estimates_out.values() for found in by_kind.values()]
+        # estimates and has no effective inputs: its files of them are empty,
+        # the bytes of empty `TakenEstimates` and `EffectiveInputs`, which the
+        # extraction writes too of a file that states none.
+        empty = (
+            [found for by_kind in estimates_out.values() for found in by_kind.values()] +
+            list(effective_inputs_out.values()) +
+            list(inheritable_effective_inputs_out.values())
+        )
         for found in empty:
             ctx.actions.write(found, "")
         return [
             DefaultInfo(files = depset(empty)),
             _ExceptionsInfo(
                 checks = {},
+                effective_inputs = effective_inputs_out,
                 electromigration_opt_out = None,
                 estimate_reasons = {},
                 estimates = estimates_out,
                 guidelines = {},
+                inheritable_effective_inputs = inheritable_effective_inputs_out,
                 pdks = facts.pdks,
                 transient_figures = {},
                 validation = facts_validation,
@@ -509,6 +535,12 @@ def _exceptions_extract_impl(ctx):
             reasons_out[pdk][reader] = found
             _record_output(found, "estimate reasons %r on %s" % (reader, pdk))
             raw_args.append("--out-estimate-reasons=%s|%s|%s" % (pdk, reader, found.path))
+        eff_out = effective_inputs_out[pdk]
+        _record_output(eff_out, "effective_inputs on %s" % pdk)
+        raw_args.append("--out-effective-inputs=%s|%s" % (pdk, eff_out.path))
+        inh_out = inheritable_effective_inputs_out[pdk]
+        _record_output(inh_out, "inheritable_effective_inputs on %s" % pdk)
+        raw_args.append("--out-inheritable-effective-inputs=%s|%s" % (pdk, inh_out.path))
     opt_out = None
     if has_em_opt_out:
         opt_out = ctx.actions.declare_file("%s/electromigration_opt_out.binpb" % ctx.label.name)
@@ -532,10 +564,12 @@ def _exceptions_extract_impl(ctx):
         DefaultInfo(files = depset(outputs)),
         _ExceptionsInfo(
             checks = checks_out,
+            effective_inputs = effective_inputs_out,
             electromigration_opt_out = opt_out,
             estimate_reasons = reasons_out,
             estimates = estimates_out,
             guidelines = guidelines_out,
+            inheritable_effective_inputs = inheritable_effective_inputs_out,
             pdks = facts.pdks,
             transient_figures = transient_figures_out,
             validation = validation,
@@ -3190,8 +3224,9 @@ def _inherited_estimates(ctx, base):
       base: The LedareBlockInfo of the variant's block, or None of a block.
 
     Returns:
-      A tuple of LedareBlockInfo's `estimates`, `estimate_reasons` and
-      `transient_figures_files`.
+      A tuple of LedareBlockInfo's `estimates`, `estimate_reasons`,
+      `transient_figures_files`, `effective_inputs`, and
+      `inheritable_effective_inputs`.
     """
     if not base:
         fail("%s: a block's `name` inherits no estimates, which only a variant takes from its block (`inherit_estimates`)" % ctx.label)
@@ -3199,12 +3234,16 @@ def _inherited_estimates(ctx, base):
     estimates = {pdk: base.estimates[pdk] for pdk in processes if pdk in base.estimates}
     reasons = {pdk: base.estimate_reasons[pdk] for pdk in processes if pdk in base.estimate_reasons}
     figures = {pdk: base.transient_figures_files[pdk] for pdk in processes if pdk in base.transient_figures_files}
+    effective = {pdk: base.inheritable_effective_inputs[pdk] for pdk in processes if pdk in base.inheritable_effective_inputs}
+    inheritable = dict(effective)
     swept = getattr(ctx.attr, "estimates", None)
     if swept:
         found = swept[_SweptEstimatesInfo]
         estimates[found.pdk] = found.estimates
         reasons[found.pdk] = found.estimate_reasons
-    return estimates, reasons, figures
+        effective[found.pdk] = found.effective_inputs
+        inheritable[found.pdk] = found.effective_inputs
+    return estimates, reasons, figures, effective, inheritable
 
 def _stated_stages(ctx, base, sweep):
     """Fails unless a variant states its block's number of stages.
@@ -3540,8 +3579,16 @@ def _block_impl(ctx):
     estimates = exceptions_info.estimates
     estimate_reasons = exceptions_info.estimate_reasons
     transient_figures = exceptions_info.transient_figures
+    effective_inputs = exceptions_info.effective_inputs
+    inheritable_effective_inputs = exceptions_info.inheritable_effective_inputs
     if ctx.attr.inherit_estimates:
-        estimates, estimate_reasons, transient_figures = _inherited_estimates(ctx, base)
+        (
+            estimates,
+            estimate_reasons,
+            transient_figures,
+            effective_inputs,
+            inheritable_effective_inputs,
+        ) = _inherited_estimates(ctx, base)
 
     # A parent and every child it places on a process must resolve that
     # process to the same `ledare_pdk` target, so a parent cannot place a
@@ -3589,11 +3636,13 @@ def _block_impl(ctx):
         child_forms = child_forms,
         children = shared.children,
         diagram = shared.diagram,
+        effective_inputs = effective_inputs,
         electromigration_opt_out = exceptions_info.electromigration_opt_out,
         estimates = estimates,
         estimate_reasons = estimate_reasons,
         exceptions = exceptions_info.checks,
         guideline_files = exceptions_info.guidelines,
+        inheritable_effective_inputs = inheritable_effective_inputs,
         label = target_label,
         owner = base.owner if base else target_label,
         generator = shared.generator,
@@ -3641,9 +3690,10 @@ def _block_impl(ctx):
 _SweptEstimatesInfo = provider(
     doc = """What a sweep's variants take of Ledare's estimates on its
 process: its block's, which they inherit, with the sweep's own declines and
-overrides over them (`_sweep_estimates`), as LedareBlockInfo's `estimates`
-and `estimate_reasons` have them on a process.""",
+overrides over them (`_sweep_estimates`), as LedareBlockInfo's `estimates`,
+`estimate_reasons`, and `effective_inputs` have them on a process.""",
     fields = {
+        "effective_inputs": "The merged reason-free EffectiveInputs File (with empty `unchecked`).",
         "estimate_reasons": "Dict from a reader (`signoff`, `spec`, `table`) to its EstimateReasons File.",
         "estimates": "Dict from a kind of `ESTIMATE_KINDS` to its TakenEstimates File.",
         "own": "The TakenEstimates File of the sweep's own declines and overrides of every kind, which its record names.",
@@ -3696,18 +3746,30 @@ def _sweep_estimates_impl(ctx):
         args.add("--reasons=%s|%s|%s|%s" % (reader, block.path if block else "", swept.path, out.path))
         inputs += [swept] + ([block] if block else [])
         reasons[reader] = out
+    effective_out = ctx.actions.declare_file("%s/%s/effective_inputs.binpb" % (ctx.label.name, pdk))
+    block_effective = info.inheritable_effective_inputs[pdk]
+    swept_effective = own.inheritable_effective_inputs[pdk]
+    args.add("--effective-inputs=%s|%s|%s" % (block_effective.path, swept_effective.path, effective_out.path))
+    inputs += [block_effective, swept_effective]
+    all_outputs = estimates.values() + reasons.values() + [mine, effective_out]
     single_cpu_action(
         ctx,
         runner = ctx.attr._merge[DefaultInfo].files_to_run,
         args = [args],
         inputs = inputs,
-        outputs = estimates.values() + reasons.values() + [mine],
+        outputs = all_outputs,
         mnemonic = "LedareSweepEstimates",
         progress_message = "Taking the estimates of %{label}",
     )
     return [
-        DefaultInfo(files = depset(estimates.values() + reasons.values() + [mine])),
-        _SweptEstimatesInfo(pdk = pdk, estimates = estimates, estimate_reasons = reasons, own = mine),
+        DefaultInfo(files = depset(all_outputs)),
+        _SweptEstimatesInfo(
+            pdk = pdk,
+            estimates = estimates,
+            estimate_reasons = reasons,
+            own = mine,
+            effective_inputs = effective_out,
+        ),
     ]
 
 # A sweep's own declines and overrides of Ledare's estimates, over its

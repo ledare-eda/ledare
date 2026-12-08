@@ -27,6 +27,7 @@
 //!                 --own=<out>
 //!                 [--estimates=<kind>|<block's file>|<sweep's file>|<out>]...
 //!                 [--reasons=<reader>|<block's file, or empty>|<sweep's file>|<out>]...
+//!                 [--effective-inputs=<block's file>|<sweep's file>|<out>]
 //! ```
 
 use std::collections::BTreeSet;
@@ -35,7 +36,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use buffa::Message;
-use exceptions_rust_proto::ledare::{EstimateReasons, TakenEstimates};
+use exceptions_rust_proto::ledare::{EffectiveInputs, EstimateReasons, TakenEstimates};
 use ledare_exceptions::textproto::parse_exceptions;
 
 /// What the variants take of one kind of estimate: the block's, but for each
@@ -107,6 +108,46 @@ fn reasons(block: &EstimateReasons, swept: &EstimateReasons, sweep: &str) -> Est
     EstimateReasons {
         declined,
         overridden,
+        ..Default::default()
+    }
+}
+
+/// What a sweep's variants effectively rest on, without reasons: the block's
+/// inheritable effective inputs (declines, scalar and named overrides, and
+/// transient figures), with each estimate that the sweep declines or overrides
+/// in place of the block's, and `unchecked` always empty.
+fn effective_inputs(block: &EffectiveInputs, swept: &EffectiveInputs) -> EffectiveInputs {
+    let own: BTreeSet<&str> = swept
+        .declined
+        .iter()
+        .map(String::as_str)
+        .chain(swept.overridden.iter().map(|found| found.estimate.as_str()))
+        .collect();
+    let declined: BTreeSet<String> = block
+        .declined
+        .iter()
+        .filter(|name| !own.contains(name.as_str()))
+        .chain(swept.declined.iter())
+        .cloned()
+        .collect();
+    let mut overridden: Vec<_> = block
+        .overridden
+        .iter()
+        .filter(|found| !own.contains(found.estimate.as_str()))
+        .chain(swept.overridden.iter())
+        .cloned()
+        .collect();
+    for entry in &mut overridden {
+        entry.figures.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+    overridden.sort_by(|a, b| a.estimate.cmp(&b.estimate));
+    let mut transient_figures = block.transient_figures.clone();
+    transient_figures.sort_by(|a, b| a.device_class.cmp(&b.device_class));
+    EffectiveInputs {
+        declined: declined.into_iter().collect(),
+        overridden,
+        transient_figures,
+        unchecked: Vec::new(),
         ..Default::default()
     }
 }
@@ -219,6 +260,19 @@ fn parts(flag: &str, value: &str) -> Result<[String; 4], String> {
     }
 }
 
+/// The three parts of a `--effective-inputs` value.
+fn effective_parts(value: &str) -> Result<[String; 3], String> {
+    let found: Vec<&str> = value.split('|').collect();
+    match found.as_slice() {
+        [block, swept, out] if !swept.is_empty() && !out.is_empty() => {
+            Ok([(*block).to_owned(), (*swept).to_owned(), (*out).to_owned()])
+        }
+        _ => Err(format!(
+            "invalid --effective-inputs {value:?}: expected <block's file>|<sweep's file>|<out>"
+        )),
+    }
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let mut sweep = None;
     let mut pdk = None;
@@ -226,6 +280,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let mut own_out = None;
     let mut estimates = Vec::new();
     let mut reason_files = Vec::new();
+    let mut effective_files = Vec::new();
     for arg in args {
         let (flag, value) = arg
             .split_once('=')
@@ -237,6 +292,7 @@ fn run(args: &[String]) -> Result<(), String> {
             "--own" => own_out = Some(value.to_owned()),
             "--estimates" => estimates.push(parts(flag, value)?),
             "--reasons" => reason_files.push(parts(flag, value)?),
+            "--effective-inputs" => effective_files.push(effective_parts(value)?),
             _ => return Err(format!("unknown argument {arg:?}")),
         }
     }
@@ -277,6 +333,10 @@ fn run(args: &[String]) -> Result<(), String> {
     fs::write(&own_out, mine.encode_to_vec()).map_err(|error| format!("{own_out}: {error}"))?;
     for [_, block, swept, out] in &reason_files {
         let merged = reasons(&read(block)?, &read(swept)?, &sweep);
+        fs::write(out, merged.encode_to_vec()).map_err(|error| format!("{out}: {error}"))?;
+    }
+    for [block, swept, out] in &effective_files {
+        let merged = effective_inputs(&read(block)?, &read(swept)?);
         fs::write(out, merged.encode_to_vec()).map_err(|error| format!("{out}: {error}"))?;
     }
     Ok(())

@@ -11,11 +11,12 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{
-    EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure, ExtractedEstimateOverride,
-    TakenEstimate, TakenEstimates,
+    EffectiveEstimateOverride, EffectiveInputs, EffectiveTransientFigure, EstimateReasons,
+    ExtractedEstimateDecline, ExtractedEstimateFigure, ExtractedEstimateOverride, TakenEstimate,
+    TakenEstimates,
 };
 
-use super::{file_problem, own, reasons, run, taken, unapplied};
+use super::{effective_inputs, file_problem, own, reasons, run, taken, unapplied};
 
 const SWEEP: &str = "@@//scratch/sweeps:pair";
 
@@ -331,5 +332,216 @@ fn a_sweeps_file_states_estimates_alone() {
         "{refused}"
     );
     assert!(!out.exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn effective_inputs_merges_sweep_over_block_and_keeps_transients_and_empty_unchecked() {
+    let block = EffectiveInputs {
+        declined: vec!["a_declined".to_owned(), "c_declined".to_owned()],
+        overridden: vec![
+            EffectiveEstimateOverride {
+                estimate: "b_overridden".to_owned(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: String::new(),
+                    value: 2.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            EffectiveEstimateOverride {
+                estimate: "d_overridden".to_owned(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: String::new(),
+                    value: 4.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            EffectiveEstimateOverride {
+                estimate: "e_named".to_owned(),
+                figures: vec![
+                    ExtractedEstimateFigure {
+                        name: "thick_oxide: pmos".to_owned(),
+                        value: 3.5,
+                        ..Default::default()
+                    },
+                    ExtractedEstimateFigure {
+                        name: "core: pmos".to_owned(),
+                        value: 2.45,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        ],
+        transient_figures: vec![
+            EffectiveTransientFigure {
+                device_class: "thick_oxide".to_owned(),
+                peak: 1.15,
+                duty: 0.02,
+                ..Default::default()
+            },
+            EffectiveTransientFigure {
+                device_class: "core".to_owned(),
+                peak: 1.1,
+                duty: 0.05,
+                ..Default::default()
+            },
+        ],
+        unchecked: vec!["drops".to_owned()],
+        ..Default::default()
+    };
+    let swept = EffectiveInputs {
+        declined: vec!["d_overridden".to_owned()],
+        overridden: vec![
+            EffectiveEstimateOverride {
+                estimate: "a_declined".to_owned(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: String::new(),
+                    value: 1.5,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            EffectiveEstimateOverride {
+                estimate: "b_overridden".to_owned(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: String::new(),
+                    value: 2.5,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let merged = effective_inputs(&block, &swept);
+    assert_eq!(merged.declined, vec!["c_declined", "d_overridden"]);
+    let overrides: Vec<(&str, Vec<(&str, f64)>)> = merged
+        .overridden
+        .iter()
+        .map(|o| {
+            (
+                o.estimate.as_str(),
+                o.figures
+                    .iter()
+                    .map(|f| (f.name.as_str(), f.value))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        overrides,
+        vec![
+            ("a_declined", vec![("", 1.5)]),
+            ("b_overridden", vec![("", 2.5)]),
+            (
+                "e_named",
+                vec![("core: pmos", 2.45), ("thick_oxide: pmos", 3.5)],
+            ),
+        ]
+    );
+    let transients: Vec<(&str, f64, f64)> = merged
+        .transient_figures
+        .iter()
+        .map(|t| (t.device_class.as_str(), t.peak, t.duty))
+        .collect();
+    assert_eq!(
+        transients,
+        vec![("core", 1.1, 0.05), ("thick_oxide", 1.15, 0.02)]
+    );
+    assert!(merged.unchecked.is_empty());
+
+    // Empty block + empty sweep encodes to 0 bytes.
+    let empty = effective_inputs(&EffectiveInputs::default(), &EffectiveInputs::default());
+    assert!(empty.encode_to_vec().is_empty());
+}
+
+#[test]
+fn run_writes_merged_effective_inputs_file() {
+    let dir = directory("effective_inputs");
+    let exceptions = dir.join("pair_exceptions.txtpb");
+    fs::write(
+        &exceptions,
+        "target: \"pair\"\n\
+         estimate_decline { estimate: \"estimated_diffusion_stress\" why: \"what it moves\" }\n",
+    )
+    .unwrap();
+    let block_est = dir.join("block_est.binpb");
+    fs::write(&block_est, b"").unwrap();
+    let swept_est = dir.join("swept_est.binpb");
+    fs::write(
+        &swept_est,
+        TakenEstimates {
+            declined: vec!["estimated_diffusion_stress".to_owned()],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
+    let block_eff = dir.join("block_eff.binpb");
+    fs::write(
+        &block_eff,
+        EffectiveInputs {
+            overridden: vec![EffectiveEstimateOverride {
+                estimate: "estimated_forward_bias".to_owned(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: "core: pmos".to_owned(),
+                    value: 0.55,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            transient_figures: vec![EffectiveTransientFigure {
+                device_class: "core".to_owned(),
+                peak: 1.2,
+                duty: 0.04,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
+    let swept_eff = dir.join("swept_eff.binpb");
+    fs::write(
+        &swept_eff,
+        EffectiveInputs {
+            declined: vec!["estimated_diffusion_stress".to_owned()],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
+    let out_est = dir.join("out_est.binpb");
+    let out_own = dir.join("out_own.binpb");
+    let out_eff = dir.join("out_eff.binpb");
+    run(&[
+        format!("--sweep={SWEEP}"),
+        "--pdk=gf180mcuD".to_owned(),
+        format!("--exceptions={}", exceptions.display()),
+        format!("--own={}", out_own.display()),
+        format!(
+            "--estimates=stress|{}|{}|{}",
+            block_est.display(),
+            swept_est.display(),
+            out_est.display()
+        ),
+        format!(
+            "--effective-inputs={}|{}|{}",
+            block_eff.display(),
+            swept_eff.display(),
+            out_eff.display()
+        ),
+    ])
+    .expect("the merge runs");
+    let merged = EffectiveInputs::decode_from_slice(&fs::read(&out_eff).unwrap()).unwrap();
+    assert_eq!(merged.declined, vec!["estimated_diffusion_stress"]);
+    assert_eq!(merged.overridden.len(), 1);
+    assert_eq!(merged.overridden[0].estimate, "estimated_forward_bias");
+    assert_eq!(merged.transient_figures.len(), 1);
+    assert_eq!(merged.transient_figures[0].device_class, "core");
+    assert!(merged.unchecked.is_empty());
     let _ = fs::remove_dir_all(&dir);
 }

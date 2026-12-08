@@ -1509,12 +1509,30 @@ file changes neither a path nor a byte of a simulation's inputs; and every block
 compiles its own answers files of the pool's programs and of the
 electromigration report from its file of what the planning reads, whose bytes
 are the PDK's own where it takes none (pdks_and_tools.md, "A check's figure that
-the PDK leaves out is filled from Ledare's estimate ..."). *Rejected* (decision
-5): one attribute by PDK for both, an entry without a value declining (a missing
-value would be the difference); the declines as keys of `unchecked`, with the
-opposite rule for those keys (a reader would have to tell the rule by a key's
-prefix); the overrides in `known_violations`' `at_most` (it accepts a ratio to a
-figure that stays the estimate's, and a model's data has no shortfall to list).
+the PDK leaves out is filled from Ledare's estimate ..."). In the same
+extraction action, every target also writes two reason-free `EffectiveInputs`
+files per process (empty 0-byte files at the same paths where the target names
+no exceptions file, exposed on `LedareBlockInfo` as `effective_inputs` and
+`inheritable_effective_inputs`): `effective_inputs.binpb` holds every declined
+estimate, every scalar (`name == ""`) and named multi-figure estimate override
+across simulation and check estimates, every transient figure, and every
+opted-out check key on that process (expanding `opt_out_follows` followers),
+each sorted canonically so edits to `why`, comments, `known_violation` or
+`guideline_decline` leave its bytes unchanged;
+`inheritable_effective_inputs.binpb` is identical with `unchecked` cleared. A
+variant with `inherit_estimates = True` takes its base block's
+`inheritable_effective_inputs` as both `effective_inputs` and
+`inheritable_effective_inputs` (overlaid by `_sweep_estimates` in
+`ledare/exceptions/sweep_estimates.rs` for sweeps with their own exceptions
+file, preserving the base's transient figures and empty `unchecked`), so
+inheriting estimates never leaks a base block's `unchecked` opt-outs while
+giving downstream readers a single `EffectiveInputs` file per target and process
+(proposals/inherited_shortfalls.md, step 1). *Rejected* (decision 5): one
+attribute by PDK for both, an entry without a value declining (a missing value
+would be the difference); the declines as keys of `unchecked`, with the opposite
+rule for those keys (a reader would have to tell the rule by a key's prefix);
+the overrides in `known_violations`' `at_most` (it accepts a ratio to a figure
+that stays the estimate's, and a model's data has no shortfall to list).
 *Rejected* (decision 6): each child's following its devices into the parent's
 simulation, or a unit left at nominal if either declines (a child's reason, for
 its own use, would change a parent's results unnamed by the parent); a parent
@@ -1529,7 +1547,11 @@ reader filtering a process's one file of reasons by the estimates that it reads
 reader reruns those that read the estimate); choosing the PDK's shared answers
 file at analysis where a block takes no planned estimate (a rule can't read the
 extraction's file, and choosing by whether the block has exceptions would rerun
-its pools when it gained its first).
+its pools when it gained its first). *Rejected* (inherited_shortfalls.md, step
+1): passing a base block's full `EffectiveInputs` to `inherit_estimates`
+variants (would leak the base's `unchecked` opt-outs onto variants that do not
+inherit opt-outs), or stripping `unchecked` in a separate action per variant
+(adds an extra action where the extraction already writes all target outputs).
 
 **Blocks declare their groups at the levels their targets ask for, and list what
 their layouts fall short of, each with why.** Every block whose transistors must

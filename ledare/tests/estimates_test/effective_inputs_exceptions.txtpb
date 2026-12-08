@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Two targets exercising reason-free `EffectiveInputs` extraction and variant
+# `inherit_estimates = True`: `effective_base` combines a decline, scalar and
+# named overrides, a transient figure, and a `drops` opt-out;
+# `effective_em_unchecked` combines a decline and an `electromigration` opt-out
+# that expands across its `opt_out_follows` checks. Neither `unchecked` opt-out
+# is inherited by a variant with `inherit_estimates = True`.
+
+target: "effective_base"
+target: "effective_em_unchecked"
+
+estimate_decline {
+  pdk: "gf180mcuD"
+  target: "effective_base"
+  estimate: "estimated_diffusion_stress"
+  why: "a test decline inherited through EffectiveInputs"
+}
+
+estimate_override {
+  pdk: "gf180mcuD"
+  target: "effective_base"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.5
+  why: "a test scalar simulation override inherited through EffectiveInputs"
+}
+
+estimate_override {
+  pdk: "gf180mcuD"
+  target: "effective_base"
+  estimate: "estimated_hot_carriers"
+  value: 0.8
+  why: "a test scalar signoff override inherited through EffectiveInputs"
+}
+
+estimate_override {
+  pdk: "gf180mcuD"
+  target: "effective_base"
+  estimate: "estimated_forward_bias"
+  figure { name: "thick_oxide: pmos" value: 0.65 }
+  figure { name: "core: pmos" value: 0.55 }
+  why: "a test named override inherited through EffectiveInputs"
+}
+
+transient_figure {
+  pdk: "gf180mcuD"
+  target: "effective_base"
+  device_class: "core"
+  peak: 1.2
+  duty: 0.04
+  why: "a test transient figure inherited through EffectiveInputs"
+}
+
+unchecked {
+  target: "effective_base"
+  check: "drops"
+  why: "a test drops opt-out that inherit_estimates must not inherit"
+}
+
+estimate_decline {
+  pdk: "gf180mcuD"
+  target: "effective_em_unchecked"
+  estimate: "estimated_resistor_mismatch"
+  why: "a test decline beside an electromigration opt-out"
+}
+
+unchecked {
+  target: "effective_em_unchecked"
+  check: "electromigration"
+  why: "a test electromigration opt-out expanding via opt_out_follows"
+}

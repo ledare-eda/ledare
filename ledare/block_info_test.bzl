@@ -125,6 +125,23 @@ def _block_info_test_impl(ctx):
                 asserts.equals(env, "%s/%s/estimates_%s.binpb" % (extraction, pdk, reader), found.short_path)
     else:
         asserts.equals(env, {}, info.estimate_reasons)
+    asserts.equals(env, sorted(info.processes), sorted(info.effective_inputs.keys()), "%s's processes of effective_inputs" % info.block)
+    asserts.equals(env, sorted(info.processes), sorted(info.inheritable_effective_inputs.keys()), "%s's processes of inheritable_effective_inputs" % info.block)
+    for pdk in info.processes:
+        expected_effective = ctx.attr.effective_inputs.get(
+            pdk,
+            "%s/%s/%s.binpb" % (
+                extraction,
+                pdk,
+                "inheritable_effective_inputs" if ctx.attr.estimates_extraction else "effective_inputs",
+            ),
+        )
+        expected_inheritable = ctx.attr.inheritable_effective_inputs.get(
+            pdk,
+            "%s/%s/inheritable_effective_inputs.binpb" % (extraction, pdk),
+        )
+        asserts.equals(env, expected_effective, info.effective_inputs[pdk].short_path, "%s's effective_inputs on %s" % (info.block, pdk))
+        asserts.equals(env, expected_inheritable, info.inheritable_effective_inputs[pdk].short_path, "%s's inheritable_effective_inputs on %s" % (info.block, pdk))
     asserts.equals(env, ctx.attr.simulation_stages, info.simulations.stages, "%s's spec checks' simulation stages" % info.block)
     asserts.equals(env, ctx.attr.symmetry_stages, info.symmetry_simulations.stages, "%s's symmetry test's simulation stages" % info.block)
     asserts.equals(env, ctx.attr.diagram or None, info.diagram.file.short_path if info.diagram else None)
@@ -165,6 +182,8 @@ def _block_info_test_impl(ctx):
         for by_check in info.exceptions.values()
         for file in by_check.values()
     ] + list(info.guideline_files.values()) + list(info.transient_figures_files.values()) + (
+        list(info.effective_inputs.values()) + list(info.inheritable_effective_inputs.values())
+    ) + (
         [info.electromigration_opt_out] if info.electromigration_opt_out else []
     ) + [
         file
@@ -206,6 +225,8 @@ block_info_test = analysistest.make(
         # The processes that type the diagram, its block's: of a variant on
         # fewer, all its block's; empty for `processes`.
         "diagram_pdks": attr.string_list(),
+        # Optional dict from process to expected short path of `info.effective_inputs`.
+        "effective_inputs": attr.string_dict(),
         # Expected short path of `info.electromigration_opt_out`, or empty for None.
         "electromigration_opt_out": attr.string(),
         # The short path of the target's extraction's directory, whose files
@@ -221,6 +242,8 @@ block_info_test = analysistest.make(
         "generator": attr.string(mandatory = True),
         # Dict from process to expected short path of `info.guideline_files`.
         "guideline_files": attr.string_dict(),
+        # Optional dict from process to expected short path of `info.inheritable_effective_inputs`.
+        "inheritable_effective_inputs": attr.string_dict(),
         # The short path of the block's stick diagram or procedural layout,
         # or none.
         "layout": attr.string(),
