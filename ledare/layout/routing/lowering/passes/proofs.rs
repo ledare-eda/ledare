@@ -1820,15 +1820,15 @@ fn has_joined_source(
 }
 
 /// Whether `a` and `b` share any join without allocating: uses direct lookups
-/// for tiny or heavily imbalanced sets and `BTreeSet::intersection`'s linear
-/// merge for larger balanced sets.
+/// only for tiny sets (at most 2 joins) and `BTreeSet::intersection` for all
+/// larger sets so stdlib's range-endpoint shortcut and linear merge apply.
 #[inline]
 fn shares_join(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }
     let (small, large) = if a.len() <= b.len() { (a, b) } else { (b, a) };
-    if small.len() <= 4 || small.len().saturating_mul(8) < large.len() {
+    if small.len() <= 2 {
         small.iter().any(|j| large.contains(j))
     } else {
         small.intersection(large).next().is_some()

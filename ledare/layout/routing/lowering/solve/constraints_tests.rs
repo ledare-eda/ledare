@@ -3317,6 +3317,23 @@ fn growing_reuses_checked_witness_and_matches_distance() {
     c.grow_into(&mut g);
     assert_eq!(g.distance("$zero", "d", false), Some(80));
 
+    // Non-cumulative `grow_into`: when the new system's witness covers all
+    // vertices of `Growing` (`a`, `b`, `x`) but violates a retained edge
+    // (`x -> b >= 10`), `grow_into` must fall back instead of installing the
+    // invalid witness.
+    let mut base = constraints(1, &[]);
+    add(&mut base, "x", "b", 10, "retained");
+    let mut g_retained = base.growing().expect("base feasible");
+    assert_eq!(g_retained.distance("x", "b", false), Some(10));
+    let mut partial = constraints(1, &[]);
+    add(&mut partial, "a", "b", 5, "direct");
+    add(&mut partial, "a", "x", -1, "via x");
+    partial.check_differences().expect("partial feasible");
+    assert!(partial.potentials.is_some());
+    partial.grow_into(&mut g_retained);
+    assert_eq!(g_retained.distance("a", "b", false), Some(9));
+    assert_eq!(g_retained.distance("a", "b", true), Some(9));
+
     // Cold `growing()` also checks for positive cycles and reports them.
     let mut bad = constraints(5, &[]);
     add(&mut bad, "x", "y", 10, "y >= x + 10");

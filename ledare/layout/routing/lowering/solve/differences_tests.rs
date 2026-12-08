@@ -1844,3 +1844,98 @@ fn cyclic_batch_growth_and_followup_query_stay_linear_and_keep_witness() {
         neg_growing.inner.edge_visits
     );
 }
+
+#[test]
+fn mixed_sign_diamond_scc_converges_without_false_cycle_panic() {
+    // Feasible 39-vertex, 51-edge SCC built from 12 successive mixed-sign
+    // diamonds (classic Dijkstra/priority-queue exponential re-opening
+    // counterexample): descending-potential heap exceeds O(k) pops and must
+    // fall back to FIFO SPFA rather than panicking as a positive cycle.
+    let diamonds = 12_usize;
+    let mut edges: Vec<(String, String, i64)> = Vec::new();
+    edges.push(("seed".into(), "d0".into(), 1_000_000));
+    for i in 0..diamonds {
+        let u = format!("d{i}");
+        let mid = format!("m{i}");
+        let next = format!("d{}", i + 1);
+        let shift = 1_i64 << (diamonds - 1 - i);
+        // Upper branch: direct edge of weight `shift` (positive).
+        // Lower branch: `u -> mid` of weight `-1`, then `mid -> next` of weight
+        // `2 * shift + 1`, so lower path beats upper path by `shift` after `u`
+        // settles, re-opening `next` exponentially in a naive priority queue.
+        edges.push((u.clone(), next.clone(), shift));
+        edges.push((u.clone(), mid.clone(), -1));
+        edges.push((mid, next, 2 * shift + 1));
+    }
+    let sink = format!("d{diamonds}");
+    // Close the whole diamond chain into one feasible SCC.
+    edges.push((sink.clone(), "seed".into(), -2_000_000));
+
+    let mut out: Adjacency<String> = Ordered::new();
+    for (u, v, d) in &edges {
+        out.setdefault(u.clone(), Ordered::new)
+            .insert(v.clone(), i128::from(*d));
+    }
+    let seed = "seed".to_string();
+    let expected = longest(&seed, &out);
+    let mut growing = Growing::new(edges.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(
+        growing.distance("seed", sink.as_str(), false),
+        expected.get(&sink).copied()
+    );
+    assert!(
+        growing.inner.scc_heap_fallbacks > 0,
+        "diamond fixture should exercise the SCC heap -> FIFO SPFA fallback"
+    );
+    assert_eq!(
+        growing.distance("seed", sink.as_str(), true),
+        expected.get(&sink).copied()
+    );
+    // Verify every vertex in the SCC matches exact `longest`.
+    for i in 0..=diamonds {
+        let v = format!("d{i}");
+        assert_eq!(
+            growing.distance("seed", v.as_str(), false),
+            expected.get(&v).copied(),
+            "mismatch at {v}"
+        );
+    }
+}
+
+#[test]
+#[should_panic(expected = "no cycle of differences that adds up to more than nothing")]
+fn mixed_sign_positive_cycle_in_scc_still_panics_after_fallback() {
+    // Mixed-sign positive cycle (`a -> b (+5)`, `b -> c (-2)`, `c -> a (-2)`,
+    // net +1) has no positive cycle in the non-negative subgraph alone, so the
+    // FIFO SPFA fallback must still detect and panic on the real positive cycle.
+    let edges = [
+        ("a".to_string(), "b".to_string(), 5_i64),
+        ("b".to_string(), "c".to_string(), -2),
+        ("c".to_string(), "a".to_string(), -2),
+    ];
+    let mut growing = Growing::new(edges.iter().map(|(b, a, d)| (b, a, *d)));
+    let _ = growing.distance("a", "c", false);
+}
+
+#[test]
+fn grow_indexed_falls_back_when_witness_violates_retained_edge() {
+    // Retained edge `x -> b (+10)`, while the new system only checks
+    // `a -> b (+5)` and `a -> x (-1)` whose witness is `a = 0, b = 5, x = 0`.
+    // Installing that witness blindly would violate `x -> b (+10)` and report
+    // `a -> b == 5` instead of `9`; `grow_indexed` must validate retained edges
+    // and fall back cleanly.
+    let initial = [("x".to_string(), "b".to_string(), 10_i64)];
+    let mut growing = Growing::new(initial.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(growing.distance("x", "b", false), Some(10));
+
+    let names = ["a".to_string(), "b".to_string(), "x".to_string()];
+    let name_refs: Vec<&String> = names.iter().collect();
+    let new_edges = [(0, 1, 5_i64), (0, 2, -1)];
+    let witness = check_or_potentials(names.len(), &new_edges, 0).expect("new edges feasible");
+    assert_eq!(witness, vec![0, 5, 0]);
+
+    growing.grow_indexed(&name_refs, &new_edges, &witness);
+    assert_eq!(growing.distance("a", "b", false), Some(9));
+    assert_eq!(growing.distance("a", "b", true), Some(9));
+    assert_eq!(growing.distance("x", "b", false), Some(10));
+}

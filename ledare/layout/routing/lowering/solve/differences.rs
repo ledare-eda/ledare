@@ -797,6 +797,8 @@ struct IndexedGrowing {
     scratch: Scratch,
     #[cfg(test)]
     edge_visits: usize,
+    #[cfg(test)]
+    scc_heap_fallbacks: usize,
 }
 
 /// The paths that `IndexedGrowing` keeps, each by the index of the variable
@@ -960,6 +962,7 @@ fn component_potentials(
     out: &[Vec<(usize, i128)>],
     mut work: Option<&mut usize>,
     #[cfg(test)] edge_visits: &mut usize,
+    #[cfg(test)] scc_heap_fallbacks: &mut usize,
 ) -> Option<Vec<i128>> {
     let m = comp.len();
     let mut index = vec![u32::MAX; m];
@@ -1239,15 +1242,19 @@ fn component_potentials(
                 }
             }
             if !heap.is_empty() {
-                let mut left = k.saturating_mul(k).saturating_add(k);
+                let mut heap_pops = 0_usize;
+                let heap_limit = k.saturating_mul(4);
+                let mut overflowed_heap = false;
                 while let Some((val, p)) = heap.pop() {
                     let base = comp_pot[scc[p]];
                     if val != base {
                         continue;
                     }
-                    left = left.checked_sub(1).expect(
-                        "no cycle of differences that adds up to more than nothing, as checked",
-                    );
+                    heap_pops += 1;
+                    if heap_pops > heap_limit {
+                        overflowed_heap = true;
+                        break;
+                    }
                     for &(q, w) in nonneg[p].iter().chain(&neg[p]) {
                         if !charge_edge(
                             &mut work,
@@ -1260,6 +1267,44 @@ fn component_potentials(
                         if comp_pot[scc[q]] < cand {
                             comp_pot[scc[q]] = cand;
                             heap.push((cand, q));
+                        }
+                    }
+                }
+                if overflowed_heap {
+                    #[cfg(test)]
+                    {
+                        *scc_heap_fallbacks += 1;
+                    }
+                    // Mixed-sign diamonds can re-open vertices in a priority
+                    // queue past O(k) pops on feasible graphs. Fall back to
+                    // FIFO SPFA from the current potentials, which has a
+                    // strict Bellman-Ford bound of at most k^2 pops on every
+                    // feasible SCC and panics only on a real positive cycle.
+                    let mut queue: VecDeque<usize> = (0..k).collect();
+                    let mut queued = vec![true; k];
+                    let mut left = k.saturating_mul(k).saturating_add(k);
+                    while let Some(p) = queue.pop_front() {
+                        left = left.checked_sub(1).expect(
+                            "no cycle of differences that adds up to more than nothing, as checked",
+                        );
+                        queued[p] = false;
+                        let base = comp_pot[scc[p]];
+                        for &(q, w) in nonneg[p].iter().chain(&neg[p]) {
+                            if !charge_edge(
+                                &mut work,
+                                #[cfg(test)]
+                                edge_visits,
+                            ) {
+                                return None;
+                            }
+                            let cand = base + w;
+                            if comp_pot[scc[q]] < cand {
+                                comp_pot[scc[q]] = cand;
+                                if !queued[q] {
+                                    queued[q] = true;
+                                    queue.push_back(q);
+                                }
+                            }
                         }
                     }
                 }
@@ -1293,6 +1338,8 @@ impl IndexedGrowing {
             scratch: Scratch::default(),
             #[cfg(test)]
             edge_visits: 0,
+            #[cfg(test)]
+            scc_heap_fallbacks: 0,
         }
     }
 
@@ -1310,6 +1357,8 @@ impl IndexedGrowing {
             scratch: Scratch::default(),
             #[cfg(test)]
             edge_visits: 0,
+            #[cfg(test)]
+            scc_heap_fallbacks: 0,
         }
     }
 
@@ -1422,6 +1471,8 @@ impl IndexedGrowing {
                 work,
                 #[cfg(test)]
                 &mut self.edge_visits,
+                #[cfg(test)]
+                &mut self.scc_heap_fallbacks,
             ) {
                 for (local, &u) in self.scratch.comp.iter().enumerate() {
                     self.pot[u] = comp_pot[local];
@@ -1585,6 +1636,8 @@ impl IndexedGrowing {
                 Some(&mut *work),
                 #[cfg(test)]
                 &mut self.edge_visits,
+                #[cfg(test)]
+                &mut self.scc_heap_fallbacks,
             );
             match computed {
                 Some(comp_pot) => {
@@ -2104,10 +2157,10 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         }
     }
 
-    /// Adds `edges`, indexed into `names`, reusing feasible `potentials` that
-    /// satisfy every edge already held and every edge in `edges`: avoids
-    /// potential repair when `names` covers every indexed variable, falling
-    /// back to [`Growing::grow`] otherwise.
+    /// Adds `edges`, indexed into `names`, reusing feasible `potentials` when
+    /// `names` covers every indexed variable and `potentials` satisfies every
+    /// retained edge and every edge in `edges`; falls back to incremental
+    /// potential repair otherwise.
     pub fn grow_indexed(
         &mut self,
         names: &[&K],
@@ -2151,26 +2204,36 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             return;
         }
         let n = self.inner.len();
+        let mut witness = vec![0_i128; n];
         let mut covered = vec![false; n];
         let mut covered_count = 0_usize;
-        for id in id_of.iter().copied().flatten() {
-            if !covered[id] {
+        for (i, id) in id_of.iter().copied().enumerate() {
+            if let Some(id) = id
+                && !covered[id]
+            {
                 covered[id] = true;
+                witness[id] = potentials[i];
                 covered_count += 1;
             }
         }
-        if covered_count != n {
+        let witness_valid = covered_count == n
+            && self
+                .inner
+                .out
+                .iter()
+                .enumerate()
+                .all(|(b, out)| out.iter().all(|&(a, w)| witness[a] - witness[b] >= w))
+            && pending
+                .iter()
+                .all(|&(b, a, w)| witness[a] - witness[b] >= w);
+        if !witness_valid {
             if !self.inner.grow_wide(pending, &mut self.work) {
                 self.work = self.bound();
             }
             return;
         }
-        for (i, id) in id_of.into_iter().enumerate() {
-            if let Some(id) = id {
-                self.inner.pot[id] = potentials[i];
-                self.inner.pot_valid[id] = true;
-            }
-        }
+        self.inner.pot = witness;
+        self.inner.pot_valid.fill(true);
         let mut grown: Vec<(usize, usize, i128)> = Vec::with_capacity(pending.len());
         for (b, a, d) in pending {
             if !self.inner.already_holds(b, a, d) {
@@ -2178,10 +2241,6 @@ impl<K: Clone + Eq + Hash> Growing<K> {
                 grown.push((b, a, d));
             }
         }
-        debug_assert!(self.inner.out.iter().enumerate().all(|(b, out)| {
-            out.iter()
-                .all(|&(a, w)| self.inner.pot[a] - self.inner.pot[b] >= w)
-        }));
         if !self.inner.lengthen_valid_grown(&grown, &mut self.work) {
             self.work = self.bound();
         }

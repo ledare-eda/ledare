@@ -3819,4 +3819,29 @@ fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
         &held,
         &pieces
     ));
+
+    // Large imbalanced (9:1) join sets: both disjoint ranges and interleaved
+    // disjoint sets go through `BTreeSet::intersection` (> 2 joins).
+    let small_9_1: Vec<String> = (0..16).map(|i| format!("r_{:04}", i * 9)).collect();
+    let large_interleaved: Vec<String> = (0..144).map(|i| format!("r_{:04}", i * 9 + 1)).collect();
+    let large_disjoint_range: Vec<String> = (0..144).map(|i| format!("z_{:04}", i)).collect();
+    let s_refs: Vec<&str> = small_9_1.iter().map(String::as_str).collect();
+    let li_refs: Vec<&str> = large_interleaved.iter().map(String::as_str).collect();
+    let ld_refs: Vec<&str> = large_disjoint_range.iter().map(String::as_str).collect();
+    let fs = fixed_box("s", "m1", "net_a", (0, 0, 100, 100), &s_refs);
+    let fli = fixed_box("li", "m1", "net_b", (200, 0, 300, 100), &li_refs);
+    let fld = fixed_box("ld", "m1", "net_b", (200, 0, 300, 100), &ld_refs);
+    assert!(!one_conductor(
+        &fs, &fli, &continued, &sources, &held, &pieces
+    ));
+    assert!(!one_conductor(
+        &fs, &fld, &continued, &sources, &held, &pieces
+    ));
+    let mut large_match = large_interleaved.clone();
+    large_match.push("r_0063".to_string());
+    let lm_refs: Vec<&str> = large_match.iter().map(String::as_str).collect();
+    let flm = fixed_box("lm", "m1", "net_b", (200, 0, 300, 100), &lm_refs);
+    assert!(one_conductor(
+        &fs, &flm, &continued, &sources, &held, &pieces
+    ));
 }
