@@ -420,26 +420,45 @@ recording their bounding rectangles in `active` for `Row.active`:
      `base_dims` be the region's **pre-flare** `Dimensions` from
      `dims(region_matched, Some(index))` (`&d`, `&m`, `&bd`, or `&bm` before
      applying `effective_dimensions`).
-   - **Case A (`w_max >= pad_h`, e.g. `220 ~ 500 nm` or `385 ~ 830 nm`):**
-     Existing `stepped(...)` with `base_dims` handles it unchanged
+   - **Case A (`w_max >= pad_h`, e.g. `220 ~ 500 nm`, `220 ~ 700 nm`,
+     `220 ~ 830 nm`, or `385 ~ 830 nm`):** Existing `stepped(...)` with
+     `base_dims` computes the exact same `[wide, narrow]` geometry
      (`length = spacing.max(step_room(tech, least, base_dims))`; the wider side
      holds the contact column) so straight stepped rows do not move.
+     - **Direct net assignment when the cut misses `narrow` (`mos.rs:2864`):**
+       When `w_min` lies entirely below `wide`'s centered cut (e.g.,
+       `220 ~ 830 nm` butted where the single cut is `y = 305–525 nm`, or
+       `220 ~ 700 nm` ordinary where the single cut is `y = 240–460 nm`),
+       `narrow` (`y = 0..220 nm`) overlaps no contact and is not a bare join, so
+       sending it through `regions_diff` would fail with
+       `diffusion region … has nets {}`. Whenever `w_min < pad_h` (or `narrow`
+       misses the cut), emit both Case A rectangles (`wide` and `narrow`) with
+       their known shared `net` directly (while keeping their bounds in `active`
+       for `Row.active`), preserving the exact `[wide, narrow]` geometry.
      - **`contact_coverage` note (`contact_coverage.rs:291-303`):** Because
-       `stepped(...)` and `contact_coverage.rs` are kept unchanged, a Case A
-       butted step whose wide partner holds only a single centered cut starting
-       above `w_min / 2` inherits the exact same `contact_coverage` guideline
-       behavior (`estimated_contact_coverage`, `305 nm` limit on `gf180mcuD`) as
-       existing straight butted steps: on `385 ~ 830 nm` (butted), the single
-       cut starts at `y = 305 nm`, above the `y = 192.5 nm` overlap midpoint, so
-       the coverage graph joins the two rectangles at `y = 192.5 nm` and reports
-       a `385 nm > 305 nm` guideline finding between their `y = 0` endpoints
-       (just as existing straight `420 ~ 830 nm` butted reports `420 nm`).
-       Stepping into a 2-cut wide finger (`385 ~ 890 nm` butted, bottom cut at
-       `y = 100–320 nm` containing `y = 192.5 nm`) produces zero coverage
-       findings. Existing straight-step geometry and `contact_coverage` goldens
-       are preserved; blocks encountering that guideline on a single-cut wide
-       partner either widen the partner to a 2-cut width (`>= 890 nm` butted) or
-       decline the guideline.
+       `stepped(...)` and `contact_coverage.rs` are kept unchanged, Case A steps
+       inherit the exact same `contact_coverage` guideline behavior
+       (`estimated_contact_coverage`, `305 nm` limit on `gf180mcuD`) as existing
+       straight steps:
+       - On `220 ~ 830 nm` (butted), `narrow` (`0–220 nm`) misses the single
+         centered cut (`305–525 nm`) and joins `wide` (`0–305 nm` below the cut)
+         at their overlap midpoint `y = 110 nm`, splitting `wide`'s `0–305 nm`
+         stretch into `110 nm` and `195 nm`; the longest path in that component
+         is
+         `(wide, 305) -> (wide, 110) [195 nm] -> (narrow, 110) -> (narrow, 0)`
+         (`110 nm`) = `305 nm` (`ratio = 1.0`, within the `305 nm` limit).
+       - On `385 ~ 830 nm` (butted), the single cut starts at `y = 305 nm`,
+         above the `y = 192.5 nm` overlap midpoint, so the coverage graph joins
+         the two rectangles at `y = 192.5 nm` and reports `385 nm > 305 nm`
+         (`ratio > 1.0`) between their `y = 0` endpoints (just as existing
+         straight `420 ~ 830 nm` butted reports `420 nm`).
+       - Stepping into a 2-cut wide finger (`385 ~ 890 nm` butted, bottom cut at
+         `y = 100–320 nm` containing `y = 192.5 nm`) stays within the limit
+         (`ratio <= 1.0`).
+       - Existing straight-step geometry and `contact_coverage` goldens are
+         preserved; blocks encountering an over-limit guideline on a single-cut
+         wide partner either widen the partner to a 2-cut width (`>= 890 nm`
+         butted) or decline the guideline.
    - **Case B (`w_max < pad_h`, e.g. `220 ~ 300 nm` or `300 ~ 220 nm`):**
      Combine all four constraints explicitly using `base_dims` for the step
      extension and `flared_shared` (from
@@ -503,16 +522,19 @@ recording their bounding rectangles in `active` for `Row.active`:
        uncovered tails of at most `100 nm` at `y = 0` and `95 nm` at `y = w`,
        well below `gf180mcuD`'s `305 nm` estimate—including at the `355 nm`
        ordinary and `415 nm` butted boundaries!) and marks the overlap midpoint
-       reached on both `base` and `pad`, producing **zero** findings. On Case A
-       butted steps into a single-cut wide finger (such as `385 ~ 830 nm`,
-       above), `stepped(...)` and `contact_coverage.rs` remain unchanged so
-       straight-step behavior and existing goldens are preserved (producing the
-       expected `385 nm > 305 nm` guideline finding, matching straight
-       `420 ~ 830 nm` butted). *(Note: on any future PDK where
-       `min_finger_width_nm <= diff_ends` so `base` would not overlap the
-       contact, contact coverage, matching, and matched-cuts would need explicit
-       multi-rect traversal; assert `w > diff_ends` where relied upon or extend
-       those readers when onboarding such a PDK.)*
+       reached on both `base` and `pad`, producing **zero over-limit findings**
+       (`ratio <= 1.0` on every diffusion item; note that `gf180mcuD`'s
+       `estimated_contact_coverage` report emits findings for passing nets too,
+       see `contact_coverage_fixtures_test.rs:300-312`). On Case A butted steps
+       into a single-cut wide finger (`220 ~ 830 nm` -> `305 nm`, `ratio = 1.0`;
+       `385 ~ 830 nm` -> `385 nm`, `ratio > 1.0`, matching straight
+       `420 ~ 830 nm` butted), `stepped(...)` and `contact_coverage.rs` remain
+       unchanged so straight-step behavior and existing goldens are preserved.
+       *(Note: on any future PDK where `min_finger_width_nm <= diff_ends` so
+       `base` would not overlap the contact, contact coverage, matching, and
+       matched-cuts would need explicit multi-rect traversal; assert
+       `w > diff_ends` where relied upon or extend those readers when onboarding
+       such a PDK.)*
      - **`signoff/matching` (`matching_measures.rs:987-1015`) and
        `signoff/matched_cuts` (`matched_cuts.rs:143-248`):** Because `base` both
        touches the channel (`on_side` / `r.touches(c) && !r.overlaps(c)`) AND
@@ -696,18 +718,21 @@ message FlaredSourceDrain {
    size-variant goldens; verify zero existing repo block GDS changes. Add unit
    tests in `devices_tests.rs`, `native_tests.rs`, `building_tests.rs`,
    `frames_tests.rs`, and `techniques_tests.rs` (covering `undummied`,
-   `unbutted`, `unmarked_sharing`, an untaken outer contact on `220 nm`
-   `gf180mcuD`, a straight `420 ~ 1500 nm` `untaken_pads` regression, a
-   mixed-run 3-finger `385 nm` `axis="shared"` row with joined gate head—both
-   with matching head heights and with an isolated ordinary `385 nm` middle
-   group on one half creating a `20 nm` `head_contact_top` difference—built via
-   an unmarked asymmetric net boundary and bulk-facing outer ends on both
-   halves, a mixed-run flared row with a straight shared axis
-   (`385 385 ~ 830 nm` with an unmarked `385`–`385` boundary sharing on only one
-   half, verifying a single deduplicated centered `830 nm` shared-axis cut at
-   `y = 305–525 nm`), a straight mirrored `830 ~ 500 nm` mixed-run regression
-   verifying the ordinary half's `830 nm` group keeps 2 contacts, and the
-   `830 nm` `gf180mcuD` straight butted `head_contact_top` boundary).
+   `unbutted`, `unmarked_sharing`, Case A steps where `narrow` misses the wide
+   cut (`220 ~ 830 nm` butted and `220 ~ 700 nm` ordinary, verifying direct net
+   assignment on both `[wide, narrow]` rectangles without `regions_diff`
+   failing), an untaken outer contact on `220 nm` `gf180mcuD`, a straight
+   `420 ~ 1500 nm` `untaken_pads` regression, a mixed-run 3-finger `385 nm`
+   `axis="shared"` row with joined gate head—both with matching head heights and
+   with an isolated ordinary `385 nm` middle group on one half creating a
+   `20 nm` `head_contact_top` difference—built via an unmarked asymmetric net
+   boundary and bulk-facing outer ends on both halves, a mixed-run flared row
+   with a straight shared axis (`385 385 ~ 830 nm` with an unmarked `385`–`385`
+   boundary sharing on only one half, verifying a single deduplicated centered
+   `830 nm` shared-axis cut at `y = 305–525 nm`), a straight mirrored
+   `830 ~ 500 nm` mixed-run regression verifying the ordinary half's `830 nm`
+   group keeps 2 contacts, and the `830 nm` `gf180mcuD` straight butted
+   `head_contact_top` boundary).
 2. **Step 2 — Descriptor `DeviceClass.flared_source_drain` and pre-layout
    `spice_writer.rs`:** Add `FlaredSourceDrain` on `DeviceClass` in `pdk.proto`
    and populate it on `gf180mcuD.txtpb`'s `core` class only (leaving
@@ -729,26 +754,29 @@ message FlaredSourceDrain {
      `385 385 ~ 830 nm` straight-axis flared row (mandatory DRC clean in
      `rows_check_test.py` with the deduplicated centered `830 nm` shared-axis
      cut at `y = 305–525 nm`), untaken outer contact (`M1.3`), `~` and `.`
-     stepped joins (including `385 ~ 890 nm` butted), bare uncontacted joins,
-     `least_spaces`, `sd="down"`, opposite-implant neighbors, and a guard ring
-     near the tap-distance limit.
+     stepped joins (including `220 ~ 830 nm` butted, `220 ~ 700 nm` ordinary,
+     and `385 ~ 890 nm` butted), bare uncontacted joins, `least_spaces`,
+     `sd="down"`, opposite-implant neighbors, and a guard ring near the
+     tap-distance limit.
    - Explicit mandatory DRC + guideline checks, `finish`, Netgen LVS,
      `_junctions` schematic-vs-extracted parity on canonical unbutted layouts,
      extracted `nrd`/`nrs` and `sa`/`sb` sanity checks, and finished-cell
      sign-off fixtures for `u_shaped_diffusion` (`SH.6` exact item/count,
      including generated dummy items `"dummy1"`, etc. with `devices = []`),
      `butted_taps` (including dummy-bridged attribution to the live device),
-     `contact_coverage` (explicitly asserting zero findings at the `355 nm`
-     ordinary and `415 nm` butted equal-width boundaries, on Case B flared steps
-     such as `220 ~ 300 nm`, and on 2-cut Case A steps such as `385 ~ 890 nm`
-     butted, while explicitly asserting the expected `385 nm > 305 nm`
-     `estimated_contact_coverage` guideline finding at the off-axis
-     `385 ~ 830 nm` butted step of the `385 385 ~ 830 nm` mixed-run fixture,
-     matching unchanged straight `420 ~ 830 nm` butted step behavior),
-     `matching` (asserting non-zero contact counts and distances on flared outer
-     ends and unchanged straight stepped behavior), `matched_cuts` (asserting
-     outer contact ownership plus a negative fixture with a deliberately
-     under-enclosed outer contact), and `electromigration`.
+     `contact_coverage` (explicitly asserting zero over-limit findings,
+     `ratio <= 1.0`, at the `355 nm` ordinary and `415 nm` butted equal-width
+     boundaries, on Case B flared steps such as `220 ~ 300 nm`, on 2-cut Case A
+     steps such as `385 ~ 890 nm` butted, and on `220 ~ 830 nm` butted at
+     `305 nm` / `ratio = 1.0`, while explicitly asserting the expected
+     `385 nm > 305 nm` / `ratio > 1.0` `estimated_contact_coverage` guideline
+     finding at the off-axis `385 ~ 830 nm` butted step of the
+     `385 385 ~ 830 nm` mixed-run fixture, matching unchanged straight
+     `420 ~ 830 nm` butted step behavior), `matching` (asserting non-zero
+     contact counts and distances on flared outer ends and unchanged straight
+     stepped behavior), `matched_cuts` (asserting outer contact ownership plus a
+     negative fixture with a deliberately under-enclosed outer contact), and
+     `electromigration`.
    - A `manual` qualification target running the exhaustive 5 nm grid sweep
      (`220–355 nm` ordinary, `220–415 nm` butted) through production rows +
      sign-off DRC/LVS.
