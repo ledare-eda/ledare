@@ -477,19 +477,6 @@ class FoundryLvsTest(unittest.TestCase):
                 ]
                 self.assertTrue(dropped, variant.name)
                 each.remove(*dropped)
-        elif variant is not None and change == "band":
-            top = library.top_level()[0]
-            assert isinstance(top, gdstk.Cell)
-            band = self._band(cell, variant.band)
-            pair = self.tech.layer(variant.band).gds
-            top.add(
-                gdstk.rectangle(
-                    (band.x0 / 1000, band.y0 / 1000),
-                    (band.x1 / 1000, band.y1 / 1000),
-                    layer=pair.layer,
-                    datatype=pair.datatype,
-                )
-            )
         elif variant is not None and change == "add":
             top = library.top_level()[0]
             assert isinstance(top, gdstk.Cell)
@@ -502,6 +489,19 @@ class FoundryLvsTest(unittest.TestCase):
                     (x1, y1),
                     layer=variant.add.layer,
                     datatype=variant.add.datatype,
+                )
+            )
+        if variant is not None and variant.band:
+            top = library.top_level()[0]
+            assert isinstance(top, gdstk.Cell)
+            band = self._band(cell, variant.band)
+            pair = self.tech.layer(variant.band).gds
+            top.add(
+                gdstk.rectangle(
+                    (band.x0 / 1000, band.y0 / 1000),
+                    (band.x1 / 1000, band.y1 / 1000),
+                    layer=pair.layer,
+                    datatype=pair.datatype,
                 )
             )
         path = directory / f"{cell.name}.gds"
@@ -701,10 +701,17 @@ class FoundryLvsTest(unittest.TestCase):
                     self.assertEqual(ledare, variant.ledare_matches)
                     # Where a band or its absence is the change, Magic must
                     # read it as the deck does, or Ledare's LVS would pass a
-                    # device of the wrong class.
-                    if inverter or variant.WhichOneof("change") == "band":
+                    # device of the wrong class: the same cells, or those
+                    # that the fixture names where Magic has no cell of the
+                    # deck's.
+                    if inverter or variant.band:
                         magic = self._magic(self.outputs / name, layout)[1]
-                        self.assertEqual(Counter(magic), Counter(variant.extracted))
+                        self.assertEqual(
+                            Counter(magic),
+                            Counter(variant.magic_extracted or variant.extracted),
+                        )
+                    else:
+                        self.assertFalse(variant.magic_extracted, variant.name)
                     if variant.WhichOneof("change") == "option":
                         # A class that the deck extracts by another option,
                         # and the circuit doesn't name, is one that no

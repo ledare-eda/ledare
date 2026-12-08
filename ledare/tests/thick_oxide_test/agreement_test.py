@@ -8,8 +8,9 @@ schematics (this package's), placed, and checked by the DRC package's three
 decks and by `finish`'s check of the MOSFET markers (`check_placed_rows`,
 which runs it on placed rows):
 
-- the frames as first placed pass the decks, but for m1's least area of
-  contacts that no wire lands on yet, and `finish`'s check;
+- the frames as first placed pass `check_placed_rows`, and the decks, but
+  for m1's least area of contacts that no wire lands on yet and the
+  cut-enclosure guidelines that every core layout reports (guidelines.py);
 - each band moved or cut so that it breaks a rule is refused by `finish`'s
   check and by the foundry's deck under the same rule: diffusion across the
   band (DV.7, with DV.6), its enclosure one grid step short (DV.6), a poly
@@ -26,7 +27,6 @@ Usage: agreement_test.py
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import tempfile
 import unittest
@@ -44,6 +44,7 @@ from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import build_script
 from ledare.schematic.schematic import Block
 from ledare.signoff.drc import drc_report_pb2
+from ledare.tests.thick_oxide_test.guidelines import CUT_ENCLOSURE_GUIDELINES
 from ledare.toolbox.drc import drc_check
 
 _PACKAGE = "ledare/tests/thick_oxide_test"
@@ -52,9 +53,14 @@ _CHECK_PLACED_ROWS = own_path("ledare/layout/draw/check_placed_rows")
 _STICK_EXPAND = own_path("ledare/layout/stick/expansion/stick_expand")
 _DRAW = own_path("ledare/layout/draw/draw")
 
-# m1's least area of a contact's pad that no wire lands on, which a frame
-# placed and not routed breaks (rows_check_test's `_UNLANDED`).
-_UNLANDED = re.compile(r"\b(M1\.3)\b")
+# GF180MCU's least area of Metal1 (0.1444 um2), by its name in the
+# foundry's and the package's own decks: the only rule that the frames as
+# first placed may break, and only by the "m1" pad of a contact that no wire
+# lands on yet, which routing gives a pad of that area at least. The decks
+# place each violation; the test holds every place of it to a contact, and
+# `check_placed_rows` finds no "m1" below the area that is no contact's
+# (rows_check_test's `_UNLANDED`).
+_UNLANDED = "M1.3"
 
 
 def _text(name: str) -> str:
@@ -83,6 +89,19 @@ def _broken(report: drc_report_pb2.DrcReport, deck: int | None = None) -> set[st
 
 def _guidelines(report: drc_report_pb2.DrcReport) -> set[str]:
     return {g.name for g in report.guidelines if g.violations}
+
+
+def _places(
+    report: drc_report_pb2.DrcReport, rule: str
+) -> list[tuple[int, int, int, int]]:
+    """Where `report`'s decks place their violations of `rule`."""
+    return [
+        (p.bounds_nm.x0, p.bounds_nm.y0, p.bounds_nm.x1, p.bounds_nm.y1)
+        for deck in report.decks
+        for r in deck.rules
+        if r.name == rule
+        for p in r.places
+    ]
 
 
 _FOUNDRY = drc_report_pb2.DrcDeck.KLAYOUT_DRC
@@ -253,7 +272,10 @@ class AgreementTest(unittest.TestCase):
 
     def test_frames_as_first_placed_pass_the_decks_and_finish(self) -> None:
         """A thick-oxide frame alone, beside a core frame, and beside another
-        thick-oxide frame, as native placement first places them."""
+        thick-oxide frame, as native placement first places them: no problem
+        of `check_placed_rows`, the marker's or any other; no rule broken
+        but m1's least area (`_UNLANDED`), each place of it over a contact;
+        no guideline's finding but the cut-enclosure ones (guidelines.py)."""
         for diagram, schematic in (
             ("alone.stk", "inverter.schi.star"),
             ("beside_core.stk", "mixed.schi.star"),
@@ -267,13 +289,22 @@ class AgreementTest(unittest.TestCase):
                     diagram,
                 )
                 self.assertTrue(placed.shapes("dualgate"), diagram)
-                problems = [p for p in placed.finish() if "MOSFET marker" in p]
-                self.assertEqual(problems, [], diagram)
+                self.assertEqual(placed.finish(), [], diagram)
                 report = placed.drc("drc")
-                broken = {r for r in _broken(report) if not _UNLANDED.search(r)}
-                self.assertEqual(broken, set(), diagram)
-                six_volt = [g for g in _guidelines(report) if "_MV" in g or "DV." in g]
-                self.assertEqual(six_volt, [], diagram)
+                self.assertLessEqual(_broken(report), {_UNLANDED}, diagram)
+                contacts = [s.rect for s in placed.shapes("contact")]
+                for x0, y0, x1, y1 in _places(report, _UNLANDED):
+                    self.assertTrue(
+                        any(
+                            c.x0 < x1 and x0 < c.x1 and c.y0 < y1 and y0 < c.y1
+                            for c in contacts
+                        ),
+                        f"{diagram}: {_UNLANDED} at {(x0, y0, x1, y1)} is over no contact",
+                    )
+                found = _guidelines(report)
+                self.assertLessEqual(
+                    found, CUT_ENCLOSURE_GUIDELINES, found - CUT_ENCLOSURE_GUIDELINES
+                )
 
     def _negative(
         self,

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
@@ -31,10 +32,11 @@ _FIXTURES = {
     "cells_beside": "seam.schi.star",
     # A cell with a band, a subcell, beside a core cell.
     "child_seam": "seam.schi.star",
-    # Two frames under bands of their own, each one's fill mirrored about
-    # its own axis.
+    # Two frames under bands of their own and a core frame beside them, each
+    # one's fill mirrored about its own axis.
     "fill_frames": "thick_pairs.schi.star",
-    # A mirrored block under one band, its fill mirrored.
+    # A mirrored block, its pair under a band and a core frame beside it,
+    # its fill mirrored about the pair's axis.
     "fill_mirrored": "thick_pair.schi.star",
     # Room for the fill inside a band and beside it.
     "fill_plain": "fill.schi.star",
@@ -75,6 +77,13 @@ ledare_exceptions(
     for name, schematic in sorted(_FIXTURES.items())
 ]
 
+# The guidelines deck's outputs that the fixtures may report, as every core
+# layout does (guidelines.py).
+py_library(
+    name = "guidelines",
+    srcs = ["guidelines.py"],
+)
+
 # What step 4 asks of the fixtures beyond their own tests, read of their
 # drawn cells, their DRC reports and their filled GDS (thick_oxide_test.py).
 # Small: it reads built files.
@@ -111,6 +120,7 @@ py_test(
     ),
     python_version = PYTHON_VERSION,
     deps = [
+        ":guidelines",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/signoff/drc:drc_report_py_pb2",
@@ -139,6 +149,7 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
+        ":guidelines",
         "//ledare:runfiles",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",

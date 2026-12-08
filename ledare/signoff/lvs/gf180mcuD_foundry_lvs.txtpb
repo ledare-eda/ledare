@@ -145,6 +145,24 @@ fixtures {
   # no class of the descriptor's is, so that a resistor that stood under a
   # band by mistake fails both.
   variants { name: "under_band" band: "dualgate" extracted: "ppolyf_u_1k_6p0" }
+  # The 2K and 3K HRS of the 5 V/6 V area (:53, :55), whose layers are the
+  # 1K's: under a band the deck run at POLY_RES 2k or 3k takes the strip for
+  # the 6 V area's 2K or 3K, and Magic, which has no 2K or 3K, for the 6 V
+  # area's 1K; both fail, as no class of the descriptor's is of that area.
+  variants {
+    name: "poly_res_2k_under_band"
+    option { key: "poly_res" value: "2k" }
+    band: "dualgate"
+    extracted: "ppolyf_u_2k_6p0"
+    magic_extracted: "ppolyf_u_1k_6p0"
+  }
+  variants {
+    name: "poly_res_3k_under_band"
+    option { key: "poly_res" value: "3k" }
+    band: "dualgate"
+    extracted: "ppolyf_u_3k_6p0"
+    magic_extracted: "ppolyf_u_1k_6p0"
+  }
 }
 
 # SH.9's separate heads and their nets (drm_05_1.rst:62): two resistors

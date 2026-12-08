@@ -1736,14 +1736,16 @@ step 6). A class without an entry is refused naming the PDK and its drawable
 classes: sky130A's `thick_oxide`, which needs `hvi` and its figures, among them.
 gf180mcuD's frames of `thick_oxide` pass the foundry's deck, the package's own
 and its guidelines deck, both LVS and extraction, as first placed and after the
-lowering, with fill, mirrored and beside a core frame or cell, and each band
-broken by moving or cutting it is refused by `finish`'s check and the foundry's
-deck under the same rule (ledare/tests/thick_oxide_test). Beside a core frame a
-thick-oxide frame stands 0.3 um further off than a core frame would, NW.2b's 1.7
-um between their n-wells against 1.4; DF.16's 0.60 um set no gap in those
-fixtures. *Rejected:* keeping `"core"` implicit in rows code and the ledger; the
-6 V figures for every device on gf180mcuD (area in every core block, and every
-golden).
+lowering, beside a core frame or cell, and with fill inside a band and beside
+it, of a mirrored block and of frames each mirrored about its own axis; each
+band broken by moving or cutting it is refused by `finish`'s check and the
+foundry's deck under the same rule (ledare/tests/thick_oxide_test). Beside a
+core frame a thick-oxide frame stands 0.3 um further off than a core frame
+would, NW.2b's 1.7 um between their n-wells against 1.4; at a seam of cells,
+DF.16's 0.60 um from a core cell's n-well to the thick-oxide diffusion and taps
+sets the gap. *Rejected:* keeping `"core"` implicit in rows code and the ledger;
+the 6 V figures for every device on gf180mcuD (area in every core block, and
+every golden).
 
 **Where the PDK keeps p+ implant off poly contacts, rows split that implant into
 full-width bands around every row's gate contacts and keep only bands with

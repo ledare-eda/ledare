@@ -89,15 +89,6 @@ guideline_decline {
 guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
-  target: "ring"
-  why: "its device's sources stand in its guard ring, which ties them to "
-       "its body; its fixture shows a ring, and butted a butted tap"
-  item { name: "M1" }
-}
-
-guideline_decline {
-  check: "butted_taps"
-  pdk: "gf180mcuD"
   target: "series"
   why: "M2's source stands at the row's end, where the rows could butt a "
        "tap; its fixture shows a series node drawn without a contact, and "
@@ -201,7 +192,6 @@ guideline_decline {
   why: "each device stands alone in its row, a source at an end, where the "
        "rows could butt a tap; its source is tied to its body by its rail "
        "instead, as the frame's other fixtures draw it"
-  item { name: "MN1" }
   item { name: "MP2" }
 }
 
@@ -212,7 +202,6 @@ guideline_decline {
   why: "each device stands alone in its row, a source at an end, where the "
        "rows could butt a tap; its source is tied to its body by its rail "
        "instead, as the frame's other fixtures draw it"
-  item { name: "MN1" }
   item { name: "MP2" }
 }
 
@@ -227,31 +216,53 @@ guideline_decline {
   item { name: "MN2" }
   item { name: "MN3" }
   item { name: "MN4" }
+  item { name: "MN5" }
+  item { name: "MN6" }
 }
 
 guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "fill_mirrored"
-  why: "the pair's row stands alone, a source at an end, where the rows "
-       "could butt a tap; its source is tied to its body by a rail of its "
-       "own instead, as frame_fill_test's pairs_beside draws it"
+  why: "the pair's row and the core device's each stand alone, a source at "
+       "an end, where the rows could butt a tap; each source is tied to its "
+       "body by a rail of its own instead, as frame_fill_test's "
+       "pairs_beside draws the pair"
   item { name: "MN1" }
   item { name: "MN2" }
+  item { name: "MN3" }
+}
+
+known_violation {
+  check: "symmetry"
+  target: "fill_mirrored"
+  why: "vss's resistance between MN1's source and MN3's against MN2's and "
+       "MN3's: MN3, the core device, has no image and stands in a frame of "
+       "its own beside the pair's, on one side of the pair's axis, so the "
+       "wiring from it to each half of the pair is the image of nothing; "
+       "the fill, floating, adds no resistance"
+  item { name: "resistance on vss between MN1.s and MN3.s" }
 }
 
 known_violation {
   check: "symmetry"
   target: "fill_frames"
-  why: "vss's resistance between MN1's and MN4's sources against MN2's and "
-       "MN3's, and inn1's coupling to inp2 against inn2's to inp1: each "
-       "frame is mirrored about its own axis, so the wiring between them, "
-       "and the gates that face each other across the frames' gap, which no "
-       "gap is stated to widen, are the image of nothing, which one axis "
-       "across frames would hold (frame_fill_test's pairs_beside); the fill, "
-       "floating, adds no resistance"
+  why: "vss's resistance between the sources of two pairs' halves against "
+       "their images', and the couplings of the nets that face each other "
+       "across the frames' gaps against their images': each frame is "
+       "mirrored about its own axis, so the wiring between frames, and the "
+       "nets that face each other across their gaps, which no gap is stated "
+       "to widen, are the image of nothing, which one axis across frames "
+       "would hold (frame_fill_test's pairs_beside); the fill, floating, "
+       "adds no resistance"
+  item { name: "resistance on vss between MN1.s and MN3.s" }
   item { name: "resistance on vss between MN1.s and MN4.s" }
+  item { name: "resistance on vss between MN1.s and MN6.s" }
+  item { name: "resistance on vss between MN3.s and MN5.s" }
+  item { name: "resistance on vss between MN3.s and MN6.s" }
   item { name: "capacitance between inn1 and inp2" }
+  item { name: "capacitance between inn2 and outn3" }
+  item { name: "capacitance between outn2 and outp3" }
 }
 
 guideline_decline {
@@ -276,4 +287,34 @@ guideline_decline {
   item { name: "MN2" }
   item { name: "MP1" }
   item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "ring"
+  why: "M1's source is off its body so that sign-off draws again the ring's "
+       "column nearest it, at the band's view; it stands beside that column, "
+       "which no closer tap can replace"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "cells_beside"
+  why: "MN1's source is off its body so that sign-off draws again its row and "
+       "its frame's substrate tie at the band's view; its fixture shows the "
+       "frames' seam, not the tie's distance"
+  item { name: "MN1" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "child_seam"
+  why: "MN1's source is off its body so that sign-off draws again the banded "
+       "subcell's row and tap in the subcell's own frame, at the band's view; "
+       "its fixture shows the cells' seam, not the tap's distance"
+  item { name: "MN1" }
 }

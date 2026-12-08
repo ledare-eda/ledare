@@ -99,15 +99,19 @@ message Variant {
     GdsLayer add = 4;
     // The deck run with an option otherwise.
     DeckOption option = 5;
-    // A marker of the descriptor's (`LayoutRules.mos_markers`) drawn over
-    // the layout's devices as the rows draw a band over a frame of a class
-    // that takes it: one rectangle around the diffusion, the taps and their
-    // poly, by the marker's enclosures, and around the n-wells, but where
-    // no class of the layout's devices takes it.
-    string band = 9;
   }
+  // A marker of the descriptor's (`LayoutRules.mos_markers`) drawn over
+  // the layout's devices, beside any `change`, as the rows draw a band over
+  // a frame of a class that takes it: one rectangle around the diffusion,
+  // the taps and their poly, by the marker's enclosures, and around the
+  // n-wells, but where no class of the layout's devices takes it.
+  string band = 9;
   // The cells of the devices that the deck extracts, none if empty.
   repeated string extracted = 6;
+  // Of a variant with a `band` or of an inverter's, the cells that Magic
+  // extracts for Ledare's LVS where they aren't the deck's: Magic has no
+  // 2K or 3K HRS, which the deck tells from the 1K by its option alone.
+  repeated string magic_extracted = 10;
   bool deck_matches = 7;
   bool ledare_matches = 8;
 }

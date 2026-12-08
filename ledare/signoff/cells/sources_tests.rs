@@ -105,3 +105,91 @@ fn a_turn_past_64_bits_is_refused() {
         Ok(Rect::new(-20, 0, 0, 10))
     );
 }
+
+/// gf180mcuD's rules, as the build compiled its descriptor, which gives its
+/// `thick_oxide` class the Dualgate marker.
+fn gf180() -> Tech {
+    use buffa::Message;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("the descriptor's bytes");
+    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("it decodes");
+    Tech::new(pdk).expect("its rules")
+}
+
+/// A part draws a row again at its class's view, and a tap or a ring's
+/// column at the view under the MOSFET markers whose bands in its own
+/// drawing cover it, as the rows drew them in a frame of a marked class;
+/// the rules themselves for a class without markers, an unnamed one, and a
+/// tap that no band covers whole. A subcell's part reads its bands in its
+/// own frame, as it reads its taps.
+#[test]
+fn a_part_draws_again_at_the_view_that_drew_it() {
+    let tech = gf180();
+    let module = Module::default();
+    let records = || Records {
+        transistor_rows: &[],
+        tap_rows: &[],
+        guard_rings: &[],
+        least_rows: &[],
+        single_cuts: &[],
+    };
+    let band = Rect::new(-1000, -1000, 1000, 1000);
+    let part = Part::of(
+        &tech,
+        &module,
+        &[],
+        records(),
+        vec![
+            ("dualgate", band),
+            ("tap", Rect::new(-500, -760, 500, -400)),
+        ],
+        IDENTITY,
+        (0, 0),
+        "",
+    );
+    let inside = part
+        .tap_view(&tech, &Rect::new(-500, -760, 500, -400))
+        .expect("a view")
+        .expect("under the band");
+    assert_eq!(inside.markers(), ["dualgate"]);
+    assert_eq!(inside.width("tap"), Ok(300));
+    assert_eq!(inside.space("tap", Some("diff")), Ok(360));
+    for outside in [Rect::new(1500, 0, 2000, 400), Rect::new(800, 0, 1200, 400)] {
+        assert!(
+            part.tap_view(&tech, &outside).expect("no view").is_none(),
+            "{outside}"
+        );
+    }
+    // A part of no band reads every tap at the rules themselves.
+    let bare = Part::of(
+        &tech,
+        &module,
+        &[],
+        records(),
+        vec![],
+        IDENTITY,
+        (0, 0),
+        "x",
+    );
+    assert!(
+        bare.tap_view(&tech, &Rect::new(-500, -760, 500, -400))
+            .expect("none")
+            .is_none()
+    );
+
+    let thick = Part::class_view(&tech, "thick_oxide")
+        .expect("a view")
+        .expect("of a class with markers");
+    assert_eq!(thick.markers(), ["dualgate"]);
+    assert_eq!(thick.uncontacted_nm(), 400);
+    for unmarked in ["core", "", "no_such_class"] {
+        assert!(
+            Part::class_view(&tech, unmarked).expect("none").is_none(),
+            "{unmarked}"
+        );
+    }
+}

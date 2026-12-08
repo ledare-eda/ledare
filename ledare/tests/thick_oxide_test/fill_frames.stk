@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    Two differential pairs of 6 V devices (`thick_oxide`) side by side, each a frame of its own
-    whose row mirrors its pair about the frame's own axis, under a Dualgate band of its own, a vss
-    rail 100 um above each pair, with no gap stated between the frames: each frame's strip of the
-    fill is mirrored left to right about its own axis, and keeps DCF.6d's and DPF.6d's distances
-    from both bands' edges (frame_fill_test's pairs_beside at 6 V).
+    Three differential pairs side by side, two of 6 V devices (`thick_oxide`) and one of 3.3 V
+    devices (`core`), each a frame of its own whose row mirrors its pair about the frame's own axis,
+    each 6 V pair under a Dualgate band of its own, a vss rail 100 um above each pair, with no gap
+    stated between the frames: each frame's strip of the fill is mirrored left to right about its
+    own axis, inside both bands and in the core frame beside them, and keeps DCF.6d's and DPF.6d's
+    distances from both bands' edges (frame_fill_test's pairs_beside at 6 V). The outer frames are
+    wide enough that the dummy poly, 29.7 um inside the box (DPF.11), stands in their strips'
+    halves.
 """
 
 layout(
@@ -73,13 +76,46 @@ layout(
                 ),
             ],
         ),
+        frame(
+            columns = [
+                left_end(top3, pair3, ground3),
+                vss3_l := column("vss"),
+                inp3_pin := column("inp3", to = "top", pin = "top"),
+                outn3_pin := column("outn3", to = "bottom", pin = "bottom"),
+                outp3_pin := column("outp3", to = "bottom", pin = "bottom"),
+                inn3_pin := column("inn3", to = "top", pin = "top"),
+                vss3_r := column("vss"),
+                right_end(top3, pair3, ground3),
+            ],
+            rows = [
+                top3 := rail("vss", vss3_l, vss3_r),
+                t_gates3 := track(
+                    wire("inp3", [gate(pair3, "inp3"), inp3_pin]),
+                    wire("inn3", [gate(pair3, "inn3"), inn3_pin]),
+                ),
+                pair3 := row("MN5 | MN6", sd = "down"),
+                t_drains3 := track(
+                    wire("outn3", [contacts(pair3, "outn3"), outn3_pin]),
+                    wire("outp3", [contacts(pair3, "outp3"), outp3_pin]),
+                ),
+                ground3 := rail("vss", contacts(pair3, "vss"), vss3_l, vss3_r),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp3": "inn3", "outn3": "outp3"},
+                    columns = {inp3_pin: inn3_pin, outn3_pin: outp3_pin, vss3_l: vss3_r},
+                ),
+            ],
+        ),
     ],
     align = "bottom",
     straps = [
         strap("vss", ground1, ground2, layer = "m2"),
+        strap("vss", ground2, ground3, layer = "m2"),
     ],
     statements = [
         exact_gap(top1, pair1, 100000),
         exact_gap(top2, pair2, 100000),
+        exact_gap(top3, pair3, 100000),
     ],
 )

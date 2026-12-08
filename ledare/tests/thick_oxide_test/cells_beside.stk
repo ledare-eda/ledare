@@ -3,31 +3,35 @@
 
 """
     A frame of 6 V devices (`thick_oxide`, MN1) beside a frame that holds a row of cells, a subcell
-    of 3.3 V devices (`core`, MP2) in its n-well, with no gap stated: the cell's shapes keep the
-    seam table's figures, under the marker, from the thick-oxide frame's band and shapes.
+    of 3.3 V devices (`core`, MP2) in its n-well, with no gap stated and no metal between them: the
+    cell's shapes keep the seam table's figures, under the marker, from the thick-oxide frame's band
+    and shapes, its n-well DF.16's 6 V 0.60 um from the frame's diffusion and taps.
 """
 
 
 def core_p():
-    """MP2 of 3.3 V devices under its n-well's tap, which pins every net that crosses the cut."""
+    """
+        MP2 of 3.3 V devices under its n-well's tap, which pins every net that crosses the cut, its
+        pins' columns right of its row, so that its n-well and its diffusion face its neighbour.
+    """
     return layout(
         frames = [
             frame(
                 columns = [
-                    a_pin := column("a2", to = "bottom", pin = True),
-                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
                     left_end(vdd, pmos),
-                    y_pin := column("y2", to = "bottom", pin = True),
                     right_end(vdd, pmos),
+                    a_pin := column("a2", to = "bottom", pin = True),
+                    y_pin := column("y2", to = "bottom", pin = True),
+                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
                     pmos := row(
                         "MP2",
-                        below = [t_y := track(wire("y2", [contacts(pmos, "y2"), y_pin]))],
+                        below = [t_y := track(wire("y2", contacts(pmos, "y2"), y_pin))],
                         sd = "up",
                     ),
-                    t_a := track(wire("a2", a_pin, gate(pmos, "a2"))),
+                    t_a := track(wire("a2", gate(pmos, "a2"), a_pin)),
                 ],
             ),
         ],
@@ -47,10 +51,11 @@ layout(
                     "MN1",
                     below = [
                         t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "left", pin = True)),
+                        t_s1 := track(wire("s1", contacts(nmos1, "s1"), to = "left", pin = True)),
                     ],
                     sd = "down",
                 ),
-                vss1 := rail("vss", contacts(nmos1, "vss"), pin = True),
+                vss1 := rail("vss", pin = True),
             ],
         ),
         frame(

@@ -3,7 +3,8 @@
 
 """
     An NMOS of 6 V devices in a guard ring of the substrate's taps, under one Dualgate band that
-    covers the ring too.
+    covers the ring too, its source off its body, nearest the ring's column, which sign-off draws
+    again at the band's view.
 """
 
 layout(
@@ -17,8 +18,11 @@ layout(
                 top := rail("vss"),
                 t_g := track(wire("g", gate(nmos, "g"), to = "left", pin = True)),
                 nmos := row("M1", sd = "down"),
-                t_d := track(wire("d", contacts(nmos, "d"), to = "right", pin = True)),
-                vss := rail("vss", contacts(nmos, "vss"), ring = top, pin = True),
+                t_d := track(
+                    wire("d", contacts(nmos, "d"), to = "right", pin = True),
+                    wire("sx", contacts(nmos, "sx"), to = "left", pin = True),
+                ),
+                vss := rail("vss", ring = top, pin = True),
             ],
         ),
     ],

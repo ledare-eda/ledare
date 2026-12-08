@@ -1559,10 +1559,10 @@ placed = place_rows([first, second, compensation], align = "top")
   holds (NW.2b's 1.7 µm between two frames' n-wells, DF.16's 0.60 µm from one's
   n-well to the other's diffusion), the band keeps the other frame's diffusion,
   taps, poly and n-wells 0.24 µm from it, and two bands keep DV.2's 0.44 µm. A
-  cell with a band at a seam keeps the same figures, which the seam's table
-  takes where either side draws the marker. Beside a core frame of the same
-  rows, a thick-oxide frame stands 0.3 µm further off, where its n-well faces
-  the core frame's.
+  cell with a band at a seam keeps the seam's table's figures, which take the
+  marker's view where either side draws it and keep an n-well 0.60 µm from
+  diffusion and taps alike. Beside a core frame of the same rows, a thick-oxide
+  frame stands 0.3 µm further off, where its n-well faces the core frame's.
 - A frame may hold rows of cells, and so subcells, each frame's as one frame's
   rows place them, about its own axis: a lone cell or subcell with an axis of
   its own stands on its frame's. Its cells' shapes, every one at every depth, as

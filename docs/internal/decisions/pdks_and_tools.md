@@ -209,12 +209,14 @@ definition, asks nothing (`no_requirement`); the truth table's 6 V NMOS and
 PMOS, its 5 V/6 V-area HRS and diodes, and 7.6's "all 5V/6V device area covered"
 are Ledare's LVS's (`has_check: "lvs"`), which `foundry_lvs_test` holds: both
 LVS match the thick-oxide inverter and refuse it without its band, and refuse a
-core inverter, an HRS and both diodes under one, Magic extracting the 6 V cells
-there as the deck does; and 14.3.4's guidelines without a figure, which no frame
-placement maximises, are unchecked, with why. *Rejected:* the layer before its
-drawing (the ledger's answers would name a band that nothing draws); has_check
-on the passives of the 5 V/6 V area without the fixtures that show Magic tells
-them apart.
+core inverter, an HRS, as the deck reads it at each of its POLY_RES options, and
+both diodes under one, Magic extracting the 6 V cells there as the deck does,
+its 1K HRS for the deck's 2K and 3K, which Magic has no cell of; the appendix's
+DV.4, the definition again, asks nothing either; and 14.3.4's guidelines without
+a figure, which no frame placement maximises, are unchecked, with why.
+*Rejected:* the layer before its drawing (the ledger's answers would name a band
+that nothing draws); has_check on the passives of the 5 V/6 V area without the
+fixtures that show Magic tells them apart.
 
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one

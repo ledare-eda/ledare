@@ -9805,10 +9805,7 @@ rules {
     key: "70_not_coded_rules_187.csv:7:DV.4"
     name: "unchecked_geometry"
     whole {
-      absent {
-        reason: "The descriptor draws Dualgate but no DNWELL, which this case needs too."
-        layers { name: "DNWELL" gds_layer: 12 }
-      }
+      no_requirement: "The appendix's DV.4, the design table's definition again (15_Dualgate40_1.csv:6:DV.4), of every circuit under Dualgate, ordinary 6 V devices among them, a deep n-well or none: Dualgate gives what it covers the 6 V gate oxide. The rows draw it, as a band, over each frame of `thick_oxide` devices and over no other device (`LayoutRules.mos_classes`), and Ledare\'s LVS holds each device\'s cell, which Dualgate decides, to its schematic\'s class."
     }
   }
 }

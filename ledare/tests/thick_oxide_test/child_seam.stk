@@ -4,34 +4,40 @@
 """
     Two cells side by side, each a subcell alone in a frame's row of cells: one of 6 V devices
     (`thick_oxide`, MN1) that draws a Dualgate band of its own, and one of 3.3 V devices (`core`,
-    MP2) in its n-well, with no gap stated: the two cells stand at the seam table's figures, which
-    take the marker's where a side draws it.
+    MP2) in its n-well, with no gap stated and their pins' columns on their far sides: the two cells
+    stand at the seam table's figures, which take the marker's where a side draws it, the n-well
+    DF.16's 6 V 0.60 um from the thick-oxide cell's diffusion and taps.
 """
 
 
 def thick_n():
     """
         MN1 of 6 V devices over its substrate's tap, under its Dualgate band, which pins every net
-        that crosses the cut.
+        that crosses the cut, its pins' columns left of its row, so that the band and the diffusion
+        face its neighbour.
     """
     return layout(
         frames = [
             frame(
                 columns = [
                     a_pin := column("a1", to = "top", pin = True),
+                    s_pin := column("s1", to = "bottom", pin = True),
+                    vss_pin := column("vss", to = ["top", "bottom"], pin = True),
                     left_end(nmos, vss),
                     y_pin := column("y1", to = "top", pin = True),
                     right_end(nmos, vss),
-                    vss_pin := column("vss", to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     t_a := track(wire("a1", a_pin, gate(nmos, "a1"))),
                     nmos := row(
                         "MN1",
-                        below = [t_y := track(wire("y1", [contacts(nmos, "y1"), y_pin]))],
+                        below = [
+                            t_y := track(wire("y1", [contacts(nmos, "y1"), y_pin])),
+                            t_s := track(wire("s1", s_pin, contacts(nmos, "s1"))),
+                        ],
                         sd = "down",
                     ),
-                    vss := rail("vss", contacts(nmos, "vss"), vss_pin),
+                    vss := rail("vss", vss_pin),
                 ],
             ),
         ],
@@ -39,25 +45,28 @@ def thick_n():
 
 
 def core_p():
-    """MP2 of 3.3 V devices under its n-well's tap, which pins every net that crosses the cut."""
+    """
+        MP2 of 3.3 V devices under its n-well's tap, which pins every net that crosses the cut, its
+        pins' columns right of its row, so that its n-well and its diffusion face its neighbour.
+    """
     return layout(
         frames = [
             frame(
                 columns = [
-                    a_pin := column("a2", to = "bottom", pin = True),
-                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
                     left_end(vdd, pmos),
-                    y_pin := column("y2", to = "bottom", pin = True),
                     right_end(vdd, pmos),
+                    a_pin := column("a2", to = "bottom", pin = True),
+                    y_pin := column("y2", to = "bottom", pin = True),
+                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
                     vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
                     pmos := row(
                         "MP2",
-                        below = [t_y := track(wire("y2", [contacts(pmos, "y2"), y_pin]))],
+                        below = [t_y := track(wire("y2", contacts(pmos, "y2"), y_pin))],
                         sd = "up",
                     ),
-                    t_a := track(wire("a2", a_pin, gate(pmos, "a2"))),
+                    t_a := track(wire("a2", gate(pmos, "a2"), a_pin)),
                 ],
             ),
         ],
@@ -68,18 +77,11 @@ layout(
     frames = [
         frame(
             columns = [
-                vss1 := column("vss"),
-                left_end(cell1, tie1),
-                right_end(cell1, tie1),
+                left_end(cell1),
+                right_end(cell1),
             ],
             rows = [
-                cell1 := cells(
-                    thick_n(),
-                    below = [
-                        t_vss1 := track(wire("vss", vss1, contacts(cell1, "vss"), layer = "m4")),
-                    ],
-                ),
-                tie1 := rail("vss", vss1, pin = True),
+                cell1 := cells(thick_n()),
             ],
         ),
         frame(
