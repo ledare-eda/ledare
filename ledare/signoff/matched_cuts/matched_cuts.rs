@@ -48,13 +48,18 @@ impl Layers {
 /// make, touching, transitively (`_Joined`).
 struct Net {
     rects: Vec<Rect>,
+    holders: Vec<Option<usize>>,
     index: Index,
 }
 
 impl Net {
-    fn new(rects: Vec<Rect>) -> Net {
+    fn new(rects: Vec<Rect>, holders: Vec<Option<usize>>) -> Net {
         let index = Index::new(&rects);
-        Net { rects, index }
+        Net {
+            rects,
+            holders,
+            index,
+        }
     }
 
     /// The shapes that touch or overlap `r`, by index, in order.
@@ -79,28 +84,53 @@ fn by_net(shapes: &[(Rect, String)]) -> HashMap<String, Vec<Rect>> {
     found
 }
 
+/// A layer's shapes and optional parallel holders by net, in their order.
+fn by_net_with_holders(
+    shapes: &[(Rect, String)],
+    holders: Option<&[Option<usize>]>,
+) -> HashMap<String, (Vec<Rect>, Vec<Option<usize>>)> {
+    let mut found: HashMap<String, (Vec<Rect>, Vec<Option<usize>>)> = HashMap::new();
+    for (idx, (r, net)) in shapes.iter().enumerate() {
+        let entry = found.entry(net.clone()).or_default();
+        entry.0.push(*r);
+        if let Some(h) = holders {
+            entry.1.push(h.get(idx).copied().flatten());
+        }
+    }
+    found
+}
+
 /// Each layer's shapes of each net: a layer grouped by net once, where it
 /// is first asked for, and a net's shapes indexed where they are first
 /// asked for, so that a query of one net builds no other's index
 /// (`each_query_reads_its_own_net`).
+type HeldRects = (Vec<Rect>, Vec<Option<usize>>);
+
 #[derive(Default)]
 struct Nets {
-    grouped: HashMap<String, HashMap<String, Vec<Rect>>>,
+    grouped: HashMap<String, HashMap<String, HeldRects>>,
     indexed: HashMap<(String, String), Net>,
 }
 
 impl Nets {
-    fn of(&mut self, layers: &Layers, layer: &str, net: &str) -> &Net {
+    fn of(
+        &mut self,
+        layers: &Layers,
+        layer_holders: Option<&HashMap<String, Vec<Option<usize>>>>,
+        layer: &str,
+        net: &str,
+    ) -> &Net {
         let key = (layer.to_owned(), net.to_owned());
         if !self.indexed.contains_key(&key) {
             let grouped = self.grouped.entry(layer.to_owned()).or_insert_with(|| {
                 let shapes = layers.of(layer);
                 counted(shapes.len());
-                by_net(shapes)
+                let holders = layer_holders.and_then(|m| m.get(layer).map(Vec::as_slice));
+                by_net_with_holders(shapes, holders)
             });
-            let rects = grouped.remove(net).unwrap_or_default();
+            let (rects, holders) = grouped.remove(net).unwrap_or_default();
             counted(rects.len());
-            self.indexed.insert(key.clone(), Net::new(rects));
+            self.indexed.insert(key.clone(), Net::new(rects, holders));
         }
         &self.indexed[&key]
     }
@@ -115,24 +145,28 @@ pub struct CutLayer {
     pub above: String,
 }
 
-/// A cut of a matched device: its layer, place and net, and the devices
-/// whose metal it serves, by their places among the lands, the first the
-/// one that its item names.
+/// A cut of a matched device: its layer, place and net, the devices whose
+/// metal it serves, by their places among the lands (the first the one that
+/// its item names), and whether any serving device only reached this cut via
+/// the zero-direct-cut diffusion fallback through non-holder diffusion shapes
+/// (when holder slices were supplied to [`cuts_with_holders`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cut {
     pub layer: String,
     pub rect: Rect,
     pub net: String,
     pub owners: Vec<usize>,
+    pub external_fallback: bool,
 }
 
 /// A net's shapes of the straps' top, each's conductor by its first shape,
 /// and each conductor's shapes, in order (the Python's `_Joined`).
 type Joined = (Net, Vec<usize>, HashMap<usize, Vec<usize>>);
 
-/// A cut found by the climb: its net, and its devices, in the order that
-/// they reach it, and as a set.
-type Found = (String, Vec<usize>, HashSet<usize>);
+/// A cut found by the climb: its net, its devices in the order that they
+/// reach it, and for each device whether every path reaching this cut needed
+/// an external (non-same-holder) diffusion fallback.
+type Found = (String, Vec<usize>, HashMap<usize, bool>);
 
 /// A shape that a device's cuts land on: its layer, place and net.
 pub type Land = (String, Rect, String);
@@ -206,6 +240,40 @@ fn finger_lands(channels: &[Rect], layers: &Layers) -> Vec<Vec<Land>> {
         .collect()
 }
 
+/// `(holder, component_id)` for a held `diff` shape within its `(net, holder)`
+/// connected components.
+type DiffComp = (usize, usize);
+
+/// Precomputes same-holder connected components of non-empty-net `diff` shapes
+/// grouped by `(net, holder)` once using `geometry::regions`, returning a
+/// vector parallel to `diff`.
+fn diff_holder_components(
+    diff: &[(Rect, String)],
+    diff_holders: &[Option<usize>],
+) -> Vec<Option<DiffComp>> {
+    let mut by_net_holder: HashMap<(&str, usize), Vec<usize>> = HashMap::new();
+    for (i, (_, net)) in diff.iter().enumerate() {
+        if !net.is_empty()
+            && let Some(h) = diff_holders.get(i).copied().flatten()
+        {
+            by_net_holder.entry((net.as_str(), h)).or_default().push(i);
+        }
+    }
+    let mut comp_of: Vec<Option<DiffComp>> = vec![None; diff.len()];
+    let mut next_comp = 0usize;
+    for ((_, holder), indices) in by_net_holder {
+        let rects: Vec<Rect> = indices.iter().map(|&i| diff[i].0).collect();
+        for group in geometry::regions(&rects) {
+            let comp = next_comp;
+            next_comp += 1;
+            for local_idx in group {
+                comp_of[indices[local_idx]] = Some((holder, comp));
+            }
+        }
+    }
+    comp_of
+}
+
 /// The cuts of the matched devices, of `channels`, the matched fingers' in
 /// their order, then `resistors`, each matched resistor's heads in theirs:
 /// each cut once, by its layer and place, with its net and every device
@@ -222,15 +290,43 @@ pub fn cuts(
     straps: &[String],
     top: &str,
 ) -> Vec<Cut> {
+    cuts_with_holders(
+        channels, resistors, devices, layers, None, None, cut_layers, straps, top,
+    )
+}
+
+/// As [`cuts`], optionally taking parallel per-finger direct-instance holders
+/// (`channel_holders`) and per-layer direct-instance holders (`layer_holders`)
+/// so each returned [`Cut::external_fallback`] records whether any owner
+/// needed non-finger-holder diffusion (in a channel-adjacent `diff` land or in
+/// the zero-direct-cut diffusion fallback) to reach that cut or any higher cut
+/// climbed from it.
+#[allow(clippy::too_many_arguments)]
+pub fn cuts_with_holders(
+    channels: &[Rect],
+    resistors: &[Vec<Land>],
+    devices: &[usize],
+    layers: &Layers,
+    channel_holders: Option<&[Option<usize>]>,
+    layer_holders: Option<&HashMap<String, Vec<Option<usize>>>>,
+    cut_layers: &[CutLayer],
+    straps: &[String],
+    top: &str,
+) -> Vec<Cut> {
     let mut lands = finger_lands_indexed(channels, layers);
     lands.extend(
         resistors
             .iter()
             .map(|r| r.iter().cloned().map(|land| (land, None)).collect()),
     );
-    type DiffPieces = (Vec<usize>, HashMap<usize, Vec<usize>>);
+    type DiffPieces = (
+        Vec<usize>,
+        HashMap<usize, Vec<usize>>,
+        Option<Vec<Option<DiffComp>>>,
+    );
     let mut nets = Nets::default();
     let mut diff_pieces: Option<DiffPieces> = None;
+    let diff_holders = layer_holders.and_then(|m| m.get("diff").map(Vec::as_slice));
     // The top's shapes of each net by the conductor that they make.
     let mut joined: HashMap<String, Joined> = HashMap::new();
     for (net, rects) in by_net(layers.of(top)) {
@@ -243,7 +339,7 @@ pub fn cuts(
                 }
                 members.insert(g[0], g);
             }
-            joined.insert(net, (Net::new(rects), group, members));
+            joined.insert(net, (Net::new(rects, Vec::new()), group, members));
         }
     }
     let mut order: Vec<(String, Rect)> = Vec::new();
@@ -251,24 +347,33 @@ pub fn cuts(
     for (land, start) in lands.iter().enumerate() {
         // The land's device, as each of a device's fingers is a land.
         let device = devices[land];
-        let mut landing: Vec<(String, Rect, String, bool, Option<usize>)> = start
+        let finger_holder = channel_holders.and_then(|ch| ch.get(land).copied().flatten());
+        let mut landing: Vec<(String, Rect, String, bool, Option<usize>, bool)> = start
             .iter()
             .map(|((layer, rect, net), diff_index)| {
-                (layer.clone(), *rect, net.clone(), false, *diff_index)
+                (layer.clone(), *rect, net.clone(), false, *diff_index, false)
             })
             .collect();
-        let mut seen: HashSet<(String, Rect)> = HashSet::new();
-        let mut taken: HashSet<(String, usize)> = HashSet::new();
+        let mut seen: HashMap<(String, Rect), bool> = HashMap::new();
+        let mut taken: HashMap<(String, usize), bool> = HashMap::new();
         while !landing.is_empty() {
             let mut climbing = Vec::new();
-            for (layer, rect, net, last, diff_index) in &landing {
-                let mut hits: Vec<(&CutLayer, Vec<Rect>)> = Vec::new();
+            for (layer, rect, net, last, diff_index, landed_external) in &landing {
+                let mut hits: Vec<(&CutLayer, Vec<Rect>, bool)> = Vec::new();
+                let direct_external = *landed_external
+                    || (layer == "diff"
+                        && diff_index.is_some_and(|k| {
+                            diff_holders.is_some_and(|dh| {
+                                finger_holder.is_none()
+                                    || dh.get(k).copied().flatten() != finger_holder
+                            })
+                        }));
                 for cut_layer in cut_layers {
                     if !cut_layer.below.contains(layer) {
                         continue;
                     }
                     let on: Vec<Rect> = {
-                        let held = nets.of(layers, &cut_layer.name, net);
+                        let held = nets.of(layers, None, &cut_layer.name, net);
                         held.touching(rect)
                             .into_iter()
                             .map(|i| held.rects[i])
@@ -276,7 +381,7 @@ pub fn cuts(
                             .collect()
                     };
                     if !on.is_empty() {
-                        hits.push((cut_layer, on));
+                        hits.push((cut_layer, on, direct_external));
                     }
                 }
                 // Only when a channel-adjacent "diff" rectangle directly
@@ -287,7 +392,7 @@ pub fn cuts(
                     && layer == "diff"
                     && let Some(k) = *diff_index
                 {
-                    let (pieces, members) = diff_pieces.get_or_insert_with(|| {
+                    let (pieces, members, held_piece) = diff_pieces.get_or_insert_with(|| {
                         let diff = layers.of("diff");
                         let diff_rects: Vec<Rect> = diff.iter().map(|(r, _)| *r).collect();
                         let diff_nets: Vec<&str> = diff.iter().map(|(_, n)| n.as_str()).collect();
@@ -298,21 +403,40 @@ pub fn cuts(
                                 members.entry(piece).or_default().push(i);
                             }
                         }
-                        (pieces, members)
+                        let held_piece = diff_holders.map(|dh| diff_holder_components(diff, dh));
+                        (pieces, members, held_piece)
                     });
                     let diff = layers.of("diff");
                     if let Some(siblings) = members.get(&pieces[k]) {
+                        // A fallback sibling is local to the matched finger iff
+                        // both `k` and `m` belong to the finger's own holder and
+                        // lie in the same precomputed `(net, holder)` component.
+                        let start_comp = finger_holder.and_then(|fh| {
+                            held_piece
+                                .as_ref()?
+                                .get(k)
+                                .copied()
+                                .flatten()
+                                .filter(|&(h, _)| h == fh)
+                        });
                         for &m in siblings {
                             if m == k {
                                 continue;
                             }
                             let sibling = &diff[m].0;
+                            let same_holder_path = start_comp.is_some()
+                                && held_piece
+                                    .as_ref()
+                                    .and_then(|hp| hp.get(m).copied().flatten())
+                                    == start_comp;
+                            let external =
+                                *landed_external || (diff_holders.is_some() && !same_holder_path);
                             for cut_layer in cut_layers {
                                 if !cut_layer.below.contains(layer) {
                                     continue;
                                 }
                                 let on: Vec<Rect> = {
-                                    let held = nets.of(layers, &cut_layer.name, net);
+                                    let held = nets.of(layers, None, &cut_layer.name, net);
                                     held.touching(sibling)
                                         .into_iter()
                                         .map(|i| held.rects[i])
@@ -320,37 +444,52 @@ pub fn cuts(
                                         .collect()
                                 };
                                 if !on.is_empty() {
-                                    hits.push((cut_layer, on));
+                                    hits.push((cut_layer, on, external));
                                 }
                             }
                         }
                     }
                 }
-                for (cut_layer, on) in hits {
+                for (cut_layer, on, external) in hits {
                     for cut in on {
                         let key = (cut_layer.name.clone(), cut);
-                        if !seen.insert(key.clone()) {
-                            continue;
+                        match seen.get_mut(&key) {
+                            Some(prev_ext) if !(*prev_ext && !external) => continue,
+                            Some(prev_ext) => *prev_ext = false,
+                            None => {
+                                seen.insert(key.clone(), external);
+                            }
                         }
-                        let (_, owners, held) = found.entry(key.clone()).or_insert_with(|| {
-                            order.push(key.clone());
-                            (net.clone(), Vec::new(), HashSet::new())
-                        });
-                        if held.insert(device) {
-                            owners.push(device);
+                        let (_, owners, owner_external) =
+                            found.entry(key.clone()).or_insert_with(|| {
+                                order.push(key.clone());
+                                (net.clone(), Vec::new(), HashMap::new())
+                            });
+                        match owner_external.get_mut(&device) {
+                            Some(prev_ext) => {
+                                if !external {
+                                    *prev_ext = false;
+                                }
+                            }
+                            None => {
+                                owners.push(device);
+                                owner_external.insert(device, external);
+                            }
                         }
                         if *last {
                             continue;
                         }
                         let above = &cut_layer.above;
                         if straps.contains(above) {
-                            let held = nets.of(layers, above, net);
+                            let held = nets.of(layers, None, above, net);
                             climbing.extend(
                                 held.touching(&cut)
                                     .into_iter()
                                     .map(|i| held.rects[i])
                                     .filter(|r| r.overlaps(&cut))
-                                    .map(|r| (above.clone(), r, net.clone(), false, None)),
+                                    .map(|r| {
+                                        (above.clone(), r, net.clone(), false, None, external)
+                                    }),
                             );
                         } else if above == top
                             && let Some((held, group, members)) = joined.get(net)
@@ -360,19 +499,28 @@ pub fn cuts(
                                 .into_iter()
                                 .filter(|&i| held.rects[i].overlaps(&cut))
                                 .map(|i| group[i])
-                                .filter(|g| !taken.contains(&(net.clone(), *g)))
+                                .filter(|g| {
+                                    taken
+                                        .get(&(net.clone(), *g))
+                                        .is_none_or(|&prev_ext| prev_ext && !external)
+                                })
                                 .collect();
                             let mut shapes: Vec<usize> = Vec::new();
                             for g in &new {
-                                taken.insert((net.clone(), *g));
+                                taken.insert((net.clone(), *g), external);
                                 shapes.extend(&members[g]);
                             }
                             shapes.sort_unstable();
-                            climbing.extend(
-                                shapes.into_iter().map(|i| {
-                                    (above.clone(), held.rects[i], net.clone(), true, None)
-                                }),
-                            );
+                            climbing.extend(shapes.into_iter().map(|i| {
+                                (
+                                    above.clone(),
+                                    held.rects[i],
+                                    net.clone(),
+                                    true,
+                                    None,
+                                    external,
+                                )
+                            }));
                         }
                     }
                 }
@@ -383,12 +531,14 @@ pub fn cuts(
     order
         .into_iter()
         .map(|key| {
-            let (net, owners, _) = found.remove(&key).expect("each found once");
+            let (net, owners, owner_external) = found.remove(&key).expect("each found once");
+            let external_fallback = owner_external.values().any(|&ext| ext);
             Cut {
                 layer: key.0,
                 rect: key.1,
                 net,
                 owners,
+                external_fallback,
             }
         })
         .collect()
@@ -828,14 +978,21 @@ pub fn strips(drawn: &[Vec<Land>], queries: &[StripQuery]) -> Vec<Strips> {
 /// past the side along its whole length; -1 where they don't cover the cut
 /// (the Python's `enclosure`).
 pub fn enclosure(cut: &Rect, shapes: &[Rect]) -> i64 {
+    enclosure_and_strips(cut, shapes).0
+}
+
+/// Computes [`enclosure`] together with each side's maximal achieved strip
+/// (`Some(strip)` when `reach > 0`, `None` when `reach == 0` or uncovered).
+fn enclosure_and_strips(cut: &Rect, shapes: &[Rect]) -> (i64, [Option<Rect>; 4]) {
     let covered =
         |r: &Rect| geometry::covered::<()>(r, shapes.iter().map(|s| Ok(*s))).unwrap_or(false);
     if !covered(cut) {
-        return -1;
+        return (-1, [None; 4]);
     }
     let [x0, y0, x1, y1] = [cut.x0, cut.y0, cut.x1, cut.y1].map(i128::from);
     let mut least: Option<i128> = None;
-    for side in 0..4 {
+    let mut achieved: [Option<Rect>; 4] = [None; 4];
+    for (side, slot) in achieved.iter_mut().enumerate() {
         let mut ends: Vec<i128> = shapes
             .iter()
             .map(|r| match side {
@@ -849,6 +1006,7 @@ pub fn enclosure(cut: &Rect, shapes: &[Rect]) -> i64 {
         ends.sort_unstable();
         ends.dedup();
         let mut reach = 0i128;
+        let mut last_strip = None;
         for d in ends {
             let strip = match side {
                 0 => (x0 - d, y0, x0, y1),
@@ -868,16 +1026,22 @@ pub fn enclosure(cut: &Rect, shapes: &[Rect]) -> i64 {
                 break;
             }
             reach = d;
+            last_strip = Some(strip);
         }
+        *slot = last_strip;
         least = Some(least.map_or(reach, |l: i128| l.min(reach)));
     }
-    i64::try_from(least.unwrap_or(0)).unwrap_or(i64::MAX)
+    (
+        i64::try_from(least.unwrap_or(0)).unwrap_or(i64::MAX),
+        achieved,
+    )
 }
 
 /// The cell's shapes by layer, to ask how a conductor encloses a cut,
 /// each net's shapes indexed where they are first asked for.
 pub struct Enclosures {
     layers: Layers,
+    holders: Option<HashMap<String, Vec<Option<usize>>>>,
     nets: Nets,
 }
 
@@ -885,6 +1049,21 @@ impl Enclosures {
     pub fn new(layers: Layers) -> Enclosures {
         Enclosures {
             layers,
+            holders: None,
+            nets: Nets::default(),
+        }
+    }
+
+    /// As [`Enclosures::new`], carrying parallel direct-instance holder
+    /// indices per layer so [`Enclosures::enclosure_with_holder`] can verify
+    /// that every enclosing conductor shape belongs to the same holder.
+    pub fn with_holders(
+        layers: Layers,
+        holders: HashMap<String, Vec<Option<usize>>>,
+    ) -> Enclosures {
+        Enclosures {
+            layers,
+            holders: Some(holders),
             nets: Nets::default(),
         }
     }
@@ -896,7 +1075,9 @@ impl Enclosures {
     /// refused, of the judgements only where a shape of the net was held to
     /// it.
     pub fn enclosure(&mut self, cut: &Rect, net: &str, layer: &str, touching: bool) -> Option<i64> {
-        let held = self.nets.of(&self.layers, layer, net);
+        let held = self
+            .nets
+            .of(&self.layers, self.holders.as_ref(), layer, net);
         // The judgements' Python grew the cut only to hold a shape of its
         // net to it.
         if !touching && held.rects.is_empty() {
@@ -910,6 +1091,49 @@ impl Enclosures {
             .filter(|r| touching || r.overlaps(&reach))
             .collect();
         Some(enclosure(cut, &near))
+    }
+
+    /// As [`Enclosures::enclosure`], returning `Some((enclosure_nm, holder))`
+    /// where `holder` equals `expected` iff `expected` is `Some(inst)` and
+    /// every near shape on `layer` overlapping `cut` or any of the four
+    /// maximal achieved side strips belongs to `Some(inst)`.
+    pub fn enclosure_with_holder(
+        &mut self,
+        cut: &Rect,
+        net: &str,
+        layer: &str,
+        touching: bool,
+        expected: Option<usize>,
+    ) -> Option<(i64, Option<usize>)> {
+        let held = self
+            .nets
+            .of(&self.layers, self.holders.as_ref(), layer, net);
+        if !touching && held.rects.is_empty() {
+            return Some((enclosure(cut, &[]), expected));
+        }
+        let reach = cut.checked_grown(REACH_NM, REACH_NM)?.ok()?;
+        let near_indices: Vec<usize> = held
+            .touching(&reach)
+            .into_iter()
+            .filter(|&i| touching || held.rects[i].overlaps(&reach))
+            .collect();
+        let near: Vec<Rect> = near_indices.iter().map(|&i| held.rects[i]).collect();
+        let (value, strips) = enclosure_and_strips(cut, &near);
+        let holder = expected.filter(|&inst| {
+            if self.holders.is_none() {
+                return false;
+            }
+            for &i in &near_indices {
+                let r = &held.rects[i];
+                let contributes =
+                    r.overlaps(cut) || strips.iter().flatten().any(|strip| r.overlaps(strip));
+                if contributes && held.holders.get(i).copied().flatten() != Some(inst) {
+                    return false;
+                }
+            }
+            true
+        });
+        Some((value, holder))
     }
 }
 

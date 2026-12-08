@@ -501,3 +501,575 @@ fn mirrored_fill_of_strips_carries_the_frames_that_it_names() {
     with_mirrored_fill(&mut one, &flagged.encode_to_vec()).expect("reads one frame's");
     assert!(one.mirrored_fill[0].frames.is_empty());
 }
+
+/// Direct tested-child resolution maps each level-1 instance to its exact
+/// declared field and target (never substituting another field with identical
+/// generator, parameters, and cell bytes), ignores children placed inside a
+/// parent-owned subcell (`UNIT/X3`), verifies cell fingerprints, and attaches
+/// `(field, child)` onto findings, stated single cuts, and stated matched cuts.
+#[test]
+fn tested_children_resolves_exact_field_without_borrowing_and_ignores_nested_subcell() {
+    use cell_rust_proto::ledare::{
+        Cell as CellMessage, Geometry, Library, Placement, Rect as RectMessage, Shape, cell,
+    };
+    use declarations_rust_proto::ledare::procedural::{
+        Declarations, Instance as DeclInstance, Part as DeclPart, part as decl_part,
+    };
+    use report_rust_proto::ledare::{
+        FindingPart, StatedCutPart, StatedMatchedCuts, StatedSingleCuts,
+    };
+
+    let make_shape = |layer: &str, x1: i64| Shape {
+        layer: layer.to_owned(),
+        net: "a".to_owned(),
+        rect: buffa::MessageField::some(RectMessage {
+            x0: 0,
+            y0: 0,
+            x1,
+            y1: 500,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let child_cell = CellMessage {
+        name: "leaf_cell".to_owned(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![make_shape("m1", 500)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let unit_cell = CellMessage {
+        name: "unit_subcell".to_owned(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "X3".to_owned(),
+                cell: "leaf_cell".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top_cell = CellMessage {
+        name: "top".to_owned(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![
+                Placement {
+                    name: "X2".to_owned(),
+                    cell: "leaf_cell".to_owned(),
+                    x: 2000,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X1".to_owned(),
+                    cell: "leaf_cell".to_owned(),
+                    ..Default::default()
+                },
+                Placement {
+                    name: "UNIT".to_owned(),
+                    cell: "unit_subcell".to_owned(),
+                    x: 4000,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let parent_bytes = Library {
+        top: "top".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        cells: vec![top_cell, child_cell.clone(), unit_cell],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let parent_tree = Tree::read(parent_bytes).expect("parent tree reads");
+
+    let tested_child_bytes = Library {
+        top: "leaf_cell".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        cells: vec![child_cell],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let altered_child_bytes = Library {
+        top: "leaf_cell".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        cells: vec![CellMessage {
+            name: "leaf_cell".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![make_shape("m1", 600)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let wrong_pdk_bytes = Library {
+        top: "leaf_cell".to_owned(),
+        pdk: "sky130A".to_owned(),
+        cells: vec![CellMessage {
+            name: "leaf_cell".to_owned(),
+            body: Some(cell::Body::Geometry(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    // Two declared fields with identical child cell bytes: `X1 -> first`, `X2 -> second`.
+    // `UNIT` is a parent-owned subcell, NOT declared as a child field.
+    let decl_bytes = Declarations {
+        parts: vec![
+            DeclPart {
+                name: "X1".to_owned(),
+                part: Some(decl_part::Part::Instance(Box::new(DeclInstance {
+                    child: "first".to_owned(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            DeclPart {
+                name: "X2".to_owned(),
+                part: Some(decl_part::Part::Instance(Box::new(DeclInstance {
+                    child: "second".to_owned(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    let make_package = |x1_mod: &str, x2_mod: Option<&str>| -> Package {
+        use circuit_rust_proto::ledare::{Instance, Module, Netlist, module};
+        let mut instances = vec![Instance {
+            name: "X1".to_owned(),
+            module: x1_mod.to_owned(),
+            ..Default::default()
+        }];
+        if let Some(m2) = x2_mod {
+            instances.push(Instance {
+                name: "X2".to_owned(),
+                module: m2.to_owned(),
+                ..Default::default()
+            });
+        }
+        Package {
+            top: "top".to_owned(),
+            modules: vec![Module {
+                name: "top".to_owned(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    };
+    let matching_pkg = make_package("leaf_cell", Some("leaf_cell"));
+
+    // Case 1: Both fields verified -> exact per-field targets sorted by instance, UNIT ignored.
+    let both = ChildInputs {
+        declarations: Some(decl_bytes.clone()),
+        tested: vec![
+            TestedChildInput {
+                field: "first".to_owned(),
+                target: "//pkg:block".to_owned(),
+                cells: tested_child_bytes.clone(),
+            },
+            TestedChildInput {
+                field: "second".to_owned(),
+                target: "//pkg:variant".to_owned(),
+                cells: tested_child_bytes.clone(),
+            },
+        ],
+    };
+    let resolved =
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &both).expect("resolves");
+    let summary: Vec<(&str, &str, &str)> = resolved
+        .iter()
+        .map(|t| (t.instance.as_str(), t.field.as_str(), t.target.as_str()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("X1", "first", "//pkg:block"),
+            ("X2", "second", "//pkg:variant"),
+        ]
+    );
+
+    // Attach onto findings, stated single cuts, and stated matched cuts.
+    let mut report = SignoffReport {
+        findings: vec![SignoffFinding {
+            parts: vec![
+                FindingPart {
+                    instance: "X1".to_owned(),
+                    ..Default::default()
+                },
+                FindingPart {
+                    instance: "X2".to_owned(),
+                    ..Default::default()
+                },
+                FindingPart {
+                    instance: "UNIT".to_owned(),
+                    ..Default::default()
+                },
+                FindingPart::default(),
+            ],
+            ..Default::default()
+        }],
+        stated: vec![StatedSingleCuts {
+            parts: vec![
+                StatedCutPart {
+                    instance: "X1".to_owned(),
+                    ..Default::default()
+                },
+                StatedCutPart {
+                    instance: "X2".to_owned(),
+                    ..Default::default()
+                },
+                StatedCutPart {
+                    instance: "UNIT".to_owned(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        stated_matched_cuts: vec![
+            StatedMatchedCuts {
+                instance: "X2".to_owned(),
+                ..Default::default()
+            },
+            StatedMatchedCuts {
+                instance: "UNIT".to_owned(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    attach_tested_children(&mut report, resolved);
+    assert_eq!(report.tested_children.len(), 2);
+    let f_fields: Vec<(&str, &str, &str)> = report.findings[0]
+        .parts
+        .iter()
+        .map(|p| (p.instance.as_str(), p.field.as_str(), p.child.as_str()))
+        .collect();
+    assert_eq!(
+        f_fields,
+        [
+            ("X1", "first", "//pkg:block"),
+            ("X2", "second", "//pkg:variant"),
+            ("UNIT", "", ""),
+            ("", "", ""),
+        ]
+    );
+    let s_fields: Vec<(&str, &str, &str)> = report.stated[0]
+        .parts
+        .iter()
+        .map(|p| (p.instance.as_str(), p.field.as_str(), p.child.as_str()))
+        .collect();
+    assert_eq!(
+        s_fields,
+        [
+            ("X1", "first", "//pkg:block"),
+            ("X2", "second", "//pkg:variant"),
+            ("UNIT", "", ""),
+        ]
+    );
+    assert_eq!(
+        (
+            report.stated_matched_cuts[0].field.as_str(),
+            report.stated_matched_cuts[0].child.as_str(),
+            report.stated_matched_cuts[1].field.as_str(),
+            report.stated_matched_cuts[1].child.as_str(),
+        ),
+        ("second", "//pkg:variant", "", "")
+    );
+
+    // Case 2: `second` omits `--tested` -> X2 NEVER borrows `first`'s identical cell!
+    let missing_second = ChildInputs {
+        declarations: Some(decl_bytes.clone()),
+        tested: vec![TestedChildInput {
+            field: "first".to_owned(),
+            target: "//pkg:block".to_owned(),
+            cells: tested_child_bytes.clone(),
+        }],
+    };
+    let resolved_missing =
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &missing_second)
+            .expect("resolves");
+    assert_eq!(resolved_missing.len(), 1);
+    assert_eq!(
+        (
+            resolved_missing[0].instance.as_str(),
+            resolved_missing[0].field.as_str(),
+            resolved_missing[0].target.as_str()
+        ),
+        ("X1", "first", "//pkg:block")
+    );
+
+    // Case 3: `second`'s `--tested` cell differs (fingerprint mismatch) -> X2 unverified!
+    let mismatched_second = ChildInputs {
+        declarations: Some(decl_bytes.clone()),
+        tested: vec![
+            TestedChildInput {
+                field: "first".to_owned(),
+                target: "//pkg:block".to_owned(),
+                cells: tested_child_bytes.clone(),
+            },
+            TestedChildInput {
+                field: "second".to_owned(),
+                target: "//pkg:variant".to_owned(),
+                cells: altered_child_bytes,
+            },
+        ],
+    };
+    let resolved_mismatch =
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &mismatched_second)
+            .expect("resolves");
+    assert_eq!(resolved_mismatch.len(), 1);
+    assert_eq!(resolved_mismatch[0].instance, "X1");
+
+    // Case 4: Equal layout geometry and fingerprint, but circuit instance X2
+    // instantiates a different module (or is missing from circuit) -> X2 is NOT certified!
+    let wrong_module_pkg = make_package("leaf_cell", Some("other_module"));
+    let resolved_wrong_mod =
+        resolve_tested_children(&parent_tree, &wrong_module_pkg, "gf180mcuD", &both)
+            .expect("resolves");
+    assert_eq!(resolved_wrong_mod.len(), 1);
+    assert_eq!(resolved_wrong_mod[0].instance, "X1");
+
+    let missing_circuit_inst_pkg = make_package("leaf_cell", None);
+    let resolved_missing_inst =
+        resolve_tested_children(&parent_tree, &missing_circuit_inst_pkg, "gf180mcuD", &both)
+            .expect("resolves");
+    assert_eq!(resolved_missing_inst.len(), 1);
+    assert_eq!(resolved_missing_inst[0].instance, "X1");
+
+    // Case 5: Identical cell geometry/fingerprint under a DIFFERENT top cell name -> NOT certified!
+    let renamed_tested_bytes = Library {
+        top: "renamed_leaf".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        cells: vec![CellMessage {
+            name: "renamed_leaf".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![make_shape("m1", 500)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let renamed_inputs = ChildInputs {
+        declarations: Some(decl_bytes.clone()),
+        tested: vec![TestedChildInput {
+            field: "first".to_owned(),
+            target: "//pkg:block".to_owned(),
+            cells: renamed_tested_bytes,
+        }],
+    };
+    assert!(
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &renamed_inputs)
+            .expect("resolves")
+            .is_empty()
+    );
+
+    // Case 6: Wrong PDK on `--tested` is refused.
+    let bad_pdk = ChildInputs {
+        declarations: Some(decl_bytes.clone()),
+        tested: vec![TestedChildInput {
+            field: "first".to_owned(),
+            target: "//pkg:block".to_owned(),
+            cells: wrong_pdk_bytes,
+        }],
+    };
+    let err = resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &bad_pdk)
+        .expect_err("wrong PDK refused");
+    assert_eq!(err.class, "ValueError");
+    assert!(err.words.contains("sky130A"), "{}", err.words);
+
+    // Case 7: Duplicate `--tested` entries for the same field are refused (both with
+    // and without `--declarations`) rather than silently overwriting the earlier entry.
+    for decl in [Some(decl_bytes), None] {
+        let dup_tested = ChildInputs {
+            declarations: decl,
+            tested: vec![
+                TestedChildInput {
+                    field: "first".to_owned(),
+                    target: "//pkg:block".to_owned(),
+                    cells: tested_child_bytes.clone(),
+                },
+                TestedChildInput {
+                    field: "first".to_owned(),
+                    target: "//pkg:other".to_owned(),
+                    cells: tested_child_bytes.clone(),
+                },
+            ],
+        };
+        let err = resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &dup_tested)
+            .expect_err("duplicate --tested field refused");
+        assert_eq!(err.class, "ValueError");
+        assert!(
+            err.words.contains("first") && err.words.contains("twice"),
+            "{}",
+            err.words
+        );
+    }
+}
+
+/// Circuit-only mode (`measure_circuit`, no layout and no `--tested`) records
+/// direct `instance` on circuit finding parts and leaves `tested_children`,
+/// `field`, and `child` empty.
+#[test]
+fn circuit_mode_keeps_instance_and_leaves_tested_child_fields_empty() {
+    use circuit_rust_proto::ledare::{
+        Connection, Device, Instance, Intent, Module, Mosfet, Netlist, Package, Polarity, Port,
+        SpeedCritical, device, intent, module, port,
+    };
+    use signoff_rust_proto::ledare::{
+        FanoutLimit, MosCapacitorArea, MosCapacitorAreaLimit, SpeedCriticalFanout, WellBias,
+        mos_capacitor_area, speed_critical_fanout, well_bias,
+    };
+
+    let child_mod = Module {
+        name: "child".to_owned(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![
+                // PMOS with body tied to internal `mid` (well_bias) AND MOS cap (d == s != g)
+                // AND gate on speed-critical net `c` (fanout 2 > limit 1).
+                Device {
+                    name: "M1".to_owned(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "a".to_owned(),
+                        g: "c".to_owned(),
+                        s: "a".to_owned(),
+                        b: "mid".to_owned(),
+                        polarity: Polarity::PMOS.into(),
+                        finger_width_nm: 20_000,
+                        length_nm: 10_000,
+                        fingers: 1,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "M2".to_owned(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "a".to_owned(),
+                        g: "c".to_owned(),
+                        s: "b".to_owned(),
+                        b: "vdd".to_owned(),
+                        polarity: Polarity::PMOS.into(),
+                        finger_width_nm: 1000,
+                        length_nm: 200,
+                        fingers: 1,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            intents: vec![Intent {
+                kind: Some(intent::Kind::SpeedCritical(Box::new(SpeedCritical {
+                    net: "c".to_owned(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top_mod = Module {
+        name: "top".to_owned(),
+        ports: vec![Port {
+            name: "vdd".to_owned(),
+            role: port::Role::SUPPLY.into(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: vec![Instance {
+                name: "X1".to_owned(),
+                module: "child".to_owned(),
+                connections: vec![Connection {
+                    port: "vdd".to_owned(),
+                    net: "vdd".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let pkg_bytes = Package {
+        top: "top".to_owned(),
+        modules: vec![top_mod, child_mod],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let pdk_bytes = Pdk {
+        name: "gf180mcuD".to_owned(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let config_bytes = SignoffToolConfig {
+        well_bias: buffa::MessageField::some(WellBias {
+            answer: Some(well_bias::Answer::Limits(Box::default())),
+            source: "wb".to_owned(),
+            ..Default::default()
+        }),
+        mos_capacitor_area: buffa::MessageField::some(MosCapacitorArea {
+            answer: Some(mos_capacitor_area::Answer::Limits(Box::new({
+                let mut lim = MosCapacitorAreaLimit::default();
+                let q = lim.at_most.get_or_insert_default();
+                q.value = Some(100.0);
+                q.unit = Some("um^2".to_owned());
+                lim
+            }))),
+            source: "mc".to_owned(),
+            ..Default::default()
+        }),
+        speed_critical_fanout: buffa::MessageField::some(SpeedCriticalFanout {
+            answer: Some(speed_critical_fanout::Answer::Limits(Box::new(
+                FanoutLimit {
+                    at_most: 1,
+                    ..Default::default()
+                },
+            ))),
+            source: "scf".to_owned(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    let report = measure_circuit(&Files {
+        cells: &|| unreachable!("circuit mode reads no cells"),
+        circuit: &|| Ok(pkg_bytes.clone()),
+        descriptor: &|| Ok(pdk_bytes.clone()),
+        config: &|| Ok(config_bytes.clone()),
+        bins: &|_| unreachable!("device_sizes doesn't run"),
+    })
+    .expect("circuit report measures");
+
+    assert!(report.tested_children.is_empty());
+    let hazards: Vec<&str> = report.findings.iter().map(|f| f.hazard.as_str()).collect();
+    assert_eq!(
+        hazards,
+        ["well_bias", "mos_capacitor_area", "speed_critical_fanout"]
+    );
+    for f in &report.findings {
+        assert_eq!(f.parts.len(), 1, "hazard={}", f.hazard);
+        assert_eq!(f.parts[0].instance, "X1", "hazard={}", f.hazard);
+        assert_eq!(f.parts[0].field, "", "hazard={}", f.hazard);
+        assert_eq!(f.parts[0].child, "", "hazard={}", f.hazard);
+    }
+}

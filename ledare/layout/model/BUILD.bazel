@@ -160,6 +160,37 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
+# Deterministic cell fingerprinting of a `cell_tree::Tree` (`rebuilt` and
+# `fingerprints`), shared by the matching check and the sign-off program
+# without `signoff_program` depending on `matching_check`, and kept beside
+# `cell_tree` so editing it does not rebuild layout drawing.
+rust_library(
+    name = "cell_fingerprint_rust",
+    srcs = [
+        "cell_fingerprint.rs",
+        "cell_fingerprint_tests.rs",
+    ],
+    crate_name = "cell_fingerprint",
+    crate_root = "cell_fingerprint.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":cell_library_rust",
+        ":cell_tree_rust",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "cell_fingerprint_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_fingerprint_rust",
+    edition = RUST_EDITION,
+)
+
 # cell.proto's descriptors, with its imports', by which the children's
 # libraries are compared as Python's protobuf compares them
 # (library_key.rs).

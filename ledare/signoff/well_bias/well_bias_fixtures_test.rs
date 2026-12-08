@@ -16,7 +16,9 @@
 use std::collections::BTreeMap;
 
 use pdk_rust_proto::ledare::Unchecked;
-use report_rust_proto::ledare::{SignoffFinding, SignoffReport};
+use report_rust_proto::ledare::{
+    FindingPart, SignoffFinding, SignoffReport, WellBiasPart, finding_part,
+};
 use signoff_fixtures::{cells, circuit, circuit_report, pdk, report, signoff};
 use signoff_rust_proto::ledare::{WellBias, well_bias as answer};
 use well_bias::{Error, Junctions, findings};
@@ -239,8 +241,19 @@ fn rings(fixture: &str) -> (Vec<SignoffFinding>, usize) {
 /// `around`, on `place`, its net `net`: of gf180mcuD's well bias, its
 /// source, a rule's, not a guideline's, whatever LU.9's answer says, as the
 /// I/O rules' second ring is, with no figure and no point, of its net and
-/// no device.
-fn second(item: &str, around: &str, place: &str, net: &str) -> SignoffFinding {
+/// no device, plus its provenance part.
+#[allow(clippy::too_many_arguments)]
+fn second(
+    item: &str,
+    around: &str,
+    place: &str,
+    net: &str,
+    instance: &str,
+    local_item: &str,
+    actual_role: &str,
+    port_fed: bool,
+    local_net: &str,
+) -> SignoffFinding {
     SignoffFinding {
         hazard: HAZARD.to_string(),
         item: item.to_string(),
@@ -251,6 +264,22 @@ fn second(item: &str, around: &str, place: &str, net: &str) -> SignoffFinding {
              for a SUPPLY port's net, as the I/O latch-up rules ask a second ring's"
         ),
         nets: vec![net.to_string()],
+        parts: vec![FindingPart {
+            instance: instance.to_string(),
+            local_item: local_item.to_string(),
+            detail: Some(finding_part::Detail::WellBias(Box::new(WellBiasPart {
+                n_well: true,
+                second_ring: true,
+                rule: "LU.9".to_string(),
+                wanted_role: "SUPPLY".to_string(),
+                actual_role: actual_role.to_string(),
+                port_fed,
+                local_net: local_net.to_string(),
+                around: around.to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }
@@ -265,14 +294,19 @@ fn a_second_ring_on_a_supply_port_passes() {
 #[test]
 fn a_second_ring_on_another_net_falls_short() {
     assert!(!rules().source.is_empty());
-    for (net, place) in [
-        ("g", "g, a SIGNAL port"),
-        ("vss", "vss, a GROUND port"),
-        ("mid", "mid, no port"),
+    for (net, place, role) in [
+        ("g", "g, a SIGNAL port", "SIGNAL"),
+        ("vss", "vss, a GROUND port", "GROUND"),
+        ("mid", "mid, no port", ""),
     ] {
         assert_eq!(
             rings(&format!("ringed_{net}")),
-            (vec![second("second", "guard", place, net)], 1),
+            (
+                vec![second(
+                    "second", "guard", place, net, "", "second", role, false, net
+                )],
+                1
+            ),
             "{net}"
         );
     }
@@ -286,7 +320,17 @@ fn a_flattened_subcells_second_ring_is_held_by_its_path() {
     assert_eq!(
         rings("flattened_mid"),
         (
-            vec![second("first/second", "first/guard", "mid, no port", "mid")],
+            vec![second(
+                "first/second",
+                "first/guard",
+                "mid, no port",
+                "mid",
+                "",
+                "first/second",
+                "",
+                false,
+                "mid",
+            )],
             1
         )
     );
@@ -302,7 +346,17 @@ fn a_childs_second_ring_is_held_where_its_parent_joins_it() {
     assert_eq!(
         rings("child_ring_a"),
         (
-            vec![second("X1:second", "guard", "a, a SIGNAL port", "a")],
+            vec![second(
+                "X1:second",
+                "guard",
+                "a, a SIGNAL port",
+                "a",
+                "X1",
+                "second",
+                "SIGNAL",
+                true,
+                "vdd",
+            )],
             1
         )
     );

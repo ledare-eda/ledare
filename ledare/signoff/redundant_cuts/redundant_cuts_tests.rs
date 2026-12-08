@@ -27,6 +27,8 @@ fn cut(path: &str, rect: Rect, net: &str) -> Cut {
         } else {
             format!("{path}/{net}")
         },
+        serial: 0,
+        holder: None,
     }
 }
 
@@ -53,6 +55,8 @@ fn layer() -> Layer {
             (rect(0, 0, 1000, 300), text("a")),
             (rect(0, 1000, 1000, 1300), text("b")),
         ],
+        low_holders: vec![],
+        high_holders: vec![],
     }
 }
 
@@ -156,6 +160,8 @@ fn connections_of_one_item_and_an_undrawn_layer() {
         cuts: vec![],
         lows: vec![],
         highs: vec![],
+        low_holders: vec![],
+        high_holders: vec![],
     };
     let (found, _) = findings(&[two, empty], &Statements::default());
     assert_eq!(found.len(), 1);
@@ -201,6 +207,7 @@ fn a_cut_that_a_size_sets() {
         key,
         Sized {
             device: text("MD3"),
+            local_device: text("MD3"),
             terminal: text("source"),
         },
     );
@@ -230,6 +237,7 @@ fn a_size_s_reasons() {
     let reason = |device: &str, terminal: &str| {
         Sized {
             device: text(device),
+            local_device: text(device),
             terminal: text(terminal),
         }
         .reason("mcon")

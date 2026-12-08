@@ -5,6 +5,9 @@
 //! it; the report as a whole is held to the Python's by every block's
 //! report and by matching_test.py's fixtures, run through the program.
 
+use buffa::Message;
+use cell_rust_proto::ledare::{Cell as CellMessage, Rect as CellRect, cell as cell_body};
+
 use super::*;
 
 /// The presets' intents by their numbers (intents.py's `MINIMAL`,

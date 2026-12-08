@@ -19,6 +19,7 @@ fn cut(owners: &[&str], x: i64) -> MatchedCut {
         rect: rect(x, 0, x + 260, 260),
         net: "rail".to_string(),
         owners: owners.iter().map(|o| o.to_string()).collect(),
+        external_fallback: false,
     }
 }
 
@@ -646,4 +647,1293 @@ fn multi_unit_matched_resistor_checks_strip_count_against_multiplier() {
              where the device has 2"
         ]
     );
+}
+
+fn matched_hazard() -> MatchedCuts {
+    MatchedCuts {
+        answer: Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(
+            Box::new(pdk_rust_proto::ledare::MatchedCutRules {
+                enclosures: vec![pdk_rust_proto::ledare::CutEnclosure {
+                    cut: "contact".to_string(),
+                    layer: "m1".to_string(),
+                    enclosure_nm: 120,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        )),
+        source: "matched test".to_string(),
+        guideline: true,
+        ..Default::default()
+    }
+}
+
+/// A matched resistor placed inside a child cell under every rotation (0/90/180/270)
+/// and mirror produces holder-frame `MatchedCutPart` and `StatedMatchedCuts` identical
+/// to the child's standalone report; and when the parent adds metal over one failing
+/// cut of the same item while another cut fails worse inside the child alone, BOTH
+/// parts are preserved on `SignoffFinding.parts`.
+#[test]
+fn matched_cuts_provenance_all_orientations_and_mixed_child_parent_failure() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist};
+    use parameters_rust_proto::ledare::NoMatchedEnclosures;
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = matched_hazard();
+
+    // Child has matched R1 (head c0 fails at 40 nm, head c1 fails at 100 nm vs 120 nm)
+    // and matched R2 declined by `no_matched_enclosures`.
+    let (mut s1, [c0, c1]) = draw_strip(0, 1000, 5000, "a", "b", 40, &["res_mk"], true);
+    // Widen c1's m1 pad to 100 nm enclosure (still failing < 120 nm, better than c0's 40 nm).
+    for s in &mut s1 {
+        if s.layer == "m1" && s.net == "b" {
+            s.rect = MessageField::some(cell_rust_proto::ledare::Rect {
+                x0: c1.x0 - 100,
+                y0: c1.y0 - 100,
+                x1: c1.x1 + 100,
+                y1: c1.y1 + 100,
+                ..Default::default()
+            });
+        }
+    }
+    let (s2, _) = draw_strip(3000, 1000, 5000, "c", "d", 40, &["res_mk"], true);
+    let mut child_shapes = s1;
+    child_shapes.extend(s2);
+
+    let child_geom = Geometry {
+        shapes: child_shapes,
+        no_matched_enclosures: vec![NoMatchedEnclosures {
+            devices: vec!["R2".to_string()],
+            why: Some("child waives R2".to_string()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![
+                resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+                resistor_device("R2", "ppolyf_u_1k", "c", "d", 1000, 5000, 1),
+            ],
+            intents: vec![match_intent(&["R1"]), match_intent(&["R2"])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone child reads");
+    let standalone_findings = standalone.matched_findings(&hazard).unwrap();
+    assert_eq!(standalone_findings.len(), 1);
+    assert_eq!(standalone_findings[0].parts.len(), 2);
+    let standalone_parts: Vec<FindingPart> = standalone_findings[0]
+        .parts
+        .iter()
+        .map(|p| {
+            let mut copy = p.clone();
+            copy.instance.clear();
+            copy.transform = MessageField::none();
+            copy
+        })
+        .collect();
+    let standalone_stated = standalone.matched_stated(&hazard).unwrap();
+    assert_eq!(standalone_stated.len(), 1);
+
+    // Every rotation x mirror placement produces identical holder-frame parts & stated metadata.
+    for rotation in [0_i32, 90, 180, 270] {
+        for mirror in [false, true] {
+            let parent_lib = Library {
+                top: "top".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                cells: vec![
+                    CellMessage {
+                        name: "top".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(Geometry {
+                            placements: vec![Placement {
+                                name: "X1".to_string(),
+                                cell: "child".to_string(),
+                                x: 7500,
+                                y: -3200,
+                                rotation,
+                                mirror,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    CellMessage {
+                        name: "child".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let parent_pkg = Package {
+                top: "top".to_string(),
+                modules: vec![
+                    Module {
+                        name: "top".to_string(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            instances: vec![Instance {
+                                name: "X1".to_string(),
+                                module: "child".to_string(),
+                                connections: vec![
+                                    Connection {
+                                        port: "a".to_string(),
+                                        net: "in_a".to_string(),
+                                        ..Default::default()
+                                    },
+                                    Connection {
+                                        port: "b".to_string(),
+                                        net: "in_b".to_string(),
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    child_mod.clone(),
+                ],
+                ..Default::default()
+            };
+            let parent = Cells::read(
+                parent_lib.encode_to_vec(),
+                parent_pkg.encode_to_vec(),
+                &pdk_bytes,
+            )
+            .expect("parent reads");
+            let found = parent.matched_findings(&hazard).unwrap();
+            assert_eq!(found.len(), 1, "rot={rotation} mirror={mirror}");
+            assert_eq!(found[0].item, "X1:R1: contact");
+            let normalized: Vec<FindingPart> = found[0]
+                .parts
+                .iter()
+                .map(|p| {
+                    assert_eq!(p.instance, "X1", "rot={rotation} mirror={mirror}");
+                    let mut copy = p.clone();
+                    copy.instance.clear();
+                    copy.transform = MessageField::none();
+                    copy
+                })
+                .collect();
+            assert_eq!(
+                normalized, standalone_parts,
+                "rot={rotation} mirror={mirror}"
+            );
+
+            let stated = parent.matched_stated(&hazard).unwrap();
+            assert_eq!(stated.len(), 1);
+            assert_eq!(stated[0].instance, "X1");
+            assert_eq!(stated[0].local_path, "");
+            assert_eq!(stated[0].local_devices, ["R2"]);
+            assert_eq!(stated[0].cuts, standalone_stated[0].cuts);
+        }
+    }
+
+    // Parent adds m1 shape overlapping c1 (placed at +1000, +2000) while c0 stays
+    // untouched inside X1 (worse at 40 nm vs c1's 100 nm): BOTH parts stay on the
+    // finding — c0 attributed to X1 in child frame, c1 attributed to parent ("") in top frame.
+    let c1_top = Rect {
+        x0: c1.x0 + 1000,
+        y0: c1.y0 + 2000,
+        x1: c1.x1 + 1000,
+        y1: c1.y1 + 2000,
+    };
+    let mixed_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape_msg(
+                        "m1",
+                        Rect {
+                            x0: c1_top.x0 - 100,
+                            y0: c1_top.y0 - 100,
+                            x1: c1_top.x1 + 100,
+                            y1: c1_top.y1 + 100,
+                        },
+                        "in_b",
+                    )],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        x: 1000,
+                        y: 2000,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mixed_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![
+                            Connection {
+                                port: "a".to_string(),
+                                net: "in_a".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "b".to_string(),
+                                net: "in_b".to_string(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let mixed = Cells::read(
+        mixed_lib.encode_to_vec(),
+        mixed_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("mixed reads");
+    let mixed_findings = mixed.matched_findings(&hazard).unwrap();
+    assert_eq!(mixed_findings.len(), 1);
+    assert_eq!(mixed_findings[0].parts.len(), 2);
+    let parent_part = mixed_findings[0]
+        .parts
+        .iter()
+        .find(|p| p.instance.is_empty())
+        .expect("parent part for c1");
+    let child_part = mixed_findings[0]
+        .parts
+        .iter()
+        .find(|p| p.instance == "X1")
+        .expect("child part for c0");
+    assert_eq!(parent_part.local_item, "X1:R1: contact");
+    assert_eq!(child_part.local_item, "R1: contact");
+    let Some(finding_part::Detail::MatchedCut(pm)) = &parent_part.detail else {
+        panic!("expected MatchedCut detail");
+    };
+    let Some(finding_part::Detail::MatchedCut(cm)) = &child_part.detail else {
+        panic!("expected MatchedCut detail");
+    };
+    assert_eq!((pm.enclosure_nm, pm.required_nm), (100, 120));
+    assert_eq!(pm.cut.as_option(), Some(&proto_rect(&c1_top)));
+    assert_eq!((cm.enclosure_nm, cm.required_nm), (40, 120));
+    assert_eq!(cm.cut.as_option(), Some(&proto_rect(&c0)));
+}
+
+/// A failing `matched_cuts` cut inside child `X1` whose metal is shared with a
+/// parent matched device (`R_top`) serves BOTH `X1:R1` (displayed first) and
+/// `R_top`: even though the cut and its immediate `m1`/`m2` pads lie inside
+/// `X1`, holder attribution must require ALL participating owners to belong to
+/// `X1` and therefore assign the shared cut's part to the parent (`instance = ""`).
+#[test]
+fn matched_cuts_shared_cut_with_parent_owner_clears_child_holder() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = MatchedCuts {
+        answer: Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(
+            Box::new(pdk_rust_proto::ledare::MatchedCutRules {
+                enclosures: vec![
+                    pdk_rust_proto::ledare::CutEnclosure {
+                        cut: "contact".to_string(),
+                        layer: "m1".to_string(),
+                        enclosure_nm: 120,
+                        ..Default::default()
+                    },
+                    pdk_rust_proto::ledare::CutEnclosure {
+                        cut: "via1".to_string(),
+                        layer: "m1".to_string(),
+                        enclosure_nm: 120,
+                        ..Default::default()
+                    },
+                    pdk_rust_proto::ledare::CutEnclosure {
+                        cut: "via1".to_string(),
+                        layer: "m2".to_string(),
+                        enclosure_nm: 120,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+        )),
+        source: "shared cut test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    // Child X1 has matched R1 (with passing 140 nm contacts) plus a failing via1
+    // (40 nm m2 enclosure) sitting on R1's own `a`-head m1 pad inside X1.
+    let (mut child_shapes, [c0, _]) = draw_strip(0, 1000, 5000, "a", "b", 140, &["res_mk"], true);
+    let shared_via1 = Rect {
+        x0: c0.x0 - 20,
+        y0: c0.y0 - 20,
+        x1: c0.x1 + 20,
+        y1: c0.y1 + 20,
+    };
+    child_shapes.push(shape_msg("via1", shared_via1, "a"));
+    child_shapes.push(shape_msg(
+        "m2",
+        Rect {
+            x0: shared_via1.x0 - 40,
+            y0: shared_via1.y0 - 40,
+            x1: shared_via1.x1 + 40,
+            y1: shared_via1.y1 + 40,
+        },
+        "a",
+    ));
+
+    // Parent has matched R_top on net `net_a` (with passing 140 nm contacts) and
+    // an m1 strap joining R_top's `net_a` head to X1's `a`-head m1 pad — WITHOUT
+    // touching `shared_via1` or its 40 nm `m2` enclosure directly!
+    let (mut parent_shapes, [p0, _]) =
+        draw_strip(4000, 1000, 5000, "net_a", "net_c", 140, &["res_mk"], true);
+    // Bridge m1 between X1's m1 pad (right edge c0.x1 + 140) and R_top's m1 pad
+    // (left edge p0.x0 - 140), keeping clear of `shared_via1` itself.
+    parent_shapes.push(shape_msg(
+        "m1",
+        Rect {
+            x0: c0.x1 + 130,
+            y0: c0.y0,
+            x1: p0.x0 - 130,
+            y1: c0.y1,
+        },
+        "net_a",
+    ));
+
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![resistor_device(
+                "R1",
+                "ppolyf_u_1k",
+                "a",
+                "b",
+                1000,
+                5000,
+                1,
+            )],
+            intents: vec![match_intent(&["R1"])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: parent_shapes,
+                    // Waive `R_top` so `held_by` displays `X1:R1` first while
+                    // `cut.owners` still includes both `R_top` and `X1:R1`.
+                    no_matched_enclosures: vec![
+                        parameters_rust_proto::ledare::NoMatchedEnclosures {
+                            devices: vec!["R_top".to_string()],
+                            why: Some("waive parent resistor".to_string()),
+                            ..Default::default()
+                        },
+                    ],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: child_shapes,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    devices: vec![resistor_device(
+                        "R_top",
+                        "ppolyf_u_1k",
+                        "net_a",
+                        "net_c",
+                        1000,
+                        5000,
+                        1,
+                    )],
+                    intents: vec![match_intent(&["R_top"])],
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![
+                            Connection {
+                                port: "a".to_string(),
+                                net: "net_a".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "b".to_string(),
+                                net: "net_b".to_string(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let cells = Cells::read(lib.encode_to_vec(), pkg.encode_to_vec(), &pdk_bytes)
+        .expect("reads shared cut cells");
+    let found = cells.matched_findings(&hazard).unwrap();
+    let via1_finding = found
+        .iter()
+        .find(|f| f.item.ends_with(": via1"))
+        .expect("failing via1 finding");
+    // Child device `X1:R1` is displayed first (the cut lies on X1:R1's metal),
+    // yet because `R_top` also shares that cut, holder attribution MUST clear to "".
+    assert_eq!(via1_finding.item, "X1:R1: via1");
+    assert!(!via1_finding.parts.is_empty());
+    for part in &via1_finding.parts {
+        assert_eq!(
+            part.instance, "",
+            "shared cut serving both X1:R1 and R_top must belong to parent"
+        );
+        assert_eq!(part.transform, MessageField::none());
+    }
+}
+
+/// A narrow matched MOSFET finger whose channel-adjacent diffusion rectangle
+/// overlaps zero direct contacts relies on `matched_cuts::cuts`'s same-net
+/// diffusion-piece fallback (step 1 of narrow-finger flared contacts) to reach
+/// the contact on its touching wide pad: when the child holds the pad, cut, and
+/// enclosing metal, the failing part keeps `instance == "X1"` and matches the
+/// standalone child identically in holder coordinates; when the parent encloses
+/// that fallback cut (or draws the cut), holder attribution clears to `""`.
+#[test]
+fn matched_cuts_flared_fallback_preserves_child_and_clears_parent_enclosure() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Device, Instance, Mosfet, Netlist, device};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = MatchedCuts {
+        answer: Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(
+            Box::new(pdk_rust_proto::ledare::MatchedCutRules {
+                enclosures: vec![pdk_rust_proto::ledare::CutEnclosure {
+                    cut: "contact".to_string(),
+                    layer: "m1".to_string(),
+                    enclosure_nm: 120,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        )),
+        source: "flared fallback holder test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    // Matched NFET `M1` with a narrow channel-adjacent drain diff (x = 700..1000)
+    // carrying ZERO direct contacts, stepping into a touching wide pad
+    // (x = 1000..1500) that holds the failing drain contact (40 nm m1 enclosure).
+    let drain_cut = rect(1140, 40, 1360, 260);
+    let base_child_shapes = vec![
+        // Source diff with ample m1 enclosure (150 nm >= 120 nm).
+        shape_msg("diff", rect(0, 0, 500, 300), "s"),
+        shape_msg("contact", rect(140, 40, 360, 260), "s"),
+        shape_msg("m1", rect(-10, -110, 510, 410), "s"),
+        // Channel + gate poly.
+        shape_msg("diff", rect(500, 0, 700, 300), ""),
+        shape_msg("poly", rect(500, -200, 700, 500), "g"),
+        // Narrow channel-adjacent drain diff (zero contacts on x = 700..1000).
+        shape_msg("diff", rect(700, 0, 1000, 300), "d"),
+        // Touching flared wide drain pad carrying the fallback contact.
+        shape_msg("diff", rect(1000, -100, 1500, 400), "d"),
+        shape_msg("contact", drain_cut, "d"),
+        shape_msg("nplus", rect(-200, -200, 1700, 600), ""),
+    ];
+    let mut child_with_m1 = base_child_shapes.clone();
+    child_with_m1.push(shape_msg("m1", rect(1100, 0, 1400, 300), "d"));
+
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![Device {
+                name: "M1".to_string(),
+                kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                    d: "d".to_string(),
+                    g: "g".to_string(),
+                    s: "s".to_string(),
+                    b: "vss".to_string(),
+                    device_class: "nfet_03v3".to_string(),
+                    finger_width_nm: 300,
+                    length_nm: 200,
+                    fingers: 1,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            intents: vec![match_intent(&["M1"])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    // Standalone child: fallback finds `drain_cut` on the touching wide pad.
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: child_with_m1.clone(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let standalone_found = standalone.matched_findings(&hazard).unwrap();
+    assert_eq!(standalone_found.len(), 1);
+    assert_eq!(standalone_found[0].parts.len(), 1);
+    let standalone_part = standalone_found[0].parts[0].clone();
+    let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(sm)) =
+        &standalone_part.detail
+    else {
+        panic!("expected MatchedCut detail");
+    };
+    assert_eq!(sm.cut.as_option(), Some(&proto_rect(&drain_cut)));
+    assert_eq!((sm.enclosure_nm, sm.required_nm), (40, 120));
+
+    // Case 1: Placed child under 180-degree rotation + mirror keeps `instance == "X1"`
+    // and reproduces the standalone part identically in holder coordinates.
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![
+                            Connection {
+                                port: "d".to_string(),
+                                net: "net_d".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "g".to_string(),
+                                net: "net_g".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "s".to_string(),
+                                net: "net_s".to_string(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let placed_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        x: 4000,
+                        y: 1000,
+                        rotation: 180,
+                        mirror: true,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: child_with_m1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let placed = Cells::read(
+        placed_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("placed reads");
+    let placed_found = placed.matched_findings(&hazard).unwrap();
+    assert_eq!(placed_found.len(), 1);
+    assert_eq!(placed_found[0].parts.len(), 1);
+    assert_eq!(placed_found[0].parts[0].instance, "X1");
+    let mut normalized = placed_found[0].parts[0].clone();
+    normalized.instance.clear();
+    normalized.transform = MessageField::none();
+    assert_eq!(normalized, standalone_part);
+
+    // Case 2: Parent encloses the fallback contact on `m1` (60 nm < 120 nm) ->
+    // holder attribution MUST clear to `""` (never falsely assigned to `X1`).
+    let parent_enclosed_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape_msg("m1", rect(1080, -20, 1420, 320), "net_d")],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: base_child_shapes.clone(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_enclosed = Cells::read(
+        parent_enclosed_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent_enclosed reads");
+    let parent_found = parent_enclosed.matched_findings(&hazard).unwrap();
+    assert_eq!(parent_found.len(), 1);
+    assert_eq!(parent_found[0].parts.len(), 1);
+    assert_eq!(
+        parent_found[0].parts[0].instance, "",
+        "parent-enclosed fallback cut must belong to parent, not X1"
+    );
+    assert_eq!(parent_found[0].parts[0].transform, MessageField::none());
+    let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(pm)) =
+        &parent_found[0].parts[0].detail
+    else {
+        panic!("expected MatchedCut detail");
+    };
+    assert_eq!((pm.enclosure_nm, pm.required_nm), (60, 120));
+
+    // Case 3: Move ONLY the wide `diff` rectangle (x = 1000..1500) to the parent on
+    // `net_d`, keeping channel, narrow `diff`, `contact`, and `m1` all in child `X1`.
+    // The standalone child has NO diffusion path to `drain_cut`, so the full layout
+    // still measures it while BOTH finding attribution and stated-cut attribution
+    // (`no_matched_enclosures`) MUST clear child ownership (`instance == ""`).
+    let wide_diff_rect = rect(1000, -100, 1500, 400);
+    let mut child_without_wide_diff: Vec<_> = base_child_shapes
+        .into_iter()
+        .filter(|s| {
+            !(s.layer == "diff"
+                && s.rect.as_option().is_some_and(|r| {
+                    (r.x0, r.y0, r.x1, r.y1)
+                        == (
+                            wide_diff_rect.x0,
+                            wide_diff_rect.y0,
+                            wide_diff_rect.x1,
+                            wide_diff_rect.y1,
+                        )
+                }))
+        })
+        .collect();
+    child_without_wide_diff.push(shape_msg("m1", rect(1100, 0, 1400, 300), "d"));
+
+    let parent_wide_diff_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape_msg("diff", wide_diff_rect, "net_d")],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: child_without_wide_diff.clone(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_wide = Cells::read(
+        parent_wide_diff_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent_wide reads");
+    let wide_found = parent_wide.matched_findings(&hazard).unwrap();
+    assert_eq!(wide_found.len(), 1);
+    assert_eq!(wide_found[0].item, "X1:M1: contact");
+    assert_eq!(wide_found[0].parts.len(), 1);
+    assert_eq!(
+        wide_found[0].parts[0].instance, "",
+        "fallback cut bridged by parent wide diff must clear child finding attribution"
+    );
+    assert_eq!(wide_found[0].parts[0].transform, MessageField::none());
+    let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(wm)) =
+        &wide_found[0].parts[0].detail
+    else {
+        panic!("expected MatchedCut detail");
+    };
+    assert_eq!(wm.cut.as_option(), Some(&proto_rect(&drain_cut)));
+    assert_eq!((wm.enclosure_nm, wm.required_nm), (40, 120));
+
+    // Stated-cut path (`no_matched_enclosures` on `M1` inside child `X1`):
+    // - When child holds the wide diff pad too, stated cut retains `instance == "X1"`.
+    // - When parent holds the wide diff pad, the waived cut still counts (`cuts == 1`),
+    //   while stated-cut attribution clears (`instance == ""`).
+    let child_waiver = vec![parameters_rust_proto::ledare::NoMatchedEnclosures {
+        devices: vec!["M1".to_string()],
+        why: Some("waive flared narrow finger".to_string()),
+        ..Default::default()
+    }];
+    let mut stated_child_lib = placed_lib;
+    if let Some(cell::Body::Geometry(g)) = &mut stated_child_lib.cells[1].body {
+        g.no_matched_enclosures = child_waiver.clone();
+    }
+    let stated_child_cells = Cells::read(
+        stated_child_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("stated_child_cells reads");
+    let stated_child = stated_child_cells.matched_stated(&hazard).unwrap();
+    assert_eq!(stated_child.len(), 1);
+    assert_eq!(stated_child[0].cuts, 1);
+    assert_eq!(stated_child[0].instance, "X1");
+    assert_eq!(stated_child[0].local_devices, ["M1"]);
+
+    let mut stated_parent_wide_lib = parent_wide_diff_lib;
+    if let Some(cell::Body::Geometry(g)) = &mut stated_parent_wide_lib.cells[1].body {
+        g.no_matched_enclosures = child_waiver;
+    }
+    let stated_parent_wide_cells = Cells::read(
+        stated_parent_wide_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("stated_parent_wide_cells reads");
+    let stated_parent_wide = stated_parent_wide_cells.matched_stated(&hazard).unwrap();
+    assert_eq!(stated_parent_wide.len(), 1);
+    assert_eq!(
+        stated_parent_wide[0].cuts, 1,
+        "waived fallback cut must remain counted in full-layout measurement"
+    );
+    assert_eq!(
+        stated_parent_wide[0].instance, "",
+        "fallback cut bridged by parent wide diff must clear child stated-cut attribution"
+    );
+    assert_eq!(stated_parent_wide[0].local_path, "");
+    assert!(stated_parent_wide[0].local_devices.is_empty());
+
+    // Case 4: X1's wide pad is detached from X1's narrow diff (left edge moved
+    // from x=1000 to x=1100 so it encloses `drain_cut` without touching X1's
+    // narrow diff at x=700..1000), while sibling instance `X2` provides a
+    // self-contained same-net diff path touching X1's channel at
+    // (700, 250)-(1000, 350) and reaching the cut at (1000, -100)-(1500, 400).
+    // Even though X2's own path is wholly within X2, it is NOT within X1 (the
+    // matched finger's holder), so removing X2 leaves the cut unreachable from
+    // X1: both finding and stated-cut paths MUST clear child attribution to `""`
+    // in either placement order.
+    let mut x1_detached_shapes = child_without_wide_diff;
+    x1_detached_shapes.push(shape_msg("diff", rect(1100, -100, 1500, 400), "d"));
+    let x2_bridge_shapes = vec![
+        shape_msg("diff", rect(700, 250, 1000, 350), "b"),
+        shape_msg("diff", rect(1000, -100, 1500, 400), "b"),
+    ];
+    let x2_bridge_mod = Module {
+        name: "bridge".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let mut x2_pkg = parent_pkg;
+    if let Some(module::Body::Netlist(n)) = &mut x2_pkg.modules[0].body {
+        n.instances.push(Instance {
+            name: "X2".to_string(),
+            module: "bridge".to_string(),
+            connections: vec![Connection {
+                port: "b".to_string(),
+                net: "net_d".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    x2_pkg.modules.push(x2_bridge_mod);
+
+    for x2_first in [false, true] {
+        let mut placements = vec![
+            Placement {
+                name: "X1".to_string(),
+                cell: "child".to_string(),
+                ..Default::default()
+            },
+            Placement {
+                name: "X2".to_string(),
+                cell: "bridge".to_string(),
+                ..Default::default()
+            },
+        ];
+        if x2_first {
+            placements.reverse();
+        }
+        let x2_lib = Library {
+            top: "top".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![
+                CellMessage {
+                    name: "top".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        placements,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                CellMessage {
+                    name: "child".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        shapes: x1_detached_shapes.clone(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                CellMessage {
+                    name: "bridge".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        shapes: x2_bridge_shapes.clone(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let x2_cells = Cells::read(x2_lib.encode_to_vec(), x2_pkg.encode_to_vec(), &pdk_bytes)
+            .expect("x2_cells reads");
+        let x2_found = x2_cells.matched_findings(&hazard).unwrap();
+        assert_eq!(x2_found.len(), 1, "x2_first={x2_first}");
+        assert_eq!(x2_found[0].item, "X1:M1: contact");
+        assert_eq!(x2_found[0].parts.len(), 1);
+        assert_eq!(
+            x2_found[0].parts[0].instance, "",
+            "sibling X2 diff bridging X1's channel to cut must clear finding attribution (x2_first={x2_first})"
+        );
+        assert_eq!(x2_found[0].parts[0].transform, MessageField::none());
+        let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(xm)) =
+            &x2_found[0].parts[0].detail
+        else {
+            panic!("expected MatchedCut detail");
+        };
+        assert_eq!(xm.cut.as_option(), Some(&proto_rect(&drain_cut)));
+        assert_eq!((xm.enclosure_nm, xm.required_nm), (40, 120));
+
+        // Same sibling-bridge setup on the stated-cut (`no_matched_enclosures`) path.
+        let mut x2_stated_lib = x2_lib;
+        if let Some(cell::Body::Geometry(g)) = &mut x2_stated_lib.cells[1].body {
+            g.no_matched_enclosures = vec![parameters_rust_proto::ledare::NoMatchedEnclosures {
+                devices: vec!["M1".to_string()],
+                why: Some("waive flared narrow finger".to_string()),
+                ..Default::default()
+            }];
+        }
+        let x2_stated_cells = Cells::read(
+            x2_stated_lib.encode_to_vec(),
+            x2_pkg.encode_to_vec(),
+            &pdk_bytes,
+        )
+        .expect("x2_stated_cells reads");
+        let x2_stated = x2_stated_cells.matched_stated(&hazard).unwrap();
+        assert_eq!(x2_stated.len(), 1, "x2_first={x2_first}");
+        assert_eq!(x2_stated[0].cuts, 1);
+        assert_eq!(
+            x2_stated[0].instance, "",
+            "sibling X2 diff bridge must clear stated-cut attribution (x2_first={x2_first})"
+        );
+        assert_eq!(x2_stated[0].local_path, "");
+        assert!(x2_stated[0].local_devices.is_empty());
+    }
+}
+
+/// Routing over resistors across all 8 placement orientations produces holder-frame
+/// `ResistorRoutingPart` identical to standalone; and parent metal crossing a child's
+/// resistor clears that resistor's child holder while an untouched sibling child keeps its
+/// direct holder and holder-frame geometry.
+#[test]
+fn routing_over_resistors_provenance_orientations_and_parent_metal_clearing() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist};
+    use signoff_rust_proto::ledare::{ResistorClasses, routing_over_resistors};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = RoutingOverResistors {
+        answer: Some(routing_over_resistors::Answer::Limits(Box::new(
+            ResistorClasses {
+                classes: vec!["poly_high".to_string()],
+                ..Default::default()
+            },
+        ))),
+        source: "resistor routing test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    // Child has R1 crossed by child's own unrelated `m1` net `sig`.
+    let (mut child_shapes, _) = draw_strip(0, 1000, 5000, "a", "b", 120, &["res_mk"], true);
+    child_shapes.push(shape_msg("m1", rect(-200, 1000, 1200, 2000), "sig"));
+    let child_geom = Geometry {
+        shapes: child_shapes,
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![resistor_device(
+                "R1",
+                "ppolyf_u_1k",
+                "a",
+                "b",
+                1000,
+                5000,
+                1,
+            )],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone child reads");
+    let standalone_findings = standalone.resistor_routing(&hazard).unwrap();
+    assert_eq!(standalone_findings.len(), 1);
+    assert_eq!(standalone_findings[0].parts.len(), 1);
+    let mut standalone_part = standalone_findings[0].parts[0].clone();
+    standalone_part.instance.clear();
+    standalone_part.transform = MessageField::none();
+
+    // All 8 orientations match standalone holder-frame `ResistorRoutingPart` identically.
+    for rotation in [0_i32, 90, 180, 270] {
+        for mirror in [false, true] {
+            let parent_lib = Library {
+                top: "top".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                cells: vec![
+                    CellMessage {
+                        name: "top".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(Geometry {
+                            placements: vec![Placement {
+                                name: "X1".to_string(),
+                                cell: "child".to_string(),
+                                x: -4500,
+                                y: 9000,
+                                rotation,
+                                mirror,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    CellMessage {
+                        name: "child".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let parent_pkg = Package {
+                top: "top".to_string(),
+                modules: vec![
+                    Module {
+                        name: "top".to_string(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            instances: vec![Instance {
+                                name: "X1".to_string(),
+                                module: "child".to_string(),
+                                connections: vec![
+                                    Connection {
+                                        port: "a".to_string(),
+                                        net: "na".to_string(),
+                                        ..Default::default()
+                                    },
+                                    Connection {
+                                        port: "b".to_string(),
+                                        net: "nb".to_string(),
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    child_mod.clone(),
+                ],
+                ..Default::default()
+            };
+            let parent = Cells::read(
+                parent_lib.encode_to_vec(),
+                parent_pkg.encode_to_vec(),
+                &pdk_bytes,
+            )
+            .expect("parent reads");
+            let found = parent.resistor_routing(&hazard).unwrap();
+            assert_eq!(found.len(), 1, "rot={rotation} mirror={mirror}");
+            assert_eq!(found[0].parts.len(), 1);
+            assert_eq!(found[0].parts[0].instance, "X1");
+            let mut normalized = found[0].parts[0].clone();
+            normalized.instance.clear();
+            normalized.transform = MessageField::none();
+            assert_eq!(
+                normalized, standalone_part,
+                "rot={rotation} mirror={mirror}"
+            );
+        }
+    }
+
+    // Two sibling placements X1 and X2: parent draws m2 crossing X1:R1 while X2:R1 is
+    // crossed only by X2's own m1 -> X1:R1 clears child holder (`instance == ""`), X2:R1 keeps "X2".
+    let parent_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape_msg("m2", rect(-200, 2500, 1200, 3500), "top_sig")],
+                    placements: vec![
+                        Placement {
+                            name: "X1".to_string(),
+                            cell: "child".to_string(),
+                            x: 0,
+                            y: 0,
+                            ..Default::default()
+                        },
+                        Placement {
+                            name: "X2".to_string(),
+                            cell: "child".to_string(),
+                            x: 10000,
+                            y: 0,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![
+                        Instance {
+                            name: "X1".to_string(),
+                            module: "child".to_string(),
+                            connections: vec![
+                                Connection {
+                                    port: "a".to_string(),
+                                    net: "na1".to_string(),
+                                    ..Default::default()
+                                },
+                                Connection {
+                                    port: "b".to_string(),
+                                    net: "nb1".to_string(),
+                                    ..Default::default()
+                                },
+                            ],
+                            ..Default::default()
+                        },
+                        Instance {
+                            name: "X2".to_string(),
+                            module: "child".to_string(),
+                            connections: vec![
+                                Connection {
+                                    port: "a".to_string(),
+                                    net: "na2".to_string(),
+                                    ..Default::default()
+                                },
+                                Connection {
+                                    port: "b".to_string(),
+                                    net: "nb2".to_string(),
+                                    ..Default::default()
+                                },
+                            ],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let parent = Cells::read(
+        parent_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent reads");
+    let found = parent.resistor_routing(&hazard).unwrap();
+    assert_eq!(found.len(), 2);
+    let f1 = found.iter().find(|f| f.item == "X1:R1").expect("X1:R1");
+    let f2 = found.iter().find(|f| f.item == "X2:R1").expect("X2:R1");
+    assert_eq!(f1.parts.len(), 1);
+    assert_eq!(f1.parts[0].instance, "");
+    assert_eq!(f1.parts[0].local_item, "X1:R1");
+    let Some(finding_part::Detail::ResistorRouting(r1)) = &f1.parts[0].detail else {
+        panic!("expected ResistorRouting detail");
+    };
+    assert_eq!(r1.crossings.len(), 2);
+
+    assert_eq!(f2.parts.len(), 1);
+    assert_eq!(f2.parts[0].instance, "X2");
+    assert_eq!(f2.parts[0].local_item, "R1");
+    let mut normalized_f2 = f2.parts[0].clone();
+    normalized_f2.instance.clear();
+    normalized_f2.transform = MessageField::none();
+    assert_eq!(normalized_f2, standalone_part);
 }

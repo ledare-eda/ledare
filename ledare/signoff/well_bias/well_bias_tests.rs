@@ -449,3 +449,169 @@ fn deep_hierarchies_on_a_small_stack() {
         .unwrap();
     assert_eq!(found, (Ok(1), Ok(1)));
 }
+
+/// Circuit body and second-ring provenance parts record direct instance,
+/// holder-frame local item/net, and whether the offending net came through
+/// the direct child's port (`port_fed`) vs internal to the child.
+#[test]
+fn provenance_parts_distinguish_child_own_net_from_port_fed() {
+    let leaf = netlist(
+        "leaf",
+        vec![],
+        vec![
+            mosfet("M_own", "internal", Polarity::PMOS),
+            mosfet("M_port", "vdd_p", Polarity::PMOS),
+        ],
+        vec![],
+    );
+    let mid = netlist(
+        "mid",
+        vec![],
+        vec![],
+        vec![placed("X2", "leaf", &[("vdd_p", "vdd_m")])],
+    );
+    let top = netlist(
+        "top",
+        ports(),
+        vec![mosfet("M_top", "a", Polarity::NMOS)],
+        vec![placed("X1", "mid", &[("vdd_m", "a")])],
+    );
+    let pkg = package("top", vec![top, mid, leaf]);
+    let found = findings(&pkg, &rules(), &diodes()).unwrap();
+    let by_item: std::collections::BTreeMap<&str, &FindingPart> = found
+        .iter()
+        .map(|f| {
+            assert_eq!(f.parts.len(), 1, "one part per well_bias finding");
+            (f.item.as_str(), &f.parts[0])
+        })
+        .collect();
+
+    // Top-level own device on top's SIGNAL port `a`: no holder instance, not port_fed.
+    let p_top = by_item["M_top"];
+    assert_eq!(
+        (p_top.instance.as_str(), p_top.local_item.as_str()),
+        ("", "M_top")
+    );
+    let Some(finding_part::Detail::WellBias(wb_top)) = &p_top.detail else {
+        panic!("expected WellBias detail");
+    };
+    assert!(!wb_top.n_well);
+    assert!(!wb_top.second_ring);
+    assert!(!wb_top.port_fed);
+    assert_eq!(
+        (
+            wb_top.rule.as_str(),
+            wb_top.wanted_role.as_str(),
+            wb_top.actual_role.as_str()
+        ),
+        ("LU.10", "GROUND", "SIGNAL")
+    );
+    assert_eq!(wb_top.local_net, "a");
+
+    // Nested child device on child's own internal net: holder "X1", local_item "X2:M_own", port_fed = false.
+    let p_own = by_item["X1/X2:M_own"];
+    assert_eq!(
+        (p_own.instance.as_str(), p_own.local_item.as_str()),
+        ("X1", "X2:M_own")
+    );
+    let Some(finding_part::Detail::WellBias(wb_own)) = &p_own.detail else {
+        panic!("expected WellBias detail");
+    };
+    assert!(wb_own.n_well);
+    assert!(!wb_own.second_ring);
+    assert!(!wb_own.port_fed);
+    assert_eq!(
+        (
+            wb_own.rule.as_str(),
+            wb_own.wanted_role.as_str(),
+            wb_own.actual_role.as_str()
+        ),
+        ("LU.9", "SUPPLY", "")
+    );
+    assert_eq!(wb_own.local_net, "X2:internal");
+
+    // Nested child device fed through X1's port `vdd_m` from top's SIGNAL port `a`: port_fed = true!
+    let p_port = by_item["X1/X2:M_port"];
+    assert_eq!(
+        (p_port.instance.as_str(), p_port.local_item.as_str()),
+        ("X1", "X2:M_port")
+    );
+    let Some(finding_part::Detail::WellBias(wb_port)) = &p_port.detail else {
+        panic!("expected WellBias detail");
+    };
+    assert!(wb_port.n_well);
+    assert!(!wb_port.second_ring);
+    assert!(wb_port.port_fed);
+    assert_eq!(
+        (
+            wb_port.rule.as_str(),
+            wb_port.wanted_role.as_str(),
+            wb_port.actual_role.as_str()
+        ),
+        ("LU.9", "SUPPLY", "SIGNAL")
+    );
+    assert_eq!(wb_port.local_net, "vdd_m");
+
+    // Second rings: own internal net inside X1 vs port-fed from parent's SIGNAL port `a`.
+    let cells = [
+        Cell {
+            name: "top".to_owned(),
+            instances: vec![("X1".to_owned(), 1)],
+            ..Default::default()
+        },
+        Cell {
+            name: "mid".to_owned(),
+            instances: vec![("X2".to_owned(), 2)],
+            ..Default::default()
+        },
+        Cell {
+            name: "leaf".to_owned(),
+            guard_rings: vec![
+                ring("r_own", "internal", true, "inner_own"),
+                ring("r_port", "vdd_p", true, "inner_port"),
+            ],
+            ..Default::default()
+        },
+    ];
+    let ring_found = ring_findings(&cells, &pkg, &rules()).unwrap();
+    let rings_by_item: std::collections::BTreeMap<&str, &FindingPart> = ring_found
+        .iter()
+        .map(|f| {
+            assert_eq!(f.parts.len(), 1);
+            (f.item.as_str(), &f.parts[0])
+        })
+        .collect();
+    let pr_own = rings_by_item["X1/X2:r_own"];
+    assert_eq!(
+        (pr_own.instance.as_str(), pr_own.local_item.as_str()),
+        ("X1", "X2:r_own")
+    );
+    let Some(finding_part::Detail::WellBias(wbr_own)) = &pr_own.detail else {
+        panic!("expected WellBias detail");
+    };
+    assert!(wbr_own.second_ring);
+    assert!(!wbr_own.port_fed);
+    assert_eq!(
+        (wbr_own.local_net.as_str(), wbr_own.around.as_str()),
+        ("X2:internal", "inner_own")
+    );
+
+    let pr_port = rings_by_item["X1/X2:r_port"];
+    assert_eq!(
+        (pr_port.instance.as_str(), pr_port.local_item.as_str()),
+        ("X1", "X2:r_port")
+    );
+    let Some(finding_part::Detail::WellBias(wbr_port)) = &pr_port.detail else {
+        panic!("expected WellBias detail");
+    };
+    assert!(wbr_port.second_ring);
+    assert!(wbr_port.port_fed);
+    assert_eq!(
+        (
+            wbr_port.local_net.as_str(),
+            wbr_port.around.as_str(),
+            wbr_port.actual_role.as_str()
+        ),
+        ("vdd_m", "inner_port", "SIGNAL")
+    );
+}

@@ -115,6 +115,67 @@ pub fn pieces(rects: &[Rect], nets: &[&str]) -> Vec<usize> {
     first
 }
 
+/// One connection between a piece of a conductor below (`low_layer`,
+/// `low_piece`) and a piece of the conductor above (`high_piece`), with the
+/// indices into `cuts` of every cut joining them, in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Connection<'a> {
+    pub low_layer: &'a str,
+    pub low_piece: usize,
+    pub high_piece: usize,
+    pub members: Vec<usize>,
+}
+
+/// The connections of a cut layer together with the piece ID of every
+/// conductor rectangle below and above (parallel to each input slice).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Connections<'a> {
+    pub connections: Vec<Connection<'a>>,
+    pub low_pieces: Vec<(&'a str, Vec<usize>)>,
+    pub high_pieces: Vec<usize>,
+}
+
+/// As [`connections`], also returning each connection's selected low and high
+/// piece IDs and the per-shape piece vectors for every conductor layer.
+pub fn connections_with_pieces<'a>(
+    cuts: &[Rect],
+    lows: &[(&'a str, &[(Rect, &str)])],
+    highs: &[(Rect, &str)],
+) -> Connections<'a> {
+    let above = Pieces::new(highs);
+    let below: Vec<(&'a str, Pieces)> = lows
+        .iter()
+        .map(|&(layer, shapes)| (layer, Pieces::new(shapes)))
+        .collect();
+    let mut found: Vec<Connection<'a>> = Vec::new();
+    let mut at: HashMap<(&'a str, usize, usize), usize> = HashMap::new();
+    for (i, cut) in cuts.iter().enumerate() {
+        let Some(high) = above.piece_of(cut) else {
+            continue;
+        };
+        for (layer, conductor) in &below {
+            if let Some(low) = conductor.piece_of(cut) {
+                let k = *at.entry((*layer, low, high)).or_insert_with(|| {
+                    found.push(Connection {
+                        low_layer: layer,
+                        low_piece: low,
+                        high_piece: high,
+                        members: Vec::new(),
+                    });
+                    found.len() - 1
+                });
+                found[k].members.push(i);
+                break;
+            }
+        }
+    }
+    Connections {
+        connections: found,
+        low_pieces: below.into_iter().map(|(l, p)| (l, p.of)).collect(),
+        high_pieces: above.of,
+    }
+}
+
 /// The connections that `cuts`, of one layer, make: each a piece of a
 /// conductor below, of `lows`' layers, the first in their order that holds
 /// the cut, and one of the conductor above, `highs`, each the shapes of
@@ -128,29 +189,11 @@ pub fn connections<'a>(
     lows: &[(&'a str, &[(Rect, &str)])],
     highs: &[(Rect, &str)],
 ) -> Vec<(&'a str, Vec<usize>)> {
-    let above = Pieces::new(highs);
-    let below: Vec<(&'a str, Pieces)> = lows
-        .iter()
-        .map(|&(layer, shapes)| (layer, Pieces::new(shapes)))
-        .collect();
-    let mut found: Vec<(&'a str, Vec<usize>)> = Vec::new();
-    let mut at: HashMap<(&'a str, usize, usize), usize> = HashMap::new();
-    for (i, cut) in cuts.iter().enumerate() {
-        let Some(high) = above.piece_of(cut) else {
-            continue;
-        };
-        for (layer, conductor) in &below {
-            if let Some(low) = conductor.piece_of(cut) {
-                let k = *at.entry((*layer, low, high)).or_insert_with(|| {
-                    found.push((*layer, Vec::new()));
-                    found.len() - 1
-                });
-                found[k].1.push(i);
-                break;
-            }
-        }
-    }
-    found
+    connections_with_pieces(cuts, lows, highs)
+        .connections
+        .into_iter()
+        .map(|c| (c.low_layer, c.members))
+        .collect()
 }
 
 /// A conductor's shapes, with their nets, and the pieces that they make

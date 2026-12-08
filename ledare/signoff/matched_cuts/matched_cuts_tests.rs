@@ -1033,3 +1033,66 @@ fn diff_fallback_ignores_bare_joins_channels_and_taps() {
         "must not claim tap cuts or cuts across another channel: {found:?}"
     );
 }
+
+/// Precomputed `(net, holder)` diffusion components separate a child chain from
+/// a parent pad at the end (and from a detached child pad across a parent
+/// bridge) without repeated per-origin piece scans.
+#[test]
+fn diff_fallback_holder_components_separate_mixed_chain() {
+    let n = 100i64;
+    let mut raw: Vec<(&str, Rect, &str)> = Vec::new();
+    let mut diff_holders: Vec<Option<usize>> = Vec::new();
+    let mut channels: Vec<Rect> = Vec::new();
+    let mut devices: Vec<usize> = Vec::new();
+    let mut channel_holders: Vec<Option<usize>> = Vec::new();
+    // Chain of `n` touching child-0 diff segments (y = 0..200) with a channel
+    // touching each segment from below (y = -200..0).
+    for i in 0..n {
+        let x0 = i * 300;
+        let x1 = x0 + 300;
+        raw.push(("diff", rect(x0, 0, x1, 200), "n"));
+        diff_holders.push(Some(0));
+        let ch = rect(x0 + 50, -200, x0 + 250, 0);
+        raw.push(("diff", ch, ""));
+        diff_holders.push(Some(0));
+        channels.push(ch);
+        devices.push(i as usize);
+        channel_holders.push(Some(0));
+    }
+    // Contact on child segment `n - 1` (reachable purely inside child 0).
+    let child_cut = rect((n - 1) * 300 + 40, 20, (n - 1) * 300 + 260, 180);
+    raw.push(("contact", child_cut, "n"));
+    // Parent bridge at `x = n*300 .. (n+1)*300` followed by a detached child-0
+    // pad at `(n+1)*300 .. (n+2)*300` carrying `bridged_cut`.
+    raw.push(("diff", rect(n * 300, 0, (n + 1) * 300, 200), "n"));
+    diff_holders.push(None);
+    raw.push(("diff", rect((n + 1) * 300, 0, (n + 2) * 300, 200), "n"));
+    diff_holders.push(Some(0));
+    let bridged_cut = rect((n + 1) * 300 + 40, 20, (n + 1) * 300 + 260, 180);
+    raw.push(("contact", bridged_cut, "n"));
+
+    let shapes = layers(raw);
+    let mut layer_holders: HashMap<String, Vec<Option<usize>>> = HashMap::new();
+    layer_holders.insert("diff".to_string(), diff_holders);
+    let found = cuts_with_holders(
+        &channels,
+        &[],
+        &devices,
+        &shapes,
+        Some(&channel_holders),
+        Some(&layer_holders),
+        &gf_cut_layers(),
+        &[],
+        "m1",
+    );
+    let on_child = found
+        .iter()
+        .find(|c| c.rect == child_cut)
+        .expect("child_cut found");
+    let on_bridged = found
+        .iter()
+        .find(|c| c.rect == bridged_cut)
+        .expect("bridged_cut found");
+    assert!(!on_child.external_fallback);
+    assert!(on_bridged.external_fallback);
+}

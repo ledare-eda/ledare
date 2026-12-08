@@ -59,7 +59,7 @@ use std::collections::HashMap;
 use circuit::modules::Modules;
 use circuit_rust_proto::ledare::{Instance, Module, Package, Polarity, Port, device, module};
 use pdk_rust_proto::ledare::diode_class::Junction;
-use report_rust_proto::ledare::SignoffFinding;
+use report_rust_proto::ledare::{FindingPart, SignoffFinding, WellBiasPart, finding_part};
 use signoff_items::{ROOT, Walk};
 use signoff_rust_proto::ledare::__buffa::oneof::well_bias::Answer;
 use signoff_rust_proto::ledare::{WellBias, WellBiasRules};
@@ -153,9 +153,53 @@ pub struct Ring {
     pub path: Vec<String>,
 }
 
-/// A net as the block's own module connects it: its module's placement and
-/// its name there.
-type Net<'a> = (usize, &'a str);
+/// A net as the block's own module connects it: its module's placement, its
+/// name there, and, when it entered a level-1 instance through one of that
+/// instance's ports, that port's name.
+type Net<'a> = (usize, &'a str, Option<&'a str>);
+
+/// Provenance of a body or second ring for `WellBiasPart`.
+struct Provenance {
+    instance: String,
+    local_item: String,
+    port_fed: bool,
+    local_net: String,
+}
+
+fn provenance(
+    holder_path: &[&str],
+    item: &str,
+    local_name: &str,
+    owner_path: &[&str],
+    net: &str,
+    level1_port: Option<&str>,
+) -> Provenance {
+    if let Some(&inst) = holder_path.first()
+        && !inst.is_empty()
+    {
+        let local_item = signoff_items::device(&holder_path[1..], local_name);
+        let (port_fed, local_net) = match level1_port {
+            Some(port) => (true, port.to_owned()),
+            None => (
+                false,
+                signoff_items::device(owner_path.get(1..).unwrap_or(&[]), net),
+            ),
+        };
+        Provenance {
+            instance: inst.to_owned(),
+            local_item,
+            port_fed,
+            local_net,
+        }
+    } else {
+        Provenance {
+            instance: String::new(),
+            local_item: item.to_owned(),
+            port_fed: false,
+            local_net: signoff_items::device(owner_path, net),
+        }
+    }
+}
 
 /// The roles of the top module's ports, by their names, as protobuf's
 /// `Role.Name` names them; an error of a role that names no value.
@@ -219,13 +263,13 @@ pub fn findings(
     let modules = Modules::of(package);
     let top = named(&modules, &package.top)?;
     let roles = roles(top)?;
-    let mut found = bodies(&modules, top, diodes)?;
-    found.sort_by(|a, b| a.device.cmp(&b.device));
+    let mut found = measured_bodies(&modules, top, diodes)?;
+    found.sort_by(|a, b| a.0.device.cmp(&b.0.device));
     let mut findings = Vec::new();
-    for body in found {
+    for (body, prov) in found {
         let (role, wanted) = held_role(&roles, &body.net, &body.path, body.n_well);
         if role != Some(wanted) {
-            findings.push(body_finding(&body, role, wanted, hazard, rules));
+            findings.push(body_finding(&body, prov, role, wanted, hazard, rules));
         }
     }
     Ok(findings)
@@ -241,6 +285,7 @@ fn named<'a>(modules: &Modules<'a>, name: &str) -> Result<&'a Module, Error> {
 /// the rule asks for one of `wanted`.
 fn body_finding(
     body: &Body,
+    prov: Provenance,
     role: Option<&str>,
     wanted: &str,
     hazard: &WellBias,
@@ -262,6 +307,22 @@ fn body_finding(
         ),
         devices: vec![body.device.clone()],
         nets: vec![signoff_items::device(&body.path, &body.net)],
+        parts: vec![FindingPart {
+            instance: prov.instance,
+            local_item: prov.local_item,
+            detail: Some(finding_part::Detail::WellBias(Box::new(WellBiasPart {
+                n_well: body.n_well,
+                second_ring: false,
+                rule: rule.clone(),
+                wanted_role: wanted.to_owned(),
+                actual_role: role.unwrap_or("").to_owned(),
+                port_fed: prov.port_fed,
+                local_net: prov.local_net,
+                around: String::new(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }
@@ -284,6 +345,17 @@ pub fn bodies<'a>(
     top: &'a Module,
     diodes: &Junctions,
 ) -> Result<Vec<Body>, Error> {
+    Ok(measured_bodies(modules, top, diodes)?
+        .into_iter()
+        .map(|(body, _)| body)
+        .collect())
+}
+
+fn measured_bodies<'a>(
+    modules: &Modules<'a>,
+    top: &'a Module,
+    diodes: &Junctions,
+) -> Result<Vec<(Body, Provenance)>, Error> {
     let mut found = Vec::new();
     type Visit<'a> = (Option<&'a str>, usize, HashMap<&'a str, Net<'a>>);
     let mut walk: Walk<'a, &'a str, Visit<'a>> = Walk::new((None, ROOT, HashMap::new()));
@@ -308,7 +380,8 @@ pub fn bodies<'a>(
                 module.name
             )));
         };
-        let net = |name: &'a str| -> Net<'a> { outer.get(name).copied().unwrap_or((at, name)) };
+        let net =
+            |name: &'a str| -> Net<'a> { outer.get(name).copied().unwrap_or((at, name, None)) };
         let path = if netlist.devices.is_empty() {
             Vec::new()
         } else {
@@ -316,7 +389,7 @@ pub fn bodies<'a>(
         };
         for device in &netlist.devices {
             let item = signoff_items::device(&path, &device.name);
-            let (n_well, (owner, net)) = match &device.kind {
+            let (n_well, (owner, net, level1_port)) = match &device.kind {
                 Some(device::Kind::Mosfet(m)) => match m.polarity.as_known() {
                     Some(Polarity::NMOS) => (false, net(&m.b)),
                     Some(Polarity::PMOS) => (true, net(&m.b)),
@@ -346,19 +419,33 @@ pub fn bodies<'a>(
                 )
                 | None => continue,
             };
-            found.push(Body {
-                device: item,
-                n_well,
-                net: net.to_owned(),
-                path: walk.path(owner).into_iter().map(str::to_owned).collect(),
-            });
+            let owner_path = walk.path(owner);
+            let prov = provenance(&path, &item, &device.name, &owner_path, net, level1_port);
+            found.push((
+                Body {
+                    device: item,
+                    n_well,
+                    net: net.to_owned(),
+                    path: owner_path.into_iter().map(str::to_owned).collect(),
+                },
+                prov,
+            ));
         }
         for instance in netlist.instances.iter().rev() {
             let inner = walk.place(at, instance.name.as_str());
+            let top_level = at == ROOT && !instance.name.is_empty();
             let joined: HashMap<&'a str, Net<'a>> = instance
                 .connections
                 .iter()
-                .map(|c| (c.port.as_str(), net(&c.net)))
+                .map(|c| {
+                    let (owner, on, port) = net(&c.net);
+                    let port = if top_level {
+                        Some(c.port.as_str())
+                    } else {
+                        port
+                    };
+                    (c.port.as_str(), (owner, on, port))
+                })
                 .collect();
             walk.push((Some(instance.module.as_str()), inner, joined));
         }
@@ -383,7 +470,7 @@ pub fn ring_findings(
     let top = named(&modules, &package.top)?;
     let roles = roles(top)?;
     let mut found = Vec::new();
-    for ring in second_rings(cells, |name| modules.get(name))? {
+    for (ring, prov) in measured_second_rings(cells, |name| modules.get(name))? {
         let (role, wanted) = held_role(&roles, &ring.net, &ring.path, ring.n_well);
         if role == Some(wanted) {
             continue;
@@ -407,6 +494,22 @@ pub fn ring_findings(
                 place(&ring.net, &ring.path, role)
             ),
             nets: vec![signoff_items::device(&ring.path, &ring.net)],
+            parts: vec![FindingPart {
+                instance: prov.instance,
+                local_item: prov.local_item,
+                detail: Some(finding_part::Detail::WellBias(Box::new(WellBiasPart {
+                    n_well: ring.n_well,
+                    second_ring: true,
+                    rule: rule.clone(),
+                    wanted_role: wanted.to_owned(),
+                    actual_role: role.unwrap_or("").to_owned(),
+                    port_fed: prov.port_fed,
+                    local_net: prov.local_net,
+                    around: ring.around,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
             ..Default::default()
         });
     }
@@ -424,6 +527,16 @@ pub fn second_rings<'a>(
     cells: &'a Cells,
     modules: impl Fn(&str) -> Option<&'a Module>,
 ) -> Result<Vec<Ring>, Error> {
+    Ok(measured_second_rings(cells, modules)?
+        .into_iter()
+        .map(|(ring, _)| ring)
+        .collect())
+}
+
+fn measured_second_rings<'a>(
+    cells: &'a Cells,
+    modules: impl Fn(&str) -> Option<&'a Module>,
+) -> Result<Vec<(Ring, Provenance)>, Error> {
     let mut found = Vec::new();
     if cells.is_empty() {
         return Ok(found);
@@ -433,7 +546,8 @@ pub fn second_rings<'a>(
     while let Some((index, at, outer)) = walk.visit() {
         walk.enter(index, at).map_err(|_| Error::Recursion)?;
         let part = &cells[index];
-        let net = |name: &'a str| -> Net<'a> { outer.get(name).copied().unwrap_or((at, name)) };
+        let net =
+            |name: &'a str| -> Net<'a> { outer.get(name).copied().unwrap_or((at, name, None)) };
         let path = if part.guard_rings.is_empty() && part.subcells.is_empty() {
             Vec::new()
         } else {
@@ -448,14 +562,21 @@ pub fn second_rings<'a>(
             if ring.around.is_empty() {
                 continue;
             }
-            let (owner, on) = net(&ring.net);
-            found.push(Ring {
-                item: signoff_items::device(&path, &format!("{prefix}{}", ring.name)),
-                n_well: ring.well,
-                around: format!("{prefix}{}", ring.around),
-                net: on.to_owned(),
-                path: walk.path(owner).into_iter().map(str::to_owned).collect(),
-            });
+            let (owner, on, level1_port) = net(&ring.net);
+            let local_name = format!("{prefix}{}", ring.name);
+            let item = signoff_items::device(&path, &local_name);
+            let owner_path = walk.path(owner);
+            let prov = provenance(&path, &item, &local_name, &owner_path, on, level1_port);
+            found.push((
+                Ring {
+                    item,
+                    n_well: ring.well,
+                    around: format!("{prefix}{}", ring.around),
+                    net: on.to_owned(),
+                    path: owner_path.into_iter().map(str::to_owned).collect(),
+                },
+                prov,
+            ));
         }
         let placed: HashMap<&str, &'a Instance> = match modules(&part.name).map(|m| &m.body) {
             Some(Some(module::Body::Netlist(netlist))) => netlist
@@ -466,11 +587,20 @@ pub fn second_rings<'a>(
             _ => HashMap::new(),
         };
         for (name, child) in part.instances.iter().rev() {
+            let top_level = at == ROOT && !name.is_empty();
             let joined: HashMap<&'a str, Net<'a>> = match placed.get(name.as_str()) {
                 Some(instance) => instance
                     .connections
                     .iter()
-                    .map(|c| (c.port.as_str(), net(&c.net)))
+                    .map(|c| {
+                        let (owner, on, port) = net(&c.net);
+                        let port = if top_level {
+                            Some(c.port.as_str())
+                        } else {
+                            port
+                        };
+                        (c.port.as_str(), (owner, on, port))
+                    })
                     .collect(),
                 None => HashMap::new(),
             };

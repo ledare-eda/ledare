@@ -45,7 +45,8 @@ use fingers::Found;
 use geometry::{Empty, Rect};
 use pdk_rust_proto::ledare::{Pdk, tap_distance as tap_answer};
 use report_rust_proto::ledare::{
-    CutEdit, FindingNet, FindingVia, SignoffFinding, StatedSingleCuts,
+    ContactCoveragePart, CutEdit, FindingNet, FindingPart, FindingVia, SignoffFinding,
+    StatedCutPart, StatedSingleCuts, finding_part,
 };
 use signoff_rust_proto::ledare::{ButtedTaps, ContactCoverage, RedundantCuts, TapContacts};
 use taps::{Distances, Drawing};
@@ -56,6 +57,9 @@ use tree_fingers::{FlatShape, read_layer};
 #[cfg(test)]
 #[path = "cells_tests.rs"]
 mod tests;
+
+#[path = "holders.rs"]
+mod holders;
 
 #[path = "matched.rs"]
 mod matched;
@@ -139,6 +143,7 @@ impl From<tech::Error> for Failure {
 /// check made in one thread may be released in another.
 pub struct Cells {
     tree: Tree,
+    holders: holders::TopInstances,
     /// The circuit's bytes, decoded when the fingers are first asked for,
     /// where fingers.py first read it.
     circuit: Vec<u8>,
@@ -149,14 +154,30 @@ pub struct Cells {
     /// The taps' contacts, in the drawing's order, and the drawing's
     /// distances.
     contacts: Vec<Rect>,
+    /// Lazy per-contact, per-well-region, and per-child-well holder provenance
+    /// computed only when `tap_contacts` runs, using spatial sweeps rather than
+    /// unconditional O(N^2) scans in `Cells::of`.
+    tap_provenance: OnceLock<Result<TapProvenance, Failure>>,
+    /// Walk serial of each MOSFET channel shape keyed by `(flat_path, rect)`,
+    /// or `None` if two placements with colliding paths drew channels at the
+    /// same rectangle with different level-1 holders.
+    channel_serials: HashMap<Arc<str>, HashMap<Rect, Option<u64>>>,
     distances: Distances,
     fingers: OnceLock<Result<Vec<Found>, Failure>>,
-    /// The matched devices' cuts, found when first asked.
-    matched: OnceLock<Result<Vec<MatchedCut>, Failure>>,
+    /// The matched devices' cuts and holder maps, found when first asked.
+    matched: OnceLock<Result<matched::MatchedCache, Failure>>,
     /// Whether the descriptor's layout rules' bytes decode and encode back
     /// to themselves, which the passives' units ask of them
     /// (`rules_read`).
     rules_read: bool,
+}
+
+/// Lazily computed tap-contact and n-well holder provenance for `tap_contacts`.
+#[derive(Clone, Debug, Default)]
+struct TapProvenance {
+    contact_holders: Vec<Option<usize>>,
+    well_region_holders: HashMap<usize, Option<usize>>,
+    child_wells: HashMap<usize, Vec<Rect>>,
 }
 
 /// The number of the descriptor's field of its layout rules (pdk.proto's
@@ -281,8 +302,11 @@ impl Cells {
     /// every shape, and the shapes that the recognition reads kept, of its
     /// layers alone, by their places among them all.
     pub fn of(tree: Tree, circuit: Vec<u8>, tech: Tech) -> Result<Cells, Failure> {
+        let holders = holders::TopInstances::of(&tree);
+        let has_instances = !tree.cells()[0].instances.is_empty();
         let mut flat = Vec::new();
         let mut drawn: Vec<(taps::Layer, Rect)> = Vec::new();
+        let mut channel_serials: HashMap<Arc<str>, HashMap<Rect, Option<u64>>> = HashMap::new();
         let mut paths = Paths::default();
         for (index, shape) in tree.flat(0).enumerate() {
             let shape = shape?;
@@ -294,6 +318,20 @@ impl Cells {
                 continue;
             };
             let path = paths.of(&shape.path);
+            if has_instances && message.layer == "diff" && message.net.is_empty() {
+                let holder = holders.holder_of(&tree, shape.serial);
+                let by_rect = channel_serials.entry(path.clone()).or_default();
+                by_rect
+                    .entry(shape.rect)
+                    .and_modify(|existing| {
+                        if let Some(prev_serial) = *existing
+                            && holders.holder_of(&tree, prev_serial) != holder
+                        {
+                            *existing = None;
+                        }
+                    })
+                    .or_insert(Some(shape.serial));
+            }
             flat.push(FlatShape::of(index, path, layer, shape.rect, message));
         }
         let read = taps::read(&drawn);
@@ -307,11 +345,14 @@ impl Cells {
         let contacts = drawing.contacts.clone();
         Ok(Cells {
             tree,
+            holders,
             circuit,
             package: OnceLock::new(),
             tech,
             flat: Mutex::new(Some(flat)),
             contacts,
+            tap_provenance: OnceLock::new(),
+            channel_serials,
             distances: Distances::new(drawing),
             fingers: OnceLock::new(),
             matched: OnceLock::new(),
@@ -473,16 +514,198 @@ impl Cells {
             .iter()
             .map(|c| (*c, self.distances.region(c)))
             .collect();
+        let mut finger_prov: Vec<Option<(usize, String)>> = Vec::with_capacity(found.len());
         let fingers: Vec<tap_contacts::Finger> = found
             .iter()
-            .map(|f| tap_contacts::Finger {
-                path: f.path.clone(),
-                device: f.device.clone(),
-                channel: f.channel,
-                region: self.distances.region(&f.channel),
+            .map(|f| {
+                let prov = self.channel_holder(&f.path, &f.channel, &f.device);
+                finger_prov.push(prov);
+                tap_contacts::Finger {
+                    path: f.path.clone(),
+                    device: f.device.clone(),
+                    channel: f.channel,
+                    region: self.distances.region(&f.channel),
+                }
             })
             .collect();
-        Ok(tap_contacts_of(&fingers, &contacts, hazard, every))
+        let instances: Vec<tap_contacts::HolderInstance> =
+            (0..self.tree.cells()[0].instances.len())
+                .map(|inst_idx| tap_contacts::HolderInstance {
+                    name: self.holders.instance_name(&self.tree, inst_idx).to_owned(),
+                    inverse: self.holders.inverse(&self.tree, inst_idx),
+                    transform: self.holders.proto_transform(&self.tree, inst_idx),
+                })
+                .collect();
+        let tap_prov = self.tap_provenance()?;
+        let provenance = tap_contacts::Provenance {
+            fingers: finger_prov,
+            contacts: tap_prov.contact_holders.clone(),
+            wells: tap_prov.well_region_holders.clone(),
+            instances,
+            child_wells: tap_prov.child_wells.clone(),
+        };
+        Ok(tap_contacts::findings_with_provenance(
+            &fingers,
+            &contacts,
+            &provenance,
+            hazard,
+            every,
+        ))
+    }
+
+    /// Lazily computes per-contact, per-n-well-region, and per-child-well
+    /// holder provenance via spatial sweeps when `tap_contacts` actually runs.
+    fn tap_provenance(&self) -> Result<&TapProvenance, Failure> {
+        self.tap_provenance
+            .get_or_init(|| {
+                if self.tree.cells()[0].instances.is_empty() {
+                    return Ok(TapProvenance {
+                        contact_holders: vec![None; self.contacts.len()],
+                        well_region_holders: HashMap::new(),
+                        child_wells: HashMap::new(),
+                    });
+                }
+                let mut wells: Vec<Rect> = Vec::new();
+                let mut well_holders: Vec<Option<usize>> = Vec::new();
+                let mut taps: Vec<Rect> = Vec::new();
+                let mut tap_holders: Vec<Option<usize>> = Vec::new();
+                let mut nplus: Vec<Rect> = Vec::new();
+                let mut nplus_holders: Vec<Option<usize>> = Vec::new();
+                let mut pplus: Vec<Rect> = Vec::new();
+                let mut pplus_holders: Vec<Option<usize>> = Vec::new();
+                let mut all_contacts: Vec<Rect> = Vec::new();
+                let mut all_contact_holders: Vec<Option<usize>> = Vec::new();
+                for shape in self.tree.flat(0) {
+                    let shape = shape?;
+                    let msg = shape.message(&self.tree);
+                    let Some(layer) = taps::Layer::of(&msg.layer) else {
+                        continue;
+                    };
+                    let holder = self.holders.holder_of(&self.tree, shape.serial);
+                    match layer {
+                        taps::Layer::Nwell => {
+                            wells.push(shape.rect);
+                            well_holders.push(holder);
+                        }
+                        taps::Layer::Tap => {
+                            taps.push(shape.rect);
+                            tap_holders.push(holder);
+                        }
+                        taps::Layer::Nplus => {
+                            nplus.push(shape.rect);
+                            nplus_holders.push(holder);
+                        }
+                        taps::Layer::Pplus => {
+                            pplus.push(shape.rect);
+                            pplus_holders.push(holder);
+                        }
+                        taps::Layer::Contact => {
+                            all_contacts.push(shape.rect);
+                            all_contact_holders.push(holder);
+                        }
+                        taps::Layer::Diff => {}
+                    }
+                }
+                let mut under_nplus = vec![false; taps.len()];
+                let mut under_pplus = vec![false; taps.len()];
+                let mut under_well = vec![false; taps.len()];
+                let mut tap_crossed = vec![false; taps.len()];
+                meeting::each(&taps, &nplus, 0, |t, i| {
+                    if taps[t].overlaps(&nplus[i]) {
+                        under_nplus[t] = true;
+                        if tap_holders[t].is_some() && nplus_holders[i] != tap_holders[t] {
+                            tap_crossed[t] = true;
+                        }
+                    }
+                });
+                meeting::each(&taps, &pplus, 0, |t, i| {
+                    if taps[t].overlaps(&pplus[i]) {
+                        under_pplus[t] = true;
+                        if tap_holders[t].is_some() && pplus_holders[i] != tap_holders[t] {
+                            tap_crossed[t] = true;
+                        }
+                    }
+                });
+                meeting::each(&taps, &wells, 0, |t, w| {
+                    if taps[t].overlaps(&wells[w]) {
+                        under_well[t] = true;
+                        if tap_holders[t].is_some() && well_holders[w] != tap_holders[t] {
+                            tap_crossed[t] = true;
+                        }
+                    }
+                });
+                let mut valid_taps: Vec<Rect> = Vec::new();
+                for t in 0..taps.len() {
+                    if (under_pplus[t] && !under_well[t]) || (under_nplus[t] && under_well[t]) {
+                        valid_taps.push(taps[t]);
+                    }
+                }
+                let mut is_tap_contact = vec![false; all_contacts.len()];
+                meeting::each(&all_contacts, &valid_taps, 0, |c, vt| {
+                    if all_contacts[c].overlaps(&valid_taps[vt]) {
+                        is_tap_contact[c] = true;
+                    }
+                });
+                let mut rec_contacts: Vec<Rect> = Vec::new();
+                let mut rec_holders: Vec<Option<usize>> = Vec::new();
+                for (c, &kept) in is_tap_contact.iter().enumerate() {
+                    if kept {
+                        rec_contacts.push(all_contacts[c]);
+                        rec_holders.push(all_contact_holders[c]);
+                    }
+                }
+                let mut contact_crossed = vec![false; rec_contacts.len()];
+                meeting::each(&rec_contacts, &taps, 0, |c, t| {
+                    if rec_contacts[c].overlaps(&taps[t])
+                        && let Some(inst) = rec_holders[c]
+                        && (tap_holders[t] != Some(inst) || tap_crossed[t])
+                    {
+                        contact_crossed[c] = true;
+                    }
+                });
+                let contact_holders: Vec<Option<usize>> = rec_holders
+                    .into_iter()
+                    .zip(contact_crossed)
+                    .map(|(h, crossed)| if crossed { None } else { h })
+                    .collect();
+                let mut well_region_holders: HashMap<usize, Option<usize>> = HashMap::new();
+                if !wells.is_empty() {
+                    for group in geometry::regions(&wells) {
+                        let mut merged: Option<Option<usize>> = None;
+                        for &w in &group {
+                            holders::merge_holder(&mut merged, well_holders[w]);
+                        }
+                        well_region_holders.insert(group[0], merged.flatten());
+                    }
+                }
+                let mut child_wells: HashMap<usize, Vec<Rect>> = HashMap::new();
+                for (w_rect, &h) in wells.iter().zip(&well_holders) {
+                    if let Some(inst_idx) = h {
+                        child_wells.entry(inst_idx).or_default().push(*w_rect);
+                    }
+                }
+                Ok(TapProvenance {
+                    contact_holders,
+                    well_region_holders,
+                    child_wells,
+                })
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// Resolves `(inst_idx, local_device_in_holder_frame)` for a recognised
+    /// MOSFET finger using its channel shape's walk serial.
+    pub(crate) fn channel_holder(
+        &self,
+        path: &str,
+        channel: &Rect,
+        device: &str,
+    ) -> Option<(usize, String)> {
+        let serial = self.channel_serials.get(path)?.get(channel).copied()??;
+        let inst_idx = self.holders.holder_of(&self.tree, serial)?;
+        let rel = self.holders.relative_segments(&self.tree, inst_idx, serial);
+        Some((inst_idx, signoff_items::device(&rel, device)))
     }
 
     /// The fingers as the butted taps read them, the top's own taps by their
@@ -788,6 +1011,299 @@ struct Ranking<'h> {
     hazard: &'h ContactCoverage,
 }
 
+/// Per-shape metadata parallel to `Reading::items_with_meta`'s rectangles.
+struct CoverageShapeMeta {
+    holder: Option<usize>,
+    serial: u64,
+    local_net: String,
+}
+
+/// Builds `ContactCoveragePart`s for one item's selected runs, carrying each
+/// disconnected run's own segment sub-rectangles, bounding cut rectangles,
+/// beside channel rectangles, and exact doubled diffusion span in the holder's
+/// coordinate frame.
+#[allow(clippy::too_many_arguments)]
+fn coverage_parts(
+    tree: &Tree,
+    holders: &holders::TopInstances,
+    child_nets: &mut holders::ChildNets<'_>,
+    layer_name: &str,
+    item: &str,
+    by_squares: bool,
+    limit_nm: i64,
+    limit_squares: f64,
+    rects: &[Rect],
+    meta: &[CoverageShapeMeta],
+    runs: &[&contact_coverage::DetailedRun],
+) -> Vec<FindingPart> {
+    type RectKeys = Vec<(i64, i64, i64, i64)>;
+    type PartKey = (String, String, RectKeys, RectKeys, RectKeys, RectKeys);
+    struct BestPart {
+        inst: Option<usize>,
+        shapes: Vec<Rect>,
+        segments: Vec<Rect>,
+        cuts: Vec<Rect>,
+        channels: Vec<Rect>,
+        span_half_nm: Option<i64>,
+        run: contact_coverage::Run,
+        key: f64,
+    }
+    let limit_half_nm = limit_nm.checked_mul(2);
+    let mut best_by_key: BTreeMap<PartKey, BestPart> = BTreeMap::new();
+    for dr in runs {
+        let exact_half_ok = by_squares || (dr.span_half_nm.is_some() && limit_half_nm.is_some());
+        let candidate = dr.holder.filter(|_| exact_half_ok).and_then(|inst_idx| {
+            let inv = holders.inverse(tree, inst_idx)?;
+            let cell = holders.cell_of(tree, inst_idx);
+            let mut local_net: Option<String> = None;
+            let mut local_rects: Vec<Rect> = Vec::with_capacity(dr.shapes.len());
+            for &s_idx in &dr.shapes {
+                let m = &meta[s_idx];
+                let rel_path = holders.relative_path(tree, inst_idx, m.serial);
+                let resolved = child_nets.net(cell, &rel_path, &m.local_net);
+                match &local_net {
+                    None => local_net = Some(resolved),
+                    Some(prev) if *prev != resolved => return None,
+                    Some(_) => {}
+                }
+                local_rects.push(inv.checked_rect(&rects[s_idx])?);
+            }
+            let local_net = local_net?;
+            let local_segments: Option<Vec<Rect>> =
+                dr.segments.iter().map(|r| inv.checked_rect(r)).collect();
+            let local_cuts: Option<Vec<Rect>> =
+                dr.cuts.iter().map(|r| inv.checked_rect(r)).collect();
+            let local_channels: Option<Vec<Rect>> =
+                dr.channels.iter().map(|r| inv.checked_rect(r)).collect();
+            Some((
+                inst_idx,
+                format!("{local_net}: {layer_name}"),
+                local_rects,
+                local_segments?,
+                local_cuts?,
+                local_channels?,
+            ))
+        });
+        let (inst, instance, local_item, mut part_rects, mut part_segs, mut part_cuts, mut part_ch) =
+            match candidate {
+                Some((inst_idx, local_item, local_rects, local_segs, local_cuts, local_ch)) => (
+                    Some(inst_idx),
+                    holders.instance_name(tree, inst_idx).to_owned(),
+                    local_item,
+                    local_rects,
+                    local_segs,
+                    local_cuts,
+                    local_ch,
+                ),
+                None => (
+                    None,
+                    String::new(),
+                    item.to_owned(),
+                    dr.shapes.iter().map(|&s| rects[s]).collect(),
+                    dr.segments.clone(),
+                    dr.cuts.clone(),
+                    dr.channels.clone(),
+                ),
+            };
+        for list in [
+            &mut part_rects,
+            &mut part_segs,
+            &mut part_cuts,
+            &mut part_ch,
+        ] {
+            list.sort_by_key(holders::rect_key);
+            list.dedup();
+        }
+        let rect_keys: RectKeys = part_rects.iter().map(holders::rect_key).collect();
+        let seg_keys: RectKeys = part_segs.iter().map(holders::rect_key).collect();
+        let cut_keys: RectKeys = part_cuts.iter().map(holders::rect_key).collect();
+        let ch_keys: RectKeys = part_ch.iter().map(holders::rect_key).collect();
+        let metric = if by_squares {
+            dr.run.squares
+        } else {
+            dr.run.length
+        };
+        let key = (instance, local_item, seg_keys, cut_keys, ch_keys, rect_keys);
+        match best_by_key.get_mut(&key) {
+            Some(existing) if existing.key >= metric => {}
+            Some(existing) => {
+                existing.run = dr.run;
+                existing.span_half_nm = dr.span_half_nm;
+                existing.key = metric;
+            }
+            None => {
+                best_by_key.insert(
+                    key,
+                    BestPart {
+                        inst,
+                        shapes: part_rects,
+                        segments: part_segs,
+                        cuts: part_cuts,
+                        channels: part_ch,
+                        span_half_nm: dr.span_half_nm,
+                        run: dr.run,
+                        key: metric,
+                    },
+                );
+            }
+        }
+    }
+    best_by_key
+        .into_iter()
+        .map(|((instance, local_item, ..), best)| {
+            let (span_half_nm, limit_half_nm) = if by_squares {
+                (0, 0)
+            } else {
+                match (best.span_half_nm, limit_half_nm) {
+                    (Some(span), Some(limit)) => (span, limit),
+                    _ => (0, 0),
+                }
+            };
+            FindingPart {
+                instance,
+                local_item,
+                transform: best
+                    .inst
+                    .map(|inst_idx| holders.proto_transform(tree, inst_idx))
+                    .into(),
+                detail: Some(finding_part::Detail::ContactCoverage(Box::new(
+                    ContactCoveragePart {
+                        layer: layer_name.to_owned(),
+                        shapes: best.shapes.iter().map(proto_rect).collect(),
+                        by_squares,
+                        span_half_nm,
+                        limit_half_nm,
+                        squares: if by_squares { best.run.squares } else { 0.0 },
+                        limit_squares: if by_squares { limit_squares } else { 0.0 },
+                        segments: best.segments.iter().map(proto_rect).collect(),
+                        cuts: best.cuts.iter().map(proto_rect).collect(),
+                        channels: best.channels.iter().map(proto_rect).collect(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+
+/// As [`ranked`], attaching `ContactCoveragePart`s to each emitted finding so
+/// failing runs from different holders never hide one another.
+#[allow(clippy::too_many_arguments)]
+fn ranked_with_parts(
+    tree: &Tree,
+    holders: &holders::TopInstances,
+    child_nets: &mut holders::ChildNets<'_>,
+    layer_name: &str,
+    by_squares: bool,
+    limit_nm: i64,
+    limit_squares: f64,
+    layer_items: &[(String, Vec<Rect>)],
+    item_meta: &[Vec<CoverageShapeMeta>],
+    measured: Vec<contact_coverage::MeasuredItem>,
+    ranking: &Ranking<'_>,
+    every: bool,
+) -> Result<Vec<SignoffFinding>, Failure> {
+    if !measured.is_empty() && ranking.limit == 0.0 {
+        return Err(Failure::ZeroDivision);
+    }
+    let by_item_idx: HashMap<&str, usize> = layer_items
+        .iter()
+        .enumerate()
+        .map(|(idx, (item, _))| (item.as_str(), idx))
+        .collect();
+    let mut entries: Vec<(SignoffFinding, contact_coverage::MeasuredItem)> = measured
+        .into_iter()
+        .map(|m| {
+            let finding = SignoffFinding {
+                hazard: "contact_coverage".to_string(),
+                item: m.item.clone(),
+                x_um: Some(m.widest.x / 1000.0),
+                y_um: Some(m.widest.y / 1000.0),
+                value: m.value,
+                limit: ranking.limit,
+                ratio: m.value / ranking.limit,
+                unit: ranking.unit.to_string(),
+                source: ranking.hazard.source.clone(),
+                guideline: ranking.hazard.guideline,
+                context: ranking.context.clone(),
+                ..Default::default()
+            };
+            (finding, m)
+        })
+        .collect();
+    entries.sort_by(|(a, _), (b, _)| {
+        if a.ratio.is_nan() || b.ratio.is_nan() {
+            return std::cmp::Ordering::Equal;
+        }
+        (-a.ratio)
+            .partial_cmp(&-b.ratio)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.item.cmp(&b.item))
+    });
+    let kept: Vec<(SignoffFinding, contact_coverage::MeasuredItem)> = if every {
+        entries
+    } else {
+        let falling: Vec<_> = entries
+            .iter()
+            .filter(|(f, _)| f.ratio > 1.0)
+            .cloned()
+            .collect();
+        if falling.is_empty() {
+            entries.into_iter().take(1).collect()
+        } else {
+            falling
+        }
+    };
+    let mut out = Vec::with_capacity(kept.len());
+    for (mut finding, m) in kept {
+        let idx = by_item_idx[finding.item.as_str()];
+        let rects = &layer_items[idx].1;
+        let meta = &item_meta[idx];
+        let failing = finding.ratio > 1.0;
+        let selected: Vec<&contact_coverage::DetailedRun> = if failing {
+            m.runs
+                .iter()
+                .filter(|dr| {
+                    let v = if by_squares {
+                        dr.run.squares
+                    } else {
+                        dr.run.length / 1000.0
+                    };
+                    v / ranking.limit > 1.0
+                })
+                .collect()
+        } else if every {
+            m.runs.iter().collect()
+        } else {
+            // Single nearest passing finding: attach its worst run.
+            let key = |r: &contact_coverage::Run| if by_squares { r.squares } else { r.length };
+            let mut widest: Option<&contact_coverage::DetailedRun> = None;
+            for dr in &m.runs {
+                if widest.is_none_or(|w| key(&dr.run) > key(&w.run)) {
+                    widest = Some(dr);
+                }
+            }
+            widest.into_iter().collect()
+        };
+        finding.parts = coverage_parts(
+            tree,
+            holders,
+            child_nets,
+            layer_name,
+            &finding.item,
+            by_squares,
+            limit_nm,
+            limit_squares,
+            rects,
+            meta,
+            &selected,
+        );
+        out.push(finding);
+    }
+    Ok(out)
+}
+
 /// The findings of `measured`, each item's widest stretch and its value,
 /// against `ranking`'s limit (the contact coverage's Python's `_ranked`): those that
 /// fall short, worst first, or the one that comes nearest, or, with
@@ -796,6 +1312,7 @@ struct Ranking<'h> {
 /// then by item, as Python's sort of `(-ratio, item)` ranks them: of a NaN
 /// limit, which makes every ratio NaN, each before none, in the items'
 /// order, as Python's comparisons of NaNs, all false, keep it.
+#[cfg(test)]
 fn ranked(
     measured: Vec<(String, contact_coverage::Run, f64)>,
     ranking: &Ranking<'_>,
@@ -858,6 +1375,7 @@ struct Visit {
     next: usize,
     empty: bool,
     shared: bool,
+    serial: u64,
 }
 
 /// The paths of shapes flat, each held once for the shapes that share its
@@ -920,6 +1438,8 @@ struct Shapes {
     by_layer: HashMap<String, Vec<usize>>,
 }
 
+type GroupedCoverageShapes = (Vec<(String, Vec<Rect>)>, Vec<Vec<CoverageShapeMeta>>);
+
 /// What a check of the cells' conductors reads: the tree, its shapes flat
 /// and its nets as cell.py's `Nets` names them, made for the check, as its
 /// module made them.
@@ -939,32 +1459,55 @@ impl Reading<'_> {
         &self.shapes.flat[k]
     }
 
-    /// The rectangles of the layers of `cuts`, each cut's in the
-    /// descriptor's order, each layer's in the flat order.
-    fn cut_rects<'c>(&self, cuts: impl Iterator<Item = &'c str>) -> Vec<Rect> {
-        cuts.flat_map(|name| self.on(name).iter().map(|&k| self.shape(k).rect))
-            .collect()
+    /// The rectangles and direct holders of the layers of `cuts`, each cut's in
+    /// the descriptor's order, each layer's in the flat order.
+    fn cut_rects_with_holders<'c>(
+        &self,
+        holders: &holders::TopInstances,
+        cuts: impl Iterator<Item = &'c str>,
+    ) -> (Vec<Rect>, Vec<Option<usize>>) {
+        let mut rects = Vec::new();
+        let mut cut_holders = Vec::new();
+        for name in cuts {
+            for &k in self.on(name) {
+                let s = self.shape(k);
+                rects.push(s.rect);
+                cut_holders.push(holders.holder_of(self.tree, s.serial));
+            }
+        }
+        (rects, cut_holders)
     }
 
     /// Each net's shapes of `shapes`, places among the flat shapes, on
     /// `layer`, by the net and the layer as an item names them, in the order
-    /// of their first (the contact coverage's Python's `_items`).
-    fn items(&self, layer: &str, shapes: impl Iterator<Item = usize>) -> Vec<(String, Vec<Rect>)> {
+    /// of their first (the contact coverage's Python's `_items`), alongside
+    /// parallel per-shape holder/serial/local-net metadata.
+    fn items_with_meta(
+        &self,
+        holders: &holders::TopInstances,
+        layer: &str,
+        shapes: impl Iterator<Item = usize>,
+    ) -> GroupedCoverageShapes {
         let mut at: HashMap<String, usize> = HashMap::new();
         let mut found: Vec<(String, Vec<Rect>)> = Vec::new();
+        let mut meta: Vec<Vec<CoverageShapeMeta>> = Vec::new();
         for k in shapes {
             let shape = self.shape(k);
-            let item = format!(
-                "{}: {layer}",
-                self.nets.net(&shape.path, &shape.message(self.tree).net)
-            );
+            let local_net = &shape.message(self.tree).net;
+            let item = format!("{}: {layer}", self.nets.net(&shape.path, local_net));
             let place = *at.entry(item.clone()).or_insert_with(|| {
                 found.push((item, Vec::new()));
+                meta.push(Vec::new());
                 found.len() - 1
             });
             found[place].1.push(shape.rect);
+            meta[place].push(CoverageShapeMeta {
+                holder: holders.holder_of(self.tree, shape.serial),
+                serial: shape.serial,
+                local_net: local_net.clone(),
+            });
         }
-        found
+        (found, meta)
     }
 
     /// What the crate `redundant_cuts` reads of each cut layer of `held`
@@ -975,24 +1518,27 @@ impl Reading<'_> {
     /// above; a cut layer that the rules don't have refused at its turn.
     fn cut_layers(
         &self,
+        holders: &holders::TopInstances,
         tech: &Tech,
         held: &[String],
     ) -> Result<Vec<redundant_cuts::Layer>, Failure> {
         let nets = &self.nets;
-        let shapes = |layer: &str| -> Vec<(Rect, String)> {
-            self.on(layer)
-                .iter()
-                .map(|&k| {
-                    let shape = self.shape(k);
-                    let net = &shape.message(self.tree).net;
-                    let named = if net.is_empty() {
-                        String::new()
-                    } else {
-                        nets.net(&shape.path, net)
-                    };
-                    (shape.rect, named)
-                })
-                .collect()
+        let shapes = |layer: &str| -> (Vec<(Rect, String)>, Vec<Option<usize>>) {
+            let indices = self.on(layer);
+            let mut rects = Vec::with_capacity(indices.len());
+            let mut shape_holders = Vec::with_capacity(indices.len());
+            for &k in indices {
+                let shape = self.shape(k);
+                let net = &shape.message(self.tree).net;
+                let named = if net.is_empty() {
+                    String::new()
+                } else {
+                    nets.net(&shape.path, net)
+                };
+                rects.push((shape.rect, named));
+                shape_holders.push(holders.holder_of(self.tree, shape.serial));
+            }
+            (rects, shape_holders)
         };
         let mut layers = Vec::new();
         for name in held {
@@ -1010,16 +1556,23 @@ impl Reading<'_> {
                         rect: shape.rect,
                         net: message.net.clone(),
                         named: nets.net(&shape.path, &message.net),
+                        serial: shape.serial,
+                        holder: holders.holder_of(self.tree, shape.serial),
                     }
                 })
                 .collect();
-            let (lows, highs) = if drawn.is_empty() {
-                (Vec::new(), Vec::new())
+            let (lows, highs, low_holders, high_holders) = if drawn.is_empty() {
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new())
             } else {
-                (
-                    cut.below.iter().map(|l| (l.clone(), shapes(l))).collect(),
-                    shapes(&cut.above),
-                )
+                let mut lows = Vec::with_capacity(cut.below.len());
+                let mut low_holders = Vec::with_capacity(cut.below.len());
+                for l in &cut.below {
+                    let (r, h) = shapes(l);
+                    lows.push((l.clone(), r));
+                    low_holders.push((l.clone(), h));
+                }
+                let (highs, high_holders) = shapes(&cut.above);
+                (lows, highs, low_holders, high_holders)
             };
             layers.push(redundant_cuts::Layer {
                 name: name.clone(),
@@ -1028,6 +1581,8 @@ impl Reading<'_> {
                 cuts,
                 lows,
                 highs,
+                low_holders,
+                high_holders,
             });
         }
         Ok(layers)
@@ -1117,6 +1672,7 @@ impl Cells {
             Vec::new()
         };
         let reading = self.reading(Some(&layers))?;
+        let mut child_nets = holders::ChildNets::new(&self.tree, self.package()?);
         let mut found = Vec::new();
         let diff = reading.on("diff");
         let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
@@ -1142,19 +1698,34 @@ impl Cells {
             .filter(|&k| !net_of(k) && !recorded_region(k))
             .collect();
         if !sources.is_empty() {
-            let channels: Vec<Rect> = diff
-                .iter()
-                .copied()
-                .filter(|&k| net_of(k))
-                .map(|k| reading.shape(k).rect)
-                .collect();
+            let mut channels = Vec::new();
+            let mut channel_holders = Vec::new();
+            for &k in diff {
+                if net_of(k) {
+                    let s = reading.shape(k);
+                    channels.push(s.rect);
+                    channel_holders.push(self.holders.holder_of(&self.tree, s.serial));
+                }
+            }
+            let (items, item_meta) =
+                reading.items_with_meta(&self.holders, "diff", sources.into_iter());
+            let (cut_rects, cut_holders) = reading.cut_rects_with_holders(
+                &self.holders,
+                cuts.iter()
+                    .filter(|c| c.below.iter().any(|b| b == "diff"))
+                    .map(|c| c.name.as_str()),
+            );
+            let layer_holders = contact_coverage::Holders {
+                items: item_meta
+                    .iter()
+                    .map(|m| m.iter().map(|s| s.holder).collect())
+                    .collect(),
+                cuts: cut_holders,
+                channels: Some(channel_holders),
+            };
             let layer = contact_coverage::Layer {
-                items: reading.items("diff", sources.into_iter()),
-                cuts: reading.cut_rects(
-                    cuts.iter()
-                        .filter(|c| c.below.iter().any(|b| b == "diff"))
-                        .map(|c| c.name.as_str()),
-                ),
+                items,
+                cuts: cut_rects,
                 channels: Some(channels),
                 by_squares: false,
             };
@@ -1164,17 +1735,43 @@ impl Cells {
                 context: String::new(),
                 hazard,
             };
-            found.extend(ranked(contact_coverage::measured(&layer), &ranking, every)?);
+            let measured = contact_coverage::measured_runs(&layer, Some(&layer_holders));
+            found.extend(ranked_with_parts(
+                &self.tree,
+                &self.holders,
+                &mut child_nets,
+                "diff",
+                false,
+                rules.diffusion_without_contact_nm,
+                0.0,
+                &layer.items,
+                &item_meta,
+                measured,
+                &ranking,
+                every,
+            )?);
         }
         for conductor in &rules.conductors {
             let name = conductor.layer.as_str();
+            let (items, item_meta) =
+                reading.items_with_meta(&self.holders, name, reading.on(name).iter().copied());
+            let (cut_rects, cut_holders) = reading.cut_rects_with_holders(
+                &self.holders,
+                cuts.iter()
+                    .filter(|c| c.below.iter().any(|b| b == name) || c.above == name)
+                    .map(|c| c.name.as_str()),
+            );
+            let layer_holders = contact_coverage::Holders {
+                items: item_meta
+                    .iter()
+                    .map(|m| m.iter().map(|s| s.holder).collect())
+                    .collect(),
+                cuts: cut_holders,
+                channels: None,
+            };
             let layer = contact_coverage::Layer {
-                items: reading.items(name, reading.on(name).iter().copied()),
-                cuts: reading.cut_rects(
-                    cuts.iter()
-                        .filter(|c| c.below.iter().any(|b| b == name) || c.above == name)
-                        .map(|c| c.name.as_str()),
-                ),
+                items,
+                cuts: cut_rects,
                 channels: None,
                 by_squares: true,
             };
@@ -1184,7 +1781,21 @@ impl Cells {
                 context: format!("over the {name}'s width"),
                 hazard,
             };
-            found.extend(ranked(contact_coverage::measured(&layer), &ranking, every)?);
+            let measured = contact_coverage::measured_runs(&layer, Some(&layer_holders));
+            found.extend(ranked_with_parts(
+                &self.tree,
+                &self.holders,
+                &mut child_nets,
+                name,
+                true,
+                0,
+                conductor.at_most_squares,
+                &layer.items,
+                &item_meta,
+                measured,
+                &ranking,
+                every,
+            )?);
         }
         Ok(found)
     }
@@ -1207,6 +1818,8 @@ impl Cells {
     /// chain that states nothing makes none.
     fn statements(&self) -> Result<Said, Failure> {
         let mut said = Said::default();
+        said.origins.tracked = true;
+        let mut next_serial = 0u64;
         let mut frames = vec![Visit {
             cell: 0,
             name: None,
@@ -1214,6 +1827,7 @@ impl Cells {
             next: 0,
             empty: true,
             shared: false,
+            serial: 0,
         }];
         // The paths of what visits that may share a path stated, each of
         // which a later visit of that path may clear.
@@ -1232,6 +1846,7 @@ impl Cells {
             // be another visit's where a name on it holds a "/", or it is
             // empty below the top, as "" is the top's.
             let empty = empty && name.is_empty();
+            next_serial += 1;
             frames.push(Visit {
                 cell: instance.cell,
                 name: Some((parent, at)),
@@ -1239,6 +1854,7 @@ impl Cells {
                 next: 0,
                 empty,
                 shared: sharing || name.contains('/') || empty,
+                serial: next_serial,
             });
             self.say(&mut said, &frames, &mut shared)?;
         }
@@ -1378,11 +1994,18 @@ impl Cells {
                 if visit.shared {
                     shared.insert(key.0.clone());
                 }
+                let serials: HashMap<String, u64> = whole
+                    .keys()
+                    .map(|net| (net.clone(), visit.serial))
+                    .collect();
+                said.origins.stated_serial.insert(key.clone(), serials);
                 said.stated.insert(key, whole);
             } else if visit.shared || !shared.is_empty() {
                 let at = path_of(self);
                 if visit.shared || shared.contains(&at) {
-                    said.stated.remove(&(at, scope.to_string()));
+                    let key = (at, scope.to_string());
+                    said.origins.stated_serial.remove(&key);
+                    said.stated.remove(&key);
                 }
             }
             let mut why: HashMap<&str, &str> = HashMap::new();
@@ -1426,9 +2049,10 @@ impl Cells {
                     said.vias.entry(key).or_insert(via);
                     continue;
                 };
-                said.named
-                    .entry(key)
-                    .or_insert((shown, (*reason).to_string()));
+                said.named.entry(key.clone()).or_insert_with(|| {
+                    said.origins.named_serial.insert(key, visit.serial);
+                    (shown, (*reason).to_string())
+                });
             }
             for record in sized {
                 let (layer, at) = placed(&frame, record.cut.as_option())?;
@@ -1438,12 +2062,15 @@ impl Cells {
                 } else {
                     format!("{path}:{}", record.device)
                 };
-                said.sized
-                    .entry((path, scope.to_string(), layer, at))
-                    .or_insert(redundant_cuts::Sized {
+                let key = (path, scope.to_string(), layer, at);
+                said.sized.entry(key.clone()).or_insert_with(|| {
+                    said.origins.sized_serial.insert(key, visit.serial);
+                    redundant_cuts::Sized {
                         device,
+                        local_device: record.device.clone(),
                         terminal: record.terminal.clone(),
-                    });
+                    }
+                });
             }
         }
         Ok(())
@@ -1542,12 +2169,13 @@ impl Cells {
             }
             let reading = self.reading(Some(&layers))?;
             let mut stated = self.statements()?;
-            let layers = reading.cut_layers(&self.tech, &limits.cuts)?;
-            let (mut found, answers) = redundant_cuts::findings(&layers, &stated);
+            let layers = reading.cut_layers(&self.holders, &self.tech, &limits.cuts)?;
+            let (mut found, answers) = redundant_cuts::findings_with_singles(&layers, &stated);
             self.images(&found, &mut stated.sources)?;
             redundant_cuts::advise(&mut found, &stated.sources);
             (found, answers)
         };
+        let mut child_nets = holders::ChildNets::new(&self.tree, self.package()?);
         for f in found {
             finding(SignoffFinding {
                 hazard: redundant_cuts::HAZARD.to_string(),
@@ -1589,20 +2217,154 @@ impl Cells {
                 ..Default::default()
             });
         }
-        for a in answers {
+        for (a, singles) in answers {
             let cuts = i32::try_from(a.cuts)
                 .map_err(|_| Failure::Unread(format!("Value out of range: {}", a.cuts)))?;
+            let parts = stated_cut_parts(
+                &self.tree,
+                &self.holders,
+                &mut child_nets,
+                &a.item,
+                &singles,
+            );
             said(StatedSingleCuts {
                 item: a.item,
                 cuts,
                 why: a.why,
                 at: a.at,
                 singles: a.singles.iter().map(proto_rect).collect(),
+                parts,
                 ..Default::default()
             });
         }
         Ok(())
     }
+}
+
+/// Builds canonical sorted `StatedCutPart`s for one `StatedSingleCuts` group.
+fn stated_cut_parts(
+    tree: &Tree,
+    holders: &holders::TopInstances,
+    child_nets: &mut holders::ChildNets<'_>,
+    top_item: &str,
+    singles: &[redundant_cuts::Single],
+) -> Vec<StatedCutPart> {
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    struct PartKey {
+        instance: String,
+        local_item: String,
+        layer: String,
+        block: String,
+        subcell: String,
+        cell: String,
+        via: String,
+        sized: bool,
+        sized_device: String,
+        sized_terminal: String,
+    }
+    let mut grouped: BTreeMap<PartKey, (Option<usize>, Vec<Rect>)> = BTreeMap::new();
+    for s in singles {
+        let transformed = s.holder.and_then(|inst_idx| {
+            let inv = holders.inverse(tree, inst_idx)?;
+            let rect = inv.checked_rect(&s.cut)?;
+            Some((inst_idx, rect))
+        });
+        let (inst, key, rect) = match transformed {
+            Some((inst_idx, local_rect)) => {
+                let rel_segs = holders.relative_segments(tree, inst_idx, s.serial);
+                let block = rel_segs.join("/");
+                let cell_idx = holders.cell_of(tree, inst_idx);
+                let local_net = child_nets.net(cell_idx, &block, &s.local);
+                let local_item = format!("{local_net}: {}", s.layer);
+                let (sized, sized_device, sized_terminal) = match &s.sized {
+                    Some((dev, term)) => (
+                        true,
+                        if dev.is_empty() {
+                            String::new()
+                        } else {
+                            signoff_items::device(&rel_segs, dev)
+                        },
+                        term.clone(),
+                    ),
+                    None => (false, String::new(), String::new()),
+                };
+                (
+                    Some(inst_idx),
+                    PartKey {
+                        instance: holders.instance_name(tree, inst_idx).to_owned(),
+                        local_item,
+                        layer: s.layer.clone(),
+                        block,
+                        subcell: s.scope.clone(),
+                        cell: s.cell.clone(),
+                        via: s.via.clone(),
+                        sized,
+                        sized_device,
+                        sized_terminal,
+                    },
+                    local_rect,
+                )
+            }
+            None => {
+                let (sized, sized_device, sized_terminal) = match &s.sized {
+                    Some((dev, term)) => (
+                        true,
+                        if s.path.is_empty() || dev.is_empty() {
+                            dev.clone()
+                        } else {
+                            format!("{}:{dev}", s.path)
+                        },
+                        term.clone(),
+                    ),
+                    None => (false, String::new(), String::new()),
+                };
+                (
+                    None,
+                    PartKey {
+                        instance: String::new(),
+                        local_item: top_item.to_owned(),
+                        layer: s.layer.clone(),
+                        block: s.path.clone(),
+                        subcell: s.scope.clone(),
+                        cell: s.cell.clone(),
+                        via: s.via.clone(),
+                        sized,
+                        sized_device,
+                        sized_terminal,
+                    },
+                    s.cut,
+                )
+            }
+        };
+        grouped
+            .entry(key)
+            .or_insert_with(|| (inst, Vec::new()))
+            .1
+            .push(rect);
+    }
+    grouped
+        .into_iter()
+        .map(|(key, (inst, mut cuts))| {
+            cuts.sort_by_key(holders::rect_key);
+            StatedCutPart {
+                instance: key.instance,
+                local_item: key.local_item,
+                layer: key.layer,
+                cuts: cuts.iter().map(proto_rect).collect(),
+                block: key.block,
+                subcell: key.subcell,
+                cell: key.cell,
+                via: key.via,
+                sized: key.sized,
+                sized_device: key.sized_device,
+                sized_terminal: key.sized_terminal,
+                transform: inst
+                    .map(|inst_idx| holders.proto_transform(tree, inst_idx))
+                    .into(),
+                ..Default::default()
+            }
+        })
+        .collect()
 }
 
 /// An edit of the redundant cuts' advice as report.proto's `CutEdit`.

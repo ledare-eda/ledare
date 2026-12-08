@@ -9663,6 +9663,7 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
         readings = ":" + readings,
+        schematic_circuit = ":%s_schematic_circuit" % name,
         tags = test_tags,
         visibility = private,
     )

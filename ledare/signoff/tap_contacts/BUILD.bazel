@@ -27,11 +27,13 @@ rust_library(
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:exact_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
+        "@crates//:buffa",
         "@crates//:num-bigint",
         "@crates//:num-traits",
     ],
