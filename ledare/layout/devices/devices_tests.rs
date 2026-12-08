@@ -3908,4 +3908,145 @@ fn gate_head_enforces_marker_min_poly_width_and_keeps_diff_clearance() {
         heads[1].x0 - heads[0].x1 >= wide.space("poly", None).unwrap(),
         "adjacent widened heads {heads:?} must keep poly min_space"
     );
+
+    // Off-grid marker poly min_width_nm (421 nm on 5 nm grid) snaps head and
+    // finger bottoms down onto the grid while keeping diffusion clearance.
+    {
+        let mut pdk_off = descriptor("gf180mcuD");
+        let layout = pdk_off.layout.get_or_insert_default();
+        layout.layers.push(Layer {
+            name: "mark_off_grid".into(),
+            gds: MessageField::some(GdsLayer {
+                layer: 216,
+                datatype: 0,
+                ..Default::default()
+            }),
+            min_width_nm: 500,
+            min_space_nm: 500,
+            ..Default::default()
+        });
+        layout.mos_markers.push(MosMarker {
+            layer: "mark_off_grid".into(),
+            diffusion_enclosure_nm: 200,
+            poly_enclosure_nm: 200,
+            layers: vec![MarkerLayer {
+                name: "poly".into(),
+                min_width_nm: 421,
+                ..Default::default()
+            }],
+            outside: ["diff", "poly", "nwell"]
+                .into_iter()
+                .map(|l| MarkerSpace {
+                    layer: l.into(),
+                    space_nm: 240,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let view = Tech::new(pdk_off)
+            .expect("valid off-grid wide-poly tech")
+            .under(["mark_off_grid"])
+            .unwrap();
+        let row = mos::mos_row(
+            &view,
+            least_rows(),
+            &[mk("M1", "d", "g", "vss", 300, 1)],
+            &RowOptions {
+                widths: vec![1000],
+                single: vec!["g".into()],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        let head = row
+            .shapes
+            .iter()
+            .find(|s| s.layer == "poly" && s.rect.y1 <= 0)
+            .expect("head")
+            .rect;
+        let finger = row
+            .shapes
+            .iter()
+            .find(|s| s.layer == "poly" && s.rect.y1 > 0)
+            .expect("finger")
+            .rect;
+        assert_eq!(head.y0.rem_euclid(grid), 0);
+        assert_eq!(finger.y0, head.y0);
+        assert_eq!(head.height(), 425);
+        assert!(head.width() >= 421);
+        assert!(-head.y1 >= poly_diff_space);
+    }
+
+    // Odd-grid-span adjacent heads (305 nm gates, 425 nm poly width, 400 nm
+    // poly space): `span_overhang` uses the same snapped head geometry as
+    // `draw_head_at`, keeping >= 400 nm between the drawn heads.
+    {
+        let mut pdk_odd = descriptor("gf180mcuD");
+        let layout = pdk_odd.layout.get_or_insert_default();
+        layout.layers.push(Layer {
+            name: "mark_odd_span".into(),
+            gds: MessageField::some(GdsLayer {
+                layer: 217,
+                datatype: 0,
+                ..Default::default()
+            }),
+            min_width_nm: 500,
+            min_space_nm: 500,
+            ..Default::default()
+        });
+        layout.mos_markers.push(MosMarker {
+            layer: "mark_odd_span".into(),
+            diffusion_enclosure_nm: 200,
+            poly_enclosure_nm: 200,
+            layers: vec![MarkerLayer {
+                name: "poly".into(),
+                min_width_nm: 425,
+                min_space_nm: 400,
+                ..Default::default()
+            }],
+            outside: ["diff", "poly", "nwell"]
+                .into_iter()
+                .map(|l| MarkerSpace {
+                    layer: l.into(),
+                    space_nm: 240,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let view = Tech::new(pdk_odd)
+            .expect("valid odd-span tech")
+            .under(["mark_odd_span"])
+            .unwrap();
+        let odd_pair = [
+            mk("M1", "mid", "g1", "d1", 305, 1),
+            mk("M2", "vss", "g2", "mid", 305, 1),
+        ];
+        let row_odd = mos::mos_row(
+            &view,
+            least_rows(),
+            &odd_pair,
+            &RowOptions {
+                marks: vec![mos::SHARE.into()],
+                widths: vec![1000],
+                single: vec!["g1".into(), "g2".into()],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        let mut odd_heads: Vec<Rect> = row_odd
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "poly" && s.rect.y1 <= 0)
+            .map(|s| s.rect)
+            .collect();
+        odd_heads.sort_by_key(|r| r.x0);
+        assert_eq!(odd_heads.len(), 2);
+        assert!(
+            odd_heads[1].x0 - odd_heads[0].x1 >= 400,
+            "odd-span adjacent widened heads {odd_heads:?} must keep >= 400 nm poly space, got {}",
+            odd_heads[1].x0 - odd_heads[0].x1
+        );
+    }
 }

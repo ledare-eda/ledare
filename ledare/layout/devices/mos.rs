@@ -1672,7 +1672,7 @@ fn drawn(
     };
     let head_top = plus(head_contact_top, poly_contact.sides)?;
     let head_bottom = minus(minus(head_contact_top, d.contact)?, poly_contact.sides)?
-        .min(minus(head_top, tech.width("poly")?)?);
+        .min(tech.snap_down(minus(head_top, tech.width("poly")?)?)?);
     let mut heads: Vec<GroupHead> = Vec::new();
     // By end, in the order first reached: the "m1" pads of the regions that
     // are only the dummies', left to right, and of the region they share
@@ -3334,10 +3334,21 @@ fn overhang(tech: &Tech, d: &Dimensions, group: &Group) -> Result<i64> {
 /// gates, centred on them, on either side.
 fn span_overhang(tech: &Tech, d: &Dimensions, span: i64) -> Result<i64> {
     let enclosure = tech.enclosure("poly", "contact")?;
-    let head = plus(d.contact, times(2, enclosure.ends)?)?.max(tech.width("poly")?);
-    Ok(tech
-        .snap_up(floor(plus(minus(head, span)?, 1)?, 2)?)?
-        .max(0))
+    let raw_head = plus(d.contact, times(2, enclosure.ends)?)?;
+    let base_overhang = tech
+        .snap_up(floor(plus(minus(raw_head, span)?, 1)?, 2)?)?
+        .max(0);
+    if raw_head >= tech.width("poly")? {
+        return Ok(base_overhang);
+    }
+    let (shapes, _) = draw_head(tech, d, "", 0, span, 0, false, 1)?;
+    let reach = most(
+        shapes
+            .iter()
+            .filter(|s| s.layer == "poly")
+            .map(|s| (-s.rect.x0).max(s.rect.x1 - span)),
+    )?;
+    Ok(base_overhang.max(reach).max(0))
 }
 
 /// How far a group's head's strap on `layer` reaches past its outer gates,
@@ -3513,7 +3524,8 @@ fn draw_head_at(
     let min_poly = tech.width("poly")?;
     let bounds = bounding(contacts.iter().map(|c| c.rect))?;
     let head_y1 = plus(bounds.y1, enclosure.sides)?;
-    let head_y0 = minus(bounds.y0, enclosure.sides)?.min(minus(head_y1, min_poly)?);
+    let head_y0 =
+        minus(bounds.y0, enclosure.sides)?.min(tech.snap_down(minus(head_y1, min_poly)?)?);
     let mut head_x0 = x0.min(minus(bounds.x0, enclosure.ends)?);
     let mut head_x1 = x1.max(plus(bounds.x1, enclosure.ends)?);
     let head_w = minus(head_x1, head_x0)?;
