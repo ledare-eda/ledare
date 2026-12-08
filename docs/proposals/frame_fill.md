@@ -316,19 +316,24 @@ and of the reports cited. Built so far across these pull requests:
   reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) and
   recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
 
-- **step 4b (in progress, left-to-right `fd_ota`):** `blocks/fd_ota/fd_ota.stk`
+- **step 4b (draft PR, left-to-right `fd_ota`):** `blocks/fd_ota/fd_ota.stk`
   draws the five frames side by side with one subcell per frame (`bias_cell`,
   `input_stage`, `output_stage`, `compensation_stage`, `cmfb_stage`), `bias`
   unmirrored (R3), each symmetric frame mirrored about its own vertical axis
-  with `CCa`/`CCb` as a mirrored `capacitor_units` row (R1), and inter-frame
-  routing verified by symmetry (R4). On both PDKs, pre-layout specs, DRC (0
-  rule violations), LVS, matching, symmetry (0 parasitic mismatches, 0
-  fill-caused exceptions), sign-off (with all source-on-body rows butted on
-  gf180mcuD except 1-finger `M10`'s drain end), `fd_ota_strips_test`,
-  `max_area`, and `fd_ota_layout_golden.txtpb` (`11,701.6 µm²` sky130A,
-  `17,281.5 µm²` gf180mcuD) pass. Post-layout specs wait on step 15 (ngspice
-  KLU refactorization on pivot growth) and a decision on sky130A's extracted
-  transient runtime.
+  with `CCa`/`CCb` as a mirrored `capacitor_units` row (R1), inter-frame routing
+  verified by symmetry (R4), and both step-13 workarounds
+  (`left_of(cm_ccr, nb_cl)` and `left_of(vss_pin, vss_b)`) removed.
+  `blocks/fd_ota/fd_ota.spec` applies decision 25's 25-condition `after_layout`
+  subset to `slewing` and `common_mode_loop` on `sky130A` while keeping all 225
+  conditions on `gf180mcuD`. On both PDKs, pre-layout specs, DRC (0 rule
+  violations), LVS, matching, symmetry (0 parasitic mismatches, 0 fill-caused
+  exceptions), sign-off (with all source-on-body rows butted on gf180mcuD except
+  1-finger `M10`'s drain end), `fd_ota_strips_test`, `max_area`, and
+  `fd_ota_layout_golden.txtpb` (`11,267.4 µm²` sky130A, `17,281.5 µm²` gf180mcuD
+  after step 14 `#351`) pass. `gf180mcuD`'s full 225-condition post-layout spec
+  passes (31/31 expectations under step 21 `#363` and step 14 `#351`);
+  `sky130A`'s post-layout spec awaits step 22's ngspice patch for the
+  discarded-iterate `res_high_po` error.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to

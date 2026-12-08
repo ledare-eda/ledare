@@ -622,14 +622,21 @@ For physical sign-off on both PDKs:
 
 Measured bounding boxes (`fd_ota_layout_golden.txtpb`):
 
-- `sky130A`: `256.895 × 45.550 µm = 11,701.6 µm²` (`max_area` limit
+- `sky130A`: `256.895 × 43.860 µm = 11,267.4 µm²` (`max_area` limit
   `14,627 µm²`).
 - `gf180mcuD`: `199.855 × 86.470 µm = 17,281.5 µm²` (`max_area` limit
   `21,602 µm²`).
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
-PDKs. Beyond the existing sky130A `voltages` known violation (see
+PDKs. After layout, `gf180mcuD` passes all 31 spec expectations across the full
+225-condition grid (`dc_gain` 69.18 dB, `unity_gain_frequency` 71.88 MHz,
+`phase_margin` 60.48 deg, `phase_margin_at_output` 60.44 deg, `settling_time`
+26.63 ns, `common_mode_settling` 29.08 ns, `systematic_offset` 0.196 uV,
+`outp_at_output_low_3sigma` 45.88 mV); `sky130A` uses a 25-condition
+`after_layout` subset on `slewing` and `common_mode_loop` and awaits the
+discarded-iterate `res_high_po` ngspice fix (see [Sizing](#sizing)). Beyond the
+existing sky130A `voltages` known violation (see
 [The summing nodes' excursion](#the-summing-nodes-excursion)),
 `fd_ota_exceptions.txtpb` records:
 
