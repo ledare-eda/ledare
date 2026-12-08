@@ -32,9 +32,12 @@ sections' (section `a.b` of `lib.spice` and section `b` of
 `lib.spice.a`), or if a section or an include that the descriptor names,
 of every corner or of a MOSFET corner or of a passive corner with it,
 isn't in the copy, if the subcircuits aren't as the descriptor states
-them (stress_models.py), or if a card sets an option but those that it
+them (stress_models.py), if a card sets an option but those that it
 knows to change nothing of what ngspice stores of a transient stored from a
-later time, or measures a simulation (ledare/toolbox/ngspice/compile/stored.rs).
+later time, or measures a simulation (ledare/toolbox/ngspice/compile/stored.rs),
+or if a `.subckt` card defines a subcircuit whose name begins with
+`ledare_cards__` (ignoring case), which the deck compiler reserves for cloned
+modules of cards under Monte Carlo (ledare/toolbox/ngspice/compile/netlister.rs).
 
     models --descriptor=<pdk>.binpb --simulation=<pdk>_simulation.binpb
         --root=<PDK_ROOT's directory> --variant=<pdk> --output=<directory>
@@ -125,6 +128,29 @@ def _refuse_options(reading: model_cards.Reading, name: str) -> None:
                 )
 
 
+# Subcircuit prefix reserved by the deck compiler for cloned multi-placed
+# `Body::Cards` modules under Monte Carlo
+# (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). Enforced here
+# so no PDK model file can define a subcircuit that collides with a generated
+# Cards clone without giving `LedareCompile` access to the model files.
+_RESERVED_SUBCIRCUIT_PREFIX = "ledare_cards__"
+
+
+def _refuse_reserved_subcircuits(reading: model_cards.Reading, name: str) -> None:
+    """Refuses a `.subckt` card of `reading`, of the file `name`, whose name
+    starts with `_RESERVED_SUBCIRCUIT_PREFIX` (ignoring ASCII case)."""
+    for card in reading.cards:
+        if card.command != ".subckt":
+            continue
+        words = card.text.split()
+        if len(words) > 1 and words[1].lower().startswith(_RESERVED_SUBCIRCUIT_PREFIX):
+            raise ModelsError(
+                f"{name}: subcircuit {words[1]} uses the reserved prefix "
+                f"{_RESERVED_SUBCIRCUIT_PREFIX!r}, which Ledare reserves for "
+                "cloned modules of cards"
+            )
+
+
 def copy(
     root: Path,
     variant: str,
@@ -178,6 +204,7 @@ def copy(
         target = output / name
         reading = model_cards.read_file(target, behaviour)
         _refuse_options(reading, name)
+        _refuse_reserved_subcircuits(reading, name)
         text = original = reading.text
         # A file whose cards hold no library directive is read once: an edit
         # writes none, so that its split is None before and after it.

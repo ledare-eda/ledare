@@ -162,10 +162,11 @@ drawn ([Left for later](#left-for-later)).
 - **A Monte Carlo sample clones a module of cards placed more than once** (done
   in Step 2; previously refused by
   `ledare/toolbox/ngspice/compile/netlister.rs`, `per_instance`). Each placement
-  gets a module of its own (`ledare_cards__<module>__<path>`, in Ledare's
-  reserved `ledare_` SPICE namespace so it cannot collide with subcircuits
-  loaded from PDK model files), looking up its `units` and `places` by its
-  original module name and moving its `stress_scale` to its copies while
+  gets a module of its own (`ledare_cards__<module>__<path>`, whose
+  `ledare_cards__` prefix is rejected on PDK model `.subckt` definitions by
+  `ledare/toolbox/ngspice/models/models.py` so it cannot collide with
+  subcircuits loaded from PDK model files), looking up its `units` and `places`
+  by its original module name and moving its `stress_scale` to its copies while
   removing the original key once replaced (so orphan scales stay refused). A
   fixture's driver places its gate's module again, the block under test's top
   or, of `child`, the module that the top places as that instance
@@ -568,8 +569,9 @@ network, good for gain and power and approximate for 12-bit settling.
 2. **A module of cards placed more than once, under Monte Carlo** *(done on
    2026-12-08)*. `ledare/toolbox/ngspice/compile/netlister.rs` now gives each
    placement of a multi-placed `Body::Cards` module a module of its own
-   (`ledare_cards__<module>__<path>`, via `per_instance`, keeping generated
-   `Cards` clones in Ledare's reserved `ledare_` SPICE namespace so they cannot
+   (`ledare_cards__<module>__<path>`, via `per_instance`, with the
+   `ledare_cards__` prefix enforced on PDK model `.subckt` definitions by
+   `ledare/toolbox/ngspice/models/models.py` so generated `Cards` clones cannot
    collide with subcircuits loaded from PDK model files), looks up its `units`
    and `places` (`fingers`) by its original module name (`origins`), and moves
    its `stress_scale` from the replaced `Cards` module to its copies (removing

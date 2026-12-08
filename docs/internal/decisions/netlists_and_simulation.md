@@ -263,24 +263,26 @@ multi-placed cards under Monte Carlo stays byte-for-byte identical (pre-existing
 orphan stress keys that happen to spell a generated clone name are now refused
 rather than silently consumed, and generated clone names colliding
 case-insensitively with a PDK subcircuit in the descriptor/mismatch vocabulary
-are refused before deck emission). Putting generated `Cards` clones in Ledare's
-reserved `ledare_` SPICE namespace prevents them from shadowing or duplicating
-any subcircuit loaded from the PDK's model files (including cells outside the
-extracted-card allowlist, such as SKY130's `sky130_fd_pr__nfet_01v8_lvt`),
-without requiring `LedareCompile` to read the model libraries. Because a module
-of cards carries its annotations keyed by original module name, the deck
-compiler resolves `units` and `places` (`fingers`) for each clone through its
-`origins` map so every placement receives independent per-instance mismatch
-draws under its own path prefix (still refusing a varying module of cards
-without `units`, and composing with gradients when `places` are present), and
-moves `stress_scales` from replaced `Cards` modules onto their clones, removing
-the original key only when the original module no longer remains in the
-rewritten package while still capturing and refusing any pre-existing orphan
-scale key (including one spelling a generated clone name). Downstream deck
-readers (`bindings.rs`, `deck.rs`, `convert/readback.rs`, `bench_view::op`) walk
-instance paths, so probes, operating-point joins, and `gf180mcuD` stress
-read-back hold across every copy without changing the testbench or
-`SessionRequest` formats (verified on `sky130A` and `gf180mcuD` in
+are refused before deck emission). Reserving the `ledare_cards__` subcircuit
+prefix — enforced case-insensitively on every `.subckt` in a PDK's model files
+by `ledare/toolbox/ngspice/models/models.py` — prevents generated `Cards` clones
+from shadowing or duplicating any subcircuit loaded from the PDK's model files
+(including cells outside the extracted-card allowlist, such as SKY130's
+`sky130_fd_pr__nfet_01v8_lvt`), without requiring `LedareCompile` to read the
+model libraries. Because a module of cards carries its annotations keyed by
+original module name, the deck compiler resolves `units` and `places`
+(`fingers`) for each clone through its `origins` map so every placement receives
+independent per-instance mismatch draws under its own path prefix (still
+refusing a varying module of cards without `units`, and composing with gradients
+when `places` are present), and moves `stress_scales` from replaced `Cards`
+modules onto their clones, removing the original key only when the original
+module no longer remains in the rewritten package while still capturing and
+refusing any pre-existing orphan scale key (including one spelling a generated
+clone name). Downstream deck readers (`bindings.rs`, `deck.rs`,
+`convert/readback.rs`, `bench_view::op`) walk instance paths, so probes,
+operating-point joins, and `gf180mcuD` stress read-back hold across every copy
+without changing the testbench or `SessionRequest` formats (verified on
+`sky130A` and `gf180mcuD` in
 `ledare/toolbox/ngspice/compile/cards_monte_carlo_e2e_test.rs`;
 [ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
 "Mismatch is dealt by device: ..."). *Why:* an extracted block driven by copies

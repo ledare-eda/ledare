@@ -353,9 +353,10 @@ pub struct PerInstanceResult {
 /// Clones every varying module placed at more than one instance path,
 /// preserving exact post-order DFS traversal and Python dict insertion order:
 /// `<module>__<path>` for `Body::Netlist` modules, and
-/// `ledare_cards__<module>__<path>` for `Body::Cards` modules (keeping generated
-/// Cards subcircuits in Ledare's reserved `ledare_` SPICE namespace so they
-/// cannot shadow or duplicate any PDK subcircuit defined by the model files).
+/// `ledare_cards__<module>__<path>` for `Body::Cards` modules (whose
+/// `ledare_cards__` prefix is rejected on PDK model `.subckt` definitions by
+/// `ledare/toolbox/ngspice/models/models.py` so generated Cards clones cannot
+/// shadow or duplicate any subcircuit defined by the model files).
 pub fn per_instance(
     package: &Package,
     mismatch: &Mismatch<'_>,
