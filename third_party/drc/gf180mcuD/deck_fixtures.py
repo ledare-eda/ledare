@@ -1244,3 +1244,142 @@ def forbidden_contact(
         raise ValueError(kind)
     _box(cell, CONTACT, x, comp_enclosure, x + 0.22, comp_enclosure + 0.22)
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def dualgate(path: Path, kind: str, bad: bool) -> None:
+    """Isolate Dualgate spacing, enclosure, crossing and shared-well rules."""
+    library = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = library.new_cell("fixture")
+    if kind == "comp_space":
+        gap = 0.235 if bad else 0.24
+        _box(cell, DUALGATE, 0, 0, 2, 2)
+        _box(cell, COMP, 2 + gap, 0, 4 + gap, 2)
+        _ncomp_context(cell, (2 + gap, 0, 4 + gap, 2))
+    elif kind == "comp_enclosure":
+        enclosure = 0.235 if bad else 0.24
+        _box(cell, COMP, 0, 0, 2, 2)
+        _ncomp_context(cell, (0, 0, 2, 2))
+        _box(cell, DUALGATE, -enclosure, -0.5, 2.5, 2.5)
+    elif kind == "comp_crossing":
+        _box(cell, COMP, 0, 0, 2, 2)
+        _ncomp_context(cell, (0, 0, 2, 2))
+        left = 1.0 if bad else -0.24
+        _box(cell, DUALGATE, left, -0.5, 3, 2.5)
+    elif kind == "substrate_tap_crossing":
+        _box(cell, COMP, 0, 0, 2, 2)
+        _box(cell, PPLUS, -0.25, -0.25, 2.25, 2.25)
+        left = 1.0 if bad else -0.1
+        _box(cell, DUALGATE, left, -0.5, 3, 2.5)
+    elif kind == "poly_enclosure":
+        enclosure = 0.395 if bad else 0.4
+        _box(cell, POLY, 0, 0, 2, 2)
+        _box(cell, DUALGATE, -enclosure, -0.5, 2.5, 2.5)
+    elif kind == "shared_nwell":
+        if bad:
+            _box(cell, NWELL, -1, -1, 15, 4)
+        else:
+            _box(cell, NWELL, -1, -1, 6, 4)
+            _box(cell, NWELL, 8, -1, 15, 4)
+        # 6 V PMOS gate and its Nwell tap under Dualgate.
+        _box(cell, COMP, 0, 0, 3, 2)
+        _box(cell, PPLUS, -0.3, -0.3, 3.3, 2.3)
+        _box(cell, POLY, 1, -0.3, 1.7, 2.3)
+        _box(cell, COMP, 4, 0, 5, 1)
+        _box(cell, NPLUS, 3.75, -0.25, 5.25, 1.25)
+        _box(cell, DUALGATE, -0.5, -0.8, 5.5, 2.8)
+        # 3.3 V PMOS gate and its Nwell tap outside Dualgate.
+        _box(cell, COMP, 9, 0, 12, 2)
+        _box(cell, PPLUS, 8.7, -0.3, 12.3, 2.3)
+        _box(cell, POLY, 10, -0.3, 10.4, 2.3)
+        _box(cell, COMP, 13, 0, 14, 1)
+        _box(cell, NPLUS, 12.75, -0.25, 14.25, 1.25)
+    else:
+        raise ValueError(kind)
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def dualgate_poly_bridge(path: Path, relation: str) -> None:
+    """Place field Poly2 across, 5 nm into, touching, outside or split around Dualgate."""
+    library = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = library.new_cell("fixture")
+    _box(cell, DUALGATE, 0, 0, 3, 3)
+    if relation == "crossing":
+        _box(cell, POLY, 1, 1, 5, 2)
+    elif relation == "overlap_5nm":
+        _box(cell, POLY, 2.995, 1, 5, 2)
+    elif relation == "touching":
+        _box(cell, POLY, 3, 1, 5, 2)
+    elif relation == "outside":
+        _box(cell, POLY, 3.005, 1, 5.005, 2)
+    elif relation == "split":
+        _box(cell, POLY, 0.4, 1, 2.6, 2)
+        _box(cell, POLY, 3.5, 1, 5.5, 2)
+    else:
+        raise ValueError(relation)
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def field_poly_comp_dualgate(path: Path, *, poly_in_dualgate: bool, gap: float) -> None:
+    """Put field Poly2 and COMP on opposite sides of a Dualgate boundary."""
+    library = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = library.new_cell("fixture")
+    _box(cell, COMP, 0, 0, 2, 2)
+    _box(cell, NPLUS, -0.25, -0.25, 2.25, 2.25)
+    _box(cell, COMP, -8, 0, -6, 2)
+    _box(cell, PPLUS, -8.25, -0.25, -5.75, 2.25)
+    _box(cell, POLY, 2 + gap, 0, 3 + gap, 2)
+    if poly_in_dualgate:
+        # Hold COMP at DV.3's exact 240 nm space from Dualgate.
+        _box(cell, DUALGATE, 2.24, -1, 5 + gap, 3)
+    else:
+        # Keep Dualgate clear of field Poly2 outside it; meet DV.6 when room allows.
+        right = 2.24 if gap >= 0.245 else 2.05
+        _box(cell, DUALGATE, -1, -1, right, 3)
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def nwell_mixed_dualgate(
+    path: Path, *, same_net: bool, gap: float, band_extension: float
+) -> None:
+    """Space one Dualgate Nwell beside an Nwell outside Dualgate."""
+    library = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = library.new_cell("fixture")
+    for x in (0.0, 2 + gap):
+        _box(cell, NWELL, x, 0, x + 2, 2)
+        if same_net:
+            _box(cell, COMP, x + 0.3, 0.3, x + 1.3, 1.3)
+            _box(cell, NPLUS, x + 0.1, 0.1, x + 1.5, 1.5)
+            _box(cell, CONTACT, x + 0.6, 0.6, x + 0.82, 0.82)
+    if same_net:
+        _box(cell, METALS[1], 0.4, 0.4, 3.42 + gap, 1.02)
+    _box(cell, DUALGATE, -1, -1, 2 + band_extension, 3)
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def nwell_comp_dualgate(
+    path: Path, *, pcomp: bool, dualgate_on: str, gap: float
+) -> None:
+    """Space an Nwell and outside NCOMP/PCOMP across or within Dualgate columns."""
+    library = gdstk.Library(unit=1e-6, precision=1e-9)
+    cell = library.new_cell("fixture")
+    _box(cell, NWELL, 0, 0, 5, 5)
+    x = 5 + gap
+    _box(cell, COMP, x, 1, x + 2, 3)
+    if pcomp:
+        _box(cell, PPLUS, x - 0.25, 0.75, x + 2.25, 3.25)
+    else:
+        _ncomp_context(cell, (x, 1, x + 2, 3))
+    if dualgate_on == "both":
+        _box(cell, DUALGATE, -1, -1, x + 3, 6)
+    elif dualgate_on == "nwell":
+        # Keep Dualgate clear of outside COMP by DV.3 while overlapping Nwell.
+        right = 4.5 if pcomp else 5.0
+        _box(cell, DUALGATE, -1, -1, right, 6)
+    elif dualgate_on == "nwell_flush":
+        _box(cell, DUALGATE, -1, -1, 5.0, 6)
+    elif dualgate_on == "comp":
+        left = x if pcomp else x - 0.24
+        _box(cell, DUALGATE, left, 0, x + 3, 4)
+    else:
+        raise ValueError(dualgate_on)
+    library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))

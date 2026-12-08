@@ -2099,6 +2099,174 @@ class DeckTest(unittest.TestCase):
         """
         self.check_sab("poly_overlap", "SB.9")
 
+    def check_dualgate(
+        self, kind: str, breaking: Iterable[str], meeting: Iterable[str] = ()
+    ) -> None:
+        for bad, expected in ((True, set(breaking)), (False, set(meeting))):
+            with self.subTest(kind=kind, bad=bad):
+                gds = self.directory / f"dualgate_{kind}_{bad}.gds"
+                f.dualgate(gds, kind, bad)
+                self.assertEqual(self.marked(gds), expected)
+
+    def test_dv3(self) -> None:
+        """Unrelated NCOMP outside Dualgate straddles 240 nm space."""
+        self.check_dualgate("comp_space", {"DV.3"})
+
+    def test_dv6(self) -> None:
+        """Dualgate encloses NCOMP by 235/240 nm on one edge."""
+        self.check_dualgate("comp_enclosure", {"DV.6"})
+
+    def test_dv7_comp_crossing(self) -> None:
+        """NCOMP crossing Dualgate reports DV.6's partial-overlap term and DV.7."""
+        self.check_dualgate("comp_crossing", {"DV.6", "DV.7"})
+
+    def test_dv6_dv7_substrate_tap_exemption(self) -> None:
+        """PCOMP outside Nwell is exempt from DV.6 and DV.7."""
+        self.check_dualgate("substrate_tap_crossing", set(), set())
+
+    def test_dv8(self) -> None:
+        """Dualgate encloses field Poly2 by 395/400 nm on one edge."""
+        self.check_dualgate("poly_enclosure", {"DV.8"})
+
+    def test_pl9_poly_bridge(self) -> None:
+        """Field Poly2 overlapping Dualgate's edge reports PL.9 with DV.8.
+
+        Even a 5 nm overlap triggers both rules, while edge-touching outside
+        Dualgate (zero area overlap) and 5 nm clear both pass: DV.8 uses
+        not_outside and PL.9 uses and, neither of which selects edge-touching
+        Poly2, and no rule spaces outside Poly2 from Dualgate.
+        """
+        for relation, expected in (
+            ("crossing", {"DV.8", "PL.9"}),
+            ("overlap_5nm", {"DV.8", "PL.9"}),
+            ("touching", set()),
+            ("outside", set()),
+            ("split", set()),
+        ):
+            with self.subTest(relation=relation):
+                gds = self.directory / f"dualgate_poly_bridge_{relation}.gds"
+                f.dualgate_poly_bridge(gds, relation)
+                self.assertEqual(self.marked(gds), expected)
+
+    def test_dv9_shared_nwell(self) -> None:
+        """One Nwell with both a 3.3 V and a 6 V PMOS gate reports DV.9 alone."""
+        self.check_dualgate("shared_nwell", {"DV.9"})
+
+    def test_pl5_by_dualgate_selector(self) -> None:
+        """PL.5 selects its LV/MV column by Poly2's Dualgate overlap, not COMP's.
+
+        With Poly2 inside Dualgate and COMP at DV.3's 240 nm outside it,
+        300 nm cannot meet DV.8's 400 nm enclosure, so 300 nm reports DV.8
+        alone and 295 nm adds PL.5a_MV and PL.5b_MV. With Poly2 outside
+        Dualgate beside 6 V COMP, 100 nm cannot meet DV.6's 240 nm enclosure
+        without touching Poly2, so 100 nm reports DV.6 alone and 95 nm adds
+        PL.5a_LV and PL.5b_LV; 295 nm clears both DV.6 and PL.5_MV.
+        """
+        cases = (
+            (True, 0.295, {"DV.8", "PL.5a_MV", "PL.5b_MV"}),
+            (True, 0.300, {"DV.8"}),
+            (True, 0.640, set()),
+            (False, 0.095, {"DV.6", "PL.5a_LV", "PL.5b_LV"}),
+            (False, 0.100, {"DV.6"}),
+            (False, 0.295, set()),
+        )
+        for poly_in_dualgate, gap, expected in cases:
+            with self.subTest(poly_in_dualgate=poly_in_dualgate, gap=gap):
+                gds = self.directory / f"pl5_dualgate_{poly_in_dualgate}_{gap}.gds"
+                f.field_poly_comp_dualgate(
+                    gds, poly_in_dualgate=poly_in_dualgate, gap=gap
+                )
+                self.assertEqual(self.marked(gds), expected)
+
+    def test_nw2_mixed_dualgate(self) -> None:
+        """Nwell spacing between a Dualgate well and an outside well.
+
+        The deck computes spacing error polygons enlarged by 1 nm on all
+        Nwells at both LV and MV figures, then keeps MV findings overlapping
+        Dualgate and LV findings not interacting with Dualgate. When Dualgate
+        stops at the well's facing edge (0 nm) or extends beyond it (+200 nm),
+        the 1 nm enlargement overlaps Dualgate, so the MV figure (0.74 um
+        same-net, 1.70 um different-net) governs and NW.2*_LV is dropped.
+        When Dualgate stops 5 nm inside the well's facing edge (-5 nm), the
+        error polygon never meets Dualgate and the LV figure (0.60 / 1.40 um)
+        governs instead.
+        """
+        cases = (
+            # Same potential: LV=0.60, MV=0.74
+            (True, -0.005, 0.595, {"NW.2a_LV"}),
+            (True, -0.005, 0.600, set()),
+            (True, -0.005, 0.735, set()),
+            (True, 0.0, 0.595, {"NW.2a_MV"}),
+            (True, 0.0, 0.600, {"NW.2a_MV"}),
+            (True, 0.0, 0.735, {"NW.2a_MV"}),
+            (True, 0.0, 0.740, set()),
+            (True, 0.2, 0.595, {"NW.2a_MV"}),
+            (True, 0.2, 0.600, {"NW.2a_MV"}),
+            (True, 0.2, 0.735, {"NW.2a_MV"}),
+            (True, 0.2, 0.740, set()),
+            # Different potential: LV=1.40, MV=1.70
+            (False, -0.005, 1.395, {"NW.2b_LV"}),
+            (False, -0.005, 1.400, set()),
+            (False, -0.005, 1.695, set()),
+            (False, 0.0, 1.395, {"NW.2b_MV"}),
+            (False, 0.0, 1.400, {"NW.2b_MV"}),
+            (False, 0.0, 1.695, {"NW.2b_MV"}),
+            (False, 0.0, 1.700, set()),
+            (False, 0.2, 1.395, {"NW.2b_MV"}),
+            (False, 0.2, 1.400, {"NW.2b_MV"}),
+            (False, 0.2, 1.695, {"NW.2b_MV"}),
+            (False, 0.2, 1.700, set()),
+        )
+        for same_net, band_extension, gap, expected in cases:
+            with self.subTest(
+                same_net=same_net, band_extension=band_extension, gap=gap
+            ):
+                gds = (
+                    self.directory / f"nw2_mixed_{same_net}_{band_extension}_{gap}.gds"
+                )
+                f.nwell_mixed_dualgate(
+                    gds, same_net=same_net, gap=gap, band_extension=band_extension
+                )
+                self.assertEqual(self.marked(gds), expected)
+
+    def test_df16_df17_cross_column(self) -> None:
+        """DF.16 and DF.17 measure only within one Dualgate column."""
+        cases = (
+            # DF.16 MV same-column control: 0.595/0.600
+            (False, "both", 0.595, {"DF.16_MV"}),
+            (False, "both", 0.600, set()),
+            # DF.16 cross-column (6 V Nwell to 3.3 V NCOMP, and reverse)
+            (False, "nwell", 0.425, set()),
+            (False, "nwell", 0.430, set()),
+            (False, "nwell", 0.595, set()),
+            (False, "nwell", 0.600, set()),
+            (False, "comp", 0.425, set()),
+            (False, "comp", 0.430, set()),
+            (False, "comp", 0.595, set()),
+            (False, "comp", 0.600, set()),
+            # DF.17 MV same-column control: 0.155/0.160
+            (True, "both", 0.155, {"DF.17_MV"}),
+            (True, "both", 0.160, set()),
+            # DF.17 cross-column (6 V Nwell to 3.3 V PCOMP, and reverse)
+            (True, "nwell", 0.115, set()),
+            (True, "nwell", 0.120, set()),
+            (True, "nwell", 0.155, set()),
+            (True, "nwell", 0.160, set()),
+            (True, "nwell_flush", 0.115, {"DV.3"}),
+            (True, "nwell_flush", 0.160, {"DV.3"}),
+            (True, "comp", 0.115, set()),
+            (True, "comp", 0.120, set()),
+            (True, "comp", 0.155, set()),
+            (True, "comp", 0.160, set()),
+        )
+        for pcomp, dualgate_on, gap, expected in cases:
+            with self.subTest(pcomp=pcomp, dualgate_on=dualgate_on, gap=gap):
+                gds = self.directory / f"df16_df17_{pcomp}_{dualgate_on}_{gap}.gds"
+                f.nwell_comp_dualgate(
+                    gds, pcomp=pcomp, dualgate_on=dualgate_on, gap=gap
+                )
+                self.assertEqual(self.marked(gds), expected)
+
 
 if __name__ == "__main__":
     sharded_unittest.main(by_test=True)
