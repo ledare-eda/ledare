@@ -414,11 +414,13 @@ freeing the previous `KLUmatrixNumeric` so an allocation failure
 `rgrowth` across `saved_tol` and `{0.5, 1.0}` (skipping values `<= saved_tol`;
 `0.1` is omitted because its looser `1/tol = 10` multiplier bound can clear
 `rgrowth >= 1e-2` marginally while leaving linear solves inaccurate enough to
-stall Newton on dense extracted RC meshes, without saving fill-in over `0.5`)
-until `rgrowth >= 1e-2` or the ladder is exhausted, and always restores
-`Common->tol`. If no valid positive `rgrowth` is obtained, `SMPluFac` or
-`SMPreorder` returns `E_BADMATRIX`. If the ladder is exhausted with severe
-growth remaining (`0 < rgrowth < 1e-4`), the patch updates `KLUrgrowthFloor` to
+stall Newton on dense extracted RC meshes — trading 22–27% higher LU fill-in on
+some extracted decks, such as `gf180mcuD` `fd_ota` where fewer Newton iterations
+keep analysis time about the same, for avoiding those stalls) until
+`rgrowth >= 1e-2` or the ladder is exhausted, and always restores `Common->tol`.
+If no valid positive `rgrowth` is obtained, `SMPluFac` or `SMPreorder` returns
+`E_BADMATRIX`. If the ladder is exhausted with severe growth remaining
+(`0 < rgrowth < 1e-4`), the patch updates `KLUrgrowthFloor` to
 `max(DBL_MIN, 1e-2 * rg_post)` and arms a row-normalized componentwise residual
 check in `SMPsolve` (`|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i`, scaling each row
 by a common power of two so sums never overflow or underflow even where
