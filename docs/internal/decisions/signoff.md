@@ -10686,8 +10686,10 @@ side (rows.md, "A mark between two neighbours in a row's string states their
 diffusion: ..."), shallow where the widths differ little, as the StrongARM's
 dummy switches on gf180mcuD do, and on every narrow flared ("dog-bone") finger
 between two taller flared pads (`w < pad_h`, mouth `L + 2 * neck`, walls
-`pad_h - w`, directly inside SH.6's `X < 1.0 um` and `Y < 0.5 um` warning
-region; rows.md, "A row draws flared ("dog-bone") diffusion pads..."), including
+`pad_h - w`; SH.6 warns especially when `X < 1.0 um` and/or `Y < 0.5 um`, and
+Ledare's `u_shaped_diffusion` check reports the U regardless of either
+dimension, including long-channel devices where `L + 2 * neck >= 1.0 um`;
+rows.md, "A row draws flared ("dog-bone") diffusion pads..."), including
 generated row dummies (`dummies > 0`, reported under their generated names
 `"dummy1"`, etc. with `devices = []` and `value` equal to that dummy's exact U
 count); a shape that no row records may draw one too. Flared narrow fingers
@@ -10726,8 +10728,8 @@ between two switches on its node needs them, rows.md); skipping a piece with a
 hole (the Us of a ring's outline would go unheld); an item's finding without its
 count (a decline of one U would accept any more under its item); carving out a
 dog-bone exemption for narrow flared fingers (each gate between two flared pads
-is a real U-shaped COMP outline inside SH.6's `X < 1.0 um`, `Y < 0.5 um` region,
-and exempting it would hide genuine SH.6 geometry from review).
+is a real U-shaped COMP outline under SH.6, which warns when `X < 1.0 um` and/or
+`Y < 0.5 um`, and exempting it would hide genuine SH.6 geometry from review).
 
 ## The MOS capacitors' gate area
 

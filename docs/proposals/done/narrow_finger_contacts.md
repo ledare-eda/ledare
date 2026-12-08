@@ -19,7 +19,9 @@ cells DRC + LVS clean in 50.6 s; Step 4 recorded the durable decisions in
 `docs/internal/decisions/`, updated user-facing docs in `docs/`, and moved this
 proposal to `docs/proposals/done/`. Built on #307 (structured per-row width
 diagnostics) and cross-referenced with #317 (pre-layout `ad`/`as`/`pd`/`ps` vs
-layout choices).
+layout choices). Sections below preserve the original proposal text as written
+before implementation (historical framing and pre-implementation line citations
+unless noted).
 
 ## Why
 
@@ -43,12 +45,12 @@ contacts fits inside diffusion:
   against its contact size plus active enclosure) share the same gap as
   `gf180mcuD`.
 
-Today a block can size a weak MOSFET at `220–355 nm` per finger (for example a
-`0.22 / 10 um` PMOS keeper or bias device in a downstream ADC), simulate and
-qualify its schematic, and only fail when placing rows in layout. Refusing
-`220–355 nm` in schematics would take away legitimate narrow transistors;
-raising `min_finger_width_nm` in the PDK descriptor would also distort rules
-derived from it (such as `MP.9`).
+Before this change, a block could size a weak MOSFET at `220–355 nm` per finger
+(for example a `0.22 / 10 um` PMOS keeper or bias device in a downstream ADC),
+simulate and qualify its schematic, and only fail when placing rows in layout.
+Refusing `220–355 nm` in schematics would take away legitimate narrow
+transistors; raising `min_finger_width_nm` in the PDK descriptor would also
+distort rules derived from it (such as `MP.9`).
 
 Instead, layout should draw narrow contacted regions with flared ("dog-bone")
 diffusion pads around the contacts—for both ordinary and `butted=True`
@@ -313,8 +315,10 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     - **Tap-butting outer ends (`Butt`)** draw and flare using **`tap_pad_h`**
       (`width < tap_pad_h` flares that outer end and its abutted tap to
       `tap_pad_h`).
-    - **Per-group admission threshold (`group_min_width`):** Matches
-      `mos::narrow_fingers` (`mos.rs:570-605`) identically:
+    - **Per-group admission threshold (`group_min_widths`):** Matches the
+      pre-flare `mos::narrow_fingers` straight-width minimum identically
+      (driving `building::newly_admitted`, while post-Step-1
+      `mos::narrow_fingers` enforces `w < tech.width("diff")`):
       `group_min_width(k) = region_pad_height(..., is_butted_run, is_butted_end)`
       where
       `is_butted_end = (k == 0 && left_butted) || (k == last && right_butted)`.
@@ -829,9 +833,9 @@ message FlaredSourceDrain {
   `nfet_06v0`/`pfet_06v0` thick-oxide regression verifying it uses straight
   `SourceDrain` geometry alongside core `220–355 nm` flared and `sky130A`
   straight `420 nm` checks. `check_test.py` compares summed junctions **by net**
-  using the existing `_junctions` helper (`check_test.py:1587`, deltas `1e-4`
-  area, `5e-3` perimeter)—because Magic can swap source and drain on individual
-  cards and both PDKs' Netgen setups discard `ad`/`as`/`pd`/`ps`
+  using the existing `_junctions` helper (deltas `1e-4` area, `5e-3`
+  perimeter)—because Magic can swap source and drain on individual cards and
+  both PDKs' Netgen setups discard `ad`/`as`/`pd`/`ps`
   ([rows.md](../../internal/decisions/rows.md#rows))—and limits parity
   assertions to canonical unbutted default-spacing single-device core layouts
   (butted, split, stepped, dummy-adjacent, and `least_spaces` layouts can

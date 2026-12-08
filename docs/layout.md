@@ -743,16 +743,21 @@ meeting the row's at the butting edge. The descriptor gives the figures
 (`MosRules.butted`): the source region at least the PDK's space from its gate to
 the butting edge (GF180MCU's NP.4a and PP.4a, 0.32 um; SKY130's poly.6, 0.30
 um); every contact on a run of diffusion that a tap butts within it by the PDK's
-figure on every side, as GF180MCU's deck holds every contact on butted COMP
-(CO.5a and CO.5b, 0.1 um), so that fingers narrower than that contact-column
-height (`220–415 nm` on gf180mcuD, down to the PDK's minimum diffusion width)
-flare each contacted region upward from `y = 0` to `0.42 um` and draw the
-abutted tap at that flared height (meeting both the tap contact column and
-DF.11's 0.3 um minimum butting edge), while runs behind a `/` that no tap butts
-use the ordinary pad height (`0.36 um` on gf180mcuD); the tap's own column of
-contacts as far from the edge, its straps joined to the region's; the tap at
-least the PDK's length (NP.6, 0.22 um; difftap.4, 0.29 um); and the butting edge
-at least DF.11's 0.3 um.
+butting contact-enclosure figure on every side (Ledare conservatively sizes
+diffusion enclosure on all four sides to `contact_space_nm`, 0.1 um on
+gf180mcuD, where `CO.5a`/`CO.5b` governs implant overlap over contacts while
+COMP enclosure stays 0.07 um under `CO.4`), so that fingers narrower than that
+contact-column height (`220–415 nm` on gf180mcuD, down to the PDK's minimum
+diffusion width) flare each contacted region upward from `y = 0` to `0.42 um`
+and draw the abutted tap at that flared height (meeting both the tap contact
+column and DF.11's 0.3 um minimum butting edge), except where a narrow finger
+shares a contacted region (`~` or `.`) with a wider finger that already holds a
+straight contact column (such as `385 ~ 830 nm` butted), which uses the wider
+finger's straight contact column rather than flaring to `0.42 um`; runs behind a
+`/` that no tap butts use the ordinary pad height (`0.36 um` on gf180mcuD); the
+tap's own column of contacts as far from the edge, its straps joined to the
+region's; the tap at least the PDK's length (NP.6, 0.22 um; difftap.4, 0.29 um);
+and the butting edge at least DF.11's 0.3 um.
 
 - A butted row stands next to no row of its implant, of transistors or of taps,
   nor to another butted row, with no passive row between: put a tap row of its
@@ -2615,8 +2620,10 @@ gf180mcuD's at 0.29 µm at worst, where a region's leftover length is too short
 for another contact. Equal-width flared narrow regions and flared
 narrow-to-narrow steps also stay within gf180mcuD's 0.305 µm estimate; a narrow
 finger stepped (`~` or `.`) into a wider single-cut finger inherits the same
-stretched path as a straight step (widen the wider partner to hold two cuts or
-decline the guideline).
+stretched path as a straight step (for example, `220 ~ 830 nm` butted meets
+`0.305 µm` at `ratio = 1.0`, while `385 ~ 830 nm` exceeds it at `0.385 µm`; when
+a finding exceeds the limit, widen the wider partner to hold two cuts or decline
+the guideline).
 
 The redundant cuts hold each connection by one cut, between a piece of its
 conductor below and one above, whether or not a second would fit: SKY130's x.18,

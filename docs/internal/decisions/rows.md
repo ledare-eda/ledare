@@ -860,8 +860,10 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
   shared-axis, and non-bulk outer ends), and `tap_pad_h` (additionally raised by
   `limits.tap_contacts` and `limits.edge`: `420 nm` on gf180mcuD, `410 nm` on
   sky130A) strictly on outer ends physically butting a tap, where `butted_tap`
-  draws the abutted tap at `tap_pad_h`. `mos::group_min_widths` mirrors this
-  per-group threshold so PDKs where `limits.tap_contacts` or `limits.edge`
+  draws the abutted tap at `tap_pad_h`. `mos::group_min_widths` computes this
+  pre-flare position-specific straight minimum per group (driving
+  `building::newly_admitted`, whereas `mos::narrow_fingers` now enforces
+  `w < tech.width("diff")`) so PDKs where `limits.tap_contacts` or `limits.edge`
   exceeds `limits.run` never leak `tap_pad_h` into internal or shared-axis
   regions.
 - **Single-source `effective_dimensions` shared by `sketched` and `drawn`:**
@@ -872,12 +874,14 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
   `g_to_c = dims.contact_to_gate.max(neck + dims.diff_sides)`,
   `end = dims.end.max(snap_up(g_to_c + contact + diff_sides))`, and `shared`
   rounded up to `even = 2 * tech.grid()` (`470 / 580 nm` default ordinary and
-  `555 / 640 nm` default butted on gf180mcuD), with `butt_region` widened
-  analogously on narrow tap-butting ends. Both `sketched` and `drawn` feed
-  `span`, `head_spacing`, `overhang`, `strap_overhang`, and `GroupHead.x1` from
-  these effective dimensions, and `row.top` clears both `max(g.width) + endcap`
-  and any taller flared pad or strap. `mos::flared_dimensions` exposes the
-  canonical default unbutted values so `source_drain_test.py` holds
+  `530 / 640 nm` default non-tap-butting butted on gf180mcuD), while a narrow
+  tap-butting outer end widens `Butt.region` via `butt_for`'s butting-side
+  contact clearance (`125 nm` on gf180mcuD, giving `210 + 220 + 125 = 555 nm`
+  default `Butt.region`). Both `sketched` and `drawn` feed `span`,
+  `head_spacing`, `overhang`, `strap_overhang`, and `GroupHead.x1` from these
+  effective dimensions, and `row.top` clears both `max(g.width) + endcap` and
+  any taller flared pad or strap. `mos::flared_dimensions` exposes the canonical
+  default unbutted values so `source_drain_test.py` holds
   `DeviceClass.flared_source_drain` equal to them
   ([pdks_and_tools.md](pdks_and_tools.md#pdks)).
 - **`head_contact_top` clamping:** `head_contact_top` unconditionally clamps
@@ -886,18 +890,24 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
   `500 ~ 220 ~ 500 nm`, draw cleanly while remaining a no-op on every straight
   row) and takes `below = below.max(...)` against each actually flared region's
   `(region_pad_h, strap_dims)` so no straight row's head moves.
-- **Mirrored `axis="shared"` `newly_admitted` normalization:** Before calling
-  `placed_halves` or `mos_row`, `building::newly_admitted` tests whether either
-  half has any group narrower than `mos::group_min_widths`. Strictly when
-  `axis == "shared"` and `newly_admitted` is true (preserving every previously
-  valid straight mirrored row, including mixed-run `830 830 ~ 500 nm`, bit for
-  bit), `build_halves` propagates `axis_butted` across both halves' entire
-  axis-touching diffusion run and shares `axis_matched` on the central region,
-  unifies joined-head `head_contact_top = min(left, right)` and verifies full
-  reflected joined-head agreement (`mos::joined_head_spec`, falling back to
-  `join = false` on any disagreement), sets `Row.active.y1 = max(left, right)`,
-  and normalizes S/D terminal `y1` to the unified `row.top` so shared central
-  contacts, heads, and terminals deduplicate cleanly.
+- **Mirrored-row normalization (`building.rs`):** Before calling `placed_halves`
+  or `mos_row`, `building::newly_admitted` tests whether either half has any
+  group narrower than `mos::group_min_widths`. Three distinct guards preserve
+  every previously valid straight mirrored row (including mixed-run
+  `830 830 ~ 500 nm`) bit for bit:
+  1. Strictly when `axis == "shared" && newly_admitted`, `build_halves`
+     propagates `axis_butted` across both halves' entire axis-touching diffusion
+     run and shares `axis_matched` on the central region, unifies joined-head
+     `head_contact_top = min(left, right)`, and verifies full reflected
+     joined-head agreement (`mos::joined_head_spec`, falling back to
+     `join = false` on any disagreement).
+  2. For any `newly_admitted` mirrored row (including `axis == "gap"`),
+     `build_halves` normalizes S/D terminal `y1` to the unified
+     `top = left.top.max(right.top)` so shared central terminals deduplicate
+     cleanly when halves differ in height.
+  3. On every mirrored row unconditionally, `build_halves` sets
+     `Row.active.y1 = left.active.y1.max(right.active.y1)` so `Row.active` is
+     symmetric even if halves differ in height.
 - **Emitted diffusion shapes, steps, and checker contracts:** Flared diffusion
   shapes carry their explicit `net` directly (rather than relying on
   `regions_diff` inferring nets from contact overlap):
@@ -927,26 +937,29 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
     region's bounding box `Rect(x0, 0, x1, pad_h)` to `untaken_pads`, keeping
     single-rectangle lookup unchanged for all straight regions and straight `~`
     steps.
-- **Width diagnostics and qualification:** `mos::narrow_fingers` and draw-time
-  checks accept `w >= tech.width("diff")` when the required contact, enclosure,
-  poly-to-diff, and (for `butted=True`) butting rules exist, refusing only
-  widths below `tech.width("diff")` or missing rules through the structured
-  `FrameProblems` pipeline; `//ledare/layout:narrow_finger_sweep_test_gf180mcuD`
-  qualified 136/136 routed cells across the 5 nm grid (`220–355 nm` ordinary and
-  `220–415 nm` butted) DRC and LVS clean. *Rejected:* centered flaring (same
-  DRC/LVS/extraction while complicating gate-head clearance and `pplus_cuts`);
-  refusing narrow fingers in layout or raising `min_finger_width_nm` (blocks
-  legal narrow devices and distorts derived rules like `MP.9`); applying
-  `tap_pad_h` to every region of a butted run (would unnecessarily flare
-  internal and shared-axis regions on PDKs where `tap_pad_h > run_pad_h`); using
-  `d.diff_sides` (`70 nm`) instead of `bd.diff_sides` (`100 nm`) on butted
-  gate-facing steps (relies on a gf180mcuD-specific assumption that `CO.5a/b`
-  checks implant rather than COMP on all four sides); applying `axis_butted` /
-  `axis_matched` unification to already-valid straight rows (would alter
-  existing straight mixed-run layouts such as `830 830 ~ 500 nm`); widening
-  `untaken_pads` to multi-rectangle regions on straight `~` steps (changes the
-  established straight-step contract); weakening `finish::undummied` or
-  `finish::unbutted`.
+- **Width diagnostics and qualification:** Placement runs
+  `mos::check_butted_row` before width aggregation, then calls
+  `mos::narrow_fingers` on every planned transistor row: missing contact,
+  enclosure, poly-to-diff, or (when `butted=True`) butting rule lookup errors
+  propagate immediately, while fingers with `w < tech.width("diff")` are
+  returned as `NarrowFinger` items and aggregated into structured `Problem`s
+  (`FrameProblems`), admitting `w >= tech.width("diff")` for flaring when all
+  required rules exist. Full 5 nm routed DRC + LVS sweep qualification results
+  are recorded in
+  [proposals/done/narrow_finger_contacts.md](../../proposals/done/narrow_finger_contacts.md).
+  *Rejected:* centered flaring (same DRC/LVS/extraction while complicating
+  gate-head clearance and `pplus_cuts`); refusing narrow fingers in layout or
+  raising `min_finger_width_nm` (blocks legal narrow devices and distorts
+  derived rules like `MP.9`); applying `tap_pad_h` to every region of a butted
+  run (would unnecessarily flare internal and shared-axis regions on PDKs where
+  `tap_pad_h > run_pad_h`); using `d.diff_sides` (`70 nm`) instead of
+  `bd.diff_sides` (`100 nm`) on butted gate-facing steps (relies on a
+  gf180mcuD-specific assumption that `CO.5a/b` checks implant rather than COMP
+  on all four sides); applying `axis_butted` / `axis_matched` unification to
+  already-valid straight rows (would alter existing straight mixed-run layouts
+  such as `830 830 ~ 500 nm`); widening `untaken_pads` to multi-rectangle
+  regions on straight `~` steps (changes the established straight-step
+  contract); weakening `finish::undummied` or `finish::unbutted`.
 
 **A block states a guard ring around rows,
 `ring(tap(...), *rows, tap(...), name=...)`: its top and bottom tap rows, on one
@@ -1966,16 +1979,16 @@ problems with their paths among all the frame's rows, which
 `DeclarationError.problems` holds), as a program in Rust that places rows says
 them with its own; an error that is no problem of the rows' own comes back as
 the class that Python raised it of and its words (`Failure`). Planned
-finger-width refusals (for fingers narrower than `tech.width("diff")` or missing
-required contact or butted rules, checked after declaration validation and
-planning) are carried as these same structured `Problem`s rather than
-pre-formatted text. *Rejected:* checks that format their own messages (each
-would need the rows' sources and their listing); numbering the problems among
-the rows of transistors and taps only (the numbers would skip the passive rows);
-the result carrying the rendered words (another caller's rows would be written
-as Python writes them); rendering them in Python, as `DeclarationError` did
-until proposals/done/procedural_layouts.md's step 2a (a program that places rows
-without Python would write them again).
+finger-width refusals (for fingers narrower than `tech.width("diff")`, checked
+after declaration validation, planning, and `check_butted_row`; missing contact
+or butted rule lookup errors propagate immediately) are carried as these same
+structured `Problem`s rather than pre-formatted text. *Rejected:* checks that
+format their own messages (each would need the rows' sources and their listing);
+numbering the problems among the rows of transistors and taps only (the numbers
+would skip the passive rows); the result carrying the rendered words (another
+caller's rows would be written as Python writes them); rendering them in Python,
+as `DeclarationError` did until proposals/done/procedural_layouts.md's step 2a
+(a program that places rows without Python would write them again).
 
 **The placement computes as another language can, to the bit: lengths and their
 comparisons in integers where they are whole nm, and the tap distance in floats
@@ -2004,10 +2017,12 @@ refused apart from Unicode-version deltas, without carrying a CPython character
 table); and a row's widths are passed sorted and unique (`building::Widths::of`)
 for gate-head clearance and as the low-level contact guard, while placement
 (`native::place` and `native::place_frames`) validates and plans every frame
-first and then checks every planned transistor row's finger widths via
-`mos::narrow_fingers` (refusing fingers narrower than `tech.width("diff")` or
-missing required contact/butted rules while admitting narrow widths that flare
-to `region_pad_height`), refusing once with structured `Problem`s for every
+first (running `mos::check_butted_row` before width aggregation) and then checks
+every planned transistor row's finger widths via `mos::narrow_fingers`
+(propagating missing contact/butted rule lookup errors immediately while
+returning `NarrowFinger` items for fingers narrower than `tech.width("diff")`
+and admitting narrow widths `>= tech.width("diff")` that flare to
+`region_pad_height`), refusing once with structured `Problem`s for every
 offending device across all rows and frames in deterministic order (frame order,
 row order, left-to-right first-appearance order within each row, upgraded to the
 strictest limit when a device appears more than once in a row), rather than
