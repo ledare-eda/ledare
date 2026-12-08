@@ -5332,3 +5332,768 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
             .any(|o| o.label == "left_of(middle, up)")
     );
 }
+
+#[test]
+fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
+    // X7 turned 270° places `l` ("outp", m3) at y = [1600, 2000] and
+    // `r` ("outn", m3) at y = [400, 800], both at x = [1400, 2000].
+    let flush = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(flush).expect("flush straps at disjoint pin heights should expand");
+    let graph = found.graph.as_option().expect("graph");
+    assert!(
+        !graph.orders.iter().any(|o| o.label == "left_of(a, b)"),
+        "disjoint top/bottom cell pins must not emit left_of(a, b): {:?}",
+        graph.orders
+    );
+    assert!(
+        graph.correspondences.iter().any(|c| {
+            c.transform.as_known()
+                == Some(graph_rust_proto::ledare::routing::correspondence::Transform::MIRROR_Y)
+        }),
+        "expected MIRROR_Y correspondence: {:?}",
+        graph.correspondences
+    );
+
+    // Edge-only runs without tracks (landing flush on top/bottom pins and running to top/bottom).
+    let edge_only = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(edge_only).expect("edge-only flush straps at disjoint heights");
+    assert!(
+        !found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint edge-only pins must not emit left_of(a, b)"
+    );
+
+    // Bracketed m4 columns landing by via over m3 straps on disjoint pins (hits
+    // both run-vs-run on m4 and join-vs-join on m3), and single-station m4 vias
+    // (hits join-vs-join on both m3 and m4).
+    let via_runs = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outn\")),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(via_runs).expect("m4 via runs over m3 straps at disjoint heights");
+    assert!(
+        !found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint m4-over-m3 runs must not emit left_of(a, b)"
+    );
+
+    // Two cells (even count of m3 pins -> middle-two gap via on the m3 strap).
+    let two_cells_gap = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outn\")),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7 X9\", turned = {\"X7\": 270, \"X9\": 270}),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(two_cells_gap).expect("two-cell gap via runs at disjoint heights");
+    assert!(
+        !found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint two-cell gap vias must not emit left_of(a, b)"
+    );
+
+    let single_vias = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", over = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", over = contact_set(stage, \"outn\")),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(single_vias).expect("single-station m4 vias at disjoint heights");
+    assert!(
+        !found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint single-station m4 vias must not emit left_of(a, b)"
+    );
+
+    // Mixed run-vs-pin: a runs up from top pin, b is a single-station flush pin
+    // on bottom pin -> apart; reversing a to run down from top pin crosses bottom
+    // pin -> left_of(a, b) emitted.
+    let mixed_apart = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(mixed_apart).expect("run up from top pin vs bottom flush pin");
+    assert!(
+        !found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "run up from top pin must not face bottom flush pin"
+    );
+
+    let mixed_cross = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"bottom\"),
+                b := column(\"outn\"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(mixed_cross).expect("run down from top pin vs bottom flush pin");
+    assert!(
+        found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "run down from top pin crosses bottom flush pin and must emit left_of(a, b)"
+    );
+}
+
+#[test]
+fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
+    // 1. Crossed directions: `a` lands on bottom pin (`outn`, y=[400, 800]) and
+    //    runs UP, while `b` lands on top pin (`outp`, y=[1600, 2000]) and runs DOWN.
+    let crossed = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outn\", to = \"top\"),
+                b := column(\"outp\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outn\", a, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outp\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outn\", [contacts(stage, \"outn\"), a], layer = \"m3\"),
+                strap(\"outp\", [contacts(stage, \"outp\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(crossed).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+        "crossed top/bottom pin runs must still be refused, got {err:?}"
+    );
+
+    // 2. Unturned X7: `outp` and `outn` stand at the same height y = [1400, 2000],
+    //    so opposite-direction runs overlap across [1400, 2000] and emit left_of(a, b)
+    //    (and conflict with `mirror_y` when paired).
+    let same_height_runs = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7\"),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(same_height_runs).expect("same-height runs without mirror_y expand");
+    assert!(
+        found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "same-height cell pins with opposite runs must emit left_of(a, b)"
+    );
+
+    // 3. Unturned X7 with single-station m4 vias over m3 straps: vias overlap
+    //    at y = [1400, 2000], so left_of(a, b) is emitted.
+    let same_height_vias = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", over = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", over = contact_set(stage, \"outn\")),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"X7\"),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(same_height_vias).expect("same-height m4 vias without mirror_y expand");
+    assert!(
+        found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "same-height single-station m4 vias must emit left_of(a, b)"
+    );
+
+    // 3b. Crossed m4 via runs over m3 straps on X7 turned 270° with mirror_y:
+    //     refused in expansion.
+    let crossed_vias = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outn\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outn\")),
+                b := column(\"outp\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outp\")),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outn\", a, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outp\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outn\", [contacts(stage, \"outn\"), a], layer = \"m3\"),
+                strap(\"outp\", [contacts(stage, \"outp\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(crossed_vias).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+        "crossed m4-over-m3 pin runs must still be refused, got {err:?}"
+    );
+
+    // 4. Same direction: both run UP from X7 (turned 270°).
+    let same_dir = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\", to = \"top\"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(same_dir).expect("same-direction runs without mirror_y expand");
+    assert!(
+        found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "both runs going up overlap above the top pin and must emit left_of(a, b)"
+    );
+
+    // 5. Passing through: `a` runs from t_up through stage to t_dn while `b` runs
+    //    down from bottom pin.
+    let passing_through = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outp\", a, to = \"left\"), wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(passing_through).expect("passing-through without mirror_y expands");
+    assert!(
+        found
+            .graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "column passing strictly through cells row must emit left_of(a, b)"
+    );
+}
+
+#[test]
+fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
+    // Second frame holds only `stage` (X7 turned 270°), so both columns have
+    // frame-local span (0, 0) while extending up/down to tracks in the
+    // neighbouring frame.
+    let make = |a_net: &str, b_net: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(plug),
+                right_end(plug),
+            ],
+            rows = [
+                t_up := track(wire(\"{a_net}\", va_up := via(a), to = \"left\")),
+                plug := cells(\"X3\"),
+                t_dn := track(wire(\"{b_net}\", vb_dn := via(b), to = \"left\")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"{a_net}\"),
+                b := column(\"{b_net}\"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"X7\", turned = {{\"X7\": 270}}),
+            ],
+            straps = [
+                strap(\"{a_net}\", [contacts(stage, \"{a_net}\"), va_cell := via(a)], layer = \"m3\"),
+                strap(\"{b_net}\", [contacts(stage, \"{b_net}\"), vb_cell := via(b)], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {{\"outp\": \"outn\"}}, columns = {{a: b}}),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+    statements = [
+        above(va_up, va_cell),
+        above(vb_cell, vb_dn),
+    ],
+)
+"
+        )
+    };
+    let ok = expanded(&make("outp", "outn"))
+        .expect("cross-frame columns leaving top/bottom pins outward should expand");
+    assert!(
+        !ok.graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint cross-frame cell-pin runs must not emit left_of(a, b)"
+    );
+
+    let err = expanded(&make("outn", "outp")).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+        "crossed cross-frame cell-pin runs must still be refused, got {err:?}"
+    );
+}
+
+#[test]
+fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
+    // Helper returning raw diagnostics with source spans from expansion so we
+    // verify conflicts are reported at the authored `left_of` statement.
+    let expand_diagnostics = |text: &str| -> Result<Expanded, Vec<stick_frontend::Diagnostic>> {
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk))?;
+        let document = read(text, &schema)?;
+        let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone())?;
+        let switches = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &switches, &values, &facts)?;
+        let declarations = crate::declarations(&variant, "test.stk", text)?;
+        let rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .expect("rows");
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+    };
+
+    // 1. Crossed flush pins with NO `mirror_y`: `a` written before `b`, routed
+    //    DOWN from top pin (`outp`, y=[1600, 2000]), `b` routed UP from bottom
+    //    pin (`outn`, y=[400, 800]), plus reversed `left_of(b, a)`. Front end
+    //    defers; expansion emits `left_of(a, b)` because the runs overlap and
+    //    must refuse `left_of(b, a)` at the authored statement.
+    let crossed_flush = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"bottom\"),
+                b := column(\"outn\", to = \"top\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outn\", b, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outp\", a, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(b, a),
+    ],
+)
+";
+    let diags = expand_diagnostics(crossed_flush).unwrap_err();
+    let stmt_start = crossed_flush.find("left_of(b, a)").expect("statement") as u32;
+    let stmt_end = stmt_start + "left_of(b, a)".len() as u32;
+    assert!(
+        diags.iter().any(|d| d.message.contains("left_of(b, a)")
+            && d.message.contains("left_of(a, b)")
+            && d.range.start == stmt_start
+            && d.range.end == stmt_end),
+        "expected crossed reversed left_of refusal at statement span ({stmt_start}..{stmt_end}), \
+         got {diags:?}"
+    );
+
+    // 2. Disjoint flush pins with NO `mirror_y`: `a` routed UP from top pin,
+    //    `b` routed DOWN from bottom pin, plus `left_of(b, a)`. No bound
+    //    `left_of(a, b)` is emitted, so `left_of(b, a)` is kept cleanly.
+    let disjoint_flush = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(b, a),
+    ],
+)
+";
+    let ok = expanded(disjoint_flush).expect("disjoint reversed left_of should expand");
+    let graph = ok.graph.as_option().expect("graph");
+    assert!(
+        !graph.orders.iter().any(|o| o.label == "left_of(a, b)"),
+        "disjoint pins must not emit bound left_of(a, b)"
+    );
+    assert!(
+        graph.orders.iter().any(|o| o.label == "left_of(b, a)"),
+        "explicit left_of(b, a) must be emitted"
+    );
+
+    // 3. Crossed and disjoint m4-over-m3 via runs (both column-level and
+    //    via-level `left_of`) without `mirror_y`.
+    let crossed_vias = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outn\")),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outn\", b, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outp\", a, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), va := via(a)], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), vb := via(b)], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(vb, va),
+    ],
+)
+";
+    let err = expanded(crossed_vias).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("left_of(vb, va)") && m.contains("left_of(a, b)")),
+        "crossed via-level reversed left_of must be refused, got {err:?}"
+    );
+
+    let disjoint_vias = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outn\")),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7\", turned = {\"X7\": 270}),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(b, a),
+    ],
+)
+";
+    let ok = expanded(disjoint_vias).expect("disjoint m4-over-m3 reversed left_of should expand");
+    assert!(
+        ok.graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(b, a)"),
+        "explicit left_of(b, a) must be emitted on disjoint m4-over-m3 runs"
+    );
+    assert!(
+        !ok.graph
+            .as_option()
+            .expect("graph")
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(a, b)"),
+        "disjoint m4-over-m3 runs must not emit bound left_of(a, b)"
+    );
+
+    // 4. Same-height unturned X7 with opposite runs and reversed `left_of(b, a)`
+    //    without `mirror_y`: must be refused in expansion.
+    let same_height = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", to = \"top\"),
+                b := column(\"outn\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"X7\"),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(b, a),
+    ],
+)
+";
+    let err = expanded(same_height).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("left_of(b, a)") && m.contains("left_of(a, b)")),
+        "same-height pins with reversed left_of must be refused, got {err:?}"
+    );
+}

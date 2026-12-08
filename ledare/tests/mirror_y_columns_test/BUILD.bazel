@@ -35,6 +35,7 @@ _FIXTURES = {
     "about_track_plain": "plain_stage.schi.star",
     "about_track_zero_gap": "plain_stage.schi.star",
     "edge_only": "plain_stage.schi.star",
+    "flush_cell_pins": "stage.schi.star",
     "paired": "stage.schi.star",
     "unpaired": "stage.schi.star",
 }
@@ -62,9 +63,11 @@ ledare_exceptions(
 # Asserts on both PDKs that `paired` places `outp` and `outn` at one x with no
 # symmetry mismatches (without `most_gap`), `unpaired` places them apart across
 # x and reports symmetry mismatches, `edge_only` keeps `outp` and `outn` at one
-# x through matched top/bottom edge boundaries alone, and `about_track` centers
-# `ta` and `tc` on the named `about` track's drawn height while keeping `op_c`
-# and `on_c` at one x. Small: reads built outputs.
+# x through matched top/bottom edge boundaries alone, `flush_cell_pins` pairs
+# two columns landing flush on top and bottom pins of the same subcell row at
+# one x with zero symmetry mismatches (step 19), and `about_track` centers `ta`
+# and `tc` on the named `about` track's drawn height while keeping `op_c` and
+# `on_c` at one x. Small: reads built outputs.
 rust_test(
     name = "columns_test",
     size = "small",

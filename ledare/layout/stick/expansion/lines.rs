@@ -20,6 +20,9 @@ pub type X = (usize, usize);
 
 /// Where a variant's lines and columns stand.
 pub struct Lines {
+    /// Each frame's lines, top to bottom, a row's and a row of cells' own
+    /// tracks around it.
+    pub frames: Vec<Vec<Id>>,
     /// Each line, a band or a track, by its frame and its place among its
     /// frame's lines, top to bottom, a row's own tracks around it, and a row
     /// of cells'; a row of resistors' or of a diode's body at its row's.
@@ -38,6 +41,7 @@ impl Lines {
     /// Where the things of `variant` stand.
     pub fn new(variant: &Variant) -> Lines {
         let mut lines = Lines {
+            frames: Vec::new(),
             at: BTreeMap::new(),
             column: BTreeMap::new(),
             ends: BTreeMap::new(),
@@ -76,6 +80,7 @@ impl Lines {
             for (at, &id) in list.iter().enumerate() {
                 lines.at.insert(id, (f, at));
             }
+            lines.frames.push(list);
             let mut lefts = BTreeMap::new();
             for (at, entry) in frame.columns.iter().enumerate() {
                 match entry {
