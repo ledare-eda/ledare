@@ -533,6 +533,10 @@ message Axis {
     // An axis of the block's own, `sweep("iin", q("5e-6 A"), q("20e-6
     // A"))`, which an expression reads as `condition()["iin"]`.
     Sweep sweep = 7;
+    // An axis of the block's own whose points set several values at once,
+    // `points("transition", columns = ["before", "after"], rows = [[q("0 1"),
+    // q("7 1")], ...])`: each column read as `condition()["before"]`.
+    Points points = 8;
   }
 }
 
@@ -544,6 +548,25 @@ message Axis {
 message Sweep {
   Reference name = 1;
   repeated Expression values = 2;
+}
+
+// An axis of the block's own whose points assign several values at once: its
+// name, which names the axis; its columns, each a name that a condition
+// records its value by and an expression reads it by,
+// `condition()["before"]`; and its rows, each a point with one value per
+// column, each a quantity written in place, `q("0 1")`, all values of one
+// column of one dimension and one kind, each kept as its file writes it, in
+// its unit, which a report records it in.
+message Points {
+  Reference name = 1;
+  repeated Reference columns = 2;
+  repeated PointRow rows = 3;
+}
+
+// One point of a `Points` axis: its values, in its columns' order.
+message PointRow {
+  repeated Expression values = 1;
+  Place place = 2;
 }
 
 message Names {

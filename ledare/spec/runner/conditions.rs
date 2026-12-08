@@ -252,6 +252,8 @@ enum Assigned {
     Supply(f64),
     /// An axis of the block's own: its name, its value and its unit.
     Swept(String, f64, String),
+    /// A point of a `points` axis: each column's name, value and unit.
+    Point(Vec<(String, f64, String)>),
 }
 
 /// The conditions of a test whose conditions are `expanded`, a sum of
@@ -283,6 +285,11 @@ pub fn resolve(expanded: &Expanded, pdk: &Pdk) -> Result<Vec<Condition>, String>
                 }
                 Assigned::Swept(name, value, unit) => {
                     swept.insert(name, (value, unit));
+                }
+                Assigned::Point(columns) => {
+                    for (name, value, unit) in columns {
+                        swept.insert(name, (value, unit));
+                    }
                 }
             }
         }
@@ -365,6 +372,31 @@ fn values(found: &Axis) -> Result<Vec<Assigned>, String> {
                 let (value, unit) = spec_format::written_quantity(value)
                     .map_err(|(_, why)| format!("the axis {name}: {why}"))?;
                 values.push(Assigned::Swept(name.clone(), value, unit));
+            }
+            values
+        }
+        Some(axis::Kind::Points(points)) => {
+            let name = &points.name.name;
+            let mut values = Vec::new();
+            for (row_index, row) in points.rows.iter().enumerate() {
+                if row.values.len() != points.columns.len() {
+                    return Err(format!(
+                        "row {} of points({}): has {} values, expected {}",
+                        row_index + 1,
+                        spec_format::quote(name),
+                        row.values.len(),
+                        points.columns.len()
+                    ));
+                }
+                let mut assigned = Vec::with_capacity(points.columns.len());
+                for (col, value) in points.columns.iter().zip(&row.values) {
+                    let (value, unit) =
+                        spec_format::written_quantity(value).map_err(|(_, why)| {
+                            format!("the axis {name}, column {}: {why}", col.name)
+                        })?;
+                    assigned.push((col.name.clone(), value, unit));
+                }
+                values.push(Assigned::Point(assigned));
             }
             values
         }

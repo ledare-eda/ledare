@@ -3969,30 +3969,32 @@ records them, `swept`, as conditions.py's `proto`, and a type's call crosses
 with them, as `condition_proto`; and an expression reads one at its call's
 condition, each a quantity, as `condition[name]` gives one, which the runner's
 tests hold (`a_block_s_own_axis_resolves_as_conditions_py_s_sweep_in_its_place`
-in ledare/spec/runner/tests.rs), and the current mirror's reports record.
-*Rejected:* the axis read in the spec alone, an instance's free parameter that a
-test fills in, `bench().ratio(input = condition()["iin"])` (the proposal's
-decision 7 rejects it: a measurement's parameters between bench and spec); the
-axis as a word, or a field of the condition's, `iin()` or `condition().iin` (a
-name that a block chooses would stand where the format's words and the
-condition's fields do, which a field added later would break); a bench's own
-declaration of its axes and their dimensions, `bench(axes = {"iin": "A"}, ...)`
-(the spec's sweep states them already, and two statements could disagree); a
-read checked only as the runner plans (a test that doesn't sweep its instance's
-axis would fail its check's planning, one condition at a time, after the checker
-passed it); a hook given an axis's value (a check builds its hooks at its own
-conditions, which it computes of a use, not of a spec's tests); a sweep's values
-held to one unit (the checker types a read in a dimension, as it types every
-name, and the runner in the unit of each condition's value, as Python's
-`condition[name]` gives each in its own); every sweep's units held to its
-first's dimension alone, as they were (an axis swept in `dB` and then in `dB`
-and `1 W/W` typed every read in `dB`, which the runner refused at `1 W/W`; and
-`dB` is of two dimensions, so two sweeps of `dB` with `V/V` and with `W/W` each
-met it); a read of a mixed axis typed in its concrete unit, `W/W` of `dB` and
-`W/W` (the runner reads `dB` at that unit's conditions, where a read that `W/W`
-types, as one times `W`, means nothing); a level of a ratio alone read in `dB`
-(as `to(..., "V/V")` and `to(..., "W/W")` would both read, its dimension would
-be each read's choice).
+in ledare/spec/runner/tests.rs), and the current mirror's reports record. For an
+axis whose points each assign several correlated quantities written in place,
+see "An axis whose points set several values at once is `points(...)`, ..."
+below. *Rejected:* the axis read in the spec alone, an instance's free parameter
+that a test fills in, `bench().ratio(input = condition()["iin"])` (the
+proposal's decision 7 rejects it: a measurement's parameters between bench and
+spec); the axis as a word, or a field of the condition's, `iin()` or
+`condition().iin` (a name that a block chooses would stand where the format's
+words and the condition's fields do, which a field added later would break); a
+bench's own declaration of its axes and their dimensions,
+`bench(axes = {"iin": "A"}, ...)` (the spec's sweep states them already, and two
+statements could disagree); a read checked only as the runner plans (a test that
+doesn't sweep its instance's axis would fail its check's planning, one condition
+at a time, after the checker passed it); a hook given an axis's value (a check
+builds its hooks at its own conditions, which it computes of a use, not of a
+spec's tests); a sweep's values held to one unit (the checker types a read in a
+dimension, as it types every name, and the runner in the unit of each
+condition's value, as Python's `condition[name]` gives each in its own); every
+sweep's units held to its first's dimension alone, as they were (an axis swept
+in `dB` and then in `dB` and `1 W/W` typed every read in `dB`, which the runner
+refused at `1 W/W`; and `dB` is of two dimensions, so two sweeps of `dB` with
+`V/V` and with `W/W` each met it); a read of a mixed axis typed in its concrete
+unit, `W/W` of `dB` and `W/W` (the runner reads `dB` at that unit's conditions,
+where a read that `W/W` types, as one times `W`, means nothing); a level of a
+ratio alone read in `dB` (as `to(..., "V/V")` and `to(..., "W/W")` would both
+read, its dimension would be each read's choice).
 
 **A test's conditions, and a formula's of conditions, are a sum of products of
 axes,
@@ -4032,37 +4034,38 @@ make an arbitrary edge, and a formula's sum costs one factor of a second kind).
 **A table of cases chosen by an axis of the block's own is a formula,
 `outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`,
 Stick's table (docs/stick_format.md, "Tables"), at the top of a bench or a spec:
-its key an axis swept in `1`, read alone; its keys number literals, read by the
-axis's value in `1` at the condition, exactly the values to which each test that
-reads it sweeps the axis, each once, with no default; its values expressions all
-numbers or all quantities, each two of one dimension and one kind.** The current
-DAC's tests sweep an index in `1`, `output_case` and `transition`, that chooses
-among cases its Python spec listed,
-`_OUTPUT_CASES[int(value_in(condition["output_case"], "1"))]`, the receiver's
-levels of each output, and a transition's codes. Stick's table chooses by a key
-with fixed values, `pdk()` or an enum's, and refuses an `Int` key, which has no
-list of values to cover; an axis's values are listed, in each test's sweep, so
-the checker holds a table's keys to them where a test reads it, through a
-formula, a bench's instance that the test measures, or an expectation, refusing
-a swept value that it has no case of and a case of a value that it isn't swept
-to, as Stick refuses a table that leaves a value out or names one that the key
-can't take. The key is a number, not a quantity, `{0: ...}`, not
-`{q("0 1"): ...}`: an axis in `1` reads its value as one, as
-`condition()["output_case"]`, a quantity in `1`, gives the value of its sweep's
-`q("0 1")`; and whole numbers print without a point, `0`, as the file writes
-them. An axis's value is read as a whole number nowhere else: the format has no
-`int(...)`, and a table's key is its only index. The model holds a table as a
-formula's `Table`, its key's expression and its cases, each a key and its
-value's expression (format.proto); the structure refuses a table of no case and
-a key twice in a model, as the reader does in a file; the checker types it by
-its first case's unit, refusing a key that isn't an axis swept in `1` read
-alone, a number beside a quantity, and each two cases of two dimensions or of
-one dimension and two kinds, a level beside a linear value, as an axis's units
-are refused (`unlike`), so that a use typed in the table's unit means what it
-does at every case: `dB`, of the dimension of both `V/V` and `W/W`, which aren't
-of one, is of their dimension and not their kind, and so beside `dB` alone; and
-then types every use of it again at each other case's unit, as it types an
-axis's reads at each of its units, in the same combinations, within
+its key an axis swept with `sweep(...)` in `1`, read alone, never a column of
+`points(...)`; its keys number literals, read by the axis's value in `1` at the
+condition, exactly the values to which each test that reads it sweeps the axis,
+each once, with no default; its values expressions all numbers or all
+quantities, each two of one dimension and one kind.** The current DAC's transfer
+test sweeps an index in `1`, `output_case`, that chooses among cases its Python
+spec listed, `_OUTPUT_CASES[int(value_in(condition["output_case"], "1"))]`, the
+receiver's levels of each output, which are computed formulas of `r()` and
+`condition().vdd` (its `transition` codes, which are written in place, moved to
+`points(...)`, below). Stick's table chooses by a key with fixed values, `pdk()`
+or an enum's, and refuses an `Int` key, which has no list of values to cover; an
+axis's values are listed, in each test's sweep, so the checker holds a table's
+keys to them where a test reads it, through a formula, a bench's instance that
+the test measures, or an expectation, refusing a swept value that it has no case
+of and a case of a value that it isn't swept to, as Stick refuses a table that
+leaves a value out or names one that the key can't take. The key is a number,
+not a quantity, `{0: ...}`, not `{q("0 1"): ...}`: an axis in `1` reads its
+value as one, as `condition()["output_case"]`, a quantity in `1`, gives the
+value of its sweep's `q("0 1")`; and whole numbers print without a point, `0`,
+as the file writes them. An axis's value is read as a whole number nowhere else:
+the format has no `int(...)`, and a table's key is its only index. The model
+holds a table as a formula's `Table`, its key's expression and its cases, each a
+key and its value's expression (format.proto); the structure refuses a table of
+no case and a key twice in a model, as the reader does in a file; the checker
+types it by its first case's unit, refusing a key that isn't an axis swept in
+`1` read alone, a number beside a quantity, and each two cases of two dimensions
+or of one dimension and two kinds, a level beside a linear value, as an axis's
+units are refused (`unlike`), so that a use typed in the table's unit means what
+it does at every case: `dB`, of the dimension of both `V/V` and `W/W`, which
+aren't of one, is of their dimension and not their kind, and so beside `dB`
+alone; and then types every use of it again at each other case's unit, as it
+types an axis's reads at each of its units, in the same combinations, within
 `MOST_UNIT_CHOICES` with them, so that a use that one case's unit takes past a
 unit's bounds, `chosen ** 20` of a case in `yV`, is refused, naming the case:
 the tables over one axis at their cases of one key together, as one condition
@@ -4082,6 +4085,56 @@ and an axis's value stays a quantity elsewhere); a default case (Stick has none,
 so that a value added to a sweep is refused at each table over it until the
 table gives it its case); a quantity key, `q("0 1")` (a key is matched to the
 axis's value in `1`, which a number states).
+
+**An axis whose points set several values at once is
+`points("<name>", columns = [...], rows = [[...], ...])` among a product of
+conditions, assigning one written quantity per column in each row, recorded as
+its columns in `Condition.swept`, and a column of `points(...)` does not choose
+a table of cases.** Correlated stimuli such as a transition's `(before, after)`
+codes or a comparator's gain code and common mode would otherwise scatter across
+separate index-keyed tables and record only a synthetic index in reports. With
+`points(...)`, each row keeps a point's values together, expressions read each
+column as `condition()["<column>"]` by the same path as a `sweep(...)` (so a
+column in `1` binds to an integer parameter directly, as the current DAC's
+`before` and `after` bind to `CodeTransition`'s `int32` fields), and reports
+record every column in `Condition.swept` with no change to `Report`. The model
+holds `Points` as a member of `Axis.kind` (`name`, `columns`, `rows` of
+`PointRow`, each with `values` and `place`), and `AXES` includes `"points"` so
+formulas of conditions and sums of products handle it without new kinds. The
+reader and `structure.rs` alike require a valid axis name, at least one distinct
+valid column name, at least one row, one written quantity (`q(...)`) per column
+in every row, and no `doc`. The checker enforces that an axis name is never both
+a `sweep` and a `points` table in one spec, every `points` table of one axis
+name has the same columns in the same order, no column shares a `points` axis's
+name, reading a `points` axis name itself is refused (naming its columns), every
+column's values are pairwise of one dimension and one kind across rows, tables
+and any `sweep` of that name (typing reads across every column unit through
+`Choice` just as `sweep` does), and no product assigns a name twice across any
+combination of `sweep` and `points`. The runner adds `Assigned::Point` to
+`runner/conditions.rs`, inserting every column of the chosen row into the
+resolved condition's sorted `swept` map, and `ledare/view/spec/fill.rs` formats
+the axis by its kind. A column of `points(...)` is refused as the key of a table
+of cases, both at the table's key when the name is only a `points` column and at
+the test when a name is swept in one test and a `points` column in another: a
+column is read and is not an axis (whereas a table chooses by an axis swept with
+`sweep(...)`), `points(...)` exists specifically to write correlated values in
+rows instead of indexing tables, and keying a table on a column would complicate
+`Choice`'s 1-to-1 unit correlation with sibling columns; refusing it is simple,
+safe and reversible if a block ever needs it. The current DAC's
+`code_transition` test adopts
+`points("transition", columns = ["before", "after"], ...)`, dropping its
+`before` and `after` tables while keeping `output_case` as tables because its
+levels are computed formulas of `r()` and `condition().vdd`. *Rejected:*
+allowing a `points` column to key a table of cases (reintroduces table
+indirection on top of `points` and complicates `Choice` correlation with no
+block needing it); allowing formulas or computed expressions inside `points`
+rows (written-in-place quantities match `sweep(...)` and keep condition
+resolution independent of expression evaluation, while computed cases stay
+tables); allowing a `points` axis to share a name with one of its columns or
+with a `sweep` (ambiguous between the axis and the read value, especially once
+reductions name axes); adding a new `points` field to `Report`'s `Condition`
+(recording each column in `Condition.swept` keeps report readers and `data_run`
+unchanged).
 
 **A source's waveform in a transient that its bench fixes is its fixture's,
 `vsource(dc, ac = ..., transient = pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`

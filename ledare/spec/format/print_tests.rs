@@ -23,9 +23,10 @@ use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
     DcState, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
     FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
-    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
-    argument, axis, element, expectation, formula, label, measure, source, wire_step,
+    MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points, Pulse, Pwl, PwlPoint,
+    Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance,
+    Wire, WireStep, argument, axis, element, expectation, formula, label, measure, source,
+    wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -1257,7 +1258,7 @@ impl Maker {
                     values: (0..maker.below(3) + 1).map(|_| maker.number()).collect(),
                     ..Default::default()
                 };
-                let kind = match self.below(6) {
+                let kind = match self.below(7) {
                     0 => axis::Kind::Corners(Box::new(names(self))),
                     1 => axis::Kind::PassiveCorners(Box::new(names(self))),
                     2 => axis::Kind::Temperatures(Box::new(numbers(self))),
@@ -1291,6 +1292,69 @@ impl Maker {
                         axis::Kind::Sweep(Box::new(Sweep {
                             name: self.reference(name).into(),
                             values,
+                            ..Default::default()
+                        }))
+                    }
+                    5 => {
+                        // A table of points, valid most of the time so random
+                        // specs with `points(...)` round-trip, with occasional
+                        // structural faults (reserved name, ragged row, or a
+                        // non-quantity expression).
+                        let valid = self.chance(85);
+                        let name = if !valid && self.chance(30) {
+                            self.random.pick(crate::names::CONDITION_OWN).to_string()
+                        } else {
+                            self.name(&mut Vec::new(), &[])
+                        };
+                        let col_count = self.below(3) + 1;
+                        let mut used_cols = Vec::new();
+                        let columns: Vec<Reference> = (0..col_count)
+                            .map(|_| {
+                                let col = if !valid && self.chance(25) {
+                                    self.random.pick(crate::names::CONDITION_OWN).to_string()
+                                } else {
+                                    self.name(&mut used_cols, &[])
+                                };
+                                self.reference(col)
+                            })
+                            .collect();
+                        let row_count = self.below(3) + 1;
+                        let rows: Vec<PointRow> = (0..row_count)
+                            .map(|_| {
+                                let len = if !valid && self.chance(25) {
+                                    col_count + 1
+                                } else {
+                                    col_count
+                                };
+                                let values = (0..len)
+                                    .map(|_| {
+                                        if valid || self.chance(70) {
+                                            let unit =
+                                                *self.random.pick(&["A", "uA", "1", "V", "mV/V"]);
+                                            Expression {
+                                                text: format!(
+                                                    "q(\"{} {unit}\")",
+                                                    crate::print::float(self.number())
+                                                ),
+                                                place: self.place(),
+                                                ..Default::default()
+                                            }
+                                        } else {
+                                            self.expression(false)
+                                        }
+                                    })
+                                    .collect();
+                                PointRow {
+                                    values,
+                                    place: self.place(),
+                                    ..Default::default()
+                                }
+                            })
+                            .collect();
+                        axis::Kind::Points(Box::new(Points {
+                            name: self.reference(name).into(),
+                            columns,
+                            rows,
                             ..Default::default()
                         }))
                     }
@@ -2095,8 +2159,10 @@ fn models_made_at_random_print_and_read_back() {
     // texts, those refused as a formula's charge as the format writes it.
     let (mut with_formulas, mut with_conditions, mut with_keyed) = (0, 0, 0);
     let (mut parenthesized, mut charged) = (0, 0);
-    // Of the specs taken, those that sweep an axis of the block's own.
+    // Of the specs taken, those that sweep an axis of the block's own, or
+    // state a table of points.
     let mut swept = 0;
+    let mut with_points = 0;
     for _ in 0..MODELS {
         let bench = maker.bench();
         let spec = maker.spec();
@@ -2112,6 +2178,12 @@ fn models_made_at_random_print_and_read_back() {
                     .into_iter()
                     .flatten()
                     .any(|found| matches!(found.kind, Some(axis::Kind::Sweep(_)))),
+            );
+            with_points += usize::from(
+                crate::formulas::products(&spec)
+                    .into_iter()
+                    .flatten()
+                    .any(|found| matches!(found.kind, Some(axis::Kind::Points(_)))),
             );
         }
         for (held, formulas, printed) in [
@@ -2222,9 +2294,13 @@ fn models_made_at_random_print_and_read_back() {
             && charged > 5,
         "{with_formulas} models taken with formulas, {with_conditions} of conditions, {with_keyed} of dicts by key, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
     );
-    // Specs that sweep an axis of the block's own, in any product of their
-    // conditions, are taken, which print and read back.
+    // Specs that sweep an axis of the block's own or state a table of points,
+    // in any product of their conditions, are taken, which print and read back.
     assert!(swept > 10, "{swept} specs taken that sweep an axis");
+    assert!(
+        with_points > 5,
+        "{with_points} specs taken with a points axis"
+    );
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
     // bound twice: 226 of 400 and 496 of 800 at this seed.

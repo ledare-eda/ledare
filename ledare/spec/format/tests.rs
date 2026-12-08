@@ -625,7 +625,7 @@ fn values_are_of_their_shapes() {
             "conditions = corners(\"tt\", \"ss\") - supplies(1.0)"
         ),
         [
-            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name"
+            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...), points(...) or a formula of conditions, by its name"
         ]
     );
     assert_eq!(
@@ -5773,7 +5773,7 @@ fn a_tests_conditions_are_a_sum_of_products_as_conditions_py_joins_them() {
         ),
         (
             "conditions = corners(\"tt\") + 1,",
-            "spec:7:42: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name",
+            "spec:7:42: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...), points(...) or a formula of conditions, by its name",
         ),
     ] {
         assert_eq!(spec_with(product, conditions), [why], "{conditions}");
@@ -6629,4 +6629,331 @@ fn a_switch_and_the_controlled_sources_pins_are_named() {
     assert_eq!(crate::ElementKind::Switch.pins(), ["a", "b", "cp", "cn"]);
     assert_eq!(crate::ElementKind::Vcvs.pins(), ["p", "n", "cp", "cn"]);
     assert_eq!(crate::ElementKind::Vccs.pins(), ["p", "n", "cp", "cn"]);
+}
+
+#[test]
+fn points_axis_binds_columns_including_int32_parameters_and_formats() {
+    // A `points` column in `1` binds to an `int32` parameter (`per_decade`)
+    // just as a table's number does, while a second column binds a fixture's
+    // voltage parameter and an expectation reads both.
+    let bench = replaced(
+        &replaced(
+            BENCH,
+            "per_decade = 10,",
+            "per_decade = condition()[\"steps\"],",
+        ),
+        "level = condition().vdd / 2",
+        "level = condition()[\"level\"]",
+    );
+    let spec = r#"transitions = points(
+    "point",
+    columns = ["level", "steps"],
+    rows = [[q("0.5 V"), q("10 1")], [q("900 mV"), q("20 1")]],
+)
+
+spec(
+    dc_states = {
+        "buffer": dc_state(bench().buffer, typical = True),
+    },
+    no_activity = "biased at DC",
+    tests = {
+        "response": test(
+            conditions = corners("tt") * transitions,
+            measures = [gain := bench().response, swing := bench().swing],
+            expect = [
+                at_least(gain.dc_gain, r().min_gain, label = "dc_gain"),
+                at_least(swing.high, condition()["level"], label = "level"),
+            ],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(&bench, spec), Vec::<String>::new());
+    // Canonical formatting keeps `points(...)` broken cleanly when past 100
+    // columns, breaks `rows` one row per line when `rows` itself exceeds 100
+    // columns, and round-trips identically.
+    assert_eq!(crate::format(spec, File::Spec), Ok(spec.to_string()));
+    let wide_rows = replaced(
+        spec,
+        "rows = [[q(\"0.5 V\"), q(\"10 1\")], [q(\"900 mV\"), q(\"20 1\")]],",
+        "rows = [\n        [q(\"0.5 V\"), q(\"10 1\")],\n        [q(\"900 mV\"), q(\"20 1\")],\n        [q(\"1.1 V\"), q(\"30 1\")],\n        [q(\"1.2 V\"), q(\"40 1\")],\n    ],",
+    );
+    assert_eq!(diagnostics(&bench, &wide_rows), Vec::<String>::new());
+    assert_eq!(crate::format(&wide_rows, File::Spec), Ok(wide_rows));
+    let short_spec = r#"spec(
+    dc_states = {
+        "buffer": dc_state(bench().buffer, typical = True),
+    },
+    no_activity = "biased at DC",
+    tests = {
+        "response": test(
+            conditions = points("point", columns = ["level", "steps"], rows = [[q("1 V"), q("10 1")]]),
+            measures = [gain := bench().response],
+            expect = [at_least(gain.dc_gain, r().min_gain, label = "dc_gain")],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(&bench, short_spec), Vec::<String>::new());
+    let formatted_short = crate::format(short_spec, File::Spec).expect("formats");
+    assert_eq!(
+        crate::format(&formatted_short, File::Spec),
+        Ok(formatted_short)
+    );
+
+    // A `points` column of the wrong dimension for an `int32` parameter is
+    // refused at the argument.
+    let bad_dim = replaced(spec, "q(\"10 1\")", "q(\"10 V\")");
+    let bad_dim = replaced(&bad_dim, "q(\"20 1\")", "q(\"20 V\")");
+    assert_eq!(
+        diagnostics(&bench, &bad_dim),
+        ["bench:55:26: per_decade is a number, and this is in V"]
+    );
+}
+
+#[test]
+fn points_structural_and_semantic_refusals() {
+    let base = r#"spec(
+    dc_states = {"buffer": dc_state(bench().buffer, typical = True)},
+    no_activity = "biased at DC",
+    tests = {
+        "t": test(
+            conditions = points(
+                "pair",
+                columns = ["a", "b"],
+                rows = [
+                    [q("0 1"), q("1 V")],
+                    [q("1 1"), q("2 mV")],
+                ],
+            ),
+            measures = [gain := bench().response],
+            expect = [at_least(gain.dc_gain, r().min_gain, label = "dc_gain")],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(BENCH, base), Vec::<String>::new());
+
+    // Wrong row length: refused at the row's place, both from text and from
+    // a constructed model.
+    let ragged = replaced(base, "[q(\"1 1\"), q(\"2 mV\")]", "[q(\"1 1\")]");
+    assert_eq!(
+        diagnostics(BENCH, &ragged),
+        [
+            "spec:11:21: row 2 of points(\"pair\", ...) has 1 value, and it has 2 columns (a and b): give one value per column"
+        ]
+    );
+    let mut model = read_spec(base).expect("reads");
+    let Some(crate::model::axis::Kind::Points(points)) = &mut model.tests[0].conditions[0].kind
+    else {
+        panic!("points");
+    };
+    points.rows[1].values.pop();
+    let model_errors: Vec<String> = check(&read_bench(BENCH).expect("bench"), &model, &schema())
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(
+        model_errors,
+        [
+            "row 2 of points(\"pair\", ...) has 1 value, and it has 2 columns (a and b): give one value per column"
+        ]
+    );
+
+    // Empty columns, empty rows, duplicate column, reserved names, non-quantity.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &replaced(base, "columns = [\"a\", \"b\"]", "columns = []")
+        ),
+        ["spec:8:27: points takes at least one column, as columns = [\"before\", \"after\"]"]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &replaced(
+                base,
+                "rows = [\n                    [q(\"0 1\"), q(\"1 V\")],\n                    [q(\"1 1\"), q(\"2 mV\")],\n                ]",
+                "rows = []"
+            )
+        ),
+        ["spec:9:24: points takes at least one row, as rows = [[q(\"0 1\"), q(\"7 1\")]]"]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &replaced(base, "columns = [\"a\", \"b\"]", "columns = [\"a\", \"a\"]")
+        ),
+        ["spec:8:33: points has column \"a\" twice: name each column once"]
+    );
+    assert!(
+        diagnostics(
+            BENCH,
+            &replaced(
+                base,
+                "columns = [\"a\", \"b\"]",
+                "columns = [\"vdd\", \"b\"]"
+            )
+        )[0]
+        .contains("\"vdd\" is the condition's own: a column of points")
+    );
+    assert!(
+        diagnostics(BENCH, &replaced(base, "q(\"2 mV\")", "2"))[0]
+            .contains("an axis's value is a quantity")
+    );
+
+    // Column dimension mismatch within one table: points at the offending value.
+    assert_eq!(
+        diagnostics(BENCH, &replaced(base, "q(\"2 mV\")", "q(\"2 A\")")),
+        [
+            "spec:11:32: column b of points(\"pair\", ...) has values in V and in A, of two dimensions: a column's values are of one dimension"
+        ]
+    );
+
+    // Column kind mismatch (`dB` beside `V/V`).
+    let kind_mix = replaced(
+        &replaced(base, "q(\"1 V\")", "q(\"20 dB\")"),
+        "q(\"2 mV\")",
+        "q(\"2 V/V\")",
+    );
+    assert!(
+        diagnostics(BENCH, &kind_mix)[0].contains("spec:11:32: column b of points(\"pair\", ...)")
+            && diagnostics(BENCH, &kind_mix)[0].contains("of one dimension and not one kind")
+    );
+
+    // Column unit choices retyped across all units (`Choice` handles columns as sweeps).
+    let extreme = replaced(
+        &replaced(
+            &replaced(base, "q(\"1 V\")", "q(\"1 V/V\")"),
+            "q(\"2 mV\")",
+            "q(\"1 yV/V\")",
+        ),
+        "at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")",
+        "at_least(condition()[\"b\"] ** 20, q(\"1 (V/V)^20\"), label = \"p\")",
+    );
+    let extreme_diags = diagnostics(BENCH, &extreme);
+    assert_eq!(extreme_diags.len(), 1, "{extreme_diags:?}");
+    assert!(
+        extreme_diags[0].contains("condition()[\"b\"] is in yV/V")
+            && extreme_diags[0].contains("past range"),
+        "{extreme_diags:?}"
+    );
+
+    // Reading the points axis name itself instead of one of its columns.
+    let read_axis = replaced(
+        base,
+        "at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")",
+        "at_least(condition()[\"pair\"], q(\"0 1\"), label = \"bad\")",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &read_axis),
+        [
+            "spec:15:32: condition()[\"pair\"] reads the points axis pair, not one of its columns: read one of its columns, a and b"
+        ]
+    );
+
+    // Column with the same name as its own `points` axis.
+    let self_col = replaced(
+        base,
+        "columns = [\"a\", \"b\"]",
+        "columns = [\"pair\", \"b\"]",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &self_col),
+        [
+            "spec:8:28: column \"pair\" of points(\"pair\", ...) has the same name as its axis: a column is read and is no axis, so name them apart"
+        ]
+    );
+
+    // An axis's name is a sweep's or a points table's, never both in a spec.
+    let both_kinds = replaced(
+        base,
+        "\"t\": test(",
+        "\"s\": test(\n            conditions = sweep(\"pair\", q(\"0 1\")),\n            measures = [gain := bench().response],\n            expect = [at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")],\n        ),\n        \"t\": test(",
+    );
+    assert!(
+        diagnostics(BENCH, &both_kinds)
+            .iter()
+            .any(|d| d.contains("an axis's name is a sweep's or a table of points', never both")),
+        "{:?}",
+        diagnostics(BENCH, &both_kinds)
+    );
+
+    // Two `points` tables of one axis name with different columns.
+    let diff_cols = replaced(
+        base,
+        "\"t\": test(",
+        "\"t0\": test(\n            conditions = points(\"pair\", columns = [\"b\", \"a\"], rows = [[q(\"1 V\"), q(\"0 1\")]]),\n            measures = [gain := bench().response],\n            expect = [at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")],\n        ),\n        \"t\": test(",
+    );
+    assert!(
+        diagnostics(BENCH, &diff_cols)
+            .iter()
+            .any(|d| d.contains("every table of one axis's name has the same columns")),
+        "{:?}",
+        diagnostics(BENCH, &diff_cols)
+    );
+
+    // A product assigning a name twice: sweep * points, points * sweep, and
+    // points * points sharing a column.
+    let dup_sweep_points = replaced(
+        base,
+        "conditions = points(",
+        "conditions = sweep(\"a\", q(\"0 1\")) * points(",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &dup_sweep_points),
+        [
+            "spec:8:28: test t's conditions assign a twice, and a condition has one value of it: assign it once"
+        ]
+    );
+    let dup_points_points = replaced(
+        base,
+        "            ),\n            measures",
+        "            ) * points(\"other\", columns = [\"b\", \"c\"], rows = [[q(\"1 V\"), q(\"2 A\")]]),\n            measures",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &dup_points_points),
+        [
+            "spec:13:44: test t's conditions assign b twice, and a condition has one value of it: assign it once"
+        ]
+    );
+
+    // A column of `points` doesn't choose a table of cases: both when `a` is
+    // only a points column and when `a` is a sweep in another test.
+    let table_on_column = format!(
+        "chosen = {{0: q(\"1 V\"), 1: q(\"2 V\")}}[condition()[\"a\"]]\n\n{}",
+        replaced(
+            base,
+            "at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")",
+            "at_least(chosen, q(\"0 V\"), label = \"chosen\")",
+        )
+    );
+    assert_eq!(
+        diagnostics(BENCH, &table_on_column),
+        [
+            "spec:1:37: a table's key is an axis swept with sweep(...), and a is a column of points(\"pair\", ...): a column of points doesn't choose a table of cases"
+        ]
+    );
+    let mixed_table = format!(
+        "chosen = {{0: q(\"1 V\"), 1: q(\"2 V\")}}[condition()[\"a\"]]\n\n{}",
+        replaced(
+            base,
+            "\"t\": test(",
+            "\"swept\": test(\n            conditions = sweep(\"a\", q(\"0 1\"), q(\"1 1\")),\n            measures = [gain := bench().response],\n            expect = [at_least(chosen, q(\"0 V\"), label = \"chosen\")],\n        ),\n        \"t\": test(",
+        )
+    );
+    // Test `swept` uses `chosen` with `sweep("a", ...)` -> allowed!
+    assert_eq!(diagnostics(BENCH, &mixed_table), Vec::<String>::new());
+    // Test `t` uses `chosen` with `points("pair", columns = ["a", "b"], ...)` -> refused!
+    let mixed_table_used = replaced(
+        &mixed_table,
+        "expect = [at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")],",
+        "expect = [at_least(chosen, q(\"0 V\"), label = \"chosen\")],",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &mixed_table_used),
+        [
+            "spec:22:32: chosen, a table of a, is read by test t, whose conditions assign a as a column of points(\"pair\", ...): a table's key is an axis swept with sweep(...), not a column of points"
+        ]
+    );
 }

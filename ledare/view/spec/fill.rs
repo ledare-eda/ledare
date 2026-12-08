@@ -2241,6 +2241,22 @@ fn axis_text(found: &Axis) -> String {
                 values.join(", ")
             )
         }
+        Some(axis::Kind::Points(points)) => {
+            let rows: Vec<String> = points
+                .rows
+                .iter()
+                .map(|row| {
+                    let values: Vec<String> = row.values.iter().map(written).collect();
+                    format!("[{}]", values.join(", "))
+                })
+                .collect();
+            format!(
+                "points({}, columns = [{}], rows = [{}])",
+                spec_format::quote(&points.name.name),
+                names(&points.columns),
+                rows.join(", ")
+            )
+        }
         None => String::new(),
     }
 }
