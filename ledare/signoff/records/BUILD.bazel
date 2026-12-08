@@ -28,6 +28,7 @@ rust_library(
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:end_pads_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:meeting_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:boxes_rust",

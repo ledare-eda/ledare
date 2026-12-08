@@ -14,6 +14,13 @@ package(
     default_visibility = ["//blocks:users"],
 )
 
+# The schematic, which framework_tests' stacked_pin_inverter draws with a
+# diagram of its own, as a specimen of a child's stacked pin.
+exports_files(
+    ["inverter.schi"],
+    visibility = ["//blocks:users"],
+)
+
 proto_library(
     name = "inverter_proto",
     srcs = ["inverter.proto"],

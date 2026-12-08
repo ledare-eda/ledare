@@ -13665,7 +13665,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "f5e1b817a213db00b2cf5c3eba8cc00e8038a14f9fc106e2a3200a442dc2f8b5"
+    sha256: "3389f299091944fcfaceb7cdd95b3791b3e9b07b8aaac3b01ed41bbbabfd5171"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13699,14 +13699,14 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.94 um\nminimum gaps (nm): ()"
     terminal: "refuse"
   }
-  requests: "a1d471e710d11ff859e8d9d8d9c3bf0a99ef8827e31c17b1ed6cf3da29107c1a"
+  requests: "0780dcb6224507a00428b96c0d6ca4d4635f719df8616b417dcc359aaf243ecf"
 }
 cases {
   name: "__main__.LoweringTest.test_a_fill_exclusion_names_a_subcell_alike#1"
   stdout {}
   stderr {}
   placed {
-    sha256: "f5e1b817a213db00b2cf5c3eba8cc00e8038a14f9fc106e2a3200a442dc2f8b5"
+    sha256: "3389f299091944fcfaceb7cdd95b3791b3e9b07b8aaac3b01ed41bbbabfd5171"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13740,7 +13740,7 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.94 um\nminimum gaps (nm): ()"
     terminal: "refuse"
   }
-  requests: "a1d471e710d11ff859e8d9d8d9c3bf0a99ef8827e31c17b1ed6cf3da29107c1a"
+  requests: "0780dcb6224507a00428b96c0d6ca4d4635f719df8616b417dcc359aaf243ecf"
 }
 cases {
   name: "__main__.LoweringTest.test_a_fill_exclusion_names_a_subcell_alike#2"
@@ -13749,7 +13749,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\ndrawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.94 um\nminimum gaps (nm): ()\n"
   }
-  requests: "a1d471e710d11ff859e8d9d8d9c3bf0a99ef8827e31c17b1ed6cf3da29107c1a"
+  requests: "0780dcb6224507a00428b96c0d6ca4d4635f719df8616b417dcc359aaf243ecf"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14708,14 +14708,14 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "87e4a9d86db61fc2497babe2bed7c8adacefb6531966928fc03c5e82c0679229"
-    size: 6308
+    sha256: "e675ccd06e9d41fe0109548c85994c3b7b8ef7337e30dba1bcbbc355cd62079d"
+    size: 6301
     cells {
       name: "drawn_4904cf8cd96f/held"
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 29 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -14729,8 +14729,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "01f4e1f300a54c20bb94eb1e056598a7f1f08a34df03d275028f807c99059fee"
-    size: 6198
+    sha256: "bd5d9b196cc9c1d592e9242c541cd6a696939cccf2d8d53866ca88e117c712b9"
+    size: 6199
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -1145 x1: 1145 y1: 2940 }\ndescription: \"Native rows (top to bottom):\\ninstances(\'single\', name=\'x\'): active y = 0 to 2.94 um\\nminimum gaps (nm): ()\"\n"
   }
   written { flag: "--drawn-circuit" left: NOTHING }
@@ -14756,13 +14756,13 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "62e79526b09f0c164fd9a5e4f52bde6a4dda8857404667ff3ceb6954f8ac3bd7"
+    sha256: "ab9b32bd814de0582818dea8597ebab64049e3e2e060d5c152ab03bcf0f6b5a5"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -14800,7 +14800,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#1"
@@ -14812,7 +14812,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14833,13 +14833,13 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "88618f544d7fd2b7cbc25836b4e1c2a767193e63e77fe3748d7cee650d7193e3"
+    sha256: "8616f3264c81394cac857f6fc431a2cb43fb055c23222d69ebc4e85afa045beb"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -14877,7 +14877,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#3"
@@ -14889,7 +14889,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14910,13 +14910,13 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "11e8975c9f0e1713e1226dcfd6374ab2223c5a858a0ac088c5da1eddaa84660d"
+    sha256: "d3c26ee2c3b2b79d2b6cf7308a93490402b0ca9570025df280d58b91d5b679a7"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -14954,7 +14954,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#5"
@@ -14966,7 +14966,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14987,13 +14987,13 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "377fe8c663e67b5d0350a552ab6718eadfbd557a660fc817c28e53b002a15716"
+    sha256: "adce69226c11532e2ca5532fecbfe1a62d8baf8a5b50296fca33d30e1322aaf2"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -15031,7 +15031,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#7"
@@ -15043,7 +15043,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15064,13 +15064,13 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "3c8d8f4f5e9937c0b8999554c0fa92a55f67915222b729392fcf982af538eee3"
+    sha256: "547b37f3354eacdc0dd74cb6a08bbe4efe5022ea45787025c8b1d6fd96bcd730"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -15108,7 +15108,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#9"
@@ -15120,7 +15120,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15162,13 +15162,13 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "6a1b962b226d7aa1be73a0c1c4e5f388ceb6d63983bd00fc603d24cc0c959b48"
+    sha256: "8aa0c12114218b67ad96ea0762531d5c2a4c147eba65ff2bf6d328e539b197fd"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -15206,7 +15206,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#13"
@@ -15215,7 +15215,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
-  requests: "e7e1c7cc27d49478fa3dd8030afedece6e1fdc56097ddf4abd41f8019ef6ffa4"
+  requests: "27430c7926f9bed68d57b54a821e19c77d8c67c534637d57b8c6e7034c988623"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15942,14 +15942,14 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "6bf203da3a1f8535850ebd2ce458fc7c04c876a13ded4b045e0399a4486ca8ae"
+    sha256: "cfa5930413929a769d3000d0fe6ebd4faf7f6124ec7fbdbdf9d288045a194aba"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -15987,21 +15987,21 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "a1d471e710d11ff859e8d9d8d9c3bf0a99ef8827e31c17b1ed6cf3da29107c1a"
+  requests: "0780dcb6224507a00428b96c0d6ca4d4635f719df8616b417dcc359aaf243ecf"
 }
 cases {
   name: "__main__.LoweringTest.test_subcells_are_flattened_alike#1"
   stdout {}
   stderr {}
   placed {
-    sha256: "668b47d44a62a0b67a5933a45c890bab2673289ace42544b9112d69ce8969a04"
+    sha256: "eb5a47f9f6df4f683516db18f2635f62ed2d263d010ae041e2be53c062f4d4e8"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -16039,7 +16039,7 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "a1d471e710d11ff859e8d9d8d9c3bf0a99ef8827e31c17b1ed6cf3da29107c1a"
+  requests: "0780dcb6224507a00428b96c0d6ca4d4635f719df8616b417dcc359aaf243ecf"
 }
 cases {
   name: "__main__.LoweringTest.test_subcells_are_flattened_alike#2"
@@ -16049,13 +16049,13 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "8a96042cc2510b884458f8f214537e109b878795fc0272b0fa34ab893f730370"
+    sha256: "f9fb7dd09e1fd5f2399dc2202370efccba5a873888738c91373d75b80c83f01c"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
       shapes { name: "diff" count: 3 }
       shapes { name: "m1" count: 26 }
-      shapes { name: "m2" count: 25 }
+      shapes { name: "m2" count: 21 }
       shapes { name: "m3" count: 38 }
       shapes { name: "nplus" count: 1 }
       shapes { name: "poly" count: 4 }
@@ -16093,7 +16093,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "a1d471e710d11ff859e8d9d8d9c3bf0a99ef8827e31c17b1ed6cf3da29107c1a"
+  requests: "0780dcb6224507a00428b96c0d6ca4d4635f719df8616b417dcc359aaf243ecf"
 }
 cases {
   name: "__main__.LoweringTest.test_the_drawn_is_written_again_as_python_writes_it#0"

@@ -69,26 +69,40 @@ a direct via's landing on a child's rail, so that one default applies to all
 three ways of drawing and the room measure sees the final obstacles. Each shape
 that Ledare draws is marked as generated (`Shape.source`); the pass pads every
 generated cut of the cell, the routing's vias and the rows' and the passives'
-contacts and taps alike, and a child's cut that the cell's own metal lands on,
-where the descriptor names the cut's conductor for an end pad
+contacts and taps alike, and each end of a placed block's or subcell's cut that
+the cell's own unscoped metal (`Scoped.own`, excluding `pass_through` copies)
+draws on that conductor (`draws_end` for end pads, cut overlap for relaxed
+enclosures), where the descriptor names the cut's conductor for an end pad
 (layout_library.md, "A finished cell draws G13's wider metal lines and cut end
-pads by default ..."), where a statement of the cell's explains only the landing
-that the cell's own metal draws, on its conductor and along its line, at any
-cut, the cell's own via on a child's rail as a child's cut: a line that a child
-draws, which the cell may still pad where the child had no room, carries the
-child's drawing, and no statement of the cell's explains it; and fills the notch
-that a pad would leave beside more of its net, routed, drawn directly or a
-child's alike (layout_library.md, "G13 fills with a net's metal the notch ..."),
-as the lowering fills the gap of two shapes of one conductor ("The lowering
-fills the gap between two shapes of one net ..."). A cut whose source is the
-block's (`Shape.source`'s `BLOCK`) is the block's own, whose DMF.5 finding the
-block answers. *Rejected:* widening picture columns alone (misses other clients'
-and direct routes); reconstructing which drawing made a cut from a flattened GDS
+pads by default ..."). A statement of the cell's explains only the landing that
+the cell's own metal draws alone, on its conductor and along its line, at its
+own or a placed block's cut; a line that a child also draws carries the child's
+drawing, and no statement of the cell's explains it. The pass never reaches
+through a child's cut onto a conductor that the cell's own metal doesn't draw
+(leaving the child's metal and records there as the child judged them), and
+conversely judges every child end whose far station the cell's own metal reaches
+— or that the cell's own metal creates by bridging separate foreign pieces —
+even without overlapping the cut, matching the exact ownership rule that
+`record_end_pads` and `guidelines` enforce; it fills the notch that a pad would
+leave beside more of its net, routed, drawn directly or a child's alike
+(layout_library.md, "G13 fills with a net's metal the notch ..."), as the
+lowering fills the gap of two shapes of one conductor ("The lowering fills the
+gap between two shapes of one net ..."). A cut whose source is the block's
+(`Shape.source`'s `BLOCK`) is the block's own, whose DMF.5 finding the block
+answers. *Rejected:* widening picture columns alone (misses other clients' and
+direct routes); reconstructing which drawing made a cut from a flattened GDS
 (loses it); the cell's statements covering every end at a child's cut that its
 metal lands on (a parent landing on m2 gave the child's m1 end a reason by its
-statement of m1, an end that it never drew); and the cell leaving the child's
-ends there unread (the dac comparator pads the capacitor array's m4 ends, which
-the array had no room for at its boundary).
+statement of m1, an end that it never drew); selecting a foreign cut solely by
+overlap and judging every layer of it, including through `pass_through` copies
+(a parent's m3 via pad or pass-through over one cut of a child's stacked
+via1/via2 pair padded the child's m2 at that via2, changing the line at the
+adjacent cut's far station and leaving that cut's via1/via2 with no recorded
+blocker, while a parent's own m3 pad standing at a child cut's far station
+without overlapping the cut invalidated the child's record without the parent
+judging it — `stacked_landing` and `near_landing` in `framework_tests/private`;
+reversing the earlier rule that let `dac_comparator` pad `cdac`'s m4 ends via
+`pass_through`'s m3 copy).
 
 **Extract the routing-construction core on placed terminals first.**
 `layout/routing` owns graph values, spatial orders, transforms, metric

@@ -44,6 +44,17 @@ thread_local! {
     /// plates and reaches across each shape.
     pub(crate) static PLATES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static REACHES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Entries inspected by `ForeignCutIndex::discover` on this thread, which
+    /// tests count to hold discovery to O(1) expected work per own shape.
+    pub(crate) static FOREIGN_CUTS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Component-build and root-deduplication steps taken by `BridgeTracker` on
+    /// this thread, which tests count to guard against quadratic dense-net work.
+    pub(crate) static BRIDGE_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn note_bridge_steps(_steps: usize) {
+    #[cfg(test)]
+    BRIDGE_STEPS.with(|c| c.set(c.get() + _steps));
 }
 
 /// Counts a reading of `counter` (`PLATES_READ`, `REACHES_READ`).
@@ -169,13 +180,48 @@ fn kept(s: &Flat) -> Kept {
     }
 }
 
-/// A shape as the rounds read it: kept, with its scope and its source.
-fn scoped(s: &Flat) -> relaxed_pads::Scoped {
+/// A shape as the rounds read it: kept, with its scope, its source, and
+/// whether the cell itself drew it (`own`).
+fn scoped(s: &Flat, own: bool) -> relaxed_pads::Scoped {
     relaxed_pads::Scoped {
         shape: kept(s),
         scope: s.scope.clone(),
         source: s.source,
+        own,
     }
+}
+
+/// `current` (from `self.flattened(true)`) in `in_order`'s canonical order,
+/// tagged with whether each shape is the cell's own unscoped shape
+/// (`idx < own_len && s.scope.is_empty()`).
+fn obstacles_scoped(current: &[Flat], own_len: usize) -> Vec<relaxed_pads::Scoped> {
+    let mut indexed: Vec<(usize, &Flat)> = current.iter().enumerate().collect();
+    indexed.sort_by(|(_, a), (_, b)| {
+        (
+            &a.layer,
+            a.rect.x0,
+            a.rect.y0,
+            a.rect.x1,
+            a.rect.y1,
+            &a.net,
+            a.relaxed_strip,
+            a.source,
+        )
+            .cmp(&(
+                &b.layer,
+                b.rect.x0,
+                b.rect.y0,
+                b.rect.x1,
+                b.rect.y1,
+                &b.net,
+                b.relaxed_strip,
+                b.source,
+            ))
+    });
+    indexed
+        .into_iter()
+        .map(|(idx, s)| scoped(s, idx < own_len && s.scope.is_empty()))
+        .collect()
 }
 
 /// A shape as the width pass reads it.
@@ -274,6 +320,419 @@ pub(crate) fn matched_nets_of(device: &circuit_rust_proto::ledare::Device) -> Ve
             | Kind::Switch(_),
         )
         | None => Vec::new(),
+    }
+}
+
+/// Whether two rectangles stand within `reach` nm of each other on both axes.
+fn within_reach(a: &Rect, b: &Rect, reach: i128) -> bool {
+    i128::from(a.x0) <= i128::from(b.x1) + reach
+        && i128::from(b.x0) <= i128::from(a.x1) + reach
+        && i128::from(a.y0) <= i128::from(b.y1) + reach
+        && i128::from(b.y0) <= i128::from(a.y1) + reach
+}
+
+/// Tracks foreign connected components on one `(net, layer)` so own shapes
+/// bridging two previously separate foreign components enroll all foreign cuts
+/// on those components (even beyond `end_pad_reach`).
+struct BridgeTracker {
+    can_bridge: bool,
+    rects: Vec<Rect>,
+    near: relaxed_room::Near,
+    parent: Vec<usize>,
+    has_foreign: Vec<bool>,
+    cuts: HashMap<usize, Vec<usize>>,
+    seen_own: HashSet<Rect>,
+}
+
+impl BridgeTracker {
+    fn empty() -> BridgeTracker {
+        BridgeTracker {
+            can_bridge: false,
+            rects: Vec::new(),
+            near: relaxed_room::Near::new(),
+            parent: Vec::new(),
+            has_foreign: Vec::new(),
+            cuts: HashMap::new(),
+            seen_own: HashSet::new(),
+        }
+    }
+
+    fn build(foreign_rects: &[Rect], cut_rects: &[(usize, Rect)]) -> BridgeTracker {
+        let mut unique: Vec<Rect> = Vec::new();
+        let mut seen: HashSet<Rect> = HashSet::new();
+        for &r in foreign_rects {
+            if seen.insert(r) {
+                unique.push(r);
+            }
+        }
+        let n = unique.len();
+        if n <= 1 {
+            return BridgeTracker::empty();
+        }
+        let inverted = |r: &Rect| r.x0 > r.x1 || r.y0 > r.y1;
+        let ordinary: Vec<usize> = (0..n).filter(|&i| !inverted(&unique[i])).collect();
+        let mut ord_id: Vec<Option<usize>> = vec![None; n];
+        for (idx, &u) in ordinary.iter().enumerate() {
+            ord_id[u] = Some(idx);
+        }
+        let boxes: Vec<Rect> = ordinary.iter().map(|&u| unique[u]).collect();
+        let mut taking = meeting::Taking::new(&boxes);
+        let mut apart: Vec<usize> = (0..n).filter(|&i| inverted(&unique[i])).collect();
+        let mut parent: Vec<usize> = vec![usize::MAX; n];
+        let mut distinct = 0usize;
+        for seed in 0..n {
+            if parent[seed] != usize::MAX {
+                continue;
+            }
+            distinct += 1;
+            parent[seed] = seed;
+            if let Some(id) = ord_id[seed] {
+                taking.remove(id);
+            }
+            let mut stack = vec![seed];
+            while let Some(u) = stack.pop() {
+                let r = unique[u];
+                if inverted(&r) {
+                    for id in taking.meeting(&meeting::spanned(&r)) {
+                        let v = ordinary[id];
+                        if parent[v] == usize::MAX && within_reach(&unique[v], &r, 0) {
+                            taking.remove(id);
+                            parent[v] = seed;
+                            stack.push(v);
+                        }
+                    }
+                } else {
+                    for id in taking.take(&r) {
+                        let v = ordinary[id];
+                        if parent[v] == usize::MAX {
+                            parent[v] = seed;
+                            stack.push(v);
+                        }
+                    }
+                }
+                note_bridge_steps(apart.len());
+                apart.retain(|&v| {
+                    if parent[v] == usize::MAX && within_reach(&unique[v], &r, 0) {
+                        parent[v] = seed;
+                        stack.push(v);
+                        false
+                    } else {
+                        parent[v] == usize::MAX
+                    }
+                });
+            }
+        }
+        note_bridge_steps(taking.steps());
+        if distinct <= 1 {
+            return BridgeTracker::empty();
+        }
+        let mut near = relaxed_room::Near::new();
+        for &r in &unique {
+            near.add(Kept {
+                layer: String::new(),
+                rect: meeting::spanned(&r),
+                net: String::new(),
+                relaxed_strip: false,
+            });
+        }
+        let mut cuts: HashMap<usize, Vec<usize>> = HashMap::new();
+        for &(cut_idx, cut_rect) in cut_rects {
+            for hit in near.indices(&[""], &meeting::spanned(&cut_rect), 0) {
+                if unique[hit].overlaps(&cut_rect) {
+                    let root = parent[hit];
+                    cuts.entry(root).or_default().push(cut_idx);
+                }
+            }
+        }
+        for list in cuts.values_mut() {
+            list.sort_unstable();
+            list.dedup();
+        }
+        BridgeTracker {
+            can_bridge: true,
+            rects: unique,
+            near,
+            parent,
+            has_foreign: vec![true; n],
+            cuts,
+            seen_own: HashSet::new(),
+        }
+    }
+
+    fn root(&mut self, mut x: usize) -> usize {
+        while self.parent[x] != x {
+            self.parent[x] = self.parent[self.parent[x]];
+            x = self.parent[x];
+        }
+        x
+    }
+
+    /// Adds an own rectangle and returns any foreign cut indices whose foreign
+    /// component was just bridged to another distinct foreign component.
+    fn add_own(&mut self, rect: Rect) -> Vec<usize> {
+        if !self.can_bridge || !self.seen_own.insert(rect) {
+            return Vec::new();
+        }
+        let id = self.rects.len();
+        let span = meeting::spanned(&rect);
+        let hits = self.near.indices(&[""], &span, 0);
+        self.rects.push(rect);
+        self.parent.push(id);
+        self.has_foreign.push(false);
+        self.near.add(Kept {
+            layer: String::new(),
+            rect: span,
+            net: String::new(),
+            relaxed_strip: false,
+        });
+        let mut touched_roots: Vec<usize> = Vec::new();
+        let mut seen_roots: HashSet<usize> = HashSet::new();
+        let mut foreign_roots = 0usize;
+        for hit in hits {
+            note_bridge_steps(1);
+            if !within_reach(&self.rects[hit], &rect, 0) {
+                continue;
+            }
+            let r = self.root(hit);
+            if seen_roots.insert(r) {
+                if self.has_foreign[r] {
+                    foreign_roots += 1;
+                }
+                touched_roots.push(r);
+            }
+        }
+        if touched_roots.is_empty() {
+            return Vec::new();
+        }
+        let mut keep = id;
+        for r in touched_roots {
+            let rk = self.root(keep);
+            let rr = self.root(r);
+            if rk == rr {
+                continue;
+            }
+            self.parent[rr] = rk;
+            self.has_foreign[rk] |= self.has_foreign[rr];
+            if let Some(moved) = self.cuts.remove(&rr) {
+                note_bridge_steps(moved.len());
+                let target = self.cuts.entry(rk).or_default();
+                if moved.len() > target.len() {
+                    let mut larger = moved;
+                    note_bridge_steps(target.len());
+                    larger.extend(target.iter().copied());
+                    *target = larger;
+                } else {
+                    target.extend(moved);
+                }
+            }
+            keep = rk;
+        }
+        if foreign_roots >= 2 {
+            let rk = self.root(keep);
+            if let Some(mut list) = self.cuts.remove(&rk) {
+                note_bridge_steps(list.len());
+                list.sort_unstable();
+                list.dedup();
+                return list;
+            }
+        }
+        Vec::new()
+    }
+}
+
+/// Spatial index of a cell's foreign generated cuts, keyed by net and each
+/// cut's landing conductors (`relaxed_fill::landing_layers`, so poly contacts
+/// and all metal vias are included from the PDK descriptor), for initial and
+/// per-round discovery as own metal is drawn (both locally within reach and
+/// remotely when own metal bridges separate foreign components).
+pub(crate) struct ForeignCutIndex {
+    reading: relaxed_fill::Reading,
+    cuts: Vec<Flat>,
+    by_net: HashMap<String, (relaxed_room::Near, Vec<usize>)>,
+    seen: HashSet<usize>,
+    /// For `Reading::EndPads`, foreign non-cut shapes and cuts by `(net, layer)`
+    /// for lazy `BridgeTracker` construction when own metal exists on `(net, layer)`.
+    foreign_metal: HashMap<(String, String), Vec<Rect>>,
+    cuts_by_net_layer: HashMap<(String, String), Vec<(usize, Rect)>>,
+    bridges: HashMap<(String, String), BridgeTracker>,
+}
+
+impl ForeignCutIndex {
+    pub(crate) fn build(
+        tech: &tech::Tech,
+        reading: relaxed_fill::Reading,
+        foreign_shapes: &[Flat],
+        own_cuts: &Recorded,
+    ) -> Result<ForeignCutIndex, relaxed_room::Failure> {
+        let generated = Source::GENERATED as i32;
+        let mut recorded = Recorded::default();
+        for cut in foreign_shapes {
+            if cut.source != generated || !tech.is_cut(&cut.layer) {
+                continue;
+            }
+            if own_cuts.holds(cut) || recorded.holds(cut) {
+                continue;
+            }
+            let layers = relaxed_fill::landing_layers(tech, reading, &cut.layer)?;
+            if !layers.is_empty() {
+                recorded.put(cut);
+            }
+        }
+        let cuts = recorded.cuts;
+        let mut by_net: HashMap<String, (relaxed_room::Near, Vec<usize>)> = HashMap::new();
+        let mut cuts_by_net_layer: HashMap<(String, String), Vec<(usize, Rect)>> = HashMap::new();
+        for (cut_idx, cut) in cuts.iter().enumerate() {
+            let layers = relaxed_fill::landing_layers(tech, reading, &cut.layer)?;
+            let reach: i64 = match reading {
+                relaxed_fill::Reading::Enclosures => 0,
+                relaxed_fill::Reading::EndPads => {
+                    i64::try_from(relaxed_fill::end_pad_reach(&cut.rect)).unwrap_or(i64::MAX)
+                }
+            };
+            let r = meeting::spanned(&cut.rect);
+            let search = Rect::new(
+                r.x0.saturating_sub(reach),
+                r.y0.saturating_sub(reach),
+                r.x1.saturating_add(reach),
+                r.y1.saturating_add(reach),
+            );
+            let (near, entries) = by_net.entry(cut.net.clone()).or_default();
+            for layer in layers {
+                near.add(Kept {
+                    layer: layer.to_string(),
+                    rect: meeting::spanned(&search),
+                    net: cut.net.clone(),
+                    relaxed_strip: false,
+                });
+                entries.push(cut_idx);
+                if reading == relaxed_fill::Reading::EndPads {
+                    cuts_by_net_layer
+                        .entry((cut.net.clone(), layer.to_string()))
+                        .or_default()
+                        .push((cut_idx, cut.rect));
+                }
+            }
+        }
+        let mut foreign_metal: HashMap<(String, String), Vec<Rect>> = HashMap::new();
+        if reading == relaxed_fill::Reading::EndPads && !cuts_by_net_layer.is_empty() {
+            for shape in foreign_shapes {
+                if tech.is_cut(&shape.layer) {
+                    continue;
+                }
+                let key = (shape.net.clone(), shape.layer.clone());
+                if cuts_by_net_layer.contains_key(&key) {
+                    foreign_metal.entry(key).or_default().push(shape.rect);
+                }
+            }
+        }
+        Ok(ForeignCutIndex {
+            reading,
+            cuts,
+            by_net,
+            seen: HashSet::new(),
+            foreign_metal,
+            cuts_by_net_layer,
+            bridges: HashMap::new(),
+        })
+    }
+
+    fn bridged_cuts(&mut self, net: &str, layer: &str, rect: &Rect) -> Vec<usize> {
+        if self.reading != relaxed_fill::Reading::EndPads {
+            return Vec::new();
+        }
+        let key = (net.to_string(), layer.to_string());
+        if !self.cuts_by_net_layer.contains_key(&key) {
+            return Vec::new();
+        }
+        let tracker = self.bridges.entry(key.clone()).or_insert_with(|| {
+            let rects = self.foreign_metal.remove(&key).unwrap_or_default();
+            let cut_rects = self
+                .cuts_by_net_layer
+                .get(&key)
+                .map_or(&[][..], Vec::as_slice);
+            BridgeTracker::build(&rects, cut_rects)
+        });
+        tracker.add_own(*rect)
+    }
+
+    /// Foreign cuts reached on `layer` by an own conductor shape `(net, layer, rect)`,
+    /// in their original order, including cuts already enrolled via another conductor
+    /// or an earlier shape and cuts bridged across foreign components.
+    pub(crate) fn affected(&mut self, net: &str, layer: &str, rect: &Rect) -> Vec<Flat> {
+        let mut found: Vec<usize> = Vec::new();
+        if let Some((near, entries)) = self.by_net.get(net) {
+            let (hits, _inspected) = near.inspected(&[layer], &meeting::spanned(rect), 0);
+            #[cfg(test)]
+            FOREIGN_CUTS_READ.with(|c| c.set(c.get() + _inspected));
+            for hit in hits {
+                let cut_idx = entries[hit];
+                let cut = &self.cuts[cut_idx];
+                let reached = match self.reading {
+                    relaxed_fill::Reading::Enclosures => rect.overlaps(&cut.rect),
+                    relaxed_fill::Reading::EndPads => {
+                        within_reach(rect, &cut.rect, relaxed_fill::end_pad_reach(&cut.rect))
+                    }
+                };
+                if reached {
+                    found.push(cut_idx);
+                }
+            }
+        }
+        found.extend(self.bridged_cuts(net, layer, rect));
+        found.sort_unstable();
+        found.dedup();
+        for &idx in &found {
+            self.seen.insert(idx);
+        }
+        found
+            .into_iter()
+            .map(|idx| self.cuts[idx].clone())
+            .collect()
+    }
+
+    /// Unseen foreign cuts reached by any of `own_shapes` (unscoped non-cuts),
+    /// in their original order across all shapes.
+    pub(crate) fn discover_all(&mut self, tech: &tech::Tech, own_shapes: &[Flat]) -> Vec<Flat> {
+        let mut found: Vec<usize> = Vec::new();
+        let mut added: HashSet<usize> = HashSet::new();
+        for m in own_shapes {
+            if !m.scope.is_empty() || tech.is_cut(&m.layer) {
+                continue;
+            }
+            if let Some((near, entries)) = self.by_net.get(&m.net) {
+                let (hits, _inspected) =
+                    near.inspected(&[m.layer.as_str()], &meeting::spanned(&m.rect), 0);
+                #[cfg(test)]
+                FOREIGN_CUTS_READ.with(|c| c.set(c.get() + _inspected));
+                for hit in hits {
+                    let cut_idx = entries[hit];
+                    if self.seen.contains(&cut_idx) || added.contains(&cut_idx) {
+                        continue;
+                    }
+                    let cut = &self.cuts[cut_idx];
+                    let reached = match self.reading {
+                        relaxed_fill::Reading::Enclosures => m.rect.overlaps(&cut.rect),
+                        relaxed_fill::Reading::EndPads => {
+                            within_reach(&m.rect, &cut.rect, relaxed_fill::end_pad_reach(&cut.rect))
+                        }
+                    };
+                    if reached && added.insert(cut_idx) {
+                        found.push(cut_idx);
+                    }
+                }
+            }
+            for cut_idx in self.bridged_cuts(&m.net, &m.layer, &m.rect) {
+                if !self.seen.contains(&cut_idx) && added.insert(cut_idx) {
+                    found.push(cut_idx);
+                }
+            }
+        }
+        found.sort_unstable();
+        found
+            .into_iter()
+            .filter(|&idx| self.seen.insert(idx))
+            .map(|idx| self.cuts[idx].clone())
+            .collect()
     }
 }
 
@@ -840,42 +1299,41 @@ impl Finishing<'_, '_> {
                 ..Default::default()
             })
             .collect();
-        // The cuts that the cell's G13 pads: its own, Ledare's, and each
-        // other drawing's that its own metal lands on.
+        // The cuts that the cell's G13 relaxes enclosures on: its own,
+        // Ledare's, and each other drawing's that its own unscoped conductor
+        // shapes land on (pass_through copies carry their child's scope),
+        // with newly reached foreign cuts discovered dynamically as pads and
+        // fills are added.
         let current = self.flattened(true)?.shapes;
+        let own_len = self.drawing.cell.shapes.len();
         // In the order first recorded, a cut recorded again in its place,
         // as a dict of the Python's holds them.
-        let mut recorded = Recorded::default();
+        let mut own_cuts = Recorded::default();
         let generated = Source::GENERATED as i32;
-        for cut in self.own_shapes() {
-            if cut.source == generated && tech.is_cut(&cut.layer) {
-                recorded.put(&cut);
+        let own_now = self.own_shapes();
+        for cut in &own_now {
+            if cut.source == generated && cut.scope.is_empty() && tech.is_cut(&cut.layer) {
+                own_cuts.put(cut);
             }
         }
-        let metals = metals_all(tech);
-        let own_metal: Vec<Flat> = self
-            .own_shapes()
-            .into_iter()
-            .filter(|s| metals.contains(&s.layer))
+        let mut enclosure_index = ForeignCutIndex::build(
+            tech,
+            relaxed_fill::Reading::Enclosures,
+            &current[own_len..],
+            &own_cuts,
+        )
+        .map_err(|f| self.room_failed(f))?;
+        let mut cuts_scoped: Vec<relaxed_pads::Scoped> = own_cuts
+            .cuts
+            .iter()
+            .map(|c| scoped(c, true))
+            .chain(
+                enclosure_index
+                    .discover_all(tech, &own_now)
+                    .into_iter()
+                    .map(|c| scoped(&c, false)),
+            )
             .collect();
-        for cut in &current {
-            if cut.source != generated || !tech.is_cut(&cut.layer) {
-                continue;
-            }
-            if recorded.holds(cut) {
-                continue;
-            }
-            let joins = tech
-                .connects(&cut.layer)
-                .map_err(|e| self.rules_failed(e))?;
-            if own_metal.iter().any(|m| {
-                m.net == cut.net && joins.contains(&m.layer.as_str()) && m.rect.overlaps(&cut.rect)
-            }) {
-                recorded.put(cut);
-            }
-        }
-        let cuts: Vec<Flat> = recorded.cuts;
-        let cuts_scoped: Vec<relaxed_pads::Scoped> = cuts.iter().map(scoped).collect();
         // The metal of the cell and of what it places, by drawing.
         let blocks = cells::blocks_of(&self.inputs.package);
         let by_instance =
@@ -890,9 +1348,7 @@ impl Finishing<'_, '_> {
         let directed = self.part().is_some() || self.placed.iter().any(|p| p.subcell());
         // The relaxed enclosures, then the end pads: each room of the
         // shapes as flattened, each pass's obstacles in the canonical order.
-        let current = self.flattened(true)?.shapes;
         let room = self.room_of(&shared, box_, &current)?;
-        let current = in_order(&current);
         let mut reading = relaxed_pads::Landings {
             reading: relaxed_fill::Reading::Enclosures,
             drawn: &drawn,
@@ -909,15 +1365,16 @@ impl Finishing<'_, '_> {
             match_pads: true,
             cut_vias: None,
         };
-        let obstacles: Vec<relaxed_pads::Scoped> = current.iter().map(scoped).collect();
+        let obstacles = obstacles_scoped(&current, own_len);
         let enclosures = run_end_pads(
             self.pad_passes.as_mut(),
             tech,
             &room,
-            &cuts_scoped,
+            &mut cuts_scoped,
             &obstacles,
             &options,
             &mut reading,
+            &mut enclosure_index,
         )
         .map_err(|s| self.pads_failed(s))?;
         let mut filled: HashSet<Kept> = HashSet::new();
@@ -932,8 +1389,33 @@ impl Finishing<'_, '_> {
             }
         }
         let current = self.flattened(true)?.shapes;
+        let own_len = self.drawing.cell.shapes.len();
+        // The cuts that the cell's G13 end-pad pass judges: its own, Ledare's,
+        // and each other drawing's whose end-pad conductor (poly or metal) has
+        // the cell's own unscoped shape within the end-pad reading's reach
+        // (Pass 1's own strips included), discovering newly reached foreign
+        // cuts as pads and fills are added; `Landings::read` keeps only the
+        // ends that the cell's own metal draws (`draws_end`).
+        let own_after_enc = self.own_shapes();
+        let mut pad_index = ForeignCutIndex::build(
+            tech,
+            relaxed_fill::Reading::EndPads,
+            &current[own_len..],
+            &own_cuts,
+        )
+        .map_err(|f| self.room_failed(f))?;
+        let mut pad_cuts_scoped: Vec<relaxed_pads::Scoped> = own_cuts
+            .cuts
+            .iter()
+            .map(|c| scoped(c, true))
+            .chain(
+                pad_index
+                    .discover_all(tech, &own_after_enc)
+                    .into_iter()
+                    .map(|c| scoped(&c, false)),
+            )
+            .collect();
         let room = self.room_of(&shared, box_, &current)?;
-        let current = in_order(&current);
         let mut reading = relaxed_pads::Landings {
             reading: relaxed_fill::Reading::EndPads,
             drawn: &drawn,
@@ -949,15 +1431,16 @@ impl Finishing<'_, '_> {
             match_pads: false,
             cut_vias: Some(&cut_vias),
         };
-        let obstacles: Vec<relaxed_pads::Scoped> = current.iter().map(scoped).collect();
+        let obstacles = obstacles_scoped(&current, own_len);
         let end_pads = run_end_pads(
             self.pad_passes.as_mut(),
             tech,
             &room,
-            &cuts_scoped,
+            &mut pad_cuts_scoped,
             &obstacles,
             &options,
             &mut reading,
+            &mut pad_index,
         )
         .map_err(|s| self.pads_failed(s))?;
         for outcome in &end_pads {
@@ -982,7 +1465,7 @@ impl Finishing<'_, '_> {
         };
         let mut ends: HashMap<(String, Rect, String), usize> = HashMap::new();
         for outcome in &end_pads {
-            let cut = &cuts_scoped[outcome.cut].shape;
+            let cut = &pad_cuts_scoped[outcome.cut].shape;
             *ends
                 .entry((
                     cut.layer.clone(),
@@ -994,7 +1477,7 @@ impl Finishing<'_, '_> {
         self.drawing.cell.end_pad_outcomes = end_pads
             .iter()
             .map(|outcome| {
-                let cut = &cuts_scoped[outcome.cut];
+                let cut = &pad_cuts_scoped[outcome.cut];
                 let line = &outcome.line;
                 let r = line.shape.rect;
                 let along = if directed
@@ -1143,7 +1626,20 @@ impl Finishing<'_, '_> {
                 )
             })
             .collect();
-        let finished_scoped: Vec<relaxed_pads::Scoped> = finished.iter().map(scoped).collect();
+        // Discover any foreign cuts newly overlapped by strips added after Pass 1
+        // (e.g., end pads or end caps) so `enclosure_findings` checks every cut
+        // overlapped by the finished own metal.
+        let own_finished = self.own_shapes();
+        cuts_scoped.extend(
+            enclosure_index
+                .discover_all(tech, &own_finished)
+                .into_iter()
+                .map(|c| scoped(&c, false)),
+        );
+        let finished_scoped = obstacles_scoped(
+            &self.flattened(true)?.shapes,
+            self.drawing.cell.shapes.len(),
+        );
         let mut reading = relaxed_pads::Landings {
             reading: relaxed_fill::Reading::Enclosures,
             drawn: &drawn,
@@ -1253,36 +1749,44 @@ impl Finishing<'_, '_> {
     }
 }
 
-/// Calls `relaxed_pads::end_pads` and, when `pad_passes` is `Some`, records
-/// the exact cuts and obstacles slices it reads.
+/// Calls `relaxed_pads::end_pads_discovering` and, when `pad_passes` is
+/// `Some`, records the cuts (including any discovered during the rounds) and
+/// obstacles slices it reads.
 #[allow(clippy::too_many_arguments)]
 fn run_end_pads(
     pad_passes: Option<&mut Vec<crate::PadPass>>,
     tech: &tech::Tech,
     room: &relaxed_room::Room,
-    cuts: &[relaxed_pads::Scoped],
+    cuts: &mut Vec<relaxed_pads::Scoped>,
     obstacles: &[relaxed_pads::Scoped],
     options: &relaxed_pads::Options<'_>,
-    reading: &mut relaxed_pads::Landings<'_>,
+    reading: &mut dyn relaxed_pads::Candidates<std::convert::Infallible>,
+    index: &mut ForeignCutIndex,
 ) -> Result<Vec<relaxed_pads::EndPad>, relaxed_pads::Stop<std::convert::Infallible>> {
+    let mut discover = |added: &Kept| {
+        index
+            .affected(&added.net, &added.layer, &added.rect)
+            .into_iter()
+            .map(|c| scoped(&c, false))
+            .collect()
+    };
+    let found = relaxed_pads::end_pads_discovering::<std::convert::Infallible>(
+        tech,
+        tech,
+        room,
+        cuts,
+        obstacles,
+        options,
+        reading,
+        &mut discover,
+    )?;
     if let Some(passes) = pad_passes {
         passes.push(crate::PadPass {
             cuts: cuts.iter().map(crate::PadShape::from).collect(),
             obstacles: obstacles.iter().map(crate::PadShape::from).collect(),
         });
     }
-    relaxed_pads::end_pads::<std::convert::Infallible>(
-        tech, tech, room, cuts, obstacles, options, reading,
-    )
-}
-
-/// The PDK's metals, by name.
-fn metals_all(tech: &tech::Tech) -> Vec<String> {
-    tech.pdk()
-        .layout
-        .as_option()
-        .map(|l| l.metals.clone())
-        .unwrap_or_default()
+    Ok(found)
 }
 
 #[cfg(test)]
