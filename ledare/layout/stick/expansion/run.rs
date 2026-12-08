@@ -1036,18 +1036,23 @@ impl<'a> Expander<'a> {
             .iter()
             .enumerate()
             .chain(twice.iter().map(|(t, u)| (*u, t)));
-        // The turn of a reach, named after its reaching strap or contact.
+        // The turn of a reach, named after its reaching strap or contact,
+        // and the tail that ends the run past that join, where it is the
+        // wire's first or last stop.
         let turn_of = |r: usize| format!("{name}/{}.turn", taken[r].contact.name);
+        let tail_of = |r: usize| format!("{name}/{}.tail", taken[r].contact.name);
         // Which of a reach's joins a contact's is, which the statements
         // map to the same of another's (`super::reach::unlike`).
         let role = |k: usize| -> Option<reach::Role> {
             match (keeping.get(&k), reached.contains_key(&k)) {
                 (Some(&r), _) => Some(reach::Role {
                     turn: turn_of(r),
+                    tail: tail_of(r),
                     keeps: true,
                 }),
                 (None, true) => Some(reach::Role {
                     turn: turn_of(k),
+                    tail: tail_of(k),
                     keeps: false,
                 }),
                 (None, false) => None,

@@ -920,53 +920,96 @@ impl Pass {
     }
 }
 
+/// A form of the gate straps' sweep: its words, columns, wire and
+/// statements, whether its run has a column to check, its pin, and the
+/// width that a statement gives its run on m2, which the sweep measures.
+struct SweepForm {
+    form: &'static str,
+    columns: String,
+    wire: String,
+    statements: &'static str,
+    column: bool,
+    pin: Pin,
+    width: Option<i64>,
+}
+
 /// The forms of the gate straps' sweep: the margin's six of the latch's
 /// wire and its column ([`forms`]), and a wire of the two joins alone,
-/// plain, with `pin = True` and with a `width` of its net, each its words,
-/// columns, wire, statements, whether its run has a column to check, and
-/// its pin.
-fn sweep_forms() -> Vec<(&'static str, String, String, &'static str, bool, Pin)> {
+/// plain, with `pin = True` and with a `width` of its net of 400 nm.
+fn sweep_forms() -> Vec<SweepForm> {
     let alone = "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\")";
-    let mut found: Vec<(&'static str, String, String, &'static str, bool, Pin)> = forms()
+    let mut found: Vec<SweepForm> = forms()
         .into_iter()
-        .map(|(form, columns, wire, column, pin)| {
-            (form, columns, wire.to_string(), "", column, pin)
+        .map(|(form, columns, wire, column, pin)| SweepForm {
+            form,
+            columns,
+            wire: wire.to_string(),
+            statements: "",
+            column,
+            pin,
+            width: None,
         })
         .collect();
-    found.push((
-        "two alone",
-        String::new(),
-        format!("{alone})"),
-        "",
-        false,
-        Pin::None,
-    ));
-    found.push((
-        "two alone, pin = True",
-        String::new(),
-        format!("{alone}, pin = True)"),
-        "",
-        false,
-        Pin::WholeAlone,
-    ));
-    found.push((
-        "two alone, width 400",
-        String::new(),
-        format!("{alone})"),
-        "        width([\"g\"], 400),\n",
-        false,
-        Pin::None,
-    ));
+    found.push(SweepForm {
+        form: "two alone",
+        columns: String::new(),
+        wire: format!("{alone})"),
+        statements: "",
+        column: false,
+        pin: Pin::None,
+        width: None,
+    });
+    found.push(SweepForm {
+        form: "two alone, pin = True",
+        columns: String::new(),
+        wire: format!("{alone}, pin = True)"),
+        statements: "",
+        column: false,
+        pin: Pin::WholeAlone,
+        width: None,
+    });
+    found.push(SweepForm {
+        form: "two alone, width 400",
+        columns: String::new(),
+        wire: format!("{alone})"),
+        statements: "        width([\"g\"], 400),\n",
+        column: false,
+        pin: Pin::None,
+        width: Some(400),
+    });
     found
+}
+
+/// That the run on m2 of the wire on `t` of "g" that `lowered` drew is
+/// `width` across the track: its one shape as tall as that, as the track
+/// runs across. Or why not.
+fn run_width(label: &str, lowered: &LoweredFixture, width: i64) -> Result<(), String> {
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        run_shape(label, lowered, "t.g/", "m2", "g")
+    }))
+    .map_err(|why| {
+        why.downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_else(|| format!("{label}: no run on m2"))
+    })?;
+    let across = run.3 - run.1;
+    if across == width {
+        Ok(())
+    } else {
+        Err(format!(
+            "the run on m2 {across} nm across the track, not {width}: {run:?}"
+        ))
+    }
 }
 
 /// The gate straps that `pass` takes on `pdk`, at the offsets that `at`
 /// gives of a marking's figure and hand-off, by each marking of `marks`, by
 /// its index among [`markings`], either strap on the right, of each form of
 /// [`sweep_forms`] that `pick` picks by its index and the placement's,
-/// counted from 0: each draws on one stack, passes the joint's checks and
-/// exports its pin by its contract. A panic that lists every case that
-/// doesn't; the count of the cases drawn.
+/// counted from 0: each draws on one stack, passes the joint's checks,
+/// exports its pin by its contract and draws its run as wide as its
+/// `width` states. A panic that lists every case that doesn't; the count
+/// of the cases drawn.
 fn sweep(
     pdk: &str,
     pass: Pass,
@@ -984,25 +1027,37 @@ fn sweep(
         for offset in at(pass, figure, hand_off) {
             for upper_right in [true, false] {
                 k += 1;
-                for (f, (form, columns, wire, statements, column, pin)) in
-                    sweep_forms().into_iter().enumerate()
-                {
+                for (f, form) in sweep_forms().into_iter().enumerate() {
                     if !pick(f, k - 1) {
                         continue;
                     }
                     let label = format!(
-                        "{pdk} {offset} nm, marked {critical:?}, upper right {upper_right}, {form}"
+                        "{pdk} {offset} nm, marked {critical:?}, upper right {upper_right}, {}",
+                        form.form
                     );
                     let case = Case {
-                        columns,
-                        wire,
-                        statements,
+                        columns: form.columns,
+                        wire: form.wire,
+                        statements: form.statements,
                         ..Case::latch(pdk, offset, upper_right, critical)
                     };
                     let (placed, upper, lower) = case.placed(&label);
                     let marked = !critical.is_empty();
-                    match one_stack(&label, placed, &upper, &lower, column, marked, pin) {
-                        Ok(_) => drawn += 1,
+                    let checked = one_stack(
+                        &label,
+                        placed,
+                        &upper,
+                        &lower,
+                        form.column,
+                        marked,
+                        form.pin,
+                    )
+                    .and_then(|lowered| match form.width {
+                        Some(width) => run_width(&label, &lowered, width),
+                        None => Ok(()),
+                    });
+                    match checked {
+                        Ok(()) => drawn += 1,
                         Err(why) => {
                             failed.push(format!("{label}: {}", why.lines().next().unwrap_or("")))
                         }
@@ -1112,20 +1167,23 @@ fn drains_sweep(
         if !marks.contains(&m) {
             continue;
         }
-        let offsets = at(pass, figure, hand_off);
-        for (f, (form, columns, wire, column, pin)) in drain_forms().into_iter().enumerate() {
-            // How far apart the rows place the drains with the spacers alike,
-            // once the form has a case.
-            let mut even: Option<i64> = None;
-            for &offset in &offsets {
-                for upper_right in [true, false] {
-                    k += 1;
+        let forms = drain_forms();
+        // How far apart the rows place the drains with the spacers alike, of
+        // each form, once the form has a case.
+        let mut evens: Vec<Option<i64>> = vec![None; forms.len()];
+        for offset in at(pass, figure, hand_off) {
+            for upper_right in [true, false] {
+                // The placement's index, of the marking, the offset and the
+                // side, whatever the form, so that a sample in turn takes
+                // each form.
+                k += 1;
+                for (f, (form, columns, wire, column, pin)) in forms.iter().enumerate() {
                     if !pick(f, k - 1) {
                         continue;
                     }
-                    let even = *even.get_or_insert_with(|| {
+                    let even = *evens[f].get_or_insert_with(|| {
                         let label = format!("{pdk} drains even, marked {marked:?}, {form}");
-                        drains_placed(&label, pdk, marked, &columns, &wire, (500, 500)).3
+                        drains_placed(&label, pdk, marked, columns, wire, (500, 500)).3
                     });
                     let label = format!(
                         "{pdk} drains {offset} nm, marked {marked:?}, upper right {upper_right}, \
@@ -1137,8 +1195,8 @@ fn drains_sweep(
                         &label,
                         pdk,
                         marked,
-                        &columns,
-                        &wire,
+                        columns,
+                        wire,
                         spacers(delta.abs(), delta >= 0),
                     );
                     assert_eq!(apart, wanted, "{label}: the drains as placed");
@@ -1148,9 +1206,9 @@ fn drains_sweep(
                         &upper,
                         &lower,
                         "d",
-                        column,
+                        *column,
                         !marked.is_empty(),
-                        pin,
+                        *pin,
                     ) {
                         Ok(_) => drawn += 1,
                         Err(why) => {
@@ -1525,32 +1583,38 @@ fn symmetry_statements_take_pairs_of_the_margin_whose_images_reach_the_same_way(
     // A `mirror_x` of two halves' pairs 600 nm apart on gf180mcuD, each
     // half's lower strap the wire's first or last stop, which reaches the
     // upper one's via: each image reaches as its pair does, both taken, the
-    // turns each other's images, and the tails past them too. And a
-    // pair whose image isn't one, the upper strap on the axis and the lower
-    // one 600 nm right of it with none at its mirror place: in the band the
-    // statement refuses it (reaching_tests.rs); in the margin it keeps a
-    // via each, as before, which the expansion makes by running again
-    // without it, and draws; without the statement it is taken.
+    // turns each other's images, and the tails past them too, of a net
+    // named "turn", which the nodes' names hold before their own `.turn`
+    // and `.tail`. And a pair whose image isn't one, the upper strap on the
+    // axis and the lower one 600 nm right of it with none at its mirror
+    // place: in the band the statement refuses it (reaching_tests.rs); in
+    // the margin it keeps a via each, as before, which the expansion makes
+    // by running again without it, and draws; without the statement it is
+    // taken.
     let pdk = "gf180mcuD";
     let label = "gf180mcuD 600 nm, mirror_x of two halves";
-    let wire = "wire(\"g\", gate(left(upper), \"g\"), gate(left(lower), \"g\"), c, \
-                gate(right(upper), \"g\"), gate(right(lower), \"g\"))";
+    let wire = "wire(\"turn\", gate(left(upper), \"turn\"), gate(left(lower), \"turn\"), c, \
+                gate(right(upper), \"turn\"), gate(right(lower), \"turn\"))";
     let (devices, pairs) = halves(600);
+    let devices: Vec<Device> = devices
+        .into_iter()
+        .map(|(name, gate, length)| (name, if gate == "g" { "turn" } else { gate }, length))
+        .collect();
     let text = diagram(
         "MG1 MSA | MSB MG2",
         "MG0 MSC | MSD MG3",
-        &column("g"),
+        &column("turn"),
         &track(wire),
         "                mirror_x(columns = {c: c}),\n",
         "",
     );
     let block = reaching::block(pdk, &devices, &[], &pairs);
     let placed = reaching::placed(&tag(label), pdk, &text, &block);
-    let upper = straps(&placed.rows, "upper");
-    let lower = straps(&placed.rows, "lower");
+    let upper = reaching::straps_of(&placed.rows, "upper", "turn");
+    let lower = reaching::straps_of(&placed.rows, "lower", "turn");
     assert_eq!(left(&upper[0].1) - left(&lower[0].1), 600, "{label}");
-    let left_joint = joint("t.g", &upper[0].0, &lower[0].0);
-    let right_joint = joint("t.g", &upper[1].0, &lower[1].0);
+    let left_joint = joint_of("t.turn", "turn", &upper[0].0, &lower[0].0);
+    let right_joint = joint_of("t.turn", "turn", &upper[1].0, &lower[1].0);
     let found = expanded(label, &placed);
     let paired: Vec<(String, String)> = found
         .graph
@@ -1561,7 +1625,7 @@ fn symmetry_statements_take_pairs_of_the_margin_whose_images_reach_the_same_way(
         .flat_map(|c| &c.pairs)
         .map(|p| (p.first.clone(), p.second.clone()))
         .collect();
-    let tail = |k: usize| format!("t.g/{}.tail", lower[k].0);
+    let tail = |k: usize| format!("t.turn/{}.tail", lower[k].0);
     assert!(
         paired.contains(&(tail(0), tail(1))) || paired.contains(&(tail(1), tail(0))),
         "{label}: the tails paired, {paired:?}"

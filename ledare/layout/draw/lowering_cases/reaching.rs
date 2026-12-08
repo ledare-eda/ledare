@@ -312,6 +312,11 @@ pub fn lowered(
 /// The gate straps of "g" of `rows`' row `row`, each its name and its metal,
 /// left to right.
 pub fn straps(rows: &Placed, row: &str) -> Vec<(String, Shape)> {
+    straps_of(rows, row, "g")
+}
+
+/// [`straps`], of `net`.
+pub fn straps_of(rows: &Placed, row: &str, net: &str) -> Vec<(String, Shape)> {
     let placed = rows.rows.as_option().expect("the rows");
     let mut found: Vec<(String, Shape)> = placed
         .rows
@@ -320,7 +325,7 @@ pub fn straps(rows: &Placed, row: &str) -> Vec<(String, Shape)> {
         .flat_map(|r| &r.contacts)
         .filter(|c| {
             c.kind.as_known() == Some(placed_rust_proto::ledare::rows::contact::Kind::GATE)
-                && c.shape.as_option().is_some_and(|s| s.net == "g")
+                && c.shape.as_option().is_some_and(|s| s.net == net)
         })
         .map(|c| {
             (

@@ -112,10 +112,14 @@ pub(super) struct Pair {
 }
 
 /// Which of a reach's two joins a symmetry statement's point holds, by the
-/// reach's turn, which names it: the keeping one or the reaching one.
+/// reach's turn, which names it: the keeping one or the reaching one. With
+/// it, the name of the tail that ends the run past the reaching join, which
+/// the run makes where that join's stop is the wire's first or last
+/// (run.rs), so that the statement pairs the tails as it pairs the turns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Role {
     pub turn: String,
+    pub tail: String,
     pub keeps: bool,
 }
 

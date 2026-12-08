@@ -763,10 +763,8 @@ impl Expander<'_> {
                                 && !b.keeps
                             {
                                 push(a.turn.clone(), b.turn.clone());
-                                let tail = |turn: &str| turn.replace(".turn", ".tail");
-                                let (ta, tb) = (tail(&a.turn), tail(&b.turn));
-                                if tails.contains(&ta) && tails.contains(&tb) {
-                                    push(ta, tb);
+                                if tails.contains(&a.tail) && tails.contains(&b.tail) {
+                                    push(a.tail.clone(), b.tail.clone());
                                 }
                             }
                         }

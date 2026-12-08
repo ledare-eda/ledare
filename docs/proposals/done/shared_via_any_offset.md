@@ -154,40 +154,42 @@ via4, 800 nm cuts 800 nm apart, asks 1600 nm of a wire on metal 5.
 
 ### Which join keeps the via
 
-The via stays at one of the two joins, by the wire's stops in their order along
+**Superseded by the [follow-up](#follow-up),** after which the join that is the
+wire's first or last stop reaches the other's via, and where both are, or
+neither, the lower one reaches the upper one's; no mark, `cuts` or statement
+chooses ([stick_format.md](../../stick_format.md#wires-and-joins)). This section
+keeps the rule as proposed and as steps 3 to 5 built it.
+
+The via stayed at one of the two joins, by the wire's stops in their order along
 the track: the stops as the expansion has them once two written joins of one
 placed terminal are one stop and aligned joins share theirs, a column's and an
 end's at an edge among them (expansion/run.rs).
 
-- **One of the two is the wire's first or last stop:** it keeps its via and the
-  other reaches. The wire's run on its own metal then spans what its text lists,
-  from its first join to its last, as it does with a via each.
-- **Neither is:** the run passes over both whichever keeps the via, and the
-  upper join keeps it, as an aligned via is the upper one's today.
-- **Both are,** a wire of the two joins alone: it would have no run, and keeps
-  today's rule ([below](#which-pairs-it-takes)).
+- **One of the two was the wire's first or last stop:** it kept its via and the
+  other reached. The wire's run on its own metal then spanned what its text
+  lists, from its first join to its last, as it does with a via each.
+- **Neither was:** the run passed over both whichever kept the via, and the
+  upper join kept it, as an aligned via is the upper one's.
+- **Both were,** a wire of the two joins alone: it would have had no run, and
+  kept today's rule ([below](#which-pairs-it-takes)).
 
 No other stop of the wire stands between the two joins of a pair that the rule
-takes ([below](#which-pairs-it-takes)), so these three are all the cases. A pin
-that is the wire's piece at an edge, `pin = "left"`, is the piece from that edge
-to the first stop that is left once the two joins share a via: the kept via
-where the pair stands next to the edge, and the stop nearer the edge where one
-does.
+takes ([below](#which-pairs-it-takes)), so these three were all the cases. A pin
+that is the wire's piece at an edge, `pin = "left"`, was the piece from that
+edge to the first stop that was left once the two joins shared a via: the kept
+via where the pair stood next to the edge, and the stop nearer the edge where
+one did.
 
-As built, that is of the first pass, under what two vias need. The second pass,
-past it and under the hand-off (step 5), keeps the reaching join's stop on the
-run, a junction that its turn holds across, so the run doesn't depend on which
-join keeps the via, and keeps the via of the join whose own via the shared one
-is drawn as: the one whose contact is marked where the other's isn't, where the
-PDK's figure widens the via, the one whose own `cuts` the other's don't state,
-and the one that a `no_end_pads` names by its label where none names the other.
-Where these ask for both, the pair keeps a via each; where none asks, the three
-cases above decide. The lowering chooses the run's height, and with it where the
+That was of the first pass, under what two vias need. The second pass, past it
+and under the hand-off (step 5), kept the reaching join's stop on the run, a
+junction that its turn holds across, so the run didn't depend on which join kept
+the via, and kept the via of the join whose own via the shared one is drawn as:
+the one whose contact is marked where the other's isn't, where the PDK's figure
+widens the via, the one whose own `cuts` the other's don't state, and the one
+that a `no_end_pads` named by its label where none named the other. Where these
+asked for both, the pair kept a via each; where none asked, the three cases
+above decided. The lowering chooses the run's height, and with it where the
 wire's and its columns' pins stand ([Decided](#decided), 3).
-
-The [follow-up](#follow-up) replaced both rules by one: the join that is the
-wire's first or last stop reaches the other's via, and where both are or
-neither, the lower one reaches the upper one's.
 
 ### Which pairs it takes
 
@@ -223,11 +225,13 @@ neither refused nor recorded.
   another kind can: a contact of the wire's net between two gate straps, which
   has a via of its own and a pad on the escapes' metal where the piece would
   run. Such a pair keeps today's rule.
-- **The wire keeps a run.** Once its written joins are resolved to their placed
-  terminals and the sharing is applied, it still has two distinct stops on its
-  own metal at least. A wire whose only two stops are the two joins has no run
-  once they are one via, and its run is what `pin = True` exports and what a
-  `width` statement of its net on its layer sizes.
+- **The wire kept a run,** until the [follow-up](#follow-up) dropped this
+  condition and gave a wire of the two joins alone a run from the kept via to
+  the reaching join's stop. Once its written joins were resolved to their placed
+  terminals and the sharing applied, it still had two distinct stops on its own
+  metal at least. A wire whose only two stops were the two joins had no run once
+  they were one via, and its run is what `pin = True` exports and what a `width`
+  statement of its net on its layer sizes.
 - **No column stands in brackets with either join.** A column in brackets stands
   at or between its brackets' vias, and where it stands with one via for two
   isn't said yet. A column written beside both joins, as the latch's
@@ -246,9 +250,10 @@ neither refused nor recorded.
   same pair or of another, would ask for the via at two places across. A
   `mirror_y` of four rows maps the wire of one channel to the wire of another
   with the two rows' parts exchanged: the two agree where each pair has its
-  wire's first or last stop, as the outer join keeps the via in both, and not
-  where the upper join keeps it. Where this fails of any pair among those that
-  the statements link, all of them keep today's rule.
+  wire's first or last stop, as the outer join kept the via in both and, since
+  the [follow-up](#follow-up), reaches in both, and not where the upper join
+  keeps it. Where this fails of any pair among those that the statements link,
+  all of them keep today's rule.
 
 For a statement each of the two joins is the shared via, one point, as two
 aligned joins are today: a symmetry statement's point, and the via that a join's
@@ -669,8 +674,8 @@ prototype the second first.
    after:
 
    - a wire of the two joins alone loses its run, and with it a `pin = True` and
-     a `width` statement's only segment, which is why the rule above keeps such
-     a wire on today's rule;
+     a `width` statement's only segment, which is why the rule above kept such a
+     wire on today's rule until the [follow-up](#follow-up);
    - a pin at an edge is the piece to the wire's next stop, which is another
      stop once the nearer join reaches, so its exported rectangle changes;
    - a parent's via lands on an exported run. The rule for which join keeps the
@@ -852,9 +857,8 @@ straps, that face each other on one wire share one via, ...").
 - **The pairs that the rule doesn't take**
   ([Which pairs it takes](#which-pairs-it-takes)): several candidates, another
   stop of the wire between the two joins, a column in brackets, `cuts` that
-  differ, pairs whose images don't reach the same way, and a wire of the two
-  joins alone, whose run on the wire's metal and whose pin are still to be said.
-  Each keeps the band until a later change gives it a rule.
+  differ, and pairs whose images don't reach the same way. Each keeps the band
+  until a later change gives it a rule.
 
 ## To watch
 
