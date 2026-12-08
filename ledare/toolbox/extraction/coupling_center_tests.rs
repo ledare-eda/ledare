@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use magic_netlist::{Spice, Vocabulary};
 use net_names::Card;
 
-use super::center;
+use super::{Centered, MAX_CENTER_NODES, MAX_TIE_SET, center};
 use crate::{floating, named};
 
 fn parsed(text: &str) -> Spice {
@@ -83,7 +83,16 @@ fn odd_symmetric_portless_tail_moves_coupling_to_unique_centre_insensitive_to_ta
              .ends\n"
         );
         let before = parsed(&text);
-        let after = center(&before, &kept(&["vss"])).expect("centered");
+        let (after, stats) = center(&before, &kept(&["vss"])).expect("centered");
+        assert_eq!(
+            stats,
+            Centered {
+                moved: 1,
+                skipped_large: 0,
+                tie_broken: 0,
+                skipped_ties: 0,
+            }
+        );
         let caps = node_pair_caps(&after);
         assert!(
             !caps.contains_key(&floating::pair("tail.t0", "clk")),
@@ -124,7 +133,16 @@ fn even_symmetric_portless_tail_splits_equally_across_near_tied_centres_under_pe
              .ends\n"
         );
         let before = parsed(&text);
-        let after = center(&before, &kept(&["vss"])).expect("centered");
+        let (after, stats) = center(&before, &kept(&["vss"])).expect("centered");
+        assert_eq!(
+            stats,
+            Centered {
+                moved: 1,
+                skipped_large: 0,
+                tie_broken: 0,
+                skipped_ties: 0,
+            }
+        );
         let caps = node_pair_caps(&after);
         assert!(!caps.contains_key(&floating::pair("tail.t0", "clk")));
         assert!((caps[&floating::pair("tail.n0", "clk")] - 6e-15).abs() < 1e-23);
@@ -153,7 +171,7 @@ fn floating_fill_over_symmetric_portless_net_becomes_symmetric_after_elimination
          .ends\n",
     );
     let subs = kept(&["vss"]);
-    let centered = center(&before, &subs).expect("centered");
+    let (centered, _) = center(&before, &subs).expect("centered");
     let (after, taken) = floating::eliminate(&centered, &subs).expect("eliminated");
     assert_eq!(taken.nodes, 1);
 
@@ -171,9 +189,12 @@ fn floating_fill_over_symmetric_portless_net_becomes_symmetric_after_elimination
 }
 
 #[test]
-fn exact_capacitance_conservation_across_single_and_mutual_splits() {
+fn capacitance_conserved_to_printed_precision_across_single_and_mutual_splits() {
     // Two port-less even-symmetric nets `a` (2-way tie) and `b` (2-way tie)
-    // coupled to each other, to a ported net `clk`, and to `vss`.
+    // coupled to each other, to a ported net `clk`, and to `vss`, plus a 3-way
+    // symmetric net `c` whose 1 fF coupling splits into three identical
+    // `0.333333333f` cards (conserved to the 9-digit printed precision without
+    // breaking symmetry across branches).
     let before = parsed(
         ".subckt m clk vss\n\
          X0 clk vss a.t0 vss nfet w=1u l=1u\n\
@@ -184,23 +205,30 @@ fn exact_capacitance_conservation_across_single_and_mutual_splits() {
          X5 clk vss b.t1 vss nfet w=1u l=1u\n\
          X6 b.n0 clk vss vss nfet w=1u l=1u\n\
          X7 b.n1 clk vss vss nfet w=1u l=1u\n\
+         X8 clk vss c.n0 vss nfet w=1u l=1u\n\
+         X9 clk vss c.n1 vss nfet w=1u l=1u\n\
+         X10 clk vss c.n2 vss nfet w=1u l=1u\n\
          R0 a.t0 a.n0 20\n\
          R1 a.n0 a.n1 0.05\n\
          R2 a.n1 a.t1 20\n\
          R3 b.t0 b.n0 30\n\
          R4 b.n0 b.n1 0.05\n\
          R5 b.n1 b.t1 30\n\
+         R6 c.n0 c.n1 10\n\
+         R7 c.n1 c.n2 10\n\
+         R8 c.n2 c.n0 10\n\
          C0 a.t0 b.t0 7.3f\n\
          C1 a.t0 clk 11.2f\n\
          C2 b.t0 clk 5.5f\n\
-         C3 a.t0 vss 1.25f\n\
-         C4 a.t1 vss 1.25f\n\
-         C5 b.t0 vss 0.75f\n\
-         C6 b.t1 vss 0.75f\n\
+         C3 c.n0 clk 1f\n\
+         C4 a.t0 vss 1.25f\n\
+         C5 a.t1 vss 1.25f\n\
+         C6 b.t0 vss 0.75f\n\
+         C7 b.t1 vss 0.75f\n\
          .ends\n",
     );
     let before_totals = net_pair_caps(&before);
-    let after = center(&before, &kept(&["vss"])).expect("centered");
+    let (after, _) = center(&before, &kept(&["vss"])).expect("centered");
     let after_totals = net_pair_caps(&after);
 
     assert_eq!(before_totals.len(), after_totals.len());
@@ -222,6 +250,18 @@ fn exact_capacitance_conservation_across_single_and_mutual_splits() {
             );
         }
     }
+
+    // 3-way 1 fF split emits three identical `0.333333333f` cards.
+    let c_words: Vec<&str> = after
+        .cards()
+        .filter(|card| Card::kind(card).expect("kind") == 'C')
+        .filter(|card| {
+            let [u, v] = net_names::two(&Card::nodes(card)).expect("two");
+            (u.starts_with("c.") && v == "clk") || (v.starts_with("c.") && u == "clk")
+        })
+        .map(|card| Card::value(card).expect("val"))
+        .collect();
+    assert_eq!(c_words, vec!["0.333333333f"; 3]);
 }
 
 #[test]
@@ -238,8 +278,9 @@ fn no_op_when_coupling_is_already_spread_across_multiple_subnodes() {
          C3 tail.t1 vss 1f\n\
          .ends\n",
     );
-    let after = center(&before, &kept(&["vss"])).expect("centered");
+    let (after, stats) = center(&before, &kept(&["vss"])).expect("centered");
     assert_eq!(after, before);
+    assert_eq!(stats, Centered::default());
 }
 
 #[test]
@@ -257,8 +298,9 @@ fn ported_nets_stay_untouched() {
          C2 clk.t1 vss 1f\n\
          .ends\n",
     );
-    let after = center(&before, &kept(&["vss"])).expect("centered");
+    let (after, stats) = center(&before, &kept(&["vss"])).expect("centered");
     assert_eq!(after, before);
+    assert_eq!(stats, Centered::default());
 }
 
 #[test]
@@ -334,7 +376,7 @@ fn two_node_symmetric_net_splits_coupling_equally() {
          C0 n.t0 clk 10f\n\
          .ends\n",
     );
-    let after = center(&before, &kept(&["vss"])).expect("centered");
+    let (after, _) = center(&before, &kept(&["vss"])).expect("centered");
     let caps = node_pair_caps(&after);
     assert!((caps[&floating::pair("n.t0", "clk")] - 5e-15).abs() < 1e-23);
     assert!((caps[&floating::pair("n.t1", "clk")] - 5e-15).abs() < 1e-23);
@@ -352,8 +394,180 @@ fn portless_net_without_device_terminals_falls_back_to_substrate_capacitance_wei
          C3 s.n2 vss 1f\n\
          .ends\n",
     );
-    let after = center(&before, &kept(&["vss"])).expect("centered");
+    let (after, _) = center(&before, &kept(&["vss"])).expect("centered");
     let caps = node_pair_caps(&after);
     assert!(!caps.contains_key(&floating::pair("s.n0", "clk")));
     assert!((caps[&floating::pair("s.n1", "clk")] - 6e-15).abs() < 1e-23);
+}
+
+#[test]
+fn net_above_max_center_nodes_is_skipped_and_counted_symmetrically() {
+    // Two mirrored port-less chains each exceeding `MAX_CENTER_NODES` skip the
+    // dense solve cleanly, stay untouched as Magic lumped them, and increment
+    // `skipped_large` symmetrically.
+    let n = MAX_CENTER_NODES + 5;
+    let mut lines = vec![".subckt m clk vss".to_string()];
+    let mut r_id = 0usize;
+    let mut x_id = 0usize;
+    for (c_id, net) in ["a", "b"].into_iter().enumerate() {
+        lines.push(format!("X{x_id} clk vss {net}.n0 vss nfet w=1u l=1u"));
+        x_id += 1;
+        lines.push(format!(
+            "X{x_id} clk vss {net}.n{} vss nfet w=1u l=1u",
+            n - 1
+        ));
+        x_id += 1;
+        for i in 0..(n - 1) {
+            lines.push(format!("R{r_id} {net}.n{i} {net}.n{} 1", i + 1));
+            r_id += 1;
+        }
+        lines.push(format!("C{c_id} {net}.n0 clk 10f"));
+    }
+    lines.push(".ends".to_string());
+    let before = parsed(&lines.join("\n"));
+    let (after, stats) = center(&before, &kept(&["vss"])).expect("centered");
+    assert_eq!(after, before);
+    assert_eq!(
+        stats,
+        Centered {
+            moved: 0,
+            skipped_large: 2,
+            tie_broken: 0,
+            skipped_ties: 0,
+        }
+    );
+}
+
+#[test]
+fn long_equal_endpoint_chain_uses_symmetric_secondary_tie_break() {
+    // On a uniform resistive chain with equal terminal weights at its two ends,
+    // every subnode ties for the primary 1-median.
+    // - At N = 40 (> MAX_TIE_SET = 16), the 1 % secondary band on unweighted
+    //   `Σ R_eff` has <= 16 middle nodes symmetric around the midpoint.
+    // - At N = 200 (even) and N = 201 (odd), the 1 % secondary band still
+    //   exceeds 16, so the tight secondary fallback narrows to the exact
+    //   midpoint pair (`n099`, `n100`) or unique centre (`n100`).
+    for (n, expected_max_targets) in [(40usize, MAX_TIE_SET), (200, 2), (201, 1)] {
+        let mut lines = vec![".subckt m clk vss".to_string()];
+        lines.push("X0 clk vss ch.n000 vss nfet w=1u l=1u".to_string());
+        lines.push(format!("X1 clk vss ch.n{:03} vss nfet w=1u l=1u", n - 1));
+        for i in 0..(n - 1) {
+            lines.push(format!("R{i} ch.n{i:03} ch.n{:03} 1", i + 1));
+        }
+        lines.push("C0 ch.n000 clk 12f".to_string());
+        lines.push(".ends".to_string());
+
+        let before = parsed(&lines.join("\n"));
+        let (after, stats) = center(&before, &kept(&["vss"])).expect("centered");
+        assert_eq!(
+            stats,
+            Centered {
+                moved: 1,
+                skipped_large: 0,
+                tie_broken: 1,
+                skipped_ties: 0,
+            },
+            "N={n}"
+        );
+        let caps = node_pair_caps(&after);
+        let clk_caps: BTreeMap<String, f64> = caps
+            .into_iter()
+            .filter_map(|((u, v), val)| {
+                if v == "clk" {
+                    Some((u, val))
+                } else if u == "clk" {
+                    Some((v, val))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert!(!clk_caps.is_empty() && clk_caps.len() <= expected_max_targets);
+        // Every chosen node's mirror image `n - 1 - i` carries the exact same share.
+        for (node, &val) in &clk_caps {
+            let idx: usize = node.strip_prefix("ch.n").unwrap().parse().unwrap();
+            let mirror = format!("ch.n{:03}", n - 1 - idx);
+            let mval = clk_caps.get(&mirror).copied().unwrap_or(0.0);
+            assert!(
+                (val - mval).abs() < 1e-24,
+                "N={n}: asymmetric share on {node} ({val}) vs {mirror} ({mval})"
+            );
+        }
+        let total: f64 = clk_caps.values().sum();
+        assert!((total - 12e-15).abs() < 1e-22, "N={n}: total={total}");
+    }
+}
+
+#[test]
+fn symmetric_ring_exceeding_max_tie_set_falls_back_cleanly() {
+    // Two mirrored uniform rings with `MAX_TIE_SET + 4` identical nodes and
+    // identical terminal weights: every node is isomorphic under both primary
+    // and secondary criteria, so both rings fall back to Magic's lumping with
+    // `skipped_ties = 2` instead of exploding into a Cartesian product.
+    let n = MAX_TIE_SET + 4;
+    let mut lines = vec![".subckt m clk vss".to_string()];
+    let mut r_id = 0usize;
+    let mut x_id = 0usize;
+    let mut c_id = 0usize;
+    for net in ["a", "b"] {
+        for i in 0..n {
+            lines.push(format!("X{x_id} clk vss {net}.n{i:02} vss nfet w=1u l=1u"));
+            x_id += 1;
+            let next = (i + 1) % n;
+            lines.push(format!("R{r_id} {net}.n{i:02} {net}.n{next:02} 5"));
+            r_id += 1;
+        }
+        lines.push(format!("C{c_id} {net}.n00 clk 8f"));
+        c_id += 1;
+    }
+    lines.push(format!("C{c_id} a.n00 b.n00 6f"));
+    lines.push(".ends".to_string());
+
+    let before = parsed(&lines.join("\n"));
+    let (after, stats) = center(&before, &kept(&["vss"])).expect("centered");
+    assert_eq!(after, before);
+    assert_eq!(
+        stats,
+        Centered {
+            moved: 0,
+            skipped_large: 0,
+            tie_broken: 0,
+            skipped_ties: 2,
+        }
+    );
+}
+
+#[test]
+fn centering_is_deterministic_across_runs_and_card_orders() {
+    // Repeated calls must yield identical `Spice`, and reversing parallel
+    // coupling cards must yield identical emitted capacitances.
+    let base = ".subckt m clk vss\n\
+         X0 clk vss a.t0 vss nfet w=1u l=1u\n\
+         X1 clk vss a.t1 vss nfet w=1u l=1u\n\
+         X2 a.n0 clk vss vss nfet w=1u l=1u\n\
+         X3 a.n1 clk vss vss nfet w=1u l=1u\n\
+         R0 a.t0 a.n0 20\n\
+         R1 a.n0 a.n1 0.05\n\
+         R2 a.n1 a.t1 20\n";
+    let caps = [
+        "C0 a.t0 clk 0.11f",
+        "C1 a.t0 clk 0.13f",
+        "C2 a.t0 clk 0.17f",
+        "C3 a.t0 clk 0.19f",
+        "C4 a.t0 clk 0.23f",
+        "C5 a.t0 clk 0.29f",
+    ];
+    let fwd = parsed(&format!("{base}{}\n.ends\n", caps.join("\n")));
+    let rev = parsed(&format!(
+        "{base}{}\n.ends\n",
+        caps.iter().copied().rev().collect::<Vec<_>>().join("\n")
+    ));
+    let (first, stats) = center(&fwd, &kept(&["vss"])).expect("first");
+    assert_eq!(stats.moved, 1);
+    for _ in 0..20 {
+        let (again, _) = center(&fwd, &kept(&["vss"])).expect("again");
+        assert_eq!(again, first);
+    }
+    let (from_rev, _) = center(&rev, &kept(&["vss"])).expect("rev");
+    assert_eq!(node_pair_caps(&from_rev), node_pair_caps(&first));
 }

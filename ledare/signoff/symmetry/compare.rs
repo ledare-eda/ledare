@@ -15,7 +15,7 @@
 //! replaced (proposals/done/layout_in_rust.md, step 16h), and every block's
 //! symmetry reports are held to main's bytes by each MR that edits it.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use circuit::devices;
@@ -862,8 +862,10 @@ fn coupling_placements(
     networks: &HashMap<String, Vec<networks::Resistor>>,
 ) -> Result<Vec<CouplingPlacement>, Raised> {
     // Per-(host_net, coupled_net) capacitance distribution across host subnodes,
-    // in farads, skipping intra-net and non-positive capacitors.
-    let mut by_pair: HashMap<(String, String), HashMap<String, f64>> = HashMap::new();
+    // in farads, skipping intra-net and non-positive capacitors. Values per
+    // subnode are collected and summed in sorted order so both repeated runs
+    // and reordered capacitor cards give bit-identical totals and weights.
+    let mut raw_pair: BTreeMap<(String, String), BTreeMap<String, Vec<f64>>> = BTreeMap::new();
     for card in cards {
         if card.kind()? != 'C' {
             continue;
@@ -878,26 +880,43 @@ fn coupling_placements(
         if net_a == net_b {
             continue;
         }
-        *by_pair
+        raw_pair
             .entry((net_a.clone(), net_b.clone()))
             .or_default()
             .entry(node_a.to_string())
-            .or_insert(0.0) += farads;
-        *by_pair
+            .or_default()
+            .push(farads);
+        raw_pair
             .entry((net_b, net_a))
             .or_default()
             .entry(node_b.to_string())
-            .or_insert(0.0) += farads;
+            .or_default()
+            .push(farads);
     }
+    let by_pair: BTreeMap<(String, String), BTreeMap<String, f64>> = raw_pair
+        .into_iter()
+        .map(|(pair, nodes)| {
+            let summed = nodes
+                .into_iter()
+                .map(|(node, mut vals)| {
+                    vals.sort_by(f64::total_cmp);
+                    (node, vals.into_iter().sum())
+                })
+                .collect();
+            (pair, summed)
+        })
+        .collect();
 
     struct Partner<'a> {
         other: &'a str,
-        dist: &'a HashMap<String, f64>,
+        dist: &'a BTreeMap<String, f64>,
         total_ff: f64,
     }
 
-    // Group coupled partners by host net.
-    let mut partners_of: HashMap<&str, Vec<Partner<'_>>> = HashMap::new();
+    // Group coupled partners by host net. Both outer and inner maps are
+    // `BTreeMap`s so sums and solver distributions always iterate in sorted
+    // subnode order.
+    let mut partners_of: BTreeMap<&str, Vec<Partner<'_>>> = BTreeMap::new();
     for ((host, other), dist) in &by_pair {
         let total_ff = dist.values().sum::<f64>() / 1e-15;
         if total_ff > 0.0 {
@@ -907,9 +926,6 @@ fn coupling_placements(
                 total_ff,
             });
         }
-    }
-    for list in partners_of.values_mut() {
-        list.sort_by_key(|partner| partner.other);
     }
 
     // Keyed by (host_net, coupled_net, device, end_label).
@@ -1015,7 +1031,11 @@ fn coupling_placements(
         compared_keys.insert(key);
         compared_keys.insert(image_key);
 
-        let mean = |vals: &[f64]| vals.iter().sum::<f64>() / (vals.len() as f64);
+        let mean = |vals: &[f64]| {
+            let mut sorted = vals.to_vec();
+            sorted.sort_by(f64::total_cmp);
+            sorted.iter().sum::<f64>() / (sorted.len() as f64)
+        };
         let value = mean(&entry.values);
         let mirror_value = mean(&other_entry.values);
         let quantity: Rc<str> = format!(

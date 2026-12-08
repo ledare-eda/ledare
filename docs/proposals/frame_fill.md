@@ -3021,8 +3021,9 @@ it, but the diagram's rows and tracks are fixed in its text.
     `ledare/toolbox/ngspice/docs/decisions.md`.
 
 21. **A net's coupling capacitance lumped on one node.** Investigation, design,
-    implementation, and qualification prompted by step 16's run-4 verification
-    (`extresist prune 1e-3` + `sky130A` `resist ... 0`), where
+    implementation, and qualification prompted by step 16's initial all-active-
+    layer run-4 prototype (`extresist prune 1e-3` with `*ndiff`/`*pdiff`/
+    `*mvndiff`/`*mvpdiff` and well taps all at `0 mΩ/sq`), where
     `blocks/strongarm` on `sky130A` moved its worst-corner post-layout
     systematic-offset threshold from `+0.100 mV` to `+0.644 mV` (limit
     `≤ 1.5 mV`; `threshold_lower` `-0.156 -> +0.075 mV`, `offset_mean`
@@ -3030,8 +3031,12 @@ it, but the diagram's rows and tracks are fixed in its text.
     resistors on `tail` changed (`19 -> 19` R, matching to 5+ digits),
     `strongarm_four_tracks` moved by `≤ 0.0017%` (`0` offset shift), and
     `strongarm`'s symmetry report stayed `0 -> 0` mismatches
-    (`max C asym Δ = 2e-7 fF`). Implemented and qualified against `origin/main`
-    `d46cbbefe` (which carries step 16).
+    (`max C asym Δ = 2e-7 fF`). Step 16's shipped taps-only setting (`*ndiff`/
+    `*pdiff`/`*mvndiff`/`*mvpdiff` at `1 mΩ/sq`, well taps `nsd`/`*psd`/
+    `mvnsd`/`*mvpsd` at `0 mΩ/sq`) restored the original threshold on
+    `origin/main` `d46cbbefe`. Step 21 is implemented and qualified against
+    `origin/main` `d46cbbefe` (which carries step 16) and rebased onto
+    `origin/main` `85aa8a53a`.
 
     - **The mechanism (Magic 8.3.703 and Ledare, identical on both PDKs).**
 
@@ -3155,7 +3160,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         | Class | Block / net (PDK) | `C_cpl` | `dR` | `dτ` | Root cause in `.res.ext` |
         | -- | -- | -: | -: | -: | -- |
         | Unported self-sym tie | `ota` `tail` (`sky130A`) | 5.12 fF | 8.756 Ω | 44.8 fs | Exact tie `409.068 == 409.068 aF` (`R_tie = 10.51 Ω`) + `165 aF` fill |
-        | Unported self-sym tie | `strongarm` `tail`, `dac_comparator` `XXC.tail` (`sky130A`) | 8.60 fF | 3.222 Ω | 27.7 fs | Exact tie `596.257 == 596.257 aF` (`R_tie = 4.32 Ω`), flipped on `tap = 0` |
+        | Unported self-sym tie | `strongarm` `tail`, `dac_comparator` `XXC.tail` (`sky130A`) | 8.60 fF | 3.222 Ω | 27.7 fs | Exact tie `596.257 == 596.257 aF` (`R_tie = 4.32 Ω`), flipped in step 16's all-active-layer `0` prototype |
         | Unported self-sym tie | `ota` `tail` (`gf180mcuD`) | 4.54 fF | 2.139 Ω | 9.71 fs | Exact tie `257.999 == 257.999 aF` (`R_tie = 2.57 Ω`) |
         | Unported self-sym tie | `double_tail` / `_procedural` `tail2` (`sky130A`) | 9.91–9.94 fF | 0.742 Ω | 7.35–7.38 fs | 1-ULP tie `96.7963 vs 96.7964 aF` (`R_tie = 4.55 Ω`), no center node |
         | Unported self-sym tie | `strongarm` / `_4t` / `dac_comparator` `tail` (`gf180mcuD`) | 4.59 fF | 0.687 Ω | 3.15 fs | Exact tie `205.719 == 205.719 aF` (`R_tie = 0.83 Ω`) |
@@ -3212,7 +3217,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         | Variant | Total `C` (`C_cpl`) | `fs -40 °C` | `fs 125 °C` | `ss -40 °C` | KLU `orig / totnz` | `tran` (vs `V0`) |
         | -- | -: | -: | -: | -: | -: | -: |
         | `V0` baseline (`tap = 1`, `tail` left `n0`) | 192 (45) | `-0.1075 mV` | `+0.0375 mV` | `-0.0925 mV` | `3,008 / 8,228` | `2.82 s` (`1.00×`) |
-        | `V1` step 16 (`prune 1e-3`, `tap = 0`, `tail` right `n1`) | 159 (45) | `+0.5275 mV` | `+0.4575 mV` | `+0.5575 mV` | `1,960 / 4,058` | `1.90 s` (`0.67×`) |
+        | `V1` step-16 all-active prototype (`prune 1e-3`, `diff=0, tap=0`, `tail` right `n1`) | 159 (45) | `+0.5275 mV` | `+0.4575 mV` | `+0.5575 mV` | `1,960 / 4,058` | `1.90 s` (`0.67×`) |
         | `V2` `tap = 1` + flip `tail` `n0 -> n1` only | 192 (45) | `+0.5275 mV` | `+0.4575 mV` | `+0.5575 mV` | `3,008 / 8,236` | `2.64 s` (`0.93×`) |
         | `V3` `tail` 1-median (`tail.n2`, 0 extra C) | 192 (45) | `+0.2075 mV` | `+0.2475 mV` | `+0.2325 mV` | `3,008 / 8,028` | `2.79 s` (`0.99×`) |
         | `V3b` `tail` 50/50 tie-split (`n0`, `n1`) | 201 (54) | `+0.2075 mV` | `+0.2475 mV` | `+0.2325 mV` | `3,026 / 8,238` | `3.38 s` (`1.20×`) |
@@ -3287,7 +3292,7 @@ it, but the diagram's rows and tracks are fixed in its text.
            extra caps), but **fails both requirements**: on `strongarm` `tail`,
            `ota` `tail`, and `double_tail` `tail2` the tied nodes are off-axis
            mirror twins (any deterministic pick permanently biases one branch),
-           and `strongarm` `tap = 0` plus `double_tail` `tail2`
+           and `strongarm`'s all-active `0` prototype plus `double_tail` `tail2`
            (`96.7963 vs 96.7964 aF`) differ by `≥ 1` float32 ULP, so an
            exact-equality tie-breaker does not even prevent flips.
         4. **Option C2 — Electrical 1-median with near-tie splitting (minimizing
@@ -3343,7 +3348,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         device terminals (falling back to pre-fill `C_sub` and then uniform
         weights if a net has zero device terminals).
 
-      - *Code changes.*
+      - *Code changes and corpus-measured bounds.*
 
         - `ledare/toolbox/extraction/coupling_center.rs` (wired in `extract.rs`
           between `small_resistors::fold` and `floating::eliminate`): computes
@@ -3351,8 +3356,27 @@ it, but the diagram's rows and tracks are fixed in its text.
           1-median via in-place dense Cholesky on the grounded Laplacian,
           relocates all inter-net and floating-fill coupling capacitors onto the
           1-median set (splitting near-ties within `1%` equally, conserving
-          exact capacitance per net pair), and leaves ported nets, substrate
-          nets, intra-net caps, and already-distributed nets untouched.
+          capacitance per net pair to the printed precision of nine significant
+          digits, using `BTreeMap`s and sorted summation throughout for
+          determinism), and leaves ported nets, substrate nets, intra-net caps,
+          and already-distributed nets untouched. Measured across all `59`
+          repository blocks (`90` port-less multi-node resistive nets, `0` with
+          zero device terminals): the largest port-less resistive net is
+          `ota_low_offset_sky130A`'s `x` (`N = 375` subnodes, `E = 1,399`,
+          `|M| = 3`; `fd_ota` `nbias` is `112`), and the largest tie set is
+          `folded_cascode_gf180mcuD`'s `tail` (`|M| = 9`, `N = 83`, largest
+          split product `18` on `bnc`–`tail`, followed by
+          `resistor_preamp_sky130A` `tail` at `|M| = 6`). The pass caps the
+          dense solve at `MAX_CENTER_NODES = 1024` (~8 MiB; larger nets stay as
+          Magic lumped them, counted in `Centered::skipped_large` and logged on
+          stderr by `extract_main.rs`) and caps the tie set at
+          `MAX_TIE_SET = 16` (bounding any pair to `≤ 256` split cards; primary
+          tie sets above `16` are narrowed by the symmetric secondary unweighted
+          `Σ R_eff` over all subnodes — within `1%`, then `1e-9` — and if more
+          than `16` subnodes remain tied, the net stays as Magic lumped it,
+          counted in `Centered::skipped_ties` and logged on stderr). Both caps
+          leave all `59` repository blocks' extracted netlists bit-identical
+          (`59/59` identical `*_extraction.binpb` SHA-256 hashes).
         - `ledare/toolbox/extraction/named.rs`: breaks near-tied maximum
           capacitances within `1e-12` relative tolerance deterministically by
           lexicographic node name so tied 1-medians with equal split coupling do
@@ -3362,7 +3386,11 @@ it, but the diagram's rows and tracks are fixed in its text.
           `ledare/signoff/table/{signoff_table.proto, symmetry.rs, lines.rs}`,
           and `ledare/view/signoff/model.rs`: adds the non-gating
           coupling-placement diagnostic `Σ (C_ab / C_tot) · R_eff(a, t)` across
-          mirrored terminals `t` and `t'`, reported in
+          mirrored terminals `t` and `t'` (summing attachment capacitances,
+          solver distributions, and parallel-finger values in sorted `BTreeMap`
+          order so serialized `SymmetryReport` bytes are deterministic across
+          runs and card orders: verified 10/10 identical hashes on both
+          `strongarm_sky130A` and `ota_sky130A`), reported in
           `SymmetryReport.coupling_placements`, `layout_reading::summary`, and
           the sign-off table/view's `Coupling placement` line
           (`Family::COUPLING_PLACEMENT`, `Rating::NOTE`, excluded from pass/fail
@@ -3398,17 +3426,33 @@ it, but the diagram's rows and tracks are fixed in its text.
             `3,527` re-simulated actions of moved blocks:
             `9,836.0 s -> 9,064.4 s`, **`-7.84%` faster**).
 
-        - **`strongarm` `sky130A` `tap = 0` vs `tap = 1` invariance proof** (5
-          µV fine PWL sweep across 3 corners × 2 common-mode levels):
+        - **`strongarm` `sky130A` paired active/tap resistance sweep** (5 µV
+          fine PWL sweep across 3 corners × 2 common-mode levels, comparing
+          three exact `sky130A-extract.tech` `variants (),(orig),(si)` settings
+          under `extresist prune 1e-3`):
 
-          - `cm = 0.5`: `ss 125 °C 1.62 V = +22.50 µV`,
-            `tt 27 °C 1.8 V = +32.50 µV`, `ff -40 °C 1.98 V = +47.50 µV` —
-            **identical (`0.00 µV` difference)** between `tap = 0` and
-            `tap = 1`.
-          - `cm = 0.8`: `ss 125 °C 1.62 V = +177.50 µV`,
-            `tt 27 °C 1.8 V = +212.50 µV`, `ff -40 °C 1.98 V = +247.50 µV` —
-            **identical (`0.00 µV` difference)** between `tap = 0` and `tap = 1`
-            (compared with the `~635 µV` left/right flip before step 21).
+          - **Shipped step-16 taps-only (`diff = 1, tap = 0`)**:
+            `*ndiff`/`*pdiff`/`*mvndiff`/`*mvpdiff` at `1 mΩ/sq`,
+            `nsd`/`*psd`/`mvnsd`/`*mvpsd` at `0 mΩ/sq` (`R = 272`, `C = 182`;
+            raw Magic `tail` `capsnode` on `.n0`).
+          - **Step-16 all-active-layer prototype (`diff = 0, tap = 0`)**: all 8
+            active and tap layers at `0 mΩ/sq` (`R = 268`, `C = 178`; raw Magic
+            `tail` `capsnode` flips to `.n1`, which caused the
+            `+0.100 -> +0.644 mV` / `~635 µV` jump before step 21).
+          - **Pre-step-16 all-at-1 (`diff = 1, tap = 1`)**: all 8 active and tap
+            layers at `1 mΩ/sq` (`R = 657`, `C = 209`; raw Magic `tail`
+            `capsnode` on `.n0`).
+
+          Under step 21, at all six measured points, all three extraction
+          settings land in the exact same 5 µV threshold bracket (eliminating
+          the `~635 µV` left/right branch flip):
+
+          - `cm = 0.5`: `ss 125 °C 1.62 V = [+20, +25] µV`,
+            `tt 27 °C 1.8 V = [+30, +35] µV`,
+            `ff -40 °C 1.98 V = [+45, +50] µV`.
+          - `cm = 0.8`: `ss 125 °C 1.62 V = [+175, +180] µV`,
+            `tt 27 °C 1.8 V = [+210, +215] µV`,
+            `ff -40 °C 1.98 V = [+245, +250] µV`.
 
         - **Post-layout spec deltas (`57` blocks: `27` moved, `30`
           bit-identical):**

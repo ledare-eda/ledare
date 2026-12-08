@@ -119,6 +119,8 @@ pub struct Found {
     /// The squares of the block's own fill taken out, and the areas that its
     /// cells state fill-sensitive.
     pub own_fill: (u64, u64),
+    /// Summary counters from port-less coupling capacitance centering.
+    pub coupling_center: coupling_center::Centered,
 }
 
 /// What the extraction found: Magic's netlist, parsed, named and given its
@@ -632,7 +634,7 @@ pub fn extract_parasitics(
     // inter-net and floating-fill couplings both sit at the net's electrical
     // centre before fill elimination runs.
     let kept: HashSet<String> = readers::substrates(&ext).into_iter().collect();
-    let spice = coupling_center::center(&spice, &kept)?;
+    let (spice, centered) = coupling_center::center(&spice, &kept)?;
     let (spice, taken) = floating::eliminate(&spice, &kept)?;
     let mut problem = None;
     let mut spice = spice;
@@ -689,6 +691,7 @@ pub fn extract_parasitics(
             points,
             estimated_squares: estimated,
             own_fill: (squares, stated),
+            coupling_center: centered,
         },
         netlist,
     })

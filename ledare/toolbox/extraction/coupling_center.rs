@@ -27,7 +27,7 @@
 //! uniform node weights if a net has no device terminals), splitting equally
 //! across all nodes within `REL_TOL` (1 %) of the minimum cost.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use magic_netlist::{Card as Parsed, Item, Spice};
 use net_names::{Card, Raised};
@@ -47,12 +47,67 @@ const REL_TOL: f64 = 0.01;
 /// networks still tie cleanly against floating-point noise.
 const ABS_TOL: f64 = 1e-12;
 
+/// Tight relative tolerance used as a second-stage secondary tie-break when
+/// the 1 % band on unweighted `Σ R_eff` still exceeds [`MAX_TIE_SET`] (for
+/// example on a very long uniform resistive chain).
+const TIGHT_TIE_TOL: f64 = 1e-9;
+
+/// Maximum subnode count of a single port-less resistive component for dense
+/// Cholesky centering. Above this cap the net is left as Magic lumped it and
+/// counted in [`Centered::skipped_large`], bounding dense-matrix memory to
+/// ~8 MiB.
+///
+/// Corpus measurement across all 59 blocks: largest port-less multi-node
+/// resistive net is `ota_low_offset_sky130A`'s `x` at 375 subnodes (`fd_ota`
+/// `nbias` is 112), so 1,024 leaves every current block unchanged.
+pub const MAX_CENTER_NODES: usize = 1024;
+
+/// Maximum number of near-tied 1-median subnodes receiving split coupling
+/// capacitance on one net. Above this cap the primary tie set is narrowed by
+/// the symmetric secondary criterion (least unweighted `Σ R_eff` over all
+/// subnodes of the net); if more than `MAX_TIE_SET` subnodes still remain
+/// tied, the net is left as Magic lumped it and counted in
+/// [`Centered::skipped_ties`].
+///
+/// Corpus measurement across all 59 blocks: largest tie set is
+/// `folded_cascode_gf180mcuD`'s `tail` at 9 subnodes (largest split product
+/// 18 on `bnc`–`tail`), so 16 bounds any net pair's split to at most 256
+/// cards while leaving every current block unchanged.
+pub const MAX_TIE_SET: usize = 16;
+
+/// Summary counters returned by [`center`].
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Centered {
+    /// Guarded port-less resistive nets whose coupling was moved onto the
+    /// electrical 1-median set.
+    pub moved: usize,
+    /// Guarded port-less resistive nets left as Magic lumped them because
+    /// their subnode count exceeded [`MAX_CENTER_NODES`].
+    pub skipped_large: usize,
+    /// Guarded port-less resistive nets whose primary tie set exceeded
+    /// [`MAX_TIE_SET`] and was narrowed by the symmetric secondary criterion.
+    pub tie_broken: usize,
+    /// Guarded port-less resistive nets left as Magic lumped them because
+    /// even after secondary tie-breaking more than [`MAX_TIE_SET`] subnodes
+    /// remained tied.
+    pub skipped_ties: usize,
+}
+
 /// One resistor edge inside a resistive component, by indices into the
 /// component's sorted node list.
 struct Edge {
     a: usize,
     b: usize,
     ohms: f64,
+}
+
+/// Outcome of electrical 1-median selection on one guarded component.
+enum MedianOutcome {
+    Selected {
+        medians: Vec<String>,
+        tie_broken: bool,
+    },
+    TooManyTies,
 }
 
 /// Whether `node` is a substrate node (either listed by Magic's `.ext`
@@ -64,7 +119,7 @@ fn is_substrate(node: &str, kept: &HashSet<String>) -> bool {
 /// Formats a non-negative capacitance in farads as femtofarads to nine
 /// significant digits, matching `floating::written` for all capacitances at or
 /// above `1e-21 F` while still preserving tiny split shares down to positive
-/// finite floats so net-pair capacitance is conserved exactly.
+/// finite floats so net-pair capacitance is conserved to the printed precision.
 fn format_farads(farads: f64) -> String {
     if farads == 0.0 {
         return "0".to_string();
@@ -72,18 +127,45 @@ fn format_farads(farads: f64) -> String {
     format!("{}f", python_format::format_general(farads * 1e15, 9))
 }
 
+/// Solves `L * L^T * x = rhs` in place using the lower-triangular Cholesky
+/// factor `l` (`m × m`, row-major).
+fn solve_cholesky(l: &[f64], m: usize, rhs: &[f64]) -> Vec<f64> {
+    let mut y = vec![0.0_f64; m];
+    for i in 0..m {
+        let mut sum = rhs[i];
+        for k in 0..i {
+            sum -= l[i * m + k] * y[k];
+        }
+        y[i] = sum / l[i * m + i];
+    }
+    let mut x = vec![0.0_f64; m];
+    for i in (0..m).rev() {
+        let mut sum = y[i];
+        for k in (i + 1)..m {
+            sum -= l[k * m + i] * x[k];
+        }
+        x[i] = sum / l[i * m + i];
+    }
+    x
+}
+
 /// Computes the electrical 1-median set of a connected resistive component
-/// `nodes` (sorted lexicographically, `nodes.len() >= 2`) with positive-ohm
-/// `edges` and non-negative normalized node weights `weights` (`Σ weights = 1`).
+/// `nodes` (sorted lexicographically, `2 <= nodes.len() <= MAX_CENTER_NODES`)
+/// with positive-ohm `edges` and non-negative normalized node weights `weights`
+/// (`Σ weights = 1`).
 ///
 /// Grounds the node of highest total incident conductance for numerical
 /// conditioning, factors the reduced SPD Laplacian via in-place Cholesky
 /// `L L^T`, and evaluates `cost[i] = Z[i, i] + Σ_j w_j Z[j, j] - 2 (Z w)[i]`
 /// for every node `i`. Returns all nodes within `REL_TOL` of the minimum, in
-/// `nodes`'s deterministic lexicographic order.
-fn electrical_median(nodes: &[String], edges: &[Edge], weights: &[f64]) -> Option<Vec<String>> {
+/// `nodes`'s deterministic lexicographic order. When more than [`MAX_TIE_SET`]
+/// subnodes tie on the primary objective, narrows the tie set by the symmetric
+/// secondary objective `(1/n) Σ_k R_eff(i, k)` (re-tying within `REL_TOL`, then
+/// `TIGHT_TIE_TOL` if needed), or returns [`MedianOutcome::TooManyTies`] if
+/// more than [`MAX_TIE_SET`] subnodes remain indistinguishable.
+fn electrical_median(nodes: &[String], edges: &[Edge], weights: &[f64]) -> Option<MedianOutcome> {
     let n = nodes.len();
-    debug_assert!(n >= 2);
+    debug_assert!((2..=MAX_CENTER_NODES).contains(&n));
     debug_assert_eq!(weights.len(), n);
 
     // Pick the best-conditioned reference node: largest total incident
@@ -154,23 +236,9 @@ fn electrical_median(nodes: &[String], edges: &[Edge], weights: &[f64]) -> Optio
         }
     }
 
-    // Solve L * y = w_red, then L^T * x = y to obtain (Z * w)[from_red[i]] = x[i].
-    let mut y = vec![0.0_f64; m];
-    for i in 0..m {
-        let mut sum = weights[from_red[i]];
-        for k in 0..i {
-            sum -= l[i * m + k] * y[k];
-        }
-        y[i] = sum / l[i * m + i];
-    }
-    let mut x = vec![0.0_f64; m];
-    for i in (0..m).rev() {
-        let mut sum = y[i];
-        for k in (i + 1)..m {
-            sum -= l[k * m + i] * x[k];
-        }
-        x[i] = sum / l[i * m + i];
-    }
+    // Solve L * L^T * x = w_red to obtain (Z * w)[from_red[i]] = x[i].
+    let w_red: Vec<f64> = from_red.iter().map(|&idx| weights[idx]).collect();
+    let x = solve_cholesky(&l, m, &w_red);
 
     // Compute diag(Z): Z[p, p] = || L^{-1} e_p ||_2^2 via column forward solves.
     let mut z_diag = vec![0.0_f64; n];
@@ -203,25 +271,75 @@ fn electrical_median(nodes: &[String], edges: &[Edge], weights: &[f64]) -> Optio
         return None;
     }
     let threshold = min_cost * (1.0 + REL_TOL) + ABS_TOL;
-    let medians: Vec<String> = nodes
-        .iter()
-        .enumerate()
-        .filter(|&(i, _)| costs[i] <= threshold)
-        .map(|(_, name)| name.clone())
-        .collect();
-    if medians.is_empty() {
-        None
-    } else {
-        Some(medians)
+    let primary: Vec<usize> = (0..n).filter(|&i| costs[i] <= threshold).collect();
+    if primary.is_empty() {
+        return None;
     }
+    if primary.len() <= MAX_TIE_SET {
+        return Some(MedianOutcome::Selected {
+            medians: primary.into_iter().map(|i| nodes[i].clone()).collect(),
+            tie_broken: false,
+        });
+    }
+
+    // Secondary symmetric tie-breaker: least unweighted mean effective
+    // resistance `(1/n) Σ_k R_eff(i, k)` over all subnodes of the component,
+    // computed via one extra triangular solve against the already-factored `L`.
+    let uniform = 1.0 / (n as f64);
+    let u_red = vec![uniform; m];
+    let xu = solve_cholesky(&l, m, &u_red);
+    let mut zu = vec![0.0_f64; n];
+    for (p, &node_idx) in from_red.iter().enumerate() {
+        zu[node_idx] = xu[p];
+    }
+    let mean_diag = z_diag.iter().sum::<f64>() * uniform;
+    let sec_costs: Vec<(usize, f64)> = primary
+        .iter()
+        .map(|&i| (i, (z_diag[i] + mean_diag - 2.0 * zu[i]).max(0.0)))
+        .collect();
+    let min_sec = sec_costs
+        .iter()
+        .map(|&(_, c)| c)
+        .fold(f64::INFINITY, f64::min);
+    if !min_sec.is_finite() {
+        return None;
+    }
+
+    let sec_threshold = min_sec * (1.0 + REL_TOL) + ABS_TOL;
+    let narrowed: Vec<usize> = sec_costs
+        .iter()
+        .filter(|&&(_, c)| c <= sec_threshold)
+        .map(|&(i, _)| i)
+        .collect();
+    if !narrowed.is_empty() && narrowed.len() <= MAX_TIE_SET {
+        return Some(MedianOutcome::Selected {
+            medians: narrowed.into_iter().map(|i| nodes[i].clone()).collect(),
+            tie_broken: true,
+        });
+    }
+
+    let tight_threshold = min_sec * (1.0 + TIGHT_TIE_TOL) + ABS_TOL;
+    let tight: Vec<usize> = sec_costs
+        .iter()
+        .filter(|&&(_, c)| c <= tight_threshold)
+        .map(|&(i, _)| i)
+        .collect();
+    if !tight.is_empty() && tight.len() <= MAX_TIE_SET {
+        return Some(MedianOutcome::Selected {
+            medians: tight.into_iter().map(|i| nodes[i].clone()).collect(),
+            tie_broken: true,
+        });
+    }
+
+    Some(MedianOutcome::TooManyTies)
 }
 
 /// Builds normalized weights for `comp` from device-terminal multiplicity,
 /// falling back to pre-fill substrate capacitance and finally uniform weights.
 fn component_weights(
     comp: &[String],
-    device_terminals: &HashMap<String, f64>,
-    c_sub: &HashMap<String, f64>,
+    device_terminals: &BTreeMap<String, f64>,
+    c_sub: &BTreeMap<String, Vec<f64>>,
 ) -> Vec<f64> {
     let normalize = |raw: Vec<f64>| -> Option<Vec<f64>> {
         let sum: f64 = raw.iter().sum();
@@ -240,7 +358,13 @@ fn component_weights(
     }
     let by_sub: Vec<f64> = comp
         .iter()
-        .map(|u| c_sub.get(u).copied().unwrap_or(0.0))
+        .map(|u| {
+            c_sub.get(u).map_or(0.0, |vals| {
+                let mut sorted = vals.clone();
+                sorted.sort_by(f64::total_cmp);
+                sorted.into_iter().sum()
+            })
+        })
         .collect();
     if let Some(w) = normalize(by_sub) {
         return w;
@@ -251,25 +375,27 @@ fn component_weights(
 
 /// Moves inter-net and floating-fill coupling capacitances on port-less
 /// multi-node resistive nets from Magic's single attachment subnode to each
-/// net's electrical 1-median (splitting near-ties within `REL_TOL` equally).
+/// net's electrical 1-median (splitting near-ties within `REL_TOL` equally),
+/// subject to [`MAX_CENTER_NODES`] and [`MAX_TIE_SET`].
 ///
 /// Leaves ported nets, substrate nets, intra-net capacitors, substrate
-/// capacitors, and any port-less net whose coupling already spans two or more
-/// subnodes untouched.
+/// capacitors, any port-less net whose coupling already spans two or more
+/// subnodes, and any net exceeding [`MAX_CENTER_NODES`] or remaining above
+/// [`MAX_TIE_SET`] after secondary tie-breaking untouched.
 ///
 /// # Errors
 ///
 /// A resistor or capacitor card whose node count is not two or whose value is
 /// not a finite number, or a resistor with non-positive resistance.
-pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
+pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<(Spice, Centered), Raised> {
     let pins: HashSet<&str> = spice.pins.iter().map(String::as_str).collect();
 
     // First pass: collect resistor adjacency, device-terminal counts, pre-fill
     // substrate capacitance, and all existing card names.
     let mut adj: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut raw_edges: Vec<(String, String, f64)> = Vec::new();
-    let mut device_terminals: HashMap<String, f64> = HashMap::new();
-    let mut c_sub: HashMap<String, f64> = HashMap::new();
+    let mut device_terminals: BTreeMap<String, f64> = BTreeMap::new();
+    let mut c_sub: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     let mut existing_names: HashSet<String> = HashSet::new();
 
     for card in spice.cards() {
@@ -303,9 +429,9 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
                 let a_sub = is_substrate(a, kept);
                 let b_sub = is_substrate(b, kept);
                 if a_sub && !b_sub {
-                    *c_sub.entry(b.to_string()).or_insert(0.0) += value;
+                    c_sub.entry(b.to_string()).or_default().push(value);
                 } else if b_sub && !a_sub {
-                    *c_sub.entry(a.to_string()).or_insert(0.0) += value;
+                    c_sub.entry(a.to_string()).or_default().push(value);
                 }
             }
             _ => {
@@ -317,7 +443,7 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
     }
 
     if raw_edges.is_empty() {
-        return Ok(spice.clone());
+        return Ok((spice.clone(), Centered::default()));
     }
 
     // Connected components of resistive subnodes, each sorted deterministically.
@@ -360,12 +486,12 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
         .collect();
 
     if !eligible.iter().any(|&ok| ok) {
-        return Ok(spice.clone());
+        return Ok((spice.clone(), Centered::default()));
     }
 
     // Guard check: collect the set of subnodes in each eligible component that
     // carry any non-substrate inter-net or floating-fill coupling capacitor.
-    let mut attached: Vec<HashSet<String>> = vec![HashSet::new(); components.len()];
+    let mut attached: Vec<BTreeSet<String>> = vec![BTreeSet::new(); components.len()];
     for card in spice.cards() {
         if Card::kind(card)? != 'C' {
             continue;
@@ -391,11 +517,17 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
         }
     }
 
-    // Gather edges per component only for those passing the single-attachment guard.
-    let mut comp_edges: HashMap<usize, Vec<Edge>> = HashMap::new();
+    // Gather edges per component only for those passing the single-attachment
+    // guard and fitting within `MAX_CENTER_NODES`.
+    let mut stats = Centered::default();
+    let mut comp_edges: BTreeMap<usize, Vec<Edge>> = BTreeMap::new();
     let mut node_in_comp: HashMap<usize, HashMap<&str, usize>> = HashMap::new();
     for (cid, comp) in components.iter().enumerate() {
         if eligible[cid] && attached[cid].len() == 1 {
+            if comp.len() > MAX_CENTER_NODES {
+                stats.skipped_large += 1;
+                continue;
+            }
             let index: HashMap<&str, usize> = comp
                 .iter()
                 .enumerate()
@@ -406,7 +538,7 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
         }
     }
     if comp_edges.is_empty() {
-        return Ok(spice.clone());
+        return Ok((spice.clone(), stats));
     }
     for (a, b, ohms) in &raw_edges {
         let cid = node_to_comp[a];
@@ -420,22 +552,37 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
         }
     }
 
-    // Compute electrical 1-median for each guarded component. Skip components
-    // whose coupling already sits on their unique 1-median.
-    let mut targets: HashMap<usize, Vec<String>> = HashMap::new();
+    // Compute electrical 1-median for each guarded component in deterministic
+    // component order. Skip components whose coupling already sits on their
+    // unique 1-median, or whose tie set stays above `MAX_TIE_SET`.
+    let mut targets: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     for (&cid, edges) in &comp_edges {
         let comp = &components[cid];
         let weights = component_weights(comp, &device_terminals, &c_sub);
-        let Some(medians) = electrical_median(comp, edges, &weights) else {
+        let Some(outcome) = electrical_median(comp, edges, &weights) else {
             continue;
         };
-        let single_here = medians.len() == 1 && attached[cid].contains(medians[0].as_str());
-        if !single_here {
-            targets.insert(cid, medians);
+        match outcome {
+            MedianOutcome::TooManyTies => {
+                stats.skipped_ties += 1;
+            }
+            MedianOutcome::Selected {
+                medians,
+                tie_broken,
+            } => {
+                if tie_broken {
+                    stats.tie_broken += 1;
+                }
+                let single_here = medians.len() == 1 && attached[cid].contains(medians[0].as_str());
+                if !single_here {
+                    stats.moved += 1;
+                    targets.insert(cid, medians);
+                }
+            }
         }
     }
     if targets.is_empty() {
-        return Ok(spice.clone());
+        return Ok((spice.clone(), stats));
     }
 
     // Classify every coupling capacitor touching at least one relocated
@@ -487,10 +634,11 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
     }
 
     // Partition relocated cards into in-place 1-to-1 moves vs split/merged
-    // pairs accumulated into `emitted`.
+    // pairs accumulated into `emitted` (sorted per pair before summing so
+    // merged cards do not depend on input card order).
     let mut inplace: HashMap<usize, (String, String)> = HashMap::new();
     let mut dropped: HashSet<usize> = HashSet::new();
-    let mut emitted: BTreeMap<(String, String), f64> = BTreeMap::new();
+    let mut emitted_terms: BTreeMap<(String, String), Vec<f64>> = BTreeMap::new();
     for moved in relocated_cards {
         if moved.a_targets.len() == 1 && moved.b_targets.len() == 1 {
             let u = &moved.a_targets[0];
@@ -504,10 +652,20 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
         let share = moved.farads / ((moved.a_targets.len() * moved.b_targets.len()) as f64);
         for u in &moved.a_targets {
             for v in &moved.b_targets {
-                *emitted.entry(floating::pair(u, v)).or_insert(0.0) += share;
+                emitted_terms
+                    .entry(floating::pair(u, v))
+                    .or_default()
+                    .push(share);
             }
         }
     }
+    let emitted: BTreeMap<(String, String), f64> = emitted_terms
+        .into_iter()
+        .map(|(pair, mut terms)| {
+            terms.sort_by(f64::total_cmp);
+            (pair, terms.into_iter().sum())
+        })
+        .collect();
 
     // Rebuild the subcircuit body, keeping non-relocated cards and 1-to-1 moves
     // in place and splicing split/merged cards right after the last capacitor.
@@ -556,8 +714,11 @@ pub fn center(spice: &Spice, kept: &HashSet<String>) -> Result<Spice, Raised> {
         body.splice(at..at, new_cards);
     }
 
-    Ok(Spice {
-        body,
-        ..spice.clone()
-    })
+    Ok((
+        Spice {
+            body,
+            ..spice.clone()
+        },
+        stats,
+    ))
 }

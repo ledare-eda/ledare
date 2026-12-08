@@ -405,19 +405,18 @@ pub fn weighted_resistances(
     let mut out = Vec::with_capacity(distributions.len());
     for dist in distributions {
         let mut kept: Vec<(Option<usize>, f64)> = Vec::new();
-        let mut total = 0.0;
         for &(node, w) in dist {
             if !(w > 0.0 && w.is_finite()) {
                 continue;
             }
             if node == ground {
                 kept.push((None, w));
-                total += w;
             } else if let Some(&k) = index.get(node) {
                 kept.push((Some(k), w));
-                total += w;
             }
         }
+        kept.sort_by(|&(ka, wa), &(kb, wb)| ka.cmp(&kb).then_with(|| wa.total_cmp(&wb)));
+        let total: f64 = kept.iter().map(|&(_, w)| w).sum();
         if total <= 0.0 || !total.is_finite() {
             out.push(None);
             continue;
