@@ -1919,11 +1919,12 @@ ask for, in `tap_distance`'s form, which the sign-off test reads too;
 which the sign-off test reads too; `redundant_cuts`, a net and a cut's layer
 with a connection by one cut where two fit, `vdd: mcon`, with exact count in
 `at_most`, which the sign-off test reads too; `u_shaped_diffusion`, devices on
-the floor of a U of COMP, `M7/MD7`, with exact count in `at_most`;
-`butted_taps`, a device at a row's outer end, `M2`; `source_tap_distance`, a
-device whose source is off its body, `M1`; `guard_rings`, a ring and finding,
-`pair_ring: top width`; `routing_over_resistors`, a resistor over or under whose
-body another net's conductor lies, `R1`, which the sign-off test reads too; and
+the floor of a U of COMP (`M7/MD7`, or a generated row dummy's name such as
+`dummy1`), with exact count in `at_most`; `butted_taps`, a device at a row's
+outer end, `M2`; `source_tap_distance`, a device whose source is off its body,
+`M1`; `guard_rings`, a ring and finding, `pair_ring: top width`;
+`routing_over_resistors`, a resistor over or under whose body another net's
+conductor lies, `R1`, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none; and
 `voltages`, the node that puts a shortfall over its figure and its cause,
 `fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node does, a device

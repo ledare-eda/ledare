@@ -5,11 +5,23 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: flared ("dog-bone") contacts for narrow transistor fingers
 
-Status: proposed on 2026-12-08, with Step 0 mandatory-DRC and Netgen LVS probes
-completed on isolated hand-drawn `gf180mcuD` geometries (78/78 swept cases
-passing mandatory DRC and Netgen LVS, plus negative controls). Implementation
-has not started. Built on #307 (structured per-row width diagnostics) and
-cross-referenced with #317 (pre-layout `ad`/`as`/`pd`/`ps` vs layout choices).
+Status: done on 2026-12-08 (Steps 1–4 landed). Proposed on 2026-12-08 (#334),
+with Step 0 mandatory-DRC and Netgen LVS probes completed on isolated hand-drawn
+`gf180mcuD` geometries (78/78 swept cases passing mandatory DRC and Netgen LVS,
+plus negative controls). Step 1 landed single-source flared native row geometry,
+`finish::unbutted`, zero-direct-cut `matched_cuts` and `matching` fallbacks, and
+unit tests (#342); Step 2 added class-scoped `DeviceClass.flared_source_drain`
+on `gf180mcuD` `core` and flared pre-layout junctions in `spice_writer.rs`
+(#348); Step 3 qualified routed DRC, Netgen LVS, parasitic extraction, and all
+sign-off checks (#357), with
+`//ledare/layout:narrow_finger_sweep_test_gf180mcuD` passing 136/136 routed
+cells DRC + LVS clean in 50.6 s; Step 4 recorded the durable decisions in
+`docs/internal/decisions/`, updated user-facing docs in `docs/`, and moved this
+proposal to `docs/proposals/done/`. Built on #307 (structured per-row width
+diagnostics) and cross-referenced with #317 (pre-layout `ad`/`as`/`pd`/`ps` vs
+layout choices). Sections below preserve the original proposal text as written
+before implementation (historical framing and pre-implementation line citations
+unless noted).
 
 ## Why
 
@@ -21,7 +33,7 @@ contacts fits inside diffusion:
   requires `360 nm` for a straight ordinary row and `420 nm` for a straight
   `butted=True` row (`CO.5a`/`CO.5b` = `100 nm` in `mos::butted_dimensions`).
   `thick_oxide` devices allow fingers down to `300 nm`, though rows currently
-  draw core devices only ([rows.md](../internal/decisions/rows.md#rows));
+  draw core devices only ([rows.md](../../internal/decisions/rows.md#rows));
   thick-oxide support is qualified separately when thick-oxide rows land.
 - On `sky130A`, the supported minimum finger width is `420 nm`, while the
   current ordinary contact-column limit is `170 + 2 * 60 = 290 nm` (`licon.1` +
@@ -33,12 +45,12 @@ contacts fits inside diffusion:
   against its contact size plus active enclosure) share the same gap as
   `gf180mcuD`.
 
-Today a block can size a weak MOSFET at `220–355 nm` per finger (for example a
-`0.22 / 10 um` PMOS keeper or bias device in a downstream ADC), simulate and
-qualify its schematic, and only fail when placing rows in layout. Refusing
-`220–355 nm` in schematics would take away legitimate narrow transistors;
-raising `min_finger_width_nm` in the PDK descriptor would also distort rules
-derived from it (such as `MP.9`).
+Before this change, a block could size a weak MOSFET at `220–355 nm` per finger
+(for example a `0.22 / 10 um` PMOS keeper or bias device in a downstream ADC),
+simulate and qualify its schematic, and only fail when placing rows in layout.
+Refusing `220–355 nm` in schematics would take away legitimate narrow
+transistors; raising `min_finger_width_nm` in the PDK descriptor would also
+distort rules derived from it (such as `MP.9`).
 
 Instead, layout should draw narrow contacted regions with flared ("dog-bone")
 diffusion pads around the contacts—for both ordinary and `butted=True`
@@ -142,7 +154,7 @@ butting edge (`DF.11`, `300 nm`) and the tap contact column (`420 nm`).
    Ledare's `u_shaped_diffusion` check
    (`ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs`) intentionally
    reports every U regardless of depth and rejects depth-based exemptions
-   ([signoff.md](../internal/decisions/signoff.md#the-u-shaped-diffusion)).
+   ([signoff.md](../../internal/decisions/signoff.md#the-u-shaped-diffusion)).
    Therefore:
    - We do **not** carve out a dog-bone exemption in `u_shaped_diffusion`.
    - Blocks that intentionally use narrow dog-bone fingers on `gf180mcuD`
@@ -303,8 +315,10 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     - **Tap-butting outer ends (`Butt`)** draw and flare using **`tap_pad_h`**
       (`width < tap_pad_h` flares that outer end and its abutted tap to
       `tap_pad_h`).
-    - **Per-group admission threshold (`group_min_width`):** Matches
-      `mos::narrow_fingers` (`mos.rs:570-605`) identically:
+    - **Per-group admission threshold (`group_min_widths`):** Matches the
+      pre-flare `mos::narrow_fingers` straight-width minimum identically
+      (driving `building::newly_admitted`, while post-Step-1
+      `mos::narrow_fingers` enforces `w < tech.width("diff")`):
       `group_min_width(k) = region_pad_height(..., is_butted_run, is_butted_end)`
       where
       `is_butted_end = (k == 0 && left_butted) || (k == last && right_butted)`.
@@ -662,7 +676,7 @@ recording their bounding rectangles in `active` for `Row.active`:
        `144,400 nm²`, while neither `base` (`470 * 220 = 103,400 nm²`) nor `pad`
        (`360 * 360 = 129,600 nm²`) alone holds `144,400 nm²`. To preserve the
        existing straight-step contract
-       ([rows.md](../internal/decisions/rows.md#rows), where a straight `~`
+       ([rows.md](../../internal/decisions/rows.md#rows), where a straight `~`
        step's search stays strictly inside the wide-side rectangle alone), keep
        `untaken_pads`'s single-rectangle lookup unchanged for all straight
        regions (including straight `~` steps), and **only for flared regions**
@@ -747,7 +761,7 @@ bridge (`shared_nm`, `end_nm` in `gf180mcuD.txtpb:154-162` and
 `ledare/layout` while `ledare/layout/source_drain_test.py` holds those fields
 equal to `mos.dimensions(Tech(pdk), length)` (an explicit, test-enforced
 exception to the general derived-figure rule in
-[pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#pdks)). Because
+[pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md#pdks)). Because
 different device classes on the same PDK have different poly-to-diffusion
 clearance rules (`PL.5a` for unrelated COMP/guard rings and `PL.5b` for related
 COMP both require `100 nm` for LV `core` vs `300 nm` for MV `thick_oxide` on
@@ -819,13 +833,13 @@ message FlaredSourceDrain {
   `nfet_06v0`/`pfet_06v0` thick-oxide regression verifying it uses straight
   `SourceDrain` geometry alongside core `220–355 nm` flared and `sky130A`
   straight `420 nm` checks. `check_test.py` compares summed junctions **by net**
-  using the existing `_junctions` helper (`check_test.py:1587`, deltas `1e-4`
-  area, `5e-3` perimeter)—because Magic can swap source and drain on individual
-  cards and both PDKs' Netgen setups discard `ad`/`as`/`pd`/`ps`
-  ([rows.md](../internal/decisions/rows.md#rows))—and limits parity assertions
-  to canonical unbutted default-spacing single-device core layouts (butted,
-  split, stepped, dummy-adjacent, and `least_spaces` layouts can legitimately
-  differ from the pre-layout default estimate, tracked in #317).
+  using the existing `_junctions` helper (deltas `1e-4` area, `5e-3`
+  perimeter)—because Magic can swap source and drain on individual cards and
+  both PDKs' Netgen setups discard `ad`/`as`/`pd`/`ps`
+  ([rows.md](../../internal/decisions/rows.md#rows))—and limits parity
+  assertions to canonical unbutted default-spacing single-device core layouts
+  (butted, split, stepped, dummy-adjacent, and `least_spaces` layouts can
+  legitimately differ from the pre-layout default estimate, tracked in #317).
 
 ## Steps
 

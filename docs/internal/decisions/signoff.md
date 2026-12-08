@@ -5052,52 +5052,66 @@ along the gate over the channel's width, the offset of their span from the
 width's middle, the same for mirror images, whose resistance is the same, and
 the widest stretch that no contact reaches; and across it, the nearest contact's
 distance from the gate and the farthest one's, so that a column more or less
-beyond the nearest tells. A side without a contact counts as none, at its
-region's far end. Each member's sources are compared with every other member's
-sources, and its drains with their drains, each quantity as a distribution: each
-member's values sorted, a value standing for its share, compared on every
-interval between the breakpoints of any member's (`_distributions_apart`), so
-that a ratioed group compares per unit. The numbers of contacts must be equal;
-the value is the largest difference of their places, of any quantity, and the
-rule passes at 10 nm or less (`CONTACTS_NM`), two steps of both PDKs' 5 nm grid,
-the common centroid's tolerance, as the rows draw every member's contacts alike.
-A corner contact at MP.9's least width, CO.4's 0.07 um from the region's end,
-stands 40 nm from a centred one's place on gf180mcuD, and about 85 nm on
-sky130A's least diffusion, 0.42 um, with its 0.17 um licon. Measured on main
-before it was held, every side taken together: all 124 matched transistor groups
-of both PDKs' layouts, 67 on gf180mcuD and 57 on sky130A, differed by 0 nm on
-each quantity; moving one member's own contacts 40 nm along their gate, in a
-copy of the StrongARM's cell, showed 40 nm on M7/M8 and on M1/M2. Held as it is,
-every block's matching test passes. No other rule holds a matched transistor
-group's contacts' number: G17's is a tap row's, and the matched cuts hold each
-cut's metal. Minimal asks for it, and with it every preset, as MP.13's same
-well, since every layout meets it and DFM.10 asks it of any identical devices;
-the matching test holds it as `same_contact_positions`, last, as the intent's
-number orders a group's rules. A strip and a plate have no source or drain
-beside a gate, so the rule doesn't apply to them, saying why ("A group of
-resistors or of capacitors is measured by the same rules, ..."). It reads the
-cut layers whose `below` names the sources' and drains' diffusion, the
-descriptor's, which the report loads where a group asks for the rule.
-gf180mcuD's sign-off file names it among its matching guideline rules, by
-DFM.10's prose key in the DRC package's ledger. As intents are part of a
-module's content, the intent renames every module with a matched group, whose
-simulations rerun. *Rejected:* every side of a member taken together (M1's
-source centred and drain 40 nm off, M2's the other way round, read alike, though
-their drains differ, DFM.10's case); the members' sides sampled at the most
-sides' quantiles (MA's two drains 0 and 40 nm off centre and MB's three 0, 40
-and 40 nm read alike, though a share of MB's that MA lacks is off centre);
-places alone (two columns of contacts against three, the nearest in place, read
-alike, though their number and resistance differ); the members' means (one
-corner contact among a member's four sides moved its mean by a quarter of its
-offset: a 40 nm shift of the StrongARM's M7's own contacts, most of its sides
-shared, moved its mean by 10 nm, the tolerance); each member's worst side alone
-(the same shift showed nothing, as M7's and M8's worst sides stand as far off
-centre where they share diffusion with wider devices); a figure of Ledare's for
-a contact's distance from the region's middle (DFM.10 compares devices, and a
-figure that every region meets would pass a corner contact, as G20's does); a
-relative tolerance, as the diffusion lengths' 2 % (2 % of an 8 um finger is 160
-nm, where a corner contact differs by 40 nm); moderate and up alone (it would
-leave minimal groups unheld, where DFM.10 asks it of any identical devices).
+beyond the nearest tells. Where channel-adjacent non-empty-net diffusion
+rectangles overlap zero contacts directly (`on.is_empty()` in
+`matching_measures::contact_places`), `contact_places` expands those rectangles
+to their connected same-net diffusion components before collecting overlapping
+contacts (excluding netless channels and `"tap"` shapes), so a matched narrow
+Case A stepped finger whose channel touches only `narrow` while the shared cut
+sits above it on `wide` (such as `220 ~ 700 nm` ordinary or `220 ~ 830 nm`
+butted on gf180mcuD) still measures the shared contact (`count = 1`, exact
+`offset`, `widest`, and gate-to-cut distances), while every straight stepped row
+where `narrow` already overlaps a cut (such as `420 ~ 1500 nm`) stays bit for
+bit unchanged and bare uncontacted regions remain at zero contacts. A side
+without a contact counts as none, at its region's far end. Each member's sources
+are compared with every other member's sources, and its drains with their
+drains, each quantity as a distribution: each member's values sorted, a value
+standing for its share, compared on every interval between the breakpoints of
+any member's (`_distributions_apart`), so that a ratioed group compares per
+unit. The numbers of contacts must be equal; the value is the largest difference
+of their places, of any quantity, and the rule passes at 10 nm or less
+(`CONTACTS_NM`), two steps of both PDKs' 5 nm grid, the common centroid's
+tolerance, as the rows draw every member's contacts alike. A corner contact at
+MP.9's least width, CO.4's 0.07 um from the region's end, stands 40 nm from a
+centred one's place on gf180mcuD, and about 85 nm on sky130A's least diffusion,
+0.42 um, with its 0.17 um licon. Measured on main before it was held, every side
+taken together: all 124 matched transistor groups of both PDKs' layouts, 67 on
+gf180mcuD and 57 on sky130A, differed by 0 nm on each quantity; moving one
+member's own contacts 40 nm along their gate, in a copy of the StrongARM's cell,
+showed 40 nm on M7/M8 and on M1/M2. Held as it is, every block's matching test
+passes. No other rule holds a matched transistor group's contacts' number: G17's
+is a tap row's, and the matched cuts hold each cut's metal. Minimal asks for it,
+and with it every preset, as MP.13's same well, since every layout meets it and
+DFM.10 asks it of any identical devices; the matching test holds it as
+`same_contact_positions`, last, as the intent's number orders a group's rules. A
+strip and a plate have no source or drain beside a gate, so the rule doesn't
+apply to them, saying why ("A group of resistors or of capacitors is measured by
+the same rules, ..."). It reads the cut layers whose `below` names the sources'
+and drains' diffusion, the descriptor's, which the report loads where a group
+asks for the rule. gf180mcuD's sign-off file names it among its matching
+guideline rules, by DFM.10's prose key in the DRC package's ledger. As intents
+are part of a module's content, the intent renames every module with a matched
+group, whose simulations rerun. *Rejected:* every side of a member taken
+together (M1's source centred and drain 40 nm off, M2's the other way round,
+read alike, though their drains differ, DFM.10's case); the members' sides
+sampled at the most sides' quantiles (MA's two drains 0 and 40 nm off centre and
+MB's three 0, 40 and 40 nm read alike, though a share of MB's that MA lacks is
+off centre); places alone (two columns of contacts against three, the nearest in
+place, read alike, though their number and resistance differ); the members'
+means (one corner contact among a member's four sides moved its mean by a
+quarter of its offset: a 40 nm shift of the StrongARM's M7's own contacts, most
+of its sides shared, moved its mean by 10 nm, the tolerance); each member's
+worst side alone (the same shift showed nothing, as M7's and M8's worst sides
+stand as far off centre where they share diffusion with wider devices); a figure
+of Ledare's for a contact's distance from the region's middle (DFM.10 compares
+devices, and a figure that every region meets would pass a corner contact, as
+G20's does); a relative tolerance, as the diffusion lengths' 2 % (2 % of an 8 um
+finger is 160 nm, where a corner contact differs by 40 nm); moderate and up
+alone (it would leave minimal groups unheld, where DFM.10 asks it of any
+identical devices); unconditionally expanding channel-adjacent diffusion
+rectangles to connected same-net components in `contact_places` even when direct
+contacts exist (would change measured contact sets on existing straight stepped
+rows such as `420 ~ 1500 nm`).
 
 **A group of resistors or of capacitors is measured by the same rules, from its
 units, a resistor's strips and a capacitor's top plates, which the check
@@ -9640,14 +9654,24 @@ of contacts left 755 of the 843 sources and drains of the 29 gf180mcuD layouts
 at CO.2a's 0.25 µm, between two contacts, and 88 at their column's ends, 0.275
 to 0.295 µm, none of them long enough for another contact: every layout meets
 it, the double tail's input tail and its source's `vss` at worst, 0.97 of it,
-and the folded cascode's next, 0.95. *Rejected:* each shape alone, as 8b-1 first
-measured (a chain of shapes without cuts passes however long it runs, the
-review's L); a run's length over the merged piece's least width (a narrow neck
-would multiply every piece's squares); a source or drain without any contact
-alone, as "without licon" may read (a contact at one end of a wide source leaves
-the rest of it as far from one); the old KLayout deck's licon.12, every
-diffusion wider than 5.7 µm beside a gate whatever its contacts (sky130A.lydrc,
-which reads no contact, and isn't the deck that Ledare runs).
+and the folded cascode's next, 0.95. `contact_coverage` and `stepped(...)`
+remain unchanged for flared narrow fingers
+([proposals/done/narrow_finger_contacts.md](../../proposals/done/narrow_finger_contacts.md)):
+equal-width flared regions (through the `355 nm` ordinary and `415 nm` butted
+boundaries on gf180mcuD), Case B flared steps (`w_max < pad_h`), and 2-cut Case
+A steps (e.g., `385 ~ 890 nm` butted) stay within `0.305 µm` (`ratio <= 1.0`),
+while Case A steps into a single-cut wide finger inherit straight-step behavior
+(`220 ~ 830 nm` butted -> `305 nm`, `ratio = 1.0`; `385 ~ 830 nm` butted ->
+`385 nm`, `ratio > 1.0`, matching straight `420 ~ 830 nm` butted, where a block
+either widens the wide partner to two cuts or declines the guideline).
+*Rejected:* each shape alone, as 8b-1 first measured (a chain of shapes without
+cuts passes however long it runs, the review's L); a run's length over the
+merged piece's least width (a narrow neck would multiply every piece's squares);
+a source or drain without any contact alone, as "without licon" may read (a
+contact at one end of a wide source leaves the rest of it as far from one); the
+old KLayout deck's licon.12, every diffusion wider than 5.7 µm beside a gate
+whatever its contacts (sky130A.lydrc, which reads no contact, and isn't the deck
+that Ledare runs).
 
 **Where the sources' and drains' figure is Ledare's estimate, the contact
 coverage leaves out the regions that the cell's rows record as drawn without a
@@ -10015,19 +10039,27 @@ flat:
   the fingers' are: a matched resistor of such a class with no such strip, as
   strips in series or a head on another net would leave it;
 - its cuts are the contacts that land on its sources' and drains' diffusion (the
-  `diff` shapes with a net that touch its channels), on its gates' poly (the
-  shapes of the gate's net joined to the poly over its channels, its head) and
-  on a resistor's heads, a region or a head that it shares with another device
-  too; the cuts between the straps over those below "m1", where the rows' straps
-  end (none on gf180mcuD, whose straps are Metal1); and its first vias, the cuts
-  on every "m1" shape of its net that the "m1" over those joins, touching or
-  overlapping, transitively (`_Joined`): its strap or head, the routing's "m1"
-  that leaves it, and a tap row's rail that the routing joins it to, which other
-  devices' metal may join too, as a via there carries the device's current as
-  one on its strap does; a cut that several devices' metal joins is held once,
-  for the first matched device by name, transistors first, that the block
-  doesn't decline (below), each of them its owner, and one on "m1" that joins it
-  only through a higher metal isn't;
+  `diff` shapes with a net that touch its channels; when a channel-adjacent
+  non-empty-net `"diff"` rectangle directly overlaps zero same-net cuts on any
+  cut layer whose `below` names `"diff"`, `matched_cuts::finger_lands` /
+  `cuts_with_holders` falls back to that rectangle's connected same-net `"diff"`
+  piece—mirroring `"poly"`, never crossing netless channels or `"tap"` shapes,
+  and recording `external_fallback` across holder boundaries—so matched narrow
+  Case A stepped fingers like `220 ~ 700 nm` ordinary and `220 ~ 830 nm` butted
+  reach `wide`'s shared cut while straight stepped rows like `420 ~ 1500 nm`
+  retain bit-for-bit identical cut sets, owners, and per-cut judgements), on its
+  gates' poly (the shapes of the gate's net joined to the poly over its
+  channels, its head) and on a resistor's heads, a region or a head that it
+  shares with another device too; the cuts between the straps over those below
+  "m1", where the rows' straps end (none on gf180mcuD, whose straps are Metal1);
+  and its first vias, the cuts on every "m1" shape of its net that the "m1" over
+  those joins, touching or overlapping, transitively (`_Joined`): its strap or
+  head, the routing's "m1" that leaves it, and a tap row's rail that the routing
+  joins it to, which other devices' metal may join too, as a via there carries
+  the device's current as one on its strap does; a cut that several devices'
+  metal joins is held once, for the first matched device by name, transistors
+  first, that the block doesn't decline (below), each of them its owner, and one
+  on "m1" that joins it only through a higher metal isn't;
 - a cut's enclosure by a conductor that the answer names for its layer is the
   least, over its four sides, of how far that conductor's shapes of its net
   reach past the side along its whole length, as DRC measures an enclosure by
@@ -10154,7 +10186,10 @@ check would need a carve-out for them that the PDK doesn't make); the vias above
 the first, Via2 to Via4 (below, "A matched device's vias above its first via1s
 keep ..."); on sky130A, its licons' li and its vias' metal at TCONOVLP's figure
 (SkyWater asks it of an mcon alone); a figure that no deck codes left without a
-word in the sign-off file (a missing entry would pass unseen).
+word in the sign-off file (a missing entry would pass unseen); unconditionally
+expanding every channel-adjacent `"diff"` rectangle to its connected same-net
+piece in `matched_cuts` (changes cut sets and ownership on straight stepped rows
+such as `420 ~ 1500 nm` where `narrow` already overlaps a cut).
 
 **A matched device's vias above its first via1s keep their layers' own
 enclosures: GF180MCU's Vn.3iii and Vn.4iii are held at Via1 alone, Via2 to Via4
@@ -10706,7 +10741,18 @@ either side, which "Y\<0.5um" names as especially bad. The rows draw a U
 wherever a group of fingers narrower than both its neighbours has a "~" on each
 side (rows.md, "A mark between two neighbours in a row's string states their
 diffusion: ..."), shallow where the widths differ little, as the StrongARM's
-dummy switches on gf180mcuD do; a shape that no row records may draw one too.
+dummy switches on gf180mcuD do, and on every narrow flared ("dog-bone") finger
+between two taller flared pads (`w < pad_h`, mouth `L + 2 * neck`, walls
+`pad_h - w`; SH.6 warns especially when `X < 1.0 um` and/or `Y < 0.5 um`, and
+Ledare's `u_shaped_diffusion` check reports the U regardless of either
+dimension, including long-channel devices where `L + 2 * neck >= 1.0 um`;
+rows.md, "A row draws flared ("dog-bone") diffusion pads..."), including
+generated row dummies (`dummies > 0`, reported under their generated names
+`"dummy1"`, etc. with `devices = []` and `value` equal to that dummy's exact U
+count); a shape that no row records may draw one too. Flared narrow fingers
+receive no dog-bone exemption: blocks that intentionally use them on gf180mcuD
+decline `u_shaped_diffusion` by exact U count (`at_most`) with their design
+reason (naming `"dummy1"`, etc. for generated dummies).
 ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.rs, in the sign-off checks'
 action, merges the block's own `diff` and `tap` into pieces, as a deck merges
 COMP, and finds each edge of a piece's outline between two concave corners, the
@@ -10737,7 +10783,10 @@ marks (a U of `Layout.add` would go unheld, and the sign-off action reads the
 cell and the circuit alone); refusing the marks that draw a U (a dummy switch
 between two switches on its node needs them, rows.md); skipping a piece with a
 hole (the Us of a ring's outline would go unheld); an item's finding without its
-count (a decline of one U would accept any more under its item).
+count (a decline of one U would accept any more under its item); carving out a
+dog-bone exemption for narrow flared fingers (each gate between two flared pads
+is a real U-shaped COMP outline under SH.6, which warns when `X < 1.0 um` and/or
+`Y < 0.5 um`, and exempting it would hide genuine SH.6 geometry from review).
 
 ## The MOS capacitors' gate area
 

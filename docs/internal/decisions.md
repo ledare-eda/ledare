@@ -719,6 +719,29 @@ gives an open of such a net the region's words.
 [the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts),
 [the node's name](decisions/signoff.md#net-names).
 
+**A row draws flared ("dog-bone") diffusion pads around contacts where a finger
+is narrower than its region's contact-column height (`w < region_pad_height`),
+down to `tech.width("diff")` in `mos_row`, leaving every straight row bit for
+bit unchanged.** Flaring is upward-only (`y = 0` flush) and driven purely from
+`Tech` rules for both ordinary and `butted=True` rows (flaring tap-butting outer
+ends and their abutted taps to `tap_pad_h` and non-tap-butting regions to
+`run_pad_h`, keeping bare uncontacted joins straight), while schematic
+construction continues enforcing each device class's `min_finger_width_nm`.
+Pre-layout `ad`/`as`/`pd`/`ps` uses a class-scoped
+`DeviceClass.flared_source_drain` bridge (populated on qualified classes such as
+gf180mcuD `core`, omitted on `thick_oxide` and `sky130A`, held equal to
+`mos::flared_dimensions` by test). Sign-off retains `u_shaped_diffusion`
+(`SH.6`) without a dog-bone exemption (blocks decline by exact U count,
+including generated dummies `"dummy1"`, etc.), keeps `contact_coverage`
+unchanged, and adds zero-direct-cut same-net `"diff"` fallbacks in
+`matched_cuts` and `matching` so matched narrow Case A steps reach `wide`'s cut
+while straight stepped rows stay bit for bit unchanged.
+[Details](decisions/rows.md#rows),
+[the descriptor bridge](decisions/pdks_and_tools.md#pdks),
+[U-shaped diffusion](decisions/signoff.md#the-u-shaped-diffusion),
+[matched cuts](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts),
+[matching](decisions/signoff.md#the-matching-test).
+
 ## Sign-off
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
