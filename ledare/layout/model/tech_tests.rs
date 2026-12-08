@@ -1947,6 +1947,18 @@ fn mos_markers_and_classes_structural_checks_refuse_every_invalid_case() {
                 .contains("outside space for tap")
         );
     }
+    // Authoring an outside space through a GDS alias ("resistor" shares Poly2
+    // 30/0 with "poly" on gf180mcuD) passes both the allowlist and coverage
+    // checks and serves lookups by either name.
+    {
+        let mut pdk = gf180_with_dualgate();
+        let outside_list = &mut pdk.layout.get_or_insert_default().mos_markers[0].outside;
+        outside_list.retain(|o| o.layer != "poly");
+        outside_list.push(outside("resistor", 240, ""));
+        let tech = Tech::new(pdk).expect("GDS alias resistor covers poly outside space");
+        assert_eq!(tech.marker_space("dualgate", "poly").unwrap(), 240);
+        assert_eq!(tech.marker_space("dualgate", "resistor").unwrap(), 240);
+    }
 
     // 11. Admitted fields allowlist rejections.
     // nwell min_width_nm is NOT admitted.

@@ -348,11 +348,17 @@ INVENTORY: dict[str, InventoryEntry] = {
     ),
 }
 
+_TECH_METHODS = (
+    r"width|space|rule_space|drawn_space|relaxed_space"
+    r"|enclosure|extension|relaxed_end_cap|layer"
+)
+
 _CALL_RE = re.compile(
-    r"(?:([A-Za-z0-9_]+)\s*\.\s*"
-    r"(width|space|rule_space|drawn_space|relaxed_space|enclosure|extension|relaxed_end_cap|layer)\s*\("
-    r"|\b(spacing::layer_space|layer_space|seams::space|cell_rules::space)\s*\("
-    r"|\.\s*(uncontacted_nm)\b)"
+    rf"(?:([A-Za-z0-9_]+)\s*\.\s*({_TECH_METHODS})\s*\("
+    rf"|\bTech\s*::\s*({_TECH_METHODS}|uncontacted_nm)\s*\("
+    rf"|\b(spacing::layer_space|layer_space|spacing::shapes_space|shapes_space"
+    rf"|seams::space|cell_rules::space)\s*\("
+    rf"|\.\s*(uncontacted_nm)\b)"
 )
 
 
@@ -458,16 +464,23 @@ def scan_rust_reads(source: str) -> set[ReadKind]:
     text = _strip_rust_comments(source)
     reads: set[ReadKind] = set()
     for match in _CALL_RE.finditer(text):
-        if match.group(4) == "uncontacted_nm":
+        if match.group(5) == "uncontacted_nm":
             reads.add(("uncontacted_nm",))
             continue
         method = match.group(2)
-        helper_fn = match.group(3)
+        assoc_method = match.group(3)
+        helper_fn = match.group(4)
         raw_args = _extract_paren(text, match.end())
         args = _split_args(raw_args)
         if helper_fn is not None:
             reads.add(("dynamic_space",))
             continue
+        if assoc_method is not None:
+            if assoc_method == "uncontacted_nm":
+                reads.add(("uncontacted_nm",))
+                continue
+            method = assoc_method
+            args = args[1:]
         if method == "relaxed_end_cap":
             reads.add(("extension", "poly", "diff"))
         elif method == "width":
@@ -744,6 +757,26 @@ class MarkerFiguresInventoryTest(unittest.TestCase):
                 "dynamic_width",
                 "fn f(tech: &Tech, layer: &str) { let _ = tech.width(layer); }",
                 "('dynamic_width',)",
+            ),
+            (
+                "shapes_space_helper",
+                'fn f(tech: &Tech) { let _ = spacing::shapes_space(tech, "poly", "diff"); }',
+                "('dynamic_space',)",
+            ),
+            (
+                "tech_assoc_width",
+                'fn f(tech: &Tech) { let _ = Tech::width(tech, "poly"); }',
+                "('layer_width', 'poly')",
+            ),
+            (
+                "tech_assoc_space",
+                'fn f(tech: &Tech) { let _ = Tech::space(tech, "poly", Some("diff")); }',
+                "('pair_space', 'diff', 'poly')",
+            ),
+            (
+                "tech_assoc_uncontacted_nm",
+                "fn f(tech: &Tech) { let _ = Tech::uncontacted_nm(tech); }",
+                "('uncontacted_nm',)",
             ),
         ):
             with self.subTest(case=label):

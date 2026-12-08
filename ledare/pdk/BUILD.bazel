@@ -582,6 +582,7 @@ py_test(
         ":signoff_tool_py_pb2",
         ":testing",
         "//ledare:runfiles",
+        "//ledare/layout:core_extension",
         "//ledare/quantity",
         "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
         "//ledare/signoff/matching:matching_config_py_pb2",

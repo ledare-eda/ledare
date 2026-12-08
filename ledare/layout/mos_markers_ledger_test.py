@@ -350,17 +350,20 @@ def validate_marker_against_base(
             )
     for r in marker.rules:
         if r.HasField("space_nm"):
-            base_rule = base_rules.get((r.layer, r.other)) or base_rules.get(
-                (r.other, r.layer)
-            )
-            if base_rule is None or not base_rule.HasField("space_nm"):
+            base_spaces = [
+                base_rules[key].space_nm
+                for key in {(r.layer, r.other), (r.other, r.layer)}
+                if key in base_rules and base_rules[key].HasField("space_nm")
+            ]
+            if not base_spaces:
                 raise AssertionError(
                     f"marker {marker.layer} space ({r.layer}, {r.other}) has no base rule"
                 )
-            if r.space_nm < base_rule.space_nm:
+            base_max = max(base_spaces)
+            if r.space_nm < base_max:
                 raise AssertionError(
                     f"marker {marker.layer} space ({r.layer}, {r.other}) "
-                    f"{r.space_nm} < base {base_rule.space_nm}"
+                    f"{r.space_nm} < base {base_max}"
                 )
         for field in ("enclosure_nm", "extension_nm"):
             if r.HasField(field):
@@ -501,6 +504,43 @@ def validate_gf180_dualgate_ledger(
     if uncited:
         raise AssertionError(f"marker figures not linked to any ledger rule: {uncited}")
 
+    # Verify descriptor citations (`outside.rule` and `marker.cites`) against
+    # the ledger and `own_rules`.
+    known_rule_ids = {entry.id for entry in ledger.rules if entry.id}
+    expected_outside_rule: dict[str, str] = {}
+    required_enclosure_cites: set[str] = set()
+    for key, refs in own_rules.items():
+        rule_id = by_key[key].id
+        for ref in refs:
+            if ref[0] == "outside":
+                expected_outside_rule[ref[1]] = rule_id
+            elif ref[0] in ("diffusion_enclosure_nm", "poly_enclosure_nm"):
+                required_enclosure_cites.add(rule_id)
+    for out in dualgate.outside:
+        expected_rule = expected_outside_rule.get(out.layer, "")
+        if out.rule != expected_rule:
+            raise AssertionError(
+                f"marker {dualgate.layer} outside {out.layer!r} cites "
+                f"{out.rule!r}, expected {expected_rule!r}"
+            )
+    seen_cites: set[str] = set()
+    for cite in dualgate.cites:
+        if cite not in known_rule_ids:
+            raise AssertionError(
+                f"marker {dualgate.layer} cites unknown ledger rule {cite!r}"
+            )
+        if cite in seen_cites:
+            raise AssertionError(
+                f"marker {dualgate.layer} cites rule {cite!r} more than once"
+            )
+        seen_cites.add(cite)
+    missing_cites = sorted(required_enclosure_cites - seen_cites)
+    if missing_cites:
+        raise AssertionError(
+            f"marker {dualgate.layer} cites is missing enclosure rule(s): "
+            f"{missing_cites}"
+        )
+
     # 5. Check every held-elsewhere invariant.
     for key, checker in held_elsewhere.items():
         checker(pdk, tech, _column_6v(differing[key].figure))
@@ -579,6 +619,41 @@ class MosMarkersLedgerTest(unittest.TestCase):
         wrong_6v.layout.mos_markers[0].rules[0].space_nm = 280
         with self.assertRaisesRegex(AssertionError, "PL.5a"):
             validate_gf180_dualgate_ledger(wrong_6v, self.ledger)
+
+        # Lowering a reverse base spelling (`diff`–`poly` at 350 nm vs marker's
+        # `poly`–`diff` at 300 nm) must also fail.
+        reverse_base = _gf180_dualgate_fixture()
+        rev = reverse_base.layout.rules.add()
+        rev.layer = "diff"
+        rev.other = "poly"
+        rev.space_nm = 350
+        with self.assertRaisesRegex(AssertionError, "< base"):
+            validate_gf180_dualgate_ledger(reverse_base, self.ledger)
+
+    def test_wrong_or_unknown_marker_citations_fail(self) -> None:
+        # Wrong outside-space rule citation (DV.8 instead of DV.3).
+        wrong_outside_rule = _gf180_dualgate_fixture()
+        wrong_outside_rule.layout.mos_markers[0].outside[0].rule = "DV.8"
+        with self.assertRaisesRegex(AssertionError, "DV.8"):
+            validate_gf180_dualgate_ledger(wrong_outside_rule, self.ledger)
+
+        # Unexpected rule citation on a Ledare-choice outside space (poly).
+        extra_outside_rule = _gf180_dualgate_fixture()
+        extra_outside_rule.layout.mos_markers[0].outside[2].rule = "DV.3"
+        with self.assertRaisesRegex(AssertionError, r"outside.*poly"):
+            validate_gf180_dualgate_ledger(extra_outside_rule, self.ledger)
+
+        # Unknown rule ID in `marker.cites`.
+        unknown_cite = _gf180_dualgate_fixture()
+        unknown_cite.layout.mos_markers[0].cites[0] = "NO.SUCH.RULE"
+        with self.assertRaisesRegex(AssertionError, "unknown ledger rule"):
+            validate_gf180_dualgate_ledger(unknown_cite, self.ledger)
+
+        # Missing required enclosure rule (DV.6) in `marker.cites`.
+        missing_cite = _gf180_dualgate_fixture()
+        del missing_cite.layout.mos_markers[0].cites[0]
+        with self.assertRaisesRegex(AssertionError, "DV.6"):
+            validate_gf180_dualgate_ledger(missing_cite, self.ledger)
 
 
 if __name__ == "__main__":

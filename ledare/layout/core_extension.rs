@@ -84,6 +84,19 @@ mod _core {
             .collect())
     }
 
+    /// Structural validation of `LayoutRules.mos_markers` and
+    /// `LayoutRules.mos_classes` on `descriptor` (serialized `Pdk`), using the
+    /// exact same check as `Tech::new`. Returns `None` when valid, or the
+    /// error message when invalid.
+    #[pyfunction]
+    fn validate_mos_markers_and_classes(descriptor: &[u8]) -> PyResult<Option<String>> {
+        let pdk = build_decode::decode::<Pdk>(descriptor)
+            .map_err(|e| PyValueError::new_err(format!("the descriptor doesn't decode: {e}")))?;
+        Ok(tech::validate_mos_markers_and_classes(&pdk)
+            .err()
+            .map(|e| e.to_string()))
+    }
+
     /// Python's error for one of the rules': `error`, the caller's
     /// `TechError`, with the rules' words.
     fn raised(error: &Bound<'_, PyType>, failure: Error) -> PyErr {

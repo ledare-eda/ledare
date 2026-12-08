@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import os
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare.layout import _core
 from ledare.pdk import (
     cell_devices_pb2,
     estimates_pb2,
@@ -180,86 +182,9 @@ def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
                         f".forbidden_bottom_cuts[{cut_index}].rules[{rule_index}] "
                         "is blank"
                     )
-    marker_layers: set[str] = set()
-    for marker_index, marker in enumerate(layout.mos_markers):
-        prefix = f"{source}: layout.mos_markers[{marker_index}]"
-        if marker.layer not in layers:
-            found.append(f"{prefix}.layer names unknown layer {marker.layer!r}")
-        elif marker.layer in marker_layers:
-            found.append(f"{prefix}.layer duplicates marker {marker.layer!r}")
-        else:
-            marker_layers.add(marker.layer)
-        if marker.diffusion_enclosure_nm < 0:
-            found.append(f"{prefix}.diffusion_enclosure_nm must be non-negative")
-        if marker.poly_enclosure_nm < 0:
-            found.append(f"{prefix}.poly_enclosure_nm must be non-negative")
-        if marker.uncontacted_nm < 0:
-            found.append(f"{prefix}.uncontacted_nm must be non-negative")
-        for out_index, outside in enumerate(marker.outside):
-            if outside.layer not in layers:
-                found.append(
-                    f"{prefix}.outside[{out_index}].layer names unknown layer "
-                    f"{outside.layer!r}"
-                )
-            if outside.space_nm <= 0:
-                found.append(f"{prefix}.outside[{out_index}].space_nm must be positive")
-        for layer_index, override in enumerate(marker.layers):
-            if override.name not in layers:
-                found.append(
-                    f"{prefix}.layers[{layer_index}].name names unknown layer "
-                    f"{override.name!r}"
-                )
-            if override.min_width_nm < 0:
-                found.append(
-                    f"{prefix}.layers[{layer_index}].min_width_nm must be non-negative"
-                )
-            if override.min_space_nm < 0:
-                found.append(
-                    f"{prefix}.layers[{layer_index}].min_space_nm must be non-negative"
-                )
-        for rule_index, rule in enumerate(marker.rules):
-            for field, value in (("layer", rule.layer), ("other", rule.other)):
-                if value not in layers:
-                    found.append(
-                        f"{prefix}.rules[{rule_index}].{field} names unknown "
-                        f"layer {value!r}"
-                    )
-        for cite_index, cite in enumerate(marker.cites):
-            if not cite.strip():
-                found.append(f"{prefix}.cites[{cite_index}] is blank")
-    device_classes = {dc.name for dc in message.device_classes}
-    seen_classes: set[str] = set()
-    seen_marker_sets: set[frozenset[str]] = set()
-    for class_index, mos_class in enumerate(layout.mos_classes):
-        prefix = f"{source}: layout.mos_classes[{class_index}]"
-        if mos_class.device_class not in device_classes:
-            found.append(
-                f"{prefix}.device_class names unknown device class "
-                f"{mos_class.device_class!r}"
-            )
-        elif mos_class.device_class in seen_classes:
-            found.append(
-                f"{prefix}.device_class duplicates class {mos_class.device_class!r}"
-            )
-        else:
-            seen_classes.add(mos_class.device_class)
-        seen_in_entry: set[str] = set()
-        for m_index, marker_name in enumerate(mos_class.markers):
-            if marker_name not in marker_layers:
-                found.append(
-                    f"{prefix}.markers[{m_index}] names unknown marker {marker_name!r}"
-                )
-            elif marker_name in seen_in_entry:
-                found.append(
-                    f"{prefix}.markers[{m_index}] duplicates marker {marker_name!r}"
-                )
-            else:
-                seen_in_entry.add(marker_name)
-        marker_set = frozenset(mos_class.markers)
-        if marker_set in seen_marker_sets:
-            found.append(f"{prefix}.markers duplicates another class's marker set")
-        else:
-            seen_marker_sets.add(marker_set)
+    mos_error = _core.validate_mos_markers_and_classes(message.SerializeToString())
+    if mos_error is not None:
+        found.append(f"{source}: {mos_error}")
     return found
 
 
@@ -712,71 +637,110 @@ class ValidatorTest(unittest.TestCase):
 
     def test_mos_markers_and_classes_are_validated(self) -> None:
         source = "pdks/toy/toy.txtpb"
-        bad = text_format.Parse(
+        valid_text = (
+            'name: "toy"\n'
             'device_classes { name: "core" }\n'
             'device_classes { name: "hv" }\n'
             "layout {\n"
-            '  layers { name: "diff" }\n'
-            '  layers { name: "dg" }\n'
-            "  mos_markers {\n"
-            '    layer: "missing"\n'
-            "    diffusion_enclosure_nm: -1\n"
-            "    poly_enclosure_nm: -2\n"
-            "    uncontacted_nm: -3\n"
-            '    outside { layer: "nope" space_nm: 0 }\n'
-            '    layers { name: "nope" min_width_nm: -1 min_space_nm: -1 }\n'
-            '    rules { layer: "diff" other: "nope" space_nm: 10 }\n'
-            '    cites: [ " " ]\n'
-            "  }\n"
-            '  mos_markers { layer: "dg" }\n'
-            '  mos_markers { layer: "dg" }\n'
-            '  mos_classes { device_class: "core" }\n'
-            '  mos_classes { device_class: "core" markers: [ "dg", "dg", "unknown" ] }\n'
-            '  mos_classes { device_class: "nope" }\n'
-            "}\n",
-            pdk_pb2.Pdk(),
-        )
-        self.assertEqual(
-            validate(bad, source),
-            [
-                f"{source}: layout.mos_markers[0].layer names unknown layer 'missing'",
-                f"{source}: layout.mos_markers[0].diffusion_enclosure_nm must be non-negative",
-                f"{source}: layout.mos_markers[0].poly_enclosure_nm must be non-negative",
-                f"{source}: layout.mos_markers[0].uncontacted_nm must be non-negative",
-                f"{source}: layout.mos_markers[0].outside[0].layer names unknown layer 'nope'",
-                f"{source}: layout.mos_markers[0].outside[0].space_nm must be positive",
-                f"{source}: layout.mos_markers[0].layers[0].name names unknown layer 'nope'",
-                f"{source}: layout.mos_markers[0].layers[0].min_width_nm must be non-negative",
-                f"{source}: layout.mos_markers[0].layers[0].min_space_nm must be non-negative",
-                f"{source}: layout.mos_markers[0].rules[0].other names unknown layer 'nope'",
-                f"{source}: layout.mos_markers[0].cites[0] is blank",
-                f"{source}: layout.mos_markers[2].layer duplicates marker 'dg'",
-                f"{source}: layout.mos_classes[1].device_class duplicates class 'core'",
-                f"{source}: layout.mos_classes[1].markers[1] duplicates marker 'dg'",
-                f"{source}: layout.mos_classes[1].markers[2] names unknown marker 'unknown'",
-                f"{source}: layout.mos_classes[2].device_class names unknown device class 'nope'",
-                f"{source}: layout.mos_classes[2].markers duplicates another class's marker set",
-            ],
-        )
-        valid = text_format.Parse(
-            'device_classes { name: "core" }\n'
-            'device_classes { name: "hv" }\n'
-            "layout {\n"
-            '  layers { name: "diff" }\n'
-            '  layers { name: "dg" }\n'
+            '  layers { name: "diff" gds { layer: 22 datatype: 0 } min_width_nm: 220 min_space_nm: 280 }\n'
+            '  layers { name: "tap" gds { layer: 22 datatype: 0 } min_width_nm: 220 min_space_nm: 280 }\n'
+            '  layers { name: "poly" gds { layer: 30 datatype: 0 } min_width_nm: 180 min_space_nm: 240 }\n'
+            '  layers { name: "nwell" gds { layer: 21 datatype: 0 } min_width_nm: 860 min_space_nm: 1400 }\n'
+            '  layers { name: "dg" gds { layer: 55 datatype: 0 } min_width_nm: 700 min_space_nm: 440 }\n'
             "  mos_markers {\n"
             '    layer: "dg"\n'
             "    diffusion_enclosure_nm: 240\n"
+            "    poly_enclosure_nm: 400\n"
             '    outside { layer: "diff" space_nm: 240 rule: "DV.3" }\n'
+            '    outside { layer: "tap" space_nm: 240 rule: "DV.3" }\n'
+            '    outside { layer: "poly" space_nm: 240 }\n'
+            '    outside { layer: "nwell" space_nm: 240 }\n'
             '    layers { name: "diff" min_width_nm: 300 }\n'
-            '    cites: [ "DV.6" ]\n'
+            '    cites: [ "DV.6", "DV.8" ]\n'
             "  }\n"
             '  mos_classes { device_class: "core" }\n'
             '  mos_classes { device_class: "hv" markers: [ "dg" ] }\n'
-            "}\n",
-            pdk_pb2.Pdk(),
+            "}\n"
         )
+        valid = text_format.Parse(valid_text, pdk_pb2.Pdk())
         self.assertEqual(validate(valid, source), [])
+        _core.Tech(valid.SerializeToString(), ValueError)
+
+        def mutate(edit_fn: Callable[[pdk_pb2.Pdk], object]) -> pdk_pb2.Pdk:
+            copy = pdk_pb2.Pdk()
+            copy.CopyFrom(valid)
+            edit_fn(copy)
+            return copy
+
+        cases: list[tuple[str, pdk_pb2.Pdk, str]] = [
+            (
+                "missing_gds",
+                mutate(lambda p: p.layout.layers[4].ClearField("gds")),
+                "no GDS mapping",
+            ),
+            (
+                "gds_collision",
+                mutate(lambda p: setattr(p.layout.layers[4].gds, "layer", 30)),
+                "shares GDS",
+            ),
+            (
+                "zero_min_space",
+                mutate(lambda p: setattr(p.layout.layers[4], "min_space_nm", 0)),
+                "min_space_nm above 0",
+            ),
+            (
+                "missing_outside_coverage",
+                mutate(lambda p: p.layout.mos_markers[0].outside.pop(2)),
+                "outside space for poly",
+            ),
+            (
+                "forbidden_nwell_width",
+                mutate(
+                    lambda p: p.layout.mos_markers[0].layers.add(
+                        name="nwell", min_width_nm=1000
+                    )
+                ),
+                "nwell min_width_nm",
+            ),
+            (
+                "conflicting_reverse_space",
+                mutate(
+                    lambda p: (
+                        p.layout.mos_markers[0].rules.add(
+                            layer="tap", other="diff", space_nm=360
+                        ),
+                        p.layout.mos_markers[0].rules.add(
+                            layer="diff", other="tap", space_nm=380
+                        ),
+                    )
+                ),
+                "conflicting spaces",
+            ),
+            (
+                "duplicate_marker_set",
+                mutate(lambda p: p.layout.mos_classes[1].ClearField("markers")),
+                "same set of markers",
+            ),
+            (
+                "unknown_device_class",
+                mutate(
+                    lambda p: setattr(p.layout.mos_classes[0], "device_class", "nope")
+                ),
+                "unknown MOSFET class",
+            ),
+            (
+                "blank_cite",
+                mutate(lambda p: p.layout.mos_markers[0].cites.append(" ")),
+                "blank entry in cites",
+            ),
+        ]
+        for label, bad, fragment in cases:
+            with self.subTest(case=label):
+                problems = validate(bad, source)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(fragment, problems[0])
+                with self.assertRaises(ValueError):
+                    _core.Tech(bad.SerializeToString(), ValueError)
 
 
 if __name__ == "__main__":

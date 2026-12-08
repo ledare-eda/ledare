@@ -936,7 +936,10 @@ fn mos_markers_and_classes(
                 )));
             }
             let is_other_marker = o.layer != m && marker_index.contains_key(&o.layer);
-            if !CONTRIBUTOR_LAYERS.contains(&o.layer.as_str()) && !is_other_marker {
+            let is_contributor_gds = CONTRIBUTOR_LAYERS
+                .iter()
+                .any(|req| same_gds_or_name(layout, layers, &o.layer, req));
+            if !is_contributor_gds && !is_other_marker {
                 return Err(Error::Rules(format!(
                     "{name}'s MOSFET marker {} may not give an outside space to layer {}",
                     quoted(m),
@@ -1024,6 +1027,20 @@ fn mos_markers_and_classes(
     }
 
     Ok((marker_index, class_index))
+}
+
+/// Validates `LayoutRules.mos_markers` and `LayoutRules.mos_classes` on `pdk`
+/// with the exact structural checks enforced by [`Tech::new`], shared with the
+/// compiled-PDK validator (`ledare/pdk/pdk_files_test.py`).
+pub fn validate_mos_markers_and_classes(pdk: &Pdk) -> Result<()> {
+    let layers: HashMap<String, usize> = pdk
+        .layout
+        .layers
+        .iter()
+        .enumerate()
+        .map(|(i, layer)| (layer.name.clone(), i))
+        .collect();
+    mos_markers_and_classes(pdk, &layers).map(|_| ())
 }
 
 /// Whether the rows draw a MOSFET class whose `LayoutRules.mos_classes` entry
