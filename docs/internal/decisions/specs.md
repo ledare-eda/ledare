@@ -3396,27 +3396,62 @@ of its kind; every expectation's value and limit of one dimension, a tolerance
 of its value's differences and a relative one a number, and, where it knows a
 limit's units as the run gives them, a range's bounds in one unit, a tolerance
 in its target's differences' unit itself and a relative one about no level or
-degC, as the expectation core holds them; and every hook answered either way,
-one DC state typical.** A name resolves to a requirement's or a parameter's
-field's dimension, a number's `1`, a fixture's parameter's dimension, a
-measure's result's field's exact unit (since both `program.py`'s `_checked` and
-the runner's extraction boundary in `figures.rs` hold every result's quantity to
-its field's stated `(ledare.dimension)`), and a statistic's figure's, a
-sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
-limit's unit is the run's (`fixed: true` / `known()`) where it reads no name but
-constants, numbers, the condition's own figures (which the runner gives in their
-fields' dimensions, vdd in V), and a measure's result's quantity figures (never
-an exact length `ledare.Length`, which the checker types in `m` while the runner
-gives it in `nm`, nor a statistic, which stays unfixed), or where
-`to(..., "<unit>")` states it, itself or through a formula, which keeps the unit
-that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
+degC, as the expectation core holds them, and refuses any statistic whose
+samples' exact unit has no normative unit (such as `dB`, `dB/Hz`, `dB/Hz^(1/2)`,
+or `g^34`); and every hook answered either way, one DC state typical.** A name
+resolves to a requirement's or a parameter's field's dimension, a number's `1`,
+a fixture's parameter's dimension, a measure's result's field's exact unit
+(since both `program.py`'s `_checked` and the runner's extraction boundary in
+`figures.rs` hold every result's quantity to its field's stated
+`(ledare.dimension)`), and a statistic's figure's, a sensitivity's over its
+gradient's, and `pi()` is the constant, a number; so a limit's unit is known
+statically (`fixed: true`, propagated by `expression_exact` strictly when every
+leaf outside `to(..., "<unit>")` is exact — never extrapolating from a
+representative unit of an unfixed operand) from literals, constants, numbers
+(including numeric fields, `condition().supply_scale`, and
+`schematic().mosfets[...].multiplier`), the condition's own figures (which the
+runner gives in their fields' dimensions, `vdd` in `V`), tables whose cases are
+all fixed in one unit, and a measure's result's quantity figures (never an exact
+length `ledare.Length` or PDK `*_nm`, which stay typed in `m` and unfixed, nor
+`layout()` figures, which are file-backed in `BlockUnderTest`, nor a statistic),
+or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
+the exactness that its expression has in place. Typing exact lengths in `nm`
+statically was tried and removed because changing lengths' static spelling
+ripples into table-choice combinations, unit grammar-length bounds (including
+sensitivity quotients), and fallback diagnostics on unfixed expressions. The
+runner reads exact lengths in `nm`. When preparing an expectation for recording,
+`between` requires identical evaluated bound units, and `within` requires the
+evaluated tolerance unit to match the target's difference unit. Where an
+expression or limit bound reads any non-exact operand outside `to(...)`, the
+checker makes no new refusal and runs only its dimension checks, and, as before,
+`within_relative`'s check of its target's zero, which refuses a target that it
+types as a level or in `degC`; the checker first types a swept axis in its first
+stated unit, then checks the other swept units in combination. Thus
+`within(gain, q("0 V/V"), q("0.05 dB"))`,
 `within(v, condition().vdd / 2, q("10 mV"))`,
-`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))` and
-`between(each(m.levels), each(m.levels), q("5000 mV"))` are all refused at check
-time in the run's words, where a limit that reads a file's field (`r()`, `p()`,
-`pdk()`), whose unit its file states, or a swept axis or statistic, is held to
-its dimension, and `within_relative` about a field of degC is refused, as every
-unit of that dimension is an absolute temperature (ledare/spec/recording.rs);
+`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
+`between(each(m.levels), each(m.levels), q("5000 mV"))`,
+`within(response.dc_gain, to(r().min_gain, "dB") + q("0 dB"), q("1 V/V"))`,
+`within(q("0 dBm"), q("0 dBm"), q("1 mW"))`, and
+`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))` are all refused at check time in
+the run's words (while exact `within` about a level target accepts `dB`, and
+exact `within` about a linear target accepts a matching linear tolerance even
+for a level value), whereas a limit reading a file's quantity field (`r()`,
+`p()`, `pdk()`), an exact length, a `layout()` figure, a `process()` gradient, a
+swept axis, a multi-unit or unfixed table, or a statistic is held to its
+dimension (ledare/spec/recording.rs). Because every `.spec` statistic (`sigma`,
+`mean`, `threshold_sensitivity`, `current_factor_sensitivity`) calls the core
+with `unit = None`, samples whose exact unit has no normative unit are refused
+at check time, and samples of any unit that establish no normative unit at run
+time (`ledare/spec/runner/evaluation.rs`), in a statistic's own name
+(`threshold_sensitivity`, not the core's `gradient_sensitivities`), with shared
+`spec_format::no_normative_unit` wording: for unspecified ratio levels (`dB`,
+`dB/Hz`, `dB/Hz^(1/2)`), it derives only converting linear suggestions keeping
+any density denominator (`{stat}(to(..., "V/V"))` or `{stat}(to(..., "W/W"))`,
+`(V/V)/Hz` or `(W/W)/Hz`, `(V/V)/Hz^(1/2)` or `(W/W)/Hz^(1/2)`), and for units
+whose normative spelling exceeds the unit grammar's bounds (such as `g^34`), it
+states that without suggesting a respelling, while `ledare/spec/statistics.rs`
+keeps its `unit=` guidance for direct core API callers outside `.spec` files;
 each error says what exists instead, and a name of an earlier version of the
 format, `parameters.x`, what to write now. An integer argument is a number, and
 a constant one, which the checker evaluates, is whole and within its field's

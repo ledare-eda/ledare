@@ -873,15 +873,35 @@ spec(
   `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
   measure's quantity figure is in the exact unit string stated by its result
   field's `(ledare.dimension)`
-  ([measurement_types.md](measurement_types.md#a-type)), so the checker knows
-  its unit as well as the units of constants, numbers, `condition()`'s own
-  figures and `to(..., "<unit>")`: for a limit whose bounds read only those
-  (never a file's field such as `r()`, `p()` or `pdk()`, a swept axis, an exact
-  length or a statistic), the checker refuses mismatched units before anything
-  simulates — a range's bounds in two units (`between`), a tolerance not in its
-  target's differences' unit (`within`), or a relative tolerance about a level
-  or `degC` (`within_relative`). A requirement, parameter or PDK quantity read
-  alone keeps its file's unit.
+  ([measurement_types.md](measurement_types.md#a-type)), and literals,
+  constants, numbers (including numeric fields, `condition().supply_scale`, and
+  `schematic().mosfets[...].multiplier`), `condition()`'s own figures, tables
+  whose cases are all fixed in one unit, and `to(..., "<unit>")` have fixed
+  units. An expression has a statically exact unit only when every leaf outside
+  `to(..., "<unit>")` is one of those (for example `to(r().x, "dB") + q("0 dB")`
+  or `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
+  refuses mismatched units before anything simulates — a range's bounds in two
+  units (`between`), a tolerance not in its target's differences' unit
+  (`within`, including `mW` about `dBm` or `dBV` about `dBV`, while accepting
+  `dB` about `dBV`/`dBm` and a matching linear tolerance about a linear target),
+  or a relative tolerance about a level or `degC` (`within_relative`). The
+  checker also refuses a statistic (`sigma`, `mean`, `threshold_sensitivity`,
+  `current_factor_sensitivity`) whose samples have an exact unit with no
+  normative unit: for an unspecified ratio level (`dB`, `dB/Hz`, `dB/Hz^(1/2)`)
+  it recommends the matching linear conversion keeping any density denominator
+  (`to(..., "V/V")` / `to(..., "W/W")`, `to(..., "(V/V)/Hz")` /
+  `to(..., "(W/W)/Hz")`, or `to(..., "(V/V)/Hz^(1/2)")` /
+  `to(..., "(W/W)/Hz^(1/2)")`), and for a unit whose normative spelling exceeds
+  the unit grammar's bounds (such as `g^34`) it states that without suggesting a
+  respelling. Where an expression or limit bound reads any unfixed operand
+  outside `to(...)` (a requirement, parameter or PDK quantity, an exact length,
+  a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
+  unfixed table, or a statistic), the checker applies only dimension checks, and
+  refuses a relative tolerance about a target that it types as a level or in
+  `degC` (the checker first types a swept axis in its first stated unit, then
+  checks the other swept units in combination), leaving exact-unit checks to run
+  time. A requirement, parameter or PDK quantity read alone keeps its file's
+  unit.
 
 ## Axes of the block's own
 

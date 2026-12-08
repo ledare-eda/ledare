@@ -892,6 +892,21 @@ impl Reading<'_> {
             figures.push(quantity(&value));
         }
         let refused = |refusal: Refusal| fail(refusal.to_string());
+        if !figures.is_empty()
+            && figures.iter().all(|f| {
+                let unit = f.unit.as_deref().unwrap_or("");
+                quantity::check_unit(unit).is_ok() && quantity::normative(unit).is_err()
+            })
+        {
+            let mut units: Vec<&str> = Vec::new();
+            for f in &figures {
+                let unit = f.unit.as_deref().unwrap_or("");
+                if !units.contains(&unit) {
+                    units.push(unit);
+                }
+            }
+            return Err(fail(spec_format::no_normative_unit(name, &units)));
+        }
         match *name {
             "sigma" => sigma(&figures, None).map(Figure::Estimate).map_err(refused),
             "mean" => mean(&figures, None).map(Figure::Estimate).map_err(refused),

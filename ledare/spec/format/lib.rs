@@ -71,7 +71,7 @@ pub use format_rust_proto::ledare::format as model;
 
 pub use check::{
     COUPLING, FRAMEWORK, LAYOUT_SIZE, PDK_MESSAGE, check, check_bench, expectation_expressions,
-    reads_layout_size,
+    no_normative_unit, reads_layout_size,
 };
 pub use diagnostic::{At, Diagnostic, File};
 pub use elements::{

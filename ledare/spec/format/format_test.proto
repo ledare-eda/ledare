@@ -165,3 +165,28 @@ message Group {
   string name = 1;
   ledare.Quantity level = 2 [(ledare.dimension) = "V"];
 }
+
+// Separate requirements and result messages for static unit-checking
+// regressions (slope multiplication, unfixed density targets, scale bounds
+// with exact lengths, and non-normative statistics).
+message UnitProbeRequirements {
+  ledare.Quantity fraction_pct = 1 [(ledare.dimension) = "%"];
+  ledare.Quantity fraction_one = 2 [(ledare.dimension) = "1"];
+  ledare.Quantity density_goal = 3 [(ledare.dimension) = "(V/V)/Hz"];
+  ledare.Quantity v_per_hz = 4 [(ledare.dimension) = "V/Hz"];
+  ledare.Quantity max_offset = 5 [(ledare.dimension) = "V"];
+  ledare.Quantity max_current = 6 [(ledare.dimension) = "A"];
+  ledare.Quantity max_load = 7 [(ledare.dimension) = "F"];
+  ledare.Quantity target_temp = 8 [(ledare.dimension) = "degC"];
+  ledare.Quantity span_power = 9 [(ledare.dimension) = "ym^16"];
+  ledare.Quantity span = 10 [(ledare.dimension) = "m"];
+  // 94-character dimension spelling: with `*g^2*m` it is 100 chars (valid),
+  // while `*g^2*nm` would be 101 chars (past the grammar's 100-char bound).
+  ledare.Quantity long_mass = 11 [(ledare.dimension) = "g^34*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1"];
+}
+
+message UnitProbeResult {
+  ledare.Quantity slope = 1 [(ledare.dimension) = "dB/%"];
+  ledare.Quantity gain = 2 [(ledare.dimension) = "V/V"];
+  ledare.Quantity fraction = 3 [(ledare.dimension) = "1"];
+}
