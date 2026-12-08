@@ -944,29 +944,17 @@ impl Scratch {
     }
 }
 
-enum DirectedSpfa {
-    /// SPFA converged cleanly; `scratch.reached` holds every unique node
-    /// reachable from `start`, `scratch.dist` holds exact longest paths, and
-    /// `scratch.state[v] >= first_queued` iff `v` was reached.
-    Done { first_queued: u32 },
-    /// Re-relaxation edges reached first-time edges; fall back to local
-    /// `component_potentials` + Dijkstra.
-    Fallback,
-    /// Budgeted `work` ran out.
-    Exhausted,
-}
-
 /// Runs direction-limited FIFO SPFA from `start` strictly along `edges`,
-/// bailing out to [`DirectedSpfa::Fallback`] once re-relaxation edge visits
-/// would exceed `first_edges.max(64)` so Phase 1 stays linear in `E_reach`
-/// while finishing DAGs and shallow relaxations in a single `1 * E_reach` pass.
+/// returning `true` if it converges (with unique reached nodes in
+/// `scratch.reached` and exact longest paths in `scratch.dist`) or `false`
+/// once re-relaxation edge visits would exceed `first_edges.max(64)` so the
+/// caller can fall back to local `component_potentials` + Dijkstra.
 fn try_directed_spfa(
     start: usize,
     edges: &[Vec<(usize, i128)>],
     scratch: &mut Scratch,
-    mut work: Option<&mut usize>,
     #[cfg(test)] edge_visits: &mut usize,
-) -> DirectedSpfa {
+) -> bool {
     let (first_queued, settled, requeued) = scratch.begin_spfa(edges.len());
     let Scratch {
         dist,
@@ -988,18 +976,15 @@ fn try_directed_spfa(
         for &(v, w) in &edges[u] {
             if is_reopen {
                 if reopen_edges >= first_edges.max(64) {
-                    return DirectedSpfa::Fallback;
+                    return false;
                 }
                 reopen_edges += 1;
             } else {
                 first_edges += 1;
             }
-            if !charge_edge(
-                &mut work,
-                #[cfg(test)]
-                edge_visits,
-            ) {
-                return DirectedSpfa::Exhausted;
+            #[cfg(test)]
+            {
+                *edge_visits += 1;
             }
             let cand = base + w;
             let sv = state[v];
@@ -1017,7 +1002,7 @@ fn try_directed_spfa(
             }
         }
     }
-    DirectedSpfa::Done { first_queued }
+    true
 }
 
 /// Reusable O(|subgraph|)-cleared local node numbering for component and
@@ -1536,24 +1521,19 @@ impl IndexedGrowing {
     fn directed_reached(&mut self, start: usize, forward: bool) -> PathMap {
         let edges = if forward { &self.out } else { &self.into };
         let n = edges.len();
-        match try_directed_spfa(
+        if try_directed_spfa(
             start,
             edges,
             &mut self.scratch,
-            None,
             #[cfg(test)]
             &mut self.edge_visits,
         ) {
-            DirectedSpfa::Done { .. } => {
-                return PathMap::from_reached(
-                    &self.scratch.reached,
-                    n,
-                    |at| self.scratch.dist[at],
-                    self.path_hash,
-                );
-            }
-            DirectedSpfa::Fallback => {}
-            DirectedSpfa::Exhausted => unreachable!("unbudgeted directed SPFA"),
+            return PathMap::from_reached(
+                &self.scratch.reached,
+                n,
+                |at| self.scratch.dist[at],
+                self.path_hash,
+            );
         }
         self.local.prepare(n);
         self.local.local_id[start] = 0;
@@ -1600,9 +1580,9 @@ impl IndexedGrowing {
     }
 
     /// Computes a single-target longest path from `start` to `target` strictly
-    /// along `edges` (`self.out` if `forward`, `self.into` otherwise),
-    /// charging every visited edge against `work` and never traversing edges
-    /// outside `start`'s directed reachable subgraph.
+    /// along `edges` (`self.out` if `forward`, `self.into` otherwise) via
+    /// budgeted FIFO SPFA, charging every visited edge against `work` and
+    /// never traversing edges outside `start`'s directed reachable subgraph.
     fn directed_distance_target(
         &mut self,
         start: usize,
@@ -1611,87 +1591,41 @@ impl IndexedGrowing {
         work: &mut usize,
     ) -> Option<Option<i128>> {
         let edges = if forward { &self.out } else { &self.into };
-        let n = edges.len();
-        match try_directed_spfa(
-            start,
-            edges,
-            &mut self.scratch,
-            Some(&mut *work),
-            #[cfg(test)]
-            &mut self.edge_visits,
-        ) {
-            DirectedSpfa::Done { first_queued } => {
-                return Some(
-                    (self.scratch.state[target] >= first_queued)
-                        .then_some(self.scratch.dist[target]),
-                );
-            }
-            DirectedSpfa::Exhausted => return None,
-            DirectedSpfa::Fallback => {}
-        }
-        self.local.prepare(n);
-        self.local.local_id[start] = 0;
-        self.local.comp.push(start);
-        let mut head = 0_usize;
-        let mut ok = true;
-        {
-            let mut budget = Some(&mut *work);
-            while head < self.local.comp.len() {
-                let u = self.local.comp[head];
-                head += 1;
-                for &(v, _) in &edges[u] {
-                    if !charge_edge(
-                        &mut budget,
-                        #[cfg(test)]
-                        &mut self.edge_visits,
-                    ) {
-                        ok = false;
-                        break;
-                    }
-                    if self.local.local_id[v] == usize::MAX {
-                        self.local.local_id[v] = self.local.comp.len();
-                        self.local.comp.push(v);
-                    }
+        let (queued_mark, settled_mark) = self.scratch.begin(edges.len());
+        let Scratch {
+            dist, state, queue, ..
+        } = &mut self.scratch;
+        state[start] = queued_mark;
+        dist[start] = 0;
+        queue.push_back(start);
+        let mut budget = Some(work);
+        while let Some(u) = queue.pop_front() {
+            state[u] = settled_mark;
+            let base = dist[u];
+            for &(v, w) in &edges[u] {
+                if !charge_edge(
+                    &mut budget,
+                    #[cfg(test)]
+                    &mut self.edge_visits,
+                ) {
+                    return None;
                 }
-                if !ok {
-                    break;
+                let cand = base + w;
+                let sv = state[v];
+                if sv < queued_mark {
+                    state[v] = queued_mark;
+                    dist[v] = cand;
+                    queue.push_back(v);
+                } else if cand > dist[v] {
+                    dist[v] = cand;
+                    if sv == settled_mark {
+                        state[v] = queued_mark;
+                        queue.push_back(v);
+                    }
                 }
             }
         }
-        if !ok {
-            self.local.clear();
-            return None;
-        }
-        if self.local.local_id[target] == usize::MAX {
-            self.local.clear();
-            return Some(None);
-        }
-        let Some(local_pot) = component_potentials(
-            &self.local.comp,
-            &self.local.local_id,
-            edges,
-            Some(&mut *work),
-            #[cfg(test)]
-            &mut self.edge_visits,
-            #[cfg(test)]
-            &mut self.scc_heap_fallbacks,
-        ) else {
-            self.local.clear();
-            return None;
-        };
-        let found = reached_dijkstra_target(
-            start,
-            target,
-            edges,
-            |u| local_pot[self.local.local_id[u]],
-            true,
-            &mut self.scratch,
-            work,
-            #[cfg(test)]
-            &mut self.edge_visits,
-        );
-        self.local.clear();
-        found
+        Some((state[target] >= queued_mark).then_some(dist[target]))
     }
 
     /// Invalidates `pot_valid` on the weakly connected component of `root`

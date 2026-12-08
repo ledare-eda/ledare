@@ -427,10 +427,10 @@ fn the_least_of_tight_edges_that_dont_hold_together_panics_rather_than_running_o
 #[test]
 fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     // s before each of 4000 variables, v4000 first, by 2i before vi, and
-    // a chain of them by -1: with work capped below the graph's 7999 edges,
-    // a path asked once from s to an unreachable variable runs out of the
-    // classes' work, says so, keeps nothing, and leaves the search's scratch
-    // clean for the next queries.
+    // a chain of them by -1: a search from s relaxes the chain again from
+    // each, quadratically, so the path back from s to a variable apart
+    // from them, asked once, runs out of the classes' work, says so, and
+    // leaves the search's scratch empty for the next.
     let count = 4000;
     let names: Vec<String> = (1..=count).map(|i| format!("v{i}")).collect();
     let mut edges: Vec<(String, String, i64)> = (1..=count)
@@ -440,7 +440,6 @@ fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     edges.extend((0..count - 1).map(|i| (names[i].clone(), names[i + 1].clone(), -1)));
     edges.push(("a".to_string(), "b".to_string(), 1));
     let mut tied = Tied::new(&edges);
-    tied.work = count;
     let (s, a) = ("s".to_string(), "a".to_string());
     assert_eq!(tied.distance_once(&s, &a, false), None);
     assert_eq!(tied.classes.kept(), 0);
@@ -452,9 +451,9 @@ fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
 #[test]
 fn a_search_with_negative_chains_does_not_go_quadratic() {
     // The 4000-node negative chain that triggers quadratic relaxations in
-    // plain SPFA completes in linear O(E) work with component-local potentials
-    // and Dijkstra, answering Some(None) well inside default work both cold
-    // and with precomputed witness potentials.
+    // plain SPFA completes in linear O(E) work for cold `Growing::distance`
+    // (via Phase 1 -> Phase 2 local potentials + Dijkstra) and for warm
+    // `Tied::from_indexed` single-target queries (at most E edges).
     let count = 4000;
     let names: Vec<String> = (1..=count).map(|i| format!("v{i}")).collect();
     let mut edges: Vec<(String, String, i64)> = (1..=count)
@@ -463,19 +462,16 @@ fn a_search_with_negative_chains_does_not_go_quadratic() {
         .collect();
     edges.extend((0..count - 1).map(|i| (names[i].clone(), names[i + 1].clone(), -1)));
     edges.push(("a".to_string(), "b".to_string(), 1));
-    let mut tied = Tied::new(&edges);
-    let before_work = tied.work;
-    assert_eq!(tied.distance_once("s", "a", false), Some(None));
-    let spent = before_work - tied.work;
-    assert!(
-        spent <= 5 * edges.len(),
-        "cold spent {spent} > 5 * {} edges",
-        edges.len()
-    );
-    assert_eq!(tied.classes.kept(), 0);
+    let mut growing = Growing::new(edges.iter().map(|(b, a, d)| (b, a, *d)));
     assert_eq!(
-        tied.distance("s", names[count - 1].as_str(), false),
+        growing.distance("s", names[count - 1].as_str(), false),
         Some(-(count as i128) - 1)
+    );
+    assert!(
+        growing.inner.edge_visits <= 6 * edges.len(),
+        "cold Growing visited {} > 6 * {} edges",
+        growing.inner.edge_visits,
+        edges.len()
     );
 
     // With precomputed potentials (as `Constraints::distance` builds `Tied`),
@@ -2054,9 +2050,53 @@ fn cold_distance_once_completes_dense_zero_dag_within_default_budget() {
     assert_eq!(growing.distance("v0", last, false), Some(0));
     assert_eq!(growing.inner.edge_visits, expected_edges);
 
-    // High-degree hub repeatedly reopened by a feeder chain: Phase 1 must bail
-    // out once reopen edge visits reach first-time edge visits so the hub's
-    // outgoing leaves are not scanned once per chain step.
+    // 404-vertex graph (44,956 edges; default budget 91,392): source feeds a
+    // 100-leaf hub and a 2-node chain that improves the hub twice and leads to
+    // the 300-vertex complete zero-weight DAG. Budgeted cold `distance_once`
+    // must preserve FIFO progress in both forward and reverse directions and
+    // complete in 45,156 visits (matching the merge base).
+    let hub_leaves = 100_usize;
+    let mut mixed_edges: Vec<(String, String, i64)> =
+        Vec::with_capacity(expected_edges + hub_leaves + 6);
+    mixed_edges.push(("src".into(), "hub".into(), 0));
+    mixed_edges.push(("src".into(), "c0".into(), 0));
+    for i in 0..hub_leaves {
+        mixed_edges.push(("hub".into(), format!("hl{i}"), 0));
+    }
+    mixed_edges.push(("c0".into(), "hub".into(), 1));
+    mixed_edges.push(("c0".into(), "c1".into(), 0));
+    mixed_edges.push(("c1".into(), "hub".into(), 2));
+    mixed_edges.push(("c1".into(), "v0".into(), 0));
+    mixed_edges.extend(edges.iter().cloned());
+    assert_eq!(mixed_edges.len(), expected_edges + hub_leaves + 6);
+
+    let expected_mixed_visits = mixed_edges.len() + 2 * hub_leaves;
+    let mut mixed_tied = Tied::new(&mixed_edges);
+    let mixed_before = mixed_tied.work;
+    assert_eq!(mixed_tied.distance_once("src", last, false), Some(Some(0)));
+    assert_eq!(mixed_tied.classes.edge_visits, expected_mixed_visits);
+    assert_eq!(mixed_before - mixed_tied.work, expected_mixed_visits);
+
+    let rev_mixed_edges: Vec<(String, String, i64)> = mixed_edges
+        .iter()
+        .map(|(u, v, w)| (v.clone(), u.clone(), *w))
+        .collect();
+    let mut rev_mixed_tied = Tied::new(&rev_mixed_edges);
+    let rev_mixed_before = rev_mixed_tied.work;
+    assert_eq!(
+        rev_mixed_tied.distance_once(last, "src", true),
+        Some(Some(0))
+    );
+    assert_eq!(rev_mixed_tied.classes.edge_visits, expected_mixed_visits);
+    assert_eq!(
+        rev_mixed_before - rev_mixed_tied.work,
+        expected_mixed_visits
+    );
+
+    // High-degree hub repeatedly reopened by a feeder chain: Phase 1 of
+    // unbudgeted `Growing::distance` must bail out once reopen edge visits
+    // reach `first_edges.max(64)` so the hub's outgoing leaves are not scanned
+    // once per chain step.
     let leaves = 1_000_usize;
     let chain = 200_usize;
     let mut hub_edges: Vec<(String, String, i64)> = Vec::with_capacity(leaves + 2 * chain + 2);
