@@ -19,8 +19,9 @@ it took is one that it took without the distances, of the same pair and
 relation, on its layers or some of them, as the distances' differences may
 prove a pair apart where it needed an order: the landings' `between` takes
 four fewer on sky130A, and on gf180mcuD three fewer and one on m2 alone
-where it took it on via1, m1 and m2, and the frames' `top` on gf180mcuD one
-fewer and one on fewer layers, which the test holds (`PROVED_APART`), as a
+where it took it on via1, m1 and m2, and the frames' `top` two fewer and
+three on fewer layers on sky130A and one fewer and one on fewer layers on
+gf180mcuD, which the test holds (`PROVED_APART`), as a
 drawing given no distances draws the cell that the test expects. No
 diagram's word states a distance yet (proposals/done/stick_column_places.md,
 step 4), so the test adds them to the graph of the `Expanded` that the
@@ -73,6 +74,7 @@ CASES = (
 PROVED_APART = {
     ("landings", "between", "sky130A"): (4, 0),
     ("landings", "between", "gf180mcuD"): (3, 1),
+    ("frames", "top gaps=auto", "sky130A"): (2, 3),
     ("frames", "top gaps=auto", "gf180mcuD"): (1, 1),
 }
 

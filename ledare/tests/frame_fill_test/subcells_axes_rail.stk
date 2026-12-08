@@ -201,7 +201,7 @@ layout(
         ),
     ],
     straps = [
-        strap("vss", va_gnd := via(vss_a), vb_gnd := via(vss_b), ground_c, layer = "m2"),
+        strap("vss", va_gnd := via(vss_a), vb_gnd := via(vss_b), ground_c, layer = "m4"),
     ],
     statements = [
         align_axes(left, right, ground_c),

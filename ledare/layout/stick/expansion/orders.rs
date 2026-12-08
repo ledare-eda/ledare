@@ -34,6 +34,13 @@
 //!   column unordered against a band takes neither an order nor a within
 //!   against it, as the `Variant` binds no such pair (stick_format.md, "Row
 //!   ends").
+//! - **An outer column across neighbouring frames** ([`Expander::interframe_orders`]):
+//!   a column written after its frame's last `right_end` left of every band of
+//!   the next frame, a band left of every column written before the next
+//!   frame's first `left_end` (each skipping a rail or passive body rail taken
+//!   on to the column beyond its end), and each such right-outer column left
+//!   of each such left-outer column of the next frame that shares its own run
+//!   metal layer, on that layer (skipping pairs already joined on it).
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
@@ -120,7 +127,7 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind,
+    Against, Bound, ColumnsEntry, ContactSet, Def, Edge, Id, Statement, StatementKind,
 };
 
 use super::stations::line_of_via;
@@ -268,6 +275,7 @@ impl<'a> Expander<'a> {
                 }
             }
         }
+        self.interframe_orders();
         self.tracks_in_rows();
         let bound_l2r: Vec<(String, String, String)> = self
             .graph
@@ -1488,6 +1496,17 @@ impl<'a> Expander<'a> {
             .is_some_and(|s| s.rail.is_some_and(|(_, beyond)| beyond.is_some()))
     }
 
+    /// Whether `band`'s passive body rail (if any) is taken on to `column`
+    /// beyond its end.
+    fn body_taken_on(&self, column: Id, band: Id) -> bool {
+        let body = match &self.variant.thing(band).def {
+            Def::Resistors(r) => Some(r.body),
+            Def::Diodes(d) => Some(d.body),
+            _ => None,
+        };
+        body.is_some_and(|b| self.taken_on(column, b))
+    }
+
     /// What of `column` stands for it against `band`, whose height it
     /// reaches: its run, whose place across stands for all of it, or of a
     /// column that a continued rail parts into runs, each run that reaches
@@ -1576,6 +1595,232 @@ impl<'a> Expander<'a> {
             "the order of {} {side} of {}, as `columns` writes them",
             variant.name(column),
             variant.name(band)
+        );
+        self.order(
+            Direction::LEFT_TO_RIGHT,
+            &label,
+            items,
+            &[],
+            true,
+            range,
+            what,
+        );
+    }
+
+    /// Whether `left`'s item `a` and `right`'s item `b` are already joined on
+    /// `layer` by one run or rail's metal: directly when both are nodes, or
+    /// when one is a column run and the other is a single-station node joined
+    /// to a node on that run. Two vertical runs (both segments) keep their
+    /// order so parallel runs across a frame gap stay spaced.
+    fn interframe_joined_on(&self, left: Id, a: &str, right: Id, b: &str, layer: &str) -> bool {
+        if self.joined_on(a, b, layer) {
+            return true;
+        }
+        let run_nodes = |col: Id, item: &str| -> Option<Vec<&str>> {
+            let made = self.columns_made.get(&col)?;
+            let run = made
+                .runs
+                .iter()
+                .find(|r| r.first().is_some_and(|&k| made.pieces[k].0 == item))?;
+            let mut nodes = Vec::with_capacity(run.len() + 1);
+            for &k in run {
+                let i = made.pieces[k].1;
+                nodes.push(made.chain[i].0.as_str());
+                nodes.push(made.chain[i + 1].0.as_str());
+            }
+            Some(nodes)
+        };
+        match (run_nodes(left, a), run_nodes(right, b)) {
+            (Some(nodes), None) => nodes.into_iter().any(|n| self.joined_on(n, b, layer)),
+            (None, Some(nodes)) => nodes.into_iter().any(|n| self.joined_on(a, n, layer)),
+            _ => false,
+        }
+    }
+
+    /// Inter-frame orders for outer columns standing in the gap between two
+    /// neighbouring frames (`f` and `f + 1`), enforcing that everything in
+    /// frame `f`'s `columns` stands left of everything in frame `f + 1`'s
+    /// (stick_format.md, "The layout and its frames"):
+    ///
+    /// - Each column of frame `f` written after its last `right_end` stands
+    ///   left of every band of frame `f + 1` (except a rail or passive body
+    ///   rail taken on to it beyond its end, whose own metal joins it there).
+    /// - Each band of frame `f` stands left of every column of frame `f + 1`
+    ///   written before its first `left_end` (again except a rail or passive
+    ///   body rail taken on to it).
+    /// - Each such right-outer column of frame `f` and left-outer column of
+    ///   frame `f + 1` that share their own run metal layer are ordered left
+    ///   to right on that layer (skipping pairs already joined on that layer).
+    ///
+    /// Same-frame column pairs stay with [`Bound::Columns`], which respects
+    /// height disjointness and `mirror_y`.
+    fn interframe_orders(&mut self) {
+        let variant = self.variant;
+        let n = variant.frames.len();
+        if n < 2 {
+            return;
+        }
+        let mut outer_l: Vec<Vec<Id>> = Vec::with_capacity(n);
+        let mut outer_r: Vec<Vec<Id>> = Vec::with_capacity(n);
+        let mut bands: Vec<Vec<Id>> = Vec::with_capacity(n);
+        for &frame_id in &variant.frames {
+            let frame = variant.frame(frame_id);
+            let cols = &frame.columns;
+            let first_left = cols
+                .iter()
+                .position(|e| matches!(e, ColumnsEntry::LeftEnd(_)))
+                .unwrap_or(cols.len());
+            let after_right = cols
+                .iter()
+                .rposition(|e| matches!(e, ColumnsEntry::RightEnd(_)))
+                .map_or(0, |i| i + 1);
+            outer_l.push(
+                cols[..first_left]
+                    .iter()
+                    .filter_map(|e| match e {
+                        ColumnsEntry::Column(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect(),
+            );
+            outer_r.push(
+                cols[after_right..]
+                    .iter()
+                    .filter_map(|e| match e {
+                        ColumnsEntry::Column(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect(),
+            );
+            bands.push(
+                frame
+                    .rows
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        !matches!(variant.thing(id).def, Def::Track(_))
+                            && !self.lines.body.contains_key(&id)
+                    })
+                    .collect(),
+            );
+        }
+        for f in 0..n - 1 {
+            for &col in &outer_r[f] {
+                let items: Vec<Metal> = self
+                    .column_items(col)
+                    .into_iter()
+                    .filter(|m| !self.is_pin(&m.name))
+                    .collect();
+                if items.is_empty() {
+                    continue;
+                }
+                for &band in &bands[f + 1] {
+                    if self.taken_on(col, band) || self.body_taken_on(col, band) {
+                        continue;
+                    }
+                    for item in &items {
+                        self.interframe_end_order(col, band, true, item);
+                    }
+                }
+            }
+            for &col in &outer_l[f + 1] {
+                let items: Vec<Metal> = self
+                    .column_items(col)
+                    .into_iter()
+                    .filter(|m| !self.is_pin(&m.name))
+                    .collect();
+                if items.is_empty() {
+                    continue;
+                }
+                for &band in &bands[f] {
+                    if self.taken_on(col, band) || self.body_taken_on(col, band) {
+                        continue;
+                    }
+                    for item in &items {
+                        self.interframe_end_order(col, band, false, item);
+                    }
+                }
+            }
+            for &left in &outer_r[f] {
+                let layer = &variant.column(left).layer;
+                let left_items: Vec<Metal> = self
+                    .column_items(left)
+                    .into_iter()
+                    .filter(|m| !self.is_pin(&m.name) && m.layers.contains(layer))
+                    .collect();
+                if left_items.is_empty() {
+                    continue;
+                }
+                for &right in &outer_l[f + 1] {
+                    if variant.column(right).layer != *layer {
+                        continue;
+                    }
+                    let right_items: Vec<Metal> = self
+                        .column_items(right)
+                        .into_iter()
+                        .filter(|m| !self.is_pin(&m.name) && m.layers.contains(layer))
+                        .collect();
+                    if right_items.is_empty() {
+                        continue;
+                    }
+                    let label = format!("left_of({}, {})", self.label(left), self.label(right));
+                    let range = variant.thing(right).range;
+                    for a in &left_items {
+                        for b in &right_items {
+                            if self.interframe_joined_on(left, &a.name, right, &b.name, layer) {
+                                continue;
+                            }
+                            let what = format!(
+                                "the order of {} left of {}, as `frames` places {}'s frame left \
+                                 of {}'s and both run on {layer}",
+                                variant.name(left),
+                                variant.name(right),
+                                variant.name(left),
+                                variant.name(right),
+                            );
+                            self.order(
+                                Direction::LEFT_TO_RIGHT,
+                                &label,
+                                [a.name.clone(), b.name.clone()],
+                                std::slice::from_ref(layer),
+                                true,
+                                range,
+                                what,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// One inter-frame order of an outer column's `item` against a band of a
+    /// neighbouring frame (`col_left`: column in frame `f` left of band in
+    /// frame `f + 1`, else band in frame `f` left of column in frame `f + 1`).
+    fn interframe_end_order(&mut self, column: Id, band: Id, col_left: bool, item: &Metal) {
+        let variant = self.variant;
+        let range = variant.thing(column).range;
+        let Some(object) = self.obstacle(band, item, range, "an order") else {
+            return;
+        };
+        let (items, label, side) = if col_left {
+            (
+                [item.name.clone(), object],
+                format!("left_of({}, {})", self.label(column), self.label(band)),
+                "left",
+            )
+        } else {
+            (
+                [object, item.name.clone()],
+                format!("left_of({}, {})", self.label(band), self.label(column)),
+                "right",
+            )
+        };
+        let what = format!(
+            "the order of {} {side} of {}, as `frames` places its frame {side} of {}'s",
+            variant.name(column),
+            variant.name(band),
+            variant.name(band),
         );
         self.order(
             Direction::LEFT_TO_RIGHT,

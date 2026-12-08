@@ -6097,3 +6097,207 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
         "same-height pins with reversed left_of must be refused, got {err:?}"
     );
 }
+
+#[test]
+fn interframe_outer_column_orders_and_exclusions() {
+    // Adjacent frames order outer columns against the neighbouring frame's
+    // bands and outer columns on shared run metal, while:
+    // - skipping a rail (or passive body rail for an m1 item) taken on to the
+    //   column beyond its end;
+    // - skipping different-layer outer columns (m3 vs m4);
+    // - leaving same-frame outer columns to `Bound::Columns` (disjoint heights
+    //   stay unordered);
+    // - emitting no redundant direct orders across non-adjacent frames;
+    // - catching reversed explicit `left_of` on inter-frame outer columns.
+    let diagram = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, g0),
+                right_end(tail, g0),
+                r_m3 := column(\"outn\", to = \"top\"),
+                r_m4 := column(\"outp\", layer = \"m4\", to = \"top\"),
+                r_vss := column(\"vss\", to = \"bottom\"),
+                r_body := column(\"vss\", layer = \"m1\"),
+            ],
+            rows = [
+                t_l0 := track(wire(\"outn\", r_m3, to = \"left\")),
+                t_l1 := track(wire(\"outp\", r_m4, layer = \"m4\", to = \"left\")),
+                tail := row(\"M0\", sd = \"up\"),
+                g0 := rail(\"vss\", v_g0 := via(r_vss)),
+            ],
+        ),
+        frame(
+            columns = [
+                l_m3 := column(\"tail\", to = \"top\"),
+                l_m4 := column(\"bias\", layer = \"m4\", to = \"top\"),
+                left_end(pair, r1, body, g1),
+                right_end(pair, r1, body, g1),
+                m_top := column(\"outn\"),
+                m_bot := column(\"outp\"),
+            ],
+            rows = [
+                t_m_top := track(wire(\"outn\", m_top, to = \"right\")),
+                t_m0 := track(wire(\"tail\", l_m3, contacts(pair, \"tail\"))),
+                t_m1 := track(wire(\"bias\", l_m4, to = \"right\", layer = \"m4\")),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                r1 := resistors(\"R1\", body := rail(\"vss\", r_body), tap = \"down\"),
+                g1 := rail(\"vss\", v_g1 := via(r_vss)),
+                t_m_bot := track(wire(\"outp\", m_bot, to = \"right\")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, load),
+                right_end(roof, load),
+            ],
+            rows = [
+                roof := rail(\"vdd\"),
+                load := row(\"M3 | M4\", sd = \"down\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(v_g0, v_g1),
+    ],
+)
+";
+    let exp = expanded(diagram).unwrap_or_else(|errs| panic!("unexpected refusal: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    let has = |label: &str, layer: Option<&str>| {
+        graph.orders.iter().any(|o| {
+            o.label == label
+                && match layer {
+                    Some(l) => o.layers.iter().any(|x| x == l),
+                    None => true,
+                }
+        })
+    };
+    // Link A1: right-outer columns of `left` stand left of `mid`'s bands.
+    assert!(has("left_of(r_m3, pair)", None));
+    assert!(has("left_of(r_m3, r1)", None));
+    assert!(has("left_of(r_m3, g1)", None));
+    assert!(has("left_of(r_vss, pair)", None));
+    // `g1` takes `r_vss` on beyond its end -> skipped.
+    assert!(!has("left_of(r_vss, g1)", None));
+    // `r1`'s `body` takes `r_body` (m1) on beyond its end -> skipped against `r1`,
+    // while `r_body` still orders against `mid`'s other bands (`pair`, `g1`).
+    assert!(!has("left_of(r_body, r1)", None));
+    assert!(has("left_of(r_body, pair)", None));
+    // Link A2: left-outer columns of `mid` stand right of `left`'s bands.
+    assert!(has("left_of(tail, l_m3)", None));
+    assert!(has("left_of(g0, l_m3)", None));
+    assert!(has("left_of(tail, l_m4)", None));
+    // Link B: shared run metal (m3 vs m3, m4 vs m4) ordered; different run layers skipped.
+    assert!(has("left_of(r_m3, l_m3)", Some("m3")));
+    assert!(has("left_of(r_m4, l_m4)", Some("m4")));
+    assert!(!has("left_of(r_m3, l_m4)", None));
+    assert!(!has("left_of(r_m4, l_m3)", None));
+    // Same-frame outer columns with disjoint heights (`m_top` above, `m_bot` below) stay unordered.
+    assert!(!has("left_of(m_top, m_bot)", None));
+    // Adjacent pair `(mid, right)` orders `m_top` and `m_bot` left of `right`'s bands.
+    assert!(has("left_of(m_top, load)", None));
+    assert!(has("left_of(m_bot, roof)", None));
+    // Non-adjacent frames (`left` vs `right`) emit no direct inter-frame order.
+    assert!(!has("left_of(r_m3, load)", None));
+
+    // Reversing an inter-frame Link B order with explicit `left_of` is refused.
+    let reversed = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, g0),
+                right_end(tail, g0),
+                r_m3 := column(\"outn\", to = \"top\"),
+            ],
+            rows = [
+                t_l0 := track(wire(\"outn\", r_m3, to = \"left\")),
+                tail := row(\"M0\", sd = \"up\"),
+                g0 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                l_m3 := column(\"tail\", to = \"top\"),
+                left_end(pair, g1),
+                right_end(pair, g1),
+            ],
+            rows = [
+                t_m0 := track(wire(\"tail\", l_m3, contacts(pair, \"tail\"))),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        left_of(l_m3, r_m3),
+    ],
+)
+";
+    let errs = expanded(reversed).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("left_of(l_m3, r_m3)") && m.contains("left_of(r_m3, l_m3)")),
+        "reversed inter-frame left_of must be refused, got {errs:?}"
+    );
+
+    // Link B skips a run-vs-single-station-node pair joined on their shared run
+    // layer (`m3`), while still ordering a pair joined only on another layer
+    // (`m2`).
+    let joined_run_and_node = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, g0),
+                right_end(tail, g0),
+                r_same := column(\"outn\", to = \"top\"),
+                r_diff := column(\"outp\", to = \"top\"),
+            ],
+            rows = [
+                t_l0 := track(
+                    wire(\"outn\", r_same, l_same, layer = \"m3\"),
+                ),
+                t_l1 := track(
+                    wire(\"outp\", r_diff, l_diff, layer = \"m2\"),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                g0 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                l_same := column(\"outn\"),
+                l_diff := column(\"outp\"),
+                left_end(pair, g1),
+                right_end(pair, g1),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+)
+";
+    let exp =
+        expanded(joined_run_and_node).unwrap_or_else(|errs| panic!("unexpected refusal: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    let has = |label: &str, layer: Option<&str>| {
+        graph.orders.iter().any(|o| {
+            o.label == label
+                && match layer {
+                    Some(l) => o.layers.iter().any(|x| x == l),
+                    None => true,
+                }
+        })
+    };
+    // Joined directly on `m3`: horizontal `m3` wire already orders them.
+    assert!(!has("left_of(r_same, l_same)", Some("m3")));
+    // Joined only on `m2`: `m3` run and `m2->m3` via pad are not joined on `m3`.
+    assert!(has("left_of(r_diff, l_diff)", Some("m3")));
+}

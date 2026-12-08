@@ -1289,6 +1289,51 @@ orders:
   above(t_out_source_1, t_out_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2 above t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2 on m2, own, labelled above(t_out_source_1, t_out_driver_0)
   above(t_out_source_1, t_y_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2 above t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0 on m2, own, labelled above(t_out_source_1, t_y_driver_0)
   above(t_out_driver_0, t_y_driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2 above t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0 on m2, own, labelled above(t_out_driver_0, t_y_driver_0)
+  left_of(vdd_right, well2)/vdd_right/top-top/row.well2: vdd_right/top-top left of row.well2, own, labelled left_of(vdd_right, well2)
+  left_of(vdd_right, source_0)/vdd_right/top-top/row.source_0: vdd_right/top-top left of row.source_0, own, labelled left_of(vdd_right, source_0)
+  left_of(vdd_right, well_mid)/vdd_right/top-top/row.well_mid: vdd_right/top-top left of row.well_mid, own, labelled left_of(vdd_right, well_mid)
+  left_of(vdd_right, source_1)/vdd_right/top-top/row.source_1: vdd_right/top-top left of row.source_1, own, labelled left_of(vdd_right, source_1)
+  left_of(vdd_right, well_bottom)/vdd_right/top-top/row.well_bottom: vdd_right/top-top left of row.well_bottom, own, labelled left_of(vdd_right, well_bottom)
+  left_of(vdd_right, substrate2)/vdd_right/top-top/row.substrate2: vdd_right/top-top left of row.substrate2, own, labelled left_of(vdd_right, substrate2)
+  left_of(vdd_right, driver_0)/vdd_right/top-top/row.driver_0: vdd_right/top-top left of row.driver_0, own, labelled left_of(vdd_right, driver_0)
+  left_of(vdd_right, ground2)/vdd_right/top-top/row.ground2: vdd_right/top-top left of row.ground2, own, labelled left_of(vdd_right, ground2)
+  left_of(vdd_link, source_0)/vdd_link/top-well2/row.source_0: vdd_link/top-well2 left of row.source_0, own, labelled left_of(vdd_link, source_0)
+  left_of(vdd_link, well_mid)/vdd_link/top-well2/row.well_mid: vdd_link/top-well2 left of row.well_mid, own, labelled left_of(vdd_link, well_mid)
+  left_of(vdd_link, source_1)/vdd_link/top-well2/row.source_1: vdd_link/top-well2 left of row.source_1, own, labelled left_of(vdd_link, source_1)
+  left_of(vdd_link, well_bottom)/vdd_link/top-well2/row.well_bottom: vdd_link/top-well2 left of row.well_bottom, own, labelled left_of(vdd_link, well_bottom)
+  left_of(vdd_link, substrate2)/vdd_link/top-well2/row.substrate2: vdd_link/top-well2 left of row.substrate2, own, labelled left_of(vdd_link, substrate2)
+  left_of(vdd_link, driver_0)/vdd_link/top-well2/row.driver_0: vdd_link/top-well2 left of row.driver_0, own, labelled left_of(vdd_link, driver_0)
+  left_of(vdd_link, ground2)/vdd_link/top-well2/row.ground2: vdd_link/top-well2 left of row.ground2, own, labelled left_of(vdd_link, ground2)
+  left_of(ibias_link, well2)/ibias_link/t_ibias_tail-t_ibias_source_0/row.well2: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.well2, own, labelled left_of(ibias_link, well2)
+  left_of(ibias_link, source_0)/ibias_link/t_ibias_tail-t_ibias_source_0/row.source_0: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.source_0, own, labelled left_of(ibias_link, source_0)
+  left_of(ibias_link, well_mid)/ibias_link/t_ibias_tail-t_ibias_source_0/row.well_mid: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.well_mid, own, labelled left_of(ibias_link, well_mid)
+  left_of(ibias_link, source_1)/ibias_link/t_ibias_tail-t_ibias_source_0/row.source_1: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.source_1, own, labelled left_of(ibias_link, source_1)
+  left_of(ibias_link, well_bottom)/ibias_link/t_ibias_tail-t_ibias_source_0/row.well_bottom: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.well_bottom, own, labelled left_of(ibias_link, well_bottom)
+  left_of(ibias_link, substrate2)/ibias_link/t_ibias_tail-t_ibias_source_0/row.substrate2: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.substrate2, own, labelled left_of(ibias_link, substrate2)
+  left_of(ibias_link, driver_0)/ibias_link/t_ibias_tail-t_ibias_source_0/row.driver_0: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.driver_0, own, labelled left_of(ibias_link, driver_0)
+  left_of(ibias_link, ground2)/ibias_link/t_ibias_tail-t_ibias_source_0/row.ground2: ibias_link/t_ibias_tail-t_ibias_source_0 left of row.ground2, own, labelled left_of(ibias_link, ground2)
+  left_of(vss_right, well2)/vss_right/substrate-top/row.well2: vss_right/substrate-top left of row.well2, own, labelled left_of(vss_right, well2)
+  left_of(vss_right, source_0)/vss_right/substrate-top/row.source_0: vss_right/substrate-top left of row.source_0, own, labelled left_of(vss_right, source_0)
+  left_of(vss_right, well_mid)/vss_right/substrate-top/row.well_mid: vss_right/substrate-top left of row.well_mid, own, labelled left_of(vss_right, well_mid)
+  left_of(vss_right, source_1)/vss_right/substrate-top/row.source_1: vss_right/substrate-top left of row.source_1, own, labelled left_of(vss_right, source_1)
+  left_of(vss_right, well_bottom)/vss_right/substrate-top/row.well_bottom: vss_right/substrate-top left of row.well_bottom, own, labelled left_of(vss_right, well_bottom)
+  left_of(vss_right, substrate2)/vss_right/substrate-top/row.substrate2: vss_right/substrate-top left of row.substrate2, own, labelled left_of(vss_right, substrate2)
+  left_of(vss_right, driver_0)/vss_right/substrate-top/row.driver_0: vss_right/substrate-top left of row.driver_0, own, labelled left_of(vss_right, driver_0)
+  left_of(vss_right, ground2)/vss_right/substrate-top/row.ground2: vss_right/substrate-top left of row.ground2, own, labelled left_of(vss_right, ground2)
+  left_of(y_link, well2)/y_link/t_y_driver_0-t_y_load1/row.well2: y_link/t_y_driver_0-t_y_load1 left of row.well2, own, labelled left_of(y_link, well2)
+  left_of(y_link, source_0)/y_link/t_y_driver_0-t_y_load1/row.source_0: y_link/t_y_driver_0-t_y_load1 left of row.source_0, own, labelled left_of(y_link, source_0)
+  left_of(y_link, well_mid)/y_link/t_y_driver_0-t_y_load1/row.well_mid: y_link/t_y_driver_0-t_y_load1 left of row.well_mid, own, labelled left_of(y_link, well_mid)
+  left_of(y_link, source_1)/y_link/t_y_driver_0-t_y_load1/row.source_1: y_link/t_y_driver_0-t_y_load1 left of row.source_1, own, labelled left_of(y_link, source_1)
+  left_of(y_link, well_bottom)/y_link/t_y_driver_0-t_y_load1/row.well_bottom: y_link/t_y_driver_0-t_y_load1 left of row.well_bottom, own, labelled left_of(y_link, well_bottom)
+  left_of(y_link, substrate2)/y_link/t_y_driver_0-t_y_load1/row.substrate2: y_link/t_y_driver_0-t_y_load1 left of row.substrate2, own, labelled left_of(y_link, substrate2)
+  left_of(y_link, driver_0)/y_link/t_y_driver_0-t_y_load1/row.driver_0: y_link/t_y_driver_0-t_y_load1 left of row.driver_0, own, labelled left_of(y_link, driver_0)
+  left_of(y_link, ground2)/y_link/t_y_driver_0-t_y_load1/row.ground2: y_link/t_y_driver_0-t_y_load1 left of row.ground2, own, labelled left_of(y_link, ground2)
+  left_of(out_lane, cc)/out_lane@t_out_driver_0/row.cc: out_lane@t_out_driver_0 left of row.cc, own, labelled left_of(out_lane, cc)
+  left_of(out_lane, rz)/out_lane@t_out_driver_0/row.rz: out_lane@t_out_driver_0 left of row.rz, own, labelled left_of(out_lane, rz)
+  left_of(out_cc, cc)/out_cc/t_out_driver_0-cc/row.cc: out_cc/t_out_driver_0-cc left of row.cc, own, labelled left_of(out_cc, cc)
+  left_of(out_cc, rz)/out_cc/t_out_driver_0-cc/row.rz: out_cc/t_out_driver_0-cc left of row.rz, own, labelled left_of(out_cc, rz)
+  left_of(y_rz, cc)/y_rz@t_y_driver_0/row.cc: y_rz@t_y_driver_0 left of row.cc, own, labelled left_of(y_rz, cc)
+  left_of(y_rz, rz)/y_rz@t_y_driver_0/row.rz: y_rz@t_y_driver_0 left of row.rz, own, labelled left_of(y_rz, rz)
   above(t3, top)/t3.inn/inn_left-right/row.top: t3.inn/inn_left-right above row.top, own, labelled above(t3, top)
   above(t3, top)/t3.inp/inp_step-inp_right/row.top: t3.inp/inp_step-inp_right above row.top, own, labelled above(t3, top)
   above(t_inp_inn, top)/t_inp_inn.inp/inp_left-inp_step/row.top: t_inp_inn.inp/inp_left-inp_step above row.top, own, labelled above(t_inp_inn, top)
@@ -2750,6 +2795,51 @@ provenance:
   above(t_out_source_1, t_out_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:433:17: the order of `t_out_source_1` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
   above(t_out_source_1, t_y_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_out_source_1` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
   above(t_out_driver_0, t_y_driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_out_driver_0` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
+  left_of(vdd_right, well2)/vdd_right/top-top/row.well2: miller_ota.stk:39:17: the order of `vdd_right` left of `well2`, as `frames` places its frame left of `well2`'s
+  left_of(vdd_right, source_0)/vdd_right/top-top/row.source_0: miller_ota.stk:39:17: the order of `vdd_right` left of `source_0`, as `frames` places its frame left of `source_0`'s
+  left_of(vdd_right, well_mid)/vdd_right/top-top/row.well_mid: miller_ota.stk:39:17: the order of `vdd_right` left of `well_mid`, as `frames` places its frame left of `well_mid`'s
+  left_of(vdd_right, source_1)/vdd_right/top-top/row.source_1: miller_ota.stk:39:17: the order of `vdd_right` left of `source_1`, as `frames` places its frame left of `source_1`'s
+  left_of(vdd_right, well_bottom)/vdd_right/top-top/row.well_bottom: miller_ota.stk:39:17: the order of `vdd_right` left of `well_bottom`, as `frames` places its frame left of `well_bottom`'s
+  left_of(vdd_right, substrate2)/vdd_right/top-top/row.substrate2: miller_ota.stk:39:17: the order of `vdd_right` left of `substrate2`, as `frames` places its frame left of `substrate2`'s
+  left_of(vdd_right, driver_0)/vdd_right/top-top/row.driver_0: miller_ota.stk:39:17: the order of `vdd_right` left of `driver_0`, as `frames` places its frame left of `driver_0`'s
+  left_of(vdd_right, ground2)/vdd_right/top-top/row.ground2: miller_ota.stk:39:17: the order of `vdd_right` left of `ground2`, as `frames` places its frame left of `ground2`'s
+  left_of(vdd_link, source_0)/vdd_link/top-well2/row.source_0: miller_ota.stk:40:17: the order of `vdd_link` left of `source_0`, as `frames` places its frame left of `source_0`'s
+  left_of(vdd_link, well_mid)/vdd_link/top-well2/row.well_mid: miller_ota.stk:40:17: the order of `vdd_link` left of `well_mid`, as `frames` places its frame left of `well_mid`'s
+  left_of(vdd_link, source_1)/vdd_link/top-well2/row.source_1: miller_ota.stk:40:17: the order of `vdd_link` left of `source_1`, as `frames` places its frame left of `source_1`'s
+  left_of(vdd_link, well_bottom)/vdd_link/top-well2/row.well_bottom: miller_ota.stk:40:17: the order of `vdd_link` left of `well_bottom`, as `frames` places its frame left of `well_bottom`'s
+  left_of(vdd_link, substrate2)/vdd_link/top-well2/row.substrate2: miller_ota.stk:40:17: the order of `vdd_link` left of `substrate2`, as `frames` places its frame left of `substrate2`'s
+  left_of(vdd_link, driver_0)/vdd_link/top-well2/row.driver_0: miller_ota.stk:40:17: the order of `vdd_link` left of `driver_0`, as `frames` places its frame left of `driver_0`'s
+  left_of(vdd_link, ground2)/vdd_link/top-well2/row.ground2: miller_ota.stk:40:17: the order of `vdd_link` left of `ground2`, as `frames` places its frame left of `ground2`'s
+  left_of(ibias_link, well2)/ibias_link/t_ibias_tail-t_ibias_source_0/row.well2: miller_ota.stk:41:17: the order of `ibias_link` left of `well2`, as `frames` places its frame left of `well2`'s
+  left_of(ibias_link, source_0)/ibias_link/t_ibias_tail-t_ibias_source_0/row.source_0: miller_ota.stk:41:17: the order of `ibias_link` left of `source_0`, as `frames` places its frame left of `source_0`'s
+  left_of(ibias_link, well_mid)/ibias_link/t_ibias_tail-t_ibias_source_0/row.well_mid: miller_ota.stk:41:17: the order of `ibias_link` left of `well_mid`, as `frames` places its frame left of `well_mid`'s
+  left_of(ibias_link, source_1)/ibias_link/t_ibias_tail-t_ibias_source_0/row.source_1: miller_ota.stk:41:17: the order of `ibias_link` left of `source_1`, as `frames` places its frame left of `source_1`'s
+  left_of(ibias_link, well_bottom)/ibias_link/t_ibias_tail-t_ibias_source_0/row.well_bottom: miller_ota.stk:41:17: the order of `ibias_link` left of `well_bottom`, as `frames` places its frame left of `well_bottom`'s
+  left_of(ibias_link, substrate2)/ibias_link/t_ibias_tail-t_ibias_source_0/row.substrate2: miller_ota.stk:41:17: the order of `ibias_link` left of `substrate2`, as `frames` places its frame left of `substrate2`'s
+  left_of(ibias_link, driver_0)/ibias_link/t_ibias_tail-t_ibias_source_0/row.driver_0: miller_ota.stk:41:17: the order of `ibias_link` left of `driver_0`, as `frames` places its frame left of `driver_0`'s
+  left_of(ibias_link, ground2)/ibias_link/t_ibias_tail-t_ibias_source_0/row.ground2: miller_ota.stk:41:17: the order of `ibias_link` left of `ground2`, as `frames` places its frame left of `ground2`'s
+  left_of(vss_right, well2)/vss_right/substrate-top/row.well2: miller_ota.stk:42:17: the order of `vss_right` left of `well2`, as `frames` places its frame left of `well2`'s
+  left_of(vss_right, source_0)/vss_right/substrate-top/row.source_0: miller_ota.stk:42:17: the order of `vss_right` left of `source_0`, as `frames` places its frame left of `source_0`'s
+  left_of(vss_right, well_mid)/vss_right/substrate-top/row.well_mid: miller_ota.stk:42:17: the order of `vss_right` left of `well_mid`, as `frames` places its frame left of `well_mid`'s
+  left_of(vss_right, source_1)/vss_right/substrate-top/row.source_1: miller_ota.stk:42:17: the order of `vss_right` left of `source_1`, as `frames` places its frame left of `source_1`'s
+  left_of(vss_right, well_bottom)/vss_right/substrate-top/row.well_bottom: miller_ota.stk:42:17: the order of `vss_right` left of `well_bottom`, as `frames` places its frame left of `well_bottom`'s
+  left_of(vss_right, substrate2)/vss_right/substrate-top/row.substrate2: miller_ota.stk:42:17: the order of `vss_right` left of `substrate2`, as `frames` places its frame left of `substrate2`'s
+  left_of(vss_right, driver_0)/vss_right/substrate-top/row.driver_0: miller_ota.stk:42:17: the order of `vss_right` left of `driver_0`, as `frames` places its frame left of `driver_0`'s
+  left_of(vss_right, ground2)/vss_right/substrate-top/row.ground2: miller_ota.stk:42:17: the order of `vss_right` left of `ground2`, as `frames` places its frame left of `ground2`'s
+  left_of(y_link, well2)/y_link/t_y_driver_0-t_y_load1/row.well2: miller_ota.stk:43:17: the order of `y_link` left of `well2`, as `frames` places its frame left of `well2`'s
+  left_of(y_link, source_0)/y_link/t_y_driver_0-t_y_load1/row.source_0: miller_ota.stk:43:17: the order of `y_link` left of `source_0`, as `frames` places its frame left of `source_0`'s
+  left_of(y_link, well_mid)/y_link/t_y_driver_0-t_y_load1/row.well_mid: miller_ota.stk:43:17: the order of `y_link` left of `well_mid`, as `frames` places its frame left of `well_mid`'s
+  left_of(y_link, source_1)/y_link/t_y_driver_0-t_y_load1/row.source_1: miller_ota.stk:43:17: the order of `y_link` left of `source_1`, as `frames` places its frame left of `source_1`'s
+  left_of(y_link, well_bottom)/y_link/t_y_driver_0-t_y_load1/row.well_bottom: miller_ota.stk:43:17: the order of `y_link` left of `well_bottom`, as `frames` places its frame left of `well_bottom`'s
+  left_of(y_link, substrate2)/y_link/t_y_driver_0-t_y_load1/row.substrate2: miller_ota.stk:43:17: the order of `y_link` left of `substrate2`, as `frames` places its frame left of `substrate2`'s
+  left_of(y_link, driver_0)/y_link/t_y_driver_0-t_y_load1/row.driver_0: miller_ota.stk:43:17: the order of `y_link` left of `driver_0`, as `frames` places its frame left of `driver_0`'s
+  left_of(y_link, ground2)/y_link/t_y_driver_0-t_y_load1/row.ground2: miller_ota.stk:43:17: the order of `y_link` left of `ground2`, as `frames` places its frame left of `ground2`'s
+  left_of(out_lane, cc)/out_lane@t_out_driver_0/row.cc: miller_ota.stk:406:17: the order of `out_lane` left of `cc`, as `frames` places its frame left of `cc`'s
+  left_of(out_lane, rz)/out_lane@t_out_driver_0/row.rz: miller_ota.stk:406:17: the order of `out_lane` left of `rz`, as `frames` places its frame left of `rz`'s
+  left_of(out_cc, cc)/out_cc/t_out_driver_0-cc/row.cc: miller_ota.stk:407:17: the order of `out_cc` left of `cc`, as `frames` places its frame left of `cc`'s
+  left_of(out_cc, rz)/out_cc/t_out_driver_0-cc/row.rz: miller_ota.stk:407:17: the order of `out_cc` left of `rz`, as `frames` places its frame left of `rz`'s
+  left_of(y_rz, cc)/y_rz@t_y_driver_0/row.cc: miller_ota.stk:408:17: the order of `y_rz` left of `cc`, as `frames` places its frame left of `cc`'s
+  left_of(y_rz, rz)/y_rz@t_y_driver_0/row.rz: miller_ota.stk:408:17: the order of `y_rz` left of `rz`, as `frames` places its frame left of `rz`'s
   above(t3, top)/t3.inn/inn_left-right/row.top: miller_ota.stk:46:17: the order of `t3` above `top`, the nearest band below it in `rows`
   above(t3, top)/t3.inp/inp_step-inp_right/row.top: miller_ota.stk:46:17: the order of `t3` above `top`, the nearest band below it in `rows`
   above(t_inp_inn, top)/t_inp_inn.inp/inp_left-inp_step/row.top: miller_ota.stk:47:17: the order of `t_inp_inn` above `top`, the nearest band below it in `rows`
