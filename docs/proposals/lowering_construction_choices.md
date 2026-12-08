@@ -405,38 +405,50 @@ access envelope or crossing in one alternative can change a non-site target's
      chosen joint assignment.
 
    - **Pad-side and cluster activation under both Option A and Option B
-     (`via_rows.rs:968`, `sides.rs:385, 463`, `array_rule.rs:599, 724`):** even
-     when both endpoints (`v` and neighbor `f`) stay active—including when both
-     are unconditional—`near_pair` (`sides.rs:385`) reads the selected cluster
-     gap (`Clusters.pairs` / `Clusters.before`) and `opened` (`sides.rs:463`)
-     prunes sides against the active difference closure, so a third site can
-     raise `gap` or eliminate every side in only one assignment. Build each
-     pad-side pair's context `C` from `v`'s site (if optional), `f`'s site (if
-     optional), and any site whose guarded differences or `Clusters` entries
-     affect `near_pair` (`gap`, `proven`, `nearest`) or `opened`
+     (`via_rows.rs:968`, `sides.rs:293, 385, 463`, `array_rule.rs:599, 724`):**
+     even when both endpoints (`v` and neighbor `f`) stay active—including when
+     both are unconditional—`near_sides` (`sides.rs:293`) uses `given.ways` to
+     decide whether to test `v`, which of `v`'s pads can grow, and which
+     `largest` footprint to use for a neighboring via `f`; `near_pair`
+     (`sides.rs:385`) reads the selected cluster gap (`Clusters.pairs` /
+     `Clusters.before`); and `opened` (`sides.rs:463`) prunes sides against the
+     active difference closure. Thus a third site can change either endpoint's
+     cut choices, raise `gap`, or eliminate every side in only one assignment.
+     Build each pad-side pair's context `C` from `v`'s site (if optional), `f`'s
+     site (if optional), **both endpoints' cut-choice contexts** (the sites that
+     determine `given.ways` for `v` and `largest` for `f` at
+     `sides.rs:293-325`), and any site whose guarded differences or `Clusters`
+     entries affect `near_pair` (`gap`, `proven`, `nearest`) or `opened`
      (`sides.rs:463`) for `(v, f)`:
 
      - **Option A (checked invariance):** extend Option A's invariance check to
-       pad-side eligibility (`near_pair` `gap`, `close` ways) and surviving
-       sides (`opened`, `sides.rs:463`): for any non-site via vs. unconditional
-       neighbor, `near_pair` and `opened` must stay invariant across all
-       supported combinations in the interacting component; for any pair
-       touching a site via or site neighbor, `near_pair` and `opened` must
-       depend only on the endpoints' own site activation(s) (never on a third
-       site's cluster gap or differences). Reject (or keep unconditional) any
-       violating site/component.
-     - **Option B (per-context pad sides):** evaluate `near_pair` and `opened`
-       per co-active context `C` (using `C`'s active `Clusters` gaps and
-       differences).
+       pad-side eligibility (`near_sides` `given.ways`/`largest`, `near_pair`
+       `gap`/`close` ways) and surviving sides (`opened`, `sides.rs:463`): for
+       any non-site via vs. unconditional neighbor, `near_sides`, `near_pair`,
+       and `opened` must stay invariant across all supported combinations in the
+       interacting component; for any pair touching a site via or site neighbor,
+       they must depend only on the endpoints' own site activation(s) (never on
+       a third site's cut choices, cluster gap, or differences). Reject (or keep
+       unconditional) any violating site/component.
+     - **Option B (per-context pad sides):** evaluate `near_sides`, `near_pair`,
+       and `opened` per co-active context `C` (using `C`'s active `given.ways`,
+       `Clusters` gaps, and differences).
      - **Gating formula (both options):** skip any pair where `v` and `f` belong
        to different alternatives of the same site. Let `act_cut` be the cut-mode
        activation (`1` for an unconditional `single` via, `b[s1, a1]` for an
        optional `single` via on `(s1, a1)`, or `sum_{k in taking} c[v, k]`,
-       which already satisfies `<= b[s1, a1]` for an optional via), and let
-       `g(C)` be the pair's effective context guard (`1` when unconditional
-       under Option A, `b[s2, a2]` when only `f` is guarded under Option A, or
-       the full context guard `g(C)` under Option B, which already includes
-       `(s1, a1)` and `(s2, a2)` whenever present):
+       which already satisfies `<= b[s1, a1]` for an optional via), and define
+       `g(C)` cleanly for every case:
+       - under Option A: `g(C) = 1` when both `v` and `f` are unconditional;
+         `g(C) = b[s1, a1]` when `v` is on `(s1, a1)` and `f` is unconditional
+         or on the same `(s1, a1)`; `g(C) = b[s2, a2]` when `v` is unconditional
+         and `f` is on `(s2, a2)`; and `C = {(s1, a1), (s2, a2)}` when `v` is on
+         `(s1, a1)` and `f` is on `(s2, a2)` (`s1 != s2`, where
+         `act_cut <= b[s1, a1]` makes `act_cut AND g(C)` equivalent to
+         `act_cut AND b[s2, a2]`);
+       - under Option B: `g(C)` is the full context guard of `C` (which already
+         contains both endpoints' sites, both endpoints' cut-choice contexts,
+         and all cluster/difference dependencies).
        - when `g(C) = 1` or `C = {(s1, a1)}` (so `act_cut <= g(C)` already
          holds): `sum_side s == act_cut` (or `act_cut == 0` when `open` is
          empty);
@@ -565,10 +577,17 @@ access envelope or crossing in one alternative can change a non-site target's
     `decisions/routing.md:5138`). Therefore, in context `C`:
     - emit a **hard context exclusion `g(C) == 0`** *only* when a specific
       non-`one_conductor` same-layer shape pair `(f1, f2)` (a single rectangle
-      on each side whose dimensions cannot shrink under an open cut choice) has
-      all four per-shape separation directions ruled out in `C`'s sequential
-      difference view—never excluding an endpoint alternative alone when a third
-      site in `C` is what makes the pair impossible;
+      on each side whose extents cannot shrink or become `one_conductor` under
+      any eligible cut mode) has all four per-shape separation directions ruled
+      out in `C`'s sequential difference view at a **draw-proof-required lower
+      bound gap**—the minimum spacing `proofs::check_separation`
+      (`proofs.rs:3207`) is guaranteed to require across all eligible cut modes
+      (computed from each individual realized rectangle's own minimum static
+      width rather than `candidate_wide_space`'s connected-piece width at
+      `open_orders.rs:1070`, plus any `Spacing`, active `Clusters`, or plate
+      space that `check_separation` enforces)—never excluding an endpoint
+      alternative alone when a third site in `C` is what makes the pair
+      impossible;
     - for all other ruled-out generated candidates (multi-box or multi-layer
       whole-object pairs where per-shape clearance may still hold, whether they
       entered through `forced` or `choices`), **preserve the proof fallback**:
@@ -592,16 +611,22 @@ access envelope or crossing in one alternative can change a non-site target's
       binaries `z` of `(C, pair)` under `g(C_eff)` (`z == 0` when `C_own ⊆ C`,
       or `z + g(C_eff) <= 1` when `C_own` adds literals beyond `C`), guard any
       fallthrough `late` order by `g(C_eff)`, and tag `holding` with `C_eff`;
-    - in **`order_terms`**, key the lookup table `at` by
-      **`(context C, object pair)`** and map both the pair and its context under
-      the symmetry transform `T` (via the catalogue's site bijection): link
-      `(C, P)` unconditionally (`z - w == 0`, unioning `parent` for `ties`)
-      *only* to its exact mirrored context image `(T(C), T(P))` where
-      `g(C) == g(T(C))` holds identically via site-symmetry equalities; if any
-      site in `C` is unmirrored under `T`, never equate mutually exclusive
-      contexts—link compatible `(C, P)` and `(C', T(P))` conditionally via
-      `|z - w| <= 1 - g(C U C')` without unioning them in `parent` (so both keep
-      their tie entries when `g(C U C') == 0`).
+    - in **`order_terms`**, map each object pair in `at` to its **list of
+      context-tagged choice records** `[(C_1, opts_1), ...]` (rather than one
+      entry per pair). For every choice record `(C, opts)` of pair `P` and every
+      **compatible** choice record `(C', opts')` of its image pair `T(P)` (where
+      `C` and `C'` neither assign conflicting alternatives to any site nor
+      contradict any site-symmetry equality `b[s, alt] == b[T(s), T(alt)]`)
+      whose option lists match under `imaged(..., image, transform)`:
+      - if `g(C)` and `g(C')` are **provably identical** (e.g., `C' == C`, or
+        `C' == T(C)` via site-symmetry equalities): emit the unconditional
+        equality `z - w == 0` and union `(C, P)` and `(C', T(P))` in `parent`
+        for `ties`;
+      - otherwise—for **every** compatible co-active pair `(C, C')` whose guards
+        are not identical (including asymmetric cases such as `C = {(S, a)}` and
+        `C' = empty` even when `S` has a symmetry image)—emit the conditional
+        equality `|z - w| <= 1 - g(C U C')` without unioning them in `parent`
+        (so both retain their tie entries when `g(C U C') == 0`).
   - **`Opened::chosen` extraction (`open_orders.rs:251`):** tag `Opened.stated`
     and `Opened.choices` entries with their context `C`; skip entries whose
     `g(C)` evaluates to `0` under `decided` (asserting all their `z_dir == 0`),
@@ -617,16 +642,23 @@ access envelope or crossing in one alternative can change a non-site target's
   budgets) all share one effective classification guard `g` per classified
   result:
   - **Co-active classification, propagation closure, and effective guard `g`
-    (`keep_off.rs:1542, 1898`, `crossing_shape` at `keep_off.rs:2312`):**
+    (`keep_off.rs:1542, 1749, 1898`, `crossing_shape` at `keep_off.rs:2312`):**
     because `holds` (`keep_off.rs:1551, 1560-1562`) and `clamped`
     (`keep_off.rs:2374`) rely on `constraints.between`, and `propagated`
     (`keep_off.rs:1898`) adds sole remaining pending options' differences into
-    subsequent rounds—connecting previously separate variables and potentially
-    pruning another footprint's options or forming a difference cycle
+    subsequent rounds—including cross-axis implications in `off_each_gate`
+    (`keep_off.rs:1749`), where ruling out the last surviving `x` option forces
+    a `y` option that prunes another footprint or forms a difference cycle
     (`keep_off.rs:1965`)—build each `keep_off` interaction component as the
-    **transitive closure over both** initial guarded differences **and** all
-    variables/edges that could be linked by any pending regular keep-off option
-    (`beside_gates`, `along_gates`, `off_each_gate`):
+    **transitive closure over**:
+    1. all initial guarded difference edges,
+    2. **every pending regular keep-off choice treated as connecting all
+       variables across all of its options** (e.g., connecting `off_each_gate`'s
+       `x` options and `y` options in one hyperedge, not merely individual
+       option edges), and
+    3. **every site that determines whether a pending choice exists or which
+       options it contains** (the sites reaching initial classification and
+       option construction of every footprint in the component):
     - **v1 checked classification and propagation invariance (Option A,
       recommended first):** check across supported combinations of sites in that
       expanded component that no non-owning site's alternative changes either
@@ -996,17 +1028,23 @@ verifiable guarantees:
      to `proofs::lacks` (allowing a `decide` model to stay feasible and fail
      only later at `draw`), whereas guarded lowering excludes a proved
      single-rectangle non-`one_conductor` same-layer 4-direction impossibility
-     via `g(C) == 0` *before* the solve, the oracle independently evaluates that
-     same per-shape exclusion rule on each enumerated materialized reference
-     branch before comparing model feasibility and optimal full objective
-     against guarded lowering; and
-   - **verifies proof/realization outcomes separately:** asserts both that every
-     enumerated branch excluded by the per-shape rule indeed fails ordinary
-     materialized `draw` (`proofs::lacks`, confirming the exclusion never
-     discards a proof-legal branch) and that the winning guarded solution passes
-     `materialize` + `draw_pass` (`Constraints::check`, `proofs::lacks`,
-     `drew_checked`, `realization`, `finish`), so any model defect is caught
-     without being conflated with model infeasibility.
+     at the draw-proof-required lower-bound gap (`proofs.rs:3207`, using
+     individual rectangle static width rather than connected-piece width at
+     `open_orders.rs:1070`) via `g(C) == 0` *before* the solve, the oracle
+     independently evaluates that same per-shape exclusion rule on each
+     enumerated materialized reference branch before comparing model feasibility
+     and optimal full objective against guarded lowering; and
+   - **verifies proof/realization outcomes separately:** for every enumerated
+     branch excluded by the per-shape rule, check ordinary materialized
+     `decide`: if ordinary `decide` is already infeasible, record ordinary
+     infeasibility separately (no `draw` point exists); if ordinary `decide`
+     produces a point, assert that ordinary `draw` / `proofs::lacks` fails with
+     a separation failure for the identified shape pair (confirming the
+     exclusion never discards a proof-legal branch). Separately assert that the
+     winning guarded solution passes `materialize` + `draw_pass`
+     (`Constraints::check`, `proofs::lacks`, `drew_checked`, `realization`,
+     `finish`), so any model defect is caught without being conflated with model
+     infeasibility.
 3. **Bounded per-PDK finite-grid qualification suite:** each PDK package
    (`gf180mcuD`, `sky130A`, and each future PDK) qualifies each construction
    family across a **stated, bounded fixture matrix**:
@@ -1101,10 +1139,13 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
      assignments** on interacting fixtures, scoring every branch with the full
      lexicographic objective including constant single-option cut costs
      (`via_rows.rs:846`), applying the same independently evaluated per-shape
-     exclusion rule to each enumerated reference branch before comparing model
-     feasibility/cost (and separately verifying that every per-shape-excluded
-     branch fails ordinary `proofs::lacks` and that the guarded winner passes
-     `materialize` + `draw_pass` / `proofs::lacks` / `finish`):
+     exclusion rule (using the draw-proof-required gap at `proofs.rs:3207`) to
+     each enumerated reference branch before comparing model feasibility/cost
+     (recording ordinary `decide` infeasibility separately, asserting a
+     separation failure for the identified shape pair whenever an excluded
+     branch produces an ordinary `decide` point, and separately asserting that
+     the guarded winner passes `materialize` + `draw_pass` / `proofs::lacks` /
+     `finish`):
      - single-site offset fixtures at `0, 100, 520, 1000, 1800, 2200 nm` on
        `gf180mcuD` (spanning a `2000 nm` envelope) and
        `0, 100, 400, 800, 1400, 1700 nm` on `sky130A` (spanning a `1500 nm`
