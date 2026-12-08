@@ -119,23 +119,27 @@ many adaptive stages that measurement invocation needs):
   `condition().sample` to bench expressions
   ([scope.rs:830](../../ledare/spec/runner/scope.rs)) and evaluates fixtures and
   measurement parameters at each sample's condition
-  ([plan.rs:329](../../ledare/spec/runner/plan.rs)), `budget-plan` checks
-  whether the built testbench, evaluated measurement parameters, and target
-  inner expression are invariant across seeds `1..=N`. When they are
-  seed-invariant, `budget-plan` plans **one** `ZeroDraw` invocation per
-  condition (`sample = 1`, `mismatch = true`, `session_seeds = [1]`,
-  `MismatchMask { none: true }`), broadcasts `y_0` across `k = 1..=N`, and
-  normalizes any `without`-all arm to that single invocation
-  (`sigma_without_g = 0`, `d_g(k) = y_full(k) - y_0`).
-- **Seed-dependent measurements:** When a bench's fixture, measurement
-  parameters, or inner expression vary with `condition().sample`, `budget-plan`
-  does **not** broadcast seed 1's baseline. Instead it plans paired `ZeroDraw`
-  invocations at every seed `k = 1..=N` (`sample = k`, `mismatch = true`,
+  ([plan.rs:329](../../ledare/spec/runner/plan.rs)), while the target spec
+  `sigma(...)` expression itself stays in the ordinary spec's test-condition
+  scope (binding non-population names once at the test condition,
+  [evaluation.rs:829](../../ledare/spec/runner/evaluation.rs)), `budget-plan`
+  checks whether the bench's built testbench and evaluated measurement
+  parameters are invariant across seeds `1..=N`. When they are seed-invariant,
+  `budget-plan` plans **one** `ZeroDraw` invocation per condition (`sample = 1`,
+  `mismatch = true`, `session_seeds = [1]`, `MismatchMask { none: true }`),
+  broadcasts `y_0` across `k = 1..=N`, and normalizes any `without`-all arm to
+  that single invocation (`sigma_without_g = 0`, `d_g(k) = y_full(k) - y_0`).
+- **Seed-dependent measurements:** When a bench's fixture or measurement
+  parameters vary with `condition().sample`, `budget-plan` does **not**
+  broadcast seed 1's baseline. Instead it plans paired `ZeroDraw` invocations at
+  every seed `k = 1..=N` (`sample = k`, `mismatch = true`,
   `session_seeds = [k]`, `MismatchMask { none: true }`) producing `y_0(k)`,
-  computes `dy(k) = y(k) - y_0(k)` and
-  `r(k) = (y_full(k) - y_0(k)) - sum_g (y_g(k) - y_0(k))`, and evaluates any
-  `without`-all arm as `y_without_all(k) = y_0(k)` (whose spread is
-  `sigma(y_0)`, not forced to `0`).
+  computes mismatch perturbations `dy_full(k) = y_full(k) - y_0(k)` and
+  `dy_g(k) = y_g(k) - y_0(k)`, checks `r(k) = dy_full(k) - sum_g dy_g(k)`,
+  attributes variance shares and RSS comparisons using `sigma(dy_g)` and
+  `sigma(dy_full)` (while keeping raw `sigma(y_full)` for comparison with the
+  spec), and evaluates any `without`-all arm as `y_without_all(k) = y_0(k)`
+  (whose raw spread is `sigma(y_0)`, not forced to `0`).
 
 ### Two modes: `only` and `without`
 
@@ -413,8 +417,10 @@ Exact caching behavior follows from
     `SessionRequest`s to the block's spec pool;
   - editing an explicit group B leaves every **other unchanged explicit group
     A** (and `"fixture"`, if present) with byte-identical final
-    `SessionRequest`s — while the automatic `"rest"` group changes whenever the
-    union of explicit groups changes and resimulates accordingly;
+    `SessionRequest`s — while the automatic `"rest"` group changes only when the
+    union of **eligible varying DUT devices** (`dut_varying`) across explicit
+    groups changes (for example, adding a nominal-only path to an explicit group
+    leaves `"rest"`'s final `SessionRequest`s unchanged);
   - different syntactic masks that lower to the same effective deck (such as
     `without` covering all varying devices vs `none = true` on the same
     `session_seeds`) deduplicate by `deck::request_digest`.
@@ -424,12 +430,13 @@ Exact caching behavior follows from
   seams, and `.spiceinit`). Distinct effective masks have distinct `.subckt`
   `mm_*` bindings and therefore **never merge into the same session** — so
   editing explicit group B leaves unchanged explicit group A's final
-  `SessionRequest`s byte-identical (again with `"rest"` recomputed when the
-  explicit union changes). The budget's full baseline reuses the block's spec
-  pool session only when the merged member set (and thus the final
-  `SessionRequest`) is identical; when the spec pool merged additional unrelated
-  OP/AC tests into the same session, the budget's full baseline solves its own
-  smaller session rather than pulling unrelated tests into the budget pool.
+  `SessionRequest`s byte-identical (again with `"rest"` changing only when the
+  union of eligible varying DUT devices changes). The budget's full baseline
+  reuses the block's spec pool session only when the merged member set (and thus
+  the final `SessionRequest`) is identical; when the spec pool merged additional
+  unrelated OP/AC tests into the same session, the budget's full baseline solves
+  its own smaller session rather than pulling unrelated tests into the budget
+  pool.
 - **Seed chunking under `samples` override (`adapt.rs:246`):** Default chunking
   (`pdk_session_seeds`) always populates every seed in the containing
   `Simulation.monte_carlo_session` chunk (e.g. seeds `1..8` and `9..16` on
@@ -498,15 +505,20 @@ value expression and its limit expression:
     with no further stage simulations, and continues gathering all healthy
     invocations;
   - in **`budget-advance`**, invocations already recorded in `BudgetErrors` are
-    skipped; if `stage_results` fails for an active invocation (missing
-    plot/vector or runner-level read-back error), `budget-advance` records
-    `id -> error` in `BudgetErrors` and omits that invocation from the next
-    `Requests` while advancing healthy invocations;
+    skipped; when `stage_results` fails for an active invocation, preserve
+    Ledare's existing `Unread::Data` versus `Unread::Io` boundary
+    ([rounds.rs:539](../../ledare/spec/runner/rounds.rs)): record
+    `Err(Unread::Data(why))` (missing plot/vector or runner-level read-back
+    failure) as `id -> why` in `BudgetErrors` and omit that invocation from the
+    next `Requests` while advancing healthy invocations, and **propagate
+    `Err(Unread::Io(why))` as an action failure** so Bazel never caches a
+    diagnostic report caused by a transient worker I/O failure;
   - in **`budget-extract` / `budget-report`**, invocations already in
-    `BudgetErrors` are not sent to extractors, and `BudgetErrors` merges with
-    extractor refusals (`Extracted::refusal`, such as `offset_cancellation.py`
-    failing an iteration sanity check after reading `offset`) and scalar
-    evaluation errors.
+    `BudgetErrors` are not sent to extractors, `extractions` keeps the same
+    `Unread::Data` (per-call error) vs `Unread::Io` (action failure) split, and
+    `BudgetErrors` merges with extractor refusals (`Extracted::refusal`, such as
+    `offset_cancellation.py` failing an iteration sanity check after reading
+    `offset`) and scalar evaluation errors.
 - **No silent seed dropping:** Dropping a failed seed in one arm would break
   seed-for-seed pairing and bias `sigma` and `r(k)`. Any terminal per-call error
   from `BudgetErrors`, extraction refusal, or missing/non-finite scalar figure
@@ -532,14 +544,14 @@ zero-spread series report `sigma = 0`.
 
 | Field | Definition | Edge cases and notes |
 | -- | -- | -- |
-| Full estimate | `sigma_full` (and `c * sigma_full` if expectation is `c * sigma(...)`) | Directly comparable to group point estimates (e.g. `0.830 mV` schematic 3-sigma on `charge_pump`) |
-| Full 95% bound & limit | One-sided 95% bound toward the expectation's actual limit via `limits::measure` (`at_most`, `at_least`, `between`, `within`, `within_relative`), plus judged key marker for `every(...)` | Uses `recording.rs`'s exact bound direction; when `samples` is overridden, explicitly labeled **diagnostic** (`N=<override>` vs `spec N=<spec>`) rather than a qualification verdict |
+| Full estimate | Raw `sigma(y_full)` (and `c * sigma(y_full)` if expectation is `c * sigma(...)`), plus `sigma(dy_full)` when `y_0(k)` varies with seed | Raw `sigma(y_full)` ties directly to the spec (e.g. `0.830 mV` schematic 3-sigma on `charge_pump`); `sigma(dy_full)` equals `sigma(y_full)` for seed-invariant measurements and isolates mismatch spread when `y_0(k)` varies with seed |
+| Full 95% bound & limit | One-sided 95% bound on raw `sigma(y_full)` toward the expectation's actual limit via `limits::measure` (`at_most`, `at_least`, `between`, `within`, `within_relative`), plus judged key marker for `every(...)` | Uses `recording.rs`'s exact bound direction; when `samples` is overridden, explicitly labeled **diagnostic** (`N=<override>` vs `spec N=<spec>`) rather than a qualification verdict |
 | Zero-draw baseline | `y_0` (or paired `y_0(k)` for seed-dependent benches) from `MismatchMask { none: true }` (when `only`/`both` or `without`-all runs) | Same model set, topology, and adaptive measurement path as masked arms |
-| Isolated spread (`only`) | `sigma_g` (and `c * sigma_g`), plus mean shift `mean(y_g - y_0)` | `0` when constant; mean shift surfaces 2nd-order rectification |
-| Isolated share (`only`, disjoint cover) | `sigma_g^2 / sum_j(sigma_j^2)` | Normalized to 100%; unset / `—` if `sum_j(sigma_j^2) == 0`. Never divides by `sigma_full^2` because finite-sample cross-covariances on small `N` (8–12) make `sum(sigma_g^2)` differ from `sigma_full^2` even in linear circuits |
-| Linear projection share (`only`, disjoint cover) | `cov(dy_g, dy_full) / var(dy_full)` (sample covariance/variance with `N - 1`, `dy(k) = y(k) - y_0(k)`) | Unset / `—` if `var(dy_full) == 0`. Can be negative or >100% on finite samples; sums to `1 - cov(r, y_full) / var(y_full)`, so a sum near 100% can coexist with a large `r` and must always be read beside the additivity residual |
-| Additivity residual (`only`, disjoint cover) | `max_k abs(r(k))` and `rms(r)` for `r(k) = (y_full(k) - y_0(k)) - sum_g (y_g(k) - y_0(k))`, plus `sqrt(sum_g(sigma_g^2))` | Finite-sample superposition check (up to solver/numerical tolerance); comparing `sqrt(sum_g(sigma_g^2))` to `sigma_full` separates finite-sample cross-terms from nonlinearity |
-| Spread without `g` (`without`) | `sigma_without_g` (and `c * sigma_without_g`) | Spread under the intervention with `g` matched (can exceed `sigma_full` on finite samples or under anti-correlated cancellation); `0` when `g` covers all varying devices on a seed-invariant measurement (`sigma(y_0)` if seed-dependent) |
+| Isolated mismatch spread (`only`) | `sigma(dy_g)` (and `c * sigma(dy_g)` where `dy_g(k) = y_g(k) - y_0(k)`), plus mean shift `mean(dy_g)` (and raw `sigma(y_g)` when `y_0(k)` varies with seed) | Equals raw `sigma(y_g)` whenever `y_0` is seed-invariant; subtracting `y_0(k)` ensures zero mismatch gives `sigma(dy_g) = 0` even on seed-dependent benches; mean shift surfaces 2nd-order rectification |
+| Isolated share (`only`, disjoint cover) | `sigma(dy_g)^2 / sum_j(sigma(dy_j)^2)` | Normalized to 100% over mismatch spreads; unset / `—` if `sum_j(sigma(dy_j)^2) == 0`. Never divides by `sigma(dy_full)^2` because finite-sample cross-covariances on small `N` (8–12) make `sum(sigma(dy_g)^2)` differ from `sigma(dy_full)^2` even in linear circuits |
+| Linear projection share (`only`, disjoint cover) | `cov(dy_g, dy_full) / var(dy_full)` (sample covariance/variance with `N - 1`) | Unset / `—` if `var(dy_full) == 0`. Can be negative or >100% on finite samples; sums to `1 - cov(r, dy_full) / var(dy_full)`, so a sum near 100% can coexist with a large `r` and must always be read beside the additivity residual |
+| Additivity residual (`only`, disjoint cover) | `max_k abs(r(k))` and `rms(r)` for `r(k) = dy_full(k) - sum_g dy_g(k)`, plus `sqrt(sum_g(sigma(dy_g)^2))` compared against `sigma(dy_full)` | Finite-sample superposition check (up to solver/numerical tolerance); comparing `sqrt(sum_g(sigma(dy_g)^2))` to `sigma(dy_full)` separates finite-sample cross-terms from nonlinearity |
+| Spread without `g` (`without`) | Raw `sigma(y_without_g)` (and `c * sigma(y_without_g)`) | Spread under the intervention with `g` matched (can exceed `sigma(y_full)` on finite samples or under anti-correlated cancellation); `0` when `g` covers all varying devices on a seed-invariant measurement (`sigma(y_0)` if seed-dependent) |
 | Marginal effect (`without`) | `sigma(d_g)` and `rms(d_g)` for `d_g(k) = y_full(k) - y_without_g(k)` | Group `g`'s effect at the full mismatched operating point |
 | Provenance | `schematic` vs `extracted`, sample count `N` (and spec `N` if overridden), per-arm applied `ChosenMismatch` estimates/added cells, and block-level explicit declines/overrides (retained in header as in `report.rs:322`) | Notes when `block` leaves `monte_carlo` unsimulated in CI |
 
@@ -851,9 +863,12 @@ to existing simulation requests, session digests, or ordinary spec reports.
 
    Cover all branches in `ledare/spec/runner/` and `ledare/mismatch_budget/`
    unit tests, including multi-expectation tests, scalar dependency measures,
-   seed-dependent (`condition().sample`) benches, `driver(dut())` fixtures,
-   zero-spread groups, `without`-all in `both` mode, one adaptive seed failing
-   (`Outcome::Error` / stage exhaustion) while another seed finishes extraction,
+   seed-dependent (`condition().sample`) benches (verifying `sigma(dy_g)`
+   attribution and zero-mismatch groups get zero/undefined share),
+   `driver(dut())` fixtures, zero-spread groups, `without`-all in `both` mode,
+   one adaptive seed failing (`Outcome::Error` / stage exhaustion /
+   `Unread::Data`) while another seed finishes extraction, `Unread::Io` failing
+   the action in both `budget-advance` and `budget-extract`,
    undefined-denominator shares, `each`/`every`, and `where` filtering (with
    supply capping and pre-`at(...)` timing).
 
