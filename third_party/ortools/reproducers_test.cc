@@ -460,6 +460,7 @@ TEST(ReproducersTest, LevelZeroPropagationThatCreepsEnds) {
         }
       )pb",
       &model));
+  // Default CP-SAT parameters (with probing on) as documented in README.md.
   EXPECT_EQ(InfeasibleWithinAUnit(
                 model, Parameters("num_workers: 1 max_deterministic_time: 10 "
                                   "permute_variable_randomly: false "
@@ -467,6 +468,22 @@ TEST(ReproducersTest, LevelZeroPropagationThatCreepsEnds) {
                                   "use_absl_random: false")),
             0)
       << "1: not infeasible within a unit of work; 2: out of memory";
+  // Metric-solve parameters (linearization_level: 2,
+  // keep_all_feasible_solutions_in_presolve: true) at probing levels 2 and 0.
+  for (const int probing_level : {2, 0}) {
+    SatParameters parameters = Parameters(
+        "num_workers: 1 random_seed: 1 permute_variable_randomly: false "
+        "permute_presolve_constraint_order: false use_absl_random: false "
+        "cp_model_presolve: true "
+        "keep_all_feasible_solutions_in_presolve: true "
+        "linearization_level: 2 use_objective_lb_search: true "
+        "absolute_gap_limit: 0 relative_gap_limit: 0 "
+        "max_deterministic_time: 10 max_number_of_conflicts: 100000");
+    parameters.set_cp_model_probing_level(probing_level);
+    EXPECT_EQ(InfeasibleWithinAUnit(model, parameters), 0)
+        << "probing_level=" << probing_level
+        << "; 1: not infeasible within a unit of work; 2: out of memory";
+  }
 }
 
 // One of the metric solve's first solves that crept so (README.md): the rows
@@ -540,19 +557,20 @@ TEST(ReproducersTest, AMetricSolveThatCreepsEnds) {
         }
       )pb",
       &model));
-  EXPECT_EQ(
-      InfeasibleWithinAUnit(
-          model,
-          Parameters(
-              "num_workers: 1 random_seed: 1 permute_variable_randomly: false "
-              "permute_presolve_constraint_order: false use_absl_random: false "
-              "cp_model_presolve: true "
-              "keep_all_feasible_solutions_in_presolve: true "
-              "linearization_level: 2 use_objective_lb_search: true "
-              "absolute_gap_limit: 0 relative_gap_limit: 0 "
-              "max_deterministic_time: 10 max_number_of_conflicts: 100000")),
-      0)
-      << "1: not infeasible within a unit of work; 2: out of memory";
+  for (const int probing_level : {2, 0}) {
+    SatParameters parameters = Parameters(
+        "num_workers: 1 random_seed: 1 permute_variable_randomly: false "
+        "permute_presolve_constraint_order: false use_absl_random: false "
+        "cp_model_presolve: true "
+        "keep_all_feasible_solutions_in_presolve: true "
+        "linearization_level: 2 use_objective_lb_search: true "
+        "absolute_gap_limit: 0 relative_gap_limit: 0 "
+        "max_deterministic_time: 10 max_number_of_conflicts: 100000");
+    parameters.set_cp_model_probing_level(probing_level);
+    EXPECT_EQ(InfeasibleWithinAUnit(model, parameters), 0)
+        << "probing_level=" << probing_level
+        << "; 1: not infeasible within a unit of work; 2: out of memory";
+  }
 }
 
 // A metric solve's work, its deterministic time, the same whatever hash

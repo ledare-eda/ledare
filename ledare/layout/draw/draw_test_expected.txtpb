@@ -12538,7 +12538,7 @@ cases {
     terminal: "crowded"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_childs_cells_that_hold_a_subcells_cell_are_refused_alike#0"
@@ -12634,7 +12634,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflict_is_asked_anew_of_its_room#0"
@@ -13240,7 +13240,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#1"
@@ -13275,7 +13275,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#2"
@@ -13310,7 +13310,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#3"
@@ -13345,7 +13345,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#4"
@@ -13380,7 +13380,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#5"
@@ -13415,7 +13415,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_crowded_fill_exclusion_is_found_alike#0"
@@ -13471,7 +13471,7 @@ cases {
     terminal: "refuse"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_decision_is_written_again_as_python_writes_it#0"
@@ -13499,7 +13499,7 @@ cases {
     lowerings: 1
   }
   requests: "995eee459e29f689b538b1aae0c0472b9b6cf191a9e88cff82b4fdf66adedda7"
-  requests: "76d1b408390c381fbde7ad65812ff22a521ed557c10475d027a83078b679b575"
+  requests: "02980971b2d5cd7b8ffdc7c92b0acc1d2f4b8c62971841587ec70eb5cb800206"
 }
 cases {
   name: "__main__.LoweringTest.test_a_diagram_is_lowered_alike#0"
@@ -13528,7 +13528,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_diagram_is_lowered_alike#1"
@@ -13579,7 +13579,7 @@ cases {
     last_line: "More room between the rows would let them all hold, at the least ground to m1 515 nm (placed 160): rows\' gaps=[515] nm, top to bottom."
   }
   requests: "995eee459e29f689b538b1aae0c0472b9b6cf191a9e88cff82b4fdf66adedda7"
-  requests: "5f4b6f9150b8690e649101ade12269c5dbf00bd89c8782c5e58d9bdedb59354b"
+  requests: "547b1419b01ed36591a46b209a1060cf7aff3fa7e36b9d7d656f3017f497a0c1"
   requests: "f7a5274d2de311ea71378234970f2f05bfac742b8744cb93c659bf9233b59589"
 }
 cases {
@@ -13593,7 +13593,7 @@ cases {
   failed_input: "<tmp>/tmp*/gds"
   said: "[Errno 21] Is a directory: \'<tmp>/tmp*/gds\'"
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
   written { flag: "--gds" left: DIRECTORY }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -13614,7 +13614,7 @@ cases {
   failed_input: "<tmp>/tmp*/circuit"
   said: "[Errno 21] Is a directory: \'<tmp>/tmp*/circuit\'"
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
   written {
     flag: "--gds"
     left: FILE
@@ -13821,7 +13821,7 @@ cases {
     terminal: "refuse"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_meet_on_another_net_is_refused_where_it_stands#0"
@@ -13831,7 +13831,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\n//ledare/tests/stick_block_test:drawn: transistor.stk:1:1: probe: its pins don\'t meet on \'wrong\' in the drawn cell: ground.rail is on \'s\'; ground.rail is on \'s\'\n"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_a_meets_seam_crossed_across_every_coordinate_is_no_neck#0"
@@ -13886,7 +13886,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\nincomplete utf-8 byte sequence from index 54\n"
   }
   requests: "988b43a4d7d733d8869bdb198a749e550881cac90d28498cb629843e6cd4697d"
-  requests: "1a94f02342574fae440480152d110f57a17b14a2da3c0f3b4496fdebbd4a14db"
+  requests: "b67a5bb8f3dc7a936b7c1e590838749e9eb02cdbe2c9d1877414a38d5bce4df9"
   written {
     flag: "--gds"
     left: FILE
@@ -13947,7 +13947,7 @@ cases {
     last_line: "gaps (nm): (515,), stated as (auto)"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14001,7 +14001,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\nincomplete utf-8 byte sequence from index 16\n"
   }
   requests: "62fd26058eadc899a52ad4ccd7eef4ac954e88ad770023afc6596c183bedc3cb"
-  requests: "87d1c1c7fcf8484b6e4ed968a67fd4574e60c31de259a5ad85d08b9dff0bc0be"
+  requests: "3f976059637a50ecb78a5cc9394ee3ca67a6bba078bef946b2d98f600df485a2"
   written {
     flag: "--gds"
     left: FILE
@@ -14426,7 +14426,7 @@ cases {
     lowerings: 1
   }
   requests: "5ead6b83d703c8fb8c273de8b96ac6f2a30822d3a9911be4efe4ddfcc259894b"
-  requests: "2bd62c9cbb350ad25cf6da8ca9e6695523dd59e1459117ea86a09c33c1735bb9"
+  requests: "647624b9b245dacce735483de45bcd5daa286e6641e86d75032fc7d60b050ab1"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#13"
@@ -14481,14 +14481,14 @@ cases {
     terminal: "freeze"
   }
   requests: "5ead6b83d703c8fb8c273de8b96ac6f2a30822d3a9911be4efe4ddfcc259894b"
-  requests: "2bd62c9cbb350ad25cf6da8ca9e6695523dd59e1459117ea86a09c33c1735bb9"
+  requests: "647624b9b245dacce735483de45bcd5daa286e6641e86d75032fc7d60b050ab1"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#14"
   stdout {}
   stderr {}
   requests: "5ead6b83d703c8fb8c273de8b96ac6f2a30822d3a9911be4efe4ddfcc259894b"
-  requests: "2bd62c9cbb350ad25cf6da8ca9e6695523dd59e1459117ea86a09c33c1735bb9"
+  requests: "647624b9b245dacce735483de45bcd5daa286e6641e86d75032fc7d60b050ab1"
   written { flag: "--gds" left: NOTHING }
   written {
     flag: "--cells"
@@ -14564,7 +14564,7 @@ cases {
     terminal: "relax"
   }
   requests: "3df8d22b3f101d1ff7c112bebe541bf7caab95bbf91d1b36f89d39cd891ef7e8"
-  requests: "7e42cc1dbff16c97842c839b125cbd8398612a5207c61c392295f8bc11613c62"
+  requests: "1fdb53107606ff35764fcf442b84fea449dcc831a790e7bb00840aabc550a95c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_statement_in_a_strings_line_is_quoted_alike#0"
@@ -14677,7 +14677,7 @@ cases {
     terminal: "refuse"
   }
   requests: "9f9a900b944a127dad90bc814cc71aed526c12c74c14c199bc56939f72e19faa"
-  requests: "b4ed834baf7d1bcd0a261ee6890de292297c093df7092b49cee1673d3db6964c"
+  requests: "c0345a09fa040874a41e46d62712d9361ac73ee1b198ffd3dfde1ce46f21855e"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_device_that_its_part_doesnt_own_is_refused_alike#1"
@@ -14689,7 +14689,7 @@ cases {
     last_line: "gaps (nm): (515,), stated as (auto)"
   }
   requests: "9f9a900b944a127dad90bc814cc71aed526c12c74c14c199bc56939f72e19faa"
-  requests: "b4ed834baf7d1bcd0a261ee6890de292297c093df7092b49cee1673d3db6964c"
+  requests: "c0345a09fa040874a41e46d62712d9361ac73ee1b198ffd3dfde1ce46f21855e"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15269,7 +15269,7 @@ cases {
     }
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_an_apply_that_fails_partway_ends_alike#1"
@@ -15299,7 +15299,7 @@ cases {
     }
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_an_apply_that_fails_partway_ends_alike#2"
@@ -15331,7 +15331,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_an_end_room_past_64_bits_ends_as_the_pythons_overflow#0"
@@ -15366,7 +15366,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_an_infinite_stated_pin_ends_alike#0"
@@ -15455,7 +15455,7 @@ cases {
     terminal: "freeze"
   }
   requests: "89f8ea17d5eae6669d5492897933793e5b3885fe504dd101dd90a9d301b79030"
-  requests: "68013c53de5dfc927b23a4ae335ff819e8ddace6cb4c21e4cd434d83e634c883"
+  requests: "85915fd71ad6663fe65ff16e4f569b9824134849e6873585ae9c87ec7093ed08"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#0"
@@ -15509,7 +15509,7 @@ cases {
     terminal: "refuse"
   }
   requests: "89f8ea17d5eae6669d5492897933793e5b3885fe504dd101dd90a9d301b79030"
-  requests: "68013c53de5dfc927b23a4ae335ff819e8ddace6cb4c21e4cd434d83e634c883"
+  requests: "85915fd71ad6663fe65ff16e4f569b9824134849e6873585ae9c87ec7093ed08"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#1"
@@ -15564,7 +15564,7 @@ cases {
     terminal: "refuse"
   }
   requests: "89f8ea17d5eae6669d5492897933793e5b3885fe504dd101dd90a9d301b79030"
-  requests: "68013c53de5dfc927b23a4ae335ff819e8ddace6cb4c21e4cd434d83e634c883"
+  requests: "85915fd71ad6663fe65ff16e4f569b9824134849e6873585ae9c87ec7093ed08"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#2"
@@ -15620,7 +15620,7 @@ cases {
     terminal: "refuse"
   }
   requests: "89f8ea17d5eae6669d5492897933793e5b3885fe504dd101dd90a9d301b79030"
-  requests: "68013c53de5dfc927b23a4ae335ff819e8ddace6cb4c21e4cd434d83e634c883"
+  requests: "85915fd71ad6663fe65ff16e4f569b9824134849e6873585ae9c87ec7093ed08"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#3"
@@ -15676,7 +15676,7 @@ cases {
     terminal: "refuse"
   }
   requests: "89f8ea17d5eae6669d5492897933793e5b3885fe504dd101dd90a9d301b79030"
-  requests: "68013c53de5dfc927b23a4ae335ff819e8ddace6cb4c21e4cd434d83e634c883"
+  requests: "85915fd71ad6663fe65ff16e4f569b9824134849e6873585ae9c87ec7093ed08"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_records_are_written_alike#0"
@@ -15732,7 +15732,7 @@ cases {
     terminal: "freeze"
   }
   requests: "89f8ea17d5eae6669d5492897933793e5b3885fe504dd101dd90a9d301b79030"
-  requests: "68013c53de5dfc927b23a4ae335ff819e8ddace6cb4c21e4cd434d83e634c883"
+  requests: "85915fd71ad6663fe65ff16e4f569b9824134849e6873585ae9c87ec7093ed08"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_records_are_written_alike#1"
@@ -15788,7 +15788,7 @@ cases {
     terminal: "freeze"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_g13s_finishing_is_drawn_alike#0"
@@ -15844,7 +15844,7 @@ cases {
     terminal: "freeze"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_g13s_finishing_is_drawn_alike#1"
@@ -15898,7 +15898,7 @@ cases {
     terminal: "freeze"
   }
   requests: "995eee459e29f689b538b1aae0c0472b9b6cf191a9e88cff82b4fdf66adedda7"
-  requests: "5f4b6f9150b8690e649101ade12269c5dbf00bd89c8782c5e58d9bdedb59354b"
+  requests: "547b1419b01ed36591a46b209a1060cf7aff3fa7e36b9d7d656f3017f497a0c1"
 }
 cases {
   name: "__main__.LoweringTest.test_rows_placed_again_at_a_decision_are_drawn_on_alike#0"
@@ -15926,7 +15926,7 @@ cases {
     lowerings: 1
   }
   requests: "995eee459e29f689b538b1aae0c0472b9b6cf191a9e88cff82b4fdf66adedda7"
-  requests: "5f4b6f9150b8690e649101ade12269c5dbf00bd89c8782c5e58d9bdedb59354b"
+  requests: "547b1419b01ed36591a46b209a1060cf7aff3fa7e36b9d7d656f3017f497a0c1"
 }
 cases {
   name: "__main__.LoweringTest.test_single_cuts_stated_after_the_rows_place_them_again_alike#0"
@@ -16100,7 +16100,7 @@ cases {
   stdout {}
   stderr {}
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
   written {
     flag: "--gds"
     left: FILE
@@ -16156,7 +16156,7 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "05c959ecbf9a7692ba39cc9eb0c8dddc0608bb064e7f35d3645bfb2e055aa1a4"
+    sha256: "4a407db72212cfa0d5ffb3c17b80d57c99d2f075c8f9b9930233509126d5b991"
     size: 19066
   }
   written {
@@ -16193,14 +16193,14 @@ cases {
     lowerings: 1
   }
   requests: "d9fe08d7df2134acb126a9c1b7842e1c1922f0eabc28dae70f813086c2e204a2"
-  requests: "77eb4201150b11053a99dd77ed950c16d23db5df326d2291fb800e52dbeca7b2"
+  requests: "336c14ddb2c0d0f8c18ec517a294d6b146091903a1d4a59b36e7f62a08f122ee"
 }
 cases {
   name: "__main__.LoweringTest.test_the_files_are_written_alike#0"
   stdout {}
   stderr {}
   requests: "89f8ea17d5eae6669d5492897933793e5b3885fe504dd101dd90a9d301b79030"
-  requests: "68013c53de5dfc927b23a4ae335ff819e8ddace6cb4c21e4cd434d83e634c883"
+  requests: "85915fd71ad6663fe65ff16e4f569b9824134849e6873585ae9c87ec7093ed08"
   written {
     flag: "--gds"
     left: FILE
@@ -16259,7 +16259,7 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "c2ee90f0f808a1664e0a940ebf77d6517d86fc97cddb5ebf14d0a6b4db8d7622"
+    sha256: "601817f1b09112a7a4817c23357c2f420bd4dd46ad2dbb7c1e13a69db5af91d9"
     size: 11363
   }
   written {
@@ -16274,7 +16274,7 @@ cases {
   stdout {}
   stderr {}
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
   written {
     flag: "--gds"
     left: FILE
@@ -16330,7 +16330,7 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "b601d6db0d1babac36cf8ba85b5afe88352e1d9605d3eb15967d73ca45cb48b4"
+    sha256: "fd368ba732f80b410cde7b89d91c0864518c2c8822bad1973a06f010d3485b3f"
     size: 19044
   }
   written {
@@ -16345,7 +16345,7 @@ cases {
   stdout {}
   stderr {}
   requests: "988b43a4d7d733d8869bdb198a749e550881cac90d28498cb629843e6cd4697d"
-  requests: "1a94f02342574fae440480152d110f57a17b14a2da3c0f3b4496fdebbd4a14db"
+  requests: "b67a5bb8f3dc7a936b7c1e590838749e9eb02cdbe2c9d1877414a38d5bce4df9"
   written {
     flag: "--gds"
     left: FILE
@@ -16401,7 +16401,7 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "b453e8eb2fc82b604497e4bc436390c7951d2aea86f56ae53449d7ffdfad05cf"
+    sha256: "f9b7565bed6df59cb9966454b2721c65cfe9e84c099324c479c204085fc8be99"
     size: 18920
   }
   written {
@@ -16419,7 +16419,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\ngf180mcuD has no pin layers for poly\n"
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -16464,7 +16464,7 @@ cases {
     lowerings: 1
   }
   requests: "1a36f0a0b2fe08fb246000243a3add064a5e7a10c2aa981b7fd48179c8ac5442"
-  requests: "11b1c668471821d1430928b0d5e3af0faef324da87dc99478c14219c648dca66"
+  requests: "e4e09943c896b1a52827134a3ddc47c8648996d912dea0dddc8fe165848bdd3a"
 }
 cases {
   name: "__main__.LoweringTest.test_the_lowerings_limits_reach_each_request_the_rooms_too#0"
@@ -16544,7 +16544,7 @@ cases {
     terminal: "refuse"
   }
   requests: "2459195f833e7798495f7b3eafac7407c29b443fa6bf8566409f2407833a0bd0"
-  requests: "1ae30577465493ecdb0194b81ef20b570d91e1e94b121eca9451c2b12f308203"
+  requests: "899b431d1296ec9b57824864738d0172ad99453ae0b2e42fbcbd84580fb6b03f"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_checked_alike#1"
@@ -16601,7 +16601,7 @@ cases {
     terminal: "freeze"
   }
   requests: "cdd8aa266cec64216f9513fead33b5dcafad28965270cc8ff25e8491802b9413"
-  requests: "49018a141a03aa2a4dff8a1d5d51f895d0e8c07ab08338eadeb58ef60a9a711b"
+  requests: "166f53b9c66810ac6808fed470d90939c731fd4273c188f55f0ebc1905c53aab"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_checked_alike#2"
@@ -16657,7 +16657,7 @@ cases {
     terminal: "refuse"
   }
   requests: "3626595bc2c02679ecfffb32c785a00bd53530060ca92916e37d78b0fc679198"
-  requests: "674f7132fa88df78afdd27aabb6d023de272846e48e46022ef3bbd08d8510f07"
+  requests: "05d00424e4c8a1828e4641d7f5408487c2708904b559ba489e33b40c9bf434f0"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_recorded_alike#0"
@@ -16713,7 +16713,7 @@ cases {
     terminal: "freeze"
   }
   requests: "680860e59ffb78475ff755666cbd67b23267f69d5e94cd3d1de58fb16462c76c"
-  requests: "3365c92d26020055a3e87b22926f9e3e8c67a9b93ac48bc42b95167c679935ed"
+  requests: "d66738175c1b630770b0d95a947b667cfef2c3cfcc0e1ee574a883ec58e55b9a"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_recorded_alike#1"
@@ -16769,7 +16769,7 @@ cases {
     terminal: "freeze"
   }
   requests: "5b4053d474eb11a46449bc6d43fe2619aa08b56c0080c7bc8fa8b45550f7fdd9"
-  requests: "19af6b1087c4d3fac07579b55027eebfa7ed79a87232a9e0bbecd15ceb0fc0f3"
+  requests: "3554797abdfbea62b73c513a6c41950dbc173bfc30b049b22e0a6b50eef38dc5"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_recorded_alike#2"
@@ -16825,7 +16825,7 @@ cases {
     terminal: "freeze"
   }
   requests: "9bf50ed181528612716baa56923e7f41e02ddc10692098599463ddbf63227755"
-  requests: "79c92bcbafd1d332a3934b199451100665cf28479f8b94ed097ee9e882825bfa"
+  requests: "29925567bb61980917fc10eacca283e9958838d8c2297892194f36ee9eb9419d"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_statements_check_raises_ends_alike#0"

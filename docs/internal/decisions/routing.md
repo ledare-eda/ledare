@@ -4205,32 +4205,32 @@ main, behind a native boundary: C++ builds each model from arrays that the
 lowering's Rust hands over, and runs a solve's levels, and a conflict's
 narrowing, in one call each, on one worker in builds (and optionally several
 workers in designer tools for `Solve`'s lead objectives and binary tie runs with
-open binaries), with presolve but without its dual reductions, with
-`use_objective_lb_search` on single-worker solves and a prepended
-`objective_lb_search_max_lp` worker in multi-worker portfolios, each after the
-first from the point before it, over a box that every drawing lies in; an
-optimum counts only where its bound proves it exactly, and every point is
-checked in exact integers.** Every solve and clearance query of `IntegerMetric`,
-and the narrowing of a conflict, go to it (the crate `cpsat`, over cpsat_c.h's C
-ABI), from the lowering's Rust. HiGHS, which it replaced, gave wrong answers
-that Ledare kept adding rules around: 1.8 to 1.10's presolve called feasible
-rows infeasible, 1.12 to 1.15.1's called worse points optimal, and 1.11.0, the
-pin, given an exactly feasible start, could stop at the root calling the start
-optimal, 7.8 % worse than the optimum (lowering step 3), which no option fixed.
-On the 11,155 metric solves that step 3 exported from the ten layouts that step
-1 profiled, CP-SAT gives every verdict and optimum that HiGHS recorded, the
-three faults' true optima, and the same point and work in every run; it took
-96.9 s of CPU on the solves with binaries, where HiGHS took 315.4 s, its worst
-98.8 s, and 20.5 s on those without, where HiGHS took 15.6 s. On every integer
-solve of main's 59 block layouts (17,885), its verdicts and optima were HiGHS's,
-so no golden moved. The boundary is native as CP-SAT's Python API, measured
-while the lowering was Python, built the models row by row, at about 1 µs a
-nonzero: 209.8 and 88.5 s on the same solves. The crate `metric` hands over the
-rows in compressed sparse rows, their bounds, the objectives, the ties and the
-columns that others determine, through the crate `cpsat` and cpsat_c.h's C ABI,
-whose calls catch every exception of the C++, so that none unwinds into Rust;
-C++ builds each `CpModelProto`, runs the levels, each objective's optimum then
-held and each tie at its least but where the rows settle it (cpsat.cc's
+open binaries), with presolve but without its dual reductions or probing
+(`cp_model_probing_level = 0`), with `use_objective_lb_search` on single-worker
+solves and a prepended `objective_lb_search_max_lp` worker in multi-worker
+portfolios, each after the first from the point before it, over a box that every
+drawing lies in; an optimum counts only where its bound proves it exactly, and
+every point is checked in exact integers.** Every solve and clearance query of
+`IntegerMetric`, and the narrowing of a conflict, go to it (the crate `cpsat`,
+over cpsat_c.h's C ABI), from the lowering's Rust. HiGHS, which it replaced,
+gave wrong answers that Ledare kept adding rules around: 1.8 to 1.10's presolve
+called feasible rows infeasible, 1.12 to 1.15.1's called worse points optimal,
+and 1.11.0, the pin, given an exactly feasible start, could stop at the root
+calling the start optimal, 7.8 % worse than the optimum (lowering step 3), which
+no option fixed. On the 11,155 metric solves that step 3 exported from the ten
+layouts that step 1 profiled, CP-SAT gives every verdict and optimum that HiGHS
+recorded, the three faults' true optima, and the same point and work in every
+run; it took 96.9 s of CPU on the solves with binaries, where HiGHS took 315.4
+s, its worst 98.8 s, and 20.5 s on those without, where HiGHS took 15.6 s. On
+every integer solve of main's 59 block layouts (17,885), its verdicts and optima
+were HiGHS's, so no golden moved. The boundary is native as CP-SAT's Python API,
+measured while the lowering was Python, built the models row by row, at about 1
+µs a nonzero: 209.8 and 88.5 s on the same solves. The crate `metric` hands over
+the rows in compressed sparse rows, their bounds, the objectives, the ties and
+the columns that others determine, through the crate `cpsat` and cpsat_c.h's C
+ABI, whose calls catch every exception of the C++, so that none unwinds into
+Rust; C++ builds each `CpModelProto`, runs the levels, each objective's optimum
+then held and each tie at its least but where the rows settle it (cpsat.cc's
 `Settled`, "The metric solve breaks its ties in the graph's order"), and returns
 the point, the optima and the work. Every solve and every clearance query ranges
 over one box: each variable without bounds of its own, all but the binaries,
@@ -4268,8 +4268,32 @@ presolve's affine relations solve at once. Its dual reductions are off
 #5552's wrong optimum was theirs. So the exported solves took 96.9 and 20.5 s,
 against 103.6 and 32.6 s with dual reductions and 72.3 and 17.5 s without
 presolve, a cost small against the layouts' own time (step 1's ten drew alike),
-and the most that one took was 1.574 deterministic units and 216 conflicts. The
-pin is a commit of main after 9.15 that holds the fixes of those answers
+and the most that one took was 1.574 deterministic units and 216 conflicts.
+Presolve probing is also off globally (`cp_model_probing_level = 0`): with dual
+reductions already disabled, probing spends substantial deterministic work on
+big-M and difference models without improving optima or conflict cores. Across
+all 59 checked-in block layouts (102 `LoweringRequest`s, `-c opt`, on top of
+`BuildForSolve`'s exact model simplification), disabling probing cuts total
+CP-SAT deterministic work from 27.995 to 17.375 units (-37.9%, 1.61×) and total
+lowering wall time from 57.19 s to 43.51 s (-23.9%, 1.31×; e.g. `folded_cascode`
+gf180mcuD 6.644 to 4.277 units and median first-request wall 10.56 s to 8.56 s,
+`miller_ota` sky130A 3.274 to 1.267 units, `resistor_preamp` sky130A 2.233 to
+0.975 units, `ota_low_offset` sky130A 1.592 to 0.657 units) while keeping max
+conflicts unchanged at 236, all 102/102 `Result` messages byte-identical modulo
+`work`, and all 31 block layout goldens unchanged. On the 128-call corpus
+(`metric_corpus.binpb`), total work drops from 4.545 to 3.730 units (-17.9%;
+`Narrow` 3.662 to 2.819 units, -23.0%; `Minimize` 0.883 to 0.911 units, +0.028
+units across 64 calls; `cpsat_rust_test` wall time 5.32 s to 3.12 s) with zero
+outcome, optimum, solve-count, or conflict-core changes (three untied `Minimize`
+calls — `double_tail_authored_sky130A` #90, `quad_start` #0, and
+`two_quads_start` #1 — move to alternate optimal points at the same objective
+value). It also speeds up tricky and freed-order (`--free=*`) solves with
+identical drawn geometry: `order_row_track_far` 2.77 s to 1.01 s (2.74×),
+`expansion_e2_test` 90.13 s to 33.22 s (2.71×), `strongarm` gf180mcuD `--free=*`
+on 1 worker 47.20 s to 4.15 s (11.4×), `miller_ota` gf180mcuD `--free=*` on 4
+workers 9.07 s to 4.54 s (2.00×), and `current_dac` sky130A `--free=*` on 4
+workers (limits 200/400) 47.89 s / 221.5 units to 44.55 s / 192.1 units. The pin
+is a commit of main after 9.15 that holds the fixes of those answers
 (google/or-tools#5552, #5293 and #5564), of others in cuts and the LP, and of
 level-zero propagation that crept across the box until it ran out of memory;
 //third_party/ortools patches it, a test of its own holds the issues'
@@ -4327,7 +4351,12 @@ presolve, the structure of the open choices' solves); presolve off, as at first,
 for the speed above and as all three of 9.15's wrong answers were in presolve
 (the stall above, and a clock that doesn't count it, on a path that CP-SAT is
 less often run on); presolve with its dual reductions (their rounds above; the
-corpus's solves took longer in all with them); turning `use_objective_lb_search`
+corpus's solves took longer in all with them); keeping CP-SAT's default presolve
+probing (`cp_model_probing_level = 2`, which spends 61% more deterministic work
+across checked-in blocks and slows `order_row_track_far` and freed-order solves
+above) or disabling probing only in `Solve` (forfeits the 23.0% `Narrow` speedup
+and splits the single pinned `SatParameters` configuration for a 0.028-unit
+difference across 64 tiny `Minimize` calls); turning `use_objective_lb_search`
 off on 1 worker (hangs `order_row_track_far` >1,000 s in linear scan across the
 ±2^31 box); forcing `use_objective_lb_search(true)` on every worker of a
 multi-worker portfolio (stalls freed-order big-M solves such as `current_dac`
