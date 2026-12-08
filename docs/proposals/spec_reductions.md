@@ -5,12 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a spec holds figures across its conditions
 
-Status: proposed on 2026-12-07, with its [steps](#steps); step 1 (`every`
-becomes `worst`) is implemented (step 0, the reading test with a designer, is
-not part of step 1). [Down to the waveform](#down-to-the-waveform) states two
-other problems that meet this one, exploring a circuit's simulations and the
-size of the cache, and what they ask of this design; each is a proposal of its
-own to write.
+Status: proposed on 2026-12-07, with its [steps](#steps); step 1 is built.
+[Down to the waveform](#down-to-the-waveform) states two other problems that
+meet this one, exploring a circuit's simulations and the size of the cache, and
+what they ask of this design; each is a proposal of its own to write.
 
 A downstream converter's comparator asked for it: its contract bounds the
 kickback at every input, which its spec holds, and the kickback's

@@ -1110,10 +1110,9 @@ A form of an earlier version of the format is refused with what to write now:
 `parameters.bias_current` with `p().bias_current`, a fixture named by a string
 with its name, `open_loop(common_mode = ...)` with
 `testbench(open_loop, common_mode = ...)`, `bench.offset` with `bench().offset`,
-`at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, `every(...)` with
-`worst(...)`, and an entry's comment with `doc = "..."`. A formula's errors
-stand where it reads what it can't, or at its name where it is bound twice or
-read nowhere.
+`at = condition(...)` with `at = pvt(...)`, `pi` with `pi()`, and an entry's
+comment with `doc = "..."`. A formula's errors stand where it reads what it
+can't, or at its name where it is bound twice or read nowhere.
 
 ```text
 ota_low_offset.spec:2:1: the formula gradient_budget is read nowhere: read it, or remove it

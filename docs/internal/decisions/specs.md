@@ -2945,27 +2945,26 @@ fixtures and measurements, each with its name, in the file's order, and a test's
 measures and a fixture's parameters, each a name and what it labels. A form of
 an earlier version is refused with what to write now: `parameters.x` with
 `p().x`, `bench.offset` with `bench().offset`, a fixture's string with its name,
-`pi` with `pi()`, `every(...)` with `worst(...)`, and a dict of measures or of a
-fixture's parameters with its first entry labelled, `{"curve": ...}` with
-`[curve := ...]`. *Rejected:* the scopes and the format's own names as reserved
-names, `parameters.x`, `condition.vdd`, `layout.area`, `pi`, as the format had
-(a word's name was barred to authors, and each word added would bar one more and
-break the files that had used it); names as strings, `"follower"`, as the format
-had (two kinds of name for one thing, as a fixture was a string where an
-instance used it and a dict's key where a bench defined it); a test's measures
-and a fixture's parameters as a dict's keys,
-`measures = {"curve": bench().transfer_curve}`, as the format had until
-2026-11-23 (the same two kinds of name for one thing, a string where it was
-bound and a bare name where it was read); a test as a top-level `def`, its
-measures bound in its body, as Stick's subcells (a file that reads as a Python
-script promises what the format refuses, a loop, a condition, a helper, an
-argument); measures bound at the file's top (a test's measurements would stand
-apart from it, and the names that tests share would need renaming apart);
-`measures(curve = ...)` (a keyword, which Stick's rule keeps for a word's);
-every measure named apart in the file, so that Python's reading of a name bound
-once holds too (seven blocks' specs and a fixture of Ledare's renamed, for what
-the rule of a test's scope already says); `p.x` without brackets (a bare name
-would be a word's, not the file's).
+`pi` with `pi()`, and a dict of measures or of a fixture's parameters with its
+first entry labelled, `{"curve": ...}` with `[curve := ...]`. *Rejected:* the
+scopes and the format's own names as reserved names, `parameters.x`,
+`condition.vdd`, `layout.area`, `pi`, as the format had (a word's name was
+barred to authors, and each word added would bar one more and break the files
+that had used it); names as strings, `"follower"`, as the format had (two kinds
+of name for one thing, as a fixture was a string where an instance used it and a
+dict's key where a bench defined it); a test's measures and a fixture's
+parameters as a dict's keys, `measures = {"curve": bench().transfer_curve}`, as
+the format had until 2026-11-23 (the same two kinds of name for one thing, a
+string where it was bound and a bare name where it was read); a test as a
+top-level `def`, its measures bound in its body, as Stick's subcells (a file
+that reads as a Python script promises what the format refuses, a loop, a
+condition, a helper, an argument); measures bound at the file's top (a test's
+measurements would stand apart from it, and the names that tests share would
+need renaming apart); `measures(curve = ...)` (a keyword, which Stick's rule
+keeps for a word's); every measure named apart in the file, so that Python's
+reading of a name bound once holds too (seven blocks' specs and a fixture of
+Ledare's renamed, for what the rule of a test's scope already says); `p.x`
+without brackets (a bare name would be a word's, not the file's).
 
 **A bench or a spec binds formulas at its top, `name = <expression>`, as a stick
 diagram does, by the user's decision of 2026-11-19: a name for a value, which
@@ -4495,10 +4494,9 @@ a repeated role's, and stays one, so a list of values is a list of expressions,
 an `Expression` is its text, which may come to write a list or a table as the
 evaluator gains them, so no field is shaped on the premise that each is one
 scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
-`every(...)` became `worst(...)` in proposals/spec_reductions.md, step 1), the
-reader refuses the earlier form with what to write instead while keeping the
-model's and report's proto field names (`Expectation.every`,
-`Measurement.every`).
+`every` became `worst` in proposals/spec_reductions.md, step 1), the old word is
+simply gone, while the model's and report's proto field names
+(`Expectation.every`, `Measurement.every`) stay.
 
 ## The runner
 

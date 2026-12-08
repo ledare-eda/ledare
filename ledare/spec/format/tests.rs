@@ -760,59 +760,6 @@ fn a_form_of_an_earlier_version_is_refused_with_what_to_write() {
             "bench:7:25: an attribute or a key of anything but a name or a word: a path is a name's, as loop.phase_margin or currents[\"VDD\"], or a word's, of p(), r(), condition(), layout(), process(), pdk() and schematic()"
         ]
     );
-    // every(...) was renamed to worst(...).
-    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
-    assert_eq!(
-        spec_with(
-            kick,
-            "at_most(every(step.errors), q(\"0.1 1\"), label = \"error\")"
-        ),
-        [
-            "spec:48:31: every(...) is now worst(...): write worst(step.errors), which holds every element and records the one nearest failing"
-        ]
-    );
-    assert_eq!(
-        spec_with(
-            kick,
-            "is_true(every(step.steps.settled), label = \"settled\")"
-        ),
-        [
-            "spec:48:31: every(...) is now worst(...): write worst(step.steps.settled), which holds every element and records the one nearest failing"
-        ]
-    );
-    assert_eq!(
-        spec_with(
-            kick,
-            "at_most(every({\"a\": step.kick}), r().max_offset, label = \"kick\")"
-        ),
-        [
-            "spec:48:31: every(...) is now worst(...): write worst(...), which holds every element and records the one nearest failing"
-        ]
-    );
-    assert_eq!(
-        spec_with(kick, "at_most(every(), r().max_offset, label = \"kick\")"),
-        [
-            "spec:48:31: every(...) is now worst(...): write worst(...), which holds every element and records the one nearest failing"
-        ]
-    );
-    assert_eq!(
-        spec_with(
-            kick,
-            "at_most(every(\nstep.errors\n), q(\"0.1 1\"), label = \"error\")"
-        ),
-        [
-            "spec:48:31: every(...) is now worst(...): write worst(step.errors), which holds every element and records the one nearest failing"
-        ]
-    );
-    assert_eq!(
-        spec_with(
-            kick,
-            "at_most(every(step.errors\n+ step.errors), q(\"0.1 1\"), label = \"error\")"
-        ),
-        [
-            "spec:48:31: every(...) is now worst(...): write worst(...), which holds every element and records the one nearest failing"
-        ]
-    );
 }
 
 #[test]

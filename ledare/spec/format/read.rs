@@ -2683,30 +2683,6 @@ impl<'t> Reader<'t> {
                     every = true;
                     path
                 }
-                Py::Call(call) if index == 0 && word_of(call) == Some(FORMER_WORST) => {
-                    let written = match (
-                        call.arguments.args.as_ref(),
-                        call.arguments.keywords.as_ref(),
-                    ) {
-                        ([arg], []) if !matches!(arg, Py::Dict(_)) => {
-                            let range = arg.range();
-                            let inner =
-                                &self.text[range.start().to_usize()..range.end().to_usize()];
-                            if !inner.contains('\n') {
-                                format!("worst({inner})")
-                            } else {
-                                "worst(...)".to_string()
-                            }
-                        }
-                        _ => "worst(...)".to_string(),
-                    };
-                    return self.fail(
-                        call.range(),
-                        format!(
-                            "every(...) is now worst(...): write {written}, which holds every element and records the one nearest failing"
-                        ),
-                    );
-                }
                 Py::Call(call) if index == 0 && word_of(call) == Some(SUM) => {
                     let read = &call.arguments;
                     let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
@@ -2817,9 +2793,6 @@ pub(crate) const EACH: &str = "each";
 /// limit, one measurement of the one nearest failing:
 /// `worst(curve.current_budget)`.
 pub(crate) const WORST: &str = "worst";
-
-/// The earlier word for `worst(...)`, refused with what to write now.
-const FORMER_WORST: &str = "every";
 
 /// The word of an expectation's value of the sum of several figures, one
 /// measurement: `sum(abs(layout().coupling["ibias"]))`.
