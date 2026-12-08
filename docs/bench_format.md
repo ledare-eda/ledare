@@ -796,13 +796,13 @@ spec(
   derived name may not duplicate another derived name, a measure of the same
   test or a formula of the spec, may not refer to itself or a later derived
   value, and must be read somewhere in the test. Another test may reuse the same
-  derived name. Each derived value and each new collection reduction
-  (`greatest(...)`, `least(...)`, `peak_to_peak(...)`) holds at most one
-  reduction (a collection reduction or a statistic; a second reduction reads a
-  derived value from the first, and nothing reduces a Monte Carlo estimate);
-  outside `derived` and those reductions, existing forms such as arithmetic
-  combining gradient sensitivities or `sum(...)` over a gradient sensitivity
-  remain accepted.
+  derived name. Each derived value holds at most one reduction (a collection
+  reduction or a statistic; never both, and never two statistics; a second
+  reduction reads a derived value from the first, and nothing reduces a Monte
+  Carlo estimate). Outside `derived`, expectations keep every form accepted
+  without `derived` — including arithmetic combining gradient sensitivities, and
+  `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
+  `peak_to_peak(...)` around a gradient sensitivity.
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
@@ -875,11 +875,11 @@ spec(
   it adds no statistic of Monte Carlo samples (and inside `derived`, no
   statistic at all), and none of a collection of none. `greatest`, `least` and
   `peak_to_peak` take `sum`'s operands, one measurement whose label names no
-  key, refusing a dict literal, any statistic (Monte Carlo or gradient
-  sensitivity), `is_true(...)`, and (at run time) an empty collection:
-  `greatest` and `least` return the greatest and least figures in their
-  operand's unit, and `peak_to_peak` returns the greatest less the least in the
-  unit of its operand's differences (`K` of `degC`, `dB` of a level, the
+  key, refusing a dict literal, a statistic of Monte Carlo samples (and inside
+  `derived`, any statistic), `is_true(...)`, and (at run time) an empty
+  collection: `greatest` and `least` return the greatest and least figures in
+  their operand's unit, and `peak_to_peak` returns the greatest less the least
+  in the unit of its operand's differences (`K` of `degC`, `dB` of a level, the
   operand's own unit otherwise), converting mixed-unit members into the first
   member's unit before comparing. When written directly as an expectation's
   value, each records the member or members that set the value in

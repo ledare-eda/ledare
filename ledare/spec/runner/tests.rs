@@ -4393,9 +4393,9 @@ fn needs_layout_and_limit_units_walk_through_derived_values() {
 #[test]
 fn combined_gradient_sensitivities_plan_as_on_main() {
     // Regression: arithmetic combining two gradient sensitivities (e.g.
-    // summing threshold and current-factor contributions) and `sum` over a
-    // gradient sensitivity plan cleanly outside `derived` and the new
-    // collection reductions.
+    // summing threshold and current-factor contributions) and
+    // `sum`/`greatest`/`least`/`peak_to_peak` over a gradient sensitivity plan
+    // cleanly outside `derived`.
     let tests = r#"
         "slopes": test(
             measures = [cases := gradients(bench().gain)],
@@ -4410,6 +4410,21 @@ fn combined_gradient_sensitivities_plan_as_on_main() {
                     sum(threshold_sensitivity(cases.errors)),
                     q("1 V/(V/m)"),
                     label = "gradient_sum",
+                ),
+                at_most(
+                    greatest(threshold_sensitivity(cases.errors)),
+                    q("1 V/(V/m)"),
+                    label = "gradient_greatest",
+                ),
+                at_least(
+                    least(threshold_sensitivity(cases.errors)),
+                    q("-1 V/(V/m)"),
+                    label = "gradient_least",
+                ),
+                at_most(
+                    peak_to_peak(threshold_sensitivity(cases.errors)),
+                    q("1 V/(V/m)"),
+                    label = "gradient_pp",
                 ),
             ],
         ),

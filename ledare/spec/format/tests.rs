@@ -7453,8 +7453,7 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
         ]
     );
 
-    // One reduction per expression in `derived` and the new collection
-    // reductions (`greatest`, `least`, `peak_to_peak`):
+    // One reduction per `derived` entry:
     // 1. Two statistics in one `derived` entry are refused.
     assert!(
         with_derived(
@@ -7472,32 +7471,21 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
         .iter()
         .any(|d| d.contains("a derived value holds at most one reduction, and this reads both sigma(...) and mean(...)")),
     );
-    // 2. Collection reduction wrapping a gradient sensitivity in `derived`
-    //    or in `greatest`/`least`/`peak_to_peak` expectations is refused.
-    assert!(
-        with_derived(
-            "bad := greatest(threshold_sensitivity(shifts.levels))",
-            "at_most(bad, q(\"1 V/(V/m)\"), label = \"k\")"
-        )
-        .iter()
-        .any(|d| d.contains("an expression holds at most one reduction, and greatest(...) holds threshold_sensitivity(...)")),
-    );
-    assert!(
-        with_derived(
-            "bad := sum(threshold_sensitivity(shifts.levels))",
-            "at_most(bad, q(\"1 V/(V/m)\"), label = \"k\")"
-        )
-        .iter()
-        .any(|d| d.contains("an expression holds at most one reduction, and sum(...) holds threshold_sensitivity(...)")),
-    );
-    assert!(
-        spec_with(
-            "at_most(step.kick, r().max_offset, label = \"kick\")",
-            "at_most(greatest(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"k\")"
-        )
-        .iter()
-        .any(|d| d.contains("an expression holds at most one reduction, and greatest(...) holds threshold_sensitivity(...)")),
-    );
+    // 2. Collection reduction wrapping a gradient sensitivity inside `derived`
+    //    is refused.
+    for word in ["sum", "greatest", "least", "peak_to_peak"] {
+        assert!(
+            with_derived(
+                &format!("bad := {word}(threshold_sensitivity(shifts.levels))"),
+                "at_most(bad, q(\"1 V/(V/m)\"), label = \"k\")"
+            )
+            .iter()
+            .any(|d| d.contains(&format!(
+                "a derived value holds at most one reduction, and {word}(...) holds threshold_sensitivity(...)"
+            ))),
+            "{word} inside derived should be refused",
+        );
+    }
     // 3. Collection reduction wrapping a Monte Carlo statistic in derived.
     assert!(
         with_derived(
@@ -7507,10 +7495,9 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
         .iter()
         .any(|d| d.contains("greatest(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples")),
     );
-    // 4. Regression: forms accepted on main outside `derived` and the new
-    //    collection reductions stay accepted — including arithmetic combining
-    //    two gradient sensitivities (e.g. summing threshold and current-factor
-    //    offset contributions), `each`/`worst`/`sum` over gradient
+    // 4. Regression: every form accepted on main outside `derived` stays
+    //    accepted — including arithmetic combining two gradient sensitivities,
+    //    `each`/`worst`/`sum`/`greatest`/`least`/`peak_to_peak` over gradient
     //    sensitivities, and gradient sensitivities in limits.
     let combined_gradient_forms = replaced(
         SPEC,
@@ -7521,6 +7508,9 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
             "                at_most(worst(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_worst\"),\n",
             "                at_most(sum(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_sum_all\"),\n",
             "                at_most(sum(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"grad_sum_one\"),\n",
+            "                at_most(greatest(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"grad_greatest\"),\n",
+            "                at_least(least(threshold_sensitivity(shifts.levels)), q(\"-1 V/(V/m)\"), label = \"grad_least\"),\n",
+            "                at_most(peak_to_peak(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"grad_pp\"),\n",
             "                within(threshold_sensitivity(shifts.levels[\"out\"]), threshold_sensitivity(shifts.levels[\"out\"]), q(\"1 V/(V/m)\"), label = \"grad_limit\")",
         ),
     );

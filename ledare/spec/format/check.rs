@@ -1419,7 +1419,7 @@ impl Checker<'_> {
                     file,
                     stat_at.or_else(|| At::of(&expression.place)),
                     format!(
-                        "an expression holds at most one reduction, and {word}(...) holds {stat}(...): derive one in derived = [...] and read it in the other"
+                        "a derived value holds at most one reduction, and {word}(...) holds {stat}(...)"
                     ),
                 );
                 None
@@ -4540,7 +4540,7 @@ impl Checker<'_> {
                     );
                 }
                 let valued = self
-                    .crossed_value(file, word, &expectation.value, &scope, true)
+                    .crossed_value(file, word, &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma));
                 if expectation.peak_to_peak {
                     valued.map(|(unit, sigma)| {

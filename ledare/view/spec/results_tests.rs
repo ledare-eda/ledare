@@ -3712,6 +3712,232 @@ spec(
         assert_close(&lin1_c1.values, &[0.2, 0.3, 0.4]);
         assert_eq!(lin1_c1.axis, "spread");
     }
+
+    #[test]
+    fn derived_gradient_term_around_and_inside_monte_carlo_matches_inline_histogram() {
+        // Both placements of a derived gradient sensitivity term alongside a
+        // Monte Carlo mean must keep the histogram and match inline/runner
+        // semantics:
+        // 1. Outside `mean`: `abs(mu + gradient_offset)` and
+        //    `abs(gradient_offset + mu)` select the Monte Carlo statistic
+        //    (never the gradient sensitivity) and match inline
+        //    `abs(mean(m.gain) + abs(threshold_sensitivity(cases.gain)) * ...)`.
+        // 2. Inside `mean`'s argument: `abs(mean(m.gain + gradient_offset))`
+        //    evaluates `gradient_offset` through the runner's `Evaluation::derived`
+        //    with the runner's own gradient sensitivity semantics, producing
+        //    all shifted samples with no evaluation note.
+        use buffa::{DecodeOptions, MessageField};
+        use spec_fixtures::load::{Block, Text, loaded};
+        use spec_report_rust_proto::ledare::{
+            ExpectationSummary, SpecReport, spec_report::Netlist,
+        };
+        use spec_runner::evaluation::Evaluation;
+        use spec_runner::figures::{ExpectedResults, Extracted};
+
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "        \"area\": test(",
+                    concat!(
+                        "        \"mc_and_grad\": test(\n",
+                        "            conditions = corners(\"tt\"),\n",
+                        "            measures = [\n",
+                        "                m := monte_carlo(bench().gain, samples = 3),\n",
+                        "                cases := gradients(bench().gain),\n",
+                        "            ],\n",
+                        "            derived = [\n",
+                        "                gradient_offset := abs(threshold_sensitivity(cases.gain)) * process().threshold_gradient,\n",
+                        "                mu := mean(m.gain),\n",
+                        "            ],\n",
+                        "            expect = [\n",
+                        "                at_most(abs(mean(m.gain) + abs(threshold_sensitivity(cases.gain)) * process().threshold_gradient), q(\"50 V/V\"), label = \"inline_out\"),\n",
+                        "                at_most(abs(abs(threshold_sensitivity(cases.gain)) * process().threshold_gradient + mean(m.gain)), q(\"50 V/V\"), label = \"inline_rev\"),\n",
+                        "                at_most(abs(mu + gradient_offset), q(\"50 V/V\"), label = \"derived_out\"),\n",
+                        "                at_most(abs(gradient_offset + mu), q(\"50 V/V\"), label = \"derived_rev\"),\n",
+                        "                at_most(abs(mean(m.gain + gradient_offset)), q(\"50 V/V\"), label = \"derived_in\"),\n",
+                        "            ],\n",
+                        "        ),\n",
+                        "        \"area\": test(",
+                    ),
+                )
+                .into_boxed_str(),
+        );
+        // Build 3 Monte Carlo samples + 16 gradient cases where `gain` varies
+        // linearly with the x threshold gradient (slope 2.0 (V/V)/(V/m)) so
+        // `abs(threshold_sensitivity(cases.gain)) * 10 V/m = 20 V/V` (exact,
+        // non-zero shift easy to verify).
+        let pdk = crate::testing::pdk();
+        let nom_cond = spec_fixtures::conditions::Condition::default();
+        let grad_cases = spec_fixtures::conditions::gradients(&nom_cond);
+        assert_eq!(grad_cases.len(), 16);
+        let mut entries: Vec<(String, Outcome)> = vec![
+            ("mc_and_grad/0/m/0".into(), probe_result(2.0, 1.0, &[0.1])),
+            ("mc_and_grad/0/m/1".into(), probe_result(2.2, 1.0, &[0.2])),
+            ("mc_and_grad/0/m/2".into(), probe_result(2.4, 1.0, &[0.3])),
+        ];
+        for (i, case) in grad_cases.iter().enumerate() {
+            let g = case.gradient.as_ref().expect("gradient case");
+            let g_val = if g.parameter == "threshold" && g.polarity == "nmos" && g.dx == 1.0 {
+                5.0 + 2.0 * g.size
+            } else {
+                5.0
+            };
+            entries.push((
+                format!("mc_and_grad/0/cases/{i}"),
+                probe_result(g_val, 1.0, &[0.1]),
+            ));
+        }
+        let extracted_bytes = extracted(
+            entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        // Evaluate with a BlockUnderTest carrying `threshold_gradient = 10 V/m`,
+        // matching a post-layout check.
+        let descriptors = crate::testing::descriptors();
+        let pool = std::sync::Arc::new(
+            buffa_descriptor::DescriptorPool::new(descriptors.clone()).expect("pool"),
+        );
+        let parameters = crate::testing::message(
+            &pool,
+            crate::testing::PARAMETERS,
+            vec![("bias_current", crate::testing::quantity(&pool, 20.0, "uA"))],
+        );
+        let requirements = crate::testing::message(
+            &pool,
+            crate::testing::REQUIREMENTS,
+            vec![
+                ("load", crate::testing::quantity(&pool, 1e-12, "F")),
+                ("min_gain", crate::testing::quantity(&pool, 30.0, "dB")),
+                (
+                    "high_per_supply",
+                    buffa_descriptor::reflect::Value::F64(0.9),
+                ),
+            ],
+        );
+        let circuit = crate::testing::circuit();
+        let block = spec_fixtures::BlockUnderTest {
+            pdk: MessageField::some(pdk.clone()),
+            dut: MessageField::some(spec_fixtures::compile::Fixture {
+                testbench: MessageField::some(circuit.clone()),
+                ..Default::default()
+            }),
+            parameters,
+            requirements,
+            schematic: MessageField::some(circuit),
+            threshold_gradient: MessageField::some(crate::testing::q(10.0, "V/m")),
+            ..Default::default()
+        };
+        let loaded = loaded(
+            Text {
+                path: "test.bench",
+                text: crate::testing::BENCH,
+            },
+            Text {
+                path: "test.spec",
+                text: spec,
+            },
+            Block {
+                block: block.clone(),
+                descriptors: descriptors.clone(),
+                parameters_type: crate::testing::PARAMETERS.to_string(),
+                requirements_type: crate::testing::REQUIREMENTS.to_string(),
+                types: vec![crate::testing::probe(&descriptors)],
+            },
+        )
+        .expect("loaded");
+        let responses: spec_fixtures::protocol::Responses = DecodeOptions::new()
+            .decode_from_slice(&extracted_bytes)
+            .expect("responses");
+        let expected = ExpectedResults::from_loaded(&loaded);
+        let extracted_map =
+            Extracted::new(loaded.pool.clone(), &expected, &responses).expect("extracted");
+        let eval = Evaluation {
+            spec_file: &loaded.spec_file,
+            formulas: &loaded.spec_formulas,
+            messages: &loaded.messages,
+            block: &loaded.block,
+            extracted: &extracted_map,
+        };
+        let spec_test = loaded
+            .spec
+            .tests
+            .iter()
+            .find(|t| t.name == "mc_and_grad")
+            .expect("mc_and_grad");
+        let vdd = nom_cond.vdd(&pdk).expect("vdd");
+        let rec = eval.test(spec_test, 0, &nom_cond, vdd);
+        assert!(rec.error.is_none(), "{:?}", rec.error);
+        let runner_in_estimate = rec
+            .measurements
+            .iter()
+            .find(|m| m.label == "derived_in")
+            .and_then(|m| m.sampled.as_option())
+            .expect("derived_in sampled")
+            .estimate;
+        let mut report = SpecReport {
+            netlist: buffa::EnumValue::from(Netlist::EXTRACTED),
+            module: "amp_0".into(),
+            ..Default::default()
+        };
+        for m in &rec.measurements {
+            report.expectations.push(ExpectationSummary {
+                test: "test_mc_and_grad".into(),
+                label: m.label.clone(),
+                passed: m.passed,
+                evaluations: 1,
+                failures: i32::from(!m.passed),
+                worst: MessageField::some(m.clone()),
+                ..Default::default()
+            });
+        }
+        report.measurements = rec.measurements;
+        let check = crate::results::Check {
+            reports: vec![report],
+            extracted: extracted_bytes,
+            pool: None,
+            figures: Vec::new(),
+            block_under_test: Some(block),
+        };
+        let view = crate::testing::made_of(spec, None, Some(check)).expect("view");
+        let res = results(&view, true);
+        let sample_of = |label: &str| -> &crate::proto::Samples {
+            res.samples
+                .iter()
+                .find(|s| s.test == "mc_and_grad" && s.label == label)
+                .unwrap_or_else(|| panic!("missing samples for {label}"))
+        };
+        let inline_out = sample_of("inline_out");
+        let inline_rev = sample_of("inline_rev");
+        let derived_out = sample_of("derived_out");
+        let derived_rev = sample_of("derived_rev");
+        let derived_in = sample_of("derived_in");
+
+        for s in [inline_out, inline_rev, derived_out, derived_rev, derived_in] {
+            assert_eq!(s.error, "", "{s:?}");
+            assert_eq!(s.note, "", "{s:?}");
+            assert_eq!(s.unit, "V/V");
+        }
+        // Outside `mean`: derived forms match inline forms sample-for-sample.
+        for s in [inline_rev, derived_out, derived_rev] {
+            assert_eq!(s.values, inline_out.values);
+            assert_eq!(s.mean, inline_out.mean);
+            assert_eq!(s.sigma, inline_out.sigma);
+            assert_eq!(s.axis, "");
+        }
+        assert_eq!(inline_out.values, [2.0, 2.2, 2.4]);
+        // Inside `mean`: every sample is shifted by `gradient_offset` (20 V/V),
+        // matching the runner's own mean estimate, with `axis = "abs"`.
+        assert_eq!(derived_in.axis, "abs");
+        assert!((derived_in.mean - runner_in_estimate).abs() < 1e-12);
+        for (actual, expected_val) in derived_in.values.iter().zip([22.0, 22.2, 22.4]) {
+            assert!(
+                (actual - expected_val).abs() < 1e-9,
+                "{actual} vs {expected_val}"
+            );
+        }
+    }
 }
 
 /// The limit of a line that its check holds nothing of: its expectation's

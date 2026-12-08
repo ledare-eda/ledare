@@ -119,6 +119,18 @@ fn ids(
         .collect()
 }
 
+/// Per-condition cache of lazily evaluated `Test.derived` entries, reused
+/// across repeated reads of the same condition (such as across Monte Carlo
+/// samples when the verification view computes sample figures).
+pub struct DerivedCache(Vec<Option<Result<Figure, String>>>);
+
+impl DerivedCache {
+    /// An empty cache for a test with `len` derived entries.
+    pub fn new(len: usize) -> Self {
+        Self(vec![None; len])
+    }
+}
+
 impl Evaluation<'_> {
     /// `test` at its condition `index`, `condition`, whose supply is `vdd`:
     /// its measurements, each with the test, `test_<name>`, as a Python
@@ -127,6 +139,47 @@ impl Evaluation<'_> {
     /// recorded none and didn't fail.
     pub fn test(&self, test: &Test, index: usize, condition: &Condition, vdd: f64) -> Recorded {
         self.test_inner(test, index, condition, vdd).0
+    }
+
+    /// Evaluates `test.derived[derived_index]` at condition `index`
+    /// (`condition`, `vdd`) lazily with the runner's own semantics (including
+    /// gradient sensitivities, collection reductions, formulas, and
+    /// non-population measures), caching it and every earlier derived entry it
+    /// reads in `cache` for reuse across reads at the same condition.
+    pub fn derived(
+        &self,
+        test: &Test,
+        index: usize,
+        condition: &Condition,
+        vdd: f64,
+        derived_index: usize,
+        cache: &mut DerivedCache,
+    ) -> Result<Figure, String> {
+        if let Some(cached) = cache.0.get(derived_index).and_then(|slot| slot.as_ref()) {
+            return cached.clone();
+        }
+        let none = BTreeMap::new();
+        let formulas = Values::new(self.formulas, self.spec_file);
+        let scope = Scope {
+            messages: self.messages,
+            condition,
+            vdd,
+            local: &none,
+            formulas: &formulas,
+            block: Some(self.block),
+        };
+        let at = Reading {
+            evaluation: self,
+            test,
+            index,
+            condition,
+            scope: &scope,
+            derived: RefCell::new(std::mem::take(&mut cache.0)),
+            derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
+        };
+        let result = at.derived_get(derived_index);
+        cache.0 = at.derived.into_inner();
+        result
     }
 
     #[cfg(test)]
