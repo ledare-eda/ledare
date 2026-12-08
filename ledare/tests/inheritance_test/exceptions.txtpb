@@ -1,0 +1,134 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "leaf_cut"
+target: "two_child_stated"
+target: "parent_adds_second_cut"
+target: "mixed_parent"
+target: "wb_child"
+target: "wb_parent"
+target: "mc_leaf"
+target: "mc_middle_agree"
+target: "mc_middle_listed"
+target: "mc_top"
+
+unchecked {
+  check: "electromigration"
+  why: "a sign-off inheritance fixture that simulates nothing: it has no spec "
+       "declaring DC states or activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "leaf_cut"
+  why: "a single-finger narrow transistor fixture whose subject is redundant cuts"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mixed_parent"
+  why: "a single-finger narrow transistor fixture whose subject is mixed redundant cuts"
+  item { name: "M_OWN" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mc_leaf"
+  why: "matched pair shares its source in the middle; its subject is matched cuts"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "leaf_cut"
+  target: "mixed_parent"
+  why: "the narrow transistor's source and drain hold one contact each"
+  item { name: "d: contact" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "d: via3" at_most: 2 target: "mixed_parent" }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+  item { name: "s: via3" at_most: 2 target: "mixed_parent" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "two_child_stated"
+  target: "parent_adds_second_cut"
+  why: "the parent states single_cuts on X1's d1 track alone"
+  item { name: "d1: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "wb_child"
+  why: "2-finger transistors in wb_child stand above/below their tap rails"
+  item { name: "MN" }
+  item { name: "MP_INT" }
+  item { name: "MP_PORT" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "wb_child"
+  why: "2-finger narrow fingers hold one contact each"
+  item { name: "d: contact" at_most: 2 }
+  item { name: "int_w: contact" at_most: 3 }
+  item { name: "vdd: contact" at_most: 2 }
+  item { name: "vss: contact" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "wb_child"
+  why: "2-finger narrow fingers hold one mcon each"
+  item { name: "d: mcon" at_most: 2 }
+  item { name: "int_w: mcon" at_most: 3 }
+  item { name: "vdd: mcon" at_most: 2 }
+  item { name: "vss: mcon" at_most: 2 }
+}
+
+guideline_decline {
+  check: "well_bias"
+  target: "wb_child"
+  why: "MP_INT ties its n-well body to its internal cascode net int_w"
+  item { name: "MP_INT" }
+}
+
+guideline_decline {
+  check: "well_bias"
+  target: "wb_parent"
+  why: "the parent feeds X1's vdd port from non-supply net bias_node"
+  item { name: "X1:MP_PORT" }
+}
+
+guideline_decline {
+  check: "matched_cuts"
+  pdk: "gf180mcuD"
+  target: "mc_leaf"
+  why: "fixture via1 tab with 80 nm m2 enclosure on M1"
+  item { name: "M1: via1" at_most: 1.5 }
+}
+
+guideline_decline {
+  check: "matched_cuts"
+  pdk: "gf180mcuD"
+  target: "mc_middle_listed"
+  why: "middle level adds a 60 nm via1 on X1:M1's Metal1, worse than mc_leaf's 80 nm"
+  item { name: "X1:M1: via1" at_most: 2.0 }
+}

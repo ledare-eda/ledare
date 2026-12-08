@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedItem,
+    CheckExceptions, EffectiveInputs, EstimateReasons, ExtractedEstimateDecline, ExtractedItem,
 };
 use report_rust_proto::ledare::SignoffReport;
 
@@ -148,9 +148,38 @@ impl Judge {
         format!("--estimates={}|{file}", self.pdk)
     }
 
+    /// The global argument for this target's reason-free `EffectiveInputs`.
+    pub fn self_inputs(&self, inputs: &EffectiveInputs) -> String {
+        let file = self.written("self_inputs", inputs);
+        format!("--self-inputs={file}")
+    }
+
+    /// The global argument for a direct child's reason-free `EffectiveInputs`.
+    pub fn child_inputs(&self, field: &str, target: &str, inputs: &EffectiveInputs) -> String {
+        let file = self.written(&format!("child_inputs_{field}"), inputs);
+        format!("--child-inputs={field}|{target}|{file}")
+    }
+
+    /// The per-entry argument for a direct child's `SignoffReport`.
+    pub fn child_report(&self, field: &str, report: &SignoffReport) -> String {
+        let file = self.written(&format!("child_report_{field}"), report);
+        format!("--child-report={field}|{file}")
+    }
+
     /// The judge of `report`, of the PDK's list's entries `entries`, each
     /// its key and its arguments beside its report and the configuration.
     pub fn judge(&self, report: &SignoffReport, entries: &[(&str, Vec<String>)]) -> Verdict {
+        self.judge_with_global(report, &[], entries)
+    }
+
+    /// Like [`judge`], passing extra global arguments (such as `--self-inputs`
+    /// and `--child-inputs`) before the first `--entry`.
+    pub fn judge_with_global(
+        &self,
+        report: &SignoffReport,
+        global: &[String],
+        entries: &[(&str, Vec<String>)],
+    ) -> Verdict {
         let report_file = self.written("signoff_report", report);
         let config = runfile_env(&format!("SIGNOFF_CONFIG_{}", self.pdk));
         let keys: Vec<&str> = entries.iter().map(|(key, _)| *key).collect();
@@ -162,6 +191,7 @@ impl Judge {
             "--block=//test:block".to_owned(),
             format!("--filter={}", keys.join(",")),
         ];
+        argv.extend(global.iter().cloned());
         for (key, arguments) in entries {
             argv.push(format!("--entry={key}"));
             argv.push(format!("--report={report_file}"));

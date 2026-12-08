@@ -41,10 +41,6 @@ known_violation {
 guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"
-  why: "the lowering finds no room for a second cut at their vias"
-  item { name: "a: via1" at_most: 1 }
-  item { name: "a: via2" at_most: 1 }
-  item { name: "b: via1" at_most: 1 }
-  item { name: "b: via2" at_most: 1 }
+  why: "the lowering finds no room for a second cut at its via"
   item { name: "g: via3" at_most: 1 }
 }

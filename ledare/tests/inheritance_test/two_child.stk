@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    X1's d1 track states single_cuts (producing one parent-owned stated via3 on d1), while X2's d2
+    track stays unstated (two via3 cuts on the wide d pin).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(row_x),
+                right_end(row_x),
+            ],
+            rows = [
+                row_x := cells(
+                    "X1 X2",
+                    above = [
+                        t_d1 := track(
+                            wire(
+                                "d1",
+                                contacts(row_x, "d1"),
+                                layer = "m4",
+                                to = "left",
+                                pin = "left",
+                            ),
+                        ),
+                        t_d2 := track(
+                            wire(
+                                "d2",
+                                contacts(row_x, "d2"),
+                                layer = "m4",
+                                to = "right",
+                                pin = "right",
+                            ),
+                        ),
+                        t_s := track(
+                            wire(
+                                "s",
+                                contacts(row_x, "s"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_g := track(
+                            wire(
+                                "g",
+                                contacts(row_x, "g"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d1"]),
+    ],
+)

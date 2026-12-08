@@ -1,0 +1,51 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+syntax = "proto3";
+
+package ledare.tests.inheritance_test;
+
+import "ledare/units.proto";
+
+message LeafCutParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+  int32 fingers = 3;
+}
+
+message TwoChildParameters {
+  LeafCutParameters leaf = 1;
+  bool unstated_via = 2;
+  bool add_second_cut = 3;
+}
+
+message MixedParentParameters {
+  LeafCutParameters leaf = 1;
+  ledare.Length w = 2;
+  ledare.Length l = 3;
+}
+
+message WellBiasChildParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+}
+
+message WellBiasParentParameters {
+  WellBiasChildParameters wb = 1;
+}
+
+message MatchedLeafParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+  bool shrink_via1_m2 = 3;
+}
+
+message MatchedMiddleParameters {
+  MatchedLeafParameters leaf = 1;
+  bool add_worse_via1 = 2;
+  bool disagree_gds_only = 3;
+}
+
+message MatchedTopParameters {
+  MatchedMiddleParameters mid = 1;
+}

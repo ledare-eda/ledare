@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two PMOS rows in separate n-wells separated by an NMOS + substrate tap row: MP_PORT tied to
+    supply port vdd above, MP_INT tied to internal net int_w below.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                d_col := column("d", width = 1000, to = "bottom", pin = "bottom"),
+                left_end(vdd_rail, p_port, n_row, vss_rail, p_int, int_rail),
+                right_end(vdd_rail, p_port, n_row, vss_rail, p_int, int_rail),
+                int_col := column("int_w"),
+                g_col := column("g", width = 1000, to = ["top", "bottom"], pin = True),
+                vdd_col := column("vdd", width = 1000, to = "top", pin = "top"),
+                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd_rail := rail("vdd", contacts(p_port, "vdd"), vdd_col),
+                t_int := track(wire("int_w", contacts(p_port, "int_w"), int_col)),
+                p_port := row("MP_PORT", sd = "up"),
+                t_g1 := track(wire("g", gate(p_port, "g"), gate(n_row, "g"), g_col)),
+                n_row := row("MN", sd = "down"),
+                t_d1 := track(wire("d", d_col, contacts(n_row, "d"))),
+                vss_rail := rail("vss", contacts(n_row, "vss"), vss_col),
+                t_g2 := track(wire("g", gate(p_int, "g"), g_col)),
+                p_int := row("MP_INT", sd = "down"),
+                t_d2 := track(wire("d", d_col, contacts(p_int, "d"))),
+                int_rail := rail("int_w", contacts(p_int, "int_w"), int_col),
+            ],
+        ),
+    ],
+)

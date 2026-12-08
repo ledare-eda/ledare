@@ -249,7 +249,30 @@ message Sentence {
     // (matching's inner shortfalls, the voltages' transients, the spec's
     // chosen mismatches and stresses, the end pads' unrecorded blockers, ...).
     Note note = 8;
+    // Findings or statements of a check that belong to a direct placed child,
+    // excised from the parent's own findings and listing because the child's
+    // own sign-off measures the same finding under the same effective inputs
+    // at a value no better (`signoff_line`, inherited shortfalls).
+    Inherited inherited = 9;
   }
+}
+
+// Findings or statements inherited from one direct placed child on a line
+// (`Sentence.inherited`). Each inherited `Item` of that child points to this
+// sentence via `Item.acceptance`, and `count` equals the number of such items
+// on the line.
+message Inherited {
+  // The child's Bazel target, e.g. "//blocks/inverter:inverter".
+  string target = 1;
+  // Direct (level-1) instance names of this child that contribute inherited
+  // items on this line, in natural order, each once.
+  repeated string instances = 2;
+  // Number of inherited `Item` entries on this line attributed to `target`.
+  int64 count = 3;
+  // Relative Markdown path from the parent's sign-off table to the child's
+  // sign-off table (e.g. "../inverter/inverter_signoff.md"), or "" where none
+  // can be derived (such as across repositories).
+  string table = 4;
 }
 
 message Failure {

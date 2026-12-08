@@ -488,3 +488,60 @@ fn folded_cascode_cut_folds_open_only_to_distinct_places() {
         "a fold of several places, which opens to them"
     );
 }
+
+/// A real composed parent (`dac_comparator` on `gf180mcuD`, which has no
+/// simulations) renders its children's inherited single cuts with the
+/// Inherited legend, `Not followed` rating, accepted items naming their child
+/// targets, and zero unaccepted shortfalls on `redundant_cuts`.
+#[test]
+fn dac_comparator_view_shows_inherited_children_and_legend() {
+    let rf = Runfiles::create().expect("runfiles");
+    let html = read_html(&rf, "DAC_COMPARATOR_GF180_VIEW");
+    assert!(
+        html.contains("<dt>Inherited</dt>"),
+        "dac_comparator sign-off view must show the Inherited legend"
+    );
+    let page = assert_block_page(
+        &rf,
+        "DAC_COMPARATOR_GF180_VIEW",
+        "dac_comparator",
+        "gf180mcuD",
+    );
+    let rc_row = page["parts"]
+        .as_array()
+        .expect("parts")
+        .iter()
+        .flat_map(|p| p["rows"].as_array().expect("rows"))
+        .find(|r| r["check"].as_str() == Some("Redundant cuts"))
+        .expect("Redundant cuts row present");
+    assert_eq!(rc_row["rating"].as_str(), Some("Not followed"));
+    assert_eq!(
+        rc_row["summary_over_text"].as_str(),
+        Some("46 fall short (all accepted)"),
+        "all inherited single cuts must be accepted: {rc_row}"
+    );
+    let items = rc_row["items"].as_array().expect("items");
+    assert!(!items.is_empty());
+    assert!(
+        items
+            .iter()
+            .all(|it| it["accepted_label"].as_str() == Some("inherited")),
+        "every dac_comparator redundant_cuts item is inherited: {items:?}"
+    );
+    assert!(
+        items.iter().any(|it| {
+            it["places_first"]
+                .as_str()
+                .is_some_and(|s| s.contains("//blocks/cdac:cdac"))
+        }),
+        "expected cdac child target in places_first"
+    );
+    assert!(
+        items.iter().any(|it| {
+            it["places_first"]
+                .as_str()
+                .is_some_and(|s| s.contains("//blocks/strongarm:strongarm"))
+        }),
+        "expected strongarm child target in places_first"
+    );
+}

@@ -6330,11 +6330,12 @@ def _ledare_variant_impl(
         tests = None,
         layout_manual = False,
         manual_all = False,
+        manual_tests = False,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_variant` has none (it states every one of
     # `ledare_variant`'s). `sweep`, `estimates`, `stages_argument`, `tests`,
-    # `layout_manual`, and `manual_all` are private macros' alone.
+    # `layout_manual`, `manual_all`, and `manual_tests` are private macros' alone.
     if kwargs:
         fail("%s: no variant takes %s" % (name, ", ".join(sorted(kwargs))))
 
@@ -6641,7 +6642,7 @@ def _ledare_variant_impl(
         unsimulated = unsimulated,
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
-        manual = bool(sweep),
+        manual = bool(sweep) or manual_tests,
         testonly = testonly,
         # The number of its block's stages that it states, by which its
         # pools' rounds are declared, or Ledare's default where it states
@@ -6929,6 +6930,23 @@ _manual_variant = macro(
     inherit_attrs = ledare_variant,
     attrs = {
         "manual_all": attr.bool(
+            default = True,
+            configurable = False,
+        ),
+    },
+)
+
+# Private test-only macro running `ledare_variant`'s full pipeline (including
+# layouts, reports, child baselines, and signoff/tree arguments) with its
+# generated tests tagged `manual`, so expected-failure sign-off fixtures can
+# invoke `//ledare/signoff/judge` directly without failing wildcard `//...`.
+_manual_tests_variant = macro(
+    doc = """`ledare_variant`'s full implementation with generated tests tagged
+`manual`, for expected-failure sign-off fixtures.""",
+    implementation = _ledare_variant_impl,
+    inherit_attrs = ledare_variant,
+    attrs = {
+        "manual_tests": attr.bool(
             default = True,
             configurable = False,
         ),
@@ -12212,6 +12230,7 @@ rules_for_tests = struct(
     spec_check_report = _spec_check_report,
     block_parameters = _block_parameters,
     manual_variant = _manual_variant,
+    manual_tests_variant = _manual_tests_variant,
     variant_requirements = _block_requirements,
     golden_arguments = _golden_arguments,
     sweep_estimates = _sweep_estimates,

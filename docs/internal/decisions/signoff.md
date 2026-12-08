@@ -226,26 +226,28 @@ opt-out of a pool that such a check reads (`PdkChecks::circuit_pool_opt_outs`),
 a transient's figure where its voltage check runs so, and a decline or an
 override of a check's figure that such a check reads (`EstimateEntry.readers`).
 Its sign-off table and views are a block's without a layout and read no
-circuit-only report, as a sweep's variant's don't: the test judges them. The
-cost is the pool before layout, which a screening sweep paid first, for the
-inverter 15 sessions, 0.3 to about 1.3 s a variant on gf180mcuD and 2.3 s to
-between 7 and 9.5 s on sky130A (proposals/done/signoff.md, step 9). Of Ledare's
-own fixtures without a layout, three simulate for it, the bench geometry's two
-inverters and the gate driver's NAND, which state a use's lifetime and list what
-their benches' ideal edges put over the voltage figures; the others state
-`no_dc_state` and `no_activity`, or have no spec. *Rejected:* the opt-out
-required of a target without a layout where nothing declares a DC state or an
-activity, as of one with a layout (49 of Ledare's fixtures would list it, of a
-check that they don't have, and a variant that inherits its block's estimates,
-which names no exceptions file, couldn't); the circuit-only sign-off of a
-sweep's variant alone, as it was (one attribute, `layout`, chooses a target's
-targets when BUILD files load, which can't tell a variant without a layout of a
-laid-out block from one of a block without one; and a block without a layout met
-the voltage figures only after layout, which decision 8 rejects of a screening
-sweep); an attribute of the BUILD file that turns it off (an opt-out is the
-exceptions file's, "A check's accepted shortfalls and opt-outs live in the
-target's exceptions file; ...", and a spec's `no_dc_state` and `no_activity`
-already simulate nothing).
+circuit-only report, as a sweep's variant's don't: the test judges them. A
+target without a layout gives its parents no sign-off baseline and inherits
+nothing from its children; its `<name>_<pdk>_signoff_tree` runs its circuit-only
+judge together with the effective hierarchy's judges. The cost is the pool
+before layout, which a screening sweep paid first, for the inverter 15 sessions,
+0.3 to about 1.3 s a variant on gf180mcuD and 2.3 s to between 7 and 9.5 s on
+sky130A (proposals/done/signoff.md, step 9). Of Ledare's own fixtures without a
+layout, three simulate for it, the bench geometry's two inverters and the gate
+driver's NAND, which state a use's lifetime and list what their benches' ideal
+edges put over the voltage figures; the others state `no_dc_state` and
+`no_activity`, or have no spec. *Rejected:* the opt-out required of a target
+without a layout where nothing declares a DC state or an activity, as of one
+with a layout (49 of Ledare's fixtures would list it, of a check that they don't
+have, and a variant that inherits its block's estimates, which names no
+exceptions file, couldn't); the circuit-only sign-off of a sweep's variant
+alone, as it was (one attribute, `layout`, chooses a target's targets when BUILD
+files load, which can't tell a variant without a layout of a laid-out block from
+one of a block without one; and a block without a layout met the voltage figures
+only after layout, which decision 8 rejects of a screening sweep); an attribute
+of the BUILD file that turns it off (an opt-out is the exceptions file's, "A
+check's accepted shortfalls and opt-outs live in the target's exceptions file;
+...", and a spec's `no_dc_state` and `no_activity` already simulate nothing).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
@@ -294,17 +296,28 @@ an override reruns no check (pdks_and_tools.md, "A check's figure that the PDK
 leaves out is filled from Ledare's estimate ..."). A block's own figure for its
 devices' transients reaches the block's sweep too, never a check's action ("A
 block may hold its devices' transients to a figure of its own, ..."; specs.md,
-"A sweep has two sign-off columns, ..."). *Rejected:* the listing in the action
-(each edit would rerun the check, an activity's minutes, and step 2d would rerun
-every check); simulating every block with and without each estimate, so that a
-decline reached the tests alone (twice the Monte Carlo work for what few blocks
-decline); the reasons of a decline or an override in the planning's arguments
-(an edit of a reason would rerun every Monte Carlo sample whose plan changed);
-an action that judges and writes its verdict in the report (the report would say
-what the block lists rather than what the layout is; the sign-off table reads
-the listing from the block's LedareBlockInfo beside it); the electromigration
-test importing the block's spec to judge its declarations (a test that reads a
-report would need the block's code, and an edit of it would rerun the test).
+"A sweep has two sign-off columns, ..."). For checks that support parent-child
+inheritance (`redundant_cuts`, `well_bias`, and `matched_cuts`, step 2 of
+proposals/inherited_shortfalls.md), each laid-out target's
+`<name>_<pdk>_child_baselines` delivers its children's measured reports and
+reason-free `EffectiveInputs` (`--self-inputs`, `--child-inputs`,
+`--child-report`) to the sign-off judge, sign-off table, and sign-off view
+alone, never to a check's measuring action and never reading a child's listing.
+All three readers call the same comparison (`answers_reading::inheritance`), so
+a parent's own verdict is provisional whenever it inherits from a child (the
+judge prints which children's verdicts it takes as given), and
+`<name>_<pdk>_signoff_tree` (manual) judges every distinct target in the
+effective hierarchy once. *Rejected:* the listing in the action (each edit would
+rerun the check, an activity's minutes, and step 2d would rerun every check);
+simulating every block with and without each estimate, so that a decline reached
+the tests alone (twice the Monte Carlo work for what few blocks decline); the
+reasons of a decline or an override in the planning's arguments (an edit of a
+reason would rerun every Monte Carlo sample whose plan changed); an action that
+judges and writes its verdict in the report (the report would say what the block
+lists rather than what the layout is; the sign-off table reads the listing from
+the block's LedareBlockInfo beside it); the electromigration test importing the
+block's spec to judge its declarations (a test that reads a report would need
+the block's code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a layout's
 checks run the tests' Rust programs: signoff/answers_tests for those whose
@@ -8491,53 +8504,62 @@ only a limit of the spec can hold has no line in a block without what it is of
 as no check of Ledare's runs there: its line would rate a limit of what the
 block doesn't have. A placed block's shortfall that its own block's test checks
 and lists is an issue of the parent's cell too: Not OK (or Not followed in
-Guidelines). Each process has a line for DRC, LVS, matching, symmetry and the
-drops, for each hazard of its catalogue in the catalogue's order, and for the
-spec, but those rated Unlisted, as a hazard that the PDK answers unchecked is,
-unless the block lists it or its test fails, where it is Not OK (or Not followed
-in Guidelines); a check's named by its key, the drops' of their own as they are
-a check of their own ("The symmetry test reads `symmetry` and `drops`, ..."). So
-no process is left without a line: DRC's, or, of a block without a layout, the
-line that says so, and the spec's are never Unlisted. What checked it: the decks
-with their options, a hazard's deck on its own line, the figures' source and
-their kind where it isn't a rule's (model validity, a guideline), and the DC
-states, the activities and the conditions read. What came of it: a check that
-passed says so ("No violations", "Every rule met", "None falls short"); a check
-that holds a figure gives its worst ratio and the items at it, those that its
-test holds over their figures first (within the analysis's tolerance, so that an
-item at its figure exactly comes after them), each in natural order, M9 before
-M10, the first three and how many more where there are more than four; where an
-item is over, the worst is the most of those that are, and an item above its
-figure that meets it within that tolerance isn't named beside them, so that a
-Not OK line names what falls short; where none is, such an item at the worst
-says that it meets its figure within the tolerance of the analysis that gave it
-(commit 180a69aa2); what the block lists, by why, each item with the `at_most`
-that it accepts, a node and its cause where the block lists that (step 7c), and,
-of every check, that listing it marks the block unfinished where it does; what
-the check left out, and why (a layer that no source limits, a quantity that the
-PDK gives no figure for, a hook that the spec refuses, the supplies that the
-spec's tests state above the cap, and, since 8b, what the PDK's answers say that
-DRC's decks as they run and the matching test's rules leave out of its sources,
-`Signoff.left_out`, a sentence each, "Density isn't checked: its rules are a
-die's, ..." on the DRC line, "MP.6 is held in part: ..." on gf180mcuD's matching
-line, where a group was checked: pdks_and_tools.md, "What a check leaves out of
-a PDK's sources is the PDK's answer, ...", and, since 8b-4, the non-minimum size
-from each PDK's `matching` answer, on a separate Matched pair size guideline
-line, with its source on gf180mcuD and Ledare's rough estimate on sky130A: "A
-PDK's matched sizes are a multiple of each device class's least L and W, ...");
-a figure that is a least, the tap contacts', as the worst value's ratio to it,
-below 1 where it falls short and at 1 too ("Worst 1.1 of at least 3 %"), and a
-bound that the block accepts of it in the same terms ("at least 0.89 of the
-figure"); and, for a block without a layout, one line that its layout's checks
-don't apply. A passing line gives no place, no worst item's value, state or
-condition, no count of what was compared, and not the cell's name, whose content
-hash every change of the circuit moves; a failing line gives its test's words,
-which do. So a change that moves a ratio by less than its second figure leaves
-the table as it was, unless the ratio sits at a rounding boundary, which a small
-change crosses, moving the ratio and the items at it; two mirror images that
-round alike are both named, whichever the solver puts ahead, and two that
-straddle a boundary are not, as proposals/done/signoff.md's step 7c found of its
-mirror nodes. *Rejected:*
+Guidelines). For checks that inherit shortfalls from directly placed tested
+children (`redundant_cuts`, `well_bias`, and `matched_cuts`), the table names
+what the parent inherits per child with a `Sentence.inherited`
+(`message Inherited`) sentence
+(`Inherits from [<child>](<rel_link>) (<instances>), as its own sign-off judges it/them: <n> finding(s)`)—without
+copying the child's reasons, rates the line by each inherited item's own basis
+just as if the parent had listed it (`Not followed` for guidelines, `Not OK` for
+rules), emits the inherited-shortfalls introduction note (`INHERITED_INTRO`)
+whenever any line inherits, and surfaces an `Inherited` legend entry and
+`inherited` item label in the sign-off view. Each process has a line for DRC,
+LVS, matching, symmetry and the drops, for each hazard of its catalogue in the
+catalogue's order, and for the spec, but those rated Unlisted, as a hazard that
+the PDK answers unchecked is, unless the block lists it or its test fails, where
+it is Not OK (or Not followed in Guidelines); a check's named by its key, the
+drops' of their own as they are a check of their own ("The symmetry test reads
+`symmetry` and `drops`, ..."). So no process is left without a line: DRC's, or,
+of a block without a layout, the line that says so, and the spec's are never
+Unlisted. What checked it: the decks with their options, a hazard's deck on its
+own line, the figures' source and their kind where it isn't a rule's (model
+validity, a guideline), and the DC states, the activities and the conditions
+read. What came of it: a check that passed says so ("No violations", "Every rule
+met", "None falls short"); a check that holds a figure gives its worst ratio and
+the items at it, those that its test holds over their figures first (within the
+analysis's tolerance, so that an item at its figure exactly comes after them),
+each in natural order, M9 before M10, the first three and how many more where
+there are more than four; where an item is over, the worst is the most of those
+that are, and an item above its figure that meets it within that tolerance isn't
+named beside them, so that a Not OK line names what falls short; where none is,
+such an item at the worst says that it meets its figure within the tolerance of
+the analysis that gave it (commit 180a69aa2); what the block lists, by why, each
+item with the `at_most` that it accepts, a node and its cause where the block
+lists that (step 7c), and, of every check, that listing it marks the block
+unfinished where it does; what the check left out, and why (a layer that no
+source limits, a quantity that the PDK gives no figure for, a hook that the spec
+refuses, the supplies that the spec's tests state above the cap, and, since 8b,
+what the PDK's answers say that DRC's decks as they run and the matching test's
+rules leave out of its sources, `Signoff.left_out`, a sentence each, "Density
+isn't checked: its rules are a die's, ..." on the DRC line, "MP.6 is held in
+part: ..." on gf180mcuD's matching line, where a group was checked:
+pdks_and_tools.md, "What a check leaves out of a PDK's sources is the PDK's
+answer, ...", and, since 8b-4, the non-minimum size from each PDK's `matching`
+answer, on a separate Matched pair size guideline line, with its source on
+gf180mcuD and Ledare's rough estimate on sky130A: "A PDK's matched sizes are a
+multiple of each device class's least L and W, ..."); a figure that is a least,
+the tap contacts', as the worst value's ratio to it, below 1 where it falls
+short and at 1 too ("Worst 1.1 of at least 3 %"), and a bound that the block
+accepts of it in the same terms ("at least 0.89 of the figure"); and, for a
+block without a layout, one line that its layout's checks don't apply. A passing
+line gives no place, no worst item's value, state or condition, no count of what
+was compared, and not the cell's name, whose content hash every change of the
+circuit moves; a failing line gives its test's words, which do. So a change that
+moves a ratio by less than its second figure leaves the table as it was, unless
+the ratio sits at a rounding boundary, which a small change crosses, moving the
+ratio and the items at it; two mirror images that round alike are both named,
+whichever the solver puts ahead, and two that straddle a boundary are not, as
+proposals/done/signoff.md's step 7c found of its mirror nodes. *Rejected:*
 
 - the worst item alone, as the tests print it (which of two mirror images that
   round alike is worst is the solver's noise, so the file would change with a
@@ -9183,15 +9205,26 @@ hazard's extracted exceptions binary under its key:
   matched cuts, fingers that can't be recognised, as the matching report's do;
   of the well bias, a module of SPICE text.
 
-A parent lists a shortfall in its children's cells as its own: the taps and
-wells beside a child's rows are its parent's too, so its figure there can differ
-from the child's own. *Rejected:* the check in the layout action, or in `finish`
-(a figure falls short where a block may accept it, which only a test judges; and
-the layout would fail where its other checks could run); a program per block, as
-the matching check's (it imports no block's code); a child's own listing read by
-its parent (`--listed-child`), as the electromigration test reads it (a parent's
-figure can differ); the device by its run's place in the cell (an author lists
-what the failure names and knows: the device).
+For `redundant_cuts`, `well_bias`, and `matched_cuts` (step 2 of
+proposals/inherited_shortfalls.md), a finding in a directly placed tested
+child's cell (`SignoffReport.tested_children`) is inherited from that child
+rather than listed by the parent when the child's own sign-off measures the same
+finding under matching `EffectiveInputs` at a value no better, computed once in
+`answers_reading::inheritance` for the judge, sign-off table, and sign-off view;
+any other check (`tap_distance`, `tap_contacts`, `contact_coverage`, etc.) still
+has the parent list shortfalls in its children's cells as its own until later
+proposal steps land, because taps and wells beside a child's rows can change the
+figure in the parent. A child's cell placed inside an intermediate cell of the
+parent's own code is not a verified direct `TestedChild`, so every shortfall
+inside it counts against the parent. *Rejected:* the check in the layout action,
+or in `finish` (a figure falls short where a block may accept it, which only a
+test judges; and the layout would fail where its other checks could run); a
+program per block, as the matching check's (it imports no block's code); a
+child's own listing read by its parent (`--listed-child`), as the
+electromigration test reads it (the shared rule compares measured reports under
+matching effective inputs rather than trusting a child's listing); the device by
+its run's place in the cell (an author lists what the failure names and knows:
+the device).
 
 ## The well bias
 
@@ -9231,12 +9264,17 @@ are one action a layout, ..."):
   from a net of its own finds it, though the child's own test passes; a body on
   a net of the child's own breaks the rule wherever the child is placed, as in
   the child's own test.
-- A parent lists its children's devices that break the rule as its own, a body
-  on a net of a child's own too, which the child lists already: a parent accepts
-  each trade-off that it ships, in its own listing, where a reader of the
-  parent, and its sign-off table, find every one, as the tap distance and the
-  electromigration check have a parent list what they find in its children's
-  cells.
+- A body or second ring in a verified direct tested child's cell is inherited
+  when the child's own `well_bias` report measures the same finding under the
+  same `estimated_well_bias` effective inputs (same local item in the child's
+  frame, same body-vs-ring and n-well-vs-substrate rule, and internal-net cause
+  rather than a port net driven off-supply by the parent); restating an
+  inherited finding in the parent's exceptions file fails as stale naming the
+  child. A child's body or second ring on a port that the parent connects to a
+  non-supply or non-ground net (or where parent and child disagree on
+  `estimated_well_bias`) remains the parent's to fix or list, and the parent's
+  sign-off table still names every inherited child and rates the line by each
+  inherited item's basis.
 - By role, with no simulation: `SUPPLY` is the highest potential and `GROUND`
   the lowest, whatever their voltages. An n-well on either of two supplies
   passes, as LU.9 asks for "respective most highest Potential" and LU.10 for
@@ -9292,20 +9330,19 @@ are one action a layout, ..."):
 holds to the circuit already, and a schematic-only sweep would have nothing to
 read); the block's own module alone, its children's bodies left to their own
 tests (a child's supply fed from a parent's net that is no supply would pass
-both); a child's own entry read by its parent, as the electromigration test
-reads `--listed-child`, for a body on a net of the child's own, which only the
-child decides (the parent's listing would no longer hold every trade-off that it
-ships, and the action would have to name the child target that placed each
-instance, as the electromigration action's `--child` does, for a parent's `why`
-that the child's states already); the highest and lowest potentials by the
-voltages simulated at the DC states (a check that reads simulations, in the
-voltage check's report; the ports' roles state the potentials that the rules
-name before any simulation, and a well tied below its supply is what LU.9 names,
-whatever its voltage); NMOS bodies alone, as the proposal's words list them (a
-resistor's body is the substrate too, and a block of resistors alone would hold
-its substrate to nothing); an item of a device and its terminal, "M1: body" (a
-quantity where there is only one); a module of SPICE text passed, as the
-floating gates' check passes what it can't see behind one
+both); a child's own listing read by its parent (`--listed-child`), rather than
+comparing measured reports (a parent's listing does not trust a child's
+exception file directly; comparing measured reports under matching effective
+inputs separates internal-net child findings from parent-wired port findings
+while keeping the parent's table aware of every inherited child); the highest
+and lowest potentials by the voltages simulated at the DC states (a check that
+reads simulations, in the voltage check's report; the ports' roles state the
+potentials that the rules name before any simulation, and a well tied below its
+supply is what LU.9 names, whatever its voltage); NMOS bodies alone, as the
+proposal's words list them (a resistor's body is the substrate too, and a block
+of resistors alone would hold its substrate to nothing); an item of a device and
+its terminal, "M1: body" (a quantity where there is only one); a module of SPICE
+text passed, as the floating gates' check passes what it can't see behind one
 (ledare/circuit/floating.py: a body on a wrong net behind it would pass unseen);
 a listed shortfall marking the block unfinished (no foundry rejects an uncoded
 guideline, and a block breaks its letter on purpose, with why).
@@ -9737,13 +9774,22 @@ reads the cell flat:
 
 A statement takes no maximum count: its single cuts are counted where the
 exceptions file's `guideline_decline` accepts them, whose `at_most` the sign-off
-checks' test holds exactly (`signoff_problems`, signoff/answers_reading.rs),
-failing on a stated item that it doesn't list or whose count differs, so that a
-new single cut on a stated net is a change of the exceptions file that review
-reads, and the rendered table shows where the cuts are; a count in the statement
-would be one more figure per PDK and variant, as the statement is the layout's,
-which draws both. What the stricter reading cost each layout, with the nets that
-each block states, is in commit 725557e22.
+checks' test holds exactly (`signoff_problems_with_inheritance`,
+signoff/answers_reading.rs), failing on a stated item that it doesn't list or
+whose count differs, so that a new single cut on a stated net is a change of the
+exceptions file that review reads, and the rendered table shows where the cuts
+are; a count in the statement would be one more figure per PDK and variant, as
+the statement is the layout's, which draws both. For a parent that places a
+verified direct tested child, each stated cut (`StatedCutPart`) whose
+`(local_item, cut rect in the child's frame)` matches a stated cut in the
+child's own report is inherited (a parent may hold a subset if it adds a second
+cut to one of the child's connections); the parent's `guideline_decline` pins
+only its own residual cut count—including on mixed items where child and parent
+cuts share a port net—and restating a 100%-inherited item fails as stale naming
+the child. Unstated single cuts (`SignoffFinding` for `redundant_cuts`) are
+never inherited and always fail at every level, listed or not. What the stricter
+reading cost each layout, with the nets that each block states, is in commit
+725557e22.
 
 The user decided on 2026-12-06 that the rows' cuts whose count a size sets are
 accepted by that size, unstated, and that a listing that no statement covers
@@ -9924,14 +9970,25 @@ keeps the guideline, so that a decline hides no other group's shortfall. Each
 statement is a record of its own (`SignoffReport.stated_matched_cuts`), with the
 path of the instances that place its cell, its devices and how many cuts that
 fall short it waives, each cut once, and a cut that two statements waive
-together in both, as removing either would leave it short. The sign-off table's
-line is Not followed, "Accepts no_matched_enclosures (193 cuts of 14 devices):
-...", a sentence a statement, as G13's statements read. The sign-off test
-refuses each statement on its own that waives no cut, its devices' cuts within
-the figure without it, or also a device's that keeps the guideline, or none
-named, so that two with one reason, or two placed blocks', can't hide a stale
-one; and a group named in part, a device that isn't matched, a block with no
-matched transistor or resistor, or a statement on a PDK that holds no figure
+together in both, as removing either would leave it short. For a parent that
+places a verified direct tested child, a matched-cut finding (`MatchedCutPart`)
+matching `(local_item)` in the child's own report at enclosure `>= child_nm`
+(exact whole nanometres, no worse than the child's) is inherited, whereas a
+parent whose wiring drops the enclosure strictly below `child_nm` owns the
+finding (with the failure quoting the child's enclosure); likewise, a child's
+`no_matched_enclosures` statement is inherited when `cuts > 0` and
+`cuts <= child.cuts`, while a stale statement (`cuts == 0`) always fails at
+every level. Shared-cut deck reconciliation
+(`SignoffReport.matched_cut_guidelines`) always runs on the full unfiltered
+`SignoffReport` in both `judge` and `table`, so deck/Ledare disagreement fails
+DRC even when the underlying matched-cut finding is inherited. The sign-off
+table's line is Not followed, "Accepts no_matched_enclosures (193 cuts of 14
+devices): ...", a sentence a statement, as G13's statements read. The sign-off
+test refuses each statement on its own that waives no cut, its devices' cuts
+within the figure without it, or also a device's that keeps the guideline, or
+none named, so that two with one reason, or two placed blocks', can't hide a
+stale one; and a group named in part, a device that isn't matched, a block with
+no matched transistor or resistor, or a statement on a PDK that holds no figure
 fails as the layout draws. The double tail and its procedural layout's block
 decline it on sky130A, as their decision time and energy fall short after layout
 with the figure, and the StrongARM's four tracks, whose threshold scan finds no

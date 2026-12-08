@@ -1580,7 +1580,11 @@ or layoutless) also declares a whole-hierarchy sign-off test per PDK,
 judge once for every distinct target in its effective hierarchy—its layout judge
 for laid-out targets and its circuit-only judge for layoutless targets,
 including children from other packages or repositories—writing one JUnit
-`<testsuite>` per target. Each check of the layout, as each spec check, is a
+`<testsuite>` per target. When a parent block inherits shortfalls from placed
+children (below), its own `:<name>_<pdk>_signoff` verdict is provisional—its
+output notes which children's verdicts it takes as given—and
+`:<name>_<pdk>_signoff_tree` is the test that verifies the parent together with
+every child in its hierarchy. Each check of the layout, as each spec check, is a
 build action that writes its report, whether or not the layout passes, and a
 small test that reads it and judges it by what the block lists (below): the
 reports are `inverter_sky130A_<check>_report.binpb` in `bazel-bin` (of
@@ -1951,6 +1955,21 @@ check's test is strict both ways: it fails on a shortfall that isn't listed, and
 on an entry that no longer falls short, exceeds its `at_most` or names nothing
 that it measures, and keeps checking the rest; the DRC test also on a rule
 listed under another key than its own, which it names.
+
+For `redundant_cuts`, `well_bias`, and `matched_cuts`, a parent does not restate
+shortfalls that already belong to a directly placed, tested child: where the
+child's own sign-off measures the same finding in the child's cell under the
+same effective inputs at a value no better, the finding is inherited from the
+child, and listing it in the parent's exceptions file fails as stale, naming the
+child. A parent lists only what its own shapes, nets, or wiring add or make
+worse—for example, a child's device whose body port the parent connects to a
+non-supply net, or a parent-added via that drops a child's matched device
+enclosure below the child's own measurement. For `redundant_cuts`, an unstated
+single cut still fails at every level (listed or not), and on a mixed item that
+combines inherited child cuts with the parent's own cuts on the same net and
+layer, the parent pins only its own residual cut count. A child's cell placed
+inside an intermediate cell of the parent's own code is not a direct tested
+placement, so its shortfalls remain the parent's to list.
 
 A listing either accepts a trade-off or marks the block unfinished. A shortfall
 of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which GF180MCU's
@@ -3088,52 +3107,59 @@ their figures first, of a line with items over their figures the worst of those;
 an item above its figure that meets it within the tolerance of the analysis that
 gave it says so; what the block lists comes with why and the bound that it
 accepts, a node and its cause where it lists the voltages' excursions so, and
-says so where listing it marks the block unfinished; what a check left out comes
-with why (a layer that no source limits, a quantity that the PDK gives no figure
-for, a DC state or an activity that the spec refuses); and a hazard that the PDK
-answers unchecked has no line unless its test fails, as where the block lists it
-in its exceptions file: then it is Not OK (or Not followed in Guidelines). A
-check that fails says what fails it, as its test does. A block without a layout
-has a line that its layout's checks don't apply. A passing line gives no worst
-item's value, place, state or condition, so a change that moves a ratio by less
-than its second figure leaves the table as it was, unless the ratio sits at a
-rounding boundary. The Spec line says, after its rating, what its results rest
-on that the PDK doesn't publish, in the words of how far to trust it, "Spec: OK,
-with the PDK package's estimated resistor mismatch", or against the block's own
-figure, "with the block's own resistor mismatch, in place of the PDK package's
-estimate", or what a decline leaves out, "without the PDK package's estimated
-resistor mismatch", and in its result what each varies and in which tests, and
-the block's reason; then what each run's netlist rests on or leaves out: after
-layout, the extraction's estimate of the transistors' nrs and nrd, where it
-gives other squares than the wide-contact reading alone, with how many and the
-most that it adds to a terminal, "after layout, with Ledare's rough estimate of
-the diffusion's resistance where a source's or a drain's contacts don't span its
-width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and the
-block's own fill, the PDK's generator's, as the descriptor names it, "and with
-its own fill, 196 squares of SkyWater's Magic fill style, its coarser passes
-kept from the metals beside, Ledare's choice, extracted as floating metal and
-taken out exactly as the couplings that they add", and where the PDK asks for no
-exclusion, Ledare's reading of the areas that the block states, "and its fill
-kept out of 1 stated area by SkyWater's waffle drops, Ledare's reading, as no
-rule of SkyWater's asks for them" ([layout.md](layout.md#fill)); and before
-layout, on a PDK whose models have the stress of the diffusion's length, as
-sky130A's do, which a schematic's transistors lack, "before layout, without the
-PDK's stress from the diffusion's length"; on gf180mcuD, where the PDK package
-estimates the stress, "before layout, without the PDK package's rough estimate
-of the diffusion's stress; after layout, with ... and with the PDK package's
-rough estimate of the diffusion's stress, from SKY130's coefficients". A line
-whose check holds one of the PDK package's estimates of a check's figure is
-rated against it, "Well bias: OK, against the PDK package's rough estimate", or
-in part, "Voltages: gate and channel: Not OK, V_GB against the PDK package's
-rough estimate", Not OK so only where an item that the estimate holds falls
-short, and what checked it is the estimate, with why the PDK has none: such a
-line is held to a figure that the PDK package records
-(`pdks/<pdk>/<pdk>_estimates.txtpb` for the bundled PDKs), not the foundry's
-sign-off, as the table's introduction says wherever one is; declined, it is
-Unchecked, with the reason; overridden, "against the block's own figure, in
-place of the PDK package's estimate", with both figures and the reason. The
-voltage check keeps the one `voltages` key in the exceptions file and renders
-separate rows:
+says so where listing it marks the block unfinished; what a parent inherits from
+directly placed tested children (`redundant_cuts`, `well_bias`, and
+`matched_cuts`) is named per child with its placed instances, count of inherited
+findings, and a link to the child's sign-off table without copying the child's
+reasons—and rates the parent's line by each inherited item's basis just as if
+the parent had listed it (`Not followed` for guidelines, `Not OK` for rules),
+while the table's introduction notes that inherited findings rest on the
+children's own sign-offs and the interactive sign-off view adds an `Inherited`
+legend entry; what a check left out comes with why (a layer that no source
+limits, a quantity that the PDK gives no figure for, a DC state or an activity
+that the spec refuses); and a hazard that the PDK answers unchecked has no line
+unless its test fails, as where the block lists it in its exceptions file: then
+it is Not OK (or Not followed in Guidelines). A check that fails says what fails
+it, as its test does. A block without a layout has a line that its layout's
+checks don't apply. A passing line gives no worst item's value, place, state or
+condition, so a change that moves a ratio by less than its second figure leaves
+the table as it was, unless the ratio sits at a rounding boundary. The Spec line
+says, after its rating, what its results rest on that the PDK doesn't publish,
+in the words of how far to trust it, "Spec: OK, with the PDK package's estimated
+resistor mismatch", or against the block's own figure, "with the block's own
+resistor mismatch, in place of the PDK package's estimate", or what a decline
+leaves out, "without the PDK package's estimated resistor mismatch", and in its
+result what each varies and in which tests, and the block's reason; then what
+each run's netlist rests on or leaves out: after layout, the extraction's
+estimate of the transistors' nrs and nrd, where it gives other squares than the
+wide-contact reading alone, with how many and the most that it adds to a
+terminal, "after layout, with Ledare's rough estimate of the diffusion's
+resistance where a source's or a drain's contacts don't span its width, in 6 of
+its 6 transistors, adding at most 4.0 mΩ a terminal", and the block's own fill,
+the PDK's generator's, as the descriptor names it, "and with its own fill, 196
+squares of SkyWater's Magic fill style, its coarser passes kept from the metals
+beside, Ledare's choice, extracted as floating metal and taken out exactly as
+the couplings that they add", and where the PDK asks for no exclusion, Ledare's
+reading of the areas that the block states, "and its fill kept out of 1 stated
+area by SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks
+for them" ([layout.md](layout.md#fill)); and before layout, on a PDK whose
+models have the stress of the diffusion's length, as sky130A's do, which a
+schematic's transistors lack, "before layout, without the PDK's stress from the
+diffusion's length"; on gf180mcuD, where the PDK package estimates the stress,
+"before layout, without the PDK package's rough estimate of the diffusion's
+stress; after layout, with ... and with the PDK package's rough estimate of the
+diffusion's stress, from SKY130's coefficients". A line whose check holds one of
+the PDK package's estimates of a check's figure is rated against it, "Well bias:
+OK, against the PDK package's rough estimate", or in part, "Voltages: gate and
+channel: Not OK, V_GB against the PDK package's rough estimate", Not OK so only
+where an item that the estimate holds falls short, and what checked it is the
+estimate, with why the PDK has none: such a line is held to a figure that the
+PDK package records (`pdks/<pdk>/<pdk>_estimates.txtpb` for the bundled PDKs),
+not the foundry's sign-off, as the table's introduction says wherever one is;
+declined, it is Unchecked, with the reason; overridden, "against the block's own
+figure, in place of the PDK package's estimate", with both figures and the
+reason. The voltage check keeps the one `voltages` key in the exceptions file
+and renders separate rows:
 
 - `Voltages: supply`: the use's highest supply against each device class.
 - `Voltages: gate and channel`: V_GS, V_GD, V_GB and V_DS at the DC states and

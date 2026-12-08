@@ -20,7 +20,10 @@
 use std::collections::{HashMap, HashSet};
 
 pub use answers_reading::Section;
-use answers_reading::{Items, Known, apply_taken, falls_short, signoff_problems};
+use answers_reading::{
+    InheritanceInputs, InheritedEntry, Items, Known, apply_inheritance, apply_taken, falls_short,
+    signoff_problems_with_inheritance,
+};
 use buffa::Message;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry};
@@ -28,11 +31,13 @@ use pool_reading::first_upper;
 use python_format::format_g;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Box as BoxNm, CheckedBy, Family, Figure, Item, Line, Place, Rating,
-    Resting, Sentence, estimate_note, held_estimate, resting, sentence::Of as Says,
+    Acceptance, AcceptedItem, Box as BoxNm, CheckedBy, Family, Figure, Inherited, Item, Line,
+    Place, Rating, Resting, Sentence, estimate_note, held_estimate, resting, sentence::Of as Says,
 };
 
-use crate::accepts::{ENTRIES, GUIDELINE_DECLINE, KNOWN_VIOLATION, listing_as, same_bound};
+use crate::accepts::{
+    ENTRIES, GUIDELINE_DECLINE, INHERITED, KNOWN_VIOLATION, listing_as, same_bound,
+};
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, figure_of, given, held, rests_on, taken};
 use crate::inputs::Listed;
@@ -199,14 +204,90 @@ pub fn stated_enclosures(report: &SignoffReport) -> Vec<Sentence> {
         .collect()
 }
 
-/// Each item of a hazard's line: its findings, as the block takes the
-/// estimates, with what the block lists of each, accepted by the entry of
-/// the part of the exceptions file that `section` gives of its name; and its
-/// statements.
+/// Parses a Bazel label (`//pkg:name`, `@@//pkg:name`, `@repo//pkg:name`, or
+/// `//pkg`) into `(normalized_repo, package, target_name)`.
+fn parse_bazel_label(label: &str) -> Option<(&str, &str, &str)> {
+    let (raw_repo, rest) = label.split_once("//")?;
+    let repo = match raw_repo {
+        "" | "@" | "@@" => "",
+        other => other.trim_start_matches('@'),
+    };
+    let (pkg, name) = match rest.split_once(':') {
+        Some((pkg, name)) => (pkg, name),
+        None => (rest, rest.rsplit('/').next()?),
+    };
+    if name.is_empty() {
+        return None;
+    }
+    Some((repo, pkg, name))
+}
+
+/// Computes the POSIX relative path from `parent_label`'s sign-off table
+/// (`<parent_pkg>/<parent_name>_signoff.md`) to `child_label`'s sign-off table
+/// (`<child_pkg>/<child_name>_signoff.md`) when both reside in the same
+/// repository; returns `""` otherwise.
+pub fn inherited_table_link(parent_label: &str, child_label: &str) -> String {
+    let Some((p_repo, p_pkg, _)) = parse_bazel_label(parent_label) else {
+        return String::new();
+    };
+    let Some((c_repo, c_pkg, c_name)) = parse_bazel_label(child_label) else {
+        return String::new();
+    };
+    if p_repo != c_repo {
+        return String::new();
+    }
+    let p_segs: Vec<&str> = p_pkg.split('/').filter(|s| !s.is_empty()).collect();
+    let c_segs: Vec<&str> = c_pkg.split('/').filter(|s| !s.is_empty()).collect();
+    let common = p_segs
+        .iter()
+        .zip(&c_segs)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut parts: Vec<String> = Vec::new();
+    for _ in common..p_segs.len() {
+        parts.push("..".to_string());
+    }
+    for seg in &c_segs[common..] {
+        parts.push((*seg).to_string());
+    }
+    parts.push(format!("{c_name}_signoff.md"));
+    parts.join("/")
+}
+
+/// The words of a line's inheritance sentence, `inherited`, grouping all
+/// placements of one direct child target into one sentence and linking that
+/// child's sign-off table where `inherited.table` is set:
+/// `"Inherits from [\`//blocks/inverter:inverter\`](../inverter/inverter_signoff.md) (X1, X2), as its own sign-off judges them: 2 findings"`.
+pub fn inherited_words(inherited: &Inherited) -> String {
+    let who = if inherited.table.is_empty() {
+        code(&inherited.target)
+    } else {
+        format!("[{}]({})", code(&inherited.target), inherited.table)
+    };
+    let placements = match inherited.instances.len() {
+        0 => String::new(),
+        1..=3 => format!(" ({})", inherited.instances.join(", ")),
+        n => format!(" ({n} placements)"),
+    };
+    let pronoun = if inherited.count == 1 { "it" } else { "them" };
+    let findings = if inherited.count == 1 {
+        "finding"
+    } else {
+        "findings"
+    };
+    format!(
+        "Inherits from {who}{placements}, as its own sign-off judges {pronoun}: {} {findings}",
+        inherited.count
+    )
+}
+
+/// Each item of a hazard's line: its parent-owned findings, its inherited
+/// findings, its parent-owned statements, and its inherited statements.
 fn items(
     hazard: &str,
     findings: &[SignoffFinding],
     report: &SignoffReport,
+    inherited: &[InheritedEntry],
     listed: &Listed,
     section: &dyn Fn(&str) -> Section,
 ) -> Vec<Item> {
@@ -263,6 +344,46 @@ fn items(
             }
         })
         .collect();
+    // Inherited findings (well_bias and matched_cuts): carry the child target
+    // and direct instance on `Place`, marked accepted by `INHERITED`.
+    for entry in inherited {
+        if let InheritedEntry::Finding {
+            instance,
+            child,
+            finding: f,
+        } = entry
+        {
+            let place = Place {
+                devices: f.devices.clone(),
+                nets: f.nets.clone(),
+                x_um: f.x_um,
+                y_um: f.y_um,
+                cell: instance.clone(),
+                child: child.clone(),
+                ..Place::default()
+            };
+            found.push(Item {
+                item: f.item.clone(),
+                role: FINDING.to_string(),
+                held: limit_holds(f.limit),
+                value: f.value,
+                limit: f.limit,
+                ratio: f.ratio,
+                unit: f.unit.clone(),
+                least: f.at_least,
+                over: falls_short(f),
+                state: f.state.clone(),
+                condition: f.condition.clone(),
+                accepted: String::new(),
+                accepted_by: INHERITED.to_string(),
+                at_most: None,
+                estimate: f.estimate.clone(),
+                places: vec![place],
+                detail: f.context.clone(),
+                ..Item::default()
+            });
+        }
+    }
     // A statement's item: what it states, how many cuts, a shortfall that
     // the block states and accepts by it, with why and, of single cuts, the
     // count that its exceptions file pins and a box of each cut in the top
@@ -302,6 +423,39 @@ fn items(
                 ..Item::default()
             }
         }));
+        for entry in inherited {
+            if let InheritedEntry::StatedSingleCuts { item, child, cuts } = entry {
+                let count = i32::try_from(cuts.len()).unwrap_or(i32::MAX);
+                found.push(Item {
+                    item: item.clone(),
+                    role: STATEMENT.to_string(),
+                    quantity: SINGLE_CUTS.to_string(),
+                    value: f64::from(count),
+                    over: true,
+                    accepted: String::new(),
+                    accepted_by: INHERITED.to_string(),
+                    at_most: None,
+                    detail: statement_detail(SINGLE_CUTS, count, 0),
+                    places: cuts
+                        .iter()
+                        .map(|(instance, r)| Place {
+                            cell: instance.clone(),
+                            child: child.clone(),
+                            box_nm: BoxNm {
+                                x0: r.x0,
+                                y0: r.y0,
+                                x1: r.x1,
+                                y1: r.y1,
+                                ..BoxNm::default()
+                            }
+                            .into(),
+                            ..Place::default()
+                        })
+                        .collect(),
+                    ..Item::default()
+                });
+            }
+        }
     }
     if hazard == "matched_cuts" {
         found.extend(report.stated_matched_cuts.iter().map(|s| {
@@ -332,6 +486,33 @@ fn items(
                 ..Item::default()
             }
         }));
+        for entry in inherited {
+            if let InheritedEntry::StatedMatchedCuts {
+                child,
+                statement: s,
+                ..
+            } = entry
+            {
+                let place = Place {
+                    devices: s.devices.clone(),
+                    cell: s.path.clone(),
+                    child: child.clone(),
+                    ..Place::default()
+                };
+                found.push(Item {
+                    item: statement_name(&s.path),
+                    role: STATEMENT.to_string(),
+                    quantity: NO_MATCHED_ENCLOSURES.to_string(),
+                    value: f64::from(s.cuts),
+                    over: true,
+                    accepted: String::new(),
+                    accepted_by: INHERITED.to_string(),
+                    detail: statement_detail(NO_MATCHED_ENCLOSURES, s.cuts, s.devices.len()),
+                    places: vec![place],
+                    ..Item::default()
+                });
+            }
+        }
     }
     found
 }
@@ -464,13 +645,39 @@ pub fn signoff_line(
     listed: &Listed,
     block: &Block,
 ) -> Result<Line, String> {
+    signoff_line_with_inheritance(
+        hazard,
+        source,
+        guideline,
+        section,
+        report,
+        listed,
+        block,
+        &InheritanceInputs::default(),
+    )
+}
+
+/// Like [`signoff_line`], applying the shared inheritance comparison against
+/// `inheritance` after `apply_taken` so the table and view share the sign-off
+/// test's exact ownership split and child-naming diagnostics.
+#[allow(clippy::too_many_arguments)]
+pub fn signoff_line_with_inheritance(
+    hazard: &str,
+    source: &str,
+    guideline: bool,
+    section: &dyn Fn(&str) -> Section,
+    report: &SignoffReport,
+    listed: &Listed,
+    block: &Block,
+    inheritance: &InheritanceInputs<'_>,
+) -> Result<Line, String> {
     let name = title(hazard)?;
     let (mut by, source) = qualified(source, guideline);
     let mut checked_by = CheckedBy {
         sources: vec![source],
         ..CheckedBy::default()
     };
-    let findings: Vec<SignoffFinding> = report
+    let raw_findings: Vec<SignoffFinding> = report
         .findings
         .iter()
         .filter(|f| f.hazard == hazard)
@@ -486,11 +693,17 @@ pub fn signoff_line(
     let mut one = SignoffReport {
         cell: report.cell.clone(),
         pdk: report.pdk.clone(),
-        findings: findings.clone(),
+        findings: raw_findings.clone(),
         errors: report
             .errors
             .iter()
             .filter(|e| e.hazard == hazard)
+            .cloned()
+            .collect(),
+        checked: report
+            .checked
+            .iter()
+            .filter(|c| c.as_str() == hazard)
             .cloned()
             .collect(),
         estimated: estimated.clone(),
@@ -504,11 +717,12 @@ pub fn signoff_line(
         } else {
             Vec::new()
         },
+        tested_children: report.tested_children.clone(),
         ..SignoffReport::default()
     };
     // Each estimate's figure, as its check held it, the last finding's.
     let mut limits: HashMap<&str, f64> = HashMap::new();
-    for f in findings.iter().filter(|f| !f.estimate.is_empty()) {
+    for f in raw_findings.iter().filter(|f| !f.estimate.is_empty()) {
         limits.insert(&f.estimate, f.limit);
     }
     // What the block takes of the estimates of this hazard alone, on the
@@ -516,21 +730,29 @@ pub fn signoff_line(
     // hazard.
     let taken = taken(listed, block, READER, &report.pdk, hazard);
     let mut problems: Vec<String> = apply_taken(&mut one, &taken).map_err(|raised| raised.words)?;
-    let findings = one.findings.clone();
+    let outcome = apply_inheritance(&one, inheritance);
+    let own_findings = &outcome.residual.findings;
+    let mut all_findings: Vec<SignoffFinding> = own_findings.clone();
+    for entry in &outcome.inherited_entries {
+        if let InheritedEntry::Finding { finding, .. } = entry {
+            all_findings.push((**finding).clone());
+        }
+    }
     let mut given_sentence = None;
     for found in &estimated {
         let words = estimate(found);
         if taken.overridden.contains(&found.estimate) && found.held != 0 {
             by = format!("The block's own figure, in place of {words}");
-            let of = unit(findings.first().map_or("", |f| f.unit.as_str()));
+            let of = unit(all_findings.first().map_or("", |f| f.unit.as_str()));
             let figure = limits.get(found.estimate.as_str()).copied().unwrap_or(0.0);
             given_sentence = Some(given(found, &taken, &[("", figure)], of)?);
         } else {
             by = first_upper(&words);
         }
     }
-    // The estimates of which an item falls short, as the block takes them.
-    let short: HashSet<&str> = findings
+    // The estimates of which an item (own or inherited) falls short, as the
+    // block takes them.
+    let short: HashSet<&str> = all_findings
         .iter()
         .filter(|f| !f.estimate.is_empty() && falls_short(f))
         .map(|f| f.estimate.as_str())
@@ -546,7 +768,7 @@ pub fn signoff_line(
                     ..Figure::default()
                 }];
             }
-            kept.unit = findings
+            kept.unit = all_findings
                 .iter()
                 .find(|f| f.estimate == found.estimate)
                 .map(|f| f.unit.clone())
@@ -564,7 +786,13 @@ pub fn signoff_line(
         known.set(hazard, items);
     }
     problems.extend(
-        signoff_problems(&one, &known, &|_, item| section(item)).map_err(|raised| raised.words)?,
+        signoff_problems_with_inheritance(
+            &outcome.residual,
+            &known,
+            &|_, item| section(item),
+            &outcome,
+        )
+        .map_err(|raised| raised.words)?,
     );
     let held_pairs: Vec<(&str, &EstimatedFigure)> = estimated.iter().map(|f| ("", f)).collect();
     let rests = |rating: Rating| rests_on(&held_pairs, &taken, rating, &short);
@@ -574,7 +802,14 @@ pub fn signoff_line(
         resting: resting.0,
         rests_on: resting.1,
         checked_by: checked_by.clone().into(),
-        items: items(hazard, &findings, report, listed, section),
+        items: items(
+            hazard,
+            own_findings,
+            &outcome.residual,
+            &outcome.inherited_entries,
+            listed,
+            section,
+        ),
         ..line
     };
     let none = (String::new(), Vec::new());
@@ -593,26 +828,45 @@ pub fn signoff_line(
         let line = single(&name, &by, declined(found, &taken)?, Rating::UNCHECKED);
         return Ok(made(line, none));
     }
-    let stated = match hazard {
-        SINGLE_CUTS => stated(report, listed),
-        "matched_cuts" => stated_enclosures(report),
+    let own_stated = match hazard {
+        SINGLE_CUTS => stated(&outcome.residual, listed),
+        "matched_cuts" => stated_enclosures(&outcome.residual),
         _ => Vec::new(),
     };
-    if findings.is_empty() && !stated.is_empty() && hazard == "matched_cuts" {
-        // Every matched device's cuts that the check holds the block
-        // declines, which it accepts with its reason: Not OK.
+    let inherited_sentences: Vec<Sentence> = outcome
+        .inherited_children
+        .iter()
+        .map(|child| {
+            let inh = Inherited {
+                target: child.target.clone(),
+                instances: child.instances.clone(),
+                count: child.count,
+                table: inherited_table_link(&block.label, &child.target),
+                ..Inherited::default()
+            };
+            sentence(inherited_words(&inh), inh)
+        })
+        .collect();
+    if all_findings.is_empty()
+        && (!own_stated.is_empty() || !inherited_sentences.is_empty())
+        && hazard == "matched_cuts"
+    {
+        // Every matched device's cuts that the check holds are waived (by the
+        // block and/or inherited from children): Not OK.
+        let mut parts = own_stated;
+        parts.extend(inherited_sentences);
         return Ok(made(
-            line(&name, &by, stated, Rating::NOT_OK),
+            line(&name, &by, parts, Rating::NOT_OK),
             rests(Rating::NOT_OK),
         ));
     }
-    if findings.is_empty() {
-        if !stated.is_empty() {
-            // A stated single cut is a connection by one cut, which the
-            // block accepts with its reason: Not OK, as an accepted
-            // shortfall is.
+    if all_findings.is_empty() {
+        if !own_stated.is_empty() || !inherited_sentences.is_empty() {
+            // Stated single cuts (own and/or inherited): Not OK, as an
+            // accepted shortfall is.
             let mut parts = vec![note("Every other connection holds two cuts")];
-            parts.extend(stated);
+            parts.extend(own_stated);
+            parts.extend(inherited_sentences);
             return Ok(made(
                 line(&name, &by, parts, Rating::NOT_OK),
                 rests(Rating::NOT_OK),
@@ -627,7 +881,7 @@ pub fn signoff_line(
         return Ok(made(line(&name, &by, parts, Rating::OK), rests(Rating::OK)));
     }
     let mut parts: Vec<Sentence> = Vec::new();
-    let held: Vec<Held<'_>> = findings.iter().map(Held::of_finding).collect();
+    let held: Vec<Held<'_>> = all_findings.iter().map(Held::of_finding).collect();
     let (at, least) = worst_part(&held)?;
     parts.extend(at);
     parts.extend(listing_as(
@@ -637,11 +891,13 @@ pub fn signoff_line(
         least,
         &|item| section(item).statement(),
     )?);
-    let any_stated = !stated.is_empty();
-    parts.extend(stated);
+    let any_stated = !own_stated.is_empty();
+    let any_inherited = !inherited_sentences.is_empty();
+    parts.extend(own_stated);
+    parts.extend(inherited_sentences);
     parts.extend(given_sentence);
-    let falling = findings.iter().any(falls_short);
-    let rating = if falling || any_stated {
+    let falling = all_findings.iter().any(falls_short);
+    let rating = if falling || any_stated || any_inherited {
         Rating::NOT_OK
     } else {
         Rating::OK
@@ -699,22 +955,42 @@ fn members_in_order(names: &[String], item: &str) -> bool {
 /// before them gave, is held to nothing more, as the report decides what
 /// it gives.
 fn finding_place_problem(key: &str, item: &Item) -> Option<&'static str> {
+    let inherited = item.accepted_by == INHERITED;
     let place = match item.places.as_slice() {
+        [] if inherited => return Some("an inherited finding has no child place"),
         [] => return None,
         [place] => place,
         _ => return Some("a finding has more than one place"),
     };
     // Field by field, as a point of NaN is no copy's equal.
     let (devices, nets) = (place.devices.as_slice(), place.nets.as_slice());
-    let others = Place {
-        devices: Vec::new(),
-        nets: Vec::new(),
-        x_um: None,
-        y_um: None,
-        ..place.clone()
+    let others = if inherited {
+        if place.cell.is_empty() || place.child.is_empty() {
+            return Some("an inherited finding's place doesn't name its instance and child");
+        }
+        Place {
+            devices: Vec::new(),
+            nets: Vec::new(),
+            x_um: None,
+            y_um: None,
+            cell: String::new(),
+            child: String::new(),
+            ..place.clone()
+        }
+    } else {
+        Place {
+            devices: Vec::new(),
+            nets: Vec::new(),
+            x_um: None,
+            y_um: None,
+            ..place.clone()
+        }
     };
-    let given =
-        !devices.is_empty() || !nets.is_empty() || place.x_um.is_some() || place.y_um.is_some();
+    let given = inherited
+        || !devices.is_empty()
+        || !nets.is_empty()
+        || place.x_um.is_some()
+        || place.y_um.is_some();
     if others != Place::default() || !given {
         return Some("a finding's place isn't its devices, its nets and its point");
     }
@@ -815,6 +1091,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         if !item.accepted_by.is_empty()
             && !ENTRIES.contains(&item.accepted_by.as_str())
             && item.accepted_by != item.quantity
+            && item.accepted_by != INHERITED
         {
             say("an item is accepted by what its line doesn't state");
         }
@@ -851,22 +1128,39 @@ pub fn problems(line: &Line) -> Vec<String> {
                 if item.held || item.limit != 0.0 || item.ratio != 0.0 {
                     say("a statement's item has what a finding has");
                 }
-                // A statement is a shortfall that the block accepts by it,
-                // of matched cuts where it waives one.
+                // A statement is a shortfall that the block accepts by it (or
+                // inherits from a child), of matched cuts where it waives one.
                 let waives = statement == SINGLE_CUTS || item.value != 0.0;
-                let by = if waives { statement } else { "" };
-                if item.over != waives || item.accepted_by != by {
+                let inherited = item.accepted_by == INHERITED;
+                let by_matches = if waives {
+                    item.accepted_by == statement || inherited
+                } else {
+                    item.accepted_by.is_empty()
+                };
+                if item.over != waives || !by_matches {
                     say("a statement's item isn't the shortfall that it accepts");
                 }
                 // Single cuts' places are their cuts, a box of each in the
-                // top cell's frame and nothing else.
+                // top cell's frame (plus instance and child when inherited).
                 let cut = |place: &Place| {
                     place.box_nm.is_set()
-                        && *place
-                            == Place {
-                                box_nm: place.box_nm.clone(),
-                                ..Place::default()
-                            }
+                        && if inherited {
+                            !place.cell.is_empty()
+                                && !place.child.is_empty()
+                                && *place
+                                    == Place {
+                                        box_nm: place.box_nm.clone(),
+                                        cell: place.cell.clone(),
+                                        child: place.child.clone(),
+                                        ..Place::default()
+                                    }
+                        } else {
+                            *place
+                                == Place {
+                                    box_nm: place.box_nm.clone(),
+                                    ..Place::default()
+                                }
+                        }
                 };
                 let placed = match statement {
                     SINGLE_CUTS => {
@@ -874,8 +1168,15 @@ pub fn problems(line: &Line) -> Vec<String> {
                             && item.places.iter().all(cut)
                     }
                     _ => match item.places.as_slice() {
-                        [place] => item.item == statement_name(&place.cell),
-                        [] => item.item == statement_name(""),
+                        [place] => {
+                            item.item == statement_name(&place.cell)
+                                && if inherited {
+                                    !place.cell.is_empty() && !place.child.is_empty()
+                                } else {
+                                    place.child.is_empty()
+                                }
+                        }
+                        [] => !inherited && item.item == statement_name(""),
                         _ => false,
                     },
                 };
@@ -916,12 +1217,14 @@ pub fn problems(line: &Line) -> Vec<String> {
         Ok(_) => say("its worst isn't its items'"),
         Err(_) => say("its items' worst is refused"),
     }
-    // Each statement's item, as an acceptance takes it.
+    // Each parent-owned statement's item, as an acceptance takes it.
     let mut unaccepted: Vec<&Item> = line
         .items
         .iter()
         .filter(|i| {
-            i.quantity == SINGLE_CUTS || i.quantity == NO_MATCHED_ENCLOSURES && i.value != 0.0
+            i.accepted_by != INHERITED
+                && (i.quantity == SINGLE_CUTS
+                    || i.quantity == NO_MATCHED_ENCLOSURES && i.value != 0.0)
         })
         .collect();
     let mut named: HashSet<&str> = HashSet::new();
@@ -943,7 +1246,7 @@ pub fn problems(line: &Line) -> Vec<String> {
                     let of: Vec<&Item> = line
                         .items
                         .iter()
-                        .filter(|i| i.item == accepted.item)
+                        .filter(|i| i.item == accepted.item && i.accepted_by != INHERITED)
                         .collect();
                     if of.is_empty() {
                         say("an acceptance names no item");
@@ -996,10 +1299,18 @@ pub fn problems(line: &Line) -> Vec<String> {
             say("a statement's item isn't accepted");
         }
         if findings.iter().any(|i| {
-            (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
+            i.accepted_by != INHERITED
+                && (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
                 && !named.contains(i.item.as_str())
         }) {
             say("an item's reason is named by no acceptance");
+        }
+        if line
+            .items
+            .iter()
+            .any(|i| i.accepted_by == INHERITED && crate::accepts::accepting(line, i).is_none())
+        {
+            say("an inherited item is named by no inheritance sentence");
         }
     }
     let by = line.checked_by.as_option().cloned().unwrap_or_default();

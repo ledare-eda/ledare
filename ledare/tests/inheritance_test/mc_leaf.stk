@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(ground, pair),
+                d1_col := column("d1", width = 1000, to = "top", pin = "top"),
+                d2_col := column("d2", width = 1000, to = "top", pin = "top"),
+                right_end(ground, pair),
+                g_col := column("g", width = 1000, to = ["top", "bottom"], pin = True),
+                s_col := column("s", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                ground := rail("s", contacts(pair, "s"), s_col),
+                t_d := track(
+                    wire("d1", contacts(pair, "d1"), d1_col),
+                    wire("d2", contacts(pair, "d2"), d2_col),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_g := track(wire("g", gate(pair, "g"), g_col)),
+            ],
+        ),
+    ],
+)

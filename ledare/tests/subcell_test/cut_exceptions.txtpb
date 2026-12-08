@@ -157,16 +157,16 @@ guideline_decline {
   target: "cut"
   target: "cut_nested"
   why: "a fixture of the subcells' chains, which states every net's cuts single"
-  item { name: "d: contact" at_most: 2 }
-  item { name: "d: via1" at_most: 2 }
-  item { name: "d: via2" at_most: 2 }
+  item { name: "d: contact" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
   item { name: "d: via3" at_most: 4 }
   item { name: "g: via1" at_most: 1 }
   item { name: "g: via2" at_most: 1 }
   item { name: "g: via3" at_most: 4 }
-  item { name: "s: contact" at_most: 3 }
-  item { name: "s: via1" at_most: 3 }
-  item { name: "s: via2" at_most: 3 }
+  item { name: "s: contact" at_most: 2 }
+  item { name: "s: via1" at_most: 2 }
+  item { name: "s: via2" at_most: 2 }
   item { name: "s: via3" at_most: 4 }
 }
 
@@ -223,17 +223,17 @@ guideline_decline {
   target: "cut"
   target: "cut_nested"
   why: "a fixture of the subcells' chains, which states every net's cuts single"
-  item { name: "d: mcon" at_most: 2 }
-  item { name: "d: via1" at_most: 2 }
-  item { name: "d: via2" at_most: 2 }
+  item { name: "d: mcon" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
   item { name: "d: via3" at_most: 4 }
   item { name: "g: mcon" at_most: 1 }
   item { name: "g: via1" at_most: 1 }
   item { name: "g: via2" at_most: 1 }
   item { name: "g: via3" at_most: 4 }
-  item { name: "s: mcon" at_most: 3 }
-  item { name: "s: via1" at_most: 3 }
-  item { name: "s: via2" at_most: 3 }
+  item { name: "s: mcon" at_most: 2 }
+  item { name: "s: via1" at_most: 2 }
+  item { name: "s: via2" at_most: 2 }
   item { name: "s: via3" at_most: 4 }
 }
 

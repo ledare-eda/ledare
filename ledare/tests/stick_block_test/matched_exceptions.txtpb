@@ -97,17 +97,11 @@ guideline_decline {
   target: "turned_checks"
   why: "a fixture of the checks under turned children, which states every "
        "net's cuts single"
-  item { name: "d1: contact" at_most: 1 }
-  item { name: "d1: via1" at_most: 1 }
-  item { name: "d1: via2" at_most: 1 }
   item { name: "d1: via3" at_most: 2 }
-  item { name: "d2: contact" at_most: 1 }
-  item { name: "d2: via1" at_most: 1 }
-  item { name: "d2: via2" at_most: 1 }
   item { name: "d2: via3" at_most: 2 }
-  item { name: "d: contact" at_most: 3 }
-  item { name: "d: via1" at_most: 3 }
-  item { name: "d: via2" at_most: 3 }
+  item { name: "d: contact" at_most: 2 }
+  item { name: "d: via1" at_most: 2 }
+  item { name: "d: via2" at_most: 2 }
   item { name: "d: via3" at_most: 2 }
   item { name: "g: contact" at_most: 2 }
   item { name: "g: via1" at_most: 2 }
@@ -116,9 +110,9 @@ guideline_decline {
   item { name: "n: contact" at_most: 1 }
   item { name: "n: via1" at_most: 1 }
   item { name: "n: via2" at_most: 1 }
-  item { name: "s: contact" at_most: 3 }
-  item { name: "s: via1" at_most: 4 }
-  item { name: "s: via2" at_most: 4 }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 2 }
+  item { name: "s: via2" at_most: 2 }
   item { name: "s: via3" at_most: 4 }
 }
 
@@ -144,17 +138,11 @@ guideline_decline {
   target: "turned_checks"
   why: "a fixture of the checks under turned children, which states every "
        "net's cuts single"
-  item { name: "d1: mcon" at_most: 1 }
-  item { name: "d1: via1" at_most: 1 }
-  item { name: "d1: via2" at_most: 1 }
   item { name: "d1: via3" at_most: 2 }
-  item { name: "d2: mcon" at_most: 1 }
-  item { name: "d2: via1" at_most: 1 }
-  item { name: "d2: via2" at_most: 1 }
   item { name: "d2: via3" at_most: 2 }
-  item { name: "d: mcon" at_most: 3 }
-  item { name: "d: via1" at_most: 3 }
-  item { name: "d: via2" at_most: 3 }
+  item { name: "d: mcon" at_most: 2 }
+  item { name: "d: via1" at_most: 2 }
+  item { name: "d: via2" at_most: 2 }
   item { name: "d: via3" at_most: 2 }
   item { name: "g: mcon" at_most: 2 }
   item { name: "g: via1" at_most: 2 }
@@ -163,8 +151,8 @@ guideline_decline {
   item { name: "n: mcon" at_most: 1 }
   item { name: "n: via1" at_most: 1 }
   item { name: "n: via2" at_most: 1 }
-  item { name: "s: mcon" at_most: 3 }
-  item { name: "s: via1" at_most: 4 }
-  item { name: "s: via2" at_most: 4 }
+  item { name: "s: mcon" at_most: 1 }
+  item { name: "s: via1" at_most: 2 }
+  item { name: "s: via2" at_most: 2 }
   item { name: "s: via3" at_most: 4 }
 }

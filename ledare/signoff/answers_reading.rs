@@ -29,9 +29,19 @@ use python_format::{format_fixed, format_g, format_general, is_space, true_divid
 use report_rust_proto::ledare::{FindingNet, FindingVia, SignoffFinding, SignoffReport};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
+pub mod inheritance;
+pub use inheritance::{
+    ChildBaseline, InheritanceInputs, InheritanceOutcome, InheritedChildSummary, InheritedEntry,
+    WorseThanChild, apply_inheritance,
+};
+
 #[cfg(test)]
 #[path = "answers_reading_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "inheritance_tests.rs"]
+mod inheritance_tests;
 
 /// The key of DRC's own rules in `known_violations`: those of no hazard
 /// that a deck answers.
@@ -1291,12 +1301,37 @@ pub fn signoff_problems(
     typed_signoff_problems(report, known, section).map(texts)
 }
 
+/// Like [`signoff_problems`], quoting child targets on stale listings of
+/// inherited items and the child's own figure on worsened matched cuts.
+pub fn signoff_problems_with_inheritance(
+    report: &SignoffReport,
+    known: &Known,
+    section: &ItemSection<'_>,
+    inheritance: &InheritanceOutcome,
+) -> Result<Vec<String>, Raised> {
+    typed_signoff_problems_with_inheritance(report, known, section, inheritance).map(texts)
+}
+
 /// `signoff_problems`, each problem with its kind, given where it is built,
 /// and a stated cut's with its item and count.
 pub fn typed_signoff_problems(
     report: &SignoffReport,
     known: &Known,
     section: &ItemSection<'_>,
+) -> Result<Vec<Problem>, Raised> {
+    typed_signoff_problems_with_inheritance(report, known, section, &InheritanceOutcome::default())
+}
+
+/// Like [`typed_signoff_problems`], given the shared [`InheritanceOutcome`]
+/// whose `residual` is `report`: a stale listing of a wholly-inherited item
+/// names the child target(s) whose own sign-off finds it, and an unlisted or
+/// beyond-bound finding that worsened a child's part quotes the child's own
+/// figure beside the parent's.
+pub fn typed_signoff_problems_with_inheritance(
+    report: &SignoffReport,
+    known: &Known,
+    section: &ItemSection<'_>,
+    inheritance: &InheritanceOutcome,
 ) -> Result<Vec<Problem>, Raised> {
     let mut problems: Vec<Problem> = Vec::new();
     for error in &report.errors {
@@ -1418,15 +1453,22 @@ pub fn typed_signoff_problems(
                     unstated_advice(f, report)
                 ),
             )),
-            None => problems.push(Problem::new(
-                ProblemKind::Unlisted,
-                format!(
-                    "{hazard}: {}, which {} doesn't list on {}",
-                    describe_finding(f),
-                    listing.name(),
-                    report.pdk
-                ),
-            )),
+            None => {
+                let worse = inheritance
+                    .worse_than_child
+                    .get(&(hazard.to_owned(), item.to_owned()))
+                    .map(WorseThanChild::words)
+                    .unwrap_or_default();
+                problems.push(Problem::new(
+                    ProblemKind::Unlisted,
+                    format!(
+                        "{hazard}: {}, which {} doesn't list on {}{worse}",
+                        describe_finding(f),
+                        listing.name(),
+                        report.pdk
+                    ),
+                ));
+            }
             Some(_) if unstated => problems.push(Problem::new(
                 ProblemKind::UnstatedCuts,
                 format!(
@@ -1459,16 +1501,23 @@ pub fn typed_signoff_problems(
                     ));
                 }
             }
-            Some((_, Some(at_most))) if f.ratio > *at_most => problems.push(Problem::new(
-                ProblemKind::Beyond,
-                format!(
-                    "{hazard}: {}, beyond the {} that {} accepts on {}",
-                    describe_finding(f),
-                    format_g(*at_most),
-                    listing.name(),
-                    report.pdk
-                ),
-            )),
+            Some((_, Some(at_most))) if f.ratio > *at_most => {
+                let worse = inheritance
+                    .worse_than_child
+                    .get(&(hazard.to_owned(), item.to_owned()))
+                    .map(WorseThanChild::words)
+                    .unwrap_or_default();
+                problems.push(Problem::new(
+                    ProblemKind::Beyond,
+                    format!(
+                        "{hazard}: {}, beyond the {} that {} accepts on {}{worse}",
+                        describe_finding(f),
+                        format_g(*at_most),
+                        listing.name(),
+                        report.pdk
+                    ),
+                ));
+            }
             Some(_) => {}
         }
     }
@@ -1476,15 +1525,36 @@ pub fn typed_signoff_problems(
         for (item, _) in &items.items {
             let k = pair(hazard, item);
             if !short.contains(&k) && !stated.contains(&k) {
-                problems.push(Problem::new(
-                    ProblemKind::StaleListing,
-                    format!(
+                let text = match inheritance
+                    .inherited_items
+                    .get(&(hazard.to_owned(), item.to_owned()))
+                    .map(Vec::as_slice)
+                {
+                    Some([child]) => format!(
+                        "{} lists {hazard}'s {item} on {}, which is `{child}`'s, as its own \
+                         sign-off finds it; remove it",
+                        section(hazard, item).name(),
+                        report.pdk
+                    ),
+                    Some(children) if !children.is_empty() => {
+                        let quoted: Vec<String> =
+                            children.iter().map(|c| format!("`{c}`")).collect();
+                        format!(
+                            "{} lists {hazard}'s {item} on {}, which is {}'s, as their own \
+                             sign-offs find it; remove it",
+                            section(hazard, item).name(),
+                            report.pdk,
+                            and_joined(&quoted)
+                        )
+                    }
+                    _ => format!(
                         "{} lists {hazard}'s {item} on {}, which doesn't fall short, or is \
                          nothing that the check measures: remove it",
                         section(hazard, item).name(),
                         report.pdk
                     ),
-                ));
+                };
+                problems.push(Problem::new(ProblemKind::StaleListing, text));
             }
         }
     }

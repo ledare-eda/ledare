@@ -5512,3 +5512,86 @@ fn unimplemented_entries_map_into_page_model_and_serialize_when_present() {
     assert_eq!(arr[0]["key"], "aging");
     assert_eq!(arr[0]["check"], "Aging");
 }
+
+#[test]
+fn inherited_sentence_and_items_map_into_page_model_cleanly() {
+    use signoff_table_rust_proto::ledare::signoff::table::{Inherited, Place};
+
+    let inherited_line = make_line(
+        "redundant_cuts",
+        "Redundant cuts",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "vdd: via1".to_owned(),
+            held: true,
+            value: 2.0,
+            limit: 1.0,
+            ratio: 2.0,
+            over: true,
+            accepted_by: "inherited".to_owned(),
+            accepted: "child's pin".to_owned(),
+            places: vec![Place {
+                cell: "X1".to_owned(),
+                child: "//blocks/inverter:inverter".to_owned(),
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Inherits from [`//blocks/inverter:inverter`](../inverter/inverter_signoff.md) (X1, X2), as its own sign-off judges them: 2 findings".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/inverter:inverter".to_owned(),
+                instances: vec!["X1".to_owned(), "X2".to_owned()],
+                count: 2,
+                table: "../inverter/inverter_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+
+    let table = SignoffTable {
+        target: "//blocks/buffer:buffer_signoff_table".to_owned(),
+        block: "//blocks/buffer:buffer".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::GUIDELINE.into(),
+                lines: vec![inherited_line],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    assert!(model.has_inherited);
+    let row = &model.parts[0].rows[0];
+    assert_eq!(row.items[0].accepted_by, "inherited");
+    assert_eq!(row.items[0].accepted_label, "inherited");
+    assert_eq!(
+        row.items[0].places_first,
+        "cell X1 (//blocks/inverter:inverter)"
+    );
+    assert_eq!(
+        row.share.as_ref().unwrap().over_unaccepted_count,
+        0,
+        "inherited shortfall must not count as unaccepted"
+    );
+    // Clean display without raw markdown link brackets `[...](...)`.
+    let note_text: String = row.notes[0].0.iter().map(|s| s.text.as_str()).collect();
+    assert!(
+        !note_text.contains("](") && note_text.contains("//blocks/inverter:inverter"),
+        "inherited note must render clean RichText without markdown link syntax: {note_text:?}"
+    );
+    assert!(
+        row.notes[0]
+            .0
+            .iter()
+            .any(|s| s.code && s.text == "//blocks/inverter:inverter"),
+        "child target must be code-styled: {:?}",
+        row.notes[0].0
+    );
+}

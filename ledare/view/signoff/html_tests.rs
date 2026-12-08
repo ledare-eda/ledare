@@ -529,3 +529,57 @@ fn unimplemented_entries_render_inside_closed_left_out_drawer_only() {
     assert_eq!(parsed["unimplemented"][0]["key"], "aging");
     assert_eq!(parsed["unimplemented"][0]["check"], "Aging");
 }
+
+#[test]
+fn inherited_legend_emitted_only_when_inherited_sentence_present() {
+    use signoff_table_rust_proto::ledare::signoff::table::Inherited;
+
+    let without = render(&sample_table(), "sky130A", &Options::default(), true).unwrap();
+    assert!(
+        !without.contains("<dt>Inherited</dt>"),
+        "page without inherited sentences must omit Inherited legend item"
+    );
+
+    let mut with_inh_table = sample_table();
+    with_inh_table.processes[0].parts[1].lines.push(Line {
+        key: "redundant_cuts".to_owned(),
+        check: "Redundant cuts".to_owned(),
+        basis: Basis::GUIDELINE.into(),
+        rating: Rating::NOT_FOLLOWED.into(),
+        result: "Inherits from `//blocks/inverter:inverter` (X1), as its own sign-off judges it: 2 findings".to_owned(),
+        joined: true,
+        by: "Redundant cuts".to_owned(),
+        sentences: vec![Sentence {
+            words: "Inherits from [`//blocks/inverter:inverter`](../inverter/inverter_signoff.md) (X1), as its own sign-off judges it: 2 findings".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/inverter:inverter".to_owned(),
+                instances: vec!["X1".to_owned()],
+                count: 2,
+                table: "../inverter/inverter_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+        ..Line::default()
+    });
+
+    let with_inh = render(&with_inh_table, "sky130A", &Options::default(), true).unwrap();
+    let static_start = with_inh.find("<div class=\"static\">").unwrap();
+    let live_start = with_inh.find("<template class=\"live\">").unwrap();
+    let json_start = with_inh.find("<script type=\"application/json\">").unwrap();
+    let static_part = &with_inh[static_start..live_start];
+    let live_part = &with_inh[live_start..json_start];
+    let needle = "<dt>Inherited</dt><dd>rests on the placed child's own sign-off; run the block's _signoff_tree test to sign off the whole hierarchy.</dd>";
+    assert!(
+        static_part.contains(needle),
+        "static fallback must contain Inherited legend item when inherited sentence is present"
+    );
+    assert!(
+        live_part.contains(needle),
+        "live template must contain Inherited legend item when inherited sentence is present"
+    );
+    assert!(
+        !with_inh.contains("hasInherited") && !with_inh.contains("has_inherited"),
+        "Rust-rendered Inherited legend needs no hasInherited JS/JSON"
+    );
+}

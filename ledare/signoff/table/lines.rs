@@ -53,7 +53,7 @@ use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line;
-use crate::signoff::{Section, signoff_line};
+use crate::signoff::{Section, signoff_line_with_inheritance};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
@@ -591,7 +591,22 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                                 let report = need(&reports.signoff, "signoff")?;
                                 let (source, guideline) =
                                     answer.map_or(("", false), |a| (a.source, a.guideline));
-                                signoff_line(
+                                let inheritance = answers_reading::InheritanceInputs {
+                                    self_inputs: inputs.self_inputs.as_ref(),
+                                    children: inputs
+                                        .child_baselines
+                                        .iter()
+                                        .filter_map(|cb| {
+                                            Some(answers_reading::ChildBaseline {
+                                                field: cb.field.as_str(),
+                                                target: cb.target.as_str(),
+                                                inputs: &cb.inputs,
+                                                report: cb.signoff.as_ref()?,
+                                            })
+                                        })
+                                        .collect(),
+                                };
+                                signoff_line_with_inheritance(
                                     hazard,
                                     source,
                                     guideline,
@@ -599,6 +614,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                                     report,
                                     &inputs.listed,
                                     block,
+                                    &inheritance,
                                 )?
                             }
                         }
@@ -613,6 +629,24 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         }
         if is_guideline {
             line = as_guideline(hazard, &inputs.signoff_tool, line)?;
+        } else if line.family.as_known() == Some(Family::SIGNOFF)
+            && line.rating.as_known() == Some(Rating::NOT_OK)
+            && !line.sentences.iter().any(|s| {
+                matches!(
+                    s.of,
+                    Some(
+                        signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Failure(_)
+                    )
+                )
+            })
+            && line.items.iter().any(|i| i.over)
+            && line
+                .items
+                .iter()
+                .filter(|i| i.over)
+                .all(|i| Section::listed(entry, &i.item) == Section::GuidelineDeclines)
+        {
+            line.rating = Rating::NOT_FOLLOWED.into();
         }
         found.push(Slot::line(line));
     }

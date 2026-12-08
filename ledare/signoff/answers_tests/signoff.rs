@@ -16,8 +16,9 @@ use std::io::Write;
 use std::path::Path;
 
 use answers_reading::{
-    Known, Problem, ProblemKind, Section, describe_finding, estimated, guideline_decline_entry,
-    signoff_summary, source_line, typed_apply_taken, typed_signoff_problems,
+    InheritanceInputs, Known, Problem, ProblemKind, Section, apply_inheritance, describe_finding,
+    estimated, guideline_decline_entry, signoff_summary, source_line, typed_apply_taken,
+    typed_signoff_problems_with_inheritance,
 };
 use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Taken};
@@ -111,6 +112,7 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
         } else {
             Vec::new()
         },
+        tested_children: report.tested_children.clone(),
         ..Default::default()
     }
 }
@@ -139,6 +141,32 @@ pub fn judge_report(
     entry: &CheckEntry,
     out: &mut dyn Write,
 ) -> Result<Vec<Problem>, Raised> {
+    judge_report_with_inheritance(
+        report,
+        taken,
+        known,
+        config,
+        fallback_source,
+        entry,
+        &InheritanceInputs::default(),
+        out,
+    )
+}
+
+/// Like [`judge_report`], applying the shared inheritance comparison against
+/// `inheritance` after `typed_apply_taken` and printing which direct children's
+/// verdicts are taken as given whenever inheritance excuses findings.
+#[allow(clippy::too_many_arguments)]
+pub fn judge_report_with_inheritance(
+    report: &mut SignoffReport,
+    taken: &Taken,
+    known: &Known,
+    config: Option<&SignoffToolConfig>,
+    fallback_source: Option<(&str, &str, bool)>,
+    entry: &CheckEntry,
+    inheritance: &InheritanceInputs<'_>,
+    out: &mut dyn Write,
+) -> Result<Vec<Problem>, Raised> {
     // Each estimate's unit, of its findings', the last's where several give
     // one, as a dict comprehension keeps it.
     let mut units: Dict<String> = Dict::new();
@@ -148,6 +176,8 @@ pub fn judge_report(
         }
     }
     let taking = typed_apply_taken(report, taken).map_err(answers_raised)?;
+    let outcome = apply_inheritance(report, inheritance);
+    *report = outcome.residual.clone();
     let declined: Vec<&str> = report
         .estimated
         .iter()
@@ -196,9 +226,29 @@ pub fn judge_report(
         let unit = units.get(&found.estimate).map_or("", String::as_str);
         print(out, &estimated(found, taken, unit))?;
     }
+    for child in &outcome.inherited_children {
+        let what = if child.count == 1 {
+            "finding"
+        } else {
+            "findings"
+        };
+        print(
+            out,
+            &format!(
+                "  {}: takes `{}` ({}) as its own sign-off judges it ({} {what} inherited)",
+                entry.key,
+                child.target,
+                child.instances.join(", "),
+                child.count
+            ),
+        )?;
+    }
     let section = |_: &str, item: &str| Section::listed(entry, item);
     let mut problems = taking;
-    problems.extend(typed_signoff_problems(report, known, &section).map_err(answers_raised)?);
+    problems.extend(
+        typed_signoff_problems_with_inheritance(report, known, &section, &outcome)
+            .map_err(answers_raised)?,
+    );
     problems.extend(
         guideline_decline_entry(report, known, entry)
             .map(|paste| Problem::new(ProblemKind::Paste, paste)),

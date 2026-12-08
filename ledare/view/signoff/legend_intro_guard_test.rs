@@ -11,7 +11,9 @@
 //! together. Test-only target: `signoff_view_library` and `signoff_view` link
 //! no judging crate.
 
-use signoff_table::render::{ESTIMATES_INTRO, INTRO, NOTE_INTRO, OWN_TRANSIENTS_INTRO};
+use signoff_table::render::{
+    ESTIMATES_INTRO, INHERITED_INTRO, INTRO, NOTE_INTRO, OWN_TRANSIENTS_INTRO,
+};
 
 const EXPECTED_INTRO: &str = "A line per check that a foundry's sign-off asks of the block, per process, \
 Rules and Guidelines separately:\n\n\
@@ -37,6 +39,9 @@ period given by a `transient_figure` entry in its exceptions file, with why: the
 const EXPECTED_NOTE_INTRO: &str = "A line marked **Note** records an ungraded observation (not a pass \
 or failure) and is left out of the heading's counts.";
 
+const EXPECTED_INHERITED_INTRO: &str = "A line that inherits shortfalls from a placed child rests on \
+that child's own sign-off; run the block's `_signoff_tree` test to sign off the whole hierarchy.";
+
 const DRIFT_HINT: &str = "SignoffTable's introduction changed in ledare/signoff/table/render.rs; \
 re-read the sign-off view's Legend and Not listed prose in ledare/view/signoff/html.rs (and \
 model.rs::build_legend_strips) against the new wording, then update this guard.";
@@ -50,4 +55,5 @@ fn signoff_table_introduction_matches_legend_guard() {
         "{DRIFT_HINT}"
     );
     assert_eq!(NOTE_INTRO, EXPECTED_NOTE_INTRO, "{DRIFT_HINT}");
+    assert_eq!(INHERITED_INTRO, EXPECTED_INHERITED_INTRO, "{DRIFT_HINT}");
 }

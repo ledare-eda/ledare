@@ -2598,3 +2598,587 @@ fn the_lines_of_every_double() {
         assert!(composed.iter().any(|(_, n)| *n > 0), "{composed:?}");
     }
 }
+
+#[test]
+fn inherited_table_link_resolves_relative_and_cross_repo_targets() {
+    assert_eq!(
+        inherited_table_link("//blocks/buffer:buffer", "//blocks/buffer:inverter_x3"),
+        "inverter_x3_signoff.md"
+    );
+    assert_eq!(
+        inherited_table_link("//blocks/buffer:buffer", "//blocks/inverter:inverter"),
+        "../inverter/inverter_signoff.md"
+    );
+    assert_eq!(
+        inherited_table_link("@@//blocks/a/b:parent", "//blocks/c:child"),
+        "../../c/child_signoff.md"
+    );
+    assert_eq!(
+        inherited_table_link("//blocks/parent:parent", "@other//pkg:child"),
+        ""
+    );
+}
+
+#[test]
+fn inherited_redundant_cuts_table_line_gate_and_intro() {
+    use answers_reading::inheritance::{ChildBaseline, InheritanceInputs};
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use report_rust_proto::ledare::{CellTransform, StatedCutPart, TestedChild};
+    use signoff_table_rust_proto::ledare::signoff::table::{Part, ProcessTable, SignoffTable};
+
+    let cut_rect = Rect {
+        x0: 100,
+        y0: 200,
+        x1: 300,
+        y1: 400,
+        ..Rect::default()
+    };
+    let mut child_report = report("gf180mcuD", &["redundant_cuts"]);
+    child_report.stated = vec![StatedSingleCuts {
+        item: "vdd: via1".into(),
+        cuts: 1,
+        why: "child's pin".into(),
+        singles: vec![cut_rect.clone()],
+        parts: vec![StatedCutPart {
+            local_item: "vdd: via1".into(),
+            layer: "via1".into(),
+            cuts: vec![cut_rect.clone()],
+            ..StatedCutPart::default()
+        }],
+        ..StatedSingleCuts::default()
+    }];
+    let child_inputs = EffectiveInputs::default();
+    let self_inputs = EffectiveInputs::default();
+
+    // 1. Inherited-only across 2 placements (X1, X2) -> Not followed, INHERITED_INTRO, passes gate.
+    let mut parent_report = report("gf180mcuD", &["redundant_cuts"]);
+    parent_report.tested_children = vec![
+        TestedChild {
+            instance: "X1".into(),
+            field: "inv".into(),
+            target: "//blocks/inverter:inverter".into(),
+            ..TestedChild::default()
+        },
+        TestedChild {
+            instance: "X2".into(),
+            field: "inv".into(),
+            target: "//blocks/inverter:inverter".into(),
+            ..TestedChild::default()
+        },
+    ];
+    parent_report.stated = vec![StatedSingleCuts {
+        item: "vdd: via1".into(),
+        cuts: 2,
+        why: "child's pin".into(),
+        singles: vec![cut_rect.clone(), cut_rect.clone()],
+        parts: vec![
+            StatedCutPart {
+                instance: "X1".into(),
+                field: "inv".into(),
+                child: "//blocks/inverter:inverter".into(),
+                local_item: "vdd: via1".into(),
+                layer: "via1".into(),
+                cuts: vec![cut_rect.clone()],
+                transform: MessageField::some(CellTransform::default()),
+                ..StatedCutPart::default()
+            },
+            StatedCutPart {
+                instance: "X2".into(),
+                field: "inv".into(),
+                child: "//blocks/inverter:inverter".into(),
+                local_item: "vdd: via1".into(),
+                layer: "via1".into(),
+                cuts: vec![cut_rect.clone()],
+                transform: MessageField::some(CellTransform::default()),
+                ..StatedCutPart::default()
+            },
+        ],
+        ..StatedSingleCuts::default()
+    }];
+
+    let inh = InheritanceInputs {
+        self_inputs: Some(&self_inputs),
+        children: vec![ChildBaseline {
+            field: "inv",
+            target: "//blocks/inverter:inverter",
+            inputs: &child_inputs,
+            report: &child_report,
+        }],
+    };
+    let mut blk = block();
+    blk.label = "//blocks/buffer:buffer".into();
+    let (_, source, guideline, _) = answer("gf180mcuD", "redundant_cuts");
+    let compose = |p_report: &SignoffReport, listed_entries: &Listed| -> Line {
+        let mut l = signoff_line_with_inheritance(
+            "redundant_cuts",
+            &source,
+            guideline,
+            &sections("gf180mcuD", "redundant_cuts"),
+            p_report,
+            listed_entries,
+            &blk,
+            &inh,
+        )
+        .expect("line");
+        if guideline {
+            l = as_guideline("redundant_cuts", &signoff_tool("gf180mcuD"), l).expect("guideline");
+        }
+        match Slot::line(l).composed {
+            Composed::Listed(line) => *line,
+            other => panic!("expected composed line, got {other:?}"),
+        }
+    };
+    let line = compose(&parent_report, &listed(&[], false, Taken::default()));
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        line.result.contains(
+            "Inherits from [`//blocks/inverter:inverter`](../inverter/inverter_signoff.md) \
+             (X1, X2), as its own sign-off judges it: 1 finding"
+        ),
+        "{}",
+        line.result
+    );
+    assert!(problems(&line).is_empty(), "{:?}", problems(&line));
+    assert!(
+        crate::gate::consistent_line(&line).is_empty(),
+        "{:?}",
+        crate::gate::consistent_line(&line)
+    );
+    let table = SignoffTable {
+        target: "//blocks/buffer:buffer_signoff_table".into(),
+        block: "//blocks/buffer:buffer".into(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".into(),
+            parts: vec![Part {
+                basis: Basis::GUIDELINE.into(),
+                lines: vec![line.clone()],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+    let intro = crate::render::introduction(&table.processes);
+    assert!(
+        intro.iter().any(|s| s.contains("child's own sign-off")),
+        "{intro:?}"
+    );
+
+    // Gate catches corrupted Inherited count and missing Place.child.
+    let mut bad_count = line.clone();
+    if let Some(Says::Inherited(inh_s)) = bad_count.sentences.last_mut().and_then(|s| s.of.as_mut())
+    {
+        inh_s.count = 99;
+    }
+    assert!(
+        !crate::gate::consistent_line(&bad_count).is_empty(),
+        "corrupted Inherited count must fail gate"
+    );
+    let mut bad_place = line.clone();
+    bad_place.items[0].places[0].child.clear();
+    assert!(
+        !crate::gate::consistent_line(&bad_place).is_empty(),
+        "inherited item without Place.child must fail gate"
+    );
+
+    // 2. >3 placements summarize as "(4 placements)".
+    for inst in ["X3", "X4"] {
+        parent_report.tested_children.push(TestedChild {
+            instance: inst.into(),
+            field: "inv".into(),
+            target: "//blocks/inverter:inverter".into(),
+            ..TestedChild::default()
+        });
+        parent_report.stated[0].parts.push(StatedCutPart {
+            instance: inst.into(),
+            field: "inv".into(),
+            child: "//blocks/inverter:inverter".into(),
+            local_item: "vdd: via1".into(),
+            layer: "via1".into(),
+            cuts: vec![cut_rect.clone()],
+            transform: MessageField::some(CellTransform::default()),
+            ..StatedCutPart::default()
+        });
+        parent_report.stated[0].singles.push(cut_rect.clone());
+    }
+    parent_report.stated[0].cuts = 4;
+    let four = compose(&parent_report, &listed(&[], false, Taken::default()));
+    assert!(
+        four.result.contains("(4 placements)"),
+        "expected (4 placements) in {}",
+        four.result
+    );
+    assert!(
+        crate::gate::consistent_line(&four).is_empty(),
+        "{:?}",
+        crate::gate::consistent_line(&four)
+    );
+
+    // 3. Mixed item: 1 parent-owned cut + 4 inherited cuts on the same port net `vdd: via1`.
+    let own_rect = Rect {
+        x0: 900,
+        y0: 900,
+        x1: 1100,
+        y1: 1100,
+        ..Rect::default()
+    };
+    parent_report.stated[0].singles.push(own_rect.clone());
+    parent_report.stated[0].parts.push(StatedCutPart {
+        local_item: "vdd: via1".into(),
+        layer: "via1".into(),
+        cuts: vec![own_rect],
+        ..StatedCutPart::default()
+    });
+    parent_report.stated[0].cuts = 5;
+    let mixed = compose(
+        &parent_report,
+        &listed(
+            &["redundant_cuts|vdd: via1|1|parent's own"],
+            true,
+            Taken::default(),
+        ),
+    );
+    assert_eq!(mixed.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        mixed.result.contains("parent's own"),
+        "expected parent's own reason in {}",
+        mixed.result
+    );
+    assert!(
+        mixed.result.contains("Inherits from"),
+        "expected inherited sentence in {}",
+        mixed.result
+    );
+    assert!(problems(&mixed).is_empty(), "{:?}", problems(&mixed));
+    assert!(
+        crate::gate::consistent_line(&mixed).is_empty(),
+        "{:?}",
+        crate::gate::consistent_line(&mixed)
+    );
+}
+
+#[test]
+fn inherited_well_bias_table_line_rules_rating_and_estimate_mismatch() {
+    use answers_reading::inheritance::{ChildBaseline, InheritanceInputs};
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use report_rust_proto::ledare::{FindingPart, TestedChild, WellBiasPart, finding_part::Detail};
+
+    let mut child_report = report("sky130A", &["well_bias"]);
+    child_report.findings = vec![SignoffFinding {
+        hazard: "well_bias".into(),
+        item: "M1: body".into(),
+        value: 1.0,
+        limit: 0.0,
+        ratio: 1.0,
+        estimate: "estimated_well_bias".into(),
+        nets: vec!["int_n".into()],
+        parts: vec![FindingPart {
+            local_item: "M1: body".into(),
+            detail: Some(Detail::WellBias(Box::new(WellBiasPart {
+                n_well: true,
+                second_ring: false,
+                rule: "LU.9".into(),
+                wanted_role: "SUPPLY".into(),
+                actual_role: String::new(),
+                port_fed: false,
+                local_net: "int_n".into(),
+                ..WellBiasPart::default()
+            }))),
+            ..FindingPart::default()
+        }],
+        ..SignoffFinding::default()
+    }];
+
+    let mut parent_report = report("sky130A", &["well_bias"]);
+    parent_report.tested_children = vec![TestedChild {
+        instance: "X1".into(),
+        field: "stage".into(),
+        target: "//blocks/stage:stage".into(),
+        ..TestedChild::default()
+    }];
+    parent_report.findings = vec![SignoffFinding {
+        hazard: "well_bias".into(),
+        item: "X1:M1: body".into(),
+        value: 1.0,
+        limit: 0.0,
+        ratio: 1.0,
+        estimate: "estimated_well_bias".into(),
+        nets: vec!["X1:int_n".into()],
+        parts: vec![FindingPart {
+            instance: "X1".into(),
+            field: "stage".into(),
+            child: "//blocks/stage:stage".into(),
+            local_item: "M1: body".into(),
+            detail: Some(Detail::WellBias(Box::new(WellBiasPart {
+                n_well: true,
+                second_ring: false,
+                rule: "LU.9".into(),
+                wanted_role: "SUPPLY".into(),
+                actual_role: String::new(),
+                port_fed: false,
+                local_net: "int_n".into(),
+                ..WellBiasPart::default()
+            }))),
+            ..FindingPart::default()
+        }],
+        ..SignoffFinding::default()
+    }];
+
+    let mut blk = block();
+    blk.label = "//blocks/top:top".into();
+    let (_, source, guideline, _) = answer("sky130A", "well_bias");
+
+    // Matching effective inputs -> inherited, rated Not OK (rule basis), passes gate.
+    let self_inputs = EffectiveInputs::default();
+    let child_inputs = EffectiveInputs::default();
+    let inh = InheritanceInputs {
+        self_inputs: Some(&self_inputs),
+        children: vec![ChildBaseline {
+            field: "stage",
+            target: "//blocks/stage:stage",
+            inputs: &child_inputs,
+            report: &child_report,
+        }],
+    };
+    let line = match Slot::line(
+        signoff_line_with_inheritance(
+            "well_bias",
+            &source,
+            guideline,
+            &sections("sky130A", "well_bias"),
+            &parent_report,
+            &listed(&[], false, Taken::default()),
+            &blk,
+            &inh,
+        )
+        .expect("line"),
+    )
+    .composed
+    {
+        Composed::Listed(line) => *line,
+        other => panic!("expected composed line, got {other:?}"),
+    };
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        line.result.contains("Inherits from"),
+        "expected inherited well_bias in {}",
+        line.result
+    );
+    assert!(problems(&line).is_empty(), "{:?}", problems(&line));
+    assert!(
+        crate::gate::consistent_line(&line).is_empty(),
+        "{:?}",
+        crate::gate::consistent_line(&line)
+    );
+
+    // Child declines `estimated_well_bias` while parent uses it -> NO baseline, fails unlisted.
+    let declined_child_inputs = EffectiveInputs {
+        declined: vec!["estimated_well_bias".into()],
+        ..EffectiveInputs::default()
+    };
+    let declined_inh = InheritanceInputs {
+        self_inputs: Some(&self_inputs),
+        children: vec![ChildBaseline {
+            field: "stage",
+            target: "//blocks/stage:stage",
+            inputs: &declined_child_inputs,
+            report: &child_report,
+        }],
+    };
+    let no_base = signoff_line_with_inheritance(
+        "well_bias",
+        &source,
+        guideline,
+        &sections("sky130A", "well_bias"),
+        &parent_report,
+        &listed(&[], false, Taken::default()),
+        &blk,
+        &declined_inh,
+    )
+    .expect("line");
+    assert!(
+        !no_base.result.contains("Inherits from"),
+        "estimate mismatch must not inherit: {}",
+        no_base.result
+    );
+    assert!(
+        no_base.result.starts_with("Fails:"),
+        "unlisted well_bias without baseline must fail: {}",
+        no_base.result
+    );
+    assert!(problems(&no_base).is_empty(), "{:?}", problems(&no_base));
+}
+
+#[test]
+fn inherited_matched_cuts_finding_waiver_and_worse_in_parent() {
+    use answers_reading::inheritance::{ChildBaseline, InheritanceInputs};
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use report_rust_proto::ledare::{
+        CellTransform, FindingPart, MatchedCutPart, TestedChild, finding_part::Detail,
+    };
+
+    let cut_rect = Rect {
+        x0: 10,
+        y0: 20,
+        x1: 110,
+        y1: 120,
+        ..Rect::default()
+    };
+    let mut child_report = report("gf180mcuD", &["matched_cuts"]);
+    child_report.findings = vec![SignoffFinding {
+        hazard: "matched_cuts".into(),
+        item: "M1: contact".into(),
+        value: 0.08,
+        limit: 0.12,
+        ratio: 0.12 / 0.08,
+        unit: "um".into(),
+        at_least: true,
+        may_equal: true,
+        parts: vec![FindingPart {
+            local_item: "M1: contact".into(),
+            detail: Some(Detail::MatchedCut(Box::new(MatchedCutPart {
+                cut_layer: "contact".into(),
+                conductor: "m1".into(),
+                cut: MessageField::some(cut_rect.clone()),
+                enclosure_nm: 80,
+                required_nm: 120,
+                ..MatchedCutPart::default()
+            }))),
+            ..FindingPart::default()
+        }],
+        ..SignoffFinding::default()
+    }];
+    child_report.stated_matched_cuts = vec![StatedMatchedCuts {
+        devices: vec!["M2".into(), "M3".into()],
+        cuts: 4,
+        why: "child's pair".into(),
+        ..StatedMatchedCuts::default()
+    }];
+
+    let mut parent_report = report("gf180mcuD", &["matched_cuts"]);
+    parent_report.tested_children = vec![TestedChild {
+        instance: "X1".into(),
+        field: "pair".into(),
+        target: "//blocks/pair:pair".into(),
+        ..TestedChild::default()
+    }];
+    parent_report.findings = vec![SignoffFinding {
+        hazard: "matched_cuts".into(),
+        item: "X1:M1: contact".into(),
+        value: 0.08,
+        limit: 0.12,
+        ratio: 0.12 / 0.08,
+        unit: "um".into(),
+        at_least: true,
+        may_equal: true,
+        parts: vec![FindingPart {
+            instance: "X1".into(),
+            field: "pair".into(),
+            child: "//blocks/pair:pair".into(),
+            local_item: "M1: contact".into(),
+            transform: MessageField::some(CellTransform::default()),
+            detail: Some(Detail::MatchedCut(Box::new(MatchedCutPart {
+                cut_layer: "contact".into(),
+                conductor: "m1".into(),
+                cut: MessageField::some(cut_rect),
+                enclosure_nm: 80,
+                required_nm: 120,
+                ..MatchedCutPart::default()
+            }))),
+            ..FindingPart::default()
+        }],
+        ..SignoffFinding::default()
+    }];
+    parent_report.stated_matched_cuts = vec![StatedMatchedCuts {
+        path: "X1".into(),
+        instance: "X1".into(),
+        field: "pair".into(),
+        child: "//blocks/pair:pair".into(),
+        devices: vec!["X1:M2".into(), "X1:M3".into()],
+        local_devices: vec!["M2".into(), "M3".into()],
+        cuts: 4,
+        why: "child's pair".into(),
+        ..StatedMatchedCuts::default()
+    }];
+
+    let self_inputs = EffectiveInputs::default();
+    let child_inputs = EffectiveInputs::default();
+    let inh = InheritanceInputs {
+        self_inputs: Some(&self_inputs),
+        children: vec![ChildBaseline {
+            field: "pair",
+            target: "//blocks/pair:pair",
+            inputs: &child_inputs,
+            report: &child_report,
+        }],
+    };
+    let mut blk = block();
+    blk.label = "//blocks/top:top".into();
+    let (_, source, guideline, _) = answer("gf180mcuD", "matched_cuts");
+
+    // Equal enclosure + matching waiver -> both inherited, passes gate, rated Not followed (guideline).
+    let compose_mc = |p_report: &SignoffReport| -> Line {
+        let mut l = signoff_line_with_inheritance(
+            "matched_cuts",
+            &source,
+            guideline,
+            &sections("gf180mcuD", "matched_cuts"),
+            p_report,
+            &listed(&[], false, Taken::default()),
+            &blk,
+            &inh,
+        )
+        .expect("line");
+        if guideline {
+            l = as_guideline("matched_cuts", &signoff_tool("gf180mcuD"), l).expect("guideline");
+        }
+        match Slot::line(l).composed {
+            Composed::Listed(line) => *line,
+            other => panic!("expected composed line, got {other:?}"),
+        }
+    };
+    let line = compose_mc(&parent_report);
+    assert_eq!(line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        line.result.contains("2 findings"),
+        "expected both finding and waiver inherited: {}",
+        line.result
+    );
+    assert!(problems(&line).is_empty(), "{:?}", problems(&line));
+    assert!(
+        crate::gate::consistent_line(&line).is_empty(),
+        "{:?}",
+        crate::gate::consistent_line(&line)
+    );
+
+    // Worse enclosure in parent (60 nm < child's 80 nm) -> parent-owned failure quoting child figure!
+    parent_report.findings[0].value = 0.06;
+    parent_report.findings[0].ratio = 0.12 / 0.06;
+    if let Some(Detail::MatchedCut(mc)) = parent_report.findings[0].parts[0].detail.as_mut() {
+        mc.enclosure_nm = 60;
+    }
+    let worse = signoff_line_with_inheritance(
+        "matched_cuts",
+        &source,
+        guideline,
+        &sections("gf180mcuD", "matched_cuts"),
+        &parent_report,
+        &listed(&[], false, Taken::default()),
+        &blk,
+        &inh,
+    )
+    .expect("line");
+    assert_eq!(worse.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        worse
+            .result
+            .contains("worse than `//blocks/pair:pair`'s own sign-off, which measures 0.08 um"),
+        "{}",
+        worse.result
+    );
+    assert!(problems(&worse).is_empty(), "{:?}", problems(&worse));
+}

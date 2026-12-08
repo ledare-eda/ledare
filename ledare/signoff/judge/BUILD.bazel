@@ -20,6 +20,7 @@ descriptor_set(
     name = "report_descriptors",
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:exceptions_proto",
         "//ledare/pdk:list_proto",
         "//third_party/drc:decks_proto",
     ],
@@ -52,6 +53,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         "//ledare:build_decode_rust",
+        "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
         "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -103,6 +105,7 @@ rust_test(
     deps = [
         "//ledare:exceptions_rust_proto",
         "//ledare/exceptions",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/pdk:signoff_tool_rust_proto",

@@ -7,7 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-08, from a bug report of the downstream SAR ADC
 project and a discussion with the user, whose decisions are recorded in
-[The user's decisions](#the-users-decisions). Nothing is built.
+[The user's decisions](#the-users-decisions). Steps 1a, 1b, and 2 are
+implemented (`EffectiveInputs`, per-part `SignoffReport` provenance,
+`<name>_<pdk>_child_baselines`, `<name>_<pdk>_signoff_tree`, and the shared
+inheritance comparison for `redundant_cuts`, `well_bias`, and `matched_cuts`
+across judge, table, and view, with `buffer`, `dac_comparator`, and in-repo
+fixtures cleaned up). Step 1c and Steps 3–5 remain open.
 [What the files show](#what-the-files-show) counts entries in that project's
 exceptions files and in Ledare's own; nothing was run for it. Revised the same
 day after an independent review, which asked for findings to be matched by what
