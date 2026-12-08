@@ -120,6 +120,18 @@ and of the reports cited. Built so far across these pull requests:
   the finding's owner, eliminating the cross-frame false positive on `fd_ota`'s
   `M14` and holding interior frames' row ends.
 
+<!-- steps 12-14 land from their own branches. -->
+
+- **#332 (step 15):** ngspice's KLU interface
+  (`third_party/ngspice/klu_refactor_rgrowth.patch`) checks `klu_rgrowth` after
+  `klu_refactor` outside active `klu_refine` real DC solves and factors anew
+  with `klu_factor` (escalating `Common->tol` through `{0.1, 0.5, 1.0}` until
+  `rgrowth >= 1e-2` and restoring `Common->tol`) where `rgrowth` falls below
+  `max(1e-4, 1e-2 * rg_initial)`, unblocking `fd_ota`'s post-layout transients
+  while leaving existing healthy blocks bit-identical with zero trips. Regressed
+  by `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
+  `ledare/toolbox/ngspice/docs/decisions.md`.
+
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
 right where its rows have an axis and top to bottom where its symmetry
