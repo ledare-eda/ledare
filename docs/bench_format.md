@@ -193,8 +193,10 @@ spec(
   and a use reads the one that the condition chooses, typed at each case's unit,
   whether or not its test reaches the case, as a read of an axis is at each of
   its units: a table of a case in `V` and one in `yV` can't be raised to the
-  20th power. A test that reads a table sweeps each axis that any of its cases
-  reads. An axis's value is read as an index nowhere else: there is no
+  20th power. What a case reads is read where its case is chosen alone: a test
+  sweeps an axis that a case reads where its conditions reach the case, and a
+  table that a case reads has a case of each value to which those conditions
+  sweep its axis. An axis's value is read as an index nowhere else: there is no
   `int(...)`.
 - A spec's formula may be a dict by key, which weighs each element of a
   collection by its own key's value, as pandas multiplies two Series aligned by
