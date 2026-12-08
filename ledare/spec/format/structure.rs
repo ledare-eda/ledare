@@ -94,18 +94,51 @@ impl Structure {
     /// That `expectation`'s value is one of its forms: a value, a map of
     /// a measure's figures that `each` reads, or `each`'s entries, a dict
     /// written in the file, each key a name, once, and at least one, in
-    /// the reader's words.
+    /// the reader's words, or `worst(...)`, `sum(...)`, `greatest(...)`,
+    /// `least(...)` or `peak_to_peak(...)` of one path across a collection.
     fn each(&mut self, expectation: &Expectation) {
         let place = &expectation.place;
         let valued = expectation.value.as_option().is_some();
         if !expectation.each && bounds(expectation).iter().any(|bound| bound.each) {
             self.error(place, names::EACH_LIMIT_ALONE);
         }
-        if expectation.each && expectation.every {
-            self.error(
-                place,
-                "an expectation's value is each(...)'s figures or worst(...)'s, not both: unset each or every",
-            );
+        let has_new_reduction =
+            expectation.greatest || expectation.least || expectation.peak_to_peak;
+        let has_reduction = expectation.sum || has_new_reduction;
+        if !has_new_reduction {
+            if expectation.each && expectation.every {
+                self.error(
+                    place,
+                    "an expectation's value is each(...)'s figures or worst(...)'s, not both: unset each or every",
+                );
+            }
+            if expectation.sum && (expectation.each || expectation.every) {
+                self.error(
+                    place,
+                    "an expectation's value is sum(...)'s one figure, or each(...)'s or worst(...)'s several, not both: unset sum, or each and every",
+                );
+            }
+        } else {
+            let forms: Vec<&str> = [
+                (expectation.each, "each"),
+                (expectation.every, "every"),
+                (expectation.sum, "sum"),
+                (expectation.greatest, "greatest"),
+                (expectation.least, "least"),
+                (expectation.peak_to_peak, "peak_to_peak"),
+            ]
+            .into_iter()
+            .filter_map(|(set, name)| set.then_some(name))
+            .collect();
+            if forms.len() > 1 {
+                self.error(
+                    place,
+                    format!(
+                        "an expectation's value takes at most one collection form, not {}: keep one",
+                        crate::diagnostic::listed(&forms)
+                    ),
+                );
+            }
         }
         if expectation.every && !expectation.entries.is_empty() {
             self.error(
@@ -113,20 +146,23 @@ impl Structure {
                 "worst(...) reads a path across a collection, its value, and no entries: unset the entries",
             );
         }
-        if expectation.sum && (expectation.each || expectation.every) {
-            self.error(
-                place,
-                "an expectation's value is sum(...)'s one figure, or each(...)'s or worst(...)'s several, not both: unset sum, or each and every",
-            );
-        }
-        if expectation.sum && !expectation.entries.is_empty() {
-            self.error(
-                place,
-                "sum(...) reads a path across a collection, its value, and no entries: unset the entries",
-            );
+        for (set, word) in [
+            (expectation.sum, "sum"),
+            (expectation.greatest, "greatest"),
+            (expectation.least, "least"),
+            (expectation.peak_to_peak, "peak_to_peak"),
+        ] {
+            if set && !expectation.entries.is_empty() {
+                self.error(
+                    place,
+                    format!(
+                        "{word}(...) reads a path across a collection, its value, and no entries: unset the entries"
+                    ),
+                );
+            }
         }
         match (expectation.each, expectation.entries.is_empty(), valued) {
-            (false, false, _) if !expectation.every && !expectation.sum => self.error(
+            (false, false, _) if !expectation.every && !has_reduction => self.error(
                 place,
                 "an expectation's entries are each({...})'s figures, which each marks: set each, or state the value",
             ),

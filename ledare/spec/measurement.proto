@@ -120,6 +120,52 @@ message Measurement {
   // its spec stated, which tables write as they did. A label's
   // measurements are all quantities or none.
   bool quantity = 14;
+
+  // For a reduction across a collection (`greatest`, `least`, `peak_to_peak`),
+  // which member or members set `value`, in the collection's members' order.
+  // Unset for every other expectation.
+  CollectionReduction collection_reduction = 15;
+}
+
+// Which reduction across a collection or over conditions produced a value.
+enum ReductionKind {
+  REDUCTION_KIND_UNSPECIFIED = 0;
+  GREATEST = 1;
+  LEAST = 2;
+  PEAK_TO_PEAK = 3;
+}
+
+// Which member or members of a collection set a measurement's value for
+// `greatest(...)`, `least(...)` or `peak_to_peak(...)`, in the collection's
+// members' order: map keys sorted by their Unicode code points (UTF-8 byte
+// order), list or slice elements in list order keyed by their position in the
+// whole list from 0, and repeated named messages in list order keyed by each
+// element's `name`.
+//
+// On a tie, the first member in that order is named. When any member is NaN,
+// the reduced value is NaN, `nan` names the first NaN member in that order,
+// and `greatest` and `least` are unset. When all members are the same infinity
+// (so `peak_to_peak` computes `inf - inf = NaN`), both `greatest` and `least`
+// name the first member in that order and `nan` is unset.
+//
+// Shared with condition reductions (step 5), where each group member whose
+// value comes from a collection reduction embeds this message directly.
+message CollectionReduction {
+  ReductionKind kind = 1;
+  // How many members the collection had.
+  int32 count = 2;
+  // For `GREATEST` and `PEAK_TO_PEAK`, the key or position of the first
+  // greatest member in the collection's order; unset when `nan` is set or for
+  // `LEAST`. Explicit presence distinguishes an empty map key `""` from unset.
+  optional string greatest = 3;
+  // For `LEAST` and `PEAK_TO_PEAK`, the key or position of the first least
+  // member in the collection's order; unset when `nan` is set or for
+  // `GREATEST`. Explicit presence distinguishes an empty map key `""` from
+  // unset.
+  optional string least = 4;
+  // When any member is NaN, the key or position of the first NaN member in the
+  // collection's order; unset when all members are non-NaN.
+  optional string nan = 5;
 }
 
 // Which of several values, every one of which an expectation holds to its

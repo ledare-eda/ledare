@@ -1615,6 +1615,16 @@ fn expectation(expectation: &Expectation) -> P {
         call("worst", vec![expression(&expectation.value)], Vec::new())
     } else if expectation.sum {
         call("sum", vec![expression(&expectation.value)], Vec::new())
+    } else if expectation.greatest {
+        call("greatest", vec![expression(&expectation.value)], Vec::new())
+    } else if expectation.least {
+        call("least", vec![expression(&expectation.value)], Vec::new())
+    } else if expectation.peak_to_peak {
+        call(
+            "peak_to_peak",
+            vec![expression(&expectation.value)],
+            Vec::new(),
+        )
     } else {
         expression(&expectation.value)
     };

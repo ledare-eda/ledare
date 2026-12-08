@@ -7,7 +7,9 @@
 //! reach.
 
 use lvs_report_rust_proto::ledare::LvsReport;
-use measurement_rust_proto::ledare::{Condition, Every, EveryMember};
+use measurement_rust_proto::ledare::{
+    CollectionReduction, Condition, Every, EveryMember, ReductionKind,
+};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ChildForm, TestError, child_form};
 
@@ -318,6 +320,44 @@ fn a_merge_keeps_every_members_and_reads_legacy_every_without_members() {
     assert_eq!(
         from_summaries.expectations[0].worst.every,
         with_members.every
+    );
+}
+
+#[test]
+fn a_merge_keeps_collection_reduction_on_measurements_and_worst() {
+    let mut worse = gain("ss", 1.0, None);
+    worse.collection_reduction = MessageField::some(CollectionReduction {
+        kind: buffa::EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+        count: 4,
+        greatest: Some("3".to_owned()),
+        least: Some("1".to_owned()),
+        ..Default::default()
+    });
+    let mut better = gain("tt", 3.0, None);
+    better.collection_reduction = MessageField::some(CollectionReduction {
+        kind: buffa::EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+        count: 4,
+        greatest: Some("2".to_owned()),
+        least: Some("0".to_owned()),
+        ..Default::default()
+    });
+    let merged = merged_one(&[shard(vec![better.clone()]), shard(vec![worse.clone()])]);
+    assert_eq!(
+        merged.measurements[0].collection_reduction,
+        better.collection_reduction
+    );
+    assert_eq!(
+        merged.measurements[1].collection_reduction,
+        worse.collection_reduction
+    );
+    assert_eq!(
+        merged.expectations[0].worst.collection_reduction,
+        worse.collection_reduction
+    );
+    let from_summaries = merged_one(&[alone(vec![better]), alone(vec![worse.clone()])]);
+    assert_eq!(
+        from_summaries.expectations[0].worst.collection_reduction,
+        worse.collection_reduction
     );
 }
 

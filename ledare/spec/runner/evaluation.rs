@@ -35,8 +35,8 @@ use expectations::several::{
 use expectations::statistics::{builtin_sum, mean, samples, sigma};
 use expectations::values::Given;
 use holds_rust_proto::ledare::Holds;
-use measurement_rust_proto::ledare::Measurement;
-use quantity::evaluator::{Expr, Node, Value, check, evaluate};
+use measurement_rust_proto::ledare::{CollectionReduction, Measurement, ReductionKind};
+use quantity::evaluator::{Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite};
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
@@ -229,25 +229,32 @@ impl Reading<'_> {
             return self.each(stated);
         }
         let at = |why: String| self.at(stated, &why);
-        let expectation = if stated.every {
+        let (expectation, collection_reduction) = if stated.every {
             // Every figure across the collection, one expectation of the
             // one nearest failing, as spec.py's `every` held them.
             let (keys, values) = self.crossed(stated)?;
             let holds = self.holds(stated)?;
             let every = Every::new(Some(keys), 0, values).map_err(|fault| at(fault.to_string()))?;
-            several::expectation(&stated.label, Several::Every(every), holds)
-                .map_err(|fault| at(fault.to_string()))?
+            let expectation = several::expectation(&stated.label, Several::Every(every), holds)
+                .map_err(|fault| at(fault.to_string()))?;
+            (expectation, None)
         } else {
-            // One figure, or the sum of several, `sum(...)`.
-            let figure = if stated.sum {
-                self.sum(stated)?
+            // One figure, the sum of several (`sum(...)`), or a collection
+            // reduction (`greatest(...)`, `least(...)`, `peak_to_peak(...)`).
+            let (figure, record) = if stated.sum {
+                (self.sum(stated)?, None)
+            } else if let Some((kind, word)) = collection_reduction(stated) {
+                let (figure, record) = self.reduce(stated, kind, word)?;
+                (figure, Some(record))
             } else {
-                self.figure(&stated.value)?
+                (self.figure(&stated.value)?, None)
             };
             let given = given(figure);
             let holds = self.holds(stated)?;
-            Stated::new(&stated.label, false, vec![(String::new(), given)], holds)
-                .map_err(|refusal| at(refusal.to_string()))?
+            let expectation =
+                Stated::new(&stated.label, false, vec![(String::new(), given)], holds)
+                    .map_err(|refusal| at(refusal.to_string()))?;
+            (expectation, record)
         };
         let made = match &stated.limit {
             Some(expectation::Limit::IsTrue(_)) => {
@@ -281,7 +288,12 @@ impl Reading<'_> {
         }
         .map_err(|refusal| at(refusal.to_string()))?;
         made.record()
-            .map(|measurement| vec![measurement])
+            .map(|mut measurement| {
+                if let Some(record) = collection_reduction {
+                    measurement.collection_reduction = MessageField::some(record);
+                }
+                vec![measurement]
+            })
             .map_err(|error| at(error.to_string()).into())
     }
 
@@ -293,6 +305,13 @@ impl Reading<'_> {
     /// naming the first that is false.
     fn condition(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
+        if stated.sum || stated.greatest || stated.least || stated.peak_to_peak {
+            return Err(at(format!(
+                "is_true holds every condition true, worst(...), not {}(...)",
+                several_word(stated)
+            ))
+            .into());
+        }
         let converted = self.converted(&stated.value)?;
         let Node::Name(path) = &converted.tree.node else {
             return Err(
@@ -491,6 +510,15 @@ impl Reading<'_> {
         stated: &Expectation,
         expression: &Expression,
     ) -> Result<(Vec<String>, Vec<Figure>), String> {
+        self.crossing_figures_with(stated, expression, false)
+    }
+
+    fn crossing_figures_with(
+        &self,
+        stated: &Expectation,
+        expression: &Expression,
+        allow_nonfinite: bool,
+    ) -> Result<(Vec<String>, Vec<Figure>), String> {
         let at = |why: String| self.at(stated, &why);
         let mut converted = self.converted(expression)?;
         self.scope.formulas.in_place(&mut converted.tree);
@@ -576,7 +604,7 @@ impl Reading<'_> {
                 }
             }
             keys.push(key.clone());
-            values.push(self.figure_of(one)?);
+            values.push(self.figure_of_with(one, allow_nonfinite)?);
         }
         Ok((keys, values))
     }
@@ -699,6 +727,116 @@ impl Reading<'_> {
         })
     }
 
+    /// The figure and member record of `stated`'s collection reduction
+    /// (`greatest(...)`, `least(...)` or `peak_to_peak(...)`): its expression's
+    /// figure at each element of the collection that it reads across, each in
+    /// the first's unit, a number where they are, reduced in the collection's
+    /// members' order (map keys sorted by Unicode code points, list or slice
+    /// elements in list order keyed by their position in the whole list from 0,
+    /// repeated named messages in list order keyed by `name`).
+    ///
+    /// On a tie, the first member in that order is named. If any member is NaN,
+    /// the reduced value is NaN, `nan` names the first NaN member and
+    /// `greatest` and `least` are unset. For `peak_to_peak`, the result's unit
+    /// is `quantity::difference_unit` of the first member's unit (`dB` for a
+    /// level, `K` for `degC`); when all members are the same infinity
+    /// (`inf - inf`), the value is NaN with both `greatest` and `least` set to
+    /// the first member and `nan` unset.
+    fn reduce(
+        &self,
+        stated: &Expectation,
+        kind: ReductionKind,
+        word: &str,
+    ) -> Result<(Figure, CollectionReduction), String> {
+        let at = |why: String| self.at(stated, &why);
+        let (keys, figures) = self.crossing_figures_with(stated, &stated.value, true)?;
+        let Some(first) = figures.first() else {
+            return Err(at(format!(
+                "{word}(...) reduces the figures of {}, which has none",
+                stated.value.text
+            )));
+        };
+        let unit = match first {
+            Figure::Number(_) => None,
+            Figure::Quantity(value) => Some(value.unit.clone()),
+            Figure::Estimate(_) => {
+                return Err(at(format!(
+                    "{word}(...) reduces quantities, not statistics of Monte Carlo samples"
+                )));
+            }
+        };
+        let mut values = Vec::with_capacity(figures.len());
+        for (key, figure) in keys.iter().zip(&figures) {
+            values.push(match (figure, &unit) {
+                (Figure::Number(number), None) => *number,
+                (Figure::Quantity(value), Some(unit)) => {
+                    value_in(value, unit, &format!("{word}(...)'s figure of {key}")).map_err(&at)?
+                }
+                _ => {
+                    return Err(at(format!(
+                        "{word}(...) reduces figures of one kind, and its figure of {key} is a number or a quantity where the first's isn't"
+                    )));
+                }
+            });
+        }
+        let count = i32::try_from(keys.len()).map_err(|_| {
+            at(format!(
+                "{word}(...) has {} members, past int32",
+                keys.len()
+            ))
+        })?;
+        let mut record = CollectionReduction {
+            kind: EnumValue::from(kind),
+            count,
+            ..Default::default()
+        };
+        let reduced = if let Some(nan_index) = values.iter().position(|v| v.is_nan()) {
+            record.nan = Some(keys[nan_index].clone());
+            f64::NAN
+        } else {
+            let mut greatest_idx = 0;
+            let mut least_idx = 0;
+            for (i, &v) in values.iter().enumerate().skip(1) {
+                if v > values[greatest_idx] {
+                    greatest_idx = i;
+                }
+                if v < values[least_idx] {
+                    least_idx = i;
+                }
+            }
+            match kind {
+                ReductionKind::GREATEST => {
+                    record.greatest = Some(keys[greatest_idx].clone());
+                    values[greatest_idx]
+                }
+                ReductionKind::LEAST => {
+                    record.least = Some(keys[least_idx].clone());
+                    values[least_idx]
+                }
+                ReductionKind::PEAK_TO_PEAK => {
+                    record.greatest = Some(keys[greatest_idx].clone());
+                    record.least = Some(keys[least_idx].clone());
+                    values[greatest_idx] - values[least_idx]
+                }
+                ReductionKind::REDUCTION_KIND_UNSPECIFIED => {
+                    unreachable!("collection_reduction always returns a known ReductionKind")
+                }
+            }
+        };
+        let figure = match unit {
+            None => Figure::Number(reduced),
+            Some(unit) => {
+                let unit = if kind == ReductionKind::PEAK_TO_PEAK {
+                    quantity::difference_unit(&unit).map_err(|e| at(e.to_string()))?
+                } else {
+                    unit
+                };
+                Figure::Quantity(Value::new(reduced, &unit))
+            }
+        };
+        Ok((figure, record))
+    }
+
     /// A limit's bound, `expression`, a quantity.
     fn limit(&self, expression: &Expression) -> Result<Quantity, String> {
         self.figure(expression)?.quantity().ok_or_else(|| {
@@ -744,12 +882,21 @@ impl Reading<'_> {
     /// The value of `converted`, an expression whose literal formulas read
     /// in place (`figure`).
     fn figure_of(&self, converted: Converted) -> Result<Figure, String> {
+        self.figure_of_with(converted, false)
+    }
+
+    fn figure_of_with(
+        &self,
+        converted: Converted,
+        allow_nonfinite: bool,
+    ) -> Result<Figure, String> {
         let file = self.file();
         let mut arithmetic = Arithmetic {
             file,
             values: BTreeMap::new(),
             numbers: BTreeSet::new(),
             estimates: BTreeMap::new(),
+            allow_nonfinite,
         };
         for read in &converted.statistics {
             match self.statistic(read)? {
@@ -943,6 +1090,7 @@ struct Arithmetic<'a> {
     values: BTreeMap<Vec<String>, Value>,
     numbers: BTreeSet<Vec<String>>,
     estimates: BTreeMap<Vec<String>, Estimate>,
+    allow_nonfinite: bool,
 }
 
 /// What `figure` is, to the estimate's arithmetic: an estimate whose unit a
@@ -992,8 +1140,12 @@ impl Arithmetic<'_> {
                     .collect::<Vec<_>>()
                     .join("\n")
             })?;
-            let value = evaluate(&checked, &self.values)
-                .map_err(|error| placed(file, &error.at, &error.message))?;
+            let value = if self.allow_nonfinite {
+                evaluate_allowing_nonfinite(&checked, &self.values)
+            } else {
+                evaluate(&checked, &self.values)
+            }
+            .map_err(|error| placed(file, &error.at, &error.message))?;
             let found = analysis(expr, &BTreeSet::new(), &self.numbers)
                 .map_err(|(location, why)| placed(file, &location, &why))?;
             return Ok(if found.operand == Operand::Number {
@@ -1073,12 +1225,31 @@ fn given(figure: Figure) -> Given {
     }
 }
 
+/// Which collection reduction `stated` names, if any.
+fn collection_reduction(stated: &Expectation) -> Option<(ReductionKind, &'static str)> {
+    if stated.greatest {
+        Some((ReductionKind::GREATEST, "greatest"))
+    } else if stated.least {
+        Some((ReductionKind::LEAST, "least"))
+    } else if stated.peak_to_peak {
+        Some((ReductionKind::PEAK_TO_PEAK, "peak_to_peak"))
+    } else {
+        None
+    }
+}
+
 /// The word of `stated`'s value of several figures, as a message names it.
 fn several_word(stated: &Expectation) -> &'static str {
     if stated.every {
         "worst"
     } else if stated.sum {
         "sum"
+    } else if stated.greatest {
+        "greatest"
+    } else if stated.least {
+        "least"
+    } else if stated.peak_to_peak {
+        "peak_to_peak"
     } else {
         "each"
     }

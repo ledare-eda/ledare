@@ -156,6 +156,38 @@ class DatasheetTest(unittest.TestCase):
         worst.every.members.add(key="3", value=1.3e-10, estimate=1.08e-10)
         self.assertEqual(datasheet.render([report]), before)
 
+    def test_collection_reduction_shows_the_member_or_members_that_set_it(
+        self,
+    ) -> None:
+        from ledare.spec import measurement_pb2
+
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        worst = report.expectations[0].worst
+        worst.collection_reduction.kind = measurement_pb2.GREATEST
+        worst.collection_reduction.count = 8
+        worst.collection_reduction.greatest = "3"
+        self.assertIn(
+            "| delay | delay | 44 ps, the greatest of 8, at [3] (≤ 100 ps; ",
+            datasheet.render([report]),
+        )
+        worst.collection_reduction.Clear()
+        worst.collection_reduction.kind = measurement_pb2.PEAK_TO_PEAK
+        worst.collection_reduction.count = 4
+        worst.collection_reduction.least = "outa"
+        worst.collection_reduction.greatest = "outb"
+        self.assertIn(
+            "| delay | delay | 44 ps, the peak-to-peak of 4, [outa] to [outb] (≤ 100 ps; ",
+            datasheet.render([report]),
+        )
+        worst.collection_reduction.Clear()
+        worst.collection_reduction.kind = measurement_pb2.PEAK_TO_PEAK
+        worst.collection_reduction.count = 4
+        worst.collection_reduction.nan = "outb"
+        self.assertIn(
+            "| delay | delay | 44 ps, the peak-to-peak of 4, NaN at [outb] (≤ 100 ps; ",
+            datasheet.render([report]),
+        )
+
     def test_post_layout_column(self) -> None:
         schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         extracted = spec_report_pb2.SpecReport()

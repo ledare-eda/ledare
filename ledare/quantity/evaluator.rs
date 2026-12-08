@@ -1148,15 +1148,32 @@ fn quotient_of(left: &str, right: &str) -> Result<(String, [Conversion; 2]), Str
 }
 
 /// `checked`'s value given `values`: in its unit, with nothing to check of
-/// units; an error where a value is out of an operation's domain, or the
-/// scope lacks a name's value or gives one that doesn't convert to the unit
-/// that the name was checked in, which it is converted to where it does.
+/// units; an error where a value is out of an operation's domain, where a
+/// result isn't finite, or where the scope lacks a name's value or gives one
+/// that doesn't convert to the unit that the name was checked in, which it is
+/// converted to where it does.
 pub fn evaluate<L: Clone + fmt::Display>(
     checked: &Checked<L>,
     values: &impl Values,
 ) -> Result<Value, Error<L>> {
     Ok(Value {
-        value: value(checked, values)?,
+        value: value(checked, values, false)?,
+        unit: checked.unit.clone(),
+    })
+}
+
+/// Like [`evaluate`], but lets non-finite values (`NaN`, `±inf`) propagate
+/// through names, conversions and arithmetic instead of refusing them, while
+/// still refusing domain errors (division by 0, logarithm of a non-positive
+/// value, negative magnitude as a level, negative value to a fractional power,
+/// negative power of 0). Used by collection reductions (`greatest`, `least`,
+/// `peak_to_peak`), which record a `NaN` member or infinite ends directly.
+pub fn evaluate_allowing_nonfinite<L: Clone + fmt::Display>(
+    checked: &Checked<L>,
+    values: &impl Values,
+) -> Result<Value, Error<L>> {
+    Ok(Value {
+        value: value(checked, values, true)?,
         unit: checked.unit.clone(),
     })
 }
@@ -1164,6 +1181,7 @@ pub fn evaluate<L: Clone + fmt::Display>(
 fn value<L: Clone + fmt::Display>(
     node: &Checked<L>,
     values: &impl Values,
+    allow_nonfinite: bool,
 ) -> Result<f64, Error<L>> {
     let fail = |message: String| Error {
         at: node.at.clone(),
@@ -1195,16 +1213,18 @@ fn value<L: Clone + fmt::Display>(
                 })?
             }
         }
-        Step::Negate(operand) => -value(operand, values)?,
-        Step::Convert { operand, convert } => converted(operand, *convert, values)?,
+        Step::Negate(operand) => -value(operand, values, allow_nonfinite)?,
+        Step::Convert { operand, convert } => {
+            converted(operand, *convert, values, allow_nonfinite)?
+        }
         Step::Binary {
             op,
             left,
             right,
             convert,
         } => {
-            let a = converted(left, convert[0], values)?;
-            let b = converted(right, convert[1], values)?;
+            let a = converted(left, convert[0], values, allow_nonfinite)?;
+            let b = converted(right, convert[1], values, allow_nonfinite)?;
             match op {
                 Binary::Add => a + b,
                 Binary::Subtract => a - b,
@@ -1223,15 +1243,15 @@ fn value<L: Clone + fmt::Display>(
             convert,
             exponent,
         } => {
-            let b = converted(base, *convert, values)?;
+            let b = converted(base, *convert, values, allow_nonfinite)?;
             let (result, e) = match exponent {
                 Exponent::Constant(e) => (raise(b, *e), e.to_f64()),
                 Exponent::Evaluated(exponent, convert) => {
-                    let e = converted(exponent, *convert, values)?;
+                    let e = converted(exponent, *convert, values, allow_nonfinite)?;
                     (b.powf(e), e)
                 }
             };
-            if result.is_nan() {
+            if result.is_nan() && (!allow_nonfinite || (!b.is_nan() && !e.is_nan())) {
                 return Err(fail(format!(
                     "{b} {} has no power {e}: a negative value has no fractional power",
                     base.unit
@@ -1248,7 +1268,7 @@ fn value<L: Clone + fmt::Display>(
         Step::Call { function, args } => {
             let mut xs = Vec::with_capacity(args.len());
             for (arg, convert) in args {
-                xs.push(converted(arg, *convert, values)?);
+                xs.push(converted(arg, *convert, values, allow_nonfinite)?);
             }
             match function {
                 Function::Log10 | Function::Ln => {
@@ -1267,12 +1287,24 @@ fn value<L: Clone + fmt::Display>(
                 }
                 Function::Exp => xs[0].exp(),
                 Function::Abs => xs[0].abs(),
-                Function::Min => xs.into_iter().fold(f64::INFINITY, f64::min),
-                Function::Max => xs.into_iter().fold(f64::NEG_INFINITY, f64::max),
+                Function::Min => {
+                    if allow_nonfinite && xs.iter().any(|x| x.is_nan()) {
+                        f64::NAN
+                    } else {
+                        xs.into_iter().fold(f64::INFINITY, f64::min)
+                    }
+                }
+                Function::Max => {
+                    if allow_nonfinite && xs.iter().any(|x| x.is_nan()) {
+                        f64::NAN
+                    } else {
+                        xs.into_iter().fold(f64::NEG_INFINITY, f64::max)
+                    }
+                }
             }
         }
     };
-    if !result.is_finite() {
+    if !allow_nonfinite && !result.is_finite() {
         return Err(fail(format!(
             "the value is {result} {}, which isn't finite",
             node.unit
@@ -1286,10 +1318,11 @@ fn converted<L: Clone + fmt::Display>(
     node: &Checked<L>,
     convert: Conversion,
     values: &impl Values,
+    allow_nonfinite: bool,
 ) -> Result<f64, Error<L>> {
-    let value = value(node, values)?;
+    let value = value(node, values, allow_nonfinite)?;
     match convert.apply(value) {
-        Some(converted) if converted.is_finite() => Ok(converted),
+        Some(converted) if allow_nonfinite || converted.is_finite() => Ok(converted),
         _ => Err(Error {
             at: node.at.clone(),
             message: format!(

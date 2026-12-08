@@ -1093,3 +1093,45 @@ spec(
     assert_eq!(swept_of(0), vec![("after", "7"), ("before", "0")]);
     assert_eq!(swept_of(1), vec![("after", "4"), ("before", "3")]);
 }
+
+#[test]
+fn collection_reductions_render_their_expectation_values_and_measures() {
+    const REDUCED_SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "spread": test(
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(greatest(gain.outputs.low), q("1 V"), label = "max_low"),
+                at_least(least(gain.outputs.low), q("0 V"), label = "min_low"),
+                at_most(peak_to_peak(gain.linearity[1:]), q("0.5 1"), label = "lin_pp"),
+            ],
+        ),
+    },
+)
+"#;
+    let view = made_of(REDUCED_SPEC, None, None).expect("view builds");
+    let got: Vec<(&str, &str, &[String])> = view.tests[0]
+        .expectations
+        .iter()
+        .map(|e| (e.label.as_str(), e.value.as_str(), e.measures.as_slice()))
+        .collect();
+    let gain = vec!["gain".to_string()];
+    assert_eq!(
+        got,
+        vec![
+            ("max_low", "greatest(gain.outputs.low)", gain.as_slice()),
+            ("min_low", "least(gain.outputs.low)", gain.as_slice()),
+            (
+                "lin_pp",
+                "peak_to_peak(gain.linearity[1:])",
+                gain.as_slice()
+            ),
+        ]
+    );
+}

@@ -194,7 +194,8 @@ spec(
   their index:
   `swings = {"outp": condition().vdd * 0.05, "fn": q("0.0225 V"), "clk": condition().vdd}`.
   An expectation's value across a collection reads it by its bare name, in
-  `each(...)`, `worst(...)` or `sum(...)`, or a limit of each key's own:
+  `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
+  `peak_to_peak(...)`, or a limit of each key's own:
   `at_most(sum(abs(layout().coupling["inp"]) * swings), r().max_input_coupling, label = "inp_coupling")`
   is each aggressor's coupling times its own swing, F times V a charge, added.
   Its keys are strings, as a map's are, each once, at least one, and exactly the
@@ -813,20 +814,22 @@ spec(
   across it, by its aggressors sorted, `each(layout().coupling["ibias"])`, and
   an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
   the run refuses a net that isn't sensitive.
-- Several figures are `each(...)`, `worst(...)` or `sum(...)`, the expectation's
-  whole value: `each` holds each key's figure to the limit as a measurement of
-  its own, labelled by its key in the label's `{}`; `worst` holds every one to
-  it as one measurement of the one nearest failing, which records its key, how
-  many there are, and every member's key and value (and point estimate for a
-  statistic of Monte Carlo samples) in `Measurement.every`, its label without
-  `{}`. Their figures are an expression with one path of a measure's result
-  across a collection, every element's figure: across a map,
-  `each(headroom.voltages)`, by its keys, sorted by their code points; across a
-  list, `worst(curve.current_budget)`, by its positions from 0; across a range
-  of a list's positions, `worst(cycles.cycles[1:].decision_time)`, by their
-  positions in the whole list, as a slice keeps them; and through the elements
-  to each one's field, `each(step.outputs.settling[0])`. In a statistic it
-  crosses each sample's figure, each key's statistic of its samples,
+- Several figures are `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`,
+  `least(...)` or `peak_to_peak(...)`, the expectation's whole value (never
+  inside arithmetic, another reduction, a statistic, a limit or a formula):
+  `each` holds each key's figure to the limit as a measurement of its own,
+  labelled by its key in the label's `{}`; `worst` holds every one to it as one
+  measurement of the one nearest failing, which records its key, how many there
+  are, and every member's key and value (and point estimate for a statistic of
+  Monte Carlo samples) in `Measurement.every`, its label without `{}`. Their
+  figures are an expression with one path of a measure's result across a
+  collection, every element's figure: across a map, `each(headroom.voltages)`,
+  by its keys, sorted by their code points; across a list,
+  `worst(curve.current_budget)`, by its positions from 0; across a range of a
+  list's positions, `worst(cycles.cycles[1:].decision_time)`, by their positions
+  in the whole list, as a slice keeps them; and through the elements to each
+  one's field, `each(step.outputs.settling[0])`. In a statistic it crosses each
+  sample's figure, each key's statistic of its samples,
   `each(3 * sigma(curves.linearity))`. An index is an integer, `[0]`, `[-1]`; a
   slice a range of them without a step, `[1:]`; a map is read by its key. The
   expression's other operands are figures, `each(headroom.voltages / 2)`, each
@@ -845,7 +848,22 @@ spec(
   `sum` adds floats, one measurement, its label without `{}`,
   `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`;
   it adds no statistic of Monte Carlo samples, and none of a collection of none.
-  A formula's dict by key weighs each element by its own key's value,
+  `greatest`, `least` and `peak_to_peak` take `sum`'s operands, one measurement
+  whose label names no key, refusing a dict literal, a statistic of Monte Carlo
+  samples, `is_true(...)`, and (at run time) an empty collection: `greatest` and
+  `least` return the greatest and least figures in their operand's unit, and
+  `peak_to_peak` returns the greatest less the least in the unit of its
+  operand's differences (`K` of `degC`, `dB` of a level, the operand's own unit
+  otherwise), converting mixed-unit members into the first member's unit before
+  comparing. Each records the member or members that set the value in
+  `Measurement.collection_reduction`, ordered by the collection's order (map
+  keys sorted by Unicode code points, list or slice elements in list order keyed
+  by their position in the whole list from 0, repeated named messages in list
+  order keyed by `name`): on a tie, the first member in that order is named; if
+  any member is NaN, all three return NaN (failing the expectation) and record
+  the first NaN member in that order; if all members are the same infinity
+  (`inf - inf`), `peak_to_peak` returns NaN and names the first member as both
+  ends. A formula's dict by key weighs each element by its own key's value,
   `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
@@ -922,22 +940,22 @@ spec(
   checks the other swept units in combination), leaving exact-unit checks to
   planning and run time. A requirement, parameter or PDK quantity read alone
   keeps its file's unit. When the target's checks are planned, a `between`,
-  `within` or `within_relative` (including over `each`, `worst` or `sum`) whose
-  required operands have exact scalar units fixed by the target's files (`p()`,
-  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
-  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
-  non-population measures' declared fields (typed from each field's declared
-  unit, or `nm` for `ledare.Length`) and plain value formulas of those is
-  checked before anything simulates — both bounds for `between`, target and
-  tolerance for `within`, and target alone for `within_relative` (so
-  `within_relative` with a scalar target and a crossing fraction such as
-  `each(...)` is still checked). The exclusions — tables, keyed dicts, crossing
-  bounds, statistics and unset file fields — apply only to the operands each
-  rule needs. A plan refusal establishes a mismatch in those resolved bound
-  units before simulating (even if a run would have stopped earlier for another
-  reason before reaching that expectation), naming the source of any file,
-  sweep, layout or declared-field unit in parentheses (such as
-  `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
+  `within` or `within_relative` (including over `each`, `worst`, `sum`,
+  `greatest`, `least` or `peak_to_peak`) whose required operands have exact
+  scalar units fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`,
+  `layout()` from the target's `BlockUnderTest`, and `schematic()`), its planned
+  sweeps (`condition()["<axis>"]`), non-population measures' declared fields
+  (typed from each field's declared unit, or `nm` for `ledare.Length`) and plain
+  value formulas of those is checked before anything simulates — both bounds for
+  `between`, target and tolerance for `within`, and target alone for
+  `within_relative` (so `within_relative` with a scalar target and a crossing
+  fraction such as `each(...)` is still checked). The exclusions — tables, keyed
+  dicts, crossing bounds, statistics and unset file fields — apply only to the
+  operands each rule needs. A plan refusal establishes a mismatch in those
+  resolved bound units before simulating (even if a run would have stopped
+  earlier for another reason before reaching that expectation), naming the
+  source of any file, sweep, layout or declared-field unit in parentheses (such
+  as `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
   label as written (its template) rather than expanding `{}`. The same plan-time
   refusal applies where bench tests and characterization scripts plan a spec's
   tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a

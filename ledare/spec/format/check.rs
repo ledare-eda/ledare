@@ -1234,15 +1234,17 @@ impl Checker<'_> {
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
-    /// `worst(...)` or `sum(...)` of `expression`, in `scope`, a test's, and
+    /// `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
+    /// `peak_to_peak(...)` of `expression`, in `scope`, a test's, and
     /// whether each is a spread of samples: typed as an expectation's value
     /// is (`value`), with one path that reads across a collection, a map or
     /// a list, every element's figure, of a measure's result
     /// (`schema::Crossed`) or of the layout's coupling into a net
     /// (`coupling`), in its statistics too, each element's in turn, the
     /// path written whole, its slices and its fields after the crossing
-    /// too, as the runner reads one path at each key; of `sum(...)`, of no
-    /// statistic of Monte Carlo samples, which it doesn't add; else none,
+    /// too, as the runner reads one path at each key; of a collection
+    /// reduction (`sum`, `greatest`, `least`, `peak_to_peak`), of no
+    /// statistic of Monte Carlo samples, which it doesn't reduce; else none,
     /// each error a diagnostic.
     fn crossed_value(
         &mut self,
@@ -1262,6 +1264,16 @@ impl Checker<'_> {
                 );
                 None
             }
+            Some((_, _, true)) if matches!(word, "greatest" | "least" | "peak_to_peak") => {
+                self.error(
+                    file,
+                    At::of(&expression.place),
+                    format!(
+                        "{word}(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)"
+                    ),
+                );
+                None
+            }
             valued => valued.map(|(unit, sigma, _)| (unit, sigma)),
         };
         self.crossable.set(false);
@@ -1277,6 +1289,10 @@ impl Checker<'_> {
                     place,
                     if word == "sum" {
                         "sum(...) adds several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget), each element's figure, or an expression of it".to_string()
+                    } else if matches!(word, "greatest" | "least" | "peak_to_peak") {
+                        format!(
+                            "{word}(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as {word}(curve.current_budget) or {word}(cycles.cycles[1:].decision_time), each element's figure, or an expression of it"
+                        )
                     } else {
                         format!(
                             "{word}(...) holds several figures: a path of a measure's result across a map's or a list's elements, as {word}(curve.linearity), {word}(curve.current_budget) or {word}(cycles.cycles[1:].decision_time), each element's figure{}",
@@ -1334,6 +1350,21 @@ impl Checker<'_> {
                 file,
                 place,
                 format!("{label}: is_true holds every condition true, worst(...), not a sum of figures, sum(...): {EXAMPLE}"),
+            );
+            return;
+        }
+        if expectation.greatest || expectation.least || expectation.peak_to_peak {
+            let word = if expectation.greatest {
+                "greatest"
+            } else if expectation.least {
+                "least"
+            } else {
+                "peak_to_peak"
+            };
+            self.error(
+                file,
+                place,
+                format!("{label}: is_true holds every condition true, worst(...), not a reduction of figures, {word}(...): {EXAMPLE}"),
             );
             return;
         }
@@ -4175,6 +4206,32 @@ impl Checker<'_> {
                     );
                 }
                 self.crossed_value(file, "sum", &expectation.value, &scope)
+            } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
+                let (word, what) = if expectation.greatest {
+                    ("greatest", "greatest figure")
+                } else if expectation.least {
+                    ("least", "least figure")
+                } else {
+                    ("peak_to_peak", "peak-to-peak spread")
+                };
+                if label.contains("{}") {
+                    self.error(
+                        file,
+                        at(&expectation.place),
+                        format!(
+                            "{label}: {word}(...)'s expectation is one measurement, of its figures' {what}: a label without {{}}, as \"spread\""
+                        ),
+                    );
+                }
+                let valued = self.crossed_value(file, word, &expectation.value, &scope);
+                if expectation.peak_to_peak {
+                    valued.map(|(unit, sigma)| {
+                        let unit = quantity::difference_unit(&unit).unwrap_or(unit);
+                        (unit, sigma)
+                    })
+                } else {
+                    valued
+                }
             } else {
                 self.value(file, &expectation.value, &scope)
             };

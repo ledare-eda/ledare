@@ -8,7 +8,9 @@
 //! where it raised.
 
 use buffa::{EnumValue, MessageField};
-use measurement_rust_proto::ledare::{Every, EveryMember, NamedQuantity, Range, Sampled};
+use measurement_rust_proto::ledare::{
+    CollectionReduction, Every, EveryMember, NamedQuantity, Range, ReductionKind, Sampled,
+};
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::{
     CappedTest, ChildForm, ChosenStress, LeftToLayout, SupplyCap, TestError, child_form,
@@ -92,6 +94,47 @@ fn a_value_is_its_six_digits_with_its_unit() {
     assert_eq!(
         describe_value(&statistic),
         "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the worst of 8, at [3])"
+    );
+    // Collection reductions: greatest, least, peak_to_peak, NaN, and empty key "".
+    let mut reduced = measured(0.012, "V");
+    reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::GREATEST),
+        count: 8,
+        greatest: Some("3".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&reduced),
+        "0.012 V (the greatest of 8, at [3])"
+    );
+    reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::LEAST),
+        count: 4,
+        least: Some(String::new()),
+        ..Default::default()
+    });
+    assert_eq!(describe_value(&reduced), "0.012 V (the least of 4, at [])");
+    reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+        count: 6,
+        greatest: Some("outb".to_owned()),
+        least: Some("outa".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&reduced),
+        "0.012 V (the peak-to-peak of 6, [outa] to [outb])"
+    );
+    let mut nan_reduced = measured(f64::NAN, "V");
+    nan_reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+        count: 3,
+        nan: Some("2".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&nan_reduced),
+        "nan V (the peak-to-peak of 3, NaN at [2])"
     );
 }
 
