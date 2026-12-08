@@ -3019,6 +3019,363 @@ it, but the diagram's rows and tracks are fixed in its text.
     timepoints or risks false triggers on healthy switching edges). Regressed by
     `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
     `ledare/toolbox/ngspice/docs/decisions.md`.
+21. **A net's coupling capacitance lumped on one node.** Investigation and
+    design prompted by step 16's run-4 verification (`extresist prune 1e-3` +
+    `sky130A` `resist ... 0`), where `blocks/strongarm` on `sky130A` moved its
+    worst-corner post-layout systematic-offset threshold from `+0.100 mV` to
+    `+0.644 mV` (limit `≤ 1.5 mV`; `threshold_lower` `-0.156 -> +0.075 mV`,
+    `offset_mean` `2.488 -> 1.776 mV`, `decision_time` `529.7 -> 547.1 ps`)
+    while **zero** resistors on `tail` changed (`19 -> 19` R, matching to 5+
+    digits), `strongarm_four_tracks` moved by `≤ 0.0017%` (`0` offset shift),
+    and `strongarm`'s symmetry report stayed `0 -> 0` mismatches
+    (`max C asym Δ = 2e-7 fF`). No production code changes yet.
+
+    - **The mechanism (Magic 8.3.703 and Ledare, identical on both PDKs).**
+
+      - *Whole-net coupling before resistance extraction.* In Magic's
+        `extract all` (`extract/ExtMain.c:1126-1133`), `extFindCoupling`
+        (`extract/ExtCouple.c:192`) accumulates overlap, fringe, and sidewall
+        coupling into a hash table keyed only by whole-net
+        `(NodeRegion*, NodeRegion*)` pairs, discarding all tile geometry and
+        coordinates. `extRelocateSubstrateCoupling` (`ExtCouple.c:234`) folds
+        coupling to the global substrate (`vss`) into each net's `node`
+        substrate capacitance (`nreg_cap`), and `extOutputCoupling`
+        (`ExtCouple.c:291`) writes scalar `cap "<net1>" "<net2>" <total>`
+        records to `.ext` (including to every floating fill square, each a
+        single-node net).
+      - *What Ledare's extraction script asks.*
+        `ledare/toolbox/extraction/extract.rs:179-206` runs
+        `extract do capacitance`, `extract do coupling`,
+        `extract do resistance`, `extresist threshold 0`, `mindelay 0`,
+        `prune 0`, `minres 1`, `extract all`, then `ext2spice extresist on`,
+        `format ngspice`, `scale off`, `subcircuit top on`, `cthresh 0`. No
+        Magic option distributes coupling over a resistive network:
+        `ext2spice cthresh` only sets an output threshold, `ext2spice rthresh`
+        affects legacy `.ext` lumped resistance (ignored under `extresist`), and
+        `extresist` (`resis/ResRex.c:305-331`) has no coupling-placement flag.
+      - *Substrate capacitance is distributed (to one ground node); inter-net
+        coupling is lumped on one node.* `ExtResisForDef` processes one net at a
+        time and frees its `ResNodeList` (`ResCleanUpEverything`) before moving
+        to the next net. Each `resNode` accumulates tile area in float32
+        `rn_float.rn_area`, redistributed by conductance ratios `g_i / Σg`
+        during series and star-mesh reduction (`resis/ResSimple.c:267,800`),
+        then scaled by `totalcap / totalarea` (`ResSimple.c:1256`).
+        `ResPrintExtNode` (`resis/ResPrint.c:213-348`) spreads substrate
+        capacitance (`node->nodecap`) across every subnode via `rnode` records
+        (with `-nodecap` compensation on a kept port node), though `ext2spice`
+        (`spcnodeVisit`, `ext2spice/ext2spice.c:4375`) ties the other terminal
+        of every substrate capacitor to the single bare global substrate node
+        `esSpiceCapNode` (`vss`), not to local `vss` subnodes. Inter-net
+        coupling, by contrast, always lands 100% on one node per net:
+        - *Ported nets (`DoKillNode == FALSE`, `ResPrint.c:231-239`):*
+          `resMakePortBreakpoints` (`resis/ResBasic.c:71`) names port subnodes
+          with the bare net name, so the original node is retained
+          (`node->capnode == NULL`) and `.ext`'s `cap` records stay on the bare
+          port pin.
+        - *Unported nets (`DoKillNode == TRUE`, `ResPrint.c:282-289, 327-328`):*
+          Magic writes `killnode "<net>"` (causing `efFlatSingleCap` in
+          `extflat/EFflat.c:1109` to skip `.ext` `cap` lines for that net),
+          picks a single subnode `capsnode` with the strictly largest float32
+          `rn_area` (`>` rather than `>=`, breaking exact ties by first in
+          `ResNodeList`), and `ResPrintExtCaps` (`ResPrint.c:369-388`) re-emits
+          one `cap` per net pair onto `node->capnode`. Ledare's
+          `ledare/toolbox/extraction/named.rs:106-118` then assigns the bare
+          `<net>` name to the subnode with maximum total capacitance, which is
+          always `capsnode` because it holds both the largest substrate share
+          and 100% of inter-net coupling.
+      - *Why `strongarm` flipped on `sky130A`.* In raw `.res.ext`, `tail`
+        (`a_n953_758`) has two mirror-image bus nodes `.n0` (`x = -464`, `M1`
+        side) and `.n1` (`x = +464`, `M2` side) tied at `596.257 aF` (center
+        node `.n2` at `x = -37` has `424.818 aF`; `M0` node `.n3` has
+        `342.408 aF`). Zeroing `*ndiff` shifted diffusion endpoints slightly
+        (`97.6686 -> 97.6704 aF`, `R(n0, t7): 38.5543 -> 38.5546 Ω`), nudging
+        float32 `rn_area` on `.n1` above `.n0` by at least 1 ULP while `.n0`
+        still preceded `.n1` in `.res.ext` (`596.256` vs `596.256` to six
+        digits). All `8.60 fF` of `tail` coupling (`M1.d` `3.07 fF`, `M10.d`
+        `3.07 fF`, `clk` `1.00 fF`, `inp` `0.72 fF`, `inn` `0.72 fF`, `clkb`
+        `11.7 aF`, `outp`/`outn` `2.7 aF` each, `vdd` `0.6 aF`) jumped across
+        the `4.318 Ω` bus (`dR = 3.222 Ω` between `M1` and `M2` sources). In
+        baseline `tap = 1`, that arbitrary `-0.318 mV` bias fortuitously
+        cancelled `+0.210 mV` of underlying systematic offset (from ported-pin
+        and `M1.d`/`M10.d` lumping) down to `-0.108 mV`; flipping `tail`
+        reversed its sign to `+0.318 mV` and added to `+0.210 mV`, producing
+        `+0.528 mV` (bracket upper `+0.644 mV`).
+      - *Floating-fill amplification.* Each fill square's `.ext` `cap` records
+        also redirect to that same single `capsnode`/port node. When
+        `ledare/toolbox/extraction/floating.rs` eliminates fill squares via the
+        Schur complement, all fill-mediated inter-net coupling **and**
+        fill-to-substrate (`vss`) capacitance land on that same node, making
+        even substrate capacitance asymmetric on unported nets with fill (e.g.,
+        `ota` `sky130A` `tail`: an exact `409.068 == 409.068 aF` tie in
+        `.res.ext` becomes `574.10 vs 409.07 aF` in final SPICE from
+        `+165.03 aF` fill-to-`vss`; `dac_comparator` `sky130A` `XXC.tail`
+        becomes `664.76 vs 582.91 aF`).
+      - *Symmetry check blindness.* `ledare/signoff/symmetry/parasitics.rs`
+        (`capacitances::of_cards`) strips `.n`/`.t` suffixes and sums total
+        capacitance per unordered net pair, while `networks.rs` compares only DC
+        terminal-to-terminal effective resistances. The check never inspects
+        where coupling attaches inside a resistor network.
+      - *GF180MCU parity.* The mechanism is identical on `gf180mcuD`:
+        `strongarm` `gf180mcuD` `tail` (`a_n1260_890`) has the exact same
+        off-axis tie (`205.719 == 205.719 aF` at `x = -346` and `+408`, center
+        `168.823 aF`), lumping all `4.59 fF` on the `M1` side. The electrical
+        error is `4×–6×` smaller solely because `gf180mcuD` routes on `metal1`
+        (`~0.09 Ω/sq`) rather than `sky130A`'s `li1` (`12.8 Ω/sq`), giving
+        `0.825 Ω` vs `4.318 Ω` on StrongARM `tail`, `2.567 Ω` vs `10.507 Ω` on
+        OTA `tail`, and `0.819 Ω` vs `4.553 Ω` on Double-Tail `tail2`.
+
+    - **Prevalence across the corpus.** Audited across all `59` `origin/main`
+      extractions (`29` `sky130A`, `30` `gf180mcuD`; `23` with declared
+      parasitic symmetry: `11` `sky130A`, `12` `gf180mcuD`) plus step 16's two
+      left-to-right `fd_ota` extractions (`61` layouts, `25` with symmetry):
+
+      - *Whole-corpus counts.* On `origin/main`, **`416 / 416` (`100%`)** of
+        multi-node resistive networks (`200` `sky130A` = `160` ported + `40`
+        unported; `216` `gf180mcuD` = `166` ported + `50` unported; the `4`
+        single-node nets of `420` total are `vss` on `cdac` and `power_switch`)
+        have 100% of their inter-net coupling lumped onto one node — always the
+        bare-name node (`0` exceptions). Including `fd_ota` L2R: **`452 / 452`
+        (`100%`)** multi-node nets (`342` ported, `110` unported) of `456`
+        total.
+
+      - *Symmetric multi-node nets.* On `origin/main`: `116` self-symmetric nets
+        (`54` `sky130A`, `62` `gf180mcuD`; `33` unported, `83` ported) and `118`
+        mirror-pair nets (`59` pairs: `56` `sky130A`, `62` `gf180mcuD`; `24`
+        unported, `94` ported). With `fd_ota` L2R: `128` self-symmetric (`39`
+        unported, `89` ported) and `134` mirror-pair (`67` pairs; `32` unported,
+        `102` ported).
+
+      - *Four root-cause classes of asymmetric lumped coupling* (measuring
+        `dR = |mean R_eff(bare, side A) - mean R_eff(bare, side B)|` and
+        `dτ = C_couple · dR`):
+
+        | Class | Block / net (PDK) | `C_cpl` | `dR` | `dτ` | Root cause in `.res.ext` |
+        | -- | -- | -: | -: | -: | -- |
+        | Unported self-sym tie | `ota` `tail` (`sky130A`) | 5.12 fF | 8.756 Ω | 44.8 fs | Exact tie `409.068 == 409.068 aF` (`R_tie = 10.51 Ω`) + `165 aF` fill |
+        | Unported self-sym tie | `strongarm` `tail`, `dac_comparator` `XXC.tail` (`sky130A`) | 8.60 fF | 3.222 Ω | 27.7 fs | Exact tie `596.257 == 596.257 aF` (`R_tie = 4.32 Ω`), flipped on `tap = 0` |
+        | Unported self-sym tie | `ota` `tail` (`gf180mcuD`) | 4.54 fF | 2.139 Ω | 9.71 fs | Exact tie `257.999 == 257.999 aF` (`R_tie = 2.57 Ω`) |
+        | Unported self-sym tie | `double_tail` / `_procedural` `tail2` (`sky130A`) | 9.91–9.94 fF | 0.742 Ω | 7.35–7.38 fs | 1-ULP tie `96.7963 vs 96.7964 aF` (`R_tie = 4.55 Ω`), no center node |
+        | Unported self-sym tie | `strongarm` / `_4t` / `dac_comparator` `tail` (`gf180mcuD`) | 4.59 fF | 0.687 Ω | 3.15 fs | Exact tie `205.719 == 205.719 aF` (`R_tie = 0.83 Ω`) |
+        | Unported self-sym tie | `double_tail` / `_procedural` `tail2` (`gf180mcuD`) | 3.26–3.28 fF | 0.409 Ω | 1.34 fs | Exact tie `30.648 == 30.648 aF` (`R_tie = 0.82 Ω`) |
+        | Asymmetric simplification | `ota_low_offset` `tail` (`sky130A` / `gf180mcuD`) | 31.2 / 9.81 fF | 0.585 / 0.241 Ω | 18.25 / 2.36 fs | Asymmetric `ResSimple` weights (no tie) |
+        | Asymmetric simplification | `double_tail` / `_procedural` `tail1` (`sky130A` / `gf180mcuD`) | 6.75–6.79 / 3.70–3.84 fF | 1.757 / 0.541 Ω | 11.9 / 2.0–2.1 fs | 1 left node (`-220`) vs 2 right nodes (`+116`/`+392`) |
+        | Unported mirror-pair | `strongarm` & `dac_comparator` `M1.d`/`M10.d` (`sky130A`) | 5.41 fF each | 1.196 Ω | 6.47 fs | `M1.d` picked `-812` (`235.6 aF`), `M10.d` picked `+580` (`216.4 aF` > `+812` `197.3 aF`) |
+        | Ported off-axis pin | `double_tail` `vss` (`sky130A` / `gf180mcuD`) | 19.7 / 23.8 fF | 1.087 / 0.411 Ω | 21.4 / 9.8 fs | Port pin sits off symmetry axis |
+        | Ported off-axis pin | `double_tail` `clkb` (`gf180mcuD` / `sky130A`) | 5.3 / 6.0 fF | 1.464 / 0.596 Ω | 7.8 / 3.6 fs | Port pin sits off symmetry axis |
+        | Ported off-axis pin | `strongarm` `vdd` (`gf180mcuD` / `sky130A`) | 6.2 / 4.7 fF | 1.25 / 1.10–1.24 Ω | 7.6–7.8 / 5.3–5.8 fs | Port pin sits on left edge (`x = -1116`) |
+
+        `strongarm_four_tracks` on `sky130A` avoided a `tail` tie only because
+        its center node (`0.566 fF`) happened to exceed its two mirror side
+        nodes (`0.384 == 0.384 fF`). Across all step-16 extraction settings
+        (`prune` × `tap` on both PDKs), only `strongarm` `sky130A` `tail`
+        flipped. On ported nets, edge-pin lumping also places coupling
+        `200–730 Ω` away from internal devices (`outp`/`outn` `214–416 Ω`,
+        `clkb` `258–688 Ω`, `resistor_preamp` `inp`/`inn` `729 Ω`) and shorts
+        coupling on voltage-source-driven pins (`clk`, `clkb`, `inp`, `inn`,
+        `vdd`, `vss`) directly to AC ground at the testbench source; on large
+        unported nets, single-node lumping similarly places coupling `128–388 Ω`
+        from far terminals (`fd_ota` `xa`/`xb` `128–175 Ω`, `nbias` `388 Ω`).
+
+      - *Spec sensitivity.* Clocked comparators (`strongarm`,
+        `strongarm_four_tracks`, `double_tail`, `double_tail_procedural`,
+        `dac_comparator`) are most exposed because regeneration kickback turns
+        `C · dR` directly into mV systematic offset and decision-time shifts.
+        AC/slewing amplifiers (`ota`, `ota_low_offset`, `fd_ota`, `miller_ota`,
+        `folded_cascode`, `preamp`, `resistor_preamp`) can shift in CMRR, PSRR,
+        GBW, phase margin, and settling, whereas pure-DC specs (`ota` DC
+        systematic offset, `current_mirror`, `voltage_divider`, `mirror_bank`)
+        are unaffected at DC.
+
+    - **Options, prior rejected decisions, and measured trade-offs.**
+      `docs/internal/decisions/signoff.md` ("Each net keeps the capacitance
+      Magic extracts for it, spread over its resistor network", commit
+      `0100b3cba`) already replaced Ledare's earlier Python
+      `parasitics.py::spread` (1-sided area-weighted onto the smaller net to the
+      nearest node of the larger net) with Magic's single-`capsnode` lumping
+      because Python spreading parsed undocumented `.ext`/`.res.ext` formats,
+      moved GF180MCU StrongARM decision time by only `0.2%`, and **doubled
+      (`2×`) simulation time** (`~3×` for full `|A| × |B|` two-sided spreading);
+      that decision never checked systematic offset and predated floating-fill
+      elimination. Re-evaluating all four families with controlled experiments
+      on `strongarm` (`sky130A`, 2-stage PWL sweeps to `±2.5 µV` across
+      `fs -40 °C`, `fs 125 °C`, `ss -40 °C` at `cm = 0.8`), raw
+      `.ext`/`.res.ext` Schur-complement fill elimination, `fd_ota` (`sky130A`,
+      2 ns `tt 27 °C 1.8 V` on KLU default, KLU `pivrel = 0.5`, and SPARSE), and
+      all `61` layouts' capacitor counts:
+
+      - *StrongARM (`sky130A`) systematic offset and KLU runtime (28-cycle
+        coarse sweep, `84 ns` `fs -40 °C` timing):*
+
+        | Variant | Total `C` (`C_cpl`) | `fs -40 °C` | `fs 125 °C` | `ss -40 °C` | KLU `orig / totnz` | `tran` (vs `V0`) |
+        | -- | -: | -: | -: | -: | -: | -: |
+        | `V0` baseline (`tap = 1`, `tail` left `n0`) | 192 (45) | `-0.1075 mV` | `+0.0375 mV` | `-0.0925 mV` | `3,008 / 8,228` | `2.82 s` (`1.00×`) |
+        | `V1` step 16 (`prune 1e-3`, `tap = 0`, `tail` right `n1`) | 159 (45) | `+0.5275 mV` | `+0.4575 mV` | `+0.5575 mV` | `1,960 / 4,058` | `1.90 s` (`0.67×`) |
+        | `V2` `tap = 1` + flip `tail` `n0 -> n1` only | 192 (45) | `+0.5275 mV` | `+0.4575 mV` | `+0.5575 mV` | `3,008 / 8,236` | `2.64 s` (`0.93×`) |
+        | `V3` `tail` 1-median (`tail.n2`, 0 extra C) | 192 (45) | `+0.2075 mV` | `+0.2475 mV` | `+0.2325 mV` | `3,008 / 8,028` | `2.79 s` (`0.99×`) |
+        | `V3b` `tail` 50/50 tie-split (`n0`, `n1`) | 201 (54) | `+0.2075 mV` | `+0.2475 mV` | `+0.2325 mV` | `3,026 / 8,238` | `3.38 s` (`1.20×`) |
+        | `V4` **unported 1-median (1% tie-split)** | **201 (54)** | **`+0.1975 mV`** | **`+0.2375 mV`** | **`+0.2175 mV`** | **`3,026 / 8,028`** | **`2.61 s` (`0.92×`)** |
+        | `V5` `tail` centered + `M10.d` mirrored (`+812`) | 192 (45) | `+0.1825 mV` | `+0.2225 mV` | `+0.2025 mV` | `3,008 / 7,988` | `2.64 s` (`0.93×`) |
+        | `V8` hand-placed physical ground truth on unported | 192 (45) | `+0.1825 mV` | `+0.2225 mV` | `+0.2025 mV` | `3,008 / 7,988` | `3.23 s` (`1.14×`) |
+        | `V8b` all-nets 1-median (1% tie-split) | 438 (291) | `+0.1975 mV` | `+0.2325 mV` | `+0.2175 mV` | `3,500 / 8,974` | `2.88 s` (`1.02×`) |
+        | `V6` unported `C_sub`-weighted split | 878 (731) | `+0.1825 mV` | `+0.2225 mV` | `+0.2025 mV` | `4,380 / 10,107` | `4.01 s` (`1.42×`) |
+        | `V7a` unported 2-sided nearest-`rnode` | 497 (350) | `+0.1875 mV` | `+0.2275 mV` | `+0.2075 mV` | `3,618 / 9,674` | `3.85 s` (`1.36×`) |
+        | `V7b` all-nets 1-sided nearest-`rnode` (2026 rejected algo) | 670 (523) | `+0.1275 mV` | `+0.1875 mV` | `+0.1225 mV` | `3,964 / 11,157` | `4.82 s` (`1.71×`) |
+        | `V7c` all-nets 2-sided nearest-`rnode` | 1,381 (1,234) | `+0.0325 mV` | `+0.1325 mV` | `-0.0175 mV` | `5,386 / 14,576` | `6.84 s` (`2.42×`) |
+        | `V7e` all-nets closest-pairs | 1,825 (1,678) | `+0.0775 mV` | `+0.1575 mV` | `+0.1025 mV` | `6,274 / 15,429` | `7.50 s` (`2.66×`) |
+
+        Two key findings stand out: (i) `V8` (exact physical placement on
+        `tail`: `M1.d`/`inp` on left `n0`, `M10.d`/`inn` on right `n1`, `clk` on
+        `M0` drain `n3`, `M10.d` mirrored to `+812`) matches centered `V5` to
+        `< 5 µV`, and `V4` (unported 1-median) stays within `15 µV` (`1%` of the
+        `1.5 mV` limit) while adding only `+9` capacitors and zero fill-in; (ii)
+        the remaining `+0.18 mV` offset in `V5`/`V8` comes from ported-net
+        edge-pin lumping (`vdd`, `clkb`, `outp`, `outn`), which drops to
+        `+0.03 mV` under `V7c` (`2.42×` slower) and is not removed by `V8b`
+        (`all_1median`, `+0.1975 mV`).
+
+      - *`fd_ota` (`sky130A`) KLU and SPARSE matrix fill-in (2 ns
+        `tt 27 °C 1.8 V`; topological `|A| + |B|` sparsity analogs for
+        distributed options) and 61-layout capacitor counts:*
+
+        | Policy | 61-layout `C_cpl` (total `C`) | `fd_ota` `prune0_tap1` KLU `piv=0.5` `totnz` / `tran` | `fd_ota` `prune1e-3_tap0` KLU `piv=0.5` `totnz` / `tran` | `fd_ota` `prune1e-3_tap0` SPARSE `totnz` / `tran` |
+        | -- | -: | -: | -: | -: |
+        | Baseline (lumped) | `1,440` (`19,127`, `1.00×`) | `674,253` / `2.52 s` | `269,160` / `0.67 s` (def: >35 s) | `76,935` / `0.49 s` |
+        | **Unported 1-median (1% tie-split)** | **`1,799` (`19,486`, `1.02×`)** | **`584,922` / `2.00 s` (`0.79×`)** | **`271,894` / `0.63 s` (def: `0.59 s`)** | **`76,360` / `0.39 s`** |
+        | All-nets 1-median (1% tie-split) | `7,582` (`25,269`, `1.32×`) | — | `327,979` / `2.08 s` (def: `0.53 s`) | `75,916` / `0.60 s` |
+        | Unported 2-sided (`\|A\|+\|B\|`) | `20,533` (`38,220`, `2.00×`) | `1,033,691` / `4.16 s` (def/SP: >35 s) | `418,435` / `1.26 s` (def: >25 s) | `175,431` / `4.58 s` |
+        | All-nets 1-sided (`min(\|A\|,\|B\|)`) | `22,135` (`39,822`, `2.08×`) | **timeout >35 s** (def & `piv=0.5`) | `509,960` / `1.92 s` (def: `1.36 s`) | `87,810` / `0.49 s` |
+        | All-nets 2-sided (`\|A\|+\|B\|`) | `127,577` (`145,264`, `7.59×`) | — | **timeout >25 s** (def & `piv=0.5`) | **timeout >25 s** |
+        | All-nets outer product (`\|A\|×\|B\|`) | `15,106,434` (`791×`) | infeasible | infeasible | infeasible |
+
+        Under raw `.ext`/`.res.ext` Schur-complement fill elimination, attaching
+        fill squares to their nearest `rnode` cuts `ota` `sky130A` `tail`
+        fill-induced substrate asymmetry `22×` (`165.0 -> 7.4 aF`), but combined
+        with 2-sided nearest-`rnode` signal coupling multiplies post-elimination
+        coupling capacitors `23×–67×` (`strongarm` `sky130A`: `45 -> 1,109`,
+        `double_tail` `sky130A`: `54 -> 1,255`, `ota` `sky130A`: `21 -> 1,405`).
+        `all_1median`'s `+6,142` corpus cap jump comes mostly from
+        `buck_stage_gf180mcuD` (`+2,385` caps) due to large near-tied power-grid
+        medians.
+
+      - *Summary of candidate options:*
+
+        1. **Option A — True per-segment geometric coupling during extraction
+           (Magic `extract`/`extresist` rewrite or external RCX):** Highest
+           physical accuracy on both ported and unported nets, but requires a
+           deep, non-upstreamable Magic rewrite (retaining tile-to-`resNode`
+           maps across all nets and pushing tile weights through `ResSimple`'s
+           conductance splits) or external RCX decks absent from the open PDKs,
+           and creates dense cross-net coupling that triggers the `1.7×–2.4×`
+           StrongARM slowdown and `fd_ota` KLU fill-in blowup measured above.
+        2. **Option B — Distribute whole-net `.ext` coupling over subnodes (in
+           Magic `ResPrintExtCaps` or Ledare):** Retaining
+           `(rn_name, x, y, rn_area)` per net inside Magic avoids Ledare parsing
+           undocumented `.ext`/`.res.ext` files (rejected in `signoff.md`) and
+           can even redistribute ported nets by cancelling `.ext` caps with `-C`
+           (`efFlatSingleCap` sums additively and `spccapVisit` drops `<= 0` at
+           `cthresh 0`). Pre-fill `rn_area` weighting also preserves conductance
+           moments through `ResSimple` (reducing `double_tail` `tail1` asymmetry
+           to `0.0004 Ω` on `sky130A` and `0.0000 Ω` on `gf180mcuD`). However,
+           distributing across all subnodes — even on unported nets alone
+           (`5,284` cpl on `fd_ota`) — blows up KLU fill-in (`+53%` to `+89%`),
+           slows StrongARM `1.36×–2.42×`, and causes KLU/SPARSE timeouts on
+           `fd_ota`, confirming `signoff.md`'s 2026 rejection.
+        3. **Option C1 — Deterministic tie-break on `max rn_area`:** Cheap (`0`
+           extra caps), but **fails both requirements**: on `strongarm` `tail`,
+           `ota` `tail`, and `double_tail` `tail2` the tied nodes are off-axis
+           mirror twins (any deterministic pick permanently biases one branch),
+           and `strongarm` `tap = 0` plus `double_tail` `tail2`
+           (`96.7963 vs 96.7964 aF`) differ by `≥ 1` float32 ULP, so an
+           exact-equality tie-breaker does not even prevent flips.
+        4. **Option C2 — Electrical 1-median with near-tie splitting (minimizing
+           `Σ_j w_j R_eff(i, j)`, splitting ties within relative tolerance
+           `ε ≈ 1%` equally):** Across all 14 unported symmetric
+           `tail`/`tail1`/`tail2` nets on both PDKs, device-terminal-weighted
+           1-median drives `dR` to `0.0000 Ω` on `strongarm`, `ota`,
+           `double_tail` `tail2`, and `ota_low_offset` (`gf180mcuD`), reduces
+           `ota_low_offset` `sky130A` `52×` (`0.585 -> 0.011 Ω`), and reduces
+           asymmetric-simplification `double_tail` `tail1` `5.5×–7.5×`
+           (`1.757 -> 0.322 Ω` on `sky130A`, `0.541 -> 0.072 Ω` on `gf180mcuD`).
+           Implemented in Ledare (`ledare/toolbox/extraction/extract.rs`)
+           **between `small_resistors::join` and `floating::eliminate`**, it
+           also redirects every fill square's coupling onto the 1-median before
+           Schur elimination — eliminating `ota`'s `165 aF` fill-induced
+           substrate asymmetry (`0` extra caps) without patching Magic or
+           parsing `.ext`/`.res.ext`. Cost: `+359` caps across all `61` layouts
+           (`+1.9%`), `0.92×` StrongARM runtime, `0.79×–0.94×` `fd_ota` KLU
+           runtime, and `< 1 ms` per net in extraction (largest unported net
+           across all `61` layouts has `388` nodes: `ota_low_offset` `x`; `112`
+           on `fd_ota` `nbias`). Its limits: leaves ported nets lumped at their
+           pins (`+0.18 mV` on StrongARM) and leaves small residuals where
+           Magic's `ResSimple` creates asymmetric internal graphs (`0.32 Ω` on
+           `double_tail` `tail1`, `~10–15 µV` on StrongARM `M1.d`/`M10.d`).
+
+    - **Recommendation and qualification.**
+
+      - *Adopt Option C2 (unported electrical 1-median with near-tie splitting)
+        in Ledare's `extract.rs` between `small_resistors::join` and
+        `floating::eliminate`.* Guard it to act only on unported multi-node nets
+        whose inter-net and fill coupling all attach to a single subnode (so it
+        becomes a clean no-op if upstream Magic ever distributes coupling per
+        segment). Compare device-terminal weighting against pre-fill `C_sub`
+        weighting during implementation (device-terminal weighting beat
+        post-fill `C_sub` on `ota_low_offset` `sky130A`, `0.011 Ω` vs `0.585 Ω`,
+        and aligns with symmetry's paired devices, while pre-fill `C_sub` is
+        free of post-fill bias and handles wire-dominated unported nets).
+        Preserve exact total capacitance per pair and deterministic node naming
+        in `named.rs` when two tied median nodes receive equal capacitance.
+      - *Harden `ledare/signoff/symmetry/` (diagnostic first, then gate unported
+        nets).* Add an Elmore / resistance-weighted coupling-placement symmetry
+        check comparing `Σ_{a ∈ A, b ∈ B} (C_{ab} / C_tot) · R_eff(a, t)`
+        between mirrored terminals `t`, so whole-net capacitance summing can no
+        longer hide asymmetric lumping on either unported nets or off-axis
+        ported pins.
+      - *Leave ported-net and per-segment distribution for later.* Do not
+        distribute coupling across all subnodes of ported nets until a
+        bounded-hub (`k ≤ 2–4` spatial hubs per net) scheme or solver
+        improvement is shown not to regress `fd_ota` KLU fill-in.
+      - *Qualification plan:*
+        1. *Unit and synthetic extraction fixtures* (in
+           `ledare/toolbox/extraction/`): (a) odd-symmetry and even-symmetry
+           unported `tail` buses (verifying single-center selection and 50/50
+           tie-splitting under `±1%` perturbations and zero sensitivity to
+           `tap = 0` vs `tap = 1`), (b) floating-fill squares over a symmetric
+           unported net (verifying symmetric post-`floating::eliminate`
+           substrate cap), (c) exact capacitance conservation per net pair, and
+           (d) no-op behavior when coupling is already distributed across
+           multiple subnodes.
+        2. *Full-corpus extraction, symmetry, and post-layout spec diff* across
+           all `59` `origin/main` layouts (`//blocks:symmetry_tests` and
+           `//blocks:postlayout_tests`) plus `fd_ota` (both PDKs, `2 ns` and
+           full `225 ns` transients): verify `0` pass/fail regressions, `0` new
+           symmetry mismatches, and KLU `totnz` / single-CPU time parity
+           (especially `fd_ota`, `current_dac`, `ota_low_offset`, `strongarm`).
+        3. *Blocks expected to move:* `strongarm` (`sky130A`: `threshold_upper`
+           stabilizing near `+0.20–0.25 mV` independent of `tap = 0/1`,
+           `offset_mean` and `decision_time` moving accordingly; smaller move on
+           `gf180mcuD`), `dac_comparator` (contains `strongarm`), `double_tail`
+           and `double_tail_procedural` (`tail1`/`tail2` on both PDKs:
+           systematic offset and decision time), and minor AC/transient shifts
+           on `ota`, `ota_low_offset`, `fd_ota`, `miller_ota`, `folded_cascode`,
+           `preamp`, and `resistor_preamp`. Pure-DC blocks and blocks with only
+           ported nets (`inverter`, `buffer`, `cdac`, `power_switch`,
+           `voltage_divider`, `current_mirror`, `rc_lowpass`, `buck_stage`)
+           should stay bit-identical.
+
+    - **What remains unmeasured.** Only `strongarm` (`sky130A`, 3 worst corners)
+      and `fd_ota` (`sky130A`, `2 ns` `tt 27 °C`) were simulated here; full
+      post-layout spec deltas on `double_tail`, `ota`, `ota_low_offset`,
+      `miller_ota`, `folded_cascode`, `dac_comparator`, `strongarm`
+      (`gf180mcuD`, whose `+0.725 mV` baseline offset was not decomposed), and
+      `fd_ota` `225 ns` corners remain to be measured in qualification. Because
+      `fd_ota` has no layout on `origin/main` yet, its distributed-coupling
+      probes used `|A| + |B|` topological sparsity analogs on step 16's saved
+      `.binpb` rather than geometric nearest-`rnode` coordinates (geometric
+      locality could reduce LU fill-in somewhat relative to index-matched edges,
+      though `5,284–24,717` coupling caps remain two orders of magnitude above
+      baseline). Pre-fill `C_sub` vs device-terminal weighting on
+      `ota_low_offset` and `double_tail`, and bounded `k`-hub spatial coarsening
+      for ported nets, were not prototyped.
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
