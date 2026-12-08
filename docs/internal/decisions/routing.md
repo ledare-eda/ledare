@@ -4372,26 +4372,54 @@ ignored 3-term big-M rows even after their binaries fixed: on the decide pass at
 solves to 130 (24.2 s to 12.0 s, 52.3 to 19.7 deterministic units),
 `current_dac` on gf180mcuD from 632 to 0 (12.4 s to 5.6 s, 33.5 to 9.9 units),
 and `mirror_bank` on gf180mcuD from 437 to 8 (3.5 s to 1.9 s, 10.6 to 5.5
-units), with bit-for-bit identical layouts. A run of binary ties, as many as 24
-in a row (cpsat.cc's `kTieRun`), is one solve, each weighted by twice the
-weights of those after it: of two points of 0s and 1s, the one less at the run's
-first column where they differ is less by these weights, so it gives what
-solving each in turn gives. The current DAC's decide pass on gf180mcuD broke 250
-binary ties, the vias' rooms', the pads' sides' and the orders', each a solve of
-its own, 284 of its 291.5 units; in runs, it takes 44.2 units, and every golden
-draws the same. An equality fixes only a variable whose coefficients in it don't
-add up to 0: the wire length has a node between two collinear segments at 0, and
-counting it there left the node where the solver's last point stood, the
-solver's choice among optima (below). *Rejected:* name order (above); a stated
-preference among the optima, such as an output's step nearest the axis, which
-says what a designer wants but is a choice per feature, and may come later; the
-solver's own choice among optima, which depends on its version and its
-enumeration order; one lexicographic solve of the coordinates (weights that
-order a thousand variables of the box's range would lose the integrality checks,
-as binaries' runs of 24 don't, and HiGHS's lexicographic objectives solve each
-in turn too, without settling what the rows fix or checking each point exactly),
-or skipping a tie-break where the point merely seems least, either of which
-could break a tie otherwise.
+units), with bit-for-bit identical layouts. `Solve` now constructs `Settled`
+before Lead 0 (detecting exact infeasibility in 0 solves without firing
+`determined_` groups until Lead 0 returns a verified feasible point), locks each
+lead's optimum into `Settled` (`AddRow`, expanding the step budget with
+saturating arithmetic) so subsequent hinted leads whose exact 128-bit lower
+bound already equals the feasible point's value skip CP-SAT, and builds each
+`Solve` model (`BuildForSolve`, leaving `Minimize`, `Narrow`, and CP-SAT
+`SatParameters` untouched) with exact 128-bit row canonicalization,
+deterministic row deduplication (merging opposite-sign inequalities into
+equalities), exact 128-bit 2-variable unit affine elimination (`x = ±r + d` via
+deterministic weighted union-find with domain intersection, divisibility/parity
+checks, and a validator-activity/validation fallback to non-eliminated
+simplification), and algebraically redundant bound/row pruning, reconstructing
+every eliminated alias and checking `Broken` and original bounds on the full
+point. A run of binary ties, up to 24 unfixed unique binaries (cpsat.cc's
+`kTieRun`), is one solve, each weighted by twice the weights of those after it:
+of two points of 0s and 1s, the one less at the run's first column where they
+differ is less by these weights, so it gives what solving each in turn gives;
+settled or at-lower-bound leading ties advance and fix before each batch, and
+already-fixed or duplicate binaries inside a run don't consume weight slots
+(while unfixed binaries currently at 0 stay in the batch because dropping an
+earlier binary `1 -> 0` can flip them `0 -> 1`). Across seven blocks in `-c opt`
+(`lower` wall time / decide-pass deterministic work / decide solves, bit-for-bit
+identical `LoweringResponse` modulo `Work`): `folded_cascode` gf180mcuD 24.21 s
+to 15.32 s (19.68 to 6.24 units, 174 to 147 solves), `current_dac` gf180mcuD
+8.90 s to 3.94 s (9.90 to 2.83 units, 33 to 17 solves), `current_dac` sky130A
+5.71 s to 3.89 s (7.36 to 1.79 units, 59 to 50 solves), `mirror_bank` gf180mcuD
+4.75 s to 1.33 s (5.47 to 0.69 units, 27 to 19 solves), `double_tail` gf180mcuD
+2.18 s to 0.88 s (3.52 to 0.39 units, 55 to 50 solves), `miller_ota` gf180mcuD
+7.89 s to 3.20 s (9.65 to 1.88 units, 132 to 120 solves), and `miller_ota`
+sky130A 7.66 s to 4.40 s (8.41 to 3.14 units, 88 to 78 solves), cutting total
+wall time across the seven blocks from 61.30 s to 32.95 s (1.86×) and decide
+deterministic work from 63.99 to 16.96 units (3.77×). The current DAC's decide
+pass on gf180mcuD originally broke 250 binary ties, the vias' rooms', the pads'
+sides' and the orders', each a solve of its own, 284 of its 291.5 units; in runs
+it dropped to 44.2 units, and every golden draws the same. An equality fixes
+only a variable whose coefficients in it don't add up to 0: the wire length has
+a node between two collinear segments at 0, and counting it there left the node
+where the solver's last point stood, the solver's choice among optima (below).
+*Rejected:* name order (above); a stated preference among the optima, such as an
+output's step nearest the axis, which says what a designer wants but is a choice
+per feature, and may come later; the solver's own choice among optima, which
+depends on its version and its enumeration order; one lexicographic solve of the
+coordinates (weights that order a thousand variables of the box's range would
+lose the integrality checks, as binaries' runs of 24 don't, and HiGHS's
+lexicographic objectives solve each in turn too, without settling what the rows
+fix or checking each point exactly), or skipping a tie-break where the point
+merely seems least, either of which could break a tie otherwise.
 
 **A two-cut region and a matched terminal's window enclose the cuts after
 snapping, before adding the pads' inset or the matched enclosure.** A region
