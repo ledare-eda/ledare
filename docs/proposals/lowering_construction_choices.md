@@ -405,42 +405,58 @@ access envelope or crossing in one alternative can change a non-site target's
      chosen joint assignment.
 
    - **Pad-side and cluster activation under both Option A and Option B
-     (`via_rows.rs:968`, `sides.rs:293, 385, 463, 516`, `placing.rs:356`,
+     (`via_rows.rs:968`, `sides.rs:203, 293, 371, 385, 463, 516`,
+     `placing.rs:356`, `proofs.rs:1496, 1690, 1825`,
      `array_rule.rs:599, 724`):** even when both endpoints (`v` and neighbor
      `f`) stay active—including when both are unconditional—`near_sides`
      (`sides.rs:293`) uses `given.ways` to decide whether to test `v`, which of
      `v`'s pads can grow, and which `largest` footprint to use for a neighboring
-     via `f`; `near_pair` (`sides.rs:385`) and `sides::gap` (`sides.rs:516`)
-     read both the selected cluster gap (`Clusters.pairs` / `Clusters.before`)
-     and `PieceWidths` (`placing.rs:356`, where on a `WideStubs::Whole` layer an
-     alternative can attach a wider shape or merge a connected piece and raise
-     the required gap through connectivity alone); and `opened` (`sides.rs:463`)
-     prunes sides against the active difference closure. Thus a third site can
-     change either endpoint's cut choices, raise `gap` via `Clusters` or
-     `PieceWidths`, or eliminate every side in only one assignment. Build each
-     pad-side pair's context `C` from `v`'s site (if optional), `f`'s site (if
-     optional), **both endpoints' cut-choice contexts** (the sites that
-     determine `given.ways` for `v` and `largest` for `f` at
-     `sides.rs:293-325`), **both endpoints' `PieceWidths` contexts** (any site
-     whose alternatives can change connected-piece width for `v` or `f` on a
-     `WideStubs::Whole` layer), and any site whose `Clusters` entries or
-     difference edges (reachable through both unconditional and site-guarded
-     differences) affect `near_pair` (`gap`, `proven`, `nearest`) or `opened`
-     (`sides.rs:463`) for `(v, f)`:
+     via `f`; `near_pair` (`sides.rs:371`) first filters out pad ways classified
+     as `proofs::one_conductor` (`proofs.rs:1825`, where an alternative's
+     `CopperGroup`/joint/run/landing join token
+     (`graph_footprints.rs:1933, 2020`), one-hop base-shape `native_joints`
+     (`proofs.rs:1496`), endpoint `sources`/`continued`, or `holding`/`way_held`
+     rail-containment (`proofs.rs:1690`, `sides.rs:203`) can make a pair one
+     conductor in one assignment and separate in another); `near_pair`
+     (`sides.rs:385`) and `sides::gap` (`sides.rs:516`) read both the selected
+     cluster gap (`Clusters.pairs` / `Clusters.before`) and `PieceWidths`
+     (`placing.rs:356`, where on a `WideStubs::Whole` layer an alternative can
+     attach a wider shape or merge a connected piece and raise the required gap
+     through connectivity alone); and `opened` (`sides.rs:463`) prunes sides
+     against the active difference closure. Thus a third site can flip
+     `one_conductor` classification, change either endpoint's cut choices, raise
+     `gap` via `Clusters` or `PieceWidths`, or eliminate every side in only one
+     assignment. Build each pad-side pair's context `C` from `v`'s site (if
+     optional), `f`'s site (if optional), **both endpoints' `one_conductor`
+     contexts** (any site whose alternatives can change `CopperGroup`/joint/run/
+     landing join tokens, `native_joints`, endpoint `sources`/`continued`, or
+     `holding`/`way_held` rail-containment for `v` or `f`), **both endpoints'
+     cut-choice contexts** (the sites that determine `given.ways` for `v` and
+     `largest` for `f` at `sides.rs:293-325`), **both endpoints' `PieceWidths`
+     contexts** (any site whose alternatives can change connected-piece width
+     for `v` or `f` on a `WideStubs::Whole` layer), and any site whose
+     `Clusters` entries or difference edges (reachable through both
+     unconditional and site-guarded differences) affect `near_pair` (`gap`,
+     `proven`, `nearest`) or `opened` (`sides.rs:463`) for `(v, f)`:
 
      - **Option A (checked invariance):** extend Option A's invariance check to
-       pad-side eligibility (`near_sides` `given.ways`/`largest`, `near_pair`
+       pad-side eligibility (`near_sides` `given.ways`/`largest`,
+       `one_conductor` filtering at `sides.rs:371`, `near_pair`
        `gap`/`PieceWidths`/`close` ways) and surviving sides (`opened`,
        `sides.rs:463`) over that full component: for any non-site via vs.
-       unconditional neighbor, `near_sides`, `near_pair`, and `opened` must stay
-       invariant across all supported combinations; for any pair touching a site
-       via or site neighbor, they must depend only on the endpoints' own site
-       activation(s) (never on a third site's cut choices, `PieceWidths`,
+       unconditional neighbor, `near_sides`, `one_conductor`, `near_pair`, and
+       `opened` must stay invariant across all supported combinations; for any
+       pair touching a site via or site neighbor, they must depend only on the
+       endpoints' own site activation(s) (never on a third site's
+       `one_conductor` tokens/joins/rail-holding, cut choices, `PieceWidths`,
        cluster gap, or differences). Reject (or keep unconditional) any
        violating site/component.
-     - **Option B (per-context pad sides):** evaluate `near_sides`, `near_pair`,
-       and `opened` per co-active context `C` (using `C`'s active `given.ways`,
-       `PieceWidths`, `Clusters` gaps, and differences).
+     - **Option B (per-context pad sides):** evaluate `near_sides`,
+       `one_conductor` (`sides.rs:371`), `near_pair`, and `opened` per co-active
+       context `C` (using `C`'s active `CopperGroup`/join tokens,
+       `native_joints`, `continued`/`way_held`, `given.ways`, `PieceWidths`,
+       `Clusters` gaps, and differences), skipping ways where `one_conductor`
+       holds in `C`.
      - **Gating formula (both options):** skip any pair where `v` and `f` belong
        to different alternatives of the same site. Let `act_cut` be the cut-mode
        activation (`1` for an unconditional `single` via, `b[s1, a1]` for an
@@ -456,8 +472,8 @@ access envelope or crossing in one alternative can change a non-site target's
          pad-side conjunction `act_cut AND g(C)` equivalent to
          `act_cut AND b[s2, a2]`);
        - under Option B: `g(C)` is the full context guard of `C` (which already
-         contains both endpoints' sites, both endpoints' cut-choice and
-         `PieceWidths` contexts, and all cluster/difference dependencies).
+         contains both endpoints' sites, `one_conductor` contexts, cut-choice
+         and `PieceWidths` contexts, and all cluster/difference dependencies).
        - when `g(C) = 1` or `C = {(s1, a1)}` (so `act_cut <= g(C)` already
          holds): `sum_side s == act_cut` (or `act_cut == 0` when `open` is
          empty);
@@ -522,21 +538,44 @@ access envelope or crossing in one alternative can change a non-site target's
   - **Intra-site mutual exclusion:** skip pairs of shapes belonging to different
     alternatives of the same site `s`.
   - **Co-active candidate filtering and sequential pruning
-    (`open_orders.rs:1252, 1270, 931`, `placing.rs:356`):** ordinary
-    `open_orders` first filters out pairs already proven separated in `offer`
-    (`open_orders.rs:1270`, using difference bounds, `PieceWidths` wide-metal
-    spacing on `WideStubs::Whole` layers, and `Clusters.pairs` /
-    `Clusters.before` gaps), then walks `forced` and `pairs` in deterministic
-    order, immediately calling `add(constraints, ...)` on each accepted `forced`
-    or sole-direction (`holds.is_some() || taken.len() == 1`) order so later
-    candidates see the updated difference closure (`open_orders.rs:938, 985`).
-    For every context `C` (the pair's owning site(s) plus any site whose
-    `PieceWidths` connectivity on `WideStubs::Whole` layers, `Clusters` entries,
-    difference edges reachable through both unconditional and site-guarded
-    differences, or earlier accepted `forced`/sole orders affect either object):
-    - evaluate `offer`'s already-proven separation check (with `C`'s active
-      differences, `C`'s active `PieceWidths`, and `C`'s active `Clusters.pairs`
-      / `Clusters.before` gaps) inside `C`'s co-active view;
+    (`open_orders.rs:931, 1207, 1252, 1270, 1345, 1354, 1384, 1427, 1439, 1598, 1780`,
+    `graph_rows.rs:183, 1123`, `placing.rs:356`,
+    `proofs.rs:1496, 1772, 1825, 2022`):** ordinary `open_orders` builds
+    candidate footprints from `kind_pads`/`room_ways` (`open_orders.rs:1207`),
+    filters out pairs classified as `proofs::one_conductor` across all five
+    candidate loops (`open_orders.rs:1345, 1354, 1384, 1427, 1439, 1598`—where
+    an alternative's `CopperGroup`/joint/run/landing join token
+    (`graph_footprints.rs:1933, 2020`), one-hop base-shape `native_joints`
+    (`proofs.rs:1496`), `object_joints` via alternative accesses
+    (`proofs.rs:2022`), `sources`/`continued`, or `held` rail-containment
+    (`proofs.rs:1772`) can make a pair one conductor in one assignment and
+    separate in another), computes candidate order layers from
+    `graph_rows::joined` (`open_orders.rs:1780, 1812`, `graph_rows.rs:183`,
+    where an alternative segment or track landing joining two vias on a metal
+    layer omits that metal layer from cut-layer options), and filters out pairs
+    already proven separated in `offer` (`open_orders.rs:1270`, using difference
+    bounds, `PieceWidths` wide-metal spacing on `WideStubs::Whole` layers, and
+    `Clusters.pairs` / `Clusters.before` gaps), then walks `forced` and `pairs`
+    in deterministic order, immediately calling `add(constraints, ...)` on each
+    accepted `forced` or sole-direction (`holds.is_some() || taken.len() == 1`)
+    order so later candidates see the updated difference closure
+    (`open_orders.rs:938, 985`). For every context `C` (the pair's owning
+    site(s) plus any site whose `CopperGroup`/join tokens, `native_joints`,
+    `object_joints`, `continued`/`held` status (`one_conductor` at
+    `proofs.rs:1825`), `graph_rows::joined` metal joins (`graph_rows.rs:183`),
+    `kind_pads`/`room_ways`/`OrderSpaces` extents (`open_orders.rs:1207`,
+    `graph_rows.rs:1123`), `PieceWidths` connectivity on `WideStubs::Whole`
+    layers, `Clusters` entries, difference edges reachable through both
+    unconditional and site-guarded differences, or earlier accepted
+    `forced`/sole orders affect either object):
+    - evaluate `one_conductor` (preserving the exact guards at
+      `open_orders.rs:1345, 1354, 1384, 1427, 1439`), `order_options` /
+      `graph_rows::joined` (`open_orders.rs:1780`), and `offer`'s already-proven
+      separation check (with `C`'s active `CopperGroup`/join tokens,
+      `native_joints`/`object_joints`, `continued`/`held`, `kind_pads`/
+      `room_ways`, differences, `PieceWidths`, and `Clusters.pairs` /
+      `Clusters.before` gaps) inside `C`'s co-active view—skipping pairs
+      filtered out by `one_conductor` in `C`;
     - preserve the exact sequential processing order (`forced` then `pairs`)
       within `C`'s own sequential difference view: unconditional accepted
       `forced`/sole orders enter the shared closure (and every `C`), whereas a
@@ -545,20 +584,24 @@ access envelope or crossing in one alternative can change a non-site target's
       later candidates in `C` see the exact same cumulative closure as
       materialized lowering;
     - **under Option A (checked v1 invariance):** check across every supported
-      combination of sites in each coordinate/width/cluster-connected component
-      that no non-owning site's alternative alters (i) `offer`'s already-proven
-      filtering, `PieceWidths` spacing, or `Clusters` gaps, (ii) sequential
-      `forced`/`choices` pruning outcomes (`first_ruled_out`, surviving
-      directions, `holds`, including effects propagated from earlier accepted
-      `forced`/sole orders), or (iii) the per-shape 4-direction exclusion vs.
-      proof-fallback classification of any unconditional or other-site pair;
-      reject (or keep unconditional) any violating site/component, so every
-      guarded pair's context `C` reduces strictly to its own owning site(s) and
-      every unconditional pair has `C = empty` (`g(C) = 1`);
-    - **under Option B (full context-guarded `open_orders`):** run `offer` and
-      sequential `forced`/`choices` pruning per co-active joint assignment `C`
-      of the reachable component and carry `g(C)` into every emission and replay
-      clause below.
+      combination of sites in each conductor/cut/coordinate/width/cluster-
+      connected component that no non-owning site's alternative alters (i)
+      `one_conductor` classification (`proofs.rs:1825`), `graph_rows::joined`
+      order layers (`open_orders.rs:1780`), `kind_pads`/`room_ways`/
+      `OrderSpaces` extents, `offer`'s already-proven filtering, `PieceWidths`
+      spacing, or `Clusters` gaps, (ii) sequential `forced`/`choices` pruning
+      outcomes (`first_ruled_out`, surviving directions, `holds`, including
+      effects propagated from earlier accepted `forced`/sole orders), or (iii)
+      the per-shape 4-direction exclusion vs. proof-fallback classification of
+      any unconditional or other-site pair; reject (or keep unconditional) any
+      violating site/component, so every guarded pair's context `C` reduces
+      strictly to its own owning site(s) and every unconditional pair has
+      `C = empty` (`g(C) = 1`);
+    - **under Option B (full context-guarded `open_orders`):** run
+      `one_conductor` filtering, `order_options`, `offer`, and sequential
+      `forced`/`choices` pruning per co-active joint assignment `C` of the
+      reachable component and carry `g(C)` into every emission and replay clause
+      below.
   - **Explicit required orders vs. generated `forced` candidates
     (`open_orders.rs:1458`):** `order_candidates` places generated completion
     pairs that have only one offered direction (`options.len() == 1`,
@@ -1177,7 +1220,10 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        fixes a column between two boxes of another object (`open_orders.rs:931`)
        so all whole-object orders are ruled out under branch differences while
        per-shape clearance succeeds, plus a multi-context interaction exercising
-       `offer` filtering, sequential closure updates, per-shape exclusion vs.
+       `one_conductor` (`CopperGroup`/join-token toggling on already-active
+       footprints in both `sides.rs:371` and `open_orders.rs:1598`),
+       `graph_rows::joined` layer changes (`open_orders.rs:1780`), `offer`
+       filtering, sequential closure updates, per-shape exclusion vs.
        `proofs::lacks`, context-indexed `holding_orders` (`open_orders.rs:455`),
        and symmetry linking (`order_terms`, `open_orders.rs:697`);
      - `SameMetal` equal-coverage crossing (including a crossing whose fixed
