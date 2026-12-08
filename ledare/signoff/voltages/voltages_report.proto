@@ -169,12 +169,10 @@ message VoltageFinding {
   string unchecked = 11;
   // Whether it is beyond its figure, by more than the tolerance of the
   // analysis that gave it, at any time (signoff/holding.py's
-  // `tolerance`), and,
-  // where one of Ledare's estimates holds it (`estimate`), the most that
-  // its value was beyond that tolerance at any time, in volts, by which it
-  // is over a figure where that is above the figure: so that a test holds
-  // it to a block's own figure in place of the estimate as the action held
-  // it to the estimate's. 0 of a finding that the PDK's figure holds.
+  // `tolerance`), and the most that its value was beyond that tolerance at
+  // any time, in volts, kept for every `terminals` and `transients` finding
+  // that is over its figure, held by an estimate (`estimate`), or records
+  // `past`; 0 for `supplies` and within-figure PDK findings.
   bool over = 12;
   double beyond_v = 20;
   // The estimate whose figure holds it, where it is one of Ledare's
@@ -214,6 +212,18 @@ message VoltageFinding {
   // exceptions file, as its test marks it. Unset of the measurement's own
   // report and of a finding that the estimate's figure holds.
   bool own_figure = 26;
+  // For `terminals` and `transients` on a device inside a placed child (never
+  // set on `supplies`): the direct level-1 instance that holds the device,
+  // its declared child field name (`PoolReadings.child_fields`), its child
+  // target (`PoolReadings.children`), the device path in `instance`'s own
+  // terms (e.g. "X1/X3:M3" -> "X3:M3"), and the corresponding local item
+  // ("<local_device>: <quantity>"). All empty for top-cell devices and
+  // `supplies`.
+  string instance = 27;
+  string field = 28;
+  string child = 29;
+  string local_device = 30;
+  string local_item = 31;
 }
 
 // A junction that the block states its circuit may forward-bias.
@@ -267,4 +277,17 @@ message VoltageCause {
   string node = 1;
   double beyond_v = 2;
   double volts = 3;
+  // Every distinct child-local node of `instance` that maps to this parent
+  // `node` and caused this finding, sorted by `node` (preserves all child
+  // port identities when the parent shorts multiple child ports onto one
+  // parent net). Empty for top-cell devices.
+  repeated LocalVoltageCause local_causes = 4;
+}
+
+// One child-local net identity contributing to a parent `VoltageCause`.
+message LocalVoltageCause {
+  string node = 1;
+  bool on_port = 2;
+  double beyond_v = 3;
+  double volts = 4;
 }

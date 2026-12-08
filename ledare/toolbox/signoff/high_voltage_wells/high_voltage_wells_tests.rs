@@ -471,6 +471,8 @@ fn findings_of_a_nan_and_of_equal_readings() {
     let well = Well {
         rects: vec![Rect::new(-1500, 2000, 0, 3000)],
         net: "w".to_string(),
+        instance: String::new(),
+        local_net: String::new(),
     };
     let (first, second, third) = (at("a"), at("b"), at("c"));
     let volts = |v: f64| {
@@ -522,6 +524,8 @@ fn well_w() -> Well {
     Well {
         rects: vec![Rect::new(0, 0, 1000, 1000)],
         net: "w".to_string(),
+        instance: String::new(),
+        local_net: String::new(),
     }
 }
 
@@ -1045,4 +1049,465 @@ fn a_marker_that_encloses_every_well_covers_each_at_a_look() {
     let rects = [Rect::new(0, 0, 10, 10)];
     assert_eq!(Markers::new(&late).cover(&rects), covered(&rects, &late));
     assert!(Markers::new(&late).cover(&rects));
+}
+
+/// Per-well parts, holders, marker attribution, mirrored/rotated child-frame
+/// rectangles, slash-containing level-1 instance names, 2-level child net
+/// resolution, and `beyond_v`:
+/// - Merged well (parent + child X1 n-well touching) -> holder "" (parent),
+///   top-frame sorted rects;
+/// - Unmerged sibling well wholly inside X1 -> holder "X1", child-frame rects;
+/// - Mirrored+rotated child X2 unmerged well -> holder "X2", inverse-mapped
+///   rects matching child's own frame;
+/// - Child X2 well covered by child's own HV marker -> holder "X2", marked=true;
+/// - Child X2 well covered by parent's HV marker -> holder "" (parent),
+///   marked=true, top-frame rects;
+/// - Level-1 instance named "a/b" -> resolved directly without splitting '/';
+/// - Multi-level child X3 placing grandchild G1 -> `local_net` uses X3's own
+///   net terms ("vdd_mid" for connected port, "G1/inner" for internal net).
+#[test]
+fn per_well_parts_merged_sibling_mirrored_markers_and_beyond_v() {
+    use crate::Library as DrawnLibrary;
+
+    let x2_transform = Transform {
+        x: 15_000,
+        y: 5_000,
+        rotation: 90,
+        mirror: true,
+    };
+    let well_c_local = Rect::new(4000, 0, 5000, 1000);
+    let well_c_top = x2_transform
+        .checked_rect(&well_c_local)
+        .expect("well_c_top");
+
+    let top_tree = library(
+        vec![
+            drawn(
+                "t",
+                vec![
+                    // Touches X1's [0, 0, 1000, 1000] well -> merged well (parent).
+                    shape(NWELL, "vdda", -1000, 0, 0, 1000),
+                    // Parent-drawn HV marker covering X2's well C -> parent holds well C.
+                    shape(
+                        "hvi",
+                        "",
+                        well_c_top.x0 - 10,
+                        well_c_top.y0 - 10,
+                        well_c_top.x1 + 10,
+                        well_c_top.y1 + 10,
+                    ),
+                ],
+                vec![
+                    placement("X1", "child_a"),
+                    Placement {
+                        name: "X2".to_string(),
+                        cell: "child_b".to_string(),
+                        x: x2_transform.x,
+                        y: x2_transform.y,
+                        rotation: x2_transform.rotation,
+                        mirror: x2_transform.mirror,
+                        ..Default::default()
+                    },
+                    Placement {
+                        name: "X3".to_string(),
+                        cell: "mid".to_string(),
+                        x: 70_000,
+                        y: 0,
+                        ..Default::default()
+                    },
+                ],
+            ),
+            drawn(
+                "child_a",
+                vec![
+                    shape(NWELL, "vdd", 0, 0, 1000, 1000),
+                    shape(NWELL, "vdd", 3000, 0, 4000, 1000),
+                ],
+                Vec::new(),
+            ),
+            drawn(
+                "child_b",
+                vec![
+                    // Unmarked 2-rect connected well on port vdd -> vdda.
+                    shape(NWELL, "vdd", 600, 200, 1200, 900),
+                    shape(NWELL, "vdd", 100, 200, 600, 900),
+                    // Well on internal net covered by child_b's OWN hvi marker.
+                    shape(NWELL, "body", 2000, 0, 3000, 1000),
+                    shape("hvi", "", 1990, -10, 3010, 1010),
+                    // Well on port vdd covered by PARENT's hvi marker.
+                    shape(NWELL, "vdd", 4000, 0, 5000, 1000),
+                ],
+                Vec::new(),
+            ),
+            drawn("mid", Vec::new(), vec![placement("G1", "grand")]),
+            drawn(
+                "grand",
+                vec![
+                    shape(NWELL, "sub_vdd", 0, 0, 800, 800),
+                    shape(NWELL, "inner", 2000, 0, 2800, 800),
+                ],
+                Vec::new(),
+            ),
+        ],
+        "t",
+    );
+
+    let inst = |name: &str, module_name: &str, conns: &[(&str, &str)]| Instance {
+        name: name.to_string(),
+        module: module_name.to_string(),
+        connections: conns
+            .iter()
+            .map(|(p, n)| Connection {
+                port: (*p).to_string(),
+                net: (*n).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "t".to_string(),
+        modules: vec![
+            module(
+                "t",
+                Netlist {
+                    instances: vec![
+                        inst("X1", "child_a", &[("vdd", "vdda")]),
+                        inst("X2", "child_b", &[("vdd", "vdda")]),
+                        inst("X3", "mid", &[("vdd_mid", "vdda")]),
+                    ],
+                    ..Default::default()
+                },
+            ),
+            module("child_a", Netlist::default()),
+            module("child_b", Netlist::default()),
+            module(
+                "mid",
+                Netlist {
+                    instances: vec![inst("G1", "grand", &[("sub_vdd", "vdd_mid")])],
+                    ..Default::default()
+                },
+            ),
+            module("grand", Netlist::default()),
+        ],
+        ..Default::default()
+    };
+
+    let drawn_lib = DrawnLibrary {
+        tree: &top_tree,
+        package: &pkg,
+    };
+    let flat = <DrawnLibrary<'_> as Drawn<Infallible>>::flat(&drawn_lib, &[NWELL, "hvi"]).unwrap();
+    let nets = <DrawnLibrary<'_> as Drawn<Infallible>>::nets(&drawn_lib).unwrap();
+    let child_nets = <DrawnLibrary<'_> as Drawn<Infallible>>::child_nets(&drawn_lib).unwrap();
+    let found_wells = wells_with_children(&flat, &*nets, &child_nets, NWELL).unwrap();
+    let marker_shapes: Vec<&FlatShape> = flat.on("hvi").collect();
+    let markers: Vec<Rect> = marker_shapes.iter().map(|s| s.rect).collect();
+    let marker_holders: Vec<&str> = marker_shapes
+        .iter()
+        .map(|s| flat.level1_holder(&s.path).0)
+        .collect();
+
+    let children = HashMap::from([
+        ("X1".to_string(), "//t:c1".to_string()),
+        ("X2".to_string(), "//t:c2".to_string()),
+        ("X3".to_string(), "//t:mid".to_string()),
+    ]);
+    let child_fields = HashMap::from([
+        ("X1".to_string(), "first".to_string()),
+        ("X2".to_string(), "second".to_string()),
+        ("X3".to_string(), "nested".to_string()),
+    ]);
+
+    let midway = at("midway");
+    let states = [(
+        &midway,
+        by_net(&[("vdda", 3.3), ("X2/body", 3.3), ("X3/G1/inner", 2.5)]),
+    )];
+    let found = findings_with_parts(
+        &sky130a_rule(),
+        &found_wells,
+        &markers,
+        &marker_holders,
+        &flat.transforms,
+        &children,
+        &child_fields,
+        &states,
+        &[],
+    )
+    .unwrap();
+
+    let by_item: HashMap<&str, &WellFinding> = found.iter().map(|f| (f.item.as_str(), f)).collect();
+    let proto_rect = |x0, y0, x1, y1| ProtoRect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+
+    // 1. "vdda": 5 wells:
+    //    - merged parent+X1 well -> parent ""
+    //    - X1 sibling well -> child X1
+    //    - X2 mirrored+rotated unmarked 2-rect well -> child X2 (child-frame sorted rects)
+    //    - X2 well covered by parent hvi -> parent "" (marked=true, top-frame rect)
+    //    - X3/G1 sub_vdd well -> child X3 (local_net="vdd_mid")
+    let vdda = by_item["vdda"];
+    let expected_tol = signoff_holding::tolerance(&STATIC_RELTOL, &[3.3], || Ok(VNTOL))
+        .unwrap_or_else(|never: Infallible| match never {});
+    assert_eq!(vdda.beyond_v, 3.3 - expected_tol);
+    assert_eq!(vdda.wells, 5);
+    assert_eq!(vdda.marked, 1);
+    assert_eq!(vdda.parts.len(), 5);
+
+    // Part 0: merged parent + X1 well -> parent.
+    assert_eq!(
+        (
+            vdda.parts[0].instance.as_str(),
+            vdda.parts[0].field.as_str(),
+            vdda.parts[0].child.as_str(),
+            vdda.parts[0].local_net.as_str(),
+            vdda.parts[0].marked,
+        ),
+        ("", "", "", "", false)
+    );
+    assert_eq!(
+        vdda.parts[0].rects,
+        vec![proto_rect(-1000, 0, 0, 1000), proto_rect(0, 0, 1000, 1000)]
+    );
+
+    // Part 1: unmerged sibling well in X1.
+    assert_eq!(
+        (
+            vdda.parts[1].instance.as_str(),
+            vdda.parts[1].field.as_str(),
+            vdda.parts[1].child.as_str(),
+            vdda.parts[1].local_net.as_str(),
+            vdda.parts[1].marked,
+        ),
+        ("X1", "first", "//t:c1", "vdd", false)
+    );
+    assert_eq!(vdda.parts[1].rects, vec![proto_rect(3000, 0, 4000, 1000)]);
+
+    // Part 2: mirrored+rotated 2-rect well in X2, sorted in X2's own frame.
+    assert_eq!(
+        (
+            vdda.parts[2].instance.as_str(),
+            vdda.parts[2].field.as_str(),
+            vdda.parts[2].child.as_str(),
+            vdda.parts[2].local_net.as_str(),
+            vdda.parts[2].marked,
+        ),
+        ("X2", "second", "//t:c2", "vdd", false)
+    );
+    assert_eq!(
+        vdda.parts[2].rects,
+        vec![
+            proto_rect(100, 200, 600, 900),
+            proto_rect(600, 200, 1200, 900)
+        ]
+    );
+
+    // Part 3: X2 well covered by PARENT's HV marker -> parent holds it.
+    assert_eq!(
+        (
+            vdda.parts[3].instance.as_str(),
+            vdda.parts[3].field.as_str(),
+            vdda.parts[3].child.as_str(),
+            vdda.parts[3].local_net.as_str(),
+            vdda.parts[3].marked,
+        ),
+        ("", "", "", "", true)
+    );
+    assert_eq!(
+        vdda.parts[3].rects,
+        vec![proto_rect(
+            well_c_top.x0,
+            well_c_top.y0,
+            well_c_top.x1,
+            well_c_top.y1
+        )]
+    );
+
+    // Part 4: X3's grandchild well on sub_vdd -> X3's local_net "vdd_mid".
+    assert_eq!(
+        (
+            vdda.parts[4].instance.as_str(),
+            vdda.parts[4].field.as_str(),
+            vdda.parts[4].child.as_str(),
+            vdda.parts[4].local_net.as_str(),
+            vdda.parts[4].marked,
+        ),
+        ("X3", "nested", "//t:mid", "vdd_mid", false)
+    );
+    assert_eq!(vdda.parts[4].rects, vec![proto_rect(0, 0, 800, 800)]);
+
+    // 2. "X2/body": covered by X2's OWN HV marker -> holder X2, marked=true, child frame.
+    let x2_body = by_item["X2/body"];
+    assert_eq!(x2_body.parts.len(), 1);
+    assert_eq!(
+        (
+            x2_body.parts[0].instance.as_str(),
+            x2_body.parts[0].field.as_str(),
+            x2_body.parts[0].child.as_str(),
+            x2_body.parts[0].local_net.as_str(),
+            x2_body.parts[0].marked,
+        ),
+        ("X2", "second", "//t:c2", "body", true)
+    );
+    assert_eq!(
+        x2_body.parts[0].rects,
+        vec![proto_rect(2000, 0, 3000, 1000)]
+    );
+
+    // 3. "X3/G1/inner": internal net inside grandchild -> local_net "G1/inner".
+    let inner = by_item["X3/G1/inner"];
+    assert_eq!(inner.parts.len(), 1);
+    assert_eq!(
+        (
+            inner.parts[0].instance.as_str(),
+            inner.parts[0].field.as_str(),
+            inner.parts[0].child.as_str(),
+            inner.parts[0].local_net.as_str(),
+        ),
+        ("X3", "nested", "//t:mid", "G1/inner")
+    );
+    assert_eq!(inner.parts[0].rects, vec![proto_rect(2000, 0, 2800, 800)]);
+}
+
+/// Any cell tree containing an empty placement name or a name containing `'/'`
+/// (both forbidden in real Ledare circuits) conservatively clears child
+/// attribution on all wells and leaves `transforms` empty.
+#[test]
+fn unsafe_placement_names_conservatively_clear_well_part_holders() {
+    use super::Library as DrawnLibrary;
+
+    let leaf_cell = drawn("leaf", vec![shape(NWELL, "p", 0, 0, 500, 500)], vec![]);
+    let pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            module("top", Netlist::default()),
+            module("leaf", Netlist::default()),
+        ],
+        ..Default::default()
+    };
+
+    for (label, placements) in [
+        (
+            "slashed",
+            vec![
+                Placement {
+                    name: "A".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "A/B".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 2000,
+                    y: 0,
+                    ..Default::default()
+                },
+            ],
+        ),
+        (
+            "unnamed",
+            vec![
+                Placement {
+                    name: String::new(),
+                    cell: "leaf".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X1".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 2000,
+                    y: 0,
+                    ..Default::default()
+                },
+            ],
+        ),
+    ] {
+        let top_tree = library(
+            vec![drawn("top", vec![], placements), leaf_cell.clone()],
+            "top",
+        );
+        let drawn_lib = DrawnLibrary {
+            tree: &top_tree,
+            package: &pkg,
+        };
+        let flat = <DrawnLibrary<'_> as Drawn<Infallible>>::flat(&drawn_lib, &[NWELL]).unwrap();
+        assert!(flat.unsafe_placement_names, "{label}");
+        assert!(flat.transforms.is_empty(), "{label}");
+        let nets = <DrawnLibrary<'_> as Drawn<Infallible>>::nets(&drawn_lib).unwrap();
+        let child_nets = <DrawnLibrary<'_> as Drawn<Infallible>>::child_nets(&drawn_lib).unwrap();
+        assert!(child_nets.is_empty(), "{label}");
+        let found_wells = wells_with_children(&flat, &*nets, &child_nets, NWELL).unwrap();
+        assert_eq!(found_wells.len(), 2, "{label}");
+        for w in &found_wells {
+            assert_eq!(w.instance, "", "{label}");
+            assert_eq!(w.local_net, "", "{label}");
+        }
+    }
+}
+
+/// Missing or uninvertible placement transforms clear `instance`, `field`,
+/// `child`, and `local_net` and keep top-frame rectangles.
+#[test]
+fn missing_or_uninvertible_transform_clears_well_part_holder() {
+    let top_rect = Rect::new(1000, 2000, 1500, 2600);
+    let well = Well {
+        rects: vec![top_rect],
+        net: "vdda".to_string(),
+        instance: "X1".to_string(),
+        local_net: "vdd".to_string(),
+    };
+    let children = HashMap::from([("X1".to_string(), "//t:c1".to_string())]);
+    let child_fields = HashMap::from([("X1".to_string(), "first".to_string())]);
+    let midway = at("midway");
+    let states = [(&midway, by_net(&[("vdda", 3.3)]))];
+
+    let missing: HashMap<String, Transform> = HashMap::new();
+    let uninvertible = HashMap::from([(
+        "X1".to_string(),
+        Transform {
+            x: i64::MIN,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+        },
+    )]);
+    let expected_top = vec![ProtoRect {
+        x0: top_rect.x0,
+        y0: top_rect.y0,
+        x1: top_rect.x1,
+        y1: top_rect.y1,
+        ..Default::default()
+    }];
+
+    for (label, transforms) in [("missing", &missing), ("uninvertible", &uninvertible)] {
+        let found = findings_with_parts(
+            &sky130a_rule(),
+            std::slice::from_ref(&well),
+            &[],
+            &[],
+            transforms,
+            &children,
+            &child_fields,
+            &states,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(found.len(), 1, "{label}");
+        let part = &found[0].parts[0];
+        assert_eq!(part.instance, "", "{label}");
+        assert_eq!(part.field, "", "{label}");
+        assert_eq!(part.child, "", "{label}");
+        assert_eq!(part.local_net, "", "{label}");
+        assert_eq!(part.rects, expected_top, "{label}");
+    }
 }

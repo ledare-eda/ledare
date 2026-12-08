@@ -337,6 +337,7 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         "//ledare:python_format_rust",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/signoff/electromigration:network_rust",
@@ -413,6 +414,8 @@ rust_test(
     data = ["//ledare/toolbox/signoff/electromigration:poly_fixtures"],
     edition = RUST_EDITION,
     deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/signoff:fixture_reading_rust",
         "@crates//:buffa",
     ],

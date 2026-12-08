@@ -10,6 +10,7 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/layout/cell.proto";
 import "ledare/pdk/estimated_figure.proto";
 
 // How the current in a layout's wires and cuts compares with the PDK's
@@ -186,20 +187,40 @@ message WireCurrent {
   string condition = 13;
   string resistances = 10;
   string exit = 11;
-  // The drawn shapes of the net that a cross-section crosses, as their
-  // rectangles.
+  // The drawn shapes of the net that a cross-section crosses, or the cut
+  // shapes of a cut / cut array, as their top-cell rectangles.
   repeated string shapes = 12;
-  // In a cell that places others, measured flat: the instance one level
-  // down whose cell holds every shape that a cross-section crosses, or
-  // draws every cut, and the net as that cell names it; empty where the
-  // cell's own shapes are among them, or another instance's.
+  // In a cell that places others, measured flat: the direct level-1 instance
+  // whose cell holds the judged finding (every shape crossed by every
+  // cross-section of an over-limit straight run, the judged cross-section of
+  // a non-over worst, or every cut of the judged cut array), and the net as
+  // that cell names it; empty where the cell's own shapes or another
+  // instance's are involved, or if the placement transform cannot be inverted.
   string instance = 15;
   string instance_net = 16;
-  // For a wire over its limit: the target of the child that the cell
-  // places as `instance`, at that child's parameters, whose own test
-  // measures that cell; empty where `instance` is, or is no child placed
-  // at its parameters.
+  // The target of the child that the cell places as `instance`, by its
+  // exact declared field in `PoolReadings.children`, marked on
+  // `LayerCurrent.over` only; empty on `LayerCurrent.worst` and where
+  // `instance` is empty or names no declared child.
   string child = 18;
+  // The parent's declared child field name that `instance` fills, from
+  // `PoolReadings.child_fields`, marked on `LayerCurrent.over` only; empty
+  // on `LayerCurrent.worst` and where `instance` is empty or names no
+  // declared child.
+  string field = 22;
+  // On `LayerCurrent.over` only (empty on `LayerCurrent.worst`): the drawn
+  // shapes of the net crossed by the judged cross-section, or the cut
+  // rectangles of the judged cut / cut array, expressed in `instance`'s
+  // own top-cell frame via `inst.transform.checked_inverse()` when `instance`
+  // is non-empty (or in this block's own top-cell frame when `instance` is
+  // empty), canonically sorted by (x0, y0, x1, y1) and deduplicated.
+  repeated Rect local_shapes = 23;
+  // On `LayerCurrent.over` only for a wire cross-section (unset on
+  // `LayerCurrent.worst` and for cuts/cut arrays): the judged
+  // cross-section's exact span in `instance`'s top-cell frame (or this
+  // block's own top-cell frame when `instance` is empty), distinguishing
+  // distinct cross-sections through the same drawn metal rectangle(s).
+  CrossSectionSpan local_span = 24;
   // For a wire over its limit, for a reader: `child`, where its own
   // known_violations lists `instance_net` and the layer too. The
   // shortfall counts against this layout all the same, whose
@@ -208,13 +229,37 @@ message WireCurrent {
   // empty in the report action's.
   string inner = 17;
   // The figures that the wire's verdicts read, its value, its limit and its
-  // ratio, where they aren't the named place's own above: where the place
-  // is named among places tied with the judged one, or its state,
-  // condition, set of resistances, exit or figure among tied ones, which a
-  // solver's rounding doesn't choose (worst.py's `TIES`;
-  // decisions/signoff.md, "Of tied places, the first is named").
-  // Unset where they are the place's own.
+  // ratio (and figure name when it differs from `figure`), where they aren't
+  // the named place's own above: where the place is named among places tied
+  // with the judged one, or its state, condition, set of resistances, exit or
+  // figure among tied ones, which a solver's rounding doesn't choose
+  // (worst.py's `TIES`; decisions/signoff.md, "Of tied places, the first is
+  // named"). Unset where they are the place's own.
   optional double judged_value_ma = 19;
   optional double judged_limit_ma = 20;
   optional double judged_ratio = 21;
+  optional string judged_figure = 25;
+}
+
+// A wire cross-section's exact span in its holder's top-cell frame, in nm.
+// For an axis-aligned cross-section (`axis` is "x" or "y"), `at_nm` is the
+// fixed coordinate along that axis, `at_floor_nm + at_rem / at_den` (with
+// `0 <= at_rem < at_den`, `gcd(at_rem, at_den) == 1`, and `at_den == 1` when
+// `at_rem == 0`) is its exact rational coordinate when the mesh carried
+// `Section::exact_at` (`at_den == 0` otherwise), and `[low_nm, high_nm]` is the
+// exact integer span along the perpendicular axis. For a diagonal cross-section
+// (`axis` is "diagonal"), `(x0_nm, y0_nm)` and `(x1_nm, y1_nm)` are its
+// canonically ordered endpoints (`(x0_nm, y0_nm) <= (x1_nm, y1_nm)`).
+message CrossSectionSpan {
+  string axis = 1;
+  double at_nm = 2;
+  int64 low_nm = 3;
+  int64 high_nm = 4;
+  int64 x0_nm = 5;
+  int64 y0_nm = 6;
+  int64 x1_nm = 7;
+  int64 y1_nm = 8;
+  int64 at_floor_nm = 9;
+  uint64 at_rem = 10;
+  uint64 at_den = 11;
 }

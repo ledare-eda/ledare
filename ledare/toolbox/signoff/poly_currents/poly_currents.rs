@@ -209,6 +209,7 @@ fn run_of(found: &Run, ats: &Ats, ratio: f64, over: bool, critical: bool) -> Pol
         resistances: found.resistances.to_string(),
         exit: found.exit.clone(),
         shapes: found.shapes.clone(),
+        local_shapes: found.local_shapes.clone(),
         instance: found.instance.clone(),
         instance_net: found.instance_net.clone(),
         ratio,
@@ -536,9 +537,11 @@ where
         .collect::<Result<Vec<_>, Failure>>()?;
     let cell = cell_of(&flat, pdk, &found.faces)?;
     let rules = rules(&tech, &flat.shapes, true)?;
-    let (runs, problems) = em_poly::measure_poly_entering(
+    let transforms = signoff_electromigration::level1_transforms(target.tree);
+    let (runs, problems) = em_poly::measure_poly_entering_with_transforms(
         &cell,
         &flat.held,
+        &transforms,
         &rules,
         &tech,
         &entering,
@@ -562,6 +565,18 @@ where
         least_um,
         report.drop_limit_mv,
     )?;
+    for net in &mut report.nets {
+        for run in &mut net.runs {
+            if !run.instance.is_empty() {
+                if let Some(child) = target.readings.children.get(&run.instance) {
+                    run.child = child.clone();
+                }
+                if let Some(field) = target.readings.child_fields.get(&run.instance) {
+                    run.field = field.clone();
+                }
+            }
+        }
+    }
     // Each of Ledare's estimates that filled a figure of the hazard's
     // answer, each of which holds every net, with how many nets it held.
     for (k, of) in filled.hazards.iter().enumerate() {

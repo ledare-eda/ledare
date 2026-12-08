@@ -36,6 +36,7 @@ fn run_of(net: &str, ma_per_um: f64, narrowest_um: f64, drop_mv: f64) -> Run {
         resistances: "typical",
         exit: "e".to_string(),
         shapes: Vec::new(),
+        local_shapes: Vec::new(),
         instance: String::new(),
         instance_net: String::new(),
         drop_mv,
@@ -639,4 +640,210 @@ fn an_activity_is_left_out() {
     assert_eq!(both, alone);
     let only = report_of(&resistor, vec![cycling()]);
     assert!(only.nets.is_empty(), "{:?}", only.nets);
+}
+
+/// Placing the drawn resistor inside a parent cell via a mirrored and rotated
+/// level-1 instance populates `instance`, `instance_net`, `field`, `child`,
+/// and child-frame `local_shapes` matching the standalone resistor's runs for
+/// both `poly_currents` and `narrow_poly`.
+#[test]
+fn placed_child_poly_run_gets_field_child_and_local_shapes() {
+    use buffa::Message;
+    use cell_rust_proto::ledare::{Cell as CellMsg, Geometry, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Instance, Module, Netlist, module};
+
+    let child_drawn = drawn("resistor_gf180mcuD");
+    let standalone = report_of(&child_drawn, vec![through_resistor()]);
+    let standalone_shapes: std::collections::BTreeSet<Vec<(i64, i64, i64, i64)>> =
+        report_runs(&standalone)
+            .into_iter()
+            .map(|r| {
+                r.local_shapes
+                    .iter()
+                    .map(|s| (s.x0, s.y0, s.x1, s.y1))
+                    .collect()
+            })
+            .collect();
+    assert!(!standalone_shapes.is_empty());
+
+    let mut lib = signoff_fixtures::library(FIXTURES, "resistor_gf180mcuD");
+    let child_top = lib.top.clone();
+    let transform = geometry::Transform {
+        x: 12_000,
+        y: -8_000,
+        rotation: 90,
+        mirror: true,
+    };
+    // Expose the child's pins as top-level pins on the renamed parent nets.
+    let child_pins: Vec<cell_rust_proto::ledare::Pin> = lib
+        .cells
+        .iter()
+        .find(|c| c.name == child_top)
+        .and_then(|c| match c.body.as_ref() {
+            Some(cell::Body::Geometry(g)) => Some(g.pins.as_slice()),
+            _ => None,
+        })
+        .unwrap_or(&[])
+        .iter()
+        .map(|p| {
+            let r = p.rect.as_option().expect("pin rect");
+            let mapped = transform
+                .checked_rect(&geometry::Rect::new(r.x0, r.y0, r.x1, r.y1))
+                .expect("pin rect transform");
+            let net = match p.net.as_str() {
+                "a" => "top_a",
+                "b" => "top_b",
+                "body" => "top_body",
+                other => other,
+            };
+            cell_rust_proto::ledare::Pin {
+                net: net.to_string(),
+                layer: p.layer.clone(),
+                rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                    x0: mapped.x0,
+                    y0: mapped.y0,
+                    x1: mapped.x1,
+                    y1: mapped.y1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        })
+        .collect();
+    lib.top = "parent".to_string();
+    lib.cells.push(CellMsg {
+        name: "parent".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            pins: child_pins,
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: child_top.clone(),
+                x: transform.x,
+                y: transform.y,
+                rotation: transform.rotation,
+                mirror: transform.mirror,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let parent_tree = Tree::read(lib.encode_to_vec()).expect("parent tree");
+
+    let mut parent_pkg = child_drawn.package.clone();
+    parent_pkg.top = "parent".to_string();
+    parent_pkg.modules.push(Module {
+        name: "parent".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["top_a".into(), "top_b".into(), "top_body".into()],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: child_top,
+                connections: vec![
+                    Connection {
+                        port: "a".into(),
+                        net: "top_a".into(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "b".into(),
+                        net: "top_b".into(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "body".into(),
+                        net: "top_body".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+
+    let mut readings = signoff_fixtures::readings(FIXTURES, "inverter_gf180mcuD");
+    readings
+        .children
+        .insert("X1".to_string(), "//t:resistor".to_string());
+    readings
+        .child_fields
+        .insert("X1".to_string(), "load".to_string());
+
+    let flat_r1 = signoff_devices::flat_devices(&parent_pkg).expect("flat devices")[0]
+        .flat
+        .clone();
+    let currents = [("a", MA), ("b", -MA), ("body", 0.0)];
+    let parent_current = || {
+        let mut measured = Dict::new();
+        measured.insert(
+            at("midway", TT),
+            held_currents(&[(flat_r1.as_str(), &currents)]),
+        );
+        measured
+    };
+
+    let (_, poly_resistance) = config();
+    let target = Target {
+        tree: &parent_tree,
+        package: &parent_pkg,
+        pdk: &child_drawn.pdk,
+        readings: &readings,
+        target: "//t:parent",
+    };
+
+    // Check both poly_currents and narrow_poly.
+    let narrow_answer = PolyCurrents {
+        answer: Some(Answer::Limits(Box::new(PolyFigures {
+            figure: MessageField::some(PolyFigure {
+                figure: Some(Figure::LeastWidthMultiple(2.0)),
+                ..Default::default()
+            }),
+            drop: MessageField::some(PolyFigure {
+                figure: Some(Figure::Drop(Box::new(quantity(1.0, "mV")))),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let (currents_answer, _) = config();
+
+    for (hazard, answer) in [(CURRENTS, &currents_answer), (NARROW, &narrow_answer)] {
+        let filled = Filled {
+            answer,
+            poly_resistance: &poly_resistance,
+            hazards: Vec::new(),
+        };
+        let measured = parent_current();
+        let late = Late {
+            pool: move || Ok(measured),
+            record: |_: usize| -> Result<EstimatedFigure, Failure> { unreachable!("no estimate") },
+        };
+        let report = measure_target(&target, hazard, &filled, late).expect("parent report");
+        assert_eq!(report.error, "", "{hazard}");
+        let runs = report_runs(&report);
+        assert!(!runs.is_empty(), "{hazard}");
+        for r in &runs {
+            assert_eq!(r.instance, "X1", "{hazard}");
+            assert_eq!(r.field, "load", "{hazard}");
+            assert_eq!(r.child, "//t:resistor", "{hazard}");
+            assert!(
+                r.instance_net == "a" || r.instance_net == "b",
+                "{hazard}: {}",
+                r.instance_net
+            );
+        }
+        let parent_shapes: std::collections::BTreeSet<Vec<(i64, i64, i64, i64)>> = runs
+            .into_iter()
+            .map(|r| {
+                r.local_shapes
+                    .iter()
+                    .map(|s| (s.x0, s.y0, s.x1, s.y1))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(parent_shapes, standalone_shapes, "{hazard}");
+    }
 }

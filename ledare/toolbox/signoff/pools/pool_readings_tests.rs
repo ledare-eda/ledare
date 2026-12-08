@@ -32,9 +32,10 @@ use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::{Fault, Simulations, Start};
 
 use super::{
-    CHANNEL_FAILURES, ChannelPool, Child, FAILURES, Pool, READERS, Reads, Record, Sequence, Target,
-    Written, children_arguments, children_bytes, children_of, declared_part, once, readings_paths,
-    reads_of, recorded, run, run_with, write_readings, written,
+    CHANNEL_FAILURES, ChannelPool, Child, FAILURES, PlacedChildren, Pool, READERS, Reads, Record,
+    Sequence, Target, Written, child_fields_bytes, children_arguments, children_bytes, children_of,
+    declared_part, once, readings_paths, reads_of, recorded, run, run_with, write_readings,
+    written,
 };
 use crate::channels_plan::Channels;
 use crate::em_plan::{Electromigration, catalog, conditions, workflow};
@@ -69,31 +70,31 @@ fn what_each_check_reads() {
             ),
             (
                 "high_voltage_wells",
-                reads(false, true, true, false, true, false, false)
+                reads(false, true, true, false, true, false, true)
             ),
             (
                 "hot_carriers",
-                reads(true, true, false, true, true, false, false)
+                reads(true, true, false, true, true, false, true)
             ),
             (
                 "narrow_poly",
-                reads(true, false, false, false, false, false, false)
+                reads(true, false, false, false, false, false, true)
             ),
             (
                 "poly_currents",
-                reads(true, false, false, false, false, false, false)
+                reads(true, false, false, false, false, false, true)
             ),
             (
                 "preferred_resistor_currents",
-                reads(true, false, true, false, true, false, false)
+                reads(true, false, true, false, true, false, true)
             ),
             (
                 "resistor_currents",
-                reads(true, false, true, false, true, false, false)
+                reads(true, false, true, false, true, false, true)
             ),
             (
                 "voltages",
-                reads(false, true, true, false, true, false, false)
+                reads(false, true, true, false, true, false, true)
             ),
         ]
     );
@@ -188,14 +189,27 @@ fn targets(given: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Of each instance, by its name, its child's target and declared field.
+fn placed_children(given: &[(&str, &str, &str)]) -> PlacedChildren {
+    PlacedChildren {
+        targets: given
+            .iter()
+            .map(|(instance, target, _)| (instance.to_string(), target.to_string()))
+            .collect(),
+        fields: given
+            .iter()
+            .map(|(instance, _, field)| (instance.to_string(), field.to_string()))
+            .collect(),
+    }
+}
+
 /// Replaces readings_test.py's `FieldsTest` of the children, and
 /// pool_readings.py's `children_of`: each instance of the block's own module
-/// that places a child given by its field, by the target of the first child
-/// of `--child`'s order whose generator and parameters are its own child's,
-/// so that two fields of one generator and one parameters, as a block and a
-/// variant of other requirements alone, name the first's target for both;
-/// a field of the generator and other parameters names its own. A device,
-/// and an instance of a field not given, none; no declarations, none.
+/// maps to the exact target and declared field of the `--child` entry whose
+/// field matches `instance.child`, so two fields sharing one generator and
+/// parameters map to their own distinct targets and fields regardless of
+/// `--child` order. A device, and an instance of a field not given, none;
+/// no declarations, none.
 #[test]
 fn the_children_by_the_fields_that_their_instances_fill() {
     let declarations = Declarations {
@@ -218,39 +232,28 @@ fn the_children_by_the_fields_that_their_instances_fill() {
     let quiet = child("quiet", "//t:amplifier_quiet", b"amp", &[0x08, 0x01]);
     let wide = child("wide", "//t:amplifier_wide", b"amp", &[0x08, 0x02]);
     let buffer = child("buffer", "//t:buffer", b"buf", &[]);
+    let expected = placed_children(&[
+        ("XA", "//t:amplifier", "amplifier"),
+        ("XB", "//t:buffer", "buffer"),
+        ("XD", "//t:buffer", "buffer"),
+        ("XE", "//t:amplifier_quiet", "quiet"),
+        ("XF", "//t:amplifier_wide", "wide"),
+    ]);
     let children = [
         amplifier.clone(),
         buffer.clone(),
         quiet.clone(),
         wide.clone(),
     ];
-    assert_eq!(
-        children_of(Some(&declarations), &children),
-        targets(&[
-            ("XA", "//t:amplifier"),
-            ("XB", "//t:buffer"),
-            ("XD", "//t:buffer"),
-            ("XE", "//t:amplifier"),
-            ("XF", "//t:amplifier_wide"),
-        ])
-    );
-    // The variant first: its target names both.
+    assert_eq!(children_of(Some(&declarations), &children), expected);
+    // Swapping `--child` order leaves every instance on its own field's target.
     let swapped = [quiet, buffer, amplifier, wide];
-    assert_eq!(
-        children_of(Some(&declarations), &swapped),
-        targets(&[
-            ("XA", "//t:amplifier_quiet"),
-            ("XB", "//t:buffer"),
-            ("XD", "//t:buffer"),
-            ("XE", "//t:amplifier_quiet"),
-            ("XF", "//t:amplifier_wide"),
-        ])
-    );
-    assert_eq!(children_of(None, &children), BTreeMap::new());
+    assert_eq!(children_of(Some(&declarations), &swapped), expected);
+    assert_eq!(children_of(None, &children), PlacedChildren::default());
 }
 
-/// A check's readings' children, field 9, each entry its instance, then its
-/// child's target, in upb's order; none of no child.
+/// A check's readings' children (field 9) and child_fields (field 13), each
+/// entry its instance then its value, in upb's order; none of no child.
 #[test]
 fn the_children_in_upbs_order() {
     let mut expected = Vec::new();
@@ -267,6 +270,21 @@ fn the_children_in_upbs_order() {
         expected
     );
     assert_eq!(children_bytes(&BTreeMap::new()), b"");
+
+    let mut expected_fields = Vec::new();
+    for (instance, field) in [("X10", "ten"), ("X1", "one")] {
+        let mut entry = vec![0x0a, instance.len() as u8];
+        entry.extend(instance.as_bytes());
+        entry.extend([0x12, field.len() as u8]);
+        entry.extend(field.as_bytes());
+        expected_fields.extend([0x6a, entry.len() as u8]);
+        expected_fields.extend(entry);
+    }
+    assert_eq!(
+        child_fields_bytes(&targets(&[("X1", "one"), ("X10", "ten")])),
+        expected_fields
+    );
+    assert_eq!(child_fields_bytes(&BTreeMap::new()), b"");
 }
 
 /// `--child`, as ledare.bzl's `_child_arguments` writes it, each its
@@ -426,7 +444,7 @@ fn a_dc_state_twice_at_one_condition_is_every_checks_error() {
             Ok(pool_of(&twice, "pool", &directory, &hooks).read_as("pool", twice))
         },
         |_| None,
-        &BTreeMap::new(),
+        &PlacedChildren::default(),
     )
     .expect("the readings");
     let error = |reads: &Reads| PoolReadings {
@@ -732,7 +750,7 @@ fn readings_of(
     channels: bool,
     channel_identity: &str,
 ) -> Result<Vec<Vec<u8>>, Fault> {
-    let children = targets(&[("XB", "//t:b"), ("XA", "//t:a")]);
+    let children = placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]);
     readings_with(given, hooks, scratch, channels, channel_identity, &children)
 }
 
@@ -743,7 +761,7 @@ fn readings_with(
     scratch: &Scratch,
     channels: bool,
     channel_identity: &str,
-    children: &BTreeMap<String, String>,
+    children: &PlacedChildren,
 ) -> Result<Vec<Vec<u8>>, Fault> {
     let tech = given.tech().expect("the limits");
     let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
@@ -893,18 +911,34 @@ fn every_checks_readings_whole() {
         voltages,
         ..base
     };
-    let mut electromigration = pool(base_of(&given, &hooks, true, false), currents(), vec![]);
-    electromigration.children = [("XA", "//t:a"), ("XB", "//t:b")]
-        .into_iter()
-        .map(|(a, b)| (a.to_string(), b.to_string()))
-        .collect();
-    let of_voltages = pool(base_of(&given, &hooks, false, true), vec![], voltages());
-    let of_currents = pool(base_of(&given, &hooks, false, true), currents(), vec![]);
-    let of_poly = pool(
+    let with_children = |mut found: PoolReadings| -> PoolReadings {
+        found.children = [("XA", "//t:a"), ("XB", "//t:b")]
+            .into_iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
+        found.child_fields = [("XA", "a"), ("XB", "b")]
+            .into_iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
+        found
+    };
+    let electromigration = with_children(pool(
+        base_of(&given, &hooks, true, false),
+        currents(),
+        vec![],
+    ));
+    let of_diode_bias = pool(base_of(&given, &hooks, false, true), vec![], voltages());
+    let of_voltages = with_children(of_diode_bias.clone());
+    let of_currents = with_children(pool(
+        base_of(&given, &hooks, false, true),
+        currents(),
+        vec![],
+    ));
+    let of_poly = with_children(pool(
         base_of(&given, &hooks, false, false),
         vec![held(condition, [1e-5, 2e-5])],
         vec![],
-    );
+    ));
     // Each MOSFET's channel: its static drain current, a magnitude, signed
     // by its V_DS, which is below 0, as its drain is below its source; its
     // drain's and its source's voltages.
@@ -922,11 +956,11 @@ fn every_checks_readings_whole() {
         ]
     };
     let hot_carriers = HotCarriersReadings {
-        pool: MessageField::some(pool(
+        pool: MessageField::some(with_children(pool(
             base_of(&given, &hooks, false, true),
             vec![held(condition, [1e-5, 2e-5])],
             vec![held(condition, [0.7, 1.65])],
-        )),
+        ))),
         channels: vec![cycled(condition, channel)],
         ..Default::default()
     };
@@ -1014,19 +1048,27 @@ fn every_checks_readings_whole() {
     };
     // Each part apart first, so that a failure shows what differs.
     for (k, expected) in [
-        (0, &of_voltages),
+        (0, &of_diode_bias),
         (1, &electromigration),
+        (2, &of_voltages),
         (4, &of_poly),
         (6, &of_currents),
     ] {
         let found = decoded(&found[k]);
         assert_eq!(
-            (found.read, &found.error, &found.failure, &found.children),
+            (
+                found.read,
+                &found.error,
+                &found.failure,
+                &found.children,
+                &found.child_fields
+            ),
             (
                 expected.read,
                 &expected.error,
                 &expected.failure,
-                &expected.children
+                &expected.children,
+                &expected.child_fields
             ),
             "{k}'s part"
         );
@@ -1038,7 +1080,7 @@ fn every_checks_readings_whole() {
         hot_carriers.channels,
         "the channels"
     );
-    assert_eq!(decoded(&found[0]), of_voltages);
+    assert_eq!(decoded(&found[0]), of_diode_bias);
     assert_eq!(decoded(&found[1]), electromigration);
     assert_eq!(decoded(&found[2]), of_voltages);
     assert_eq!(carried(&found[3]), hot_carriers);
@@ -1102,7 +1144,7 @@ fn a_result_that_the_pool_lacks_is_each_readers_failure() {
             &checks,
             |catalog| Ok(built.read_as("pool", catalog)),
             |_| None,
-            &BTreeMap::new(),
+            &PlacedChildren::default(),
         )?;
         Ok(found
             .iter()
@@ -1210,7 +1252,7 @@ fn readings_apart(given: &Given, hooks: &Fixed, scratch: &Scratch) -> Vec<Vec<u8
             let built = pool_of(&catalog, "channels", &channel_directory, hooks);
             Some(Box::new(move || Ok(built.read_as("channels", catalog))))
         },
-        &targets(&[("XB", "//t:b"), ("XA", "//t:a")]),
+        &placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]),
     )
     .expect("the readings");
     unkinded_all(&found)
@@ -1428,7 +1470,7 @@ fn grouping_reports_nothing_where_the_pool_fails_to_bind() {
                     Ok(pool_of(&catalog, "another", &directory, &hooks).read_as("pool", catalog))
                 },
                 |_| None,
-                &BTreeMap::new(),
+                &PlacedChildren::default(),
             )
             .expect("the readings");
             unkinded_all(&found)
@@ -1493,7 +1535,7 @@ fn a_failing_stored_entry_is_named_by_its_logical_entry() {
             Ok(built.read_as("pool", catalog))
         },
         |_| None,
-        &BTreeMap::new(),
+        &PlacedChildren::default(),
     );
     assert_eq!(
         found.err(),
@@ -1595,7 +1637,7 @@ fn an_activity_twice_is_the_hot_carrier_checks_alone() {
             let built = pool_of(&twice, "channels", &channel_directory, &hooks);
             Some(Box::new(move || Ok(built.read_as("channels", twice))))
         },
-        &targets(&[("XB", "//t:b"), ("XA", "//t:a")]),
+        &placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]),
     )
     .expect("the readings");
     let found: Vec<Vec<u8>> = unkinded_all(&found);
@@ -1788,19 +1830,83 @@ impl Program {
 }
 
 /// `bytes`, a check's file as the readings program writes it, without its
-/// last field, its kind, which it holds to `check` (`PoolReadings.kind`, of
-/// the hot carrier check `HotCarriersReadings.kind`), so that the tests
-/// hold the rest of the file as they held it before readings stated their
-/// kind.
+/// `kind` field (`PoolReadings.kind` = field 12, before any trailing field 13
+/// `child_fields` entries; of the hot carrier check `HotCarriersReadings.kind`
+/// = field 5 at the end), verifying ascending field-number wire order and
+/// holding `kind` to `check`.
 fn unkinded(check: &str, bytes: Vec<u8>) -> Vec<u8> {
     let number = if check == "hot_carriers" { 5 } else { 12 };
     let mut kind = Vec::new();
     upb_maps::delimited(number, check.as_bytes(), &mut kind);
-    assert!(
-        bytes.ends_with(&kind),
-        "{check}'s file ends with its kind, field {number}"
-    );
-    bytes[..bytes.len() - kind.len()].to_vec()
+    if check == "hot_carriers" {
+        assert!(
+            bytes.ends_with(&kind),
+            "{check}'s file ends with its kind, field {number}"
+        );
+        return bytes[..bytes.len() - kind.len()].to_vec();
+    }
+    let read_varint = |slice: &[u8], at: &mut usize| -> u64 {
+        let (mut value, mut shift) = (0u64, 0u32);
+        loop {
+            let byte = slice[*at];
+            *at += 1;
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return value;
+            }
+            shift += 7;
+        }
+    };
+    let mut at = 0;
+    let mut kind_range: Option<(usize, usize)> = None;
+    let mut prev_field = 0u64;
+    while at < bytes.len() {
+        let start = at;
+        let tag = read_varint(&bytes, &mut at);
+        let field = tag >> 3;
+        let wire = tag & 7;
+        match wire {
+            0 => {
+                let _ = read_varint(&bytes, &mut at);
+            }
+            1 => at += 8,
+            2 => {
+                let len = usize::try_from(read_varint(&bytes, &mut at)).expect("length");
+                at += len;
+            }
+            5 => at += 4,
+            other => panic!("unexpected wire type {other} in {check}"),
+        }
+        assert!(
+            field >= prev_field,
+            "{check}'s fields must be in ascending order (saw {field} after {prev_field})"
+        );
+        prev_field = field;
+        if field == u64::from(number) {
+            assert!(
+                kind_range.is_none(),
+                "{check}'s file contains field {number} twice"
+            );
+            assert_eq!(
+                &bytes[start..at],
+                kind.as_slice(),
+                "{check}'s field {number} must hold its kind"
+            );
+            kind_range = Some((start, at));
+        } else if kind_range.is_some() {
+            assert_eq!(
+                field, 13,
+                "only field 13 (child_fields) may follow kind in {check}, saw {field}"
+            );
+        }
+    }
+    let (start, end) = kind_range.unwrap_or_else(|| {
+        panic!("{check}'s file is missing its kind, field {number}");
+    });
+    let mut out = Vec::with_capacity(bytes.len() - (end - start));
+    out.extend_from_slice(&bytes[..start]);
+    out.extend_from_slice(&bytes[end..]);
+    out
 }
 
 /// Each of `found`, the checks' readings in `READERS`' order, as its file
@@ -1898,7 +2004,10 @@ fn unbound(program: &Program, file: &str) {
 fn the_programs_files_and_what_fails_them() {
     let good = Program::new("program");
     let found = good.written();
-    let first = targets(&[("XA", "//t:amplifier"), ("XB", "//t:amplifier")]);
+    let own = placed_children(&[
+        ("XA", "//t:amplifier", "amplifier"),
+        ("XB", "//t:amplifier_quiet", "quiet"),
+    ]);
     let library = Scratch::new("program_library");
     assert_eq!(
         found,
@@ -1908,18 +2017,34 @@ fn the_programs_files_and_what_fails_them() {
             &library,
             true,
             "channels",
-            &first
+            &own
         )
         .expect("the library's readings")
     );
-    let children = |bytes: &[u8]| -> BTreeMap<String, String> {
-        PoolReadings::decode_from_slice(bytes)
-            .expect("the electromigration check's")
-            .children
-            .into_iter()
-            .collect()
+    let decoded_children = |bytes: &[u8]| -> PlacedChildren {
+        let decoded = PoolReadings::decode_from_slice(bytes).expect("pool readings");
+        PlacedChildren {
+            targets: decoded.children.into_iter().collect(),
+            fields: decoded.child_fields.into_iter().collect(),
+        }
     };
-    assert_eq!(children(&found[1]), first);
+    assert_eq!(decoded_children(&found[0]), PlacedChildren::default());
+    for k in [1, 2, 4, 5, 6, 7, 8] {
+        assert_eq!(decoded_children(&found[k]), own, "{}", READERS[k].0);
+    }
+    let hot_pool = HotCarriersReadings::decode_from_slice(&found[3])
+        .expect("hot carriers")
+        .pool
+        .as_option()
+        .cloned()
+        .expect("hot carriers pool");
+    assert_eq!(
+        PlacedChildren {
+            targets: hot_pool.children.into_iter().collect(),
+            fields: hot_pool.child_fields.into_iter().collect(),
+        },
+        own
+    );
 
     // The hot carrier check's failure alone: its file the pool's part, then
     // its failure, every other file the same.
@@ -2131,27 +2256,14 @@ fn the_programs_files_and_what_fails_them() {
     );
     assert_eq!(files, vec![None; 9]);
 
-    // `--child`'s order: the variant first, its target names both.
+    // `--child`'s order does not change each instance's exact declared target or field.
     let mut swapped = Program::new("swapped_children");
     let (a, b) = (9, 10);
     assert!(swapped.argv[a].starts_with("--child=amplifier|"));
     swapped.argv.swap(a, b);
     let files = swapped.written();
-    let quiet = targets(&[("XA", "//t:amplifier_quiet"), ("XB", "//t:amplifier_quiet")]);
-    assert_eq!(children(&files[1]), quiet);
-    let library = Scratch::new("swapped_library");
-    assert_eq!(
-        files,
-        readings_with(
-            &good.given,
-            Some(&hooks()),
-            &library,
-            true,
-            "channels",
-            &quiet
-        )
-        .expect("the library's readings")
-    );
+    assert_eq!(decoded_children(&files[1]), own);
+    assert_eq!(files, found);
 
     let mut usage = Program::new("usage");
     usage
@@ -2321,7 +2433,7 @@ fn spooled_readings_match_in_memory_byte_for_byte() {
     let given = &owned;
     let tech = given.tech().expect("the limits");
     let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
-    let children = targets(&[("XB", "//t:b"), ("XA", "//t:a")]);
+    let children = placed_children(&[("XB", "//t:b", "b"), ("XA", "//t:a", "a")]);
 
     // 1. Whole pool with DC state, activity, channels, and children.
     {
@@ -2583,6 +2695,7 @@ fn run_spools_large_sequences_anonymously() {
                 );
                 assert!(!written.base.is_spooled(), "{check} base");
                 assert!(!written.children.is_spooled(), "{check} children");
+                assert!(!written.child_fields.is_spooled(), "{check} child_fields");
                 assert!(!written.part.tail.is_spooled(), "{check} tail");
                 let head: Vec<bool> = written
                     .part

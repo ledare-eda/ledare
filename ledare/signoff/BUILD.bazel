@@ -1586,6 +1586,7 @@ py_test(
         "//ledare/pdk:signoff",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/electromigration:inverter_pools",

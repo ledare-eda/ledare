@@ -395,6 +395,86 @@ impl ExactWorldCoord {
         }
     }
 
+    /// Reduces `self` to canonical form (`0 <= rem < den`, `gcd(rem, den) == 1`,
+    /// `den == 1` when `rem == 0`), returning `None` if `den == 0` or folding
+    /// `rem / den` overflows `i128`.
+    pub(crate) fn canonical(self) -> Option<Self> {
+        if self.den == 0 {
+            return None;
+        }
+        let extra = self.rem / self.den;
+        let rem = self.rem % self.den;
+        let floor = self.floor.checked_add(i128::try_from(extra).ok()?)?;
+        if rem == 0 {
+            Some(Self {
+                floor,
+                rem: 0,
+                den: 1,
+            })
+        } else {
+            let g = gcd_u128(rem, self.den);
+            Some(Self {
+                floor,
+                rem: rem / g,
+                den: self.den / g,
+            })
+        }
+    }
+
+    /// Exact negation `-self`, preserving canonical form (`0 <= rem < den`).
+    pub(crate) fn checked_neg(self) -> Option<Self> {
+        let c = self.canonical()?;
+        if c.rem == 0 {
+            Some(Self {
+                floor: c.floor.checked_neg()?,
+                rem: 0,
+                den: 1,
+            })
+        } else {
+            Some(Self {
+                floor: c.floor.checked_neg()?.checked_sub(1)?,
+                rem: c.den - c.rem,
+                den: c.den,
+            })
+        }
+    }
+
+    /// Exact integer translation `self + delta`, preserving canonical form.
+    pub(crate) fn checked_add_i64(self, delta: i64) -> Option<Self> {
+        let c = self.canonical()?;
+        Some(Self {
+            floor: c.floor.checked_add(i128::from(delta))?,
+            rem: c.rem,
+            den: c.den,
+        })
+    }
+
+    /// Converts canonical `self` to IEEE-754 `f64` with single rounding
+    /// whenever `floor * den + rem` fits in `i128` (matching `ExactCoord::to_world_f64`),
+    /// normalizing `-0.0` to `0.0`.
+    pub(crate) fn to_f64(self) -> f64 {
+        let f = if self.rem == 0 {
+            self.floor as f64
+        } else if let (Ok(den_i), Ok(rem_i)) = (i128::try_from(self.den), i128::try_from(self.rem))
+            && let Some(total) = self
+                .floor
+                .checked_mul(den_i)
+                .and_then(|v| v.checked_add(rem_i))
+        {
+            if self.den.is_power_of_two() && total.unsigned_abs() <= (1u128 << 53) {
+                (total as f64) / (self.den as f64)
+            } else {
+                python_format::true_divide_wide(total, den_i)
+            }
+        } else if let (Ok(den_i), Ok(rem_i)) = (i128::try_from(self.den), i128::try_from(self.rem))
+        {
+            self.floor as f64 + python_format::true_divide_wide(rem_i, den_i)
+        } else {
+            self.floor as f64 + (self.rem as f64) / (self.den as f64)
+        };
+        if f == 0.0 { 0.0 } else { f }
+    }
+
     pub(crate) fn cmp_frac(rem_a: u128, den_a: u128, rem_b: u128, den_b: u128) -> Ordering {
         if rem_a == 0 || rem_b == 0 || den_a == den_b {
             rem_a.cmp(&rem_b)

@@ -1071,5 +1071,193 @@ fn a_gate_s_current_enters_over_its_channel() {
     assert!(plain.faces.is_empty(), "{:?}", plain.faces);
 }
 
+/// `mark_children` marks `child` and `field` on every `over` wire/cut whose
+/// `instance` names a placed child, leaving `worst` and parent-owned entries empty.
+#[test]
+fn mark_children_marks_over_only_with_child_and_field() {
+    use electromigration_report_rust_proto::ledare::{
+        ElectromigrationReport, LayerCurrent, NetCurrent, WireCurrent,
+    };
+
+    let wire = |instance: &str| WireCurrent {
+        instance: instance.to_string(),
+        instance_net: if instance.is_empty() {
+            String::new()
+        } else {
+            "vdd".to_string()
+        },
+        ..Default::default()
+    };
+    let mut report = ElectromigrationReport {
+        nets: vec![NetCurrent {
+            net: "vdd".to_string(),
+            layers: vec![
+                // Non-over layer whose worst belongs to X1.
+                LayerCurrent {
+                    layer: "m1".to_string(),
+                    worst: buffa::MessageField::some(wire("X1")),
+                    ..Default::default()
+                },
+                // Over layer with both child-owned and parent-owned wires.
+                LayerCurrent {
+                    layer: "m2".to_string(),
+                    worst: buffa::MessageField::some(wire("X2")),
+                    over: vec![wire("X2"), wire("")],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut readings = PoolReadings::default();
+    readings
+        .children
+        .insert("X1".to_string(), "//t:child_a".to_string());
+    readings
+        .children
+        .insert("X2".to_string(), "//t:child_b".to_string());
+    readings
+        .child_fields
+        .insert("X1".to_string(), "first".to_string());
+    readings
+        .child_fields
+        .insert("X2".to_string(), "second".to_string());
+
+    super::mark_children(&mut report, &readings);
+    let m1 = &report.nets[0].layers[0];
+    assert_eq!(m1.worst.child, "");
+    assert_eq!(m1.worst.field, "");
+    let m2 = &report.nets[0].layers[1];
+    assert_eq!(m2.worst.child, "");
+    assert_eq!(m2.worst.field, "");
+    assert_eq!(m2.over[0].child, "//t:child_b");
+    assert_eq!(m2.over[0].field, "second");
+    assert_eq!(m2.over[1].child, "");
+    assert_eq!(m2.over[1].field, "");
+}
+
+/// Any cell tree containing an empty placement name or a name containing `'/'`
+/// (both forbidden in real Ledare circuits) conservatively clears child holders
+/// and level-1 transforms.
+#[test]
+fn unsafe_placement_names_conservatively_clear_child_holders() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{
+        Cell as ProtoCell, Geometry, Library, Placement, Rect as ProtoRect, Shape as ProtoShape,
+        cell::Body,
+    };
+    use circuit_rust_proto::ledare::{Module, Package, module};
+
+    let leaf = ProtoCell {
+        name: "leaf".to_string(),
+        body: Some(Body::Geometry(Box::new(Geometry {
+            shapes: vec![ProtoShape {
+                layer: "m1".to_string(),
+                rect: MessageField::some(ProtoRect {
+                    x0: 0,
+                    y0: 0,
+                    x1: 500,
+                    y1: 500,
+                    ..Default::default()
+                }),
+                net: "p".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "leaf".to_string(),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            },
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    for (label, placements) in [
+        (
+            "slashed_with_prefix_sibling",
+            vec![
+                Placement {
+                    name: "A".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "A/B".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 2000,
+                    y: 0,
+                    ..Default::default()
+                },
+            ],
+        ),
+        (
+            "slashed_without_prefix_sibling",
+            vec![Placement {
+                name: "A/B".to_string(),
+                cell: "leaf".to_string(),
+                x: 0,
+                y: 0,
+                ..Default::default()
+            }],
+        ),
+        (
+            "unnamed",
+            vec![
+                Placement {
+                    name: String::new(),
+                    cell: "leaf".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X1".to_string(),
+                    cell: "leaf".to_string(),
+                    x: 2000,
+                    y: 0,
+                    ..Default::default()
+                },
+            ],
+        ),
+    ] {
+        let top = ProtoCell {
+            name: "top".to_string(),
+            body: Some(Body::Geometry(Box::new(Geometry {
+                placements,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let library = Library {
+            top: "top".to_string(),
+            cells: vec![leaf.clone(), top],
+            ..Default::default()
+        };
+        let tree = Tree::read(library.encode_to_vec()).expect("tree");
+        let flat = Flat::of(&tree, &package).expect("flat");
+        assert!(
+            flat.held.iter().all(|(i, n)| i.is_empty() && n.is_empty()),
+            "{label}: expected all child holders cleared, got {:?}",
+            flat.held
+        );
+        assert!(super::level1_transforms(&tree).is_empty(), "{label}");
+    }
+}
+
 #[path = "check_stored_tests.rs"]
 mod stored;

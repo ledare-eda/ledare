@@ -3710,20 +3710,40 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         .map(|c| c.name.clone())
         .unwrap_or_else(|| "contact".to_string());
 
-    // A helper subcell with one shape and no matched groups. Placing it under
-    // an instance name containing "/" inside a child cell succeeds when
-    // flattened in `top` (`path.split_once('/')` yields the top-level instance),
-    // but fails eagerly inside `Flat::of_with_modules` when `subtree(child)` is
-    // read as its own top cell (`KeyError: '<prefix>'`).
-    let leaf_sub_cell = CellMessage {
-        name: "leaf_sub".to_string(),
+    // A failing child cell places a subcell `sub_b` / `sub_c` containing a
+    // MOSFET (`M_err_b` / `M_err_c`) whose local gate net `"g_err"` is wired
+    // to `""` on the subcell's instance in `bad_b` / `bad_c`, while `top`
+    // overlays a named `"top_gate"` poly over its channel. `tree_fingers`
+    // reads local shape nets (so it matches in both `top` and
+    // `subtree(child)`), whereas `inlets_holding_with_modules` checks
+    // flattened non-empty poly nets across all paths: reading `top` succeeds
+    // via `top`'s `"top_gate"`, while reading `subtree(child)` fails eagerly
+    // inside `matching_cell::read_with_modules` before any group rule is
+    // measured, naming `S0/M_err_b` vs `S0/M_err_c`.
+    let make_sub_cell = |name: &str| CellMessage {
+        name: name.to_string(),
         body: Some(cell_body::Body::Geometry(Box::new(Geometry {
-            shapes: vec![shape_msg("m1", "", 0, 2000, 500, 2500)],
+            shapes: vec![
+                shape_msg("diff", "s", 4000, 0, 4500, 1000),
+                shape_msg("diff", "", 4500, 0, 4780, 1000),
+                shape_msg("diff", "d_err", 4780, 0, 5280, 1000),
+                shape_msg("poly", "g_err", 4500, -300, 4780, 1300),
+                shape_msg("nplus", "", 3900, -100, 5380, 1100),
+            ],
             ..Default::default()
         }))),
         ..Default::default()
     };
-    let make_cell = |name: &str, slash_inst: Option<&str>| CellMessage {
+    let make_sub_mod = |name: &str, dev_name: &str| Module {
+        name: name.to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["b".into(), "d_err".into(), "g_err".into(), "s".into()],
+            devices: vec![mosfet_dev(dev_name, "g_err", "s", "d_err", false, 1)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let make_cell = |name: &str, sub_cell: Option<&str>| CellMessage {
         name: name.to_string(),
         body: Some(cell_body::Body::Geometry(Box::new(Geometry {
             shapes: vec![
@@ -3743,11 +3763,11 @@ fn eager_child_read_errors_preserve_first_instance_order() {
                 shape_msg(&contact_cut, "b", 140, -1060, 360, -840),
                 shape_msg("m1", "b", 0, -1200, 500, -700),
             ],
-            placements: slash_inst
+            placements: sub_cell
                 .into_iter()
-                .map(|inst| Placement {
-                    name: inst.to_string(),
-                    cell: "leaf_sub".to_string(),
+                .map(|cell| Placement {
+                    name: "S0".to_string(),
+                    cell: cell.to_string(),
                     x: 0,
                     y: 0,
                     ..Default::default()
@@ -3758,7 +3778,7 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         }))),
         ..Default::default()
     };
-    let make_mod = |name: &str| Module {
+    let make_mod = |name: &str, sub_mod: Option<&str>| Module {
         name: name.to_string(),
         body: Some(module::Body::Netlist(Box::new(Netlist {
             nets: vec![
@@ -3773,6 +3793,19 @@ fn eager_child_read_errors_preserve_first_instance_order() {
                 mosfet_dev("M0", "g0", "s", "d0", false, 1),
                 mosfet_dev("M1", "g1", "s", "d1", false, 1),
             ],
+            instances: sub_mod
+                .into_iter()
+                .map(|m| Instance {
+                    name: "S0".to_string(),
+                    module: m.to_string(),
+                    connections: vec![Connection {
+                        port: "g_err".to_string(),
+                        net: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .collect(),
             intents: vec![Intent {
                 kind: Some(intent::Kind::Match(Box::new(MatchGroup {
                     members: vec!["M0".into(), "M1".into()],
@@ -3789,7 +3822,7 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         ..Default::default()
     };
 
-    for (order_label, placements_spec, want_key) in [
+    for (order_label, placements_spec, want_fragment) in [
         (
             "bad_b first (X2 before X3)",
             [
@@ -3799,7 +3832,7 @@ fn eager_child_read_errors_preserve_first_instance_order() {
                 ("X3", "bad_c", 30_000),
                 ("X4", "bad_b", 40_000),
             ],
-            "KeyError: 'bad_b_err'",
+            "S0/M_err_b's finger at ",
         ),
         (
             "bad_c first (X2 before X3)",
@@ -3810,16 +3843,27 @@ fn eager_child_read_errors_preserve_first_instance_order() {
                 ("X3", "bad_b", 30_000),
                 ("X4", "bad_c", 40_000),
             ],
-            "KeyError: 'bad_c_err'",
+            "S0/M_err_c's finger at ",
         ),
     ] {
-        let mut top_nets = Vec::new();
+        let mut top_nets = vec!["top_gate".to_string()];
         let mut top_pins = Vec::new();
+        let mut top_shapes = Vec::new();
         let mut top_instances = Vec::new();
         for &(name, module, x) in &placements_spec {
             let s_net = format!("top_s_{name}");
             top_nets.push(s_net.clone());
             top_pins.push(pin_msg(&s_net, "m1", x, 200, x + 200, 800));
+            if module != "ok_cell" {
+                top_shapes.push(shape_msg(
+                    "poly",
+                    "top_gate",
+                    x + 4500,
+                    -300,
+                    x + 4780,
+                    1300,
+                ));
+            }
             top_instances.push(Instance {
                 name: name.to_string(),
                 module: module.to_string(),
@@ -3834,6 +3878,7 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         let top_cell = CellMessage {
             name: "top".to_string(),
             body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+                shapes: top_shapes,
                 placements: placements_spec
                     .iter()
                     .map(|&(name, cell, x)| Placement {
@@ -3860,10 +3905,11 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         };
         let library = Library {
             cells: vec![
-                leaf_sub_cell.clone(),
+                make_sub_cell("sub_b"),
+                make_sub_cell("sub_c"),
                 make_cell("ok_cell", None),
-                make_cell("bad_b", Some("bad_b_err/sub")),
-                make_cell("bad_c", Some("bad_c_err/sub")),
+                make_cell("bad_b", Some("sub_b")),
+                make_cell("bad_c", Some("sub_c")),
                 top_cell,
             ],
             top: "top".to_string(),
@@ -3873,14 +3919,11 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         let tree = Tree::read(library.encode_to_vec()).expect("valid tree");
         let package = Package {
             modules: vec![
-                Module {
-                    name: "leaf_sub".to_string(),
-                    body: Some(module::Body::Netlist(Box::default())),
-                    ..Default::default()
-                },
-                make_mod("ok_cell"),
-                make_mod("bad_b"),
-                make_mod("bad_c"),
+                make_sub_mod("sub_b", "M_err_b"),
+                make_sub_mod("sub_c", "M_err_c"),
+                make_mod("ok_cell", None),
+                make_mod("bad_b", Some("sub_b")),
+                make_mod("bad_c", Some("sub_c")),
                 top_mod,
             ],
             top: "top".to_string(),
@@ -3905,7 +3948,12 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         let actual = report(&tree, &given, || Ok(Some(10.0)));
         let stats = REPORT_STATS.with(|s| s.borrow_mut().take().expect("stats"));
         assert_eq!(actual, expected, "{order_label}");
-        assert_eq!(actual, Err(want_key.to_string()), "{order_label}");
+        let rep = actual.expect("reported error");
+        assert!(
+            rep.error.contains(want_fragment),
+            "{order_label}: expected {want_fragment:?}, got {:?}",
+            rep.error
+        );
         // Read `ok_cell` once (for both X0 and X1), then fail eagerly on the
         // first failing child cell without reading the second failing child or
         // measuring any group rules.

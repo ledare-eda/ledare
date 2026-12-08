@@ -129,6 +129,18 @@ message HotCarrierDevice {
   // its own figures.
   repeated HotCarrierPoint forward = 9;
   repeated HotCarrierPoint reverse = 10;
+  // For a MOSFET inside a placed child: the direct level-1 instance that
+  // holds it, its declared child field name (`PoolReadings.child_fields`),
+  // its child target (`PoolReadings.children`), the device path in
+  // `instance`'s own terms (e.g. "X1/X3:M3" -> "X3:M3"), and whether its
+  // `AgingCritical` intent was stated inside `instance` (or its descendants)
+  // rather than added solely by the parent. Empty / false for top-cell
+  // MOSFETs.
+  string instance = 12;
+  string field = 13;
+  string child = 14;
+  string local_device = 15;
+  bool aging_critical_from_child = 16;
 }
 
 // A finding against the figures, in `SignoffFinding`'s shape.

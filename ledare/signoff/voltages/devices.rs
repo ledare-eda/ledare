@@ -46,16 +46,23 @@ pub struct Placed {
     pub instances: Vec<String>,
     pub device: Device,
     pub nets: Dict<String, String>,
+    /// For a device inside a direct level-1 child (`!instances.is_empty()`):
+    /// each terminal's net in `instances[0]`'s own net terms, together with
+    /// whether that net is tied to one of `instances[0]`'s ports (`true`) vs
+    /// internal to `instances[0]` (`false`). Empty for top-cell devices.
+    pub local_nets: Dict<String, (String, bool)>,
 }
 
 /// A module that `placed` walks: the instances that place it, the prefix
-/// of its flat names, its ports' nets in the block's terms, and its next
-/// instance to walk.
+/// of its flat names, its ports' nets in the block's terms, its ports' nets
+/// in the direct level-1 child's terms (with whether each reaches a port of
+/// that level-1 child), and its next instance to walk.
 struct Walk<'a> {
     module: &'a circuit_rust_proto::ledare::Module,
     instances: Vec<String>,
     prefix: String,
     outer: HashMap<String, String>,
+    local_outer: HashMap<String, (String, bool)>,
     next: usize,
 }
 
@@ -68,15 +75,30 @@ impl Walk<'_> {
             .cloned()
             .unwrap_or_else(|| signoff_items::device(&self.instances, net))
     }
+
+    /// `net` of the walked module in its direct level-1 instance's own net
+    /// terms (`self.instances[0]`), together with whether the net is tied to
+    /// one of that level-1 instance's ports.
+    fn local_named(&self, net: &str) -> (String, bool) {
+        self.local_outer.get(net).cloned().unwrap_or_else(|| {
+            let below = if self.instances.is_empty() {
+                &[][..]
+            } else {
+                &self.instances[1..]
+            };
+            (signoff_items::device(below, net), false)
+        })
+    }
 }
 
 /// The devices of `walk`'s module, with their terminals' nets, into
-/// `walked` and `nets`: a ValueError of a device without a kind.
+/// `walked`, `nets` and `local_nets`: a ValueError of a device without a kind.
 #[allow(clippy::type_complexity)]
 fn enter<'a>(
     walk: &Walk<'a>,
     walked: &mut Vec<(Vec<String>, String, &'a Device)>,
     nets: &mut HashMap<(Vec<String>, String), Dict<String, String>>,
+    local_nets: &mut HashMap<(Vec<String>, String), Dict<String, (String, bool)>>,
 ) -> Result<(), Raised> {
     if let Some(netlist) = netlist(walk.module) {
         for device in &netlist.devices {
@@ -89,12 +111,24 @@ fn enter<'a>(
                     ),
                 )
             })?;
+            let key = (walk.instances.clone(), device.name.clone());
             nets.insert(
-                (walk.instances.clone(), device.name.clone()),
+                key.clone(),
                 terminals
-                    .into_iter()
-                    .map(|(terminal, net)| (terminal.to_string(), walk.named(net)))
+                    .iter()
+                    .map(|&(terminal, net)| (terminal.to_string(), walk.named(net)))
                     .collect(),
+            );
+            local_nets.insert(
+                key,
+                if walk.instances.is_empty() {
+                    Dict::new()
+                } else {
+                    terminals
+                        .into_iter()
+                        .map(|(terminal, net)| (terminal.to_string(), walk.local_named(net)))
+                        .collect()
+                },
             );
             walked.push((
                 walk.instances.clone(),
@@ -121,6 +155,7 @@ pub fn placed(dut: &Package) -> Result<Vec<Placed>, Raised> {
     // as the Python's dict of them kept.
     let mut walked: Vec<(Vec<String>, String, &Device)> = Vec::new();
     let mut nets: HashMap<(Vec<String>, String), Dict<String, String>> = HashMap::new();
+    let mut local_nets = HashMap::new();
     let mut stack: Vec<Walk<'_>> = Vec::new();
     let mut within: HashSet<&str> = HashSet::new();
     let first = Walk {
@@ -128,9 +163,10 @@ pub fn placed(dut: &Package) -> Result<Vec<Placed>, Raised> {
         instances: Vec::new(),
         prefix: String::new(),
         outer: HashMap::new(),
+        local_outer: HashMap::new(),
         next: 0,
     };
-    enter(&first, &mut walked, &mut nets)?;
+    enter(&first, &mut walked, &mut nets, &mut local_nets)?;
     within.insert(top.name.as_str());
     stack.push(first);
     while let Some(walk) = stack.last_mut() {
@@ -150,6 +186,25 @@ pub fn placed(dut: &Package) -> Result<Vec<Placed>, Raised> {
         }
         let mut instances_inner = walk.instances.clone();
         instances_inner.push(inner.name.clone());
+        let local_outer: HashMap<String, (String, bool)> = if walk.instances.is_empty() {
+            // Entering direct level-1 child: its own ports map to (port, true).
+            let mut ports: HashMap<String, (String, bool)> = module
+                .ports
+                .iter()
+                .map(|p| (p.name.clone(), (p.name.clone(), true)))
+                .collect();
+            for c in &inner.connections {
+                ports.insert(c.port.clone(), (c.port.clone(), true));
+            }
+            ports
+        } else {
+            // Deeper descendant: propagate connections through the parent's local_named.
+            inner
+                .connections
+                .iter()
+                .map(|c| (c.port.clone(), walk.local_named(&c.net)))
+                .collect()
+        };
         let next = Walk {
             module,
             prefix: format!("{}X{}.", walk.prefix, inner.name),
@@ -158,22 +213,26 @@ pub fn placed(dut: &Package) -> Result<Vec<Placed>, Raised> {
                 .iter()
                 .map(|c| (c.port.clone(), walk.named(&c.net)))
                 .collect(),
+            local_outer,
             instances: instances_inner,
             next: 0,
         };
-        enter(&next, &mut walked, &mut nets)?;
+        enter(&next, &mut walked, &mut nets, &mut local_nets)?;
         within.insert(module.name.as_str());
         stack.push(next);
     }
     Ok(walked
         .into_iter()
         .map(|(instances, flat, device)| {
-            let nets = nets[&(instances.clone(), device.name.clone())].clone();
+            let key = (instances.clone(), device.name.clone());
+            let nets = nets[&key].clone();
+            let local_nets = local_nets[&key].clone();
             Placed {
                 flat,
                 instances,
                 device: device.clone(),
                 nets,
+                local_nets,
             }
         })
         .collect())

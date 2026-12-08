@@ -1275,6 +1275,7 @@ fn found_as(device: Device, made: &Made, placing: &Placing<'_>) -> (Vec<HotCarri
         instances: placing.instances.iter().map(|i| i.to_string()).collect(),
         device,
         nets: Dict::new(),
+        local_nets: Dict::new(),
     };
     findings(
         placing.pdk,
@@ -1682,6 +1683,7 @@ fn inverter() -> Vec<Placed> {
             ..Default::default()
         },
         nets: Dict::new(),
+        local_nets: Dict::new(),
     };
     vec![
         placed("MP", Polarity::PMOS, "pfet_03v3", 2000, "vdd"),
@@ -1741,6 +1743,234 @@ fn a_conducting_device_whose_source_charges_a_capacitance_is_held() {
         almost_equal(device.drain.value, 3.0);
         almost_equal(device.drain.current_ua, 20.0);
     }
+}
+
+/// Child MOSFETs record level-1 `instance`, `field`, `child`, `local_device`,
+/// and `aging_critical_from_child` (true when stated inside the child or its
+/// descendants, false when added solely by the parent).
+#[test]
+fn child_holder_local_device_and_aging_critical_origin() {
+    use circuit_rust_proto::ledare::module::Body;
+    use circuit_rust_proto::ledare::{
+        AgingCritical, Instance, Intent, Module, Netlist, Package, intent,
+    };
+    use readings_rust_proto::ledare::pool_readings::{Condition, Declared, State, Use};
+
+    let make_mos = |name: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "y".to_string(),
+            g: "a".to_string(),
+            s: "vss".to_string(),
+            b: "vss".to_string(),
+            cell: "nfet_03v3".to_string(),
+            device_class: "core".to_string(),
+            polarity: EnumValue::from(Polarity::NMOS),
+            finger_width_nm: 1000,
+            length_nm: 280,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let critical = |device: &str| Intent {
+        kind: Some(intent::Kind::AgingCritical(Box::new(AgingCritical {
+            device: device.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let leaf = Module {
+        name: "leaf".to_string(),
+        body: Some(Body::Netlist(Box::new(Netlist {
+            devices: vec![make_mos("M1"), make_mos("M2"), make_mos("M3")],
+            // M1 is stated aging-critical by the child alone; M2 by the parent
+            // alone; M3 by BOTH the child and the parent.
+            intents: vec![critical("M1"), critical("M3")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mid = Module {
+        name: "mid".to_string(),
+        body: Some(Body::Netlist(Box::new(Netlist {
+            instances: vec![Instance {
+                name: "X3".to_string(),
+                module: "leaf".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = Module {
+        name: "top".to_string(),
+        body: Some(Body::Netlist(Box::new(Netlist {
+            devices: vec![make_mos("M0")],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "mid".to_string(),
+                ..Default::default()
+            }],
+            // Parent adds aging-critical on M0, on child's X1/X3:M2, and also
+            // re-declares X1/X3:M3 which the child already stated.
+            intents: vec![critical("M0"), critical("X1/X3:M2"), critical("X1/X3:M3")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![top, mid, leaf],
+        ..Default::default()
+    };
+    let (all, from_child) = stated_with_origin(&package, "top").expect("stated_with_origin");
+    assert!(all.contains("M0"));
+    assert!(all.contains("X1/X3:M1"));
+    assert!(all.contains("X1/X3:M2"));
+    assert!(all.contains("X1/X3:M3"));
+    assert!(!from_child.contains("M0"));
+    assert!(from_child.contains("X1/X3:M1"));
+    assert!(!from_child.contains("X1/X3:M2"));
+    assert!(from_child.contains("X1/X3:M3"));
+
+    let pdk = descriptor("gf180mcuD");
+    let config: HotCarriersConfig = read("GF180MCUD_CONFIG");
+    let answers = HazardAnswers {
+        hot_carriers: config.answers.clone(),
+        ..Default::default()
+    };
+    let filled = Filled {
+        answers: &answers,
+        hazards: Vec::new(),
+    };
+    let condition = "tt, 125 °C, vdd 3.3 V";
+    let mut readings = PoolReadings {
+        spec: true,
+        read: true,
+        declared: buffa::MessageField::some(Declared {
+            states: vec![State {
+                name: "held".to_string(),
+                ..Default::default()
+            }],
+            no_activity: Some("dc only".to_string()),
+            ..Default::default()
+        }),
+        r#use: buffa::MessageField::some(Use {
+            temperature_c: 125.0,
+            conditions: vec![Condition {
+                corner: "tt".to_string(),
+                passive_corner: "tt".to_string(),
+                temperature_c: 125.0,
+                supply_scale: 1.0,
+                supply_class: "core".to_string(),
+                vdd: 3.3,
+                described: condition.to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        dut: buffa::MessageField::some(package.clone()),
+        currents: vec![Reading {
+            state: "held".to_string(),
+            condition: condition.to_string(),
+            measured: Some(Measured::Held(Box::new(Held {
+                devices: ["M0", "XX1.XX3.M1", "XX1.XX3.M2", "XX1.XX3.M3"]
+                    .into_iter()
+                    .map(|name| HeldDevice {
+                        name: name.to_string(),
+                        terminals: vec!["d".to_string(), "s".to_string()],
+                        values: vec![2e-5, -2e-5],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        voltages: vec![Reading {
+            state: "held".to_string(),
+            condition: condition.to_string(),
+            measured: Some(Measured::Held(Box::new(Held {
+                devices: ["M0", "XX1.XX3.M1", "XX1.XX3.M2", "XX1.XX3.M3"]
+                    .into_iter()
+                    .map(|name| HeldDevice {
+                        name: name.to_string(),
+                        terminals: vec!["d".to_string(), "s".to_string()],
+                        values: vec![3.0, 0.0],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    readings
+        .children
+        .insert("X1".to_string(), "//t:mid_block".to_string());
+    readings
+        .child_fields
+        .insert("X1".to_string(), "stage".to_string());
+
+    let part = PoolPart::of(&readings);
+    let fetch = |_: usize| -> Result<Nd<f64>, Fault> { Ok(Nd::line(vec![])) };
+    let late = Late {
+        pool: move || -> Result<PoolPart, Fault> { Ok(part) },
+        dut: || -> Result<Cow<'_, Package>, Fault> { Ok(Cow::Borrowed(&package)) },
+        channels: move || -> Result<_, Fault> { Ok((Dict::new(), fetch)) },
+        record: |_: usize| -> Result<EstimatedFigure, Fault> { Ok(EstimatedFigure::default()) },
+    };
+    let report = measure_target(
+        &package,
+        &pdk,
+        &filled,
+        &readings,
+        late,
+        "//t:top",
+        &Plots::none(),
+    )
+    .expect("report");
+    assert_eq!(report.error, "");
+    let by_name: HashMap<&str, &HotCarrierDevice> = report
+        .devices
+        .iter()
+        .map(|d| (d.device.as_str(), d))
+        .collect();
+    let m0 = by_name["M0"];
+    assert_eq!(m0.instance, "");
+    assert_eq!(m0.field, "");
+    assert_eq!(m0.child, "");
+    assert_eq!(m0.local_device, "");
+    assert!(m0.aging_critical.is_set());
+    assert!(!m0.aging_critical_from_child);
+
+    let m1 = by_name["X1/X3:M1"];
+    assert_eq!(m1.instance, "X1");
+    assert_eq!(m1.field, "stage");
+    assert_eq!(m1.child, "//t:mid_block");
+    assert_eq!(m1.local_device, "X3:M1");
+    assert!(m1.aging_critical.is_set());
+    assert!(m1.aging_critical_from_child);
+
+    let m2 = by_name["X1/X3:M2"];
+    assert_eq!(m2.instance, "X1");
+    assert_eq!(m2.field, "stage");
+    assert_eq!(m2.child, "//t:mid_block");
+    assert_eq!(m2.local_device, "X3:M2");
+    assert!(m2.aging_critical.is_set());
+    assert!(!m2.aging_critical_from_child);
+
+    // M3 is declared aging-critical in BOTH parent and child -> from_child is true.
+    let m3 = by_name["X1/X3:M3"];
+    assert_eq!(m3.instance, "X1");
+    assert_eq!(m3.field, "stage");
+    assert_eq!(m3.child, "//t:mid_block");
+    assert_eq!(m3.local_device, "X3:M3");
+    assert!(m3.aging_critical.is_set());
+    assert!(m3.aging_critical_from_child);
 }
 
 #[path = "hot_carriers_stored_tests.rs"]

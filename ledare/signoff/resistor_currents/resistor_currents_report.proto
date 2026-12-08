@@ -101,4 +101,17 @@ message ResistorCurrentFinding {
   // What the target's known_violations accepts of it, as its test marks it.
   string known = 12;
   double at_most = 13;
+  // For a resistor inside a placed child: the direct level-1 instance that
+  // holds it, its declared child field name (`PoolReadings.child_fields`),
+  // its child target (`PoolReadings.children`), and its item path in
+  // `instance`'s own terms (e.g. "X1/X3:R1" -> "X3:R1"). Empty for top-cell
+  // resistors.
+  string instance = 14;
+  string field = 15;
+  string child = 16;
+  string local_item = 17;
+  // Its worst current per um less its tolerance (`ma_per_um - tolerance`), in
+  // mA/um, by which it is held against its figure; 0 for unchecked findings
+  // and transients.
+  double beyond_ma_per_um = 18;
 }

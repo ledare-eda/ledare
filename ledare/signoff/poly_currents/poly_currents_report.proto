@@ -16,6 +16,7 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/layout/cell.proto";
 import "ledare/pdk/estimated_figure.proto";
 
 // What the check measured, at the use's supplies: each net's runs of poly
@@ -124,8 +125,9 @@ message PolyRun {
   string exit = 10;
   // The drawn shapes of poly that the worst cross-section crosses.
   repeated string shapes = 11;
-  // The instance one level down whose cell holds every shape that it
-  // crosses, with its net as that cell names it; empty for the cell's own.
+  // The instance one level down whose cell holds every drawn poly shape that
+  // the run crosses, with its net as that cell names it; empty for the cell's
+  // own.
   string instance = 12;
   string instance_net = 13;
   // Its ratio to the figure, as `PolyNet.ratio`, and whether it is over
@@ -153,4 +155,12 @@ message PolyRun {
   // Unset where they are the run's own.
   optional double judged_ma_per_um = 22;
   optional double judged_drop_mv = 23;
+  // The declared field and target whose cell holds the whole run, from the
+  // pool's readings (`children`, `child_fields`); empty for the cell's own.
+  string field = 24;
+  string child = 25;
+  // The drawn poly rectangles crossed by the run's cross-sections, in
+  // `instance`'s top-cell frame (or the cell's own top frame when `instance`
+  // is empty), canonically sorted by (x0, y0, x1, y1) and deduplicated.
+  repeated Rect local_shapes = 26;
 }

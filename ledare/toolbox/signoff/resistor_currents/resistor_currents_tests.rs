@@ -44,6 +44,7 @@ fn placed(flat: &str, width_nm: i64) -> Placed {
             ..Default::default()
         },
         nets: Dict::new(),
+        local_nets: Dict::new(),
     }
 }
 
@@ -160,12 +161,14 @@ fn devices() -> Vec<Placed> {
             instances: Vec::new(),
             device: pdk_resistor("R1", 350, 2),
             nets: Dict::new(),
+            local_nets: Dict::new(),
         },
         Placed {
             flat: "XX1.R1".to_string(),
             instances: vec!["X1".to_string()],
             device: pdk_resistor("R1", 350, 1),
             nets: Dict::new(),
+            local_nets: Dict::new(),
         },
     ]
 }
@@ -684,4 +687,135 @@ fn a_block_under_test_without_its_top_module() {
         }
         other => panic!("a bare StopIteration, not {other:?}"),
     }
+}
+
+/// Child resistors record level-1 `instance`, `field`, `child`, `local_item`,
+/// and exact `beyond_ma_per_um` (`ma_per_um - tolerance`) on held findings.
+#[test]
+fn child_holder_local_item_and_beyond_ma_per_um() {
+    use circuit_rust_proto::ledare::Instance;
+    use readings_rust_proto::ledare::pool_readings::{Condition, Use};
+
+    let leaf = Module {
+        name: "leaf".to_string(),
+        body: Some(Body::Netlist(Box::new(Netlist {
+            devices: vec![pdk_resistor("R1", 350, 1)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mid = Module {
+        name: "mid".to_string(),
+        body: Some(Body::Netlist(Box::new(Netlist {
+            instances: vec![Instance {
+                name: "X3".to_string(),
+                module: "leaf".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = Module {
+        name: "top".to_string(),
+        body: Some(Body::Netlist(Box::new(Netlist {
+            devices: vec![pdk_resistor("R0", 350, 1)],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "mid".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![top, mid, leaf],
+        ..Default::default()
+    };
+    let condition = "tt, 125 °C, vdd 3.3 V";
+    let mut readings = PoolReadings {
+        spec: true,
+        read: true,
+        declared: MessageField::some(Declared {
+            states: vec![State {
+                name: "midway".to_string(),
+                ..Default::default()
+            }],
+            no_activity: Some("dc only".to_string()),
+            ..Default::default()
+        }),
+        r#use: MessageField::some(Use {
+            temperature_c: 125.0,
+            conditions: vec![Condition {
+                corner: "tt".to_string(),
+                passive_corner: "tt".to_string(),
+                temperature_c: 125.0,
+                supply_scale: 1.0,
+                supply_class: "core".to_string(),
+                vdd: 3.3,
+                described: condition.to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        dut: MessageField::some(package.clone()),
+        currents: vec![Reading {
+            state: "midway".to_string(),
+            condition: condition.to_string(),
+            measured: Some(Measured::Held(Box::new(Held {
+                devices: vec![
+                    ends("R0", 0.35e-3, -0.35e-3),
+                    ends("XX1.XX3.R1", 0.7e-3, -0.7e-3),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    readings
+        .children
+        .insert("X1".to_string(), "//t:mid_res".to_string());
+    readings
+        .child_fields
+        .insert("X1".to_string(), "divider".to_string());
+    let part = PoolPart::of(&readings);
+    let fetch = |_: usize, _: usize| -> Result<Terminals, Fault> { Ok(Dict::new()) };
+    let late = Late {
+        pool: move || -> Result<_, Fault> { Ok((part, fetch)) },
+        dut: || -> Result<Cow<'_, Package>, Fault> { Ok(Cow::Borrowed(&package)) },
+    };
+    let pdk: Pdk = read("GF180MCUD_DESCRIPTOR");
+    let report = measure_target(
+        &package,
+        &pdk,
+        RESISTOR_CURRENTS,
+        &answer("gf180mcuD", RESISTOR_CURRENTS),
+        &readings,
+        late,
+        "//t:top",
+    )
+    .expect("report");
+    assert_eq!(report.error, "");
+    assert_eq!(report.resistors.len(), 2);
+
+    let r0 = &report.resistors[0];
+    assert_eq!(r0.item, "R0");
+    assert_eq!(r0.instance, "");
+    assert_eq!(r0.field, "");
+    assert_eq!(r0.child, "");
+    assert_eq!(r0.local_item, "");
+    let expected_tol0 = STATIC_RELTOL * r0.ma_per_um;
+    assert_eq!(r0.beyond_ma_per_um, r0.ma_per_um - expected_tol0);
+
+    let r1 = &report.resistors[1];
+    assert_eq!(r1.item, "X1/X3:R1");
+    assert_eq!(r1.instance, "X1");
+    assert_eq!(r1.field, "divider");
+    assert_eq!(r1.child, "//t:mid_res");
+    assert_eq!(r1.local_item, "X3:R1");
+    let expected_tol1 = STATIC_RELTOL * r1.ma_per_um;
+    assert_eq!(r1.beyond_ma_per_um, r1.ma_per_um - expected_tol1);
 }

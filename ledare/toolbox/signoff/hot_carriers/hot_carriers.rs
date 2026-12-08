@@ -734,15 +734,28 @@ struct Walking<'p> {
 /// modules, not of its placements, the first refusal still the first
 /// (hot_carriers.py's `stated`).
 pub fn stated(package: &Package, top: &str) -> Result<HashSet<String>, Raised> {
+    let (all, _) = stated_with_origin(package, top)?;
+    Ok(all)
+}
+
+/// As [`stated`], also returning the subset of aging-critical MOSFETs whose
+/// `AgingCritical` intent was stated inside a placed child module or its
+/// descendants (depth >= 1), rather than solely in `top` (depth 0).
+pub fn stated_with_origin(
+    package: &Package,
+    top: &str,
+) -> Result<(HashSet<String>, HashSet<String>), Raised> {
     let modules = modules(package);
     let first = *modules.get(top).ok_or_else(|| Raised::key(top))?;
     let mut found = HashSet::new();
+    let mut from_child = HashSet::new();
     // How many statements the walk has found, one of each that it reads.
     let mut statements = 0usize;
     fn enter(
         module: &circuit_rust_proto::ledare::Module,
         path: &[String],
         found: &mut HashSet<String>,
+        from_child: &mut HashSet<String>,
         statements: &mut usize,
     ) {
         let Some(netlist) = module_netlist(module) else {
@@ -750,14 +763,18 @@ pub fn stated(package: &Package, top: &str) -> Result<HashSet<String>, Raised> {
         };
         for c in &netlist.intents {
             if let Some(circuit_rust_proto::ledare::intent::Kind::AgingCritical(stated)) = &c.kind {
-                found.insert(signoff_items::device(path, &stated.device));
+                let item = signoff_items::device(path, &stated.device);
+                if !path.is_empty() {
+                    from_child.insert(item.clone());
+                }
+                found.insert(item);
                 *statements += 1;
             }
         }
     }
     if module_netlist(first).is_none() {
         // SPICE text states nothing.
-        return Ok(found);
+        return Ok((found, from_child));
     }
     let mut active: HashSet<*const circuit_rust_proto::ledare::Module> = HashSet::new();
     let mut empty: HashMap<*const circuit_rust_proto::ledare::Module, usize> = HashMap::new();
@@ -774,12 +791,18 @@ pub fn stated(package: &Package, top: &str) -> Result<HashSet<String>, Raised> {
             if stack.len() >= LEVELS || !active.insert(std::ptr::from_ref(walking.module)) {
                 return Err(Raised::recursion());
             }
-            enter(walking.module, &walking.path, &mut found, &mut statements);
+            enter(
+                walking.module,
+                &walking.path,
+                &mut found,
+                &mut from_child,
+                &mut statements,
+            );
             stack.push(walking);
         }
         let level = stack.len();
         let Some(walking) = stack.last_mut() else {
-            return Ok(found);
+            return Ok((found, from_child));
         };
         let instances = netlist(walking.module).map_or(&[][..], |n| &n.instances[..]);
         let Some(inner) = instances.get(walking.next) else {
@@ -902,12 +925,21 @@ pub fn device_findings<E>(
             continue;
         }
         let squares_of = squares(mosfet)?;
+        let (instance, local_device) = match devices[k].instances.split_first() {
+            Some((first, rest)) => (
+                first.clone(),
+                signoff_items::device(rest, &devices[k].device.name),
+            ),
+            None => (String::new(), String::new()),
+        };
         let mut device = HotCarrierDevice {
             device: item.clone(),
             device_class: mosfet.device_class.clone(),
             kind: kind(mosfet).to_string(),
             length_um: python_int::true_division(i128::from(mosfet.length_nm), 1000),
             width_um: squares_of * (mosfet.length_nm as f64) / 1000.0,
+            instance,
+            local_device,
             ..Default::default()
         };
         let read = periods(&devices[k].flat, &item, readings, states)?;
@@ -1177,7 +1209,7 @@ where
         .map(str::to_string)
         .collect();
     let devices = signoff_devices::flat_devices(&*(late.dut)()?)?;
-    let named = stated(package, &package.top)?;
+    let (named, from_child) = stated_with_origin(package, &package.top)?;
     report.aging_critical = mosfets(&devices)
         .into_iter()
         .map(|(_, item, _)| item)
@@ -1232,7 +1264,19 @@ where
         fetch: &fetch,
         plots,
     };
-    let (found, longer) = device_findings(pdk, limits, &devices, &hot, &report.states, &named)?;
+    let (mut found, longer) = device_findings(pdk, limits, &devices, &hot, &report.states, &named)?;
+    for device in &mut found {
+        if device.instance.is_empty() {
+            continue;
+        }
+        if let Some(target) = readings.0.children.get(&device.instance) {
+            device.child = target.clone();
+        }
+        if let Some(field) = readings.0.child_fields.get(&device.instance) {
+            device.field = field.clone();
+        }
+        device.aging_critical_from_child = from_child.contains(&device.device);
+    }
     report.longer = longer;
     report.devices = found;
     for (k, hazard) in filled.hazards.iter().enumerate() {
