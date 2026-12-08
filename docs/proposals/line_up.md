@@ -80,22 +80,33 @@ Out of scope:
 ## Where the code stands
 
 - **The move.** `met` (rows/instances.rs) places each row that meets move, once
-  the rows that its meets read stand, by the one `dx` that puts each of `b`'s
-  pins at one of `a`'s, then recomputes the row's bound (`bounded`). Its
-  refusals are listed in
+  the rows that its meets read stand, by the one `dx` that puts the middle of
+  each of `b`'s pins at the middle of one of `a`'s, pairs taken left to right,
+  each pair on one layer; then it recomputes the row's bound (`bounded`). It
+  refuses where twice that `dx` is an odd number of grid steps, so the middles
+  stand half a step apart. Its refusals are listed in
   [routing.md, "A meet places its `b` row, ..."](../internal/decisions/routing.md#native-rows-and-frames).
 - **The touching.** Everything after the move is about touching: `met_no_cuts`
   carries a pin's refused cuts to the pins it meets; `neighbours`
-  (rows/native.rs) refuses rows that aren't neighbours or whose gap isn't
-  pinned; the stacking keeps no space between a meet's pins' metal; the drawing
-  step's `met` (draw/applied.rs) checks the pins touch, with no notch or neck.
-- **The words.** Stick reads `meet` in frontend/read.rs, holds it as
-  `StatementKind::Meet` (frontend/variant.rs), checks it in frontend/checks.rs
-  (`meet`: rows of cells, one net, a half for a mirrored `b`, neighbours, the
-  pinned gap, one meet per set) and writes `Declarations.meets` in
-  expansion/declarations.rs; frontend/print.rs prints it. The procedural host
-  reads it in procedural/cells.rs and checks the pinned gap in
-  procedural/rows.rs.
+  (rows/native.rs) refuses rows that aren't neighbours, in either order, or
+  whose gap isn't pinned; the stacking keeps no space between a meet's pins'
+  metal; the drawing step's `met` (draw/applied.rs) checks, on `Expanded.meets`,
+  that the pins touch, with no notch or neck. The authored words ask more than
+  `neighbours`: `a`'s row above `b`'s, and the gap pinned at 0.
+- **The words.** Stick reads `meet` in frontend/read.rs, resolves it in
+  frontend/resolve.rs, holds it as `StatementKind::Meet` (frontend/variant.rs),
+  matches it in frontend/evaluate.rs and expansion/statements.rs, checks it in
+  frontend/checks.rs (`meet`: rows of cells, one net, a half for a mirrored `b`,
+  neighbours in one frame, the pinned gap, one meet per set), writes
+  `Declarations.meets` in expansion/declarations.rs and `Expanded.meets` for the
+  drawing step's check; frontend/print.rs prints it. The procedural host reads
+  it in procedural/cells.rs and checks the pinned gap in procedural/rows.rs.
+- **The copies of the declarations.** Three paths build a `Declarations` of
+  their own and copy `meets` field by field: the normalizer `declared`
+  (rows/from_message.rs), the request's reading, which hands the meets to
+  single-frame and multi-frame placement apart (rows/messages.rs), and the
+  lowering's placing again (draw/lowering.rs), which rebuilds the declarations
+  with the gaps as solved.
 - **Python.** rows/native.py and rows/from_message.py still carry
   `Declarations.meets` for their tests. The placement that blocks build with is
   Rust (rows/from_message.rs).
@@ -133,8 +144,14 @@ stand between them.
 | `a`'s row right above `b`'s, nothing between | yes | no |
 | Their gap pinned at 0 by `exact_gap` | yes | no |
 | Each set in one statement | yes | no |
-| Equal numbers of pins, spaced alike, paired by layer | yes | no |
+| Equal numbers of pins, spaced alike, each pair on one layer | yes | no |
 | Pins touch, no notch or neck, cuts carried across | yes | no |
+
+`line_up` asks for no join and no exception from the rules. Where its two rows
+are neighbours and their gap is pinned at 0, two of their cells may still stand
+edge to edge where both state `abut` and the seam holds, as any two rows of
+cells do (layout.md, "Rows of cells"); the moved row is placed and stacked by
+the ordinary rules.
 
 ### What it moves
 
@@ -156,17 +173,21 @@ row; with `line_up` in either order.
 
 ### Where it moves the row
 
-`b`'s row moves by the `dx` that puts the middle of the span of `b`'s pins at
-the middle of the span of `a`'s: from the leftmost pin's left edge to the
-rightmost pin's right edge, on any layer. For two sets that `meet` could pair,
-equal in number and spaced alike, this is `meet`'s `dx`.
+A set's middle is halfway between the middle of its leftmost pin and the middle
+of its rightmost pin, pins on every layer counted; one pin's middle is its own.
+`b`'s row moves by the `dx` that puts `b`'s middle at `a`'s. Pins' middles, not
+their edges, are what `meet` lines up, so where `meet` could pair two sets,
+their pins' middles at one offset from each other, both words ask for the same
+`dx`, whatever the pins' widths.
 
 `meet` needs pairs, because pins touch one to one. `line_up` doesn't: a plate's
 trunk drawn as two pins and a driver's output drawn as one should still line up.
 
-Where the two middles are an odd number of grid steps apart, `dx` is rounded
-towards zero to the grid. `meet` refuses that case, because its pins must
-coincide; half a grid step off costs `line_up` nothing.
+The two middles may stand a fraction of a grid step apart: a set's middle is a
+quarter of a sum of four edges. Where `dx` isn't a whole number of grid steps,
+it is rounded towards zero to one. `meet` refuses where its pins' middles stand
+half a step apart, because they must coincide; a fraction of a step costs
+`line_up` nothing.
 
 ### With `meet`
 
@@ -190,48 +211,38 @@ touching instead of by a wire. What it adds is what `line_up` can't state:
   pins' metal. Without it, two rows of cells keep the seam's table's space
   between their shapes, so `line_up` with `exact_gap(a, b, 0)` couldn't place
   the rows where the pins touch, and would be refused.
-- **The checks of the join.** Pins paired one to one on one layer, the cuts that
-  one pin refuses carried to the pin it touches, and the drawing step's check
-  that they touch, with no notch or neck.
+- **The checks of the join.** Pins paired one to one, each pair on one layer,
+  the cuts that one pin refuses carried to the pin it touches, and the drawing
+  step's check that they touch, with no notch or neck.
 
 ### Under left-to-right symmetry
 
-A whole row moved off the axis is no longer its own image. Today nothing refuses
-that for a `meet`, and `line_up` would make it easy to write:
+A whole row moved off the axis is no longer its own image about the frame's
+axis. `line_up` adds no rule for that: what holds a moved row's pins today, for
+a `meet`, holds them for a `line_up` too.
 
-- **In a diagram,** under `mirror_x`, "every band is its own image, a row of
-  cells that spans the axis too" (stick_format.md, "Symmetry"). The front end
-  pairs a row of cells' sets by nets alone, as it knows no child's pins. The
-  expansion pairs each pin with the pin at its mirror place as the rows place
-  it, and a pin with none there is listed in `Expanded.unpaired`, "listed, never
-  refused" (expansion.proto; stick_format.md, "The symmetry statements and their
-  listed points"). Only a statement that then pairs no node at all is refused.
-  So a whole row moved off the axis under `mirror_x` draws, with its pins listed
-  as unpaired by `stick_check` and the routing view.
-- **In a script,** a `correspondence` names its pairs of terminals explicitly,
-  and the lowering holds each pair at mirror places about its centre. A cell's
-  pin stands where the rows place it, so a pair of pins of a row moved off the
-  axis can't be held there. (This is read from procedural/correspondences.rs; no
-  such script was run.)
+- **In a diagram,** a `mirror_x` without `about` mirrors about the frame's axis,
+  or a mirrored row's `|`; with a written `about`, about the middle of two
+  contacts, which move with their row. The front end pairs a row of cells' sets
+  by nets alone, as it knows no child's pins. The expansion pairs each pin with
+  the pin at its mirror place as the rows place it, and lists a pin with none
+  there in `Expanded.unpaired`: listed, never refused, and printed by the
+  build's expand step (stick_expand.rs; stick_format.md, "The symmetry
+  statements and their listed points"). A listed pin also keeps a statement
+  whose correspondence comes out empty from being refused. So a whole row lined
+  up off the axis under a `mirror_x` about the frame's axis draws, its pins
+  listed as having no image; under a `mirror_x` about two of its own pins, they
+  stay images.
+- **In a script,** `correspondence` and `image` take their centre from `about`,
+  two terminals, or leave x free. The host checks at the call that `about`'s two
+  terminals, and each pair of terminals, stand at mirror places about that
+  centre as the rows place them, and refuses a pair that doesn't
+  (procedural/correspondences.rs, `check_images`). A pair of pins of a row moved
+  off its image is refused there, where the script states it; pins of one moved
+  row about two of its own pins stay images.
 - **The schematic's pairs are safe already.** They need a mirrored row, whose
   whole move is refused, or a lone cell on its own axis, whose move off it is
   refused, so the symmetry test and left-to-right fill never meet a moved pair.
-
-The listing fits a pin that the construction leaves without an image. A row
-moved off the axis is a statement that contradicts another, so it is refused at
-the statement, for `meet` and `line_up` alike:
-
-- **The Stick front end** refuses a `meet` or `line_up` whose `b` is a whole row
-  that a `mirror_x` covers: the whole frame, or a `within` whose bands hold the
-  row. It says to name a half of a mirrored row, or to narrow the `mirror_x`'s
-  `within`.
-- **The procedural host** refuses, once the script has run, a correspondence of
-  kind `"mirror_x"` that names a terminal at a pin of a row that a `meet` or
-  `line_up` moves whole.
-
-No layout changes: every `meet` under a left-to-right statement today, in
-`blocks/dac_comparator`, the front end's `cells_statements` fixtures and the
-procedural `cells_dac` and `cells_list` fixtures, moves a mirrored row's halves.
 
 ### Rows that span the frame
 
@@ -260,9 +271,14 @@ message LineUp {
 }
 ```
 
-and `repeated LineUp line_ups` on `Declarations`. Every reader of
-`Declarations.meets`, from the stacking's exception to the drawing step's touch
-check and the cuts carried across, stays as it is and never sees a `line_up`.
+and `repeated LineUp line_ups` on `Declarations`. The checks of a meet's join,
+the stacking's exception, the cuts carried across and the drawing step's touch
+check on `Expanded.meets`, stay as they are and never see a `line_up`;
+`Expanded` gains nothing. The paths that build declarations of their own copy
+`line_ups` beside `meets`, or a lowering's placing again would drop them and
+draw the row back on the axis: `declared` (rows/from_message.rs), the request's
+reading for single-frame and multi-frame placement (rows/messages.rs), and the
+lowering's placing again (draw/lowering.rs).
 
 ## Steps
 
@@ -270,39 +286,53 @@ Each step is a PR that leaves the tree working and records its decisions in
 `docs/internal/decisions/` as it lands.
 
 1. **The placement.** `LineUp` and `Declarations.line_ups`; rows/instances.rs
-   places meets and line-ups in one order, its move and refusals as above;
-   rows/native.rs and the drawing program's placing again pass them through.
-   Tests in rows/instances_tests.rs: a narrow row lined up under the end of a
-   wide one; `b` above `a`; a row between them; one pin against two; an odd
-   number of grid steps; a mirrored row's half with its image; a lone cell on
-   its own axis refused; a `meet` and a `line_up` that agree, that disagree, and
-   that form a cycle; rows of two frames refused. In rows/native_tests.rs: a tap
-   row in a frame of rows of cells spanning a row lined up past the others.
-2. **The words.** Stick: read.rs, `StatementKind::LineUp`, checks.rs, the
-   expansion's declarations, print.rs. The procedural host: procedural/cells.rs
-   and rows.rs. The refusals
-   [under left-to-right symmetry](#under-left-to-right-symmetry), for `meet` and
-   `line_up` alike, each with a fixture. A fixture of two rows of cells of
-   unlike widths, the narrow one lined up under the wide one's end, on both
-   PDKs, drawn both as a diagram and as a script and held equal by
-   `@ledare//ledare/layout/stick:procedural_comparisons_test`. Public docs and
-   decisions as [below](#what-it-changes-of-the-docs-and-decisions). This
-   proposal then moves to `docs/proposals/done`.
+   places meets and line-ups in one order, its move and refusals as above; the
+   three paths that copy declarations ([The declarations](#the-declarations))
+   copy `line_ups`, and multi-frame placement takes them as single-frame
+   placement does. Tests in rows/instances_tests.rs: a narrow row lined up under
+   the end of a wide one; `b` above `a`; a row between them; one pin against
+   two; pins of unlike widths whose middles `meet` would pair, which both words
+   move alike; middles a fraction of a grid step apart; a mirrored row's half
+   with its image; a lone cell on its own axis refused; a `meet` and a `line_up`
+   that agree, that disagree, and that form a cycle. In rows/native_tests.rs: a
+   tap row in a frame of rows of cells spanning a row lined up past the others;
+   a `line_up` within one frame of a multi-frame layout, and one across two
+   frames refused.
+
+2. **The words.** Stick: read.rs, resolve.rs, `StatementKind::LineUp` and every
+   exhaustive match of statements (evaluate.rs, expansion/statements.rs),
+   checks.rs, the expansion's declarations, print.rs. The procedural host:
+   procedural/cells.rs and rows.rs. Fixtures:
+
+   - `procedural_comparisons_test` gains a case of a diagram and a script that
+     each state a `line_up`, their declarations compared with the new field's
+     sources normalized, as the existing fields' are, and no `Expanded.meets`
+     entry asked of it. That test stops at the expansion and draws nothing.
+   - A block fixture in `ledare/tests/stick_block_test` and one in
+     `ledare/tests/script_layout_test`: two rows of cells of unlike widths, the
+     narrow one lined up under the wide one's end, with a track between them
+     whose room makes the lowering widen their gap, so that the lowering's
+     placing again places the rows. Each is drawn on both PDKs and passes
+     `finish`, DRC and LVS.
+
+   Public docs and decisions as
+   [below](#what-it-changes-of-the-docs-and-decisions). This proposal then moves
+   to `docs/proposals/done`.
 
 The downstream probe then states its `line_up`; that is its change, not a step
 of this proposal.
 
 ## Acceptance
 
-- The fixture draws, passes `finish`, DRC and LVS on both PDKs, and its lined-up
-  pins stand at one place across, within half a grid step.
-- Its diagram and its script give the same declarations and the same cell.
+- Each block fixture draws and passes `finish`, DRC and LVS on both PDKs, and in
+  its drawn cell, after the lowering's placing again, its lined-up sets' middles
+  stand within a grid step of each other.
+- The diagram fixture and the script fixture draw the same cell, and
+  `procedural_comparisons_test` finds their declarations equal.
 - Every existing `meet` fixture, `cells_dac` and the DAC comparator among them,
   draws the same cell as before.
 - Each refusal of steps 1 and 2 names the statement's source and says what to
   write instead.
-- A `line_up`, and a `meet`, of a whole row under `mirror_x` is refused at the
-  statement, in a diagram and in a script.
 
 ## What it changes of the docs and decisions
 
@@ -311,17 +341,22 @@ of this proposal.
 | [layout.md, Rows of cells](../layout.md#rows-of-cells) | "the row's middle on the axis" gains "unless a `meet` or a `line_up` moves it"; the sentence on a meet's move gains `line_up`'s |
 | [stick_format.md, Rows of cells](../stick_format.md#rows-of-cells) | `line_up` among the statements that speak of rows of cells, with its signature and checks; `meet` described as a `line_up` whose pins touch, its own rules unchanged |
 | [stick_format.md, Other statements](../stick_format.md#other-statements) | A row of the statements' table |
-| [stick_format.md, Each variant checks](../stick_format.md#each-variant-checks) | A bullet: what reading, `resolve`, the declarations and the placement check of it; the drawing step checks nothing |
-| [stick_format.md, Symmetry](../stick_format.md#symmetry) | Under `mirror_x`, a `meet` or `line_up` that moves a whole row the statement covers is refused |
+| [stick_format.md, Each variant checks](../stick_format.md#each-variant-checks) | A bullet: what reading, `resolve`, the declarations and the placement check of it; the drawing step checks nothing. `meet`'s bullet says "rows of one frame", not "a layout of one frame", as `checks.rs` allows a meet within one frame of several |
+| [stick_format.md, The symmetry statements and their listed points](../stick_format.md#the-symmetry-statements-and-their-listed-points) | A row lined up off the axis under a `mirror_x` about the frame's axis has its pins listed, as a meet-moved row's are |
 | [procedural_layouts.md, Rows of cells](../procedural_layouts.md#rows-of-cells) | A row of the words' table and a bullet beside `meet`'s, which is described as a `line_up` whose pins touch |
 | [routing.md, Native rows and frames](../internal/decisions/routing.md#native-rows-and-frames) | A new entry beside the meet's: "A `line_up` places its `b` row across by the middles of two sets of pins, and joins nothing; ...", with its reasons and the alternatives below |
+| [routing.md, Stick diagrams](../internal/decisions/routing.md#stick-diagrams): "A row of cells has two statements of its own, ..." | Three: `line_up` beside `meet` and `pass_through` |
+| [routing.md, Procedural layouts](../internal/decisions/routing.md#procedural-layouts): "A script places its rows once, by the rows' crate, ..." | The request carries the line-ups that `line_up` stated before `place_rows`, beside the meets |
 
 ## Risks
 
-- **A stricter `meet`.** The refusal under left-to-right symmetry applies to
-  `meet` too. No layout in Ledare is affected, but a downstream diagram that
-  moves a whole row under `mirror_x` by a meet would now be refused, where it
-  drew before with its pins listed as unpaired.
+- **A row lined up off a diagram's symmetry.** Under a `mirror_x` about the
+  frame's axis, a whole row lined up off the axis draws, its pins listed as
+  having no image and not refused. The author sees the listing in the expand
+  step's output; the proposal relies on it, as `meet` does today.
+- **A declarations copy that drops `line_ups`.** The row would be lined up when
+  first placed and centred again by the lowering's placing again. The block
+  fixtures force a placing again to catch it.
 - **A stale intent.** `line_up` follows its pins, so a child that moves its pin
   to the far end moves the parent's row too, maybe past the array's edge. The
   author sees it in the layout view; nothing refuses it.
@@ -333,12 +368,12 @@ of this proposal.
 
 - **`meet` folded into `line_up`,** as `line_up(a, b, touch = True)` or as
   `line_up` with `exact_gap(a, b, 0)`. A flag would switch every rule of the
-  word: pairing against spans, refusing half a grid step against rounding it,
-  neighbours and a pinned gap, the stacking's exception, the cuts carried across
-  and the drawing step's check. One word would then hold two words' rules.
-  Inferring touching from a pinned gap of 0 would make the join depend on a
-  statement written for another reason, and give no place to refuse pins that
-  were meant to touch and don't.
+  word: pairing against sets' middles, refusing half a grid step against
+  rounding it, neighbours and a pinned gap, the stacking's exception, the cuts
+  carried across and the drawing step's check. One word would then hold two
+  words' rules. Inferring touching from a pinned gap of 0 would make the join
+  depend on a statement written for another reason, and give no place to refuse
+  pins that were meant to touch and don't.
 - **`meet(a, b, touch = False)`.** "Meet" promises that the pins touch, and
   every one of its rules would need "unless `touch = False`". A flag on `Meet`
   would also reach every reader of `Declarations.meets`, which would each have
@@ -351,8 +386,20 @@ of this proposal.
   order for what one move does.
 - **Pairing pins as `meet` does.** It refuses a trunk drawn as two pins against
   an output drawn as one, which `line_up` has no reason to.
-- **Refusing an odd number of grid steps.** `meet` must, as its pins coincide;
-  `line_up`'s pins are joined by a wire, which half a grid step doesn't change.
+- **A set's middle as the middle of its span,** from the leftmost pin's left
+  edge to the rightmost pin's right edge. Pins of unlike widths would then move
+  a row otherwise than `meet` moves it for the same pins, and a `meet` and a
+  `line_up` on one row could disagree where both mean the same place.
+- **Refusing a fraction of a grid step.** `meet` must, as its pins coincide;
+  `line_up`'s pins are joined by a wire, which a fraction of a step doesn't
+  change.
+- **Refusing a whole row moved under a diagram's `mirror_x`, at the statement.**
+  The front end knows no child's pins, so it can't tell a move of 0 from
+  another, and would refuse a `meet` or `line_up` whose pins already stand in
+  place, or one under a `mirror_x` about two of the row's own pins, whose centre
+  moves with them. A refusal of the resolved move would need the placement to
+  report each row's move to the expansion, for a case that the expansion's
+  listing already reports. Scripts check their images at the call already.
 - **A filler cell** in the narrow row, the report's only workaround: a block
   whose only purpose is its width.
 
@@ -379,3 +426,7 @@ large one, so its wires run hundreds of micrometres further". The user, on
    `line_up(..., touch = True)` or `line_up` with `exact_gap(a, b, 0)`.
 4. **The open questions answered before the PR:** left-to-right symmetry and the
    rows that span the frame, now in the design, from reading the code.
+5. **Reviewed by Sol xhigh** until approved, the user to be asked before rounds
+   of corner cases. Its first round showed the first draft's static refusal
+   under `mirror_x` refusing valid layouts; the draft now keeps today's listing
+   instead (see [Not chosen](#not-chosen)).
