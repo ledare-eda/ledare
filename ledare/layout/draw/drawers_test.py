@@ -1428,8 +1428,32 @@ class ScriptDrawerTest(unittest.TestCase):
         )
         self.assertIn(
             'add the matching head of "g2" to the parameters\' '
-            f'`single_cuts {{ nets: ["g2"], at: ["{right_sub}/<head>"] }}`',
+            f'`single_cuts {{ nets: ["g2"], at: ["{right_sub}/<head>"], why: "..." }}`',
             said,
+        )
+        self.assertIn(
+            "delete the parameters' `single_cuts` statement naming "
+            f'"{left_sub}/m.g1.gate.0" (removing its sole `at` entry would leave '
+            '`at` empty and state "g1" whole)',
+            said,
+        )
+        # When the statement carries another `at` entry (e.g. an unpaired drain
+        # via), removal advice keeps the rest rather than deleting the statement.
+        shared_stmt = Stated(
+            single_cuts=[
+                SingleCuts(
+                    nets=["g1", "d1"],
+                    at=[f"{left_sub}/m.g1.gate.0", f"{left_sub}/drain.via"],
+                    why="narrow",
+                )
+            ]
+        )
+        with self.assertRaises(LayoutError) as raised:
+            paired.drawn(shared_stmt, pdk)
+        self.assertIn(
+            f'remove "{left_sub}/m.g1.gate.0" from the parameters\' `single_cuts` '
+            "`at` (keeping its other `at` entries)",
+            str(raised.exception),
         )
         both_heads = Stated(
             single_cuts=[
@@ -1459,7 +1483,12 @@ class ScriptDrawerTest(unittest.TestCase):
         self.assertIn("`gates` pairs", said)
         self.assertIn('the parameters\' `single_cuts { nets: ["g1"] }`', said)
         self.assertIn(
-            'add "g2" to the parameters\' `single_cuts { nets: [...] }` (without `at`)',
+            'add "g2" to the parameters\' '
+            '`single_cuts { nets: [...], why: "..." }` (without `at`)',
+            said,
+        )
+        self.assertIn(
+            'delete the parameters\' `single_cuts` statement for "g1"',
             said,
         )
         both_whole = Stated(single_cuts=[SingleCuts(nets=["g1", "g2"], why="narrow")])
@@ -1506,7 +1535,13 @@ class ScriptDrawerTest(unittest.TestCase):
         )
         self.assertIn(
             'add the matching via of "d2" to the parameters\' '
-            f'`single_cuts {{ nets: ["d2"], at: ["{right_sub}/<via>"] }}`',
+            f'`single_cuts {{ nets: ["d2"], at: ["{right_sub}/<via>"], why: "..." }}`',
+            said,
+        )
+        self.assertIn(
+            "delete the parameters' `single_cuts` statement naming "
+            f'"{left_sub}/drain.via" (removing its sole `at` entry would leave '
+            '`at` empty and state "d1" whole)',
             said,
         )
         both_vias = Stated(

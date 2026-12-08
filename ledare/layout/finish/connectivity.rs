@@ -183,6 +183,91 @@ impl<'a> Layers<'a> {
     }
 }
 
+/// Connects touching conductors on each layer (in ascending index order) and
+/// each cut with every conductor it overlaps on the layers that `tech.connects`
+/// says the cut joins, invoking `on_join(i, j)` before each union and
+/// `on_cut(cut, joined_layers)` after each cut. Conductors are indexed
+/// `0..conductors.len()` and cuts `conductors.len()..`.
+fn connect_shapes<'a>(
+    conductors: &[Shape<'a>],
+    cuts: &[Shape<'a>],
+    tech: &Tech,
+    mut on_join: impl FnMut(usize, usize),
+    mut on_cut: impl FnMut(&Shape<'a>, BTreeSet<&str>),
+) -> Result<(Sets, Layers<'a>), tech::Error> {
+    let mut sets = Sets::new(conductors.len() + cuts.len());
+    let layers = Layers::new(conductors);
+    for (i, shape) in conductors.iter().enumerate() {
+        for j in layers.near(shape.layer, &shape.rect) {
+            if j > i && shape.rect.touches(&conductors[j].rect) {
+                on_join(i, j);
+                sets.union(i, j);
+            }
+        }
+    }
+    for (k, cut) in cuts.iter().enumerate() {
+        let i = conductors.len() + k;
+        let mut joined: BTreeSet<&str> = BTreeSet::new();
+        for layer in tech.connects(cut.layer)? {
+            for j in layers.near(layer, &cut.rect) {
+                if cut.rect.overlaps(&conductors[j].rect) {
+                    on_join(i, j);
+                    sets.union(i, j);
+                    joined.insert(layer);
+                }
+            }
+        }
+        on_cut(cut, joined);
+    }
+    Ok((sets, layers))
+}
+
+/// Electrical components of a set of conductors and cuts, built with the same
+/// per-layer spatial index and touching/overlapping rules as [`check`].
+///
+/// Conductors are indexed `0..conductors.len()` and cuts `conductors.len()..`.
+pub struct Components<'a> {
+    roots: Vec<usize>,
+    conductors: Vec<Shape<'a>>,
+    layers: Layers<'a>,
+}
+
+impl Components<'_> {
+    /// Component root (least member index) of conductor or cut `index`.
+    pub fn root(&self, index: usize) -> usize {
+        self.roots[index]
+    }
+
+    /// Component roots of every conductor on `layer` whose rectangle overlaps
+    /// `rect`.
+    pub fn roots_overlapping(&self, layer: &str, rect: &Rect) -> BTreeSet<usize> {
+        let mut found = BTreeSet::new();
+        for j in self.layers.near(layer, rect) {
+            if rect.overlaps(&self.conductors[j].rect) {
+                found.insert(self.roots[j]);
+            }
+        }
+        found
+    }
+}
+
+/// Computes the electrical components of `conductors` and `cuts` under `tech`.
+pub fn components<'a>(
+    conductors: &[Shape<'a>],
+    cuts: &[Shape<'a>],
+    tech: &Tech,
+) -> Result<Components<'a>, tech::Error> {
+    let (mut sets, layers) = connect_shapes(conductors, cuts, tech, |_, _| {}, |_, _| {})?;
+    let roots = (0..conductors.len() + cuts.len())
+        .map(|i| sets.find(i))
+        .collect();
+    Ok(Components {
+        roots,
+        conductors: conductors.to_vec(),
+        layers,
+    })
+}
+
 /// The shorts, opens and unconnected cuts among `shapes`. A net in pieces
 /// is no open where each piece overlaps a pin of the net among `exports`
 /// on a shape of its own net and layer: a subcell's own drawing's pins,
@@ -220,57 +305,42 @@ pub fn check(
         }
     }
     let everything: Vec<Shape> = conductors.iter().chain(&cuts).copied().collect();
-    let mut sets = Sets::new(everything.len());
-    let layers = Layers::new(&conductors);
     // The first pair of touching shapes of different nets, for each pair
     // of nets: where a short is.
     let mut contacts: HashMap<(&str, &str), (Shape, Shape)> = HashMap::new();
-    let mut join = |sets: &mut Sets, i: usize, j: usize| {
-        let (a, b) = (everything[i], everything[j]);
-        if a.net != b.net {
-            let pair = if a.net < b.net {
-                (a.net, b.net)
-            } else {
-                (b.net, a.net)
-            };
-            contacts.entry(pair).or_insert((a, b));
-        }
-        sets.union(i, j);
-    };
-    for (i, shape) in conductors.iter().enumerate() {
-        for j in layers.near(shape.layer, &shape.rect) {
-            if j > i && shape.rect.touches(&conductors[j].rect) {
-                join(&mut sets, i, j);
+    let (mut sets, _) = connect_shapes(
+        &conductors,
+        &cuts,
+        tech,
+        |i, j| {
+            let (a, b) = (everything[i], everything[j]);
+            if a.net != b.net {
+                let pair = if a.net < b.net {
+                    (a.net, b.net)
+                } else {
+                    (b.net, a.net)
+                };
+                contacts.entry(pair).or_insert((a, b));
             }
-        }
-    }
-    for (k, cut) in cuts.iter().enumerate() {
-        let i = conductors.len() + k;
-        let mut joined: BTreeSet<&str> = BTreeSet::new();
-        for layer in tech.connects(cut.layer)? {
-            for j in layers.near(layer, &cut.rect) {
-                if cut.rect.overlaps(&conductors[j].rect) {
-                    join(&mut sets, i, j);
-                    joined.insert(layer);
-                }
+        },
+        |cut, joined| {
+            if joined.len() < 2 {
+                let joins = if joined.is_empty() {
+                    "nothing".to_owned()
+                } else {
+                    joined.into_iter().collect::<Vec<_>>().join(", ")
+                };
+                problems.push(problem(
+                    "shape",
+                    format!(
+                        "{} ({}) joins {joins}, not two conductors",
+                        place(cut),
+                        cut.net
+                    ),
+                ));
             }
-        }
-        if joined.len() < 2 {
-            let joins = if joined.is_empty() {
-                "nothing".to_owned()
-            } else {
-                joined.into_iter().collect::<Vec<_>>().join(", ")
-            };
-            problems.push(problem(
-                "shape",
-                format!(
-                    "{} ({}) joins {joins}, not two conductors",
-                    place(cut),
-                    cut.net
-                ),
-            ));
-        }
-    }
+        },
+    )?;
     // Nets by component and components by net, each in the order of its
     // first shape; and the components that reach an export of their net.
     // A net's pieces in the order of their first shapes, each once, by its

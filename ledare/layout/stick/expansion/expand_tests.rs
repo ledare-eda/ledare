@@ -4191,11 +4191,9 @@ fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuation
 }
 
 #[test]
-fn symmetry_records_cell_pin_pairs_for_joins_pass_through_and_within_only() {
-    // Two rows of placed cells (`upper` and `lower`, `XV` and `XW`) paired by
-    // `half_turn` with `pass_through` (no routing nodes at all): `cell_pin_pairs`
-    // records their paired cell contacts, while a third row outside `within` is
-    // excluded.
+fn symmetry_records_cell_pin_pairs_for_mirror_x_half_turn_and_within_only() {
+    // 1. Node-less `mirror_x` with `pass_through` (no routing nodes at all):
+    //    `cell_pin_pairs` records paired cell contacts across both rows.
     let node_less = "layout(
     frames = [
         frame(
@@ -4230,7 +4228,54 @@ fn symmetry_records_cell_pin_pairs_for_joins_pass_through_and_within_only() {
         "expected paired pins from node-less pass_through cells, got {pairs:?}"
     );
 
-    // `within` excludes rows outside its scope (`outside` is NOT paired).
+    // 2. Real `half_turn` over two distinct placed cell rows (`XV` and `XW`
+    //    turned 180): `cell_pin_pairs` records their half-turn pin pairs.
+    let half_turn_src = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                b := column(\"mid\", layer = \"m4\", unordered = [lower], to = \"top\"),
+                a := column(\"mid\", layer = \"m4\", unordered = [upper], to = \"bottom\"),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(
+                    \"XV\",
+                    above = [t_up := track(wire(\"mid\", [contacts(upper, \"mid\"), a], layer = \"m4\"))],
+                ),
+                lower := cells(
+                    \"XW\",
+                    turned = {\"XW\": 180},
+                    below = [
+                        t_low := track(wire(\"mid\", [contacts(lower, \"mid\"), b], layer = \"m4\")),
+                    ],
+                ),
+            ],
+            symmetry = [
+                half_turn(columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(half_turn_src).expect("half_turn over cells expands");
+    assert_eq!(found.cell_pin_pairs.len(), 1);
+    assert_eq!(found.cell_pin_pairs[0].name, "half_turn(columns = {a: b})");
+    let ht_pairs: Vec<(&str, &str)> = found.cell_pin_pairs[0]
+        .pins
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert!(
+        ht_pairs.contains(&("upper.XV.h", "lower.XW.h"))
+            && ht_pairs.contains(&("upper.XV.d", "lower.XW.d"))
+            && ht_pairs.contains(&("upper.XV.s", "lower.XW.s")),
+        "expected half_turn cell pin pairs, got {ht_pairs:?}"
+    );
+
+    // 3. `within` excludes rows outside its scope (`lower` and `outside` are
+    //    NOT paired).
     let with_outside = "layout(
     frames = [
         frame(
@@ -4260,4 +4305,196 @@ fn symmetry_records_cell_pin_pairs_for_joins_pass_through_and_within_only() {
         .flat_map(|g| g.pins.iter().map(|p| (p.first.as_str(), p.second.as_str())))
         .collect();
     assert_eq!(all_pins, vec![("upper.X7.r", "upper.X7.l")]);
+}
+
+#[test]
+fn mirror_y_node_less_stacked_pins_match_one_to_one_by_reflected_y_and_refuse_ambiguity() {
+    // Regression for Finding 3: under a node-less `mirror_y`, two paired rows
+    // of cells each carry two vertically stacked pins of one port at the same
+    // `(layer, x0, x1)` and different heights. Matching must pair them
+    // one-to-one by reflected y (upper bottom <-> lower top, upper top <->
+    // lower bottom), never pairing both to the same partner, and must refuse
+    // when heights are ambiguous rather than guessing.
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::{Rect as ProtoRect, Shape as ProtoShape};
+    use placed_rust_proto::ledare::rows::{Contact, Object, contact};
+
+    let make_rect = |x0: i64, y0: i64, x1: i64, y1: i64| ProtoRect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    let make_contact = |name: &str, net: &str, layer: &str, y0: i64, y1: i64| Contact {
+        name: name.into(),
+        kind: buffa::EnumValue::from(contact::Kind::TERMINAL),
+        shape: MessageField::some(ProtoShape {
+            layer: layer.into(),
+            net: net.into(),
+            rect: MessageField::some(make_rect(100, y0, 300, y1)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let make_support = |row: &str, name: &str, y0: i64, y1: i64| Object {
+        name: format!("native.{name}"),
+        row: row.into(),
+        role: buffa::EnumValue::from(Role::SUPPORT),
+        rect: MessageField::some(make_rect(100, y0, 300, y1)),
+        ..Default::default()
+    };
+
+    let diagram = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(\"X7\"),
+                lower := cells(\"X9\"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(upper, lower),
+    ],
+)
+";
+    let run_with_pin_ys = |upper_ys: [(i64, i64); 2], lower_ys: [(i64, i64); 2]| {
+        let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+            found.into_iter().map(|d| d.message).collect()
+        };
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+        let document = read(diagram, &schema).unwrap();
+        let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let switches = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &switches, &values, &facts).unwrap();
+        let declarations = crate::declarations(&variant, "test.stk", diagram).unwrap();
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .unwrap();
+        // Set explicit row bounds: `upper` at y=[2000, 3000], `lower` at y=[0, 1000].
+        for obj in &mut rows.objects {
+            if obj.role.as_known() == Some(Role::BOUND) {
+                if obj.row == "upper" {
+                    obj.rect = MessageField::some(make_rect(0, 2000, 1000, 3000));
+                } else if obj.row == "lower" {
+                    obj.rect = MessageField::some(make_rect(0, 0, 1000, 1000));
+                }
+            }
+        }
+        // Replace each row's `outp` contacts with two vertically stacked pins on
+        // the same `(layer, x)` at `upper_ys` / `lower_ys`.
+        rows.objects.retain(|o| {
+            !(o.role.as_known() == Some(Role::SUPPORT)
+                && (o.name.contains(".X7.l") || o.name.contains(".X9.l")))
+        });
+        for row in &mut rows.rows {
+            if row.name == "upper" {
+                row.contacts.retain(|c| c.name != "upper.X7.l");
+                row.contacts.push(make_contact(
+                    "upper.X7.l.0",
+                    "outp",
+                    "m3",
+                    upper_ys[0].0,
+                    upper_ys[0].1,
+                ));
+                row.contacts.push(make_contact(
+                    "upper.X7.l.1",
+                    "outp",
+                    "m3",
+                    upper_ys[1].0,
+                    upper_ys[1].1,
+                ));
+                rows.objects.push(make_support(
+                    "upper",
+                    "upper.X7.l.0",
+                    upper_ys[0].0,
+                    upper_ys[0].1,
+                ));
+                rows.objects.push(make_support(
+                    "upper",
+                    "upper.X7.l.1",
+                    upper_ys[1].0,
+                    upper_ys[1].1,
+                ));
+            } else if row.name == "lower" {
+                row.contacts.retain(|c| c.name != "lower.X9.l");
+                row.contacts.push(make_contact(
+                    "lower.X9.l.0",
+                    "outp",
+                    "m3",
+                    lower_ys[0].0,
+                    lower_ys[0].1,
+                ));
+                row.contacts.push(make_contact(
+                    "lower.X9.l.1",
+                    "outp",
+                    "m3",
+                    lower_ys[1].0,
+                    lower_ys[1].1,
+                ));
+                rows.objects.push(make_support(
+                    "lower",
+                    "lower.X9.l.0",
+                    lower_ys[0].0,
+                    lower_ys[0].1,
+                ));
+                rows.objects.push(make_support(
+                    "lower",
+                    "lower.X9.l.1",
+                    lower_ys[1].0,
+                    lower_ys[1].1,
+                ));
+            }
+        }
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)
+    };
+
+    // 1. Reflected heights: upper [2100,2200] <-> lower [800,900], upper [2800,2900] <-> lower [100,200].
+    let ok = run_with_pin_ys([(2100, 2200), (2800, 2900)], [(100, 200), (800, 900)])
+        .expect("reflected vertically stacked pins match one-to-one");
+    let outp_pairs: Vec<(&str, &str)> = ok
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|g| g.pins.iter())
+        .filter(|p| p.first.contains(".l.") || p.second.contains(".l."))
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert_eq!(
+        outp_pairs,
+        vec![
+            ("upper.X7.l.0", "lower.X9.l.1"),
+            ("upper.X7.l.1", "lower.X9.l.0"),
+        ],
+        "must pair bottom-of-upper with top-of-lower and top-of-upper with bottom-of-lower"
+    );
+
+    // 2. Unreflected / ambiguous stacked pins: upper [2100,2200] & [2300,2400]
+    //    vs lower [100,200] & [300,400] -> refused cleanly rather than guessing.
+    let err = run_with_pin_ys([(2100, 2200), (2300, 2400)], [(100, 200), (300, 400)])
+        .expect_err("unreflected ambiguous stacked pins must be refused");
+    assert!(
+        err.iter()
+            .any(|m| m.contains("cannot pair the cell pins") && m.contains("one-to-one")),
+        "expected ambiguity diagnostic, got: {err:?}"
+    );
 }

@@ -68,7 +68,7 @@ use graph_rust_proto::ledare::routing::{
     node,
     segment::Direction as SegmentDir,
 };
-use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
+use placed_rust_proto::ledare::rows::{Contact, Rows, gap, object::Role};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Span;
 use stick_frontend::variant::{
@@ -160,6 +160,141 @@ fn mirrored(a: &Rect, b: &Rect, mirror: Mirror) -> bool {
                 && (!mirror.level || (a.y0 == b.y0 && a.y1 == b.y1))
         }
     }
+}
+
+/// A placed cell pin candidate from one side of a paired set, for one-to-one
+/// reflected-placement matching (`match_cell_pins`).
+struct CellPinCandidate<'a> {
+    name: &'a str,
+    window: Rect,
+    layer: &'a str,
+}
+
+/// Diagnostic returned when multiple cell pins share `(layer, x)` and cannot
+/// be uniquely resolved one-to-one by reflected vertical placement.
+struct CellPinAmbiguity {
+    names: BTreeSet<String>,
+    message: String,
+}
+
+/// Matches cell pins of two paired sets one-to-one under `mirror`, using the
+/// reflected vertical placement (`bounds_y`: `(ay0, ay1, by0, by1)` of the two
+/// paired rows' bounds) whenever multiple candidates share `(layer, x)` under
+/// `mirror_y` or `half_turn`. Returns matched `(first, second)` contact names,
+/// or an ambiguity diagnostic if multiple candidates cannot be resolved
+/// one-to-one.
+fn match_cell_pins<'a>(
+    statement: &str,
+    a_pins: &[CellPinCandidate<'a>],
+    b_pins: &[CellPinCandidate<'a>],
+    mirror: Mirror,
+    bounds_y: Option<(i64, i64, i64, i64)>,
+) -> Result<Vec<(&'a str, &'a str)>, CellPinAmbiguity> {
+    // Partition `a_pins` by the coordinates that `images` compares, keeping
+    // the input's order.
+    type BucketKey<'b> = (&'b str, i64, i64, Option<(i64, i64)>);
+    let key_of = |c: &CellPinCandidate<'a>| -> BucketKey<'a> {
+        (
+            c.layer,
+            c.window.x0,
+            c.window.x1,
+            mirror.level.then_some((c.window.y0, c.window.y1)),
+        )
+    };
+    let mut keys: Vec<BucketKey<'a>> = Vec::new();
+    let mut groups: BTreeMap<BucketKey<'a>, Vec<&CellPinCandidate<'a>>> = BTreeMap::new();
+    for p in a_pins {
+        if p.name.is_empty() {
+            continue;
+        }
+        let k = key_of(p);
+        groups
+            .entry(k)
+            .or_insert_with(|| {
+                keys.push(k);
+                Vec::new()
+            })
+            .push(p);
+    }
+    let reflected_y = |p: &Rect, q: &Rect| -> bool {
+        if mirror.level {
+            return p.y0 == q.y0 && p.y1 == q.y1;
+        }
+        let Some((ay0, ay1, by0, by1)) = bounds_y else {
+            return false;
+        };
+        if ay1 - ay0 != by1 - by0 {
+            return false;
+        }
+        let twice_y = ay0 + by1;
+        p.y0 + q.y1 == twice_y && p.y1 + q.y0 == twice_y
+    };
+    let mut out: Vec<(&'a str, &'a str)> = Vec::new();
+    for key in keys {
+        let ps = &groups[&key];
+        let qs: Vec<&CellPinCandidate<'a>> = b_pins
+            .iter()
+            .filter(|q| {
+                !q.name.is_empty() && images(&ps[0].window, ps[0].layer, &q.window, q.layer, mirror)
+            })
+            .collect();
+        if qs.is_empty() {
+            continue;
+        }
+        if ps.len() == 1 && qs.len() == 1 {
+            out.push((ps[0].name, qs[0].name));
+            continue;
+        }
+        let mut matched: Vec<(&'a str, &'a str)> = Vec::new();
+        let mut used_q: BTreeSet<&str> = BTreeSet::new();
+        let mut ambiguous = false;
+        for p in ps {
+            let hits: Vec<&&CellPinCandidate<'a>> = qs
+                .iter()
+                .filter(|q| reflected_y(&p.window, &q.window))
+                .collect();
+            match hits.as_slice() {
+                [] => {}
+                [q] => {
+                    if !used_q.insert(q.name) {
+                        ambiguous = true;
+                        break;
+                    }
+                    matched.push((p.name, q.name));
+                }
+                _ => {
+                    ambiguous = true;
+                    break;
+                }
+            }
+        }
+        if ambiguous || matched.is_empty() {
+            let mut names: BTreeSet<String> = BTreeSet::new();
+            let list = |items: &[&CellPinCandidate<'_>]| -> String {
+                items
+                    .iter()
+                    .map(|c| format!("`{}`", c.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            for c in ps.iter().chain(qs.iter()) {
+                names.insert(c.name.to_string());
+            }
+            return Err(CellPinAmbiguity {
+                names,
+                message: format!(
+                    "`{statement}` cannot pair the cell pins {} with {} one-to-one on {}: \
+                     multiple pins share the same mirrored x interval and layer and their \
+                     reflected vertical placements do not uniquely identify mirror partners",
+                    list(ps),
+                    list(&qs),
+                    ps[0].layer,
+                ),
+            });
+        }
+        out.extend(matched);
+    }
+    Ok(out)
 }
 
 /// The window that `mirror` makes the image of window `a`: across x the
@@ -711,6 +846,7 @@ impl Expander<'_> {
         let mut heads_seen: BTreeSet<(String, String)> = BTreeSet::new();
         let mut cell_pins: Vec<(String, String)> = Vec::new();
         let mut cell_pins_seen: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut cell_pin_ambiguity_seen: BTreeSet<BTreeSet<String>> = BTreeSet::new();
         let mut push_cell_pin = |first: &str, second: &str| {
             if first.is_empty() || second.is_empty() || first == second {
                 return;
@@ -768,11 +904,12 @@ impl Expander<'_> {
                             }
                         }
                     }
-                    // Two sets of rows of cells that it pairs: each pin with
-                    // the image set's at its mirror place on its layer as
-                    // placed (`images`), whether joined through a via, on its
-                    // own metal, or passed through on paired bands
-                    // (`Expanded.cell_pin_pairs`).
+                    // Two sets of rows of cells that it pairs: match their pins
+                    // one-to-one at their mirror places on their layer as
+                    // placed (`match_cell_pins`), using the rows' reflected
+                    // vertical bounds when multiple pins share `(layer, x)`
+                    // under `mirror_y` or `half_turn`, and refusing if still
+                    // ambiguous (`Expanded.cell_pin_pairs`).
                     let is_cell_band = |set: &Set| {
                         matches!(
                             self.variant.thing(self.lines.band(set.of.band)).def,
@@ -780,31 +917,77 @@ impl Expander<'_> {
                         )
                     };
                     if is_cell_band(set) && is_cell_band(other) {
-                        if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) {
-                            for p in &x.nodes {
-                                if let Some(q) = y.nodes.iter().find(|q| {
-                                    images(&p.window, &p.layer, &q.window, &q.layer, mirror)
-                                }) {
-                                    push_cell_pin(&p.contact, &q.contact);
-                                }
-                            }
-                        }
-                        if a.line == Line::Line(set.of.band) && b.line == Line::Line(other.of.band)
+                        let bound_of = |set: &Set| -> Option<(i64, i64)> {
+                            let band = self.lines.band(set.of.band);
+                            let label = self.variant.thing(band).label.as_deref()?;
+                            let rect = self.placed.object(label, Role::BOUND)?.rect.as_option()?;
+                            Some((rect.y0, rect.y1))
+                        };
+                        let bounds_y = if mirror.level {
+                            None
+                        } else {
+                            bound_of(set)
+                                .zip(bound_of(other))
+                                .map(|((ay0, ay1), (by0, by1))| (ay0, ay1, by0, by1))
+                        };
+                        let matched = if a.line == Line::Line(set.of.band)
+                            && b.line == Line::Line(other.of.band)
                         {
+                            let ours = self.contacts_of(set);
                             let theirs = self.contacts_of(other);
-                            for p in self.contacts_of(set) {
-                                if let Some(q) = theirs.iter().find(|q| {
-                                    images(
-                                        &window(p),
-                                        contacts::layer_of(p),
-                                        &window(q),
-                                        contacts::layer_of(q),
-                                        mirror,
-                                    )
-                                }) {
-                                    push_cell_pin(&p.name, &q.name);
+                            let a_cands: Vec<CellPinCandidate<'_>> = ours
+                                .iter()
+                                .map(|p| CellPinCandidate {
+                                    name: p.name.as_str(),
+                                    window: window(p),
+                                    layer: contacts::layer_of(p),
+                                })
+                                .collect();
+                            let b_cands: Vec<CellPinCandidate<'_>> = theirs
+                                .iter()
+                                .map(|q| CellPinCandidate {
+                                    name: q.name.as_str(),
+                                    window: window(q),
+                                    layer: contacts::layer_of(q),
+                                })
+                                .collect();
+                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror, bounds_y))
+                        } else if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b))
+                        {
+                            let a_cands: Vec<CellPinCandidate<'_>> = x
+                                .nodes
+                                .iter()
+                                .map(|p| CellPinCandidate {
+                                    name: p.contact.as_str(),
+                                    window: p.window.clone(),
+                                    layer: p.layer.as_str(),
+                                })
+                                .collect();
+                            let b_cands: Vec<CellPinCandidate<'_>> = y
+                                .nodes
+                                .iter()
+                                .map(|q| CellPinCandidate {
+                                    name: q.contact.as_str(),
+                                    window: q.window.clone(),
+                                    layer: q.layer.as_str(),
+                                })
+                                .collect();
+                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror, bounds_y))
+                        } else {
+                            None
+                        };
+                        match matched {
+                            Some(Ok(found)) => {
+                                for (p, q) in found {
+                                    push_cell_pin(p, q);
                                 }
                             }
+                            Some(Err(err)) => {
+                                if cell_pin_ambiguity_seen.insert(err.names) {
+                                    self.fail(s.range, err.message);
+                                }
+                            }
+                            None => {}
                         }
                     }
                     let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
