@@ -124,7 +124,7 @@ py_test(
 # calls, and rejected non-empty klu_solve error returns before touching RHS vs
 # empty-matrix success) plus end-to-end ngspice CLI tests (standalone repro deck
 # klu_refactor_rgrowth_repro.cir against SPARSE, decaying-diagonal recovery,
-# static and step-jump Wilkinson escalation across 0.1 / 0.5 / 1.0 and explicit
+# static and step-jump Wilkinson escalation across 0.5 / 1.0 and explicit
 # pivrel, equal-pivot N=56 eps=1.0 OP and transient rejection, .tf rejection at
 # CKTop and both SMPsolve sites, 6e307-scaled N=26 eps=1.0 OP, pure-digital
 # XSPICE empty-matrix KLU success, klu_refine DC isolation and unrefined DC

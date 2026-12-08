@@ -411,10 +411,13 @@ freeing the previous `KLUmatrixNumeric` so an allocation failure
 (`KLU_OUT_OF_MEMORY` -> `E_NOMEM`) or singular replacement (`KLU_SINGULAR` ->
 `E_SINGULAR`) never leaves `KLUmatrixNumeric` null (and `NIiter` sets
 `NISHOULDREORDER` on KLU `SMPluFac` errors), retains the highest measured
-`rgrowth` across `saved_tol` and `{0.1, 0.5, 1.0}` (skipping values
-`<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted, and always
-restores `Common->tol`. If no valid positive `rgrowth` is obtained, `SMPluFac`
-or `SMPreorder` returns `E_BADMATRIX`. If the ladder is exhausted with severe
+`rgrowth` across `saved_tol` and `{0.5, 1.0}` (skipping values `<= saved_tol`;
+`0.1` is omitted because its looser `1/tol = 10` multiplier bound can clear
+`rgrowth >= 1e-2` marginally while leaving linear solves inaccurate enough to
+stall Newton on dense extracted RC meshes, without saving fill-in over `0.5`)
+until `rgrowth >= 1e-2` or the ladder is exhausted, and always restores
+`Common->tol`. If no valid positive `rgrowth` is obtained, `SMPluFac` or
+`SMPreorder` returns `E_BADMATRIX`. If the ladder is exhausted with severe
 growth remaining (`0 < rgrowth < 1e-4`), the patch updates `KLUrgrowthFloor` to
 `max(DBL_MIN, 1e-2 * rg_post)` and arms a row-normalized componentwise residual
 check in `SMPsolve` (`|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i`, scaling each row
@@ -444,10 +447,11 @@ returns before touching `RHS` vs empty-matrix and pure-digital XSPICE success,
 equal-pivot exhausted-ladder OP and transient rejection (`N = 56, eps = 1.0` vs
 `N = 26, eps = 1.0`), `.tf` rejection across `CKTop` and both `SMPsolve` sites,
 the standalone reproducer against SPARSE, decaying-diagonal recovery, static and
-step-jump Wilkinson escalations across `{0.1, 0.5, 1.0}` and explicit `pivrel`,
-`klu_refine` DC isolation and unrefined DC protection, and healthy RC transient
-parity. Like `op_soundness.patch` and `klu_refine.patch`, this patch changes the
-simulator binary, so every simulation reruns; not upstreamed.
+step-jump Wilkinson escalations across `{0.5, 1.0}` (including skipping `0.1`
+and explicit `pivrel`), `klu_refine` DC isolation and unrefined DC protection,
+and healthy RC transient parity. Like `op_soundness.patch` and
+`klu_refine.patch`, this patch changes the simulator binary, so every simulation
+reruns; not upstreamed.
 
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,

@@ -35,7 +35,7 @@ klu_escalate_factor allocates each candidate klu_factor before freeing the
 previous KLUmatrixNumeric so an allocation failure (KLU_OUT_OF_MEMORY ->
 E_NOMEM) or singular replacement (KLU_SINGULAR -> E_SINGULAR) never leaves
 KLUmatrixNumeric NULL, always restores Common->tol, and retains the highest
-measured rgrowth across saved_tol and {0.1, 0.5, 1.0} (skipping rungs
+measured rgrowth across saved_tol and {0.5, 1.0} (skipping rungs
 <= saved_tol) until rgrowth >= 1e-2 or the ladder is exhausted. If no valid
 positive rgrowth is obtained, SMPluFac/SMPreorder returns E_BADMATRIX. If the
 ladder is exhausted with severe growth still present (0 < rgrowth < 1e-4),
@@ -162,8 +162,8 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +klu_escalate_factor (KLUmatrix *klu, int try_saved_first,
 +                     int initial_rg_valid, double initial_rg)
 +{
-+    static const double tol_ladder[] = { 0.1, 0.5, 1.0 } ;
-+    double trials[4] ;
++    static const double tol_ladder[] = { 0.5, 1.0 } ;
++    double trials[3] ;
 +    size_t ntrials = 0 ;
 +    size_t step, t ;
 +    double saved_tol ;

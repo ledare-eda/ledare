@@ -1793,6 +1793,7 @@ the user chose to carry the patch (frame fill proposal, step 15):
   `ss 27 °C 3.63 V`, `ss -40 °C 3.63 V`) solve the full 225 ns in 2.97–3.30 s
   (SPARSE 3.21–3.35 s), taking 1 trip per deck (at `tol = 0.1`, never `0.5` or
   `1.0`) and agreeing with SPARSE within `6.20e-8 V` and `4.11e-11 A`.
+
 - *`sky130A`* (6,625 equations; 15,046 extracted R from 0.002 Ω to 220 GΩ; 2,986
   C; 335 X): on unpatched KLU, all 6 corners tested aborted at
   `t ≈ 3e-19–2.3e-17 s` (`Timestep too small`, `klu_rgrowth` falling to
@@ -1818,6 +1819,29 @@ the user chose to carry the patch (frame fill proposal, step 15):
   (`gf180mcuD` 3.34 s vs 2.31 s, `sky130A` 55.67 s vs 88.08 s), the patch takes
   0 trips and matches SPARSE within `3.70e-6` and `8.46e-5`.
 
+- *`sky130A` smaller extracted netlists (step 16 / step 20):* under Magic's
+  `extresist prune 1e-3` with tap resistance 0 (`3,669` equations, resistors
+  from `0.002 Ω` to `788 kΩ`) and `prune 1e-4` with tap resistance 0 (`3,701`
+  equations), the dense `ibias` and `vdd` meshes fail `rgrowth` at `tol = 1e-3`
+  (`1.5e-6`–`1.7e-4`) and previously stopped at `tol = 0.1` by marginally
+  clearing `1e-2` (`rgrowth = 1.5e-2`–`3.8e-2`). Because `klu_rgrowth` bounds
+  growth in `U` while `tol = 0.1` still permits `L` multipliers up to
+  `1/tol = 10` (5× looser than `0.5`), the marginally accurate solves drove
+  Newton to 2–6.6× SPARSE's iteration count (`16,955`–`60,022` iterations, up to
+  `356` rejected timepoints) and timed out `fs_hl -40 °C 1.62 V`
+  (`prune1e-3_tap0`) past 900 s, even though `tol = 0.1` already incurred
+  85–120% of `0.5`'s LU fill-in (`284,721` total non-zeros on `sf_ll`
+  `prune1e-3_tap0` against `237,814` at `0.5`). Dropping `0.1` so the ladder
+  steps straight to `{0.5, 1.0}` raises `rgrowth` to `0.32`–`0.61` with 4
+  `klu_factor` evaluations instead of 7 per deck; across all four corners
+  (`fs_hl -40 °C 1.62 V`, `sf_ll 27 °C 1.8 V`, `ss_ll 125 °C 1.62 V`,
+  `tt 27 °C 1.8 V`) full 225 ns `prune1e-3_tap0` solves in 45.4–49.1 s (faster
+  than SPARSE's 49.3–95.8 s) with exact SPARSE iteration counts
+  (`9,045`–`9,087`, 0 rejected) and `<= 4.98e-8 V` / `<= 1.72e-12 A` difference
+  against SPARSE, and `prune1e-4_tap0` solves in 68.6–80.0 s (down from
+  86.3–486.0 s) with exact SPARSE iterations (0 rejected) and `<= 5.22e-8 V`
+  against SPARSE.
+
 *Mechanism and chosen thresholds (`src/include/ngspice/klu.h`,
 `src/include/ngspice/smpdefs.h`, `src/maths/KLU/klusmp.c`,
 `src/maths/sparse/spsmp.c`, `src/maths/ni/niiter.c`,
@@ -1834,7 +1858,7 @@ each candidate `klu_factor` before freeing the previous `KLUmatrixNumeric` so an
 allocation failure (`KLU_OUT_OF_MEMORY` -> `E_NOMEM`) or singular replacement
 (`KLU_SINGULAR` -> `E_SINGULAR`) never leaves `KLUmatrixNumeric` null (and
 `NIiter` sets `NISHOULDREORDER` on KLU `SMPluFac` errors), retains the highest
-measured `rgrowth` across `saved_tol` and `{0.1, 0.5, 1.0}` (skipping rungs
+measured `rgrowth` across `saved_tol` and `{0.5, 1.0}` (skipping rungs
 `<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted, and always
 restores `Common->tol` (including on error paths). If no valid positive
 `rgrowth` is obtained, `SMPluFac`/`SMPreorder` returns `E_BADMATRIX`. If the
@@ -1858,9 +1882,11 @@ observed across the 9 existing post-layout blocks checked (`>= 1.24e-3`, 0
 trips; even if a rare corner dips toward the `1.9e-6` transient floor seen in
 the 2026-12-06 9,090-request survey above, re-pivoting once is safe and catches
 pivot collapse before stalling); the 100× relative drop (`1e-2 * rg`) catches
-`sky130A`'s mid-ramp collapse (`0.365` to `1.29e-3`); the `{0.1, 0.5, 1.0}`
-ladder targeting `1e-2` stops at `0.1` on `gf180mcuD` (avoiding `0.5`'s
-fill-in), reaches `0.5` on `sky130A`, and falls back to strict partial pivoting
+`sky130A`'s mid-ramp collapse (`0.365` to `1.29e-3`); the `{0.5, 1.0}` ladder
+targeting `1e-2` preserves fresh pivoting at stock `saved_tol = 1e-3` where that
+reaches `>= 1e-2`, skips the marginal `0.1` rung straight to `0.5` where stock
+tolerance fails (avoiding both marginal `tol = 0.1` Newton stalls and a wasted
+`klu_factor(0.1)` call per trip), and falls back to strict partial pivoting
 (`1.0`) if needed; and skipping while `CKTkluRefineActive == 1` preserves
 bit-identity during DC dynamic gmin stepping (where the 2026-12-06 survey logged
 `rgrowth < 1e-9` in 723 of 7,680 sessions, including `miller_ota` at `1e-9` and
@@ -1917,8 +1943,22 @@ vs empty-matrix and pure-digital XSPICE success, equal-pivot exhausted-ladder OP
 and transient rejection (`N = 56, eps = 1.0` vs `N = 26, eps = 1.0`), `.tf`
 rejection across `CKTop` and both `SMPsolve` sites, the standalone reproducer
 against SPARSE, decaying-diagonal recovery at stock `pivrel`, static and
-step-jump Wilkinson escalations across `{0.1, 0.5, 1.0}` and explicit `pivrel`,
-unrefined DC protection and `klu_refine` DC isolation, and healthy RC parity.
+step-jump Wilkinson escalations across `{0.5, 1.0}` (including skipping `0.1`
+and explicit `pivrel`), unrefined DC protection and `klu_refine` DC isolation,
+and healthy RC parity. Under step 20's `{0.5, 1.0}` ladder relative to step 15's
+`{0.1, 0.5, 1.0}` ladder: the 60-deck non-tripping post-layout sample stays
+60/60 bit-identical; `strongarm_four_tracks` `sky130A` post-layout stays 160/160
+bit-identical (`//blocks/strongarm:strongarm_four_tracks_sky130A_postlayout`
+cache-hit against step 15, since all 93 trips stop at `tol = 1e-3` with
+`rgrowth >= 0.9991`, `lunz = 7,615`–`7,921` unchanged);
+`klu_refactor_rgrowth_repro.cir` stays digit-for-digit identical (`62` rows,
+`lunz = 59` unchanged, 4 `klu_factor` evaluations instead of 5); and on
+pre-layout `fd_ota` (both `//blocks/fd_ota:fd_ota_gf180mcuD` and
+`//blocks/fd_ota:fd_ota_sky130A` passing with zero pass/fail changes), only the
+subset of `switched_capacitor_step` transients that previously stopped at
+`tol = 0.1` moves to `0.5` (3/40 in the first-40 `gf180mcuD` sample with
+`max|ΔV| = 7.56e-13 V` and `lunz = 174`–`177` unchanged; 8/40 in the first-40
+`sky130A` sample with `max|ΔV| = 2.58e-11 V` and `lunz = 414`–`419` unchanged).
 
 *Limits:* changing the simulator binary reruns every simulation on the merge
 train. On `fd_ota` `sky130A`, `tol = 0.5` expands LU fill-in to ~1.1 M non-zeros
@@ -1928,9 +1968,30 @@ across 900 decks), which is a separate performance concern. `klu_rgrowth` skips
 in `NIconvTest`), and complex `SMPcLUfac` (AC/noise) is not checked.
 
 *Rejected:* re-factoring at stock `pivrel = 1e-3` alone (keeps the bad diagonal
-pivots on both `fd_ota` PDKs); an absolute `1e-4` floor without the 100×
-relative drop check (stalls `fd_ota` `sky130A` `tt -40 °C` and `ss` when
-`rgrowth` drops 283× from `0.365` to `1.29e-3`); `klu_rcond`
+pivots on both `fd_ota` PDKs); keeping `0.1` in `{0.1, 0.5, 1.0}` with
+`target = 1e-2` (traps `fd_ota` `sky130A` `prune1e-3_tap0` and `prune1e-4_tap0`
+at marginal `rgrowth = 1.5e-2`–`3.8e-2`, stalling Newton 2–6.6× and timing out
+`fs_hl` past 900 s without saving fill-in over `0.5`); raising
+`KLU_RGROWTH_FACTOR_TARGET` to `0.1` across all trials including `saved_tol`
+(forces unnecessary escalation on decks where fresh pivoting at stock
+`tol = 1e-3` recovers `0.01 <= rgrowth < 0.1` — moving 12/15 tripping `fd_ota`
+`gf180mcuD` and 4/14 tripping `fd_ota` `sky130A` pre-layout decks and inflating
+factor evaluations `18 -> 30` and `24 -> 28` — while still wasting 3
+`klu_factor(0.1)` evaluations per `fd_ota` `sky130A` extracted deck); a two-tier
+target (`1e-2` on `saved_tol`, `0.1` on escalated rungs `{0.1, 0.5, 1.0}`, which
+adds an asymmetric second target threshold, still wastes 3 `klu_factor(0.1)`
+calls per `fd_ota` `sky130A` deck, saves zero fill-in on any measured circuit —
+identical `lunz` on pre-layout and repro, equal or higher `totalnz` on
+`sf_ll`/`tt` `prune1e-3_tap0` and `fs_hl` `prune1e-4_tap0`, and 92% of `0.5`'s
+`lunz` on `prune0_tap1` — and leaves `tol = 0.1` with `|L_ij| <= 10` in the
+ladder as a trap for a future mesh landing slightly above `rgrowth = 0.1`);
+convergence-based escalation on rejected timepoints or Newton iteration counts
+(`sf_ll` and `ss_ll` `prune1e-3_tap0` took `16,955`–`20,010` iterations with
+zero rejected timepoints so a rejection trigger misses them, while a low
+per-step iteration trigger would false-trigger on healthy switching transients
+and couple `NIiter`/`DCtran` into `klusmp.c`); an absolute `1e-4` floor without
+the 100× relative drop check (stalls `fd_ota` `sky130A` `tt -40 °C` and `ss`
+when `rgrowth` drops 283× from `0.365` to `1.29e-3`); `klu_rcond`
 (`min|diag(U)|/max|diag(U)|`, which reflects circuit impedance range rather than
 pivot growth and trips on healthy wide-dynamic-range circuits); raising `pivrel`
 globally (penalizes every healthy extracted block's fill-in and runtime, as the

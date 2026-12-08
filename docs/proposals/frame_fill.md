@@ -214,6 +214,24 @@ and of the reports cited. Built so far across these pull requests:
   reproducer `third_party/ngspice/klu_refactor_rgrowth_repro.cir`) and recorded
   in `ledare/toolbox/ngspice/docs/decisions.md`.
 
+<!-- steps 16-19 land from their own branches. -->
+
+- **step 20:** KLU's escalation steps skip the marginal `0.1` tolerance
+  (`tol_ladder` narrowed from `{0.1, 0.5, 1.0}` to `{0.5, 1.0}`, keeping
+  `KLU_RGROWTH_FACTOR_TARGET = 1e-2`). Eliminates the marginal `tol = 0.1`
+  Newton stalls on `fd_ota`'s smaller `sky130A` extracted netlists
+  (`prune1e-3_tap0` solves all four corners in 45.4–49.1 s at exact SPARSE
+  iteration counts `9,045`–`9,087` with 0 rejected timepoints and `<= 4.98e-8 V`
+  vs SPARSE, down from 66–184 s and a >900 s timeout on `fs_hl`;
+  `prune1e-4_tap0` solves all four corners in 68.6–80.0 s, down from 86–486 s),
+  leaves the 60-deck non-tripping sample and `strongarm_four_tracks` `sky130A`
+  post-layout (160/160 decks) bit-identical to step 15, leaves
+  `klu_refactor_rgrowth_repro.cir` digit-for-digit identical with 4 factor
+  evaluations instead of 5, and moves only the `fd_ota` pre-layout transient
+  subset that previously stopped at `0.1` (`<= 2.58e-11 V`, unchanged fill-in).
+  Regressed by `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
+  `ledare/toolbox/ngspice/docs/decisions.md`.
+
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
 right where its rows have an axis and top to bottom where its symmetry
@@ -2665,6 +2683,44 @@ it, but the diagram's rows and tracks are fixed in its text.
 
       Adopted and recorded in
       [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
+
+<!-- Steps 17-19 land from their own branches. -->
+
+20. **KLU's escalation steps skip the marginal tolerance.** Drops the `0.1` step
+    from `klu_escalate_factor`'s ladder in
+    `third_party/ngspice/klu_refactor_rgrowth.patch` so escalation runs through
+    `{0.5, 1.0}` while keeping `KLU_RGROWTH_FACTOR_TARGET = 1e-2` and fresh
+    factorization at `saved_tol` unchanged. On step 16's smaller `fd_ota`
+    `sky130A` extracted netlists (`extresist prune 1e-3` / `1e-4` with tap
+    resistance 0, `3,669`–`3,701` equations), `tol = 0.1` marginally cleared
+    `1e-2` (`rgrowth = 1.5e-2`–`3.8e-2`) while admitting `L` multipliers up to
+    `1/tol = 10` and already paying 85–120% of `0.5`'s LU fill-in, causing
+    2–6.6× SPARSE's Newton iterations (`16,955`–`60,022`, up to `356` rejected
+    timepoints) and a >900 s timeout on `fs_hl -40 °C 1.62 V`. Stepping directly
+    to `0.5` solves all four `prune1e-3_tap0` corners in 45.4–49.1 s (faster
+    than SPARSE's 49.3–95.8 s) and all four `prune1e-4_tap0` corners in
+    68.6–80.0 s (down from 86.3–486.0 s) with exact SPARSE iteration counts
+    (`9,045`–`9,087`, 0 rejected), `<= 5.22e-8 V` vs SPARSE, and 4 `klu_factor`
+    evaluations instead of 7 per deck. Compared with step 15
+    (`{0.1, 0.5, 1.0}`): all 60 non-tripping sampled extracted post-layout decks
+    across 13 block–PDK pools and all 160 `strongarm_four_tracks` `sky130A`
+    post-layout decks stay bit-identical (`strongarm_four_tracks`'s 93 trips
+    stop at `tol = 1e-3` with `rgrowth >= 0.9991`, `lunz = 7,615`–`7,921`
+    unchanged); `klu_refactor_rgrowth_repro.cir` stays digit-for-digit identical
+    (`62` rows, `lunz = 59` unchanged, 4 evaluations vs 5); and pre-layout
+    `fd_ota` passes on both PDKs (`//blocks/fd_ota:fd_ota_gf180mcuD` and
+    `//blocks/fd_ota:fd_ota_sky130A`) with only the subset of transients that
+    previously landed on `0.1` moving to `0.5` (`max|ΔV| = 7.56e-13 V` on
+    `gf180mcuD`, `2.58e-11 V` on `sky130A`, with unchanged `lunz = 174`–`177`
+    and `414`–`419`). Preferred over raising `KLU_RGROWTH_FACTOR_TARGET` to
+    `0.1` globally (which forces healthy `saved_tol` recoveries on `fd_ota`
+    pre-layout to escalate unnecessarily), a two-tier `1e-2`/`0.1` target (which
+    adds an asymmetric threshold, wastes 3 `klu_factor(0.1)` calls per deck,
+    saves zero fill-in on any measured circuit, and leaves `0.1` as a future
+    trap), and convergence-based escalation (which misses `sf_ll`/`ss_ll` with 0
+    rejected timepoints or risks false triggers on healthy switching edges).
+    Regressed by `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded
+    in `ledare/toolbox/ngspice/docs/decisions.md`.
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
