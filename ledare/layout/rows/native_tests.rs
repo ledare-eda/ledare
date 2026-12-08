@@ -5007,9 +5007,20 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
             ..Default::default()
         };
     let devices: Devices = [
+        // Narrow flared widths (220..355 nm) place cleanly on gf180mcuD.
+        (
+            "MP_FLARE".into(),
+            make(Polarity::PMOS, "vdd", "out", "vdd", 300, 2),
+        ),
+        (
+            "MN_FLARE".into(),
+            make(Polarity::NMOS, "vss", "out", "vss", 220, 2),
+        ),
+        // Widths below minimum diffusion width (220 nm on gf180mcuD) are
+        // reported together across all rows and frames.
         (
             "MP1".into(),
-            make(Polarity::PMOS, "vdd", "out", "vdd", 300, 2),
+            make(Polarity::PMOS, "vdd", "out", "vdd", 215, 2),
         ),
         (
             "MP2".into(),
@@ -5017,22 +5028,22 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         ),
         (
             "MN1".into(),
-            make(Polarity::NMOS, "vss", "out", "vss", 250, 2),
+            make(Polarity::NMOS, "vss", "out", "vss", 200, 2),
         ),
         (
             "MN2".into(),
-            make(Polarity::NMOS, "vss", "out", "vss", 220, 2),
+            make(Polarity::NMOS, "vss", "out", "vss", 180, 2),
         ),
         (
             "MN3".into(),
-            make(Polarity::NMOS, "vss", "out", "vss", 280, 1),
+            make(Polarity::NMOS, "vss", "out", "vss", 210, 1),
         ),
-        // For impossible ~ join with narrow fingers: M_A has both ends on a,
-        // M_B has ends on b and vss (no shared net).
-        ("M_A".into(), make(Polarity::NMOS, "vss", "a", "a", 250, 1)),
+        // For impossible ~ join with below-min-diff fingers: M_A has both ends
+        // on a, M_B has ends on b and vss (no shared net).
+        ("M_A".into(), make(Polarity::NMOS, "vss", "a", "a", 200, 1)),
         (
             "M_B".into(),
-            make(Polarity::NMOS, "vss", "b", "vss", 250, 1),
+            make(Polarity::NMOS, "vss", "b", "vss", 200, 1),
         ),
     ]
     .into_iter()
@@ -5098,15 +5109,37 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
     let problem = |path: &str, device: &str, width: i64, least: i64| Problem {
         path: path.into(),
         wrong: format!(
-            "{device} has fingers {width} nm wide, too narrow for contacts on gf180mcuD \
-             (at least {least} nm)"
+            "{device} has fingers {width} nm wide, narrower than minimum diffusion width on \
+             gf180mcuD (at least {least} nm)"
         ),
         valid: format!("widen its fingers to at least {least} nm"),
     };
 
-    // Single frame: two transistor rows, multiple widths (300, 250, 220 nm),
-    // one passing width (360 nm), and MN1 repeated across the mirror axis
-    // (listed once for that row).
+    // Flared narrow widths (220 nm, 300 nm) place cleanly on gf180mcuD.
+    let flared_rows = vec![
+        tap("vdd", "vdd"),
+        mos(
+            "pmos",
+            &["MP_FLARE", "MP2"],
+            None,
+            "up",
+            Some("sampler.stk:8"),
+        ),
+        mos(
+            "nmos",
+            &["MN_FLARE"],
+            Some(&["MN_FLARE"]),
+            "down",
+            Some("sampler.stk:9"),
+        ),
+        tap("vss", "vss"),
+    ];
+    place(&given, &flared_rows, &[], None, &[], &[], &[])
+        .expect("220 nm and 300 nm flare cleanly on gf180mcuD");
+
+    // Single frame: two transistor rows, multiple below-min-diff widths
+    // (215, 200, 180, 210 nm), one passing width (360 nm), and MN1 repeated
+    // across the mirror axis (listed once for that row).
     let single_rows = vec![
         tap("vdd", "vdd"),
         mos("pmos", &["MP1", "MP2"], None, "up", Some("sampler.stk:10")),
@@ -5125,10 +5158,10 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         err,
         Failure::Problems {
             problems: vec![
-                problem("rows[1]", "MP1", 300, 360),
-                problem("rows[2]", "MN1", 250, 360),
-                problem("rows[2]", "MN2", 220, 360),
-                problem("rows[3]", "MN3", 280, 360),
+                problem("rows[1]", "MP1", 215, 220),
+                problem("rows[2]", "MN1", 200, 220),
+                problem("rows[2]", "MN2", 180, 220),
+                problem("rows[3]", "MN3", 210, 220),
             ],
             frame: String::new(),
             index: 0,
@@ -5170,14 +5203,14 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         err,
         Failure::FramesProblems(vec![
             FrameProblems {
-                problems: vec![problem("rows[1]", "MP1", 300, 360)],
+                problems: vec![problem("rows[1]", "MP1", 215, 220)],
                 frame: "left".into(),
                 index: 0,
             },
             FrameProblems {
                 problems: vec![
-                    problem("rows[0]", "MN2", 220, 360),
-                    problem("rows[0]", "MN3", 280, 360),
+                    problem("rows[0]", "MN2", 180, 220),
+                    problem("rows[0]", "MN3", 210, 220),
                 ],
                 frame: "right".into(),
                 index: 1,
@@ -5262,10 +5295,11 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
     place(&given, &ok_rows, &[], None, &[], &[], &[]).expect("360 nm fits contacts on gf180mcuD");
 }
 
-/// A butted row applies the stricter butted-run limit (420 nm on gf180mcuD)
-/// only to diffusion runs that actually butt a tap, keeps the ordinary limit
-/// (360 nm) on middle runs separated by `/`, and upgrades a repeated device
-/// appearing in both a non-butted and a butted run to its strictest limit.
+/// A butted row flares narrow fingers (220–415 nm on gf180mcuD) to the
+/// butted contact-column height (420 nm) on butted runs while keeping
+/// `/`-separated middle runs at their own ordinary threshold, refuses widths
+/// below `tech.width("diff")` (220 nm) in declaration order, and still
+/// refuses ineligible butted rows before finger-width advice.
 #[test]
 fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
     use circuit_rust_proto::ledare::{Mosfet, Polarity};
@@ -5289,26 +5323,26 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         ..Default::default()
     };
     let devices: Devices = [
-        // Two failing outer runs (400 nm and 350 nm, both needing 420 nm)
-        // around a passing 360 nm middle run separated by `/`.
+        // Two flared outer runs (400 nm and 350 nm, flaring to 420 nm) around
+        // a straight 360 nm middle run separated by `/`.
         ("ML".into(), make("a", "vss", 400, 1)),
         ("MM".into(), make("b", "c", 360, 1)),
         ("MR".into(), make("d", "vss", 350, 1)),
-        // Mirrored butted row: outer devices fail at 420 nm, inner pass at 360 nm.
+        // Mirrored butted row: flared 400 nm outer runs, straight 360 nm inner runs.
         ("MOL".into(), make("x", "vss", 400, 1)),
         ("MIL".into(), make("y", "z", 360, 1)),
         ("MIR".into(), make("y", "z", 360, 1)),
         ("MOR".into(), make("x", "vss", 400, 1)),
-        // Repeated device appearing first in a non-butted middle run and then
-        // in a butted outer run: 350 nm is upgraded to 420 nm, and 400 nm is
-        // caught at 420 nm despite passing the middle run.
-        ("MREP350".into(), make("p", "vss", 350, 2)),
-        ("MREP400".into(), make("q", "vss", 400, 2)),
-        ("M350".into(), make("w", "x", 350, 1)),
+        // Repeated narrow device at 220 nm flares cleanly in both middle and outer runs.
+        ("MREP220".into(), make("p", "vss", 220, 2)),
         ("MOK".into(), make("r", "vss", 500, 1)),
+        // Below-min-diff devices (< 220 nm on gf180mcuD) are still refused in
+        // left-to-right declaration order.
+        ("MBAD1".into(), make("q", "vss", 215, 2)),
+        ("MBAD2".into(), make("w", "x", 180, 1)),
         // Narrow device with neither terminal on bulk, for testing an
         // ineligible butted row.
-        ("MNOBULK".into(), make("u", "v", 350, 1)),
+        ("MNOBULK".into(), make("u", "v", 200, 1)),
     ]
     .into_iter()
     .collect();
@@ -5351,13 +5385,13 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         script: false,
     };
 
-    let butted_problem = |path: &str, device: &str, width: i64| Problem {
+    let diff_problem = |path: &str, device: &str, width: i64| Problem {
         path: path.into(),
         wrong: format!(
-            "{device} has fingers {width} nm wide, too narrow for the contacts of a butted run \
-             of diffusion on gf180mcuD, each within it by 100 nm (at least 420 nm)"
+            "{device} has fingers {width} nm wide, narrower than minimum diffusion width on \
+             gf180mcuD (at least 220 nm)"
         ),
-        valid: "widen its fingers to at least 420 nm".into(),
+        valid: "widen its fingers to at least 220 nm".into(),
     };
 
     let tap = |name: &str, net: &str| {
@@ -5367,8 +5401,8 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         }))
     };
 
-    // Two failing outer runs (ML 400 nm, MR 350 nm) and a passing 360 nm
-    // middle run (MM) separated by `/`.
+    // Two flared outer runs (ML 400 nm, MR 350 nm) and a straight 360 nm
+    // middle run (MM) separated by `/` now place cleanly.
     let outer_and_middle = vec![
         Native::Cell(CellRow::Transistors(Transistors {
             name: "nmos".into(),
@@ -5382,21 +5416,10 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &outer_and_middle, &[], None, &[], &[], &[]).unwrap_err();
-    assert_eq!(
-        err,
-        Failure::Problems {
-            problems: vec![
-                butted_problem("rows[0]", "ML", 400),
-                butted_problem("rows[0]", "MR", 350),
-            ],
-            frame: String::new(),
-            index: 0,
-        }
-    );
+    place(&given, &outer_and_middle, &[], None, &[], &[], &[])
+        .expect("400 nm and 350 nm butted outer runs flare cleanly");
 
-    // Mirrored butted row: outer runs fail at 420 nm, inner runs pass at 360 nm,
-    // reported in left-to-right declaration order.
+    // Mirrored butted row: 400 nm outer runs flare cleanly alongside 360 nm inner runs.
     let mirrored_butted = vec![
         Native::Cell(CellRow::Transistors(Transistors {
             name: "mir".into(),
@@ -5410,26 +5433,14 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &mirrored_butted, &[], None, &[], &[], &[]).unwrap_err();
-    assert_eq!(
-        err,
-        Failure::Problems {
-            problems: vec![
-                butted_problem("rows[0]", "MOL", 400),
-                butted_problem("rows[0]", "MOR", 400),
-            ],
-            frame: String::new(),
-            index: 0,
-        }
-    );
+    place(&given, &mirrored_butted, &[], None, &[], &[], &[])
+        .expect("mirrored 400 nm butted outer runs flare cleanly");
 
-    // Repeated device: appears first in a non-butted middle run and then in
-    // a butted outer run; 350 nm is upgraded to 420 nm, and 400 nm is caught
-    // at 420 nm.
-    let rep_350 = vec![
+    // Repeated narrow device at 220 nm flares cleanly in both runs.
+    let rep_220 = vec![
         Native::Cell(CellRow::Transistors(Transistors {
-            name: "rep350".into(),
-            left: vec!["MOK".into(), "MREP350".into(), "MREP350".into()],
+            name: "rep220".into(),
+            left: vec!["MOK".into(), "MREP220".into(), "MREP220".into()],
             right: None,
             marks: vec!["/".into(), "/".into()],
             sd: Value::from("down"),
@@ -5439,51 +5450,32 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &rep_350, &[], None, &[], &[], &[]).unwrap_err();
-    assert_eq!(
-        err,
-        Failure::Problems {
-            problems: vec![butted_problem("rows[0]", "MREP350", 350)],
-            frame: String::new(),
-            index: 0,
-        }
-    );
+    place(&given, &rep_220, &[], None, &[], &[], &[])
+        .expect("220 nm repeated device in butted row flares cleanly");
 
-    let rep_400 = vec![
+    // 220 nm flared row with dummies=1, butted=true, and sd="down" places cleanly.
+    let dummied_220 = vec![
         Native::Cell(CellRow::Transistors(Transistors {
-            name: "rep400".into(),
-            left: vec!["MOK".into(), "MREP400".into(), "MREP400".into()],
+            name: "dum220".into(),
+            left: vec!["MREP220".into()],
             right: None,
-            marks: vec!["/".into(), "/".into()],
+            marks: Vec::new(),
             sd: Value::from("down"),
-            dummies: Value::Int(0),
+            dummies: Value::Int(1),
             butted: Value::Bool(true),
             source: Some("butted.stk:35".into()),
         })),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &rep_400, &[], None, &[], &[], &[]).unwrap_err();
-    assert_eq!(
-        err,
-        Failure::Problems {
-            problems: vec![butted_problem("rows[0]", "MREP400", 400)],
-            frame: String::new(),
-            index: 0,
-        }
-    );
+    place(&given, &dummied_220, &[], None, &[], &[], &[])
+        .expect("220 nm dummied butted sd=down row flares cleanly");
 
-    // Repeated device declaration order: MREP400 passes in the middle run,
-    // M350 fails at 360 nm after it, and MREP400 then fails at 420 nm in
-    // the right butted run; MREP400 must still be listed before M350.
+    // Repeated below-min-diff device keeps declaration order (MBAD1 listed
+    // once before MBAD2).
     let order_row = vec![
         Native::Cell(CellRow::Transistors(Transistors {
             name: "order".into(),
-            left: vec![
-                "MOK".into(),
-                "MREP400".into(),
-                "M350".into(),
-                "MREP400".into(),
-            ],
+            left: vec!["MOK".into(), "MBAD1".into(), "MBAD2".into(), "MBAD1".into()],
             right: None,
             marks: vec!["/".into(), "/".into(), "/".into()],
             sd: Value::from("down"),
@@ -5498,23 +5490,17 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         err,
         Failure::Problems {
             problems: vec![
-                butted_problem("rows[0]", "MREP400", 400),
-                Problem {
-                    path: "rows[0]".into(),
-                    wrong: "M350 has fingers 350 nm wide, too narrow for contacts on gf180mcuD \
-                            (at least 360 nm)"
-                        .into(),
-                    valid: "widen its fingers to at least 360 nm".into(),
-                },
+                diff_problem("rows[0]", "MBAD1", 215),
+                diff_problem("rows[0]", "MBAD2", 180),
             ],
             frame: String::new(),
             index: 0,
         }
     );
 
-    // Ineligible butted row: a narrow (350 nm) device with neither outer end
-    // on bulk must report the outer-end bulk refusal rather than advising
-    // widening to 360 nm.
+    // Ineligible butted row: a below-min-diff (200 nm) device with neither
+    // outer end on bulk must report the outer-end bulk refusal rather than
+    // advising widening to 220 nm.
     let no_bulk_end = vec![
         Native::Cell(CellRow::Transistors(Transistors {
             name: "nobulk".into(),
@@ -5873,4 +5859,176 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             "{pdk}: {err:?}"
         );
     }
+}
+
+/// A narrow `220 nm` flared NMOS row on `gf180mcuD` inside a guard ring near
+/// the `20 um` tap-distance limit (`DF.13`/`DF.14`) uses its flared
+/// `Row.active` height (`360 nm`, not the `220 nm` channel width) conservatively
+/// for both guard-ring geometry and tap-distance checking.
+#[test]
+fn flared_row_in_guard_ring_near_tap_distance_limit_uses_flared_active_height() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let gf = tech("gf180mcuD");
+    // 50 fingers (~43 um wide > 2 * 20 um) so the row's horizontal centre is
+    // bounded vertically by the top/bottom ring bars rather than the side bars.
+    let devices: Devices = [(
+        "MN1".into(),
+        Mosfet {
+            d: "out".into(),
+            g: "in".into(),
+            s: "vss".into(),
+            b: "vss".into(),
+            cell: "nfet_03v3".into(),
+            device_class: "core".into(),
+            polarity: Polarity::NMOS.into(),
+            finger_width_nm: 220,
+            length_nm: 280,
+            fingers: 50,
+            multiplier: 1,
+            ..Default::default()
+        },
+    )]
+    .into_iter()
+    .collect();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let given = Given {
+        tech: &gf,
+        least: LeastRows::default(),
+        devices: &devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        grounds: &grounds,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+    let ring_tap = |name: &str| {
+        Native::Cell(CellRow::Taps(Taps {
+            name: name.into(),
+            ring: "r".into(),
+            around: String::new(),
+            source: Some("ring.stk:1".into()),
+            ..Taps::on("vss")
+        }))
+    };
+    let nmos = Native::Cell(CellRow::Transistors(Transistors {
+        name: "nmos".into(),
+        left: vec!["MN1".into()],
+        right: None,
+        marks: Vec::new(),
+        sd: Value::from("up"),
+        dummies: Value::Int(0),
+        butted: Value::Bool(false),
+        source: Some("ring.stk:2".into()),
+    }));
+
+    // 1. Inside a guard ring just inside the 20 um tap-distance limit: places
+    // cleanly, with flared active height 360 nm and tap-distance furthest point
+    // within 20_000 nm.
+    let ringed = [ring_tap("ring_top"), nmos.clone(), ring_tap("ring_bot")];
+    let placed = place(
+        &given,
+        &ringed,
+        &[StatedGap::Nm(18_000), StatedGap::Nm(18_000)],
+        None,
+        &[],
+        &[],
+        &[],
+    )
+    .expect("flared 220 nm row inside guard ring near tap-distance limit places cleanly");
+    let nmos_row = placed
+        .rows
+        .iter()
+        .find(|r| r.name == "nmos")
+        .expect("nmos row");
+    assert_eq!(nmos_row.active.height(), 360);
+    let td = nmos_row
+        .tap_distance
+        .as_ref()
+        .expect("tap_distance recorded");
+    assert_eq!(td.limit, 20_000);
+    assert!(
+        td.furthest.distance <= td.limit as f64,
+        "expected tap distance <= 20_000 nm, got {}",
+        td.furthest.distance
+    );
+
+    // 2. Single bottom tap whose gap puts `active.y0 + 220` within 20_000 nm
+    // while the flared top `active.y0 + 360` exceeds 20_000 nm: verify the
+    // measured tap distance uses the flared `active.y1` (`+360 nm`) conservatively
+    // and refuses the over-limit placement.
+    let single_tap = [
+        nmos,
+        Native::Cell(CellRow::Taps(Taps {
+            name: "tie".into(),
+            source: Some("ring.stk:3".into()),
+            ..Taps::on("vss")
+        })),
+    ];
+    let baseline = place(
+        &given,
+        &single_tap,
+        &[StatedGap::Nm(1_000)],
+        None,
+        &[],
+        &[],
+        &[],
+    )
+    .expect("baseline placement");
+    let base_nmos = baseline.rows.iter().find(|r| r.name == "nmos").unwrap();
+    let base_tie = baseline.rows.iter().find(|r| r.name == "tie").unwrap();
+    let base_td = base_nmos.tap_distance.as_ref().unwrap();
+    assert_eq!(base_nmos.active.height(), 360);
+    assert_eq!(
+        base_td.furthest.y, base_nmos.active.y1 as f64,
+        "furthest tap-distance point must sit at flared active.y1"
+    );
+    // Shift gap so active.y1 - tie.active.y1 = 20_050 nm (> 20_000 nm), while
+    // active.y0 + 220 - tie.active.y1 = 19_910 nm (< 20_000 nm).
+    let base_span = base_nmos.active.y1 - base_tie.active.y1;
+    let over_limit_gap = 1_000 + (20_050 - base_span);
+    let err = place(
+        &given,
+        &single_tap,
+        &[StatedGap::Nm(over_limit_gap)],
+        None,
+        &[],
+        &[],
+        &[],
+    )
+    .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("20 um") || format!("{err:?}").contains("tap"),
+        "expected conservative tap-distance refusal from flared active.y1: {err:?}"
+    );
 }

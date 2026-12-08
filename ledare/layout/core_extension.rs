@@ -5728,6 +5728,21 @@ mod _core {
         Ok(dimensions_out(found))
     }
 
+    /// Default unbutted flared source/drain geometry for rows of gates
+    /// `length` long (`mos::flared_dimensions`).
+    #[pyfunction]
+    fn flared_dimensions(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        length: i64,
+    ) -> PyResult<(i64, i64, i64, i64)> {
+        let least = least(least_rows)?;
+        let found = devices::mos::flared_dimensions(&tech.get().tech, least, length)
+            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
+        Ok((found.width_nm, found.neck_nm, found.end_nm, found.shared_nm))
+    }
+
     /// The two items of any iterable, as Python's `a, b = item` unpacks it.
     fn pair<'py>(item: &Bound<'py, PyAny>) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
         let found = item.try_iter()?.take(3).collect::<PyResult<Vec<_>>>()?;

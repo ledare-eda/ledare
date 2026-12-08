@@ -493,7 +493,8 @@ pub fn read_with_modules(
                 cut_rects.push(shape.rect);
             }
             if layer == DIFFUSION && !message.net.is_empty() && cuts {
-                diffusion.push(shape.rect);
+                let net = id(nets.net(&shape.path, &message.net));
+                diffusion.push((shape.rect, net));
             }
         }
         let [metal_shapes, under_shapes] = layers;

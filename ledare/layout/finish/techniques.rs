@@ -534,16 +534,26 @@ pub fn unbutted<E>(
                 }
             }
         }
-        let (Some(left_end), Some(right_end)) = (regions.first(), regions.last()) else {
+        let (Some(left_x0), Some(right_x1)) = (
+            regions.iter().map(|r| r.rect.x0).min(),
+            regions.iter().map(|r| r.rect.x1).max(),
+        ) else {
             continue;
         };
-        for (side, region) in [("left", left_end), ("right", right_end)] {
-            if transistors.butted && region.net == bulk && butting(region, Some(side)).is_empty() {
+        let left_ends: Vec<&Shape<'_>> = regions.iter().filter(|r| r.rect.x0 == left_x0).collect();
+        let right_ends: Vec<&Shape<'_>> =
+            regions.iter().filter(|r| r.rect.x1 == right_x1).collect();
+        for (side, ends) in [("left", &left_ends), ("right", &right_ends)] {
+            if transistors.butted
+                && ends.iter().any(|r| r.net == bulk)
+                && !ends
+                    .iter()
+                    .any(|r| r.net == bulk && !butting(r, Some(side)).is_empty())
+            {
                 let said = words(k).map_err(Refusal::Raised)?;
                 problems.push(format!(
-                    "{row}, {said}: at its {side} end, no tap butts its source on {}, its bulk, \
-                     outside it, which the row states butted",
-                    region.net
+                    "{row}, {said}: at its {side} end, no tap butts its source on {bulk}, its bulk, \
+                     outside it, which the row states butted"
                 ));
             }
         }
@@ -561,8 +571,10 @@ pub fn unbutted<E>(
         }
         // A butted row's taps stand outside its outer ends alone.
         for region in &regions {
-            for (side, end) in [("left", left_end), ("right", right_end)] {
-                let outer = region.id == end.id;
+            for (side, outer) in [
+                ("left", region.rect.x0 == left_x0),
+                ("right", region.rect.x1 == right_x1),
+            ] {
                 if !outer && !butting(region, Some(side)).is_empty() {
                     let x = if side == "left" {
                         region.rect.x0

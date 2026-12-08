@@ -469,3 +469,191 @@ fn the_shared_rules_at_their_limits() {
         assert_eq!(found, [true, true, false], "{rule}");
     }
 }
+
+fn gf180_tech() -> tech::Tech {
+    use buffa::Message;
+
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("GF180MCUD rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("descriptor bytes");
+    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("descriptor decodes");
+    tech::Tech::new(pdk).expect("gf180mcuD tech")
+}
+
+/// Converts a `devices::mos::Row` emitted by `mos_row` into a `Measured`
+/// snapshot plus the `Finger` for the narrow channel of width `narrow_w`.
+fn measured_from_row(row: &devices::mos::Row, narrow_w: i64) -> (Finger, Measured) {
+    let ch = row
+        .shapes
+        .iter()
+        .find(|s| s.layer == "diff" && s.net.is_empty() && s.rect.height() == narrow_w)
+        .expect("narrow channel")
+        .rect;
+    let f = finger("M1", ch, row.active, Some(Side::Left));
+    let mut names = vec![String::new()];
+    let mut net_id = |name: &str| -> u32 {
+        if name.is_empty() {
+            return 0;
+        }
+        if let Some(pos) = names.iter().position(|n| n == name) {
+            return pos as u32;
+        }
+        names.push(name.to_string());
+        (names.len() - 1) as u32
+    };
+    let mut diffusion = Vec::new();
+    let mut contacts = Vec::new();
+    for s in &row.shapes {
+        if s.layer == "diff" && !s.net.is_empty() {
+            let id = net_id(&s.net);
+            diffusion.push((s.rect, id));
+        } else if s.layer == "contact" {
+            contacts.push(s.rect);
+        }
+    }
+    let measured = Measured::new(
+        vec![f.clone()],
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        diffusion,
+        contacts,
+        names,
+    );
+    (f, measured)
+}
+
+fn gf_step_row(narrow_w: i64, wide_w: i64, butted: bool) -> devices::mos::Row {
+    let tech = gf180_tech();
+    let (s_l, d_r) = if butted { ("vss", "vss") } else { ("s", "d") };
+    let mk = |device: &str, s: &str, d: &str, width: i64, matched: bool| devices::mos::Group {
+        device: device.into(),
+        d: d.into(),
+        g: "g".into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_03v3".into(),
+        device_class: "core".into(),
+        polarity: devices::mos::NMOS,
+        width,
+        length: 280,
+        fingers: 1,
+        flipped: false,
+        dummy: false,
+        matched,
+    };
+    let groups = [
+        mk("ML", s_l, "x", narrow_w, true),
+        mk("MR", "x", d_r, wide_w, false),
+    ];
+    devices::mos::mos_row(
+        &tech,
+        tech::LeastRows::default(),
+        &groups,
+        &devices::mos::RowOptions {
+            marks: vec![devices::mos::SHARE.into()],
+            butted,
+            widths: vec![narrow_w, wide_w],
+            ..devices::mos::RowOptions::default()
+        },
+    )
+    .expect("mos_row")
+}
+
+/// Emitted `mos_row` Case A default-spacing fixtures (`220 ~ 700 nm` ordinary
+/// and `220 ~ 830 nm` butted, 1 `280 nm`-long finger per group, shared gate
+/// net `"g"`, matched `220 nm` device with unmatched wide neighbor): when
+/// channel-adjacent `narrow` diffusion overlaps zero contacts, `contact_places`
+/// expands to connected same-net diffusion and reports exact contact metrics:
+/// - `220 ~ 700 nm` ordinary: `count = 1`, `offset = 240.0`, `widest = 220`,
+///   nearest = farthest gap = `225`.
+/// - `220 ~ 830 nm` butted: `count = 1`, `offset = 305.0`, `widest = 220`,
+///   nearest = farthest gap = `260`.
+#[test]
+fn contact_places_expands_same_net_diffusion_for_case_a_steps() {
+    let cases = [
+        ("220~700 ordinary", 700, false, 240.0, 225),
+        ("220~830 butted", 830, true, 305.0, 260),
+    ];
+    for (label, wide_w, butted, exp_offset, exp_gap) in cases {
+        let row = gf_step_row(220, wide_w, butted);
+        let (f, measured) = measured_from_row(&row, 220);
+        let places = contact_places(&f, &measured);
+        assert_eq!(places.len(), 2, "{label}: source + drain");
+        // Right side (Drain) is the shared Case A step on "x".
+        assert_eq!(places[1].0, Role::Drain, "{label}");
+        assert_eq!(
+            places[1].1,
+            [
+                Num::Int(1),
+                Num::Float(exp_offset),
+                Num::Int(220),
+                Num::Int(exp_gap),
+                Num::Int(exp_gap),
+            ],
+            "{label}"
+        );
+    }
+}
+
+/// Emitted `mos_row` straight `420 ~ 1500 nm` preservation regression: when
+/// `narrow` (`420 nm`) directly overlaps the bottom contact (`on` is
+/// non-empty), `contact_places` stops without expanding into the upper two
+/// contacts on `wide`, preserving straight stepped contact metrics; uncontacted
+/// bare diffusion stays at `count = 0`.
+#[test]
+fn contact_places_preserves_straight_420_1500_step_and_bare_diffusion() {
+    // 1. Emitted `420 ~ 1500 nm` straight step: `narrow` directly overlaps the
+    // bottom cut at y = 170..390 (not the upper two cuts at 640..860 and
+    // 1110..1330), so `count == 1`, `offset == 70.0`, `widest == 170`,
+    // `nearest == farthest == 225`.
+    let row = gf_step_row(420, 1500, false);
+    let (f_step, measured_step) = measured_from_row(&row, 420);
+    let places_step = contact_places(&f_step, &measured_step);
+    assert_eq!(places_step.len(), 2);
+    assert_eq!(
+        places_step[1],
+        (
+            Role::Drain,
+            [
+                Num::Int(1),
+                Num::Float(70.0),
+                Num::Int(170),
+                Num::Int(225),
+                Num::Int(225),
+            ]
+        )
+    );
+
+    // 2. Uncontacted bare diffusion beside a disconnected same-net contacted
+    // diffusion stays at `count = 0` without pulling in disconnected cuts.
+    let ch_420 = rect(440, 0, 720, 420);
+    let f = finger("M1", ch_420, rect(160, 0, 720, 420), Some(Side::Left));
+    let measured = Measured::new(
+        vec![f.clone()],
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![(rect(160, 0, 440, 420), 1), (rect(-1000, 0, -500, 420), 1)],
+        vec![rect(-860, 100, -640, 320)],
+        vec![String::new(), "bare".into()],
+    );
+    let places = contact_places(&f, &measured);
+    assert_eq!(places.len(), 1);
+    assert_eq!(
+        places[0],
+        (
+            Role::Source,
+            [
+                Num::Int(0),
+                Num::Int(0),
+                Num::Int(420),
+                Num::Int(280),
+                Num::Int(280),
+            ]
+        )
+    );
+}
