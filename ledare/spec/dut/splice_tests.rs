@@ -17,11 +17,34 @@ use declarations_rust_proto::ledare::procedural::{
 };
 use dut_rust_proto::ledare::dut::{BlockUnderTest, Coupling};
 use lvs_report_rust_proto::ledare::LvsReport;
-use pdk_rust_proto::ledare::Pdk;
+use pdk_rust_proto::ledare::{DeviceClass, MosfetCell, Pdk};
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport, spec_report};
 
 use super::*;
+
+fn test_pdk(pdk: &str) -> Pdk {
+    let (nmos, pmos) = match pdk {
+        "sky130A" => ("sky130_fd_pr__nfet_01v8", "sky130_fd_pr__pfet_01v8"),
+        _ => ("nfet_03v3", "pfet_03v3"),
+    };
+    Pdk {
+        name: pdk.to_owned(),
+        device_classes: vec![DeviceClass {
+            name: "core".to_owned(),
+            nmos: MessageField::some(MosfetCell {
+                cell: nmos.to_owned(),
+                ..Default::default()
+            }),
+            pmos: MessageField::some(MosfetCell {
+                cell: pmos.to_owned(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
 
 fn port(name: &str) -> Port {
     Port {
@@ -71,7 +94,7 @@ fn schematic_child_module(name: &str, ports: &[&str], with_mos: bool) -> Module 
     }
 }
 
-fn cards_module(name: &str, ports: &[&str], card_name: &str) -> Module {
+fn cards_module_with_cell(name: &str, ports: &[&str], card_name: &str, cell: &str) -> Module {
     Module {
         name: name.to_owned(),
         kind: module::Kind::MANUFACTURABLE.into(),
@@ -80,12 +103,44 @@ fn cards_module(name: &str, ports: &[&str], card_name: &str) -> Module {
             cards: vec![cards::Card {
                 name: card_name.to_owned(),
                 element: Some(cards::card::Element::Device(Box::new(cards::Device {
-                    cell: "nfet_03v3".to_owned(),
+                    cell: cell.to_owned(),
                     nets: ports.iter().map(|p| (*p).to_owned()).collect(),
                     ..Default::default()
                 }))),
                 ..Default::default()
             }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn passive_cards_module(name: &str, ports: &[&str]) -> Module {
+    Module {
+        name: name.to_owned(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: ports.iter().map(|p| port(p)).collect(),
+        body: Some(module::Body::Cards(Box::new(Cards {
+            cards: vec![
+                cards::Card {
+                    name: "X0".to_owned(),
+                    element: Some(cards::card::Element::Device(Box::new(cards::Device {
+                        cell: "cap_mim_2f0fF".to_owned(),
+                        nets: vec![ports[0].to_owned(), ports[1].to_owned()],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                cards::Card {
+                    name: "C0".to_owned(),
+                    element: Some(cards::card::Element::Capacitor(Box::new(cards::Ideal {
+                        nets: vec![ports[0].to_owned(), ports[1].to_owned()],
+                        value: "10f".to_owned(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         }))),
         ..Default::default()
@@ -126,7 +181,12 @@ fn make_extracted_child(
         modules: vec![sch_mod],
         ..Default::default()
     };
-    let ext_mod = cards_module(extracted_top, ports, "X0");
+    let cell = if pdk == "sky130A" {
+        "sky130_fd_pr__nfet_01v8"
+    } else {
+        "nfet_03v3"
+    };
+    let ext_mod = cards_module_with_cell(extracted_top, ports, "X0", cell);
     let dut_pkg = Package {
         top: extracted_top.to_owned(),
         modules: vec![ext_mod],
@@ -148,10 +208,7 @@ fn make_extracted_child(
         ..Default::default()
     };
     BlockUnderTest {
-        pdk: MessageField::some(Pdk {
-            name: pdk.to_owned(),
-            ..Default::default()
-        }),
+        pdk: MessageField::some(test_pdk(pdk)),
         dut: MessageField::some(compile::Fixture {
             testbench: MessageField::some(dut_pkg),
             annotated: vec![annotated],
@@ -255,10 +312,7 @@ fn make_buffer_parent(pdk: &str, with_own_mos: bool) -> (BlockUnderTest, Declara
         },
     );
     let parent = BlockUnderTest {
-        pdk: MessageField::some(Pdk {
-            name: pdk.to_owned(),
-            ..Default::default()
-        }),
+        pdk: MessageField::some(test_pdk(pdk)),
         dut: MessageField::some(compile::Fixture {
             testbench: MessageField::some(pkg.clone()),
             ..Default::default()
@@ -696,24 +750,37 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
     assert!(err.contains("first"), "{err}");
     assert!(err.contains("second"), "{err}");
 
-    // Passive-only child carries stress_scale = Some(1.0) on Annotated but
-    // has empty `report.stressed` (0 MOSFETs): must succeed alongside 0.5 MOSFET child.
+    // Passive-only child carries stress_scale = Some(1.0) on Annotated and has
+    // only passive cards (no PDK MOSFET X cards): must succeed alongside a 0.5
+    // MOSFET child.
+    let mut passive_block = make_extracted_child(
+        "gf180mcuD",
+        "//blocks/cdac:cdac",
+        "inverter_2222",
+        "cdac_2222_extracted",
+        &["a", "y", "vdd", "gnd"],
+        Some(1.0),
+        vec![],
+        vec![],
+        "sha_cdac",
+    );
+    passive_block
+        .dut
+        .as_option_mut()
+        .unwrap()
+        .testbench
+        .as_option_mut()
+        .unwrap()
+        .modules = vec![passive_cards_module(
+        "cdac_2222_extracted",
+        &["a", "y", "vdd", "gnd"],
+    )];
     let passive = ChildInput {
         field: "second".to_owned(),
         target: "//blocks/cdac:cdac".to_owned(),
-        block: make_extracted_child(
-            "gf180mcuD",
-            "//blocks/cdac:cdac",
-            "inverter_2222",
-            "cdac_2222_extracted",
-            &["a", "y", "vdd", "gnd"],
-            Some(1.0),
-            vec![],
-            vec![],
-            "sha_cdac",
-        ),
+        block: passive_block,
     };
-    let ok = splice(parent, &decls, &[mos_half, passive]).unwrap();
+    let ok = splice(parent.clone(), &decls, &[mos_half.clone(), passive]).unwrap();
     let report = ok.report.as_option().unwrap();
     assert_eq!(report.stressed.len(), 1);
     assert_eq!(report.stressed[0].own_scale, 0.5);
@@ -722,6 +789,164 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
         report.stressed[0].children,
         vec!["//blocks/inverter:inv_half"]
     );
+
+    // MOSFET-bearing child with zero stress-eligible fingers (sa=sb=0, so
+    // `report.stressed` is empty while `Annotated.stress_scale = Some(1.0)` is
+    // still written onto its MOSFET X card) must be REFUSED beside a 0.5 child.
+    let mos_zero_fingers_default = ChildInput {
+        field: "second".to_owned(),
+        target: "//blocks/inverter:inv_zero_fingers".to_owned(),
+        block: make_extracted_child(
+            "gf180mcuD",
+            "//blocks/inverter:inv_zero_fingers",
+            "inverter_2222",
+            "inverter_2222_extracted",
+            &["a", "y", "vdd", "gnd"],
+            Some(1.0),
+            vec![],
+            vec![],
+            "sha_zero",
+        ),
+    };
+    let err = splice(
+        parent.clone(),
+        &decls,
+        &[mos_half.clone(), mos_zero_fingers_default.clone()],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("disagree on MOSFET stress scale"), "{err}");
+    assert!(err.contains("ledare_stress=0.5"), "{err}");
+    assert!(err.contains("ledare_stress=1"), "{err}");
+
+    // Same zero-eligible-finger MOSFET child at scale 1.0 beside a default-1.0
+    // MOSFET child with 4 eligible fingers succeeds, preserving fingers = 4.
+    let mos_default_four = ChildInput {
+        field: "first".to_owned(),
+        target: "//blocks/inverter:inv_default".to_owned(),
+        block: make_extracted_child(
+            "gf180mcuD",
+            "//blocks/inverter:inv_default",
+            "inverter_1111",
+            "inverter_1111_extracted",
+            &["a", "y", "vdd", "gnd"],
+            Some(1.0),
+            vec![stress_record(4, false, 0.0)],
+            vec![],
+            "sha_def",
+        ),
+    };
+    let ok = splice(
+        parent.clone(),
+        &decls,
+        &[mos_default_four.clone(), mos_zero_fingers_default],
+    )
+    .unwrap();
+    let report = ok.report.as_option().unwrap();
+    assert_eq!(report.stressed.len(), 1);
+    assert_eq!(report.stressed[0].fingers, 4);
+    assert_eq!(report.stressed[0].own_scale, 0.0);
+
+    // Default 1 (`own_scale = 0.0`) beside explicit 1 (`own_scale = 1.0`)
+    // write the same numeric scale (`ledare_stress=1`) and must succeed in both
+    // field orders, summing fingers and normalizing to default 1.
+    let mos_explicit_one = ChildInput {
+        field: "second".to_owned(),
+        target: "//blocks/inverter:inv_explicit_one".to_owned(),
+        block: make_extracted_child(
+            "gf180mcuD",
+            "//blocks/inverter:inv_explicit_one",
+            "inverter_2222",
+            "inverter_2222_extracted",
+            &["a", "y", "vdd", "gnd"],
+            Some(1.0),
+            vec![stress_record(6, false, 1.0)],
+            vec![],
+            "sha_one",
+        ),
+    };
+    let ok = splice(
+        parent.clone(),
+        &decls,
+        &[mos_default_four, mos_explicit_one.clone()],
+    )
+    .unwrap();
+    let report = ok.report.as_option().unwrap();
+    assert_eq!(report.stressed.len(), 1);
+    assert_eq!(report.stressed[0].fingers, 10);
+    assert_eq!(report.stressed[0].own_scale, 0.0);
+    assert_eq!(
+        report.stressed[0].children,
+        vec![
+            "//blocks/inverter:inv_default",
+            "//blocks/inverter:inv_explicit_one",
+        ]
+    );
+
+    // Reverse order: explicit 1 in `first`, default 1 in `second`.
+    let first_explicit_one = ChildInput {
+        field: "first".to_owned(),
+        target: "//blocks/inverter:inv_explicit_one".to_owned(),
+        block: make_extracted_child(
+            "gf180mcuD",
+            "//blocks/inverter:inv_explicit_one",
+            "inverter_1111",
+            "inverter_1111_extracted",
+            &["a", "y", "vdd", "gnd"],
+            Some(1.0),
+            vec![stress_record(6, false, 1.0)],
+            vec![],
+            "sha_one",
+        ),
+    };
+    let second_default = ChildInput {
+        field: "second".to_owned(),
+        target: "//blocks/inverter:inv_default".to_owned(),
+        block: make_extracted_child(
+            "gf180mcuD",
+            "//blocks/inverter:inv_default",
+            "inverter_2222",
+            "inverter_2222_extracted",
+            &["a", "y", "vdd", "gnd"],
+            Some(1.0),
+            vec![stress_record(4, false, 0.0)],
+            vec![],
+            "sha_def",
+        ),
+    };
+    let ok = splice(
+        parent.clone(),
+        &decls,
+        &[first_explicit_one, second_default],
+    )
+    .unwrap();
+    let report = ok.report.as_option().unwrap();
+    assert_eq!(report.stressed.len(), 1);
+    assert_eq!(report.stressed[0].fingers, 10);
+    assert_eq!(report.stressed[0].own_scale, 0.0);
+
+    // MOSFET child with Annotated.stress_scale = None beside one with Some(0.5)
+    // is refused.
+    let mos_none_scale = ChildInput {
+        field: "second".to_owned(),
+        target: "//blocks/inverter:inv_no_scale".to_owned(),
+        block: make_extracted_child(
+            "gf180mcuD",
+            "//blocks/inverter:inv_no_scale",
+            "inverter_2222",
+            "inverter_2222_extracted",
+            &["a", "y", "vdd", "gnd"],
+            None,
+            vec![],
+            vec![],
+            "sha_none",
+        ),
+    };
+    let err = splice(parent, &decls, &[mos_half, mos_none_scale])
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("disagree on MOSFET stress scale"), "{err}");
+    assert!(err.contains("no stress scale"), "{err}");
 }
 
 #[test]

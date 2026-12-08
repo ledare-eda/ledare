@@ -1562,9 +1562,11 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             splice_args.append("--child=%s|%s|%s|%s" % (field, form, found_child.block, child_but.path))
             splice_inputs.append(child_but)
         splice_args.append("--out=" + block.path)
+        if not ctx.attr.splice:
+            fail("%s: %s carries child_forms, so its pool requires `splice`" % (ctx.label, info.block))
         single_cpu_action(
             ctx,
-            runner = ctx.attr._splice[DefaultInfo].files_to_run,
+            runner = ctx.attr.splice[DefaultInfo].files_to_run,
             args = splice_args,
             inputs = splice_inputs,
             outputs = [block],
@@ -1900,6 +1902,10 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     "layout": attr.label(providers = [LedareLayoutInfo]),
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
+    # The splice executable (`//ledare/spec/dut:splice`), set only on pools
+    # whose block carries `child_forms` so plain and post-layout pools carry no
+    # dependency on it.
+    "splice": attr.label(executable = True, cfg = "exec"),
     # The tests that it plans alone, each as a report names it,
     # `test_<name>` (the runner's `--test`), or none of a check of every
     # test: a sweep's variant's, whose sweep states its `tests`; its
@@ -1917,11 +1923,6 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     ),
     "_runner": attr.label(
         default = "//ledare/spec/runner:spec_runner",
-        executable = True,
-        cfg = "exec",
-    ),
-    "_splice": attr.label(
-        default = "//ledare/spec/dut:splice",
         executable = True,
         cfg = "exec",
     ),

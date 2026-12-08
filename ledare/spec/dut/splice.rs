@@ -26,11 +26,12 @@ use std::process::ExitCode;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit::{canonical, names};
-use circuit_rust_proto::ledare::{Instance, Module, Package, module};
+use circuit_rust_proto::ledare::{Instance, Module, Package, cards, module};
 use compile_rust_proto::ledare::sim as compile;
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
 use dut_rust_proto::ledare::dut::{BlockUnderTest, StressCoefficients};
 use ledare_params_cli::{next_flag_value, read_bytes, write_atomic};
+use pdk_rust_proto::ledare::Pdk;
 use python_format::format_g;
 use spec_report_rust_proto::ledare::{ChildForm, ChosenStress, child_form, spec_report};
 
@@ -371,15 +372,57 @@ fn listed(items: &[&str]) -> String {
     }
 }
 
-/// Canonical choice key for comparing two MOSFET-bearing children's stress
-/// choices on one estimate.
-fn stress_choice_key(chosen: &ChosenStress) -> (bool, u64) {
-    if chosen.declined {
-        (true, 0.0f64.to_bits())
-    } else if chosen.own_scale == 0.0 {
-        (false, 0.0f64.to_bits())
-    } else {
-        (false, chosen.own_scale.to_bits())
+/// The cells of `pdk`'s MOSFET device classes, in ASCII lowercase, matching
+/// `ledare/toolbox/ngspice/compile/writer/stress.rs`'s `class_cells`.
+fn pdk_mosfet_cells(pdk: &Pdk) -> HashSet<String> {
+    let mut cells = HashSet::new();
+    for device_class in &pdk.device_classes {
+        if let Some(nmos) = device_class.nmos.as_option()
+            && !nmos.cell.is_empty()
+        {
+            cells.insert(nmos.cell.to_ascii_lowercase());
+        }
+        if let Some(pmos) = device_class.pmos.as_option()
+            && !pmos.cell.is_empty()
+        {
+            cells.insert(pmos.cell.to_ascii_lowercase());
+        }
+    }
+    cells
+}
+
+/// Whether `module` is a `Cards` module containing at least one `X` device card
+/// instantiating a cell of `mosfet_cells` (the exact cards onto which
+/// `writer/stress.rs::apply_stress` writes `ledare_stress=<scale>`).
+fn has_mosfet_cards(module: &Module, mosfet_cells: &HashSet<String>) -> bool {
+    let Some(module::Body::Cards(cards)) = &module.body else {
+        return false;
+    };
+    cards.cards.iter().any(|card| {
+        let Some(cards::card::Element::Device(device)) = &card.element else {
+            return false;
+        };
+        card.name.starts_with('X') && mosfet_cells.contains(&device.cell.to_ascii_lowercase())
+    })
+}
+
+/// Normalizes `-0.0` to `+0.0` for canonical numeric scale comparisons.
+fn normalize_zero(value: f64) -> f64 {
+    if value == 0.0 { 0.0 } else { value }
+}
+
+/// Canonical effective numeric scale key for comparing two MOSFET-bearing
+/// children's stress choices on one estimate (`default 1` and explicit `1`
+/// share the same key because both write `ledare_stress=1`).
+fn stress_choice_key(chosen: &ChosenStress) -> u64 {
+    normalize_zero(dut_records::block::stress_scale(chosen)).to_bits()
+}
+
+/// Formats an emitted `Annotated.stress_scale` for refusal messages.
+fn emitted_scale_words(scale: Option<f64>) -> String {
+    match scale {
+        Some(value) => format!("ledare_stress={}", format_g(normalize_zero(value))),
+        None => "no stress scale".to_owned(),
     }
 }
 
@@ -730,6 +773,12 @@ fn splice(
         )?;
     }
 
+    let mosfet_cells = pdk_mosfet_cells(parent_pdk);
+    // For each placed child that contains at least one reachable MOSFET `X`
+    // card of `parent_pdk`'s device classes, the `Annotated.stress_scale` that
+    // `writer/stress.rs::apply_stress` emits onto those cards (passive-only
+    // children are omitted here and ignored by the stress checks).
+    let mut child_emitted_scale: BTreeMap<&str, Option<f64>> = BTreeMap::new();
     for (&field, &child) in &children_by_field {
         if placed_counts[field] == 0 {
             continue;
@@ -740,14 +789,38 @@ fn splice(
         let child_modules = index_modules(child_pkg, &source)?;
         let child_annotated = index_annotated(&child_dut.annotated, &source)?;
         let child_reachable = reachable_from([child_pkg.top.as_str()], &child_modules, &source)?;
+        let mut child_scale: Option<(Option<u64>, Option<f64>, &str)> = None;
         for name in child_reachable {
             let module = child_modules[name];
-            merge_module(
-                &mut merged,
-                module,
-                child_annotated.get(name).copied(),
-                &source,
-            )?;
+            let ann = child_annotated.get(name).copied();
+            if has_mosfet_cards(module, &mosfet_cells) {
+                let scale = ann.and_then(|a| a.stress_scale);
+                if let Some(value) = scale
+                    && !value.is_finite()
+                {
+                    return Err(Error::new(format!(
+                        "{source}: module {name:?} carries non-finite stress scale {value}"
+                    )));
+                }
+                let key = scale.map(|v| normalize_zero(v).to_bits());
+                match child_scale {
+                    Some((first_key, first_scale, first_mod)) if first_key != key => {
+                        return Err(Error::new(format!(
+                            "{source}: MOSFET modules {first_mod:?} ({}) and {name:?} ({}) \
+                             disagree on stress scale; one session can simulate only one stress \
+                             scale",
+                            emitted_scale_words(first_scale),
+                            emitted_scale_words(scale),
+                        )));
+                    }
+                    None => child_scale = Some((key, scale, name)),
+                    Some(_) => {}
+                }
+            }
+            merge_module(&mut merged, module, ann, &source)?;
+        }
+        if let Some((_, scale, _)) = child_scale {
+            child_emitted_scale.insert(field, scale);
         }
     }
 
@@ -794,11 +867,11 @@ fn splice(
         merged.into_values().filter_map(|m| m.annotated).collect();
 
     // 4. Check stress consistency across MOSFET-bearing placed children
-    //    (ignoring passive-only children with no stressed entries with
-    //    fingers > 0) and aggregate SpecReport.stressed.
+    //    (ignoring passive-only children with no MOSFET X cards and no
+    //    shifted fingers) and aggregate SpecReport.stressed.
     struct StressAccum {
         template: ChosenStress,
-        choice: (bool, u64),
+        choice: u64,
         first_field: String,
         first_target: String,
         fingers: i64,
@@ -810,12 +883,32 @@ fn splice(
         if count == 0 {
             continue;
         }
+        let has_mosfets = child_emitted_scale.contains_key(field);
         let child_report = child.block.report.as_option().unwrap();
         for chosen in &child_report.stressed {
-            if chosen.fingers <= 0 {
+            if !has_mosfets && chosen.fingers <= 0 {
                 continue;
             }
+            let effective = dut_records::block::stress_scale(chosen);
+            if !effective.is_finite() {
+                return Err(Error::new(format!(
+                    "field {field} ({}): stress estimate {} has non-finite scale {effective}",
+                    child.target, chosen.estimate
+                )));
+            }
             let choice = stress_choice_key(chosen);
+            if let Some(&Some(emitted)) = child_emitted_scale.get(field)
+                && normalize_zero(emitted).to_bits() != choice
+            {
+                return Err(Error::new(format!(
+                    "field {field} ({}): stress estimate {} chooses {}, but its extracted MOSFET \
+                     cards carry {}",
+                    child.target,
+                    chosen.estimate,
+                    stress_choice_words(chosen),
+                    emitted_scale_words(Some(emitted)),
+                )));
+            }
             let added_fingers = i64::from(chosen.fingers)
                 .checked_mul(i64::try_from(count).unwrap_or(i64::MAX))
                 .ok_or_else(|| Error::new("extracted finger count overflow"))?;
@@ -833,6 +926,13 @@ fn splice(
                             child.target,
                             stress_choice_words(chosen),
                         )));
+                    }
+                    // When merging default 1 (`own_scale == 0.0`) with explicit
+                    // 1 (`own_scale == 1.0`), normalize to default 1 so report
+                    // wording does not attribute an override to a default child
+                    // and does not depend on child field order.
+                    if !chosen.declined && chosen.own_scale == 0.0 {
+                        accum.template.own_scale = 0.0;
                     }
                     accum.fingers = accum
                         .fingers
@@ -866,6 +966,29 @@ fn splice(
                     );
                 }
             }
+        }
+    }
+    // Check emitted MOSFET scales across every placed MOSFET-bearing child,
+    // including children with `sa == 0` / `sb == 0` (`fingers == 0`) whose
+    // `SpecReport.stressed` is empty while `writer/stress.rs` still writes
+    // `ledare_stress=<scale>` onto every PDK MOSFET `X` card.
+    let mut first_emitted: Option<(Option<u64>, Option<f64>, &str, &str)> = None;
+    for (&field, &scale) in &child_emitted_scale {
+        let key = scale.map(|v| normalize_zero(v).to_bits());
+        let child = children_by_field[field];
+        match first_emitted {
+            Some((first_key, first_scale, first_field, first_target)) if first_key != key => {
+                return Err(Error::new(format!(
+                    "extracted children disagree on MOSFET stress scale: field {first_field} \
+                     ({first_target}) writes {}, but field {field} ({}) writes {}; one session \
+                     can simulate only one stress scale",
+                    emitted_scale_words(first_scale),
+                    child.target,
+                    emitted_scale_words(scale),
+                )));
+            }
+            None => first_emitted = Some((key, scale, field, child.target.as_str())),
+            Some(_) => {}
         }
     }
     let mut aggregated_stressed = Vec::with_capacity(stress_by_estimate.len());

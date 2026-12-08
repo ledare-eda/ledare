@@ -294,6 +294,7 @@ rust_binary(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/params:cli_rust",
         "//ledare/params:params_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/spec:spec_report_rust_proto",
@@ -311,7 +312,6 @@ rust_test(
     crate = ":splice",
     edition = RUST_EDITION,
     deps = [
-        "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
     ],

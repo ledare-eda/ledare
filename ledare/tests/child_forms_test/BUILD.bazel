@@ -4,13 +4,14 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/tests:pdks.bzl", "PDKS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":child_forms_test.bzl", "splice_action_test")
+load(":child_forms_test.bzl", "splice_action_test", "without_spec")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -241,6 +242,26 @@ splice_action_test(
     target_under_test = ":parent_extracted_gf180mcuD_simulations",
 )
 
+# Dependency-closure checks: plain and cleared spec pools must not depend on
+# `//ledare/spec/dut:splice` at all (not even as an unused exec tool), while a
+# form-carrying pool does depend on it.
+no_target_test(
+    name = "plain_pools_no_splice_dep_test",
+    forbidden = ["//ledare/spec/dut:splice"],
+    programs = [
+        ":parent_gf180mcuD_simulations",
+        ":parent_cleared_gf180mcuD_simulations",
+    ],
+    why = "plain spec pools must not depend on //ledare/spec/dut:splice",
+)
+
+no_target_test(
+    name = "form_pool_has_splice_dep_test",
+    expected = True,
+    forbidden = ["//ledare/spec/dut:splice"],
+    programs = [":parent_extracted_gf180mcuD_simulations"],
+)
+
 # --- Analysis-time refusals (all manual so wildcard builds stay clean) ---
 
 # Refusal 1: variant of a form-carrying target that omits `child_forms` (not inherited).
@@ -467,8 +488,83 @@ rules_for_tests.block_parameters(
 
 fails_to_build_test(
     name = "grandparent_form_child_parameters_test",
-    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"); using a child that carries child_forms isn't supported yet",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\")",
     target_under_test = ":grandparent_form_child_parameters",
+)
+
+# Refusal 6b: missing-process and spec-less child overrides exercised through
+# `ledare_variant`'s real dependency ordering (`_block` -> `_block_parameters`
+# -> `_child_variants` -> `_check_child_forms` -> `_merge_child_arguments`),
+# ensuring the child-form diagnostic names field, child target, and process
+# instead of being masked by generic `check_process` or `_child_variants`.
+rules_for_tests.manual_variant(
+    name = "stage_gf_only",
+    block = "//ledare/tests/chain_fixture:stage",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_variant(
+    name = "missing_pdk_child_variant",
+    block = "//ledare/tests/chain_fixture:chain",
+    child_forms = {"second": "extracted"},
+    children = {"second": ":stage_gf_only"},
+    layout = False,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+fails_to_build_test(
+    name = "missing_pdk_child_variant_test",
+    message = "child_forms states \"extracted\" for child `second` (//ledare/tests/child_forms_test:stage_gf_only), which has no parameters on sky130A (only on gf180mcuD)",
+    target_under_test = ":missing_pdk_child_variant",
+)
+
+fails_to_build_test(
+    name = "missing_pdk_child_variant_parameters_test",
+    message = "child_forms states \"extracted\" for child `second` (//ledare/tests/child_forms_test:stage_gf_only), which has no parameters on sky130A (only on gf180mcuD)",
+    target_under_test = ":missing_pdk_child_variant_sky130A_parameters",
+)
+
+without_spec(
+    name = "sized_no_spec",
+    block = "//ledare/tests/variant_test:sized",
+    tags = ["manual"],
+)
+
+alias(
+    name = "sized_no_spec_schematic_circuits",
+    actual = "//ledare/tests/variant_test:sized_schematic_circuits",
+    tags = ["manual"],
+)
+
+alias(
+    name = "sized_no_spec_schematic_views",
+    actual = "//ledare/tests/variant_test:sized_schematic_views",
+    tags = ["manual"],
+)
+
+rules_for_tests.manual_variant(
+    name = "specless_child_variant",
+    block = ":parent",
+    child_forms = {"child": "extracted"},
+    children = {"child": ":sized_no_spec"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "specless_child_variant_test",
+    message = "child_forms states \"extracted\" for child `child` (//ledare/tests/variant_test:sized) on gf180mcuD, but //ledare/tests/variant_test:sized has no spec",
+    target_under_test = ":specless_child_variant",
+)
+
+fails_to_build_test(
+    name = "specless_child_variant_parameters_test",
+    message = "child_forms states \"extracted\" for child `child` (//ledare/tests/variant_test:sized) on gf180mcuD, but //ledare/tests/variant_test:sized has no spec",
+    target_under_test = ":specless_child_variant_gf180mcuD_parameters",
 )
 
 # Refusal 7: `ledare_sweep` of a target that carries forms is refused (tested

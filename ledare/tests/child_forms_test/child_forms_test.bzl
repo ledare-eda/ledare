@@ -4,10 +4,31 @@
 """Analysis tests for `child_forms` pool splice actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:spec_check_test.bzl", "all_actions", "pool_actions")
 
 visibility(INTERNAL)
+
+def _fields(value):
+    return {field: getattr(value, field) for field in dir(value) if field not in ("to_json", "to_proto")}
+
+def _without_spec_impl(ctx):
+    fields = _fields(ctx.attr.block[LedareBlockInfo])
+    fields["spec"] = None
+    fields["spec_data"] = None
+    fields["spec_file"] = None
+    return [LedareBlockInfo(**fields)]
+
+# Clones `block`'s `LedareBlockInfo` with `spec = None` so a `manual_variant`
+# refusal test can override a child with a laid-out, spec-less block of the
+# same generator without declaring an extra laid-out fixture.
+without_spec = rule(
+    implementation = _without_spec_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    },
+)
 
 def _splice_action_test_impl(ctx):
     env = analysistest.begin(ctx)
