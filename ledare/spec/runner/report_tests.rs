@@ -7350,3 +7350,37 @@ fn a_groups_records_stand_in_the_order_first_read_each_before_its_members() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn a_record_read_again_is_reused_by_its_position_earlier_or_later() {
+    // `widest` and `narrowest` both read spread's two groups: widest's
+    // record, spread's two, then narrowest's, whose members name spread's
+    // records before it.
+    let pool = pool();
+    let tests = over_conditions(
+        r#"
+                spread := peak_to_peak(gain.gain, over = "supply", per = "corner"),
+                widest := greatest(spread, over = "corner"),
+                narrowest := least(spread, over = "corner"),
+            "#,
+        r#"at_least(widest, narrowest, label = "widest")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &gains()));
+    assert_eq!(found.errors, Vec::new());
+    let group = &found.measurements[0].group;
+    let order: Vec<&str> = group
+        .reductions
+        .iter()
+        .map(|r| r.derived.as_str())
+        .collect();
+    assert_eq!(order, ["widest", "spread", "spread", "narrowest"]);
+    let reads = |at: usize| -> Vec<Vec<i32>> {
+        group.reductions[at]
+            .members
+            .iter()
+            .map(|m| m.reads.clone())
+            .collect()
+    };
+    assert_eq!(reads(0), [vec![1], vec![2]]);
+    assert_eq!(reads(3), [vec![1], vec![2]]);
+}

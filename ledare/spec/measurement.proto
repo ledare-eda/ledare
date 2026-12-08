@@ -151,11 +151,13 @@ message Group {
   // expectation reads beside its reductions is read.
   repeated int32 conditions = 2;
   // Each reduction over conditions that the expectation's value or a bound
-  // reads, itself or through derived values, each group of each once, in
-  // the order in which they are first read, each placed before its members
-  // are read, so that it stands before the records that its members read:
-  // of `at_least(widest, low, ...)`, where `widest` reads two groups of
-  // `spread`, widest's, spread's two and then low's.
+  // reads, itself or through derived values, each group of each once:
+  // appended when it is first read, before its members are read, and
+  // reused by its position when it is read again, so that a member names
+  // the records that it reads by their positions, an earlier record's or a
+  // later one's. Of `at_least(widest, narrowest, ...)`, where both read the
+  // two groups of `spread`: widest's, spread's two, then narrowest's, whose
+  // members name spread's two before it.
   repeated ConditionReduction reductions = 3;
 }
 

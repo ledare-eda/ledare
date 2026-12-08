@@ -1000,23 +1000,25 @@ spec(
   the nominal values, which every condition of it has; and its record
   (`Measurement.group`): the axes that it keeps, its conditions by their
   indices, and each reduction over conditions that it reads, each group of each
-  once, in the order in which they are first read, each before those that its
-  members read, with the axes that it collapses and keeps, its group's values,
-  its value in its unit, and every member, a point of the collapsed axes in the
-  order of its first condition, with the conditions that have it, its value in
-  the members' unit, the first's (`degC` of a spread in `K`), of a derived value
-  of a collection's reduction read alone the members that set that, and the
-  earlier reductions that it reads; the greatest and the least, of those that
-  tie the first in the members' order, or the first member that is no number,
-  which makes the value none. A member that gives no value, as of a call that
-  failed, fails its group, which records the test's error at the group's
-  condition, naming the reduction's group and the member's point. A report's
-  words say a group's measurement by its record, the axes that it keeps and then
-  every axis that its reductions collapse, `ss, vdd 1.98 V, over temperature`,
-  `over input`; an error at a group's condition, which holds no record, is said
-  by the corner, the temperature and the supply that its condition lacks, as the
-  datasheet and the sign-off table say it; and the datasheet and a sweep's table
-  count a group's expectation's evaluations in groups.
+  once, appended when it is first read, before its members are read, and reused
+  by its position when read again, so that a member names the records that it
+  reads by their positions, earlier or later ones, with the axes that it
+  collapses and keeps, its group's values, its value in its unit, and every
+  member, a point of the collapsed axes in the order of its first condition,
+  with the conditions that have it, its value in the members' unit, the first's
+  (`degC` of a spread in `K`), of a derived value of a collection's reduction
+  read alone the members that set that, and the earlier reductions that it
+  reads; the greatest and the least, of those that tie the first in the members'
+  order, or the first member that is no number, which makes the value none. A
+  member that gives no value, as of a call that failed, fails its group, which
+  records the test's error at the group's condition, naming the reduction's
+  group and the member's point. A report's words say a group's measurement by
+  its record, the axes that it keeps and then every axis that its reductions
+  collapse, `ss, vdd 1.98 V, over temperature`, `over input`; an error at a
+  group's condition, which holds no record, is said by the corner, the
+  temperature and the supply that its condition lacks, as the datasheet and the
+  sign-off table say it; and the datasheet and a sweep's table count a group's
+  expectation's evaluations in groups.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each

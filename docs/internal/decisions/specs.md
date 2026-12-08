@@ -472,42 +472,46 @@ the field then fail).
 **A report's condition records its temperature, its supply and the block's own
 dimensions as quantities, and prints each as recorded, its unit after its value;
 a sweep takes quantities, which a test reads through `value_in`.** A group's
-measurement of a reduction over conditions records the axes that the group keeps
-alone, the others absent, and its passive corner where it keeps it, the typical
-one too, and `describe_condition` says the corner, the temperature and the
-supply that it lacks after the rest, "ss, vdd 1.62 V, over temperature" ("A
-reduction over a test's conditions is held at each group of the axes that its
-expectation keeps, ..."). measurement.proto's `Condition` holds `temperature`,
-of dimension `degC`, `vdd`, of `V`, and `swept`, a `NamedQuantity` of each
-block-specific dimension, a name and a quantity of dimension `any`, each in the
-unit that its sweep states; the numbers `temperature_c`, `supply` and `values`
-are reserved, numbers and names, so that no reader reads a number where a
-quantity now is. `NamedQuantity` is a message of its own, as `NamedValue` is the
-state that tests' measurements keep (the recorded stages that
-`spec/merge/copy_test.py` replays). `sweep(name, *values)` takes quantities of
-one dimension, a fraction of the supply, as the double tail's `common_mode`, or
-an index, as the current DAC's `output_case`, in `1`, a current in `A`, and
-`condition[name]` gives them, which a test reads in the unit that it names,
-`value_in(condition["iin"], "A")`; so a figure that a bench is given from a
-condition converts as a requirement's does. `conditions.Condition` keeps its
-`temperature_c` and `vdd`, numbers in °C and V, as benches give them to
-circuits, and its swept values as their names, values and units, no message that
-a test could change in a frozen condition, as `condition[name]` makes a quantity
-of each that is the test's own; two conditions are one where their values are,
-in the same unit: 2e-05 A and 20 uA are two, each recorded as stated. A
-condition prints, in reports, the spec test's log and its cases' names, the
-tables and the checks that key their readings by it
-(`reading.describe_condition`, `conditions.Condition.describe`), with its value
-as before, `:g`, and its unit joined as a measurement's is (`prefixes.joined`),
-none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05 A", "tt, 27 °C, vdd
-1.8 V, common_mode=0.5"; temperature and supply print as they did. *Rejected:*
-the prefix that `with_prefix` chooses, as tables write figures ("iin=20 uA" of a
-sweep in A; a condition is where the spec measured, as it states it, and a
-writer who wants µA sweeps in µA); a condition's values compared in their
-normative unit (two conditions would be one whose reports state either unit);
-`NamedValue` with a quantity beside its number (tests' state would carry a
-report's field); the condition's numbers kept with a unit string beside each (a
-unit that nothing checks).
+measurement of a reduction over conditions, which `Measurement.group` marks and
+identifies, the axes that it keeps and its conditions, records of its test's
+axes those that the group keeps, those that a reduction collapsed absent, its
+passive corner where it keeps it, the typical one too, and of the condition's
+own axes that the test doesn't state the nominal values, which every condition
+of the test has, as a corner of tt and 27 degC of a test that states neither;
+the report's words say it by its record, "ss, vdd 1.62 V, over temperature", and
+`describe_condition` says an error at its condition, which has no record, by the
+corner, the temperature and the supply that it lacks ("A reduction over a test's
+conditions is held at each group of the axes that its expectation keeps, ...").
+measurement.proto's `Condition` holds `temperature`, of dimension `degC`, `vdd`,
+of `V`, and `swept`, a `NamedQuantity` of each block-specific dimension, a name
+and a quantity of dimension `any`, each in the unit that its sweep states; the
+numbers `temperature_c`, `supply` and `values` are reserved, numbers and names,
+so that no reader reads a number where a quantity now is. `NamedQuantity` is a
+message of its own, as `NamedValue` is the state that tests' measurements keep
+(the recorded stages that `spec/merge/copy_test.py` replays).
+`sweep(name, *values)` takes quantities of one dimension, a fraction of the
+supply, as the double tail's `common_mode`, or an index, as the current DAC's
+`output_case`, in `1`, a current in `A`, and `condition[name]` gives them, which
+a test reads in the unit that it names, `value_in(condition["iin"], "A")`; so a
+figure that a bench is given from a condition converts as a requirement's does.
+`conditions.Condition` keeps its `temperature_c` and `vdd`, numbers in °C and V,
+as benches give them to circuits, and its swept values as their names, values
+and units, no message that a test could change in a frozen condition, as
+`condition[name]` makes a quantity of each that is the test's own; two
+conditions are one where their values are, in the same unit: 2e-05 A and 20 uA
+are two, each recorded as stated. A condition prints, in reports, the spec
+test's log and its cases' names, the tables and the checks that key their
+readings by it (`reading.describe_condition`, `conditions.Condition.describe`),
+with its value as before, `:g`, and its unit joined as a measurement's is
+(`prefixes.joined`), none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05
+A", "tt, 27 °C, vdd 1.8 V, common_mode=0.5"; temperature and supply print as
+they did. *Rejected:* the prefix that `with_prefix` chooses, as tables write
+figures ("iin=20 uA" of a sweep in A; a condition is where the spec measured, as
+it states it, and a writer who wants µA sweeps in µA); a condition's values
+compared in their normative unit (two conditions would be one whose reports
+state either unit); `NamedValue` with a quantity beside its number (tests' state
+would carry a report's field); the condition's numbers kept with a unit string
+beside each (a unit that nothing checks).
 
 **The crate evaluates expressions of quantities from a tree that the parser of
 the file that holds them builds, never from text, and checks the tree's units
@@ -4071,20 +4075,21 @@ collection's reduction's (`reduced_over`, as `reduce_of`). `Measurement.group`
 (`Group`) holds the kept axes, in the order of the condition's own and then the
 block's by name, the group's conditions by their indices, and each reduction
 over conditions that the expectation reads (`ConditionReduction`), each group of
-each once, in the order in which they are first read, each placed before its
-members are read, so that it stands before the records that its members read,
-`[widest, spread, spread, low]` of `at_least(widest, low, ...)` where widest
-reads two groups of spread, and a member names the records of the earlier
-reductions that it reads by their positions (`ConditionMember.reads`), and its
-calls follow from its conditions' indices; of each, its kind, the derived value
-that it gave, its `over` and `per`, its group's values of `per`, its value and
-unit, its members' unit, and every member, its point of the collapsed axes, each
-written, a nominal one too, the test's conditions that have it, its value, and,
-where its argument is a derived value of a collection's reduction read alone,
-that reduction's record (`CollectionReduction`), which a reading of the derived
-value keeps for it; the positions of the greatest and the least, or of the first
-that is no number. The measurement's condition is its group's first condition's
-as a report records one, but each axis of the test's that the group doesn't keep
+each once, appended when it is first read, before its members are read, and
+reused by its position when read again, so that a member names the records that
+it reads by their positions (`ConditionMember.reads`), an earlier record's or a
+later one's: `[widest, spread, spread, narrowest]` of
+`at_least(widest, narrowest, ...)` where both read the two groups of spread,
+narrowest's members naming spread's two records before it; and its calls follow
+from its conditions' indices; of each, its kind, the derived value that it gave,
+its `over` and `per`, its group's values of `per`, its value and unit, its
+members' unit, and every member, its point of the collapsed axes, each written,
+a nominal one too, the test's conditions that have it, its value, and, where its
+argument is a derived value of a collection's reduction read alone, that
+reduction's record (`CollectionReduction`), which a reading of the derived value
+keeps for it; the positions of the greatest and the least, or of the first that
+is no number. The measurement's condition is its group's first condition's as a
+report records one, but each axis of the test's that the group doesn't keep
 absent and a kept passive corner written, the typical one too
 (`group_condition`), so that of the condition's own axes that the test doesn't
 state it keeps the nominal values, which every condition of the test has. Its
