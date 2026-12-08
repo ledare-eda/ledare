@@ -34,24 +34,26 @@
 //!
 //! A row is a recorded transistor row of the cell (`TransistorRow`, placed in
 //! the top cell's frame), matched within the finger's own drawing scope
-//! (`Finger.scope` against `RecordedRow.scope`), using the row's indexed plan
-//! (`direction`, `devices`, `has_dummies`) to resolve overlapping `active`
-//! boxes within a scope and reporting `Error::Ambiguous` when a channel still
-//! matches more than one record in its scope. Any fingers outside recorded
-//! rows (as in hand-drawn cells or cells without row records) are clustered by
-//! connected diffusion within their scope — built from the scope's drawn active
-//! (`"diff"`) shapes together with its fingers' diffusion runs, using a
-//! traversal that removes each reached rectangle from the search — and split by
-//! across-row channel overlap within each connected diffusion component so
-//! continuous hand-drawn diffusion across width steps or necks stays one row
-//! while parallel rows joined by branched drain diffusion and rows in separate
-//! frames or scopes stay apart (`rows`). At each outer end, connected diffusion
-//! within the row is followed through any leading outer dummies so a narrower
-//! connected outer dummy carries the outer edge while keeping the live device
-//! as the finding's owner. The taps are found by their net and their edge, so
-//! that a long row and many taps cost their counts, not their products, as the
-//! Python's did (`a_long_row_reads_each_finger_once`,
-//! `many_ends_read_their_own_taps`).
+//! (`Finger.scope` against `RecordedRow.scope`), filtering planned fingers by
+//! device and direction before generating spatial candidates so densely
+//! overlapping planned records stay sub-quadratic, resolving overlapping
+//! `active` boxes within a scope by row plan, and reporting `Error::Ambiguous`
+//! (with sorted record boxes) when a channel still matches more than one record
+//! in its scope. Any fingers outside recorded rows (as in hand-drawn cells or
+//! cells without row records) are clustered by connected diffusion within their
+//! scope — built from the scope's drawn active (`"diff"`) shapes together with
+//! its fingers' diffusion runs, using a traversal that removes each reached
+//! rectangle from the search. When an unrecorded diffusion component's fingers
+//! form one clean row (strictly ordered along the row, sharing a common band
+//! across it, with no diffusion rectangle crossing any channel outside its
+//! across-band), they stand as that row; otherwise `Error::Ambiguous` names the
+//! component's devices rather than guessing across branches (`rows`). At each
+//! outer end, connected diffusion within the row is followed through any
+//! leading outer dummies so a narrower connected outer dummy carries the outer
+//! edge while keeping the live device as the finding's owner. The taps are
+//! found by their net and their edge, so that a long row and many taps cost
+//! their counts, not their products, as the Python's did
+//! (`a_long_row_reads_each_finger_once`, `many_ends_read_their_own_taps`).
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
@@ -106,49 +108,78 @@ impl RecordedRow {
             has_dummies: None,
         }
     }
+
+    fn has_plan(&self) -> bool {
+        !self.devices.is_empty() || self.has_dummies.is_some()
+    }
+
+    fn direction_ok(&self, dir: &str) -> bool {
+        self.direction.is_none_or(|d| d == dir)
+    }
 }
 
-/// Pre-indexed membership of a [`RecordedRow`]'s plan so matching each finger
-/// against a row of many distinct devices is O(1) instead of scanning
-/// `RecordedRow.devices`.
-struct IndexedPlan<'a> {
-    direction: Option<&'static str>,
-    devices: HashSet<&'a str>,
-    has_dummies: Option<bool>,
-    has_plan: bool,
+/// Candidate matcher for one drawing scope's fingers against its recorded
+/// transistor rows, using direct checks when either side is small and
+/// `meeting::each` only when both subsets are large.
+struct ScopeMatcher<'a> {
+    scope_fingers: &'a [usize],
+    scope_records: &'a [usize],
+    found: &'a [&'a Finger],
+    recorded: &'a [RecordedRow],
+    hits: Vec<Vec<usize>>,
 }
 
-impl<'a> IndexedPlan<'a> {
-    fn of(row: &'a RecordedRow) -> Self {
-        let mut devices = HashSet::with_capacity(row.devices.len());
-        for d in &row.devices {
-            work();
-            devices.insert(d.as_str());
-        }
-        let has_plan = !devices.is_empty() || row.has_dummies.is_some();
-        IndexedPlan {
-            direction: row.direction,
-            devices,
-            has_dummies: row.has_dummies,
-            has_plan,
+impl<'a> ScopeMatcher<'a> {
+    fn new(
+        scope_fingers: &'a [usize],
+        scope_records: &'a [usize],
+        found: &'a [&'a Finger],
+        recorded: &'a [RecordedRow],
+    ) -> Self {
+        ScopeMatcher {
+            scope_fingers,
+            scope_records,
+            found,
+            recorded,
+            hits: vec![Vec::new(); scope_fingers.len()],
         }
     }
 
-    fn matches(&self, finger: &Finger, is_real: bool) -> bool {
-        work();
-        if let Some(dir) = self.direction
-            && finger.direction != dir
-        {
-            return false;
+    fn match_subset(&mut self, local_fingers: &[usize], cand_records: &[usize]) {
+        if local_fingers.is_empty() || cand_records.is_empty() {
+            return;
         }
-        if !self.has_plan {
-            return true;
+        if cand_records.len() <= 4 || local_fingers.len() <= 4 {
+            for &local_fi in local_fingers {
+                let channel = self.found[self.scope_fingers[local_fi]].channel;
+                for &ri in cand_records {
+                    count();
+                    work();
+                    if self.recorded[self.scope_records[ri]]
+                        .active
+                        .contains(&channel)
+                    {
+                        self.hits[local_fi].push(ri);
+                    }
+                }
+            }
+            return;
         }
-        if is_real {
-            self.devices.contains(finger.device.as_str())
-        } else {
-            self.has_dummies != Some(false) || self.devices.contains(finger.device.as_str())
-        }
+        let channels: Vec<Rect> = local_fingers
+            .iter()
+            .map(|&local_fi| self.found[self.scope_fingers[local_fi]].channel)
+            .collect();
+        let actives: Vec<Rect> = cand_records
+            .iter()
+            .map(|&ri| self.recorded[self.scope_records[ri]].active)
+            .collect();
+        meeting::each(&channels, &actives, 0, |li, ci| {
+            count();
+            work();
+            if actives[ci].contains(&channels[li]) {
+                self.hits[local_fingers[li]].push(cand_records[ci]);
+            }
+        });
     }
 }
 
@@ -407,11 +438,15 @@ impl StrictClosedIndex {
 }
 
 /// Connected diffusion components for one scope's fingers (indexed by their
-/// position in `found`). Built lazily per scope only when needed.
+/// position in `found`), together with each component's diffusion rectangles
+/// for fallback clean-row validation. Built lazily per scope only when needed.
 struct ScopeComponents {
     /// Component id for each finger index `i` in `found` belonging to this
     /// scope (indexed by local finger slot via `slot`).
     by_finger: HashMap<usize, usize>,
+    /// All diffusion rectangles (finger diffusion runs and drawn `"diff"`
+    /// shapes) belonging to each component id in this scope.
+    rects_by_comp: HashMap<usize, Vec<Rect>>,
 }
 
 impl ScopeComponents {
@@ -430,6 +465,7 @@ impl ScopeComponents {
         if total == 0 {
             return ScopeComponents {
                 by_finger: HashMap::new(),
+                rects_by_comp: HashMap::new(),
             };
         }
         let mut parent: Vec<usize> = (0..total).collect();
@@ -550,14 +586,31 @@ impl ScopeComponents {
         }
 
         let mut by_finger = HashMap::with_capacity(m);
+        let mut rects_by_comp: HashMap<usize, Vec<Rect>> = HashMap::new();
         for (slot, &fi) in fingers.iter().enumerate() {
-            by_finger.insert(fi, find(&mut parent, slot));
+            let root = find(&mut parent, slot);
+            by_finger.insert(fi, root);
+            rects_by_comp
+                .entry(root)
+                .or_default()
+                .push(found[fi].diffusion);
         }
-        ScopeComponents { by_finger }
+        for (offset, &r) in active_rects.iter().enumerate() {
+            let root = find(&mut parent, m + offset);
+            rects_by_comp.entry(root).or_default().push(r);
+        }
+        ScopeComponents {
+            by_finger,
+            rects_by_comp,
+        }
     }
 
     fn component(&self, finger_index: usize) -> usize {
         self.by_finger[&finger_index]
+    }
+
+    fn rects(&self, comp: usize) -> &[Rect] {
+        self.rects_by_comp.get(&comp).map_or(&[][..], Vec::as_slice)
     }
 }
 
@@ -607,21 +660,128 @@ impl<'a> DiffusionCache<'a> {
     }
 }
 
-fn ambiguity_message(finger: &Finger, records: &[&RecordedRow]) -> String {
-    let scope = if finger.scope.is_empty() {
+fn scope_label(scope: &str) -> String {
+    if scope.is_empty() {
         "the top cell".to_owned()
     } else {
-        format!("subcell '{}'", finger.scope)
-    };
-    let boxes: Vec<String> = records.iter().map(|r| r.active.to_string()).collect();
+        format!("subcell '{scope}'")
+    }
+}
+
+fn ambiguity_message(finger: &Finger, records: &[&RecordedRow]) -> String {
+    let mut rects: Vec<Rect> = records.iter().map(|r| r.active).collect();
+    rects.sort_unstable_by_key(|r| (r.x0, r.y0, r.x1, r.y1));
+    let boxes: Vec<String> = rects.iter().map(Rect::to_string).collect();
     format!(
         "channel of {} at {} in {} matches {} recorded transistor rows ({})",
         finger.device,
         finger.channel,
-        scope,
+        scope_label(&finger.scope),
         records.len(),
         boxes.join(", ")
     )
+}
+
+fn fallback_ambiguity_message(scope: &str, fingers: &[usize], found: &[&Finger]) -> String {
+    let mut devices: Vec<&str> = fingers.iter().map(|&i| found[i].device.as_str()).collect();
+    devices.sort_unstable();
+    devices.dedup();
+    format!(
+        "unrecorded diffusion component in {} connects {} without forming one clean row",
+        scope_label(scope),
+        devices.join(", ")
+    )
+}
+
+/// Returns whether an along-ordered unrecorded diffusion component forms one
+/// clean row: strictly disjoint channels along the row, one shared band
+/// across it (`max low < min high`), and no diffusion rectangle in the
+/// component crossing any channel's along-span outside that channel's
+/// across-band (which prevents branched drains, parallel straps, or bypass
+/// loops around a gate from hiding an exposed terminal).
+fn is_clean_fallback_row(
+    cluster: &[usize],
+    found: &[&Finger],
+    along: &str,
+    comp_rects: &[Rect],
+) -> bool {
+    if cluster.len() <= 1 {
+        return true;
+    }
+    let mut max_across_low = i64::MIN;
+    let mut min_across_high = i64::MAX;
+    let mut prev_along_high: Option<i64> = None;
+    let mut channels: Vec<(i64, i64, i64, i64)> = Vec::with_capacity(cluster.len());
+    for &fi in cluster {
+        let ch = found[fi].channel;
+        let (a0, a1) = along_span(&ch, along);
+        let (b0, b1) = across_span(&ch, along);
+        if a0 >= a1 || b0 >= b1 {
+            return false;
+        }
+        if let Some(prev) = prev_along_high
+            && a0 < prev
+        {
+            return false;
+        }
+        prev_along_high = Some(a1);
+        max_across_low = max_across_low.max(b0);
+        min_across_high = min_across_high.min(b1);
+        channels.push((a0, a1, b0, b1));
+    }
+    if max_across_low >= min_across_high {
+        return false;
+    }
+    // Segment tree over channel across-bands storing (max b0, min b1) so each
+    // diffusion rectangle checks all channels it overlaps along the row in
+    // O(log k).
+    let cap = channels.len().next_power_of_two();
+    let mut tree = vec![(i64::MIN, i64::MAX); 2 * cap];
+    for (k, &(_, _, b0, b1)) in channels.iter().enumerate() {
+        tree[cap + k] = (b0, b1);
+    }
+    for p in (1..cap).rev() {
+        let (l0, l1) = tree[2 * p];
+        let (r0, r1) = tree[2 * p + 1];
+        tree[p] = (l0.max(r0), l1.min(r1));
+    }
+    let query = |mut l: usize, mut r: usize| -> (i64, i64) {
+        let mut max_b0 = i64::MIN;
+        let mut min_b1 = i64::MAX;
+        l += cap;
+        r += cap;
+        while l < r {
+            if l & 1 == 1 {
+                max_b0 = max_b0.max(tree[l].0);
+                min_b1 = min_b1.min(tree[l].1);
+                l += 1;
+            }
+            if r & 1 == 1 {
+                r -= 1;
+                max_b0 = max_b0.max(tree[r].0);
+                min_b1 = min_b1.min(tree[r].1);
+            }
+            l >>= 1;
+            r >>= 1;
+        }
+        (max_b0, min_b1)
+    };
+    for &r in comp_rects {
+        let (ra0, ra1) = along_span(&r, along);
+        let (rb0, rb1) = across_span(&r, along);
+        if ra0 >= ra1 || rb0 > rb1 {
+            continue;
+        }
+        let lo = channels.partition_point(|c| c.1 <= ra0);
+        let hi = channels.partition_point(|c| c.0 < ra1);
+        if lo < hi {
+            let (req_b0, req_b1) = query(lo, hi);
+            if rb0 < req_b0 || rb1 > req_b1 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Rows partitioned by direction ("y" or "x"), each holding its finger
@@ -662,39 +822,115 @@ fn partition_rows<'a>(
         let unrecorded: Vec<usize> = if scope_records.is_empty() {
             scope_fingers.clone()
         } else {
-            let channels: Vec<Rect> = scope_fingers.iter().map(|&i| found[i].channel).collect();
-            let actives: Vec<Rect> = scope_records.iter().map(|&r| recorded[r].active).collect();
-            let mut hits: Vec<Vec<usize>> = vec![Vec::new(); scope_fingers.len()];
-            meeting::each(&channels, &actives, 0, |fi, ri| {
-                count();
-                if actives[ri].contains(&channels[fi]) {
-                    hits[fi].push(ri);
+            // Index planned records by device name before spatial matching so
+            // densely overlapping planned rows never emit O(F * R) geometric
+            // pairs that the plan will immediately reject.
+            let mut planned_by_device: HashMap<&str, Vec<usize>> = HashMap::new();
+            let mut unplanned_records: Vec<usize> = Vec::new();
+            let mut dummy_capable_records: Vec<usize> = Vec::new();
+            for (ri, &r) in scope_records.iter().enumerate() {
+                let rec = &recorded[r];
+                for d in &rec.devices {
+                    let list = planned_by_device.entry(d.as_str()).or_default();
+                    if list.last() != Some(&ri) {
+                        work();
+                        list.push(ri);
+                    }
                 }
-            });
+                if !rec.has_plan() {
+                    unplanned_records.push(ri);
+                    dummy_capable_records.push(ri);
+                } else if rec.has_dummies != Some(false) {
+                    dummy_capable_records.push(ri);
+                }
+            }
+
+            // When called without a circuit package (`rows()` directly), treat
+            // any device explicitly named by a row plan in this scope as real.
+            let is_real_device = |name: &str| match devices {
+                Some(devs) => devs.contains_key(name),
+                None => planned_by_device.contains_key(name),
+            };
+
+            let mut real_by_key: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+            let mut real_by_dir: HashMap<&str, Vec<usize>> = HashMap::new();
+            let mut dummy_by_dir: HashMap<&str, Vec<usize>> = HashMap::new();
+            let mut dummy_by_key: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+            let mut is_real_slot: Vec<bool> = Vec::with_capacity(scope_fingers.len());
+            for (local_fi, &fi) in scope_fingers.iter().enumerate() {
+                let f = found[fi];
+                let real = is_real_device(&f.device);
+                is_real_slot.push(real);
+                if real {
+                    if planned_by_device.contains_key(f.device.as_str()) {
+                        real_by_key
+                            .entry((f.device.as_str(), f.direction.as_str()))
+                            .or_default()
+                            .push(local_fi);
+                    }
+                    if !unplanned_records.is_empty() {
+                        real_by_dir
+                            .entry(f.direction.as_str())
+                            .or_default()
+                            .push(local_fi);
+                    }
+                } else {
+                    if !dummy_capable_records.is_empty() {
+                        dummy_by_dir
+                            .entry(f.direction.as_str())
+                            .or_default()
+                            .push(local_fi);
+                    }
+                    if planned_by_device.contains_key(f.device.as_str()) {
+                        dummy_by_key
+                            .entry((f.device.as_str(), f.direction.as_str()))
+                            .or_default()
+                            .push(local_fi);
+                    }
+                }
+            }
+
+            let mut matcher = ScopeMatcher::new(scope_fingers, scope_records, found, recorded);
+            for ((dev, dir), local_fis) in real_by_key {
+                let cands: Vec<usize> = planned_by_device[dev]
+                    .iter()
+                    .copied()
+                    .filter(|&ri| recorded[scope_records[ri]].direction_ok(dir))
+                    .collect();
+                matcher.match_subset(&local_fis, &cands);
+            }
+            for (dir, local_fis) in real_by_dir {
+                let cands: Vec<usize> = unplanned_records
+                    .iter()
+                    .copied()
+                    .filter(|&ri| recorded[scope_records[ri]].direction_ok(dir))
+                    .collect();
+                matcher.match_subset(&local_fis, &cands);
+            }
+            for (dir, local_fis) in dummy_by_dir {
+                let cands: Vec<usize> = dummy_capable_records
+                    .iter()
+                    .copied()
+                    .filter(|&ri| recorded[scope_records[ri]].direction_ok(dir))
+                    .collect();
+                matcher.match_subset(&local_fis, &cands);
+            }
+            for ((dev, dir), local_fis) in dummy_by_key {
+                let cands: Vec<usize> = planned_by_device[dev]
+                    .iter()
+                    .copied()
+                    .filter(|&ri| {
+                        let rec = &recorded[scope_records[ri]];
+                        rec.has_dummies == Some(false) && rec.direction_ok(dir)
+                    })
+                    .collect();
+                matcher.match_subset(&local_fis, &cands);
+            }
+            let mut hits = matcher.hits;
             for h in &mut hits {
                 h.sort_unstable();
                 h.dedup();
             }
-
-            let plans: Vec<IndexedPlan<'_>> = scope_records
-                .iter()
-                .map(|&r| IndexedPlan::of(&recorded[r]))
-                .collect();
-
-            // When called without a circuit package (`rows()` directly), treat
-            // any device explicitly named by a row plan in this scope as real.
-            let plan_named: HashSet<&str> = if devices.is_none() {
-                plans
-                    .iter()
-                    .flat_map(|p| p.devices.iter().copied())
-                    .collect()
-            } else {
-                HashSet::new()
-            };
-            let is_real_device = |name: &str| match devices {
-                Some(devs) => devs.contains_key(name),
-                None => plan_named.contains(name),
-            };
 
             let mut by_record: Vec<Vec<usize>> = vec![Vec::new(); scope_records.len()];
             let mut real_in_record: Vec<Vec<usize>> = vec![Vec::new(); scope_records.len()];
@@ -705,17 +941,8 @@ fn partition_rows<'a>(
             // multi-match dummies until real fingers are placed so diffusion
             // connectivity can distinguish overlapping dummied rows.
             for (local_fi, &fi) in scope_fingers.iter().enumerate() {
-                if hits[local_fi].is_empty() {
-                    left.push(fi);
-                    continue;
-                }
-                let f = found[fi];
-                let real = is_real_device(&f.device);
-                let matching: Vec<usize> = hits[local_fi]
-                    .iter()
-                    .copied()
-                    .filter(|&ri| plans[ri].matches(f, real))
-                    .collect();
+                let matching = std::mem::take(&mut hits[local_fi]);
+                let real = is_real_slot[local_fi];
                 match matching.as_slice() {
                     [] => left.push(fi),
                     [ri] => {
@@ -730,7 +957,7 @@ fn partition_rows<'a>(
                             .iter()
                             .map(|&ri| &recorded[scope_records[ri]])
                             .collect();
-                        return Err(Error::Ambiguous(ambiguity_message(f, &recs)));
+                        return Err(Error::Ambiguous(ambiguity_message(found[fi], &recs)));
                     }
                 }
             }
@@ -793,27 +1020,17 @@ fn partition_rows<'a>(
                         by_comp.entry(comps.component(fi)).or_default().push(fi);
                     }
                 }
-                // Within each connected diffusion component, split by across-row
-                // channel overlap so parallel rows joined by a branched drain
-                // bridge stay separate rows while narrow necks and stepped
-                // widths sharing an across band stay one row.
-                for mut component in by_comp.into_values() {
-                    component.sort_by_key(|&i| across_span(&found[i].channel, along));
-                    let mut bands: Vec<(Vec<usize>, i64)> = Vec::new();
-                    for fi in component {
-                        let (low, high) = across_span(&found[fi].channel, along);
-                        match bands.last_mut() {
-                            Some((cluster, reach)) if low < *reach => {
-                                cluster.push(fi);
-                                *reach = (*reach).max(high);
-                            }
-                            _ => bands.push((vec![fi], high)),
-                        }
+                // Accept each unrecorded diffusion component only when its
+                // fingers form one clean row; otherwise report ambiguity naming
+                // the devices rather than guessing across branches.
+                for (comp_id, mut component) in by_comp {
+                    sort_along(found, along, &mut component);
+                    if !is_clean_fallback_row(&component, found, along, comps.rects(comp_id)) {
+                        return Err(Error::Ambiguous(fallback_ambiguity_message(
+                            scope, &component, found,
+                        )));
                     }
-                    for (mut cluster, _) in bands {
-                        sort_along(found, along, &mut cluster);
-                        rows.push((along, cluster));
-                    }
+                    rows.push((along, component));
                 }
             }
         }

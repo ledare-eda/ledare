@@ -516,13 +516,24 @@ fn overlapping_row_records_respect_scope_plan_and_refuse_ambiguity() {
     }
 
     // 3. Same drawing scope without distinguishing plans: refused as
-    // ambiguous in either record order rather than swallowing B0.
+    // ambiguous with identical sorted box wording in either record order
+    // rather than swallowing B0.
     let ra_bare = RecordedRow::of("", row_a);
     let rb_bare = RecordedRow::of("", row_b);
-    for order in [[ra_bare.clone(), rb_bare.clone()], [rb_bare, ra_bare]] {
-        let err = ends(&same_scope, &circuit, &[], &order, &[]).unwrap_err();
-        assert!(matches!(err, Error::Ambiguous(msg) if msg.contains("B0")));
-    }
+    let err_ab = ends(
+        &same_scope,
+        &circuit,
+        &[],
+        &[ra_bare.clone(), rb_bare.clone()],
+        &[],
+    )
+    .unwrap_err();
+    let err_ba = ends(&same_scope, &circuit, &[], &[rb_bare, ra_bare], &[]).unwrap_err();
+    assert_eq!(err_ab, err_ba);
+    assert!(matches!(
+        err_ab,
+        Error::Ambiguous(msg) if msg.contains("B0") && msg.contains("(0, 0)-(10, 8) um, (4, 3.5)-(6, 4.5) um")
+    ));
 }
 
 /// Review probe 2: in the unrecorded fallback, two wider fingers connected by
@@ -703,32 +714,16 @@ fn connected_narrow_outer_dummy_carries_the_outer_end_for_its_device() {
     }
 }
 
-/// Re-review probe 1: in the unrecorded fallback, two parallel hand-drawn
-/// rows joined by a vertical drain diffusion bridge share a connected
-/// diffusion component, yet must stay separate rows by across-row channel
-/// overlap so the lower row's exposed unbutted ends are not swallowed.
+/// Re-review probes (round 1 & round 2): in the unrecorded fallback, when a
+/// connected diffusion component does not form one clean row — either two
+/// parallel rows joined by a vertical drain bridge (`branched_cells`) or a
+/// stepped drain bridge whose parallel channels overlap across the row while
+/// the upper drain crosses over the lower gate (`stepped_branch_cells`) —
+/// `butted_taps` reports `Error::Ambiguous` naming the component's devices
+/// rather than guessing or hiding an exposed source, and skips measuring when
+/// unchecked.
 #[test]
-fn branched_hand_drawn_diffusion_keeps_parallel_rows_apart() {
-    let a = rect(500, 3_000, 750, 5_000);
-    let c = rect(6_500, 3_000, 6_750, 5_000);
-    let b = rect(3_000, 0, 3_250, 2_000);
-    let upper_run = rect(0, 3_000, 8_000, 5_000);
-    let lower_run = rect(2_500, 0, 5_800, 2_000);
-    let drawn: Vec<(String, Rect)> = [
-        rect(0, 3_000, 500, 5_000),
-        a,
-        rect(750, 3_000, 6_500, 5_000),
-        c,
-        rect(6_750, 3_000, 8_000, 5_000),
-        rect(2_500, 0, 3_000, 2_000),
-        b,
-        rect(3_250, 0, 5_800, 2_000),
-        // Vertical drain bridge joining the upper and lower rows.
-        rect(5_000, 2_000, 5_800, 3_000),
-    ]
-    .into_iter()
-    .map(|r| (String::new(), r))
-    .collect();
+fn branched_hand_drawn_diffusion_reports_ambiguity() {
     let make = |device: &str, channel: Rect, diffusion: Rect| Finger {
         path: String::new(),
         scope: String::new(),
@@ -737,11 +732,6 @@ fn branched_hand_drawn_diffusion_keeps_parallel_rows_apart() {
         channel,
         diffusion,
     };
-    let fingers = [
-        make("A", a, upper_run),
-        make("B", b, lower_run),
-        make("C", c, upper_run),
-    ];
     let circuit = package(vec![
         mosfet("A", "drain", "vss", "vss"),
         mosfet("B", "drain", "vss", "vss"),
@@ -752,44 +742,91 @@ fn branched_hand_drawn_diffusion_keeps_parallel_rows_apart() {
         ("vss".to_owned(), rect(8_000, 3_000, 8_500, 5_000)),
     ];
 
-    let found = ends(&fingers, &circuit, &taps, &[], &drawn).unwrap();
+    // Case 1: parallel rows with disjoint across-bands joined by a drain bridge.
+    let a = rect(500, 3_000, 750, 5_000);
+    let c = rect(6_500, 3_000, 6_750, 5_000);
+    let b = rect(3_000, 0, 3_250, 2_000);
+    let parallel_drawn: Vec<(String, Rect)> = [
+        rect(0, 3_000, 500, 5_000),
+        a,
+        rect(750, 3_000, 6_500, 5_000),
+        c,
+        rect(6_750, 3_000, 8_000, 5_000),
+        rect(2_500, 0, 3_000, 2_000),
+        b,
+        rect(3_250, 0, 5_800, 2_000),
+        rect(5_000, 2_000, 5_800, 3_000),
+    ]
+    .into_iter()
+    .map(|r| (String::new(), r))
+    .collect();
+    let parallel_fingers = [
+        make("A", a, rect(0, 3_000, 8_000, 5_000)),
+        make("B", b, rect(2_500, 0, 5_800, 2_000)),
+        make("C", c, rect(0, 3_000, 8_000, 5_000)),
+    ];
+    let err = ends(&parallel_fingers, &circuit, &taps, &[], &parallel_drawn).unwrap_err();
+    assert!(matches!(err, Error::Ambiguous(msg) if msg.contains("A, B, C")));
     assert_eq!(
-        found,
-        [
-            End {
-                device: "A".to_owned(),
-                net: "vss".to_owned(),
-                diffusion: upper_run,
-                side: "left",
-                butted: true,
-            },
-            End {
-                device: "B".to_owned(),
-                net: "vss".to_owned(),
-                diffusion: lower_run,
-                side: "left",
-                butted: false,
-            },
-            End {
-                device: "B".to_owned(),
-                net: "vss".to_owned(),
-                diffusion: lower_run,
-                side: "right",
-                butted: false,
-            },
-            End {
-                device: "C".to_owned(),
-                net: "vss".to_owned(),
-                diffusion: upper_run,
-                side: "right",
-                butted: true,
-            },
-        ]
+        measure(
+            &parallel_fingers,
+            &circuit,
+            &taps,
+            &[],
+            &parallel_drawn,
+            &ButtedTaps::default()
+        ),
+        Ok((vec![], 0))
     );
-    let (short, held_count) = measure(&fingers, &circuit, &taps, &[], &drawn, &rule()).unwrap();
-    assert_eq!(held_count, 3);
-    let items: Vec<&str> = short.iter().map(|f| f.item.as_str()).collect();
-    assert_eq!(items, ["B"]);
+
+    // Case 2: stepped drain bridge where B's channel (0..3400) overlaps A/C's
+    // (3000..5000) across the row by 400 nm, while the upper narrow drain
+    // crosses above B's gate.
+    let b_tall = rect(3_000, 0, 3_250, 3_400);
+    let stepped_drawn: Vec<(String, Rect)> = [
+        rect(0, 3_000, 500, 5_000),
+        a,
+        rect(750, 3_000, 2_000, 5_000),
+        rect(2_000, 4_500, 5_800, 5_000),
+        rect(5_800, 3_000, 6_500, 5_000),
+        c,
+        rect(6_750, 3_000, 8_000, 5_000),
+        rect(2_500, 0, 3_000, 3_400),
+        b_tall,
+        rect(3_250, 0, 5_500, 3_400),
+        rect(5_000, 3_400, 5_500, 4_500),
+    ]
+    .into_iter()
+    .map(|r| (String::new(), r))
+    .collect();
+    let stepped_fingers = [
+        make("A", a, rect(0, 3_000, 2_000, 5_000)),
+        make("B", b_tall, rect(2_500, 0, 5_500, 3_400)),
+        make("C", c, rect(5_800, 3_000, 8_000, 5_000)),
+    ];
+    let err = ends(&stepped_fingers, &circuit, &taps, &[], &stepped_drawn).unwrap_err();
+    assert!(matches!(err, Error::Ambiguous(msg) if msg.contains("A, B, C")));
+    let err = measure(
+        &stepped_fingers,
+        &circuit,
+        &taps,
+        &[],
+        &stepped_drawn,
+        &rule(),
+    )
+    .unwrap_err();
+    assert!(matches!(err, Error::Ambiguous(msg) if msg.contains("A, B, C")));
+    assert_eq!(
+        measure(
+            &stepped_fingers,
+            &circuit,
+            &taps,
+            &[],
+            &stepped_drawn,
+            &ButtedTaps::default()
+        ),
+        Ok((vec![], 0))
+    );
 }
 
 /// Re-review probe 2 (crate level): `measure` skips measuring rows when the
@@ -972,6 +1009,51 @@ fn long_recorded_row_with_distinct_devices_indexes_plan_once() {
     let w2000 = measure_work(2_000);
     let w4000 = measure_work(4_000);
     // Indexing once + one O(1) lookup per finger = 2 * n work units.
+    assert!(w2000 <= 3 * 2_000, "w2000={w2000}");
+    assert!(w4000 <= 3 * 4_000, "w4000={w4000}");
+    assert!(w4000 <= 2 * w2000 + 100, "w2000={w2000}, w4000={w4000}");
+}
+
+/// Second re-review probe 3: densely overlapping planned records (one distinct
+/// planned device per record, all sharing the same enclosing box) filter by
+/// device and direction before spatial matching, keeping work linear instead of
+/// O(N^2).
+#[test]
+fn densely_overlapping_planned_records_stay_linear() {
+    let measure_work = |n: i64| -> usize {
+        let active = rect(0, 0, n * 100, 1_000);
+        let fingers: Vec<Finger> = (0..n)
+            .map(|i| {
+                let channel = rect(i * 100 + 10, 0, i * 100 + 50, 1_000);
+                Finger {
+                    path: String::new(),
+                    scope: String::new(),
+                    device: format!("M{i}"),
+                    direction: "y".to_owned(),
+                    channel,
+                    diffusion: channel,
+                }
+            })
+            .collect();
+        let records: Vec<RecordedRow> = fingers
+            .iter()
+            .map(|f| RecordedRow {
+                scope: String::new(),
+                active,
+                direction: Some("y"),
+                devices: vec![f.device.clone()],
+                has_dummies: Some(false),
+            })
+            .collect();
+        let own: Vec<&Finger> = fingers.iter().collect();
+        WORK.with(|c| c.set(0));
+        let found = rows(&own, &records, &[]).unwrap();
+        assert_eq!(found.len(), n as usize);
+        WORK.with(std::cell::Cell::get)
+    };
+    let w2000 = measure_work(2_000);
+    let w4000 = measure_work(4_000);
+    // Indexing once + one direct check per finger = 2 * n (vs n^2 = 16,000,000).
     assert!(w2000 <= 3 * 2_000, "w2000={w2000}");
     assert!(w4000 <= 3 * 4_000, "w4000={w4000}");
     assert!(w4000 <= 2 * w2000 + 100, "w2000={w2000}, w4000={w4000}");
