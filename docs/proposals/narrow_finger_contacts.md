@@ -153,11 +153,17 @@ butting edge (`DF.11`, `300 nm`) and the tap contact column (`420 nm`).
      - Adjacent narrow fingers joined by an uncontacted (bare) join between
        flared outer pads: one combined U spanning those gates (item `"M1"` or
        `"M1/M2"`, `value = 1`, mouth `sum(L) + sum(bare) + 2 * neck`).
-     - Generated row dummies (`dummies > 0`) on a narrow flared row: each dummy
-       finger between two flared pads sits on a U floor whose channel belongs to
-       no schematic device, so `u_shaped_diffusion` keys it by the net of the
-       COMP on its floor (the bulk net, e.g. `"vss"` or `"vdd"`), with `value`
-       equal to the number of such dummy fingers on that net.
+     - Generated row dummies (`dummies > 0`) on a narrow flared row: `finish`
+       records each generated dummy finger as a named dummy device (`dummy1`,
+       `dummy2`, ..., `ledare/layout/draw/finishing_records.rs:883`), so
+       `u_shaped_diffusion` (`u_shaped_diffusion.rs:426-442`) keys each dummy's
+       U floor by its generated name (`item = "dummy1"`, etc.) with
+       `devices = []` (omitting generated dummies from schematic `devices`) and
+       `value` equal to the exact U count on that dummy (e.g., `1` per
+       single-finger generated dummy between two flared pads). A net-based item
+       (such as `"vss"`) is used only when no recognized finger occupies the
+       floor. A block declining a generated dummy's U names its generated item
+       (e.g., `item: "dummy1"`, `at_most: 1`).
 7. **Pre-layout `ad`/`as`/`pd`/`ps` uses the canonical default unbutted
    estimate.** Pre-layout `source_drain(...)` in
    `ledare/toolbox/ngspice/compile/writer/spice_writer.rs` stays independent of
@@ -243,7 +249,7 @@ length `L_end` (outer end) or `L_shared` (between two gates):
 
 Summed across fingers by net (matching `check_test.py`'s `_junctions` oracle,
 since Magic can swap drain and source on individual cards), the probed unbutted
-cases agreed within `1e-5 um²` (`0.01 nm²`, floating-point formatting noise in
+cases agreed within `1e-8 um²` (`0.01 nm²`, floating-point formatting noise in
 Magic's `88.99999f`) and `0 nm` on perimeter:
 
 | Case | Analytical `d` (`A` / `P`) | Magic summed `d` (`A` / `P`) | Analytical `s` (`A` / `P`) | Magic summed `s` (`A` / `P`) |
@@ -296,11 +302,15 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     All read each group's effective `Dimensions` (`eff_dims.shared`) so head
     placement, head spacing, overhang, and final draw use the exact same flared
     gate-to-gate pitch.
-  - **`head_contact_top`:** Evaluate `contact_column` and `strap_stack` using
-    each run's actual `(effective_pad_h, strap_dims)`—distinguishing ordinary
-    runs (`360 nm`, `diff_ends = 70 nm`) from butted runs (`420 nm`,
-    `diff_ends = 100 nm`) and matched straps—and clamping `options.widths` from
-    sibling halves/frames up to the run's `pad_h`.
+  - **`head_contact_top`:** Preserve the exact existing calculation on all
+    straight rows (`mos.rs:1371, 2646`, sampling `&d` and `&m` without moving
+    any straight row—including the `830 nm` `gf180mcuD` unmatched butted row
+    where `70 nm` enclosure fits two contacts while `100 nm` fits one centered
+    contact). When any width is narrower than its run's `pad_h`, clamp that
+    narrow width up to its run's `pad_h` for the existing `&d`/`&m` check and
+    additionally take the max clearance (`below = below.max(...)`, which can
+    only keep or lower the head, never move a straight row's head up) against
+    the flared region's actual `(pad_h, strap_dims)`.
   - **`row.top` and S/D terminal edge:** Define S/D terminal `top` as
     `max(max(g.width) + endcap, max_active_y1, max_sd_strap_y1)`. For straight
     rows (and on `gf180mcuD` where `220 + 220 = 440 >= 420`),
@@ -312,12 +322,21 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     `dims.diff_sides + floor(contact, 2)` offset from the outer diffusion edge,
     `past(dims, layer)` and `apart(...)` preserve their edge-to-strap clearances
     unchanged (using each end group's effective `Dimensions`).
-  - **`axis="shared"` mirrored assembly (`building.rs:321-415`):** When the last
-    group is narrow, `axis_region` is at least `eff_dims.shared` (already a
-    multiple of `2 * grid`), so `half_region = axis_region / 2` is on-grid and
-    both halves emit identical symmetric central `base`, `pad`, `contact`, and
-    `strap` shapes centered at the axis (`x = 0` after shifting by `-half.end`),
-    which `unique(shapes)` deduplicates cleanly. Update `building.rs:385` to
+  - **`axis="shared"` mirrored assembly (`building.rs:285-415`):** Because
+    `build_halves` draws the left and right halves independently, an asymmetric
+    `/` break or outer net can put the axis-facing group in a butted run on only
+    one half (e.g., `385 nm` `gf180mcuD` fingers where one side is in a butted
+    run and would flare to `640 nm` while the other stays straight at `520 nm`).
+    Before calling `placed_halves` or `mos_row`, `build_halves` computes **one
+    agreed central region specification** across both halves
+    (`axis_butted = left_last_in_butted_run || right_last_in_butted_run`,
+    `axis_matched = last.matched || image_last.matched`, passed via
+    `RowOptions`) so both halves agree on whether the shared-axis region is
+    butted/matched, flared, and what `axis_region` (a multiple of `2 * grid`)
+    and `pad_h` it uses. Both `sketched` and `drawn` on both halves then emit
+    identical symmetric central `base`, `pad`, `contact`, and `strap` shapes
+    centered at `x = 0` (after shifting by `-half.end`), which `unique(shapes)`
+    deduplicates cleanly. Also update `building.rs:385` to
     `left.active.y1.max(right.active.y1)` so `Row.active` is symmetric even if
     halves differ in height.
 
@@ -338,18 +357,27 @@ recording their bounding rectangles in `active` for `Row.active`:
      weakening `undummied`.
 2. **Unequal-width contacted shared region (`x0..x1`, `left != right`, marked
    `~` or `.`):**
-   - Let `w_min = min(left, right)` and `w_max = max(left, right)`.
+   - Let `w_min = min(left, right)`, `w_max = max(left, right)`, and let
+     `base_dims` be the region's **pre-flare** `Dimensions` from
+     `dims(region_matched, Some(index))` (`&d`, `&m`, `&bd`, or `&bm` before
+     applying `effective_dimensions`).
    - **Case A (`w_max >= pad_h`, e.g. `220 ~ 500 nm`):** Existing `stepped(...)`
-     handles it unchanged (`length = spacing.max(step_room(tech, least, dims))`;
-     the wider side holds the contact column).
+     with `base_dims` handles it unchanged
+     (`length = spacing.max(step_room(tech, least, base_dims))`; the wider side
+     holds the contact column).
    - **Case B (`w_max < pad_h`, e.g. `220 ~ 300 nm` or `300 ~ 220 nm`):**
-     Combine all four constraints explicitly:
+     Combine all four constraints explicitly using `base_dims` for the step
+     extension and `flared_shared` (from
+     `effective_dimensions(..., base_dims, ...)`) for the flared contact pitch:
      - `even = 2 * tech.grid()`
-     - `step_len = ceil(tech.relaxed_step_end(dims.end, least)? + neck, even)? * even`
-       (retains `DFM.11` relaxed wider-side extension `485 nm` + `neck` `110 nm`
-       = `595 -> 600 nm` default; `440 + 110 = 550` under
-       `least_spaces(layers="diff")`; `485 + 100 = 585 -> 590 nm` under
-       `least_spaces(layers="poly")`; `440 + 100 = 540` under both),
+     - `step_len = ceil(tech.relaxed_step_end(base_dims.end, least)? + neck, even)? * even`
+       (using pre-flare `base_dims.end`: for ordinary unmatched `gf180mcuD`,
+       `base_dims.end = 440 nm`, giving `relaxed_step_end = 485 nm` default /
+       `440 nm` under `least_spaces(layers="diff")`, so `step_len = 600 nm`
+       default, `590 nm` under `least_spaces(layers="poly")`, `550 nm` under
+       `least_spaces(layers="diff")`, and `540 nm` under both; for butted
+       unmatched, `base_dims = &bd` with `bd.end = 470 nm`; for matched,
+       `base_dims = &m` or `&bm`),
      - `length = spacing.max(flared_shared).max(step_len)` (retains
        `head_spacing`, symmetric flare contact clearance `g_to_c` on both sides,
        and `step_len`),
@@ -363,7 +391,7 @@ recording their bounding rectangles in `active` for `Row.active`:
      - **Checker contract:** In `finish::unmarked_sharing`
        (`techniques.rs:775-802`), the `(w_min..w_max)` strip runs continuously
        from the wider gate for
-       `reach = length - neck >= relaxed_step_end >= dims.end`, and stops
+       `reach = length - neck >= relaxed_step_end >= base_dims.end`, and stops
        `width(&beyond) - reach = neck >= space("poly", "diff")` from the
        narrower gate, in both orientations (`left < right` and `left > right`),
        for both `~` and `.`, and under default, `least_spaces(layers="poly")`,
@@ -375,7 +403,7 @@ recording their bounding rectangles in `active` for `Row.active`:
        `neck = Rect(x1 - neck, 0, x1, w)`.
      - Right end: `neck = Rect(x0, 0, x0 + neck, w)` +
        `pad = Rect(x0 + neck, 0, x1, pad_h)`.
-   - **Checker contracts:**
+   - **Checker and placement contracts:**
      - `finish::unbutted` (`techniques.rs:537-581`) sorts `regions` by `x0` and
        identifies the left/right outer end by `region.id == end.id`. Because
        only `pad` sits at the outer `x` edge (`pad.x0` is smallest on the left,
@@ -386,7 +414,39 @@ recording their bounding rectangles in `active` for `Row.active`:
        `pad` to the outer edge—allowing `signoff/butted_taps`
        (`butted_taps.rs:1214`) to attribute the outer butted tap to the live
        device, including across `dummies > 0`.
-     - `signoff/electromigration` (`network.rs:419`) joins touching and
+     - **Unrouted (untaken) outer contact `M1` minimum area (`untaken_pads`,
+       `mos.rs:2449-2475`):** On `gf180mcuD`, `M1.3` minimum area is
+       `144,400 nm²`, while the disjoint outer `pad` alone is
+       `360 * 360 = 129,600 nm²` (too small to hold an enlarged `m1` pad).
+       Update `untaken_pads` to take `region` as the **bounding box of the
+       connected same-net diffusion component** containing `(cx, cy)` (rather
+       than the single diffusion rectangle containing `(cx, cy)`). For straight
+       rows, each S/D region is already one rectangle so the growth box is
+       identical; for flared outer ends (`470 * 360 = 169,200 nm²` default,
+       `460 * 360 = 165,600 nm²` tight) and flared shared regions
+       (`580 * 360 = 208,800 nm²`), the connected-component bounding box stays
+       within the row's own diffusion x-span and `0..pad_h` y-span, satisfies
+       `M1.3`, and still checks `M1.2a` via `clear(&candidate)`.
+     - **`signoff/matching` and `signoff/matched_cuts` across disjoint outer
+       `[pad, neck]`:** Both `matching_measures::contact_places`
+       (`matching_measures.rs:987-1015`) and `matched_cuts::finger_lands`
+       (`matched_cuts.rs:143-194`) currently start from `diff` rectangles
+       directly touching the channel (`neck` alone) and look for cuts
+       overlapping those rectangles (`pad` alone), so they would miss contacts
+       beyond a disjoint outer neck. Update both to expand from the channel-side
+       `diff` rectangle(s) to their **connected same-net non-empty-net `diff`
+       component** (via `cut_connections::pieces`, mirroring how `finger_lands`
+       already walks `poly` pieces at `matched_cuts.rs:148`, and never crossing
+       `""`-net gate channels):
+       - `matched_cuts::finger_lands` emits all `diff` rectangles in each
+         channel-touching S/D piece as the finger's `diff` lands so outer flared
+         contacts are included in cut ownership and enclosure checks.
+       - `matching_measures::contact_places` collects `measured.contacts`
+         overlapping any `diff` rectangle in the connected S/D piece on that
+         side of the channel.
+       - On straight rows each S/D piece is one rectangle, so straight behavior
+         is unchanged.
+     - `signoff/electromigration` (`network.rs:419`) already joins touching and
        overlapping same-net `diff` and `tap` rectangles into one connected
        region so current from both necks routes through the contacted pad.
 
@@ -505,36 +565,48 @@ message SourceDrain {
 1. **Step 1 — Native geometry, `finish`, and unit tests:** Implement
    single-source effective flared dimensions in `mos.rs` and `rows` (ordinary
    and `butted=True`, matched groups, `dummies > 0` with `butted=True` and odd
-   single-side butts, `axis="shared"` and `axis="gap"`, flipped `sd="down"`,
-   unequal-width `~` and `.` joins in both orientations under default /
+   single-side butts, `axis="shared"` with agreed central region across mixed
+   butted/unbutted halves and `axis="gap"`, flipped `sd="down"`, unequal-width
+   `~` and `.` joins in both orientations under default /
    `least_spaces(layers="poly")` / `least_spaces(layers="diff")`, bare
-   uncontacted joins, `head_contact_top`, `head_spacing`, `row.top`, and
+   uncontacted joins, `head_contact_top` preserving straight rows,
+   `head_spacing`, `row.top`, `untaken_pads` connected-component growth box, and
    `mos::narrow_fingers`). Update width-refusal fixtures and the two StrongARM
    size-variant goldens; verify zero existing repo block GDS changes. Add unit
    tests in `devices_tests.rs`, `native_tests.rs`, `building_tests.rs`,
    `frames_tests.rs`, and `techniques_tests.rs` (covering `undummied`,
-   `unbutted`, and `unmarked_sharing`).
+   `unbutted`, `unmarked_sharing`, an untaken outer contact on `220 nm`
+   `gf180mcuD`, a mixed-run `385 nm` `axis="shared"` row, and the `830 nm`
+   `gf180mcuD` straight butted `head_contact_top` boundary).
 2. **Step 2 — Descriptor `SourceDrain` and pre-layout `spice_writer.rs`:** Add
    the four optional `flared_*` fields to `pdk.proto` and `gf180mcuD.txtpb`,
    implement flared area/perimeter and partial/inconsistent field rejection in
    `spice_writer.rs`, and extend `spice_writer_tests.rs` and
    `source_drain_test.py` (including `sky130A` straight 420 nm regression
    checks).
-3. **Step 3 — Routed DRC, extraction, LVS, and sign-off qualification:** Extend
+3. **Step 3 — Routed DRC, extraction, LVS, and sign-off updates &
+   qualification:** Update `matching_measures::contact_places` and
+   `matched_cuts::finger_lands` to follow connected same-net non-empty-net
+   `diff` pieces across disjoint outer `[pad, neck]` regions, and extend
    `rows_check_test.py`, `check_test.py`, and sign-off fixture tests on
    `gf180mcuD` (plus straight `420 nm` NMOS/PMOS ordinary and butted guards on
    `sky130A`) covering:
    - Boundary widths (`220, 225, 300, 355, 360, 415, 420 nm`), NMOS and PMOS,
      ordinary and `butted=True`, odd multi-finger and left-only/right-only
-     butts, `dummies > 0` + `butted=True` + `matched=True`, `~` and `.` stepped
-     joins, bare uncontacted joins, `least_spaces`, `sd="down"`,
-     opposite-implant neighbors, and a guard ring near the tap-distance limit.
+     butts, `dummies > 0` + `butted=True` + `matched=True`, mixed-run `385 nm`
+     `axis="shared"`, untaken outer contact (`M1.3`), `~` and `.` stepped joins,
+     bare uncontacted joins, `least_spaces`, `sd="down"`, opposite-implant
+     neighbors, and a guard ring near the tap-distance limit.
    - Explicit mandatory DRC + guideline checks, `finish`, Netgen LVS,
      `_junctions` schematic-vs-extracted parity on canonical unbutted layouts,
      extracted `nrd`/`nrs` and `sa`/`sb` sanity checks, and finished-cell
-     sign-off fixtures for `u_shaped_diffusion` (`SH.6` exact item/count),
+     sign-off fixtures for `u_shaped_diffusion` (`SH.6` exact item/count,
+     including generated dummy items `"dummy1"`, etc. with `devices = []`),
      `butted_taps` (including dummy-bridged attribution to the live device),
-     `contact_coverage`, `matching`, and `electromigration`.
+     `contact_coverage`, `matching` (asserting non-zero contact counts and
+     distances on flared outer ends), `matched_cuts` (asserting outer contact
+     ownership plus a negative fixture with a deliberately under-enclosed outer
+     contact), and `electromigration`.
    - A `manual` qualification target running the exhaustive 5 nm grid sweep
      (`220–355 nm` ordinary, `220–415 nm` butted) through production rows +
      sign-off DRC/LVS.
