@@ -1155,30 +1155,104 @@ fn the_tight_edges_hold_the_points_at_the_least_that_every_point_enumerates() {
 }
 
 #[test]
+fn potential_repair_charges_incremental_work_budget() {
+    // `$zero -> v0` feeding a 4,000-edge zero-weight chain plus a disconnected
+    // warmed component `a -> b`: strengthening `$zero -> v0` triggers potential
+    // repair along the chain, which must charge against `Tied`'s incremental
+    // work budget rather than scanning 4,000 edges per grow indefinitely.
+    let chain_len = 4_000;
+    let mut edges: Vec<(String, String, i64)> = Vec::with_capacity(chain_len + 2);
+    edges.push(("$zero".into(), "v0".into(), 1));
+    for i in 0..chain_len {
+        edges.push((format!("v{i}"), format!("v{}", i + 1), 0));
+    }
+    edges.push(("a".into(), "b".into(), 1));
+    let mut tied = Tied::new(&edges);
+    assert_eq!(tied.distance("a", "b", false), Some(1));
+    assert!(tied.classes.pot_ready);
+
+    let mut exhausted_at = None;
+    for step in 2..=chain_len as i64 + 1 {
+        if !tied.grow("$zero", "v0", step) {
+            exhausted_at = Some(step);
+            break;
+        }
+    }
+    let step = exhausted_at.expect("potential repair must exhaust incremental budget");
+    assert!(
+        step < 200,
+        "expected budget exhaustion well before 4,000 strengthens, got step {step}"
+    );
+    assert!(!tied.classes.pot_ready);
+    assert_eq!(tied.classes.kept(), 0);
+    // Retained edges still produce exact distances once potentials rebuild.
+    let tail = format!("v{chain_len}");
+    assert_eq!(
+        tied.distance("$zero", tail.as_str(), false),
+        Some(i128::from(step))
+    );
+    assert!(tied.classes.pot_ready);
+    assert_eq!(tied.distance("a", "b", false), Some(1));
+}
+
+#[test]
 fn path_map_promotes_narrow_to_wide_on_wide_values_and_growth() {
-    // First populate a Narrow PathMap from "a" with ordinary i64 lengths, then
-    // strengthen an edge so longest paths exceed i64::MAX and drop below
-    // i64::MIN, verifying exact promotion both in `lengthen_dijkstra` and in
-    // fresh `PathMap::from_dijkstra` searches.
+    // Start with both edges at 2^62 - 1 so `a -> c = 2^63 - 2 <= i64::MAX`
+    // fits in `PathMap::Narrow` for both forward and reverse caches. Then
+    // strengthen `a -> b` to 2^62 + 1 so `a -> c = 2^63 > i64::MAX`, promoting
+    // both warmed `Narrow` maps to `Wide` inside `lengthen_dijkstra`.
+    let half_below = (1_i64 << 62) - 1;
+    let half_above = (1_i64 << 62) + 1;
     let initial: Vec<(String, String, i64)> = vec![
-        ("a".into(), "b".into(), 100),
-        ("b".into(), "c".into(), i64::MAX),
+        ("a".into(), "b".into(), half_below),
+        ("b".into(), "c".into(), half_below),
         ("d".into(), "e".into(), i64::MIN),
     ];
     let mut tied = Tied::new(&initial);
-    // Warm both `from` and `to` caches while all values fit in i64.
-    assert_eq!(tied.distance("a", "b", false), Some(100));
-    assert_eq!(tied.distance("a", "b", true), Some(100));
-    // Now lengthen a -> b to i64::MAX so a -> c becomes 2 * i64::MAX (> i64::MAX).
-    assert!(tied.grow("a", "b", i64::MAX));
-    let two_max = 2 * i128::from(i64::MAX);
-    assert_eq!(tied.distance("a", "c", false), Some(two_max));
-    assert_eq!(tied.distance("a", "c", true), Some(two_max));
-    // Also exercise negative overflow past i64::MIN in a fresh `from_dijkstra`.
+    let initial_ac = 2 * i128::from(half_below);
+    assert_eq!(tied.distance("a", "c", false), Some(initial_ac));
+    assert_eq!(tied.distance("a", "c", true), Some(initial_ac));
+    let a_id = tied.at["a"].0;
+    let c_id = tied.at["c"].0;
+    assert!(matches!(
+        tied.classes.from.get(a_id),
+        Some(PathMap::Narrow { .. })
+    ));
+    assert!(matches!(
+        tied.classes.to.get(c_id),
+        Some(PathMap::Narrow { .. })
+    ));
+
+    // Strengthen a -> b so a -> c becomes 2^63 (> i64::MAX).
+    assert!(tied.grow("a", "b", half_above));
+    assert!(matches!(
+        tied.classes.from.get(a_id),
+        Some(PathMap::Wide { .. })
+    ));
+    assert!(matches!(
+        tied.classes.to.get(c_id),
+        Some(PathMap::Wide { .. })
+    ));
+    let wide_ac = i128::from(half_above) + i128::from(half_below);
+    assert_eq!(wide_ac, 1_i128 << 63);
+    assert_eq!(tied.distance("a", "c", false), Some(wide_ac));
+    assert_eq!(tied.distance("a", "c", true), Some(wide_ac));
+
+    // Also exercise negative overflow past i64::MIN in fresh `from_dijkstra`.
     assert!(tied.grow("e", "f", i64::MIN));
     let two_min = 2 * i128::from(i64::MIN);
     assert_eq!(tied.distance("d", "f", false), Some(two_min));
     assert_eq!(tied.distance("d", "f", true), Some(two_min));
+    let d_id = tied.at["d"].0;
+    let f_id = tied.at["f"].0;
+    assert!(matches!(
+        tied.classes.from.get(d_id),
+        Some(PathMap::Wide { .. })
+    ));
+    assert!(matches!(
+        tied.classes.to.get(f_id),
+        Some(PathMap::Wide { .. })
+    ));
 }
 
 #[test]
@@ -1227,19 +1301,151 @@ fn tied_from_indexed_and_incremental_grow_match_longest() {
     }
 }
 
+/// Independent textbook Bellman-Ford reference with no period shortcut.
+fn bellman_ford_reference(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    zero: usize,
+) -> Option<Cycle> {
+    let mut values = vec![0_i128; variables];
+    let mut parents = vec![None; variables];
+    let mut last = zero;
+    for _ in 0..variables {
+        let mut changed = false;
+        for (k, &(before, after, distance)) in edges.iter().enumerate() {
+            let margin = values[before] + i128::from(distance) - values[after];
+            if margin > 0 {
+                values[after] += margin;
+                parents[after] = Some(k);
+                last = after;
+                changed = true;
+            }
+        }
+        if !changed {
+            return None;
+        }
+    }
+    Some((parents, last))
+}
+
+/// Independent eager-margins reference matching the pre-replay period check.
+fn checked_eager_reference(
+    variables: usize,
+    edges: &[(usize, usize, i64)],
+    zero: usize,
+) -> (Option<Cycle>, Run) {
+    let mut run = Run::default();
+    let passes = variables;
+    let mut values = vec![0_i128; passes];
+    let mut parents = vec![None; passes];
+    let mut last = zero;
+    let mut history: Vec<(Vec<i128>, Vec<usize>, Vec<i128>)> = Vec::new();
+    let mut settled: Option<usize> = None;
+    let mut waiting: Ordered<usize, i128> = Ordered::new();
+    for p in 0..passes {
+        run.passes += 1;
+        let start = values.clone();
+        let mut relaxed = Vec::new();
+        let mut margins = Vec::with_capacity(edges.len());
+        for (k, &(before, after, distance)) in edges.iter().enumerate() {
+            let margin = values[before] + i128::from(distance) - values[after];
+            margins.push(margin);
+            if margin > 0 {
+                values[after] += margin;
+                parents[after] = Some(k);
+                last = after;
+                relaxed.push(k);
+            }
+        }
+        if relaxed.is_empty() {
+            return (None, run);
+        }
+        if settled == Some(p) {
+            break;
+        }
+        history.push((start, relaxed, margins));
+        if history.len() > 3 * PERIOD {
+            history.drain(..history.len() - 3 * PERIOD);
+        }
+        if settled.is_none() {
+            let mut found = 0;
+            for period in 1..=PERIOD {
+                if history.len() < 3 * period {
+                    break;
+                }
+                if waiting
+                    .iter()
+                    .any(|(&k, &until)| period % k == 0 && (p as i128) < until)
+                {
+                    continue;
+                }
+                let h = &history[history.len() - 3 * period..];
+                if (0..period).any(|i| h[i].1 != h[i + period].1 || h[i].1 != h[i + 2 * period].1) {
+                    continue;
+                }
+                if (0..period).any(|i| {
+                    h[i].0
+                        .iter()
+                        .zip(&h[i + period].0)
+                        .zip(&h[i + 2 * period].0)
+                        .any(|((a, b), c)| c - b != b - a)
+                }) {
+                    continue;
+                }
+                let mut changes = false;
+                let mut first = passes as i128;
+                for i in 0..period {
+                    let q = p + 1 + i - period;
+                    let left = ((passes - 1 - q) / period) as i128;
+                    let (now, then) = (&h[i + 2 * period].2, &h[i + period].2);
+                    for (&m, &n) in now.iter().zip(then) {
+                        if (m > 0) != (m + left * (m - n) > 0) {
+                            changes = true;
+                            let grows = m - n;
+                            let after = if m > 0 {
+                                -floor_div_wide(m, grows)
+                            } else {
+                                floor_div_wide(-m, grows) + 1
+                            };
+                            first = first.min(q as i128 + after * period as i128);
+                        }
+                    }
+                }
+                if !changes {
+                    found = period;
+                    break;
+                }
+                waiting.insert(period, first);
+                run.waited.push((p, period, first));
+            }
+            if found > 0 {
+                let stop = p + (passes - 1 - p) % found;
+                settled = Some(stop);
+                if stop == p {
+                    break;
+                }
+            }
+        }
+    }
+    (Some((parents, last)), run)
+}
+
 #[test]
-fn check_or_potentials_matches_positive_cycle_and_produces_feasible_potentials() {
+fn check_or_potentials_matches_bellman_ford_and_eager_margin_history_rotation() {
     let (mut ok_count, mut err_count) = (0, 0);
     for case in 0..300 {
         let (variables, edges) = system(case);
-        let cycle = positive_cycle(variables, &edges, 0);
-        let checked = check_or_potentials(variables, &edges, 0);
-        match (cycle, checked) {
-            (Some(expected), Err(got)) => {
+        let bf = bellman_ford_reference(variables, &edges, 0);
+        let (eager, eager_run) = checked_eager_reference(variables, &edges, 0);
+        let (got, got_run) = checked_potentials(variables, &edges, 0);
+        assert_eq!(got_run, eager_run, "case {case} run mismatch");
+        match (bf, eager, got) {
+            (Some(bf_cycle), Some(eager_cycle), Err(got_cycle)) => {
                 err_count += 1;
-                assert_eq!(got, expected, "case {case}");
+                assert_eq!(got_cycle, bf_cycle, "case {case} vs bellman-ford");
+                assert_eq!(got_cycle, eager_cycle, "case {case} vs eager");
             }
-            (None, Ok(pot)) => {
+            (None, None, Ok(pot)) => {
                 ok_count += 1;
                 assert_eq!(pot.len(), variables, "case {case}");
                 for &(u, v, d) in &edges {
@@ -1249,10 +1455,43 @@ fn check_or_potentials_matches_positive_cycle_and_produces_feasible_potentials()
                     );
                 }
             }
-            (c, r) => {
-                panic!("case {case}: mismatch positive_cycle={c:?}, check_or_potentials={r:?}")
+            (bf, eager, got) => {
+                panic!("case {case}: mismatch bf={bf:?}, eager={eager:?}, got={got:?}")
             }
         }
     }
     assert!(ok_count > 50 && err_count > 50, "{ok_count} {err_count}");
+
+    // Fixture whose transient chain keeps relaxed edges changing past the
+    // 96-entry (`3 * PERIOD`) history buffer so the VecDeque rotates and reuses
+    // popped buffers before period 1 matches, waits on a delayed cross-edge,
+    // and then settles early.
+    let variables = 260;
+    let mut edges: Vec<(usize, usize, i64)> = vec![(0, 1, 1), (1, 0, 1)];
+    for i in (2..106).rev() {
+        edges.push((i, i + 1, 1));
+    }
+    edges.push((0, 107, -260));
+    let bf = bellman_ford_reference(variables, &edges, 0);
+    let (eager, eager_run) = checked_eager_reference(variables, &edges, 0);
+    let (got, got_run) = checked_potentials(variables, &edges, 0);
+    assert!(
+        got_run.passes > 3 * PERIOD,
+        "expected history rotation past {}, got {} passes",
+        3 * PERIOD,
+        got_run.passes
+    );
+    assert!(
+        !got_run.waited.is_empty(),
+        "expected a waiting period after history rotation"
+    );
+    assert!(
+        got_run.passes < variables,
+        "expected early period stop before {variables}, got {}",
+        got_run.passes
+    );
+    assert_eq!(got_run, eager_run);
+    let got_cycle = got.expect_err("positive 2-cycle must fail");
+    assert_eq!(Some(got_cycle.clone()), bf);
+    assert_eq!(Some(got_cycle), eager);
 }

@@ -37,67 +37,9 @@
 use std::borrow::Borrow;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
-use std::hash::{BuildHasherDefault, Hash, Hasher};
+use std::hash::Hash;
 
 use exact::{Ordered, floor_div_wide};
-
-/// A fast non-cryptographic hasher for internal maps whose iteration order is
-/// never observed.
-#[derive(Default)]
-struct FastHasher(u64);
-
-impl FastHasher {
-    const MIX: u64 = 0x9E37_79B9_7F4A_7C15;
-
-    #[inline]
-    fn fold(&mut self, word: u64) {
-        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(Self::MIX);
-    }
-}
-
-impl Hasher for FastHasher {
-    #[inline]
-    fn write(&mut self, mut bytes: &[u8]) {
-        while bytes.len() >= 8 {
-            let word = u64::from_ne_bytes([
-                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-            ]);
-            self.fold(word);
-            bytes = &bytes[8..];
-        }
-        if bytes.len() >= 4 {
-            let word = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-            self.fold(u64::from(word));
-            bytes = &bytes[4..];
-        }
-        if bytes.len() >= 2 {
-            let word = u16::from_ne_bytes([bytes[0], bytes[1]]);
-            self.fold(u64::from(word));
-            bytes = &bytes[2..];
-        }
-        if let Some(&last) = bytes.first() {
-            self.fold(u64::from(last));
-        }
-    }
-
-    #[inline]
-    fn write_u8(&mut self, i: u8) {
-        self.fold(u64::from(i));
-    }
-
-    #[inline]
-    fn write_usize(&mut self, i: usize) {
-        self.fold(i as u64);
-    }
-
-    #[inline]
-    fn finish(&self) -> u64 {
-        self.0 ^ (self.0 >> 32)
-    }
-}
-
-type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
-type PairMap<V> = FastMap<(usize, usize), V>;
 
 /// Edges by the variable that each leads from, to the variable that it
 /// leads to and its distance, or the length of the paths that it stands
@@ -157,10 +99,11 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 #[derive(Clone, Debug)]
 pub struct Tied<K> {
     // Each variable's class index in `classes` and its offset from the class root.
-    at: FastMap<K, (usize, i128)>,
+    at: HashMap<K, (usize, i128)>,
     // The differences between the classes, indexed directly by class id.
     classes: IndexedGrowing,
-    // The relaxations left to `distance_once` and `grow`.
+    // The relaxations left to `distance_once` and `grow` (including potential
+    // repair).
     work: usize,
 }
 
@@ -205,9 +148,9 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     where
         K: 'e,
     {
-        let mut var_ids: FastMap<&K, usize> = FastMap::default();
+        let mut var_ids: HashMap<&K, usize> = HashMap::new();
         let mut var_keys: Vec<&K> = Vec::new();
-        let mut edge_slot: PairMap<usize> = PairMap::default();
+        let mut edge_slot: HashMap<(usize, usize), usize> = HashMap::new();
         let mut unique: Vec<(usize, usize, i64)> = Vec::new();
         for (a, b, d) in edges {
             let u = *var_ids.entry(a).or_insert_with(|| {
@@ -235,10 +178,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// `potentials` already proved by [`check_or_potentials`]. Of two edges
     /// between the same variables the same way, the later's distance counts.
     pub fn from_indexed(names: &[&K], edges: &[(usize, usize, i64)], potentials: &[i128]) -> Self {
-        let mut edge_slot: PairMap<usize> = PairMap::with_capacity_and_hasher(
-            edges.len(),
-            BuildHasherDefault::<FastHasher>::default(),
-        );
+        let mut edge_slot: HashMap<(usize, usize), usize> = HashMap::with_capacity(edges.len());
         let mut unique: Vec<(usize, usize, i64)> = Vec::with_capacity(edges.len());
         for &(u, v, d) in edges {
             match edge_slot.get(&(u, v)) {
@@ -255,7 +195,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     fn build_from_indexed(
         names: &[&K],
         unique: &[(usize, usize, i64)],
-        edge_slot: &PairMap<usize>,
+        edge_slot: &HashMap<(usize, usize), usize>,
         potentials: Option<&[i128]>,
     ) -> Self {
         let n = names.len();
@@ -282,8 +222,7 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
         let mut var_class: Vec<(usize, i128)> = vec![(0, 0); n];
         let mut class_pots: Vec<i128> = Vec::new();
         let mut num_classes = 0_usize;
-        let mut at: FastMap<K, (usize, i128)> =
-            FastMap::with_capacity_and_hasher(n, BuildHasherDefault::<FastHasher>::default());
+        let mut at: HashMap<K, (usize, i128)> = HashMap::with_capacity(n);
         for i in 0..n {
             if !seen[i] {
                 continue;
@@ -744,7 +683,7 @@ impl PathMap {
 /// order.
 #[derive(Clone, Debug)]
 pub struct Growing<K> {
-    index: FastMap<K, usize>,
+    index: HashMap<K, usize>,
     inner: IndexedGrowing,
 }
 
@@ -761,7 +700,7 @@ struct IndexedGrowing {
     into: Vec<Vec<(usize, i128)>>,
     // Where each edge, by its two variables' indices, stands in its two
     // variables' lists.
-    places: PairMap<(usize, usize)>,
+    places: HashMap<(usize, usize), (usize, usize)>,
     // Feasible potentials: when `pot_ready`, `pot[a] - pot[b] >= d` for every
     // edge `(b -> a, d)`.
     pot: Vec<i128>,
@@ -886,7 +825,7 @@ impl IndexedGrowing {
         IndexedGrowing {
             out: vec![Vec::new(); n],
             into: vec![Vec::new(); n],
-            places: PairMap::default(),
+            places: HashMap::new(),
             pot: vec![0; n],
             pot_ready: false,
             from: Kept::default(),
@@ -900,7 +839,7 @@ impl IndexedGrowing {
         IndexedGrowing {
             out: vec![Vec::new(); n],
             into: vec![Vec::new(); n],
-            places: PairMap::default(),
+            places: HashMap::new(),
             pot,
             pot_ready: true,
             from: Kept::default(),
@@ -947,12 +886,13 @@ impl IndexedGrowing {
 
     /// Updates feasible potentials `pot` before inserting or strengthening
     /// edge `(b -> a, w)` so `pot[a] - pot[b] >= w` and all existing edges
-    /// keep non-negative reduced costs. Panics if `(b -> a, w)` would close a
-    /// positive cycle.
-    fn update_potential(&mut self, b: usize, a: usize, w: i128) {
+    /// keep non-negative reduced costs, charging each inspected edge against
+    /// `work`. Returns `false` without mutating `pot` if `work` runs out;
+    /// panics if `(b -> a, w)` would close a positive cycle.
+    fn update_potential(&mut self, b: usize, a: usize, w: i128, work: &mut usize) -> bool {
         let delta = (self.pot[b] + w) - self.pot[a];
         if delta <= 0 {
-            return;
+            return true;
         }
         assert!(
             a != b,
@@ -1000,6 +940,10 @@ impl IndexedGrowing {
             );
             let pu = self.pot[u];
             for &(v, ew) in &self.out[u] {
+                let Some(left) = work.checked_sub(1) else {
+                    return false;
+                };
+                *work = left;
                 let s = state[v];
                 if s == settled_mark {
                     continue;
@@ -1029,6 +973,7 @@ impl IndexedGrowing {
         for &x in reached.iter() {
             self.pot[x] += delta - dist[x];
         }
+        true
     }
 
     fn grow_wide(
@@ -1037,14 +982,16 @@ impl IndexedGrowing {
         work: &mut usize,
     ) -> bool {
         let mut grown: Vec<(usize, usize, i128)> = Vec::new();
+        let mut pot_exhausted = false;
         for (b, a, distance) in edges {
             if let Some(&(o, _)) = self.places.get(&(b, a))
                 && self.out[b][o].1 >= distance
             {
                 continue;
             }
-            if self.pot_ready {
-                self.update_potential(b, a, distance);
+            if self.pot_ready && !self.update_potential(b, a, distance, work) {
+                self.pot_ready = false;
+                pot_exhausted = true;
             }
             match self.places.get(&(b, a)) {
                 Some(&(o, i)) => {
@@ -1064,6 +1011,10 @@ impl IndexedGrowing {
         // variables, grows no path and looks at none.
         if grown.is_empty() {
             return true;
+        }
+        if pot_exhausted {
+            self.forget();
+            return false;
         }
         // Every edge is in place before any path grows, so that a path
         // grown through one changed edge goes on through the others. Each
@@ -1188,7 +1139,7 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         K: 'e,
     {
         let mut growing = Growing {
-            index: FastMap::default(),
+            index: HashMap::new(),
             inner: IndexedGrowing::default(),
         };
         growing.grow(edges);

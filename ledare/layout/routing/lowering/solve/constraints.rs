@@ -33,59 +33,7 @@
 //! the variables' indices changes neither check's result.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{BuildHasherDefault, Hash, Hasher};
-
-/// A fast non-cryptographic hasher for internal lookup maps whose iteration
-/// order is never observed.
-#[derive(Default)]
-struct FastHasher(u64);
-
-impl FastHasher {
-    const MIX: u64 = 0x9E37_79B9_7F4A_7C15;
-
-    #[inline]
-    fn fold(&mut self, word: u64) {
-        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(Self::MIX);
-    }
-}
-
-impl Hasher for FastHasher {
-    #[inline]
-    fn write(&mut self, mut bytes: &[u8]) {
-        while bytes.len() >= 8 {
-            let word = u64::from_ne_bytes([
-                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-            ]);
-            self.fold(word);
-            bytes = &bytes[8..];
-        }
-        if bytes.len() >= 4 {
-            let word = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-            self.fold(u64::from(word));
-            bytes = &bytes[4..];
-        }
-        if bytes.len() >= 2 {
-            let word = u16::from_ne_bytes([bytes[0], bytes[1]]);
-            self.fold(u64::from(word));
-            bytes = &bytes[2..];
-        }
-        if let Some(&last) = bytes.first() {
-            self.fold(u64::from(last));
-        }
-    }
-
-    #[inline]
-    fn write_u8(&mut self, i: u8) {
-        self.fold(u64::from(i));
-    }
-
-    #[inline]
-    fn finish(&self) -> u64 {
-        self.0 ^ (self.0 >> 32)
-    }
-}
-
-type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+use std::hash::{Hash, Hasher};
 
 use differences::{Adjacency, Tied};
 use exact::{Ordered, floor_div, floor_div_wide};
@@ -565,7 +513,7 @@ pub struct Constraints<S: Solver + Clone> {
     pub pinned: BTreeMap<String, i64>,
     added: Vec<Added>,
     pub edges: Vec<Edge>,
-    edge: FastMap<EdgeKey, usize>,
+    edge: HashMap<EdgeKey, usize>,
     pub variables: BTreeSet<String>,
     paths: HashMap<String, Ordered<String, i128>>,
     tied: Option<Tied<String>>,
@@ -620,7 +568,7 @@ impl<S: Solver + Clone> Constraints<S> {
             pinned: pinned.iter().map(|&(n, v)| (n.to_string(), v)).collect(),
             added: Vec::new(),
             edges: Vec::new(),
-            edge: FastMap::default(),
+            edge: HashMap::new(),
             variables: BTreeSet::from(["$zero".to_string()]),
             paths: HashMap::new(),
             tied: None,

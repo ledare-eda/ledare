@@ -3564,18 +3564,13 @@ pub fn check_separation<S: Solver + Clone>(
     }
     // What the gap that the proof needs is of, which its lack says.
     let mut by = By::None;
-    let (mut shown, mut statement) = (0, String::new());
+    let mut shown = 0;
     if edge {
         by = By::TopPlate;
     }
     if given.plate > gap {
         gap = given.plate;
         (by, shown) = (By::BottomPlate, given.plate);
-        // Of the plate's own net, the plate as the decks measure it drawn,
-        // which they hold from every net's metal that doesn't touch it.
-        if a.net == b.net {
-            statement = "whatever the net".to_string();
-        }
     }
     if !edge && let Some(spaced) = given.spaced {
         let dist = spacings::least_distance(spaced, a, b);
@@ -3606,12 +3601,16 @@ pub fn check_separation<S: Solver + Clone>(
     if separated(constraints, a, b, gap.into(), Some((&r, &s)))? {
         return Ok(Vec::new());
     }
-    if by == By::Spacing {
-        statement = given
+    let statement = match by {
+        // Of the plate's own net, the plate as the decks measure it drawn,
+        // which they hold from every net's metal that doesn't touch it.
+        By::BottomPlate if a.net == b.net => "whatever the net".to_string(),
+        By::Spacing => given
             .spaced
             .and_then(|spaced| spacings::least(spaced, a, b))
-            .map_or_else(String::new, |l| l.by);
-    }
+            .map_or_else(String::new, |l| l.by),
+        _ => String::new(),
+    };
     let unseparated = Unseparated {
         first: a.owner.clone(),
         first_layer: a.layer.clone(),

@@ -3646,3 +3646,68 @@ fn separated_with_point_filters_directions_without_false_positives() {
     // even if footprints would otherwise be separated.
     assert!(!separated(&mut c, &a, &b_right, 100, Some((&r_a, &r_overlap))).unwrap());
 }
+
+#[test]
+fn check_separation_clears_bottom_plate_statement_when_array_wins() {
+    let tech = tech("sky130A");
+    let a = fixed_box("va", "m1", "n", (0, 0, 100, 100), &[]);
+    let b = fixed_box("vb", "m1", "n", (50, 0, 150, 100), &[]);
+    let coordinates: HashMap<String, i128> = HashMap::from([("$zero".into(), 0)]);
+    let at = |f: &Footprint| f.shape(&coordinates);
+    let mut clustered = Clusters::default();
+    clustered
+        .pairs
+        .insert(("m1".into(), BTreeSet::from(["va".into(), "vb".into()])));
+    clustered.gaps.insert("m1".into(), (500, 500));
+
+    // layer_space (140) < plate (300) < array (500): By::Array wins and must
+    // NOT inherit the bottom plate's "whatever the net" statement.
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let lacks = check_separation(
+        &tech,
+        &mut c,
+        &a,
+        &b,
+        &at,
+        &Separation {
+            clustered: Some(&clustered),
+            plate: 300,
+            ..Separation::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(lacks.len(), 1);
+    match &lacks[0].1 {
+        Lacking::Unseparated(u) => {
+            assert_eq!(u.by, By::Array);
+            assert_eq!(u.gap, 500);
+            assert_eq!(u.statement, "");
+        }
+        other => panic!("expected Unseparated, got {other:?}"),
+    }
+
+    // When plate (600) > array (500), By::BottomPlate wins and keeps the
+    // same-net "whatever the net" statement.
+    let lacks = check_separation(
+        &tech,
+        &mut c,
+        &a,
+        &b,
+        &at,
+        &Separation {
+            clustered: Some(&clustered),
+            plate: 600,
+            ..Separation::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(lacks.len(), 1);
+    match &lacks[0].1 {
+        Lacking::Unseparated(u) => {
+            assert_eq!(u.by, By::BottomPlate);
+            assert_eq!(u.gap, 600);
+            assert_eq!(u.statement, "whatever the net");
+        }
+        other => panic!("expected Unseparated, got {other:?}"),
+    }
+}

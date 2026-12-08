@@ -14,59 +14,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
-use std::hash::{BuildHasherDefault, Hash, Hasher};
-
-/// A fast non-cryptographic hasher for internal lookup caches whose iteration
-/// order is never observed.
-#[derive(Default)]
-struct FastHasher(u64);
-
-impl FastHasher {
-    const MIX: u64 = 0x9E37_79B9_7F4A_7C15;
-
-    #[inline]
-    fn fold(&mut self, word: u64) {
-        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(Self::MIX);
-    }
-}
-
-impl Hasher for FastHasher {
-    #[inline]
-    fn write(&mut self, mut bytes: &[u8]) {
-        while bytes.len() >= 8 {
-            let word = u64::from_ne_bytes([
-                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-            ]);
-            self.fold(word);
-            bytes = &bytes[8..];
-        }
-        if bytes.len() >= 4 {
-            let word = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-            self.fold(u64::from(word));
-            bytes = &bytes[4..];
-        }
-        if bytes.len() >= 2 {
-            let word = u16::from_ne_bytes([bytes[0], bytes[1]]);
-            self.fold(u64::from(word));
-            bytes = &bytes[2..];
-        }
-        if let Some(&last) = bytes.first() {
-            self.fold(u64::from(last));
-        }
-    }
-
-    #[inline]
-    fn write_u8(&mut self, i: u8) {
-        self.fold(u64::from(i));
-    }
-
-    #[inline]
-    fn finish(&self) -> u64 {
-        self.0 ^ (self.0 >> 32)
-    }
-}
-
-type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+use std::hash::{Hash, Hasher};
 
 /// Borrowable `(layer, a, b)` lookup key for [`Asked::found`] so cache hits
 /// allocate no `String`s.
@@ -200,7 +148,7 @@ pub struct Asked {
     pub shields: Vec<(String, String)>,
     // What `least` finds between two nets on a layer: the proof asks it of
     // millions of pairs.
-    found: RefCell<FastMap<FoundKey, Option<Least>>>,
+    found: RefCell<HashMap<FoundKey, Option<Least>>>,
 }
 
 impl Asked {
