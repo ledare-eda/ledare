@@ -68,7 +68,10 @@ _GDS_LAYOUTS = {
         "double_tail": _PDKS,
         "double_tail_procedural": _PDKS,
     },
-    "fd_ota": {"fd_ota": _PDKS},
+    "fd_ota": {
+        "fd_ota": _PDKS,
+        "fd_ota_top_to_bottom": _PDKS,
+    },
     "folded_cascode": {"folded_cascode": ["gf180mcuD"]},
     "inverter": {"inverter": _PDKS},
     "miller_ota": {"miller_ota": _PDKS},
@@ -4803,6 +4806,39 @@ rust_test(
     edition = RUST_EDITION,
     env = {
         "%s_%s" % (variable, pdk): "$(rlocationpaths //blocks/fd_ota:fd_ota_%s_%s)" % (pdk, kind)
+        for pdk in _PDKS
+        for variable, kind in (
+            ("CELLS", "cells_for_framework_tests"),
+            ("GDS", "gds_files"),
+        )
+    },
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/gds",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Each frame's fill strip (`Cell.strips`) and mirrored fill in `<top>_fill` for
+# `blocks/fd_ota`'s top-to-bottom layout on both PDKs (`bias` unmirrored,
+# `input`, `loads`, `output`, `resistors`, `compensation`, `cmfb`, and
+# `cmfb_loads` each mirrored top to bottom about one shared horizontal axis,
+# with no vertical axis). Small: reads built cells and GDS files in under a
+# second.
+rust_test(
+    name = "fd_ota_top_to_bottom_strips_test",
+    size = "small",
+    srcs = ["fd_ota_top_to_bottom_strips_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/fd_ota:fd_ota_top_to_bottom_%s_%s" % (pdk, kind)
+        for pdk in _PDKS
+        for kind in ("cells_for_framework_tests", "gds_files")
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "%s_%s" % (variable, pdk): "$(rlocationpaths //blocks/fd_ota:fd_ota_top_to_bottom_%s_%s)" % (pdk, kind)
         for pdk in _PDKS
         for variable, kind in (
             ("CELLS", "cells_for_framework_tests"),
