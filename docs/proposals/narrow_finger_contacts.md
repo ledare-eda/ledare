@@ -409,26 +409,30 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
       at `y = 305–525 nm`. All three survive `unique(shapes)` at `x = 0`,
       leaving `15 nm` gaps against the `250 nm` minimum (`CO.2a`), and splitting
       gate heads does not resolve those source/drain cuts.
-    - Moreover, even with equal horizontal spans, if the ordinary half still
-      contains an isolated ordinary group whose contacts sit lower than the
-      butted half's `420 nm` pads (e.g., an isolated ordinary `385 nm` middle
-      group whose cuts start at `y = 80 nm` vs `100 nm` on the left half's
-      `420 nm` pads), the two halves would compute `head_contact_top` `20 nm`
-      apart vertically and emit overlapping joined-head cut arrays that `unique`
-      cannot deduplicate. Therefore, before calling `placed_halves` or
-      `mos_row`, define `newly_admitted` using the exact per-group minimum
-      `group_min_width` matching `mos::narrow_fingers` (`mos.rs:570-605`):
-      whether **either half contains any group `k` with
-      `g.width < group_min_width(k)`** (i.e., any row that would have been
-      refused by the pre-proposal straight-width checks at `mos.rs:570-605` and
-      `mos.rs:1323-1336`—covering flared-axis rows, flared-off-axis rows such as
-      `385 385 ~ 830 nm`, Case A-only rows such as `500 500 ~ 385 ~ 830 nm`, and
-      direct `sky130A` single-group `350 nm` tap-butting rows, while remaining
-      `false` for every previously valid straight row, including mixed-run
-      `830 830 ~ 500 nm` on `gf180mcuD` \[bulk-facing outer ends, unmarked first
-      boundary sharing on only one half\] and direct `500 ~ 350 nm` on `sky130A`
-      where the `500 nm` tap-butting outer end satisfies `410 nm` and the
-      `350 nm` shared-axis group satisfies the `290 nm` run minimum):
+    - Moreover, even with equal horizontal spans, if the two halves compute
+      different vertical clearances before unification (for example, when one
+      half contains a matched non-axis group—e.g.,
+      `left = [385 (matched), 385, 385]` vs
+      `right = [385 (unmatched), 385, 385]` with a joined unmatched `385 nm`
+      axis head—so the matched half's `120 nm` `m1` contact enclosure puts
+      `left_head_contact_top` well below `right_head_contact_top` from `&d`'s
+      `5`/`60 nm` `m1` enclosure, or on any future PDK where a flared region's
+      contact sits lower than the ordinary sample), the two halves would emit
+      vertically offset joined-head cut arrays that `unique` cannot deduplicate.
+      Therefore, before calling `placed_halves` or `mos_row`, define
+      `newly_admitted` using the exact per-group minimum `group_min_width`
+      matching `mos::narrow_fingers` (`mos.rs:570-605`): whether **either half
+      contains any group `k` with `g.width < group_min_width(k)`** (i.e., any
+      row that would have been refused by the pre-proposal straight-width checks
+      at `mos.rs:570-605` and `mos.rs:1323-1336`—covering flared-axis rows,
+      flared-off-axis rows such as `385 385 ~ 830 nm`, Case A-only rows such as
+      `500 500 ~ 385 ~ 830 nm`, and direct `sky130A` single-group `350 nm`
+      tap-butting rows, while remaining `false` for every previously valid
+      straight row, including mixed-run `830 830 ~ 500 nm` on `gf180mcuD`
+      \[bulk-facing outer ends, unmarked first boundary sharing on only one
+      half\] and direct `500 ~ 350 nm` on `sky130A` where the `500 nm`
+      tap-butting outer end satisfies `410 nm` and the `350 nm` shared-axis
+      group satisfies the `290 nm` run minimum):
     1. **Scoped `axis_butted` and `axis_matched` propagation:** Whenever
        `axis == "shared"` AND `newly_admitted` is true (preserving every
        previously valid all-straight mirrored row such as mixed-run
@@ -456,9 +460,10 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
        halves via `RowOptions`, AND verifies that the **full** reflected
        joined-head geometry (horizontal span to axis, `head_contact_top`,
        `head.matched`, and `head_cuts`) agrees on both halves. When it agrees
-       (including the mixed-run 3-group `385 nm` case with an isolated ordinary
-       middle group on the right), both halves emit the exact same joined head
-       and `unique(shapes)` deduplicates it cleanly; if any property still
+       (both on equal-height mixed-run 3-group `385 nm` rows and on
+       unequal-height rows unified to `min(left, right)` such as an
+       asymmetric-matched `385 nm` row), both halves emit the exact same joined
+       head and `unique(shapes)` deduplicates it cleanly; if any property still
        disagrees (e.g., asymmetric partner widths or matchedness inside a
        multi-group head run), `build_halves` sets `join = false` so each half
        draws its own separate head spaced by `head_spacing` across the axis.
@@ -856,25 +861,30 @@ message FlaredSourceDrain {
    the wider neighbor is unmatched), an untaken outer contact on `220 nm`
    `gf180mcuD`, a straight `420 ~ 1500 nm` `untaken_pads`, `matching`, and
    `matched_cuts` preservation regression (both narrow-only matched and
-   both-matched with narrow sorting first), a mixed-run 3-finger `385 nm`
-   `axis="shared"` row with joined gate head—both with matching head heights and
-   with an isolated ordinary `385 nm` middle group on one half creating a
-   `20 nm` `head_contact_top` difference—built via an unmarked asymmetric net
-   boundary and bulk-facing outer ends on both halves, mixed-run newly admitted
-   rows with a straight shared axis (both `385 385 ~ 830 nm` and the Case A-only
-   `500 500 ~ 385 ~ 830 nm` with bulk-facing outer ends and an unmarked first
-   boundary sharing on only one half, verifying a single deduplicated centered
-   `830 nm` shared-axis cut at `y = 305–525 nm`), a straight mirrored
-   `830 830 ~ 500 nm` mixed-run regression (bulk-facing outer ends, unmarked
-   first boundary sharing diffusion on only one half, asserting
-   `newly_admitted == false` and that the ordinary half's middle `830 nm` group
-   keeps its 2-contact column unchanged), an ordinary Case A-only
-   `500 ~ 220 ~ 500 nm` row (one finger per group, zero flared pads emitted,
-   verifying `head_contact_top` clamps `220 nm` to `360 nm` and draws cleanly
-   without rejecting `220 < 360`), two direct `sky130A` Rust geometry
-   regressions (`devices_tests.rs` / `building_tests.rs`, kept in Step 1 only
-   because `350 nm` is below `sky130A`'s `420 nm` `difftap.2` channel minimum)
-   where `limits.tap_contacts = 410 nm` exceeds `limits.run = 290 nm`
+   both-matched with narrow sorting first), an equal-height mixed-run 3-finger
+   `385 nm` `axis="shared"` row with joined gate head (including an isolated
+   ordinary `385 nm` middle group on one half, built via an unmarked asymmetric
+   net boundary and bulk-facing outer ends on both halves, where both halves
+   already share the ordinary `385 nm` `y = 80 nm` clearance sample), a separate
+   unequal-height `head_contact_top` unification test
+   (`left = [385 (matched), 385, 385]` vs `right = [385 (unmatched), 385, 385]`
+   with joined unmatched `385 nm` axis head, asserting
+   `left_head_contact_top < right_head_contact_top` before unification and a
+   single deduplicated joined head at `left_head_contact_top` after
+   unification), mixed-run newly admitted rows with a straight shared axis (both
+   `385 385 ~ 830 nm` and the Case A-only `500 500 ~ 385 ~ 830 nm` with
+   bulk-facing outer ends and an unmarked first boundary sharing on only one
+   half, verifying a single deduplicated centered `830 nm` shared-axis cut at
+   `y = 305–525 nm`), a straight mirrored `830 830 ~ 500 nm` mixed-run
+   regression (bulk-facing outer ends, unmarked first boundary sharing diffusion
+   on only one half, asserting `newly_admitted == false` and that the ordinary
+   half's middle `830 nm` group keeps its 2-contact column unchanged), an
+   ordinary Case A-only `500 ~ 220 ~ 500 nm` row (one finger per group, zero
+   flared pads emitted, verifying `head_contact_top` clamps `220 nm` to `360 nm`
+   and draws cleanly without rejecting `220 < 360`), two direct `sky130A` Rust
+   geometry regressions (`devices_tests.rs` / `building_tests.rs`, kept in Step
+   1 only because `350 nm` is below `sky130A`'s `420 nm` `difftap.2` channel
+   minimum) where `limits.tap_contacts = 410 nm` exceeds `limits.run = 290 nm`
    (`500 ~ 350 nm` asserting `newly_admitted == false` and zero flaring; and
    single-group `350 nm` with bulk-facing outer ends asserting the tap-butting
    outer end flares to `410 nm` while internal/shared-axis regions stay straight
