@@ -5747,6 +5747,7 @@ block_with_pdk(
 spec_pool(
     name = "custom_simulator_spec_pool",
     block = ":custom_simulator_block",
+    circuit = ":voltages_pool_block_sky130A_schematic_circuit",
     dut = ":fixture_dut_bin",
     layout = ":voltages_pool_block_sky130A_layout",
     pdk = "sky130A",
@@ -5866,6 +5867,7 @@ block_with_pdk(
 spec_pool(
     name = "no_simulator_spec_pool",
     block = ":no_simulator_block",
+    circuit = ":voltages_pool_block_sky130A_schematic_circuit",
     dut = ":fixture_dut_bin",
     layout = ":voltages_pool_block_sky130A_layout",
     pdk = "sky130A",

@@ -4209,7 +4209,7 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
     )
     return report
 
-def _spec_check_report(name, block, pdk, shard_count, schematic = None, layout = None, extraction = None, lvs = None, process_libraries = [], process_module = "", test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = None, dut_deps = [], layout_manual = False, circuit = None):
+def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = None, dut_deps = [], layout_manual = False, circuit = None):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4222,48 +4222,39 @@ def _spec_check_report(name, block, pdk, shard_count, schematic = None, layout =
     By default, the pool runs the shared Rust program
     (`//ledare/spec/dut:block_under_test`) on `circuit`, declaring no
     per-check `py_binary`. A test of a block's own
-    (`rules_for_tests.spec_check_report`) may instead give the block under
-    test a Python program of its own, `dut_module` with `schematic`,
-    `dut_deps`, and optionally `process_libraries` and `process_module`
-    (until step 3 of docs/proposals/block_under_test_in_rust.md), that takes
-    the arguments of ledare/spec/dut/dut.py's `main`: a block whose places
-    or netlist a test changes, which no target of the block's draws or
-    extracts. Such a test's check before layout may give `layout`, whose
-    fingers' places its block under test takes, and then judges the tests
-    that need them, which a block's own check before layout leaves to the
-    check after layout (`spec_cells`).
+    (`rules_for_tests.spec_check_report`) may also supply a custom wrapper
+    `dut_module` with `dut_deps` that takes `//ledare/spec/dut:block_under_test`'s
+    arguments and invokes it via `//ledare/spec/dut:program` to adjust the
+    block's places or derive a diagnostic netlist, which no target of the
+    block's draws or extracts. Such a test's check before layout may give
+    `layout`, whose fingers' places its block under test takes, and then
+    judges the tests that need them, which a block's own check before layout
+    leaves to the check after layout (`spec_cells`).
     """
     if layout_manual and not extraction:
         fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
+    if not circuit:
+        fail("%s: a spec check requires `circuit`" % name)
 
     pool = name + "_simulations"
     pool_kwargs = {
         "tests": tests,
     } if tests else {}
+    pool_kwargs["circuit"] = circuit
     if dut_module:
-        if circuit:
-            fail("%s: state one of `circuit` and `dut_module`" % name)
-        if not schematic:
-            fail("%s: a custom `dut_module` requires `schematic`" % name)
         dut = name + "_block_under_test"
         py_binary(
             python_version = PYTHON_VERSION,
             name = dut,
             testonly = True,
             main_module = dut_module,
-            deps = [schematic, Label("//ledare/spec/dut")] + process_libraries + dut_deps,
+            deps = dut_deps,
             tags = ["manual"],
             visibility = _package_default(),
         )
         pool_kwargs["dut"] = ":" + dut
-        if process_module:
-            pool_kwargs["process_module"] = process_module
-    else:
-        if not circuit:
-            fail("%s: a spec check without `dut_module` requires `circuit`" % name)
-        if dut_deps or process_libraries or process_module:
-            fail("%s: `dut_deps`, `process_libraries`, and `process_module` require `dut_module`" % name)
-        pool_kwargs["circuit"] = circuit
+    elif dut_deps:
+        fail("%s: `dut_deps` requires `dut_module`" % name)
 
     spec_pool(
         name = pool,
@@ -7949,8 +7940,8 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
 
-    # LVS runs at the same time as extraction, and the LVS test and the spec
-    # test after layout read its report.
+    # LVS runs at the same time as extraction, and the LVS test, the spec
+    # test after layout, and framework_tests/private read its report.
     layout_lvs(
         name = name + "_lvs_report",
         testonly = testonly,
@@ -7959,7 +7950,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         report = name + "_lvs_report.binpb",
         netgen_report = name + "_lvs.report",
         tags = built_tags,
-        visibility = private,
+        visibility = [Label("//framework_tests/private:__pkg__")] + private,
     )
 
     # framework_tests reads every block's extraction's typed result

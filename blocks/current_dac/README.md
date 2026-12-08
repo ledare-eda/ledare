@@ -116,7 +116,7 @@ The same spec runs before and after layout, on each supported PDK:
   session, at each condition and each chunk of Monte Carlo seeds, which loads
   SKY130's models once instead of eight times. The largest per-code spread is
   not a simultaneous yield claim.
-- **Gradients:** each gradient assumed by `blocks/process.py` may add at most
+- **Gradients:** each gradient assumed by `blocks/process.txtpb` may add at most
   0.025 LSB, a tenth of the random-mismatch budget, in its worst direction.
   Central differences operate on every signed code error before taking a worst
   direction; differentiating the maximum absolute error could hide the response.

@@ -13,8 +13,9 @@ under test, dropped the determinism case, chose a `.txtpb` data file for the
 gradients, and chose running the Rust binary as a subprocess for the remaining
 Python callers in step 3 ([The user's decisions](#the-users-decisions)); step 1
 is done (all 588 runnable parity tests byte-equal, with no variant circuit
-difference) and step 2 (the switch) is done. child_forms.md does not wait on it
-([Why](#why)). The figures are of main `8d3e1dd98`.
+difference), step 2 (the switch) is done, and step 3 (the callers, the tests and
+the deletion) is done. child_forms.md does not wait on it ([Why](#why)). The
+figures are of main `8d3e1dd98`.
 
 Before a spec check plans anything, a Python program writes what the runner,
 which is Rust, reads of the check's block: the block under test, from its
@@ -399,13 +400,27 @@ scripts move.
    pair's two checks keep the case as long as they keep their Python program,
    which runs dut.py's `main`; the miller OTA's program writes no cases.
 
-3. **The callers, the tests and the deletion.** The three checks' programs, the
-   benches' scripts and the tests that call this code move as
-   [The user's decisions](#the-users-decisions), 5, decides; `chosen_records` is
-   written anew or its files kept; dut.py, places.py and block.py's builders go,
-   with their tests; the gradients' module goes with its last reader, and the
-   test that held it to the data; cpython_shaped_helpers.md's list of what waits
-   on the cell model's port loses this group.
+3. **The callers, the tests and the deletion (done).**
+   `//ledare/spec/dut:block_under_test` gained `--dut-circuit`,
+   `--stress-scale`, `--no-cases`, `--no-coupling`, and `--no-area`, wrapped for
+   Python callers by `//ledare/spec/dut:program`; the two custom `dut_module`
+   programs (`plain_pair_dut.py`, `sky130_overlap_sensitivity.py`), the three
+   benches' `bench_calls.py`, and the remaining Python tests
+   (`mirror_bank_bench_test.py`, `ota_gradient_test.py`, `data_run_test.py`,
+   `chosen_test.py`, `parallel_caps_units_test.py`, `mismatch_units_test.py`,
+   `check_test.py`) invoke it via subprocess from runfiles
+   ([The user's decisions](#the-users-decisions), 5); `spec_pool` and
+   `_spec_check_report` always take `circuit` and drop `process_module`,
+   `process_libraries`, and `schematic`; `chosen_records` is rewritten in Rust
+   (`ledare/spec/dut/chosen_records.rs`); `ota_places_test.rs` replaces the
+   Python-backed OTA places parity test; `ParallelPassivesUnitsTest` and MOSFET
+   ranking cases are ported to `ledare/spec/dut/places/places_tests.rs`;
+   `dut.py`, `places.py`, `block.py`'s builders (leaving only
+   `with_recorded_stress`, `with_stress`, and `stress_scale`),
+   `blocks/process.py`, `process_parity.py`,
+   `ledare/tests/verification_test/gradients.py`, and all step-1 parity fixtures
+   and tests are deleted; and cpython_shaped_helpers.md's list of what waits on
+   the cell model's port loses this group.
 
 4. **The copies folded.** Step 1's crates were written to rerun no existing
    action, so where reuse would have meant editing a crate that another program
@@ -496,8 +511,12 @@ scripts move.
   action of every other check starts no Python, and every check's report is the
   report that it was, but for the dropped determinism case
   ([The user's decisions](#the-users-decisions), 4).
-- After step 3, no `py_binary` is a block under test's, and nothing outside
-  tests imports `ledare.layout.places` or `ledare.spec.dut.dut`.
+- After step 3, `ledare/layout/places.py`, `ledare/spec/dut/dut.py`,
+  `ledare/spec/dut/block.py`'s builders, and `blocks/process.py` are deleted;
+  every remaining Python caller (including the three custom `dut_module` test
+  checks, per [The user's decisions](#the-users-decisions), 5) invokes
+  `//ledare/spec/dut:block_under_test` as a subprocess from runfiles, and no
+  ordinary spec check declares a `py_binary`.
 - After step 4, the crates of the block under test hold no copy of another
   crate's code, and list none in their docs: `ledare/spec/dut/upb_maps.rs`,
   `ledare/spec/dut/net_names.rs`, `ledare/spec/dut/cell_box.rs`, the places

@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "UNSIMULATED")
 load("//ledare:parallel.bzl", "parallel_py_test")
@@ -135,7 +135,7 @@ no_dependency_test(
     forbidden_targets = ["@pypi//scipy"],
     programs = [
         ":spec",
-        "//ledare/spec/dut",
+        "//ledare/spec/dut:block_under_test",
     ],
     why = "The expectation core holds scipy's quantiles, which bound a Monte Carlo statistic, compiled in (ledare/spec/quantiles.rs), so that no program of a spec check's carries scipy; only the build action that computes them does (:quantile_table)",
 )
@@ -265,16 +265,7 @@ py_test(
         ":reports",
         ":spec_report_py_pb2",
         "//ledare:exceptions_py_pb2",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/layout:places",
-        "//ledare/pdk",
         "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
-        "//ledare/sim:gradient",
-        "//ledare/spec/dut:block",
         "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ],
@@ -421,11 +412,13 @@ py_test(
     deps = [
         ":reading",
         ":spec_report_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:mismatch_estimates",
+        "//ledare:exceptions_py_pb2",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:testing",
-        "//ledare/spec/dut",
+        "//ledare/spec/dut:program",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
         "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch",
     ],
 )
@@ -919,24 +912,26 @@ py_test(
 # planning and reports read, carries nothing of how reports are read, in
 # Python or in Rust, so that a change to it reruns no such action; and, the
 # test of the test, that the spec test's program carries both.
-no_dependency_test(
+no_target_test(
     name = "reading_imports_test",
     size = "small",
     forbidden = [
-        "ledare/spec/_reading.so",
-        "ledare/spec/reading.py",
+        ":reading",
+        ":reading_extension",
+        ":reading_rust",
     ],
-    programs = ["//ledare/spec/dut"],
-    why = "The program that builds a spec check's block under test may not depend on :reading or :reading_extension, so that a change to how a spec check's reports are read or merged reruns no such action (ledare/spec/reading.py)",
+    programs = ["//ledare/spec/dut:block_under_test"],
+    why = "The program that builds a spec check's block under test may not depend on :reading, :reading_extension or :reading_rust, so that a change to how a spec check's reports are read or merged reruns no such action (ledare/spec/reading.py)",
 )
 
-no_dependency_test(
+no_target_test(
     name = "reading_imports_found_test",
     size = "small",
     expected = True,
     forbidden = [
-        "ledare/spec/_reading.so",
-        "ledare/spec/reading.py",
+        ":reading",
+        ":reading_extension",
+        ":reading_rust",
     ],
     programs = [":reading_program"],
 )
@@ -944,23 +939,22 @@ no_dependency_test(
 # The program that builds a spec check's block under test reads an
 # extracted netlist's marks after layout. Reading them must not pull the
 # EDA tool runners into those actions' inputs.
-no_dependency_test(
+no_target_test(
     name = "extracted_marks_imports_test",
     size = "small",
-    forbidden = ["ledare/layout/eda.py"],
+    forbidden = ["//ledare/layout:eda"],
     programs = [
         "//ledare/layout:extracted",
-        "//ledare/layout:places",
-        "//ledare/spec/dut",
+        "//ledare/spec/dut:block_under_test",
     ],
-    why = "Readers of extracted netlist marks may not depend on eda.py, the tools' error, so that an edit of how DRC, LVS or extraction runs reruns no spec check's block under test (decisions/signoff.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
+    why = "Readers of extracted netlist marks may not depend on //ledare/layout:eda, the tools' error, so that an edit of how DRC, LVS or extraction runs reruns no spec check's block under test (decisions/signoff.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
 )
 
-no_dependency_test(
+no_target_test(
     name = "extracted_marks_imports_found_test",
     size = "small",
     expected = True,
-    forbidden = ["ledare/layout/eda.py"],
+    forbidden = ["//ledare/layout:eda"],
     programs = ["//ledare/toolbox/lvs:lvs_check"],
 )
 
@@ -1160,36 +1154,6 @@ buffa_rust_library(
     deps = ["//ledare/quantity:quantity_rust_proto"],
 )
 
-# Test-only parity helper holding a gradients Python module's constants equal
-# to its compiled `ProcessGradients` binary proto until step 3 deletes the
-# module.
-py_library(
-    name = "process_parity",
-    testonly = True,
-    srcs = ["process_parity.py"],
-    visibility = [
-        "//blocks:__pkg__",
-        "//ledare:internal",
-    ],
-    deps = [
-        ":process_py_pb2",
-        "//ledare/quantity",
-    ],
-)
-
-py_test(
-    name = "process_parity_test",
-    size = "small",
-    srcs = ["process_parity_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":process_parity",
-        ":process_py_pb2",
-        "//ledare/quantity",
-        "//ledare/quantity:quantity_py_pb2",
-    ],
-)
-
 # A spec of data and what reads it, in one file, which a check's program
 # reads by its spec's reference.
 proto_library(
@@ -1276,17 +1240,19 @@ py_test(
         ":data_spec_py_pb2",
         ":spec_report_py_pb2",
         "//ledare:units",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:stress_estimates",
         "//ledare/pdk:testing",
         "//ledare/quantity",
+        "//ledare/schematic",
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/sim:kernel_lib",
-        "//ledare/spec/dut",
-        "//ledare/spec/dut:dut_py_pb2",
+        "//ledare/spec/dut:program",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:description_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",

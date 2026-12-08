@@ -3,15 +3,13 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare/tests:pdks.bzl", "pdk_estimate", estimates_of = "test_estimates_of")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS", "pdk_estimate", estimates_of = "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
-load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 # What the runner of benches and specs as data (ledare/spec/runner) reads of
@@ -45,38 +43,19 @@ py_proto_library(
     deps = [":dut_proto"],
 )
 
-# What a check's program builds of its block and records of it beside its
-# spec's tests (block.py), which dut.py writes for the runner, and a sweep
-# builds a variant's alike.
+# Stress-scale helpers for tools and tests that simulate an extracted block
+# again (block.py: `stress_scale`, `with_stress`, `with_recorded_stress`).
 py_library(
     name = "block",
     srcs = ["block.py"],
     deps = [
-        "//ledare:units",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:child_cells",
-        "//ledare/layout:extracted",
-        "//ledare/layout:extracted_marks",
-        "//ledare/layout:fingers",
-        "//ledare/layout:places",
         "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/sim:stress",
         "//ledare/spec:spec_report_py_pb2",
-        "//third_party/python:protobuf",
     ],
 )
 
-# What a check's program runs of the block beside its tests: its cases,
-# recorded but for what says something of the machine, and its layout, drawn
-# or read when first asked for and once, on sky130A.
 py_test(
     name = "block_test",
     size = "small",
@@ -84,156 +63,90 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":block",
-        "//ledare:parameters_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:child_cells",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
-        "//ledare/spec:spec_report_py_pb2",
-        "//pdks/sky130A:sky130A_library",
-    ],
-)
-
-# The wiring's coupling into a sensitive net, which the block under test
-# carries for a spec's `layout().coupling`, of extractions written by hand.
-py_test(
-    name = "coupling_test",
-    size = "small",
-    srcs = ["coupling_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":dut",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:extraction_testing",
-        "//ledare/layout:extracted",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//ledare/schematic",
-        "//ledare/signoff:reports_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-    ],
-)
-
-# What a spec check's report says that its netlist rests on, on both PDKs.
-py_test(
-    name = "resting_test",
-    size = "small",
-    srcs = ["resting_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":block",
-        "//ledare/circuit:cards_testing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:extraction_py_pb2",
-        "//ledare/layout:extracted",
-        "//ledare/layout:extracted_marks",
-        "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:testing",
-        "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
+# Subprocess wrapper invoking `//ledare/spec/dut:block_under_test` from runfiles
+# for custom `dut_module` checks, benches' `bench_calls.py` scripts, and tests
+# (docs/proposals/block_under_test_in_rust.md, decision 5).
 py_library(
-    name = "dut",
-    srcs = ["dut.py"],
-    visibility = ["//visibility:public"],
+    name = "program",
+    testonly = True,
+    srcs = ["program.py"],
+    data = [":block_under_test"],
     deps = [
-        ":block",
         ":dut_py_pb2",
-        "//ledare:child",
-        "//ledare:parameters",
-        "//ledare:taken_estimates",
-        "//ledare/circuit",
+        "//ledare:descriptor_set",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:extracted",
-        "//ledare/layout:names",
-        "//ledare/layout:parasitics",
         "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/quantity",
-        "//ledare/quantity:quantity_py_pb2",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/spec:spec_report_py_pb2",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements/framework:protocol",
         "//third_party/python:protobuf",
-    ],
-)
-
-# That dut.py's records of Ledare's estimates of a mismatch are those that
-# the reports print, written down when the Python check went, of every
-# estimate on each PDK.
-py_test(
-    name = "dut_test",
-    size = "small",
-    srcs = ["dut_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":dut",
-        "//ledare/pdk",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:testing",
-        "//ledare/signoff/matching:matching_report_py_pb2",
-        "//ledare/spec:spec_report_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
-        "//third_party/python:protobuf",
-    ] + [
-        pdk_estimate(pdk, name)
-        for pdk in ("gf180mcuD", "sky130A")
-        for name in estimates_of(pdk, "mismatch")
+        "@rules_python//python/runfiles",
     ],
 )
 
 # What the runner records gf180mcuD's mismatches of Ledare's choosing from,
-# in three cases: the block under test's PDK and dut.py's records of its
+# in three cases: the block under test's PDK and `dut_records`' records of its
 # estimates, and the plan, which the runner's tests hold its records of to
 # theirs (ledare/spec/runner/report_tests.rs).
-py_binary(
+rust_binary(
     name = "chosen_records",
     testonly = True,
-    srcs = ["chosen_records.py"],
-    python_version = PYTHON_VERSION,
+    srcs = ["chosen_records.rs"],
+    edition = RUST_EDITION,
     visibility = ["//visibility:private"],
     deps = [
-        ":dut",
-        ":dut_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:testing",
-        "//ledare/sim:index_py_pb2",
-        "//ledare/spec:preparation_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-    ] + [
-        pdk_estimate("gf180mcuD", name)
-        for name in estimates_of("gf180mcuD", "mismatch")
+        ":records_rust",
+        "//ledare:build_decode_rust",
+        "//ledare/params:cli_rust",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/spec/runner:dut_rust_proto",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
     ],
 )
+
+_GF180_MISMATCH_ESTIMATES = [
+    pdk_estimate("gf180mcuD", name, "read_binpb")
+    for name in estimates_of("gf180mcuD", "mismatch")
+]
 
 genrule(
     name = "chosen_records_files",
     testonly = True,
+    srcs = [
+        PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        PDK_TARGETS["gf180mcuD"].simulator_facts,
+    ] + _GF180_MISMATCH_ESTIMATES,
     outs = [
         "chosen_records_files/%s_%d.binpb" % (kind, case)
         for kind in ("block", "plan", "compiled")
         for case in range(3)
     ],
-    cmd = "$(execpath :chosen_records) $(RULEDIR)/chosen_records_files",
+    cmd = " ".join(
+        [
+            "$(execpath :chosen_records)",
+            "--descriptor=$(execpath %s)" % PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+            "--facts=$(execpath %s)" % PDK_TARGETS["gf180mcuD"].simulator_facts,
+        ] + [
+            "--estimate=$(execpath %s)" % est
+            for est in _GF180_MISMATCH_ESTIMATES
+        ] + ["$(RULEDIR)/chosen_records_files"],
+    ),
     tools = [":chosen_records"],
 )
 
@@ -289,135 +202,6 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":records_rust",
     edition = RUST_EDITION,
-)
-
-# Test-only parity fixtures holding `dut_records` directly against Python's
-# `extracted.py`, `block.py`, `dut.py`, `stress.py`, `mismatch_estimates.py`,
-# and `stress_estimates.py`.
-proto_library(
-    name = "records_fixtures_proto",
-    testonly = True,
-    srcs = ["records_fixtures.proto"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":dut_proto",
-        "//ledare/circuit:circuit_proto",
-        "//ledare/circuit:extraction_proto",
-        "//ledare/layout:cell_proto",
-        "//ledare/pdk:estimate_part_proto",
-        "//ledare/pdk:pdk_proto",
-        "//ledare/quantity:quantity_proto",
-        "//ledare/signoff/lvs:lvs_report_proto",
-        "//ledare/sim:simulations_proto",
-        "//ledare/spec:spec_report_proto",
-    ],
-)
-
-py_proto_library(
-    name = "records_fixtures_py_pb2",
-    testonly = True,
-    visibility = ["//visibility:private"],
-    deps = [":records_fixtures_proto"],
-)
-
-buffa_rust_library(
-    name = "records_fixtures_rust_proto",
-    testonly = True,
-    ordered_maps = True,
-    proto = ":records_fixtures_proto",
-    visibility = ["//visibility:private"],
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:extraction_rust_proto",
-        "//ledare/layout:cell_rust_proto",
-        "//ledare/pdk:estimate_part_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/quantity:quantity_rust_proto",
-        "//ledare/signoff/lvs:lvs_report_rust_proto",
-        "//ledare/sim:simulations_rust_proto",
-        "//ledare/spec:spec_report_rust_proto",
-        "//ledare/spec/runner:dut_rust_proto",
-    ],
-)
-
-py_binary(
-    name = "records_fixtures",
-    testonly = True,
-    srcs = ["records_fixtures.py"],
-    python_version = PYTHON_VERSION,
-    visibility = ["//visibility:private"],
-    deps = [
-        ":block",
-        ":dut",
-        ":dut_py_pb2",
-        ":records_fixtures_py_pb2",
-        "//ledare:units",
-        "//ledare/circuit:cards_testing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:extraction_py_pb2",
-        "//ledare/circuit:extraction_testing",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:extracted",
-        "//ledare/layout:extracted_marks",
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/quantity:quantity_py_pb2",
-        "//ledare/schematic",
-        "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/sim:stress",
-        "//ledare/spec:spec_report_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
-    ] + [
-        pdk_estimate(pdk, name)
-        for pdk in ("gf180mcuD", "sky130A")
-        for kind in ("mismatch", "stress")
-        for name in estimates_of(pdk, kind)
-    ],
-)
-
-genrule(
-    name = "records_fixtures_files",
-    testonly = True,
-    outs = [
-        "records_fixtures_files/%s.binpb" % suite
-        for suite in (
-            "extracted",
-            "resting",
-            "coupling",
-            "estimates",
-            "layout_size",
-        )
-    ],
-    cmd = "$(execpath :records_fixtures) $(RULEDIR)/records_fixtures_files",
-    tools = [":records_fixtures"],
-    visibility = ["//visibility:private"],
-)
-
-rust_test(
-    name = "records_parity_test",
-    size = "small",
-    srcs = ["records_parity_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [":records_fixtures_files"],
-    edition = RUST_EDITION,
-    env = {"RECORDS_FIXTURES": "$(rlocationpaths :records_fixtures_files)"},
-    deps = [
-        ":records_fixtures_rust_proto",
-        ":records_rust",
-        "//ledare:build_decode_rust",
-        "//ledare/spec:spec_report_rust_proto",
-        "//ledare/spec/runner:dut_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 # Writes `ledare.dut.BlockUnderTest` for the runner of benches and specs as
@@ -489,6 +273,52 @@ no_judging_test(
     name = "block_under_test_judging_imports_test",
     size = "small",
     actions = [":block_under_test"],
+)
+
+# End-to-end integration tests of `block_under_test`'s places and units with
+# the deck compiler and ngspice: captured operating-point listing joined to
+# extracted fingers, and interleaved parallel passive multipliers keeping
+# Monte Carlo deck draws on both PDKs.
+py_test(
+    name = "places_integration_test",
+    size = "small",
+    srcs = ["places_integration_test.py"],
+    data = [
+        "testdata/places_plain.stk",
+        "//ledare/layout/stick/cases:cases_descriptors",
+        "//pdks/gf180mcuD:ngspice",
+        "//pdks/sky130A:ngspice",
+        "//third_party/ngspice",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":program",
+        "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:extraction_testing",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:fingers",
+        "//ledare/layout:placed_rows_testing",
+        "//ledare/layout/stick/cases:cases_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:session_testing",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "//ledare/toolbox/ngspice:simulation",
+        "//ledare/toolbox/ngspice/compile:netlister_testing",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
+    ],
 )
 
 license_check(name = "license_query")

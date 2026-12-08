@@ -127,11 +127,11 @@ deciding while it is high.
   current factor, worst over its direction, each polarity's own (`gradients`),
   at the same condition and common mode, which a cross-coupled quad of the input
   pair would cancel and Monte Carlo mismatch doesn't model: at the gradients
-  that every spec assumes ([process.py](../process.py), 10 mV/mm and 1 %/mm),
-  the offset from each may be a tenth of the 30 mV budget for the offset from
-  mismatch, on top of the random offset, so both together add at most a fifth to
-  it, as in every spec. The limits are 300 µm (µV of offset per mV/mm) and 3 mV
-  per %/mm on both PDKs (see [Gradients](#gradients)).
+  that every spec assumes ([process.txtpb](../process.txtpb), 10 mV/mm and 1
+  %/mm), the offset from each may be a tenth of the 30 mV budget for the offset
+  from mismatch, on top of the random offset, so both together add at most a
+  fifth to it, as in every spec. The limits are 300 µm (µV of offset per mV/mm)
+  and 3 mV per %/mm on both PDKs (see [Gradients](#gradients)).
 
 These conditions and limits are the block's requirements
 (`StrongArmRequirements`), which the spec reads, with where each comes from:

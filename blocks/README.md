@@ -206,12 +206,12 @@ the step didn't list: it has no use, so its limits bound only what a search may
 add (see "Area and power"), and a gradient test, as cheap as the mirror bank's,
 waits for a use that gives its ratio a budget. Neither PDK publishes a gradient,
 and the size is an assumption about the process, not about a block, so
-[process.py](process.py) states it once, per PDK, and every spec reads it there:
-10 mV/mm of threshold and 1 %/mm of current factor on both. Each spec lets the
-change that each gradient causes be a tenth of its budget for the random change
-at 3 sigma. That change adds to the random one, which the spec's Monte Carlo
-test still bounds by the whole budget, so that at worst, both gradients in their
-worst directions add a fifth to it.
+[process.txtpb](process.txtpb) states it once, per PDK, and every spec reads it
+there: 10 mV/mm of threshold and 1 %/mm of current factor on both. Each spec
+lets the change that each gradient causes be a tenth of its budget for the
+random change at 3 sigma. That change adds to the random one, which the spec's
+Monte Carlo test still bounds by the whole budget, so that at worst, both
+gradients in their worst directions add a fifth to it.
 
 The limits, and the figures after layout of the picture that the parameter files
 draw and of the other one (the plain picture where the block draws common

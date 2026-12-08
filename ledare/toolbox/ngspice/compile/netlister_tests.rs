@@ -899,7 +899,7 @@ fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
         .unwrap_err(),
         "inverter is simulated with mismatch, but without the units of its devices \
          (X0, X1, X2, ...), which a Monte Carlo sample deals its random values by: \
-         they come from the block's layout generator (ledare/layout/places.py)"
+         they come from the block's layout generator (ledare/spec/dut/places/places.rs)"
     );
 
     // Extra unit for nonexistent device fails.

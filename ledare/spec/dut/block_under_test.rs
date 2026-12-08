@@ -4,12 +4,15 @@
 //! Writes `ledare.dut.BlockUnderTest` (`ledare/spec/dut/dut.proto`) for the
 //! runner of benches and specs as data, in Rust
 //! (`docs/proposals/block_under_test_in_rust.md`): the shared program that
-//! every spec check without a custom `dut_module` runs.
+//! every spec check runs directly, and that custom `dut_module` checks, bench
+//! scripts, and tests invoke as a subprocess.
 //!
 //! Takes the schematic circuit (`--circuit`), parameters and requirements files
 //! with their message types and descriptor sets, PDK manifest and estimates,
-//! optional layout cells, extraction and LVS report, and optional compiled
-//! `ledare.spec.ProcessGradients` data (`--process-data`).
+//! optional layout cells, extraction and LVS report (or `--dut-circuit` for a
+//! changed/derived module without LVS, with optional `--attach-schematic` and
+//! `--stress-scale`), optional compiled `ledare.spec.ProcessGradients` data
+//! (`--process-data`), and optional `--no-cases`, `--no-coupling`, `--no-area`.
 //!
 //! Serializes `BlockUnderTest` in ascending field-number order: buffa writes
 //! fields 1..=14, `dut_records::coupling::coupling_field_bytes` writes field 15
@@ -46,12 +49,14 @@ use spec_report_rust_proto::ledare::{SpecReport, spec_report};
 mod tests;
 
 /// Parsed command-line arguments of `block_under_test`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Args {
     circuit: PathBuf,
+    dut_circuit: Option<PathBuf>,
     pdk_manifest: PathBuf,
     mismatch_estimates: Vec<String>,
     stress_estimates: Vec<String>,
+    stress_scale: Option<f64>,
     block: String,
     parameters_file: PathBuf,
     parameters_type: String,
@@ -63,6 +68,10 @@ struct Args {
     lvs: Option<PathBuf>,
     taken_estimates: Vec<PathBuf>,
     process_data: Option<PathBuf>,
+    attach_schematic: bool,
+    no_cases: bool,
+    no_coupling: bool,
+    no_area: bool,
     out: PathBuf,
 }
 
@@ -93,9 +102,11 @@ impl From<ledare_params::ParamError> for Error {
 /// Parses command-line arguments (excluding `argv[0]`).
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Error> {
     let mut circuit: Option<PathBuf> = None;
+    let mut dut_circuit: Option<PathBuf> = None;
     let mut pdk_manifest: Option<PathBuf> = None;
     let mut mismatch_estimates: Vec<String> = Vec::new();
     let mut stress_estimates: Vec<String> = Vec::new();
+    let mut stress_scale: Option<f64> = None;
     let mut block: Option<String> = None;
     let mut parameters_file: Option<PathBuf> = None;
     let mut parameters_type: Option<String> = None;
@@ -107,6 +118,10 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Error> {
     let mut lvs: Option<PathBuf> = None;
     let mut taken_estimates: Vec<PathBuf> = Vec::new();
     let mut process_data: Option<PathBuf> = None;
+    let mut attach_schematic = false;
+    let mut no_cases = false;
+    let mut no_coupling = false;
+    let mut no_area = false;
     let mut out: Option<PathBuf> = None;
 
     let mut iter = args.into_iter().peekable();
@@ -126,9 +141,22 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Error> {
         };
         match flag {
             "--circuit" => circuit = Some(PathBuf::from(value(&mut iter)?)),
+            "--dut-circuit" => dut_circuit = Some(PathBuf::from(value(&mut iter)?)),
             "--pdk-manifest" => pdk_manifest = Some(PathBuf::from(value(&mut iter)?)),
             "--mismatch-estimate" => mismatch_estimates.push(value(&mut iter)?),
             "--stress-estimate" => stress_estimates.push(value(&mut iter)?),
+            "--stress-scale" => {
+                let raw = value(&mut iter)?;
+                let parsed: f64 = raw
+                    .parse()
+                    .map_err(|_| Error::new(format!("--stress-scale: invalid float {raw:?}")))?;
+                if !parsed.is_finite() || parsed < 0.0 {
+                    return Err(Error::new(format!(
+                        "--stress-scale must be finite and non-negative, got {raw:?}"
+                    )));
+                }
+                stress_scale = Some(parsed);
+            }
             "--block" => block = Some(value(&mut iter)?),
             "--parameters-file" => parameters_file = Some(PathBuf::from(value(&mut iter)?)),
             "--parameters-type" => parameters_type = Some(value(&mut iter)?),
@@ -140,6 +168,30 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Error> {
             "--lvs" => lvs = Some(PathBuf::from(value(&mut iter)?)),
             "--taken-estimates" => taken_estimates.push(PathBuf::from(value(&mut iter)?)),
             "--process-data" => process_data = Some(PathBuf::from(value(&mut iter)?)),
+            "--attach-schematic" => {
+                if inline.is_some() {
+                    return Err(Error::new("--attach-schematic takes no value"));
+                }
+                attach_schematic = true;
+            }
+            "--no-cases" => {
+                if inline.is_some() {
+                    return Err(Error::new("--no-cases takes no value"));
+                }
+                no_cases = true;
+            }
+            "--no-coupling" => {
+                if inline.is_some() {
+                    return Err(Error::new("--no-coupling takes no value"));
+                }
+                no_coupling = true;
+            }
+            "--no-area" => {
+                if inline.is_some() {
+                    return Err(Error::new("--no-area takes no value"));
+                }
+                no_area = true;
+            }
             "--out" => out = Some(PathBuf::from(value(&mut iter)?)),
             other => return Err(Error::new(format!("unknown argument: {other}"))),
         }
@@ -164,15 +216,38 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Error> {
     if descriptors.is_empty() {
         return Err(Error::new("--descriptors is required"));
     }
+    if dut_circuit.is_some() && extraction.is_some() {
+        return Err(Error::new(
+            "--dut-circuit and --extraction are mutually exclusive",
+        ));
+    }
+    if dut_circuit.is_some() && lvs.is_some() {
+        return Err(Error::new("--dut-circuit and --lvs are mutually exclusive"));
+    }
     if extraction.is_some() != lvs.is_some() {
         return Err(Error::new("--extraction and --lvs go together"));
+    }
+    if stress_scale.is_some() && dut_circuit.is_none() && extraction.is_none() {
+        return Err(Error::new(
+            "--stress-scale requires --dut-circuit or --extraction",
+        ));
+    }
+    if stress_scale.is_some() && !stress_estimates.is_empty() {
+        return Err(Error::new(
+            "--stress-scale and --stress-estimate are mutually exclusive",
+        ));
+    }
+    if attach_schematic && dut_circuit.is_none() {
+        return Err(Error::new("--attach-schematic requires --dut-circuit"));
     }
 
     Ok(Args {
         circuit,
+        dut_circuit,
         pdk_manifest,
         mismatch_estimates,
         stress_estimates,
+        stress_scale,
         block,
         parameters_file,
         parameters_type,
@@ -184,6 +259,10 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Error> {
         lvs,
         taken_estimates,
         process_data,
+        attach_schematic,
+        no_cases,
+        no_coupling,
+        no_area,
         out,
     })
 }
@@ -388,23 +467,32 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
         None => None,
     };
 
-    let (lvs, extracted_block) = match (&args.extraction, &args.lvs) {
-        (Some(extraction_path), Some(lvs_path)) => {
-            let lvs: LvsReport = read_proto(lvs_path, "LvsReport")?;
-            let extraction: Extraction = read_proto(extraction_path, "Extraction")?;
-            let extracted = dut_records::extracted::of_extraction(&schematic, &extraction, &lvs)
-                .map_err(|error| {
-                    if let Some(words) = error.not_simulated_message(&args.block, &pdk.name) {
-                        Error::new(words)
-                    } else {
-                        Error::new(error.to_string())
-                    }
-                })?;
-            (Some(lvs), Some(extracted))
-        }
-        (None, None) => (None, None),
-        _ => unreachable!("parse_args checked --extraction and --lvs pairing"),
-    };
+    let (lvs, extracted_block, dut_override) =
+        match (&args.dut_circuit, &args.extraction, &args.lvs) {
+            (Some(dut_path), None, None) => {
+                let dut_pkg: Package = read_proto(dut_path, "Package")?;
+                let _ = dut_records::top_module(&dut_pkg).map_err(Error::new)?;
+                (None, None, Some(dut_pkg))
+            }
+            (None, Some(extraction_path), Some(lvs_path)) => {
+                let lvs: LvsReport = read_proto(lvs_path, "LvsReport")?;
+                let extraction: Extraction = read_proto(extraction_path, "Extraction")?;
+                let extracted =
+                    dut_records::extracted::of_extraction(&schematic, &extraction, &lvs).map_err(
+                        |error| {
+                            if let Some(words) = error.not_simulated_message(&args.block, &pdk.name)
+                            {
+                                Error::new(words)
+                            } else {
+                                Error::new(error.to_string())
+                            }
+                        },
+                    )?;
+                (Some(lvs), Some(extracted), None)
+            }
+            (None, None, None) => (None, None, None),
+            _ => unreachable!("parse_args checked --dut-circuit, --extraction, and --lvs"),
+        };
 
     let requirements_bytes = read_checked_message(
         &schema,
@@ -413,12 +501,25 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
         "requirements",
     )?;
 
-    let dut_package = match &extracted_block {
-        Some(ext) => ext.package.clone(),
-        None => schematic.clone(),
+    let dut_package = match (&extracted_block, dut_override) {
+        (Some(ext), None) => ext.package.clone(),
+        (None, Some(pkg)) => pkg,
+        (None, None) => schematic.clone(),
+        _ => unreachable!("extraction and dut_override are mutually exclusive"),
     };
-    let is_extracted = lvs.is_some();
-    let source_schematic = is_extracted.then_some(&schematic);
+    let dut_is_cards = matches!(
+        dut_records::top_module(&dut_package)
+            .map_err(Error::new)?
+            .body,
+        Some(module::Body::Cards(_))
+    );
+    if args.stress_scale.is_some() && !dut_is_cards {
+        return Err(Error::new("--stress-scale requires a module of cards"));
+    }
+    let is_extracted = extracted_block.is_some();
+    let attach_schematic = is_extracted || args.attach_schematic;
+    let resting_schematic = is_extracted.then_some(&schematic);
+    let source_schematic = attach_schematic.then_some(&schematic);
 
     let mut report = SpecReport {
         block: args.block.clone(),
@@ -433,13 +534,17 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
         ..Default::default()
     };
 
-    let stress_scale =
-        dut_records::block::with_stress(&dut_package, &pdk, &stressed, &declined, &overrides)
-            .map_err(|error| Error::new(error.to_string()))?;
+    let stress_scale = match args.stress_scale {
+        Some(scale) => Some(scale),
+        None => {
+            dut_records::block::with_stress(&dut_package, &pdk, &stressed, &declined, &overrides)
+                .map_err(|error| Error::new(error.to_string()))?
+        }
+    };
 
     dut_records::block::record_resting(
         &dut_package,
-        source_schematic,
+        resting_schematic,
         &pdk,
         &mut report,
         &stressed,
@@ -462,7 +567,7 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     // case was dropped in step 2 (docs/proposals/block_under_test_in_rust.md,
     // "The user's decisions", 4).
     let mut cases = Vec::new();
-    if is_extracted && raw_cells.is_some() {
+    if !args.no_cases && is_extracted && raw_cells.is_some() {
         cases.push(BlockCase {
             name: "Places".to_string(),
             test: "places".to_string(),
@@ -533,7 +638,7 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
             .map(units_proto)
             .map_or_else(MessageField::none, MessageField::some),
         stress_scale,
-        schematic: if is_extracted {
+        schematic: if attach_schematic {
             MessageField::some(schematic.clone())
         } else {
             MessageField::none()
@@ -557,8 +662,8 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     let mismatches = dut_records::block::chosen_mismatches(&estimated, &declined, &overrides)
         .map_err(|error| Error::new(error.to_string()))?;
 
-    let (area, width) = match &tree {
-        Some(tree) => {
+    let (area, width) = match (&tree, args.no_area) {
+        (Some(tree), false) => {
             let size = dut_records::block::layout_size_of_tree(tree)
                 .map_err(|error| Error::new(error.to_string()))?;
             (
@@ -566,11 +671,15 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
                 MessageField::some(size.width),
             )
         }
-        None => (MessageField::none(), MessageField::none()),
+        _ => (MessageField::none(), MessageField::none()),
     };
 
-    let coupling = dut_records::coupling::wiring_coupling(&dut_package, source_schematic)
-        .map_err(|error| Error::new(error.to_string()))?;
+    let coupling = if args.no_coupling {
+        BTreeMap::new()
+    } else {
+        dut_records::coupling::wiring_coupling(&dut_package, source_schematic)
+            .map_err(|error| Error::new(error.to_string()))?
+    };
 
     let (threshold_gradient, current_factor_gradient) = match &args.process_data {
         Some(path) => {

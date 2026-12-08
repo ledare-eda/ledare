@@ -24,25 +24,25 @@ temperature, as the spec makes it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import cast
+from collections.abc import Sequence
+from pathlib import Path
 
-from google.protobuf.message import Message
+from python.runfiles import runfiles
 
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
 from ledare import block as block_lib
-from ledare.layout.cell import Cell
+from ledare.circuit import extraction_pb2
+from ledare.layout import cell_pb2
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
-from ledare.schematic.schematic import Block, Generator
+from ledare.schematic.schematic import Block
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.spec import data_run, data_spec_pb2
 from ledare.spec.conditions import Condition
-from ledare.spec.dut import dut as dut_lib
-from ledare.spec.dut import dut_pb2
+from ledare.spec.dut import dut_pb2, program
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.protocol import condition_proto
 
@@ -53,44 +53,56 @@ strongarm = STRONGARM.generator
 # reads; a script is given it (`--spec`).
 SPEC = own_path("blocks/strongarm/strongarm_verification_data_spec.binpb")
 
+# The compiled process gradients assumed by the blocks' specs (blocks/process.txtpb).
+_PROCESS = own_path("blocks/process.binpb")
+
+
+def _process_data() -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(_PROCESS) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{_PROCESS} is not in the runfiles")
+    return Path(located)
+
 
 def under_test(
     params: StrongArmParameters,
     pdk: pdk_lib.Pdk,
-    dut: Block,
+    dut: Block | None = None,
     *,
+    extraction: extraction_pb2.Extraction | None = None,
     lvs: lvs_report_pb2.LvsReport | None = None,
-    places: Callable[[], Cell] | None = None,
+    cells: Path | cell_pb2.Library | None = None,
     sampled: bool = False,
+    stress_estimates: Sequence[str] = (),
+    stress_scale: float | None = None,
 ) -> dut_pb2.BlockUnderTest:
-    """What the runner reads of `dut`, the comparator of `params` on `pdk`:
-    its schematic, or a block extracted from its layout, whose LVS report is
-    `lvs`, or a copy of either that a diagnostic changes, without one; at
-    the block's requirements, with the places of its fingers in the cell
-    `places` where given, which a gradient needs, Ledare's estimates of the
-    devices' mismatch where `sampled`, by which a Monte Carlo sample deals
-    it, and none of a finger's stress, which an extracted `dut` carries as
-    the check that it repeats chose it (`ledare.spec.dut.block.with_recorded_stress`)."""
-    return dut_lib.block_under_test(
+    """What the runner reads of `dut` (or of `extraction` with `lvs`), the
+    comparator of `params` on `pdk`: its schematic, a verified extraction with
+    its LVS report, or a diagnostic copy without one; at the block's
+    requirements, with the places of its fingers in `cells` where given, which
+    a gradient needs, Ledare's estimates of the devices' mismatch where
+    `sampled`, by which a Monte Carlo sample deals it, and the stress estimate
+    or recorded stress scale where given."""
+    return program.block_under_test(
         label="//blocks/strongarm:strongarm",
-        reference=strongarm.reference,
-        generator=cast(Generator[Message], strongarm),
         parameters=params,
         requirements=STRONGARM.requirements(pdk.name, StrongArmRequirements),
         pdk=pdk,
         schematic=strongarm(params, pdk),
         dut=dut,
+        extraction=extraction,
         lvs=lvs,
-        places=places,
-        area=None,
+        cells=cells,
+        area=False,
         coupling=False,
-        estimated=mismatch_estimates.load(pdk) if sampled else (),
-        stressed=(),
-        declined=(),
-        overrides={},
-        # The gradients that the spec assumes (blocks/process.py).
-        process="blocks.process",
         cases=False,
+        mismatch_estimates=[e.name for e in mismatch_estimates.load(pdk)]
+        if sampled
+        else (),
+        stress_estimates=stress_estimates,
+        stress_scale=stress_scale,
+        process_data=_process_data(),
     )
 
 

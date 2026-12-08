@@ -5,41 +5,31 @@
 
 The block under test of a spec check of the block's own extraction on
 sky130A, `:sky130_overlap_sensitivity_sky130A_report` (BUILD.bazel), which
-takes ledare/spec/dut/dut.py's arguments: the extraction is checked against
-its LVS report, as dut.py checks it, and the perturbed circuit derived from
-it, which retains the explicit MIM model and all other parasitics. It is an
-unverified sensitivity circuit, not a new extraction.
+takes `//ledare/spec/dut:block_under_test`'s arguments: the extraction is
+checked against its LVS report, the perturbed circuit is derived from it
+(retaining the explicit MIM model and all other parasitics), and
+`//ledare/spec/dut:block_under_test` writes `BlockUnderTest` from that
+derived module (`--dut-circuit`). It is an unverified sensitivity circuit,
+not a new extraction.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
 
-from google.protobuf.message import Message
-
-from blocks.miller_ota.miller_ota_pb2 import (
-    MillerOtaParameters,
-    MillerOtaRequirements,
-)
-from ledare import block as block_lib
+from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ledare import parameters
 from ledare.circuit import cards as cards_lib
 from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import extracted
-from ledare.pdk import estimate_part_pb2
-from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Block, Generator
+from ledare.schematic.schematic import Block
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.spec.dut import dut as dut_lib
-from ledare.spec.dut import dut_pb2
-
-MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
-miller_ota = MILLER_OTA.generator
+from ledare.spec.dut import program
 
 
 def _net(node: str, name: str) -> bool:
@@ -106,62 +96,28 @@ def derived(original: Block, units: int = 1) -> tuple[Block, list[str], float]:
     return Block(package), removed, capacitance
 
 
-def under_test(
-    params: MillerOtaParameters,
-    requirements: MillerOtaRequirements,
-    schematic: Block,
-    dut: Block,
-    pdk: pdk_lib.Pdk,
-    estimated: Sequence[estimate_part_pb2.EstimatePart],
-) -> dut_pb2.BlockUnderTest:
-    """What the runner reads of `dut`, the sensitivity circuit of the
-    variant of `params`, whose schematic is `schematic`, on `pdk`: without
-    its LVS, as it is a perturbation of the circuit, and without the layout,
-    which the tests don't read; with `estimated`, the PDK package's
-    estimates of the devices' mismatch that the action names."""
-    return dut_lib.block_under_test(
-        label="//blocks/miller_ota:sky130_overlap_sensitivity",
-        reference=miller_ota.reference,
-        generator=cast(Generator[Message], miller_ota),
-        parameters=params,
-        requirements=requirements,
-        pdk=pdk,
-        schematic=schematic,
-        dut=dut,
-        lvs=None,
-        places=None,
-        area=None,
-        coupling=False,
-        estimated=estimated,
-        # SKY130's models have the stress of the diffusion's length: no
-        # estimate of it.
-        stressed=(),
-        declined=(),
-        overrides={},
-        process=None,
-        cases=False,
-    )
-
-
 def main(argv: Sequence[str]) -> int:
     """Writes the block under test of the sensitivity circuit of the block's
-    extraction, given dut.py's arguments, as its spec check's action runs
-    it."""
+    extraction, given `block_under_test`'s arguments, as its spec check's
+    action runs it."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    for flag in ("--generator", "--block", "--descriptors", "--cells", "--process"):
+    for flag in ("--block", "--cells", "--process-data"):
         parser.add_argument(flag)
     for flag in (
+        "--circuit",
         "--pdk-manifest",
         "--parameters-file",
+        "--parameters-type",
         "--requirements-file",
         "--requirements-type",
+        "--descriptors",
         "--extraction",
         "--lvs",
         "--out",
     ):
         parser.add_argument(flag, required=True)
     parser.add_argument("--taken-estimates", action="append", default=[])
-    # The estimates that the action names, as dut.py takes them.
+    # The estimates that the action names, as block_under_test takes them.
     parser.add_argument("--mismatch-estimate", action="append", default=[])
     parser.add_argument("--stress-estimate", action="append", default=[])
     args = parser.parse_args(argv)
@@ -175,25 +131,43 @@ def main(argv: Sequence[str]) -> int:
             "--stress-estimate: SKY130's models have the stress of the diffusion's length, "
             "so the sensitivity circuit takes no estimate of it"
         )
-    estimated = estimates_lib.load(
-        pdk, sorted(args.mismatch_estimate), estimate_part_pb2.EstimatePart
-    )
     params = parameters.read_file(
         Path(args.parameters_file), MillerOtaParameters, args.parameters_file
     )
-    requirements = parameters.read_file(
-        Path(args.requirements_file), MillerOtaRequirements, args.requirements_file
-    )
-    schematic = miller_ota(params, pdk)
+    schematic = Block(circuit_pb2.Package.FromString(Path(args.circuit).read_bytes()))
     lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
     extraction = extraction_pb2.Extraction.FromString(
         Path(args.extraction).read_bytes()
     )
     original = extracted.of_extraction(schematic, extraction, lvs).block
     dut, _, _ = derived(original, params.cc_multiplier)
-    found = under_test(params, requirements, schematic, dut, pdk, estimated)
-    Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
-    return 0
+    with tempfile.TemporaryDirectory() as temporary:
+        dut_path = Path(temporary) / "dut_circuit.binpb"
+        dut_path.write_bytes(dut.package.SerializeToString(deterministic=True))
+        # Build the sensitivity block under test without LVS, layout cells,
+        # coupling, area, stress estimates, or block cases, matching the
+        # diagnostic's scope.
+        return program.run(
+            [
+                f"--circuit={args.circuit}",
+                f"--dut-circuit={dut_path}",
+                f"--pdk-manifest={args.pdk_manifest}",
+                "--block=//blocks/miller_ota:sky130_overlap_sensitivity",
+                f"--parameters-file={args.parameters_file}",
+                f"--parameters-type={args.parameters_type}",
+                f"--requirements-file={args.requirements_file}",
+                f"--requirements-type={args.requirements_type}",
+                f"--descriptors={args.descriptors}",
+                *[
+                    f"--mismatch-estimate={name}"
+                    for name in sorted(args.mismatch_estimate)
+                ],
+                "--no-cases",
+                "--no-coupling",
+                "--no-area",
+                f"--out={args.out}",
+            ]
+        )
 
 
 if __name__ == "__main__":

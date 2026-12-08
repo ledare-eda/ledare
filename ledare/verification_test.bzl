@@ -69,21 +69,6 @@ verification_failure_test = analysistest.make(
     },
 )
 
-def _verification_process_data_impl(ctx):
-    file = ctx.attr.verification[LedareVerificationInfo].process
-    if file == None:
-        fail("%s: %s has no `process`" % (ctx.label, ctx.attr.verification.label))
-    return [DefaultInfo(files = depset([file]), runfiles = ctx.runfiles(files = [file]))]
-
-# Exposes a verification's compiled `LedareVerificationInfo.process` file
-# as a single-file output for tests that decode and check it.
-verification_process_data = rule(
-    implementation = _verification_process_data_impl,
-    attrs = {
-        "verification": attr.label(mandatory = True, providers = [LedareVerificationInfo]),
-    },
-)
-
 def _block_process_data_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

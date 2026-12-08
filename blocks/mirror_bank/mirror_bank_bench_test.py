@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import math
 import unittest
-from typing import cast
+from pathlib import Path
 
 import numpy as np
-from google.protobuf.message import Message
+from python.runfiles import runfiles
 
 from blocks.mirror_bank.measurements import output_step_pb2
 from blocks.mirror_bank.measurements.output_step import OutputStep
@@ -28,11 +28,9 @@ from ledare import block as block_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
-from ledare.schematic.schematic import Generator
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import nominal
-from ledare.spec.dut import dut as dut_lib
-from ledare.spec.dut import dut_pb2
+from ledare.spec.dut import dut_pb2, program
 from ledare.spec.measurements import analysis
 
 MIRROR_BANK = block_lib.load("//blocks/mirror_bank:mirror_bank")
@@ -40,10 +38,19 @@ mirror_bank = MIRROR_BANK.generator
 
 # The bank's spec of data, by its path in the runfiles.
 _SPEC = own_path("blocks/mirror_bank/mirror_bank_verification_data_spec.binpb")
+_PROCESS = own_path("blocks/process.binpb")
 
 # Each output's error at 20 ns, the spec's, and at the window's end; and
 # its recovery within 1 % and 0.2 %, the spec's.
 _SAMPLES_S = (2e-8, 4e-7)
+
+
+def _process_data() -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(_PROCESS) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{_PROCESS} is not in the runfiles")
+    return Path(located)
 
 
 class _Bank:
@@ -54,25 +61,16 @@ class _Bank:
         self.pdk = pdk_testing.load(name)
         params = MIRROR_BANK.parameters(name, MirrorBankParameters)
         schematic = mirror_bank(params, self.pdk)
-        self.block: dut_pb2.BlockUnderTest = dut_lib.block_under_test(
+        self.block: dut_pb2.BlockUnderTest = program.block_under_test(
             label="//blocks/mirror_bank:mirror_bank",
-            reference=mirror_bank.reference,
-            generator=cast(Generator[Message], mirror_bank),
             parameters=params,
             requirements=MIRROR_BANK.requirements(name, MirrorBankRequirements),
             pdk=self.pdk,
             schematic=schematic,
-            dut=schematic,
-            lvs=None,
-            places=None,
-            area=None,
+            area=False,
             coupling=False,
-            estimated=(),
-            stressed=(),
-            declined=(),
-            overrides={},
-            process="blocks.process",
             cases=False,
+            process_data=_process_data(),
         )
         self.found = data_spec.found_of(_SPEC)
 

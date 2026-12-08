@@ -2918,7 +2918,7 @@ drawn:
 ```
 
 The fingers also give a spec the places that a gradient across the die shifts
-(`ledare/layout/places.py`; see "Gradients across the die" in
+(`ledare/spec/dut/places/places.rs`; see "Gradients across the die" in
 [writing_a_block.md](writing_a_block.md#gradients-across-the-die)). After
 layout, the extraction says where Magic found a point of each transistor's
 channel, and every block's post-layout spec test checks, in its `Places` case,

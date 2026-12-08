@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:pdk.bzl", "pdk_test_catalog")
@@ -977,25 +977,25 @@ no_dependency_test(
 # test, read it as the part that programs read (estimate_part.proto), and
 # so carry none of estimates.proto's code, which imports signoff.proto; and
 # the test of the test.
-no_dependency_test(
+no_target_test(
     name = "estimate_part_imports_test",
     size = "small",
-    forbidden = ["ledare/pdk/estimates_pb2.py"],
+    forbidden = [":estimates_proto"],
     programs = [
         "//ledare/toolbox/ngspice/models:models_tool",
-        "//ledare/spec/dut",
+        "//ledare/spec/dut:block_under_test",
     ],
-    why = "Programs that load an estimate but no sign-off file read it as an EstimatePart (estimate_part.proto) and may not depend on :estimates_py_pb2, which imports signoff.proto (decisions/pdks_and_tools.md, \"Estimates\")",
+    why = "Programs that load an estimate but no sign-off file read it as an EstimatePart (estimate_part.proto) and may not depend on :estimates_proto, which imports signoff.proto (decisions/pdks_and_tools.md, \"Estimates\")",
 )
 
-no_dependency_test(
+no_target_test(
     name = "estimate_part_imports_found_test",
     size = "small",
     expected = True,
-    forbidden = ["ledare/pdk/estimate_part_pb2.py"],
+    forbidden = [":estimate_part_proto"],
     programs = [
         "//ledare/toolbox/ngspice/models:models_tool",
-        "//ledare/spec/dut",
+        "//ledare/spec/dut:block_under_test",
     ],
 )
 

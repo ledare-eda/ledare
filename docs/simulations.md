@@ -229,9 +229,9 @@ How a listing's values read, in SI units:
 A listing names each device of an extracted block by its card's path:
 `m.xdut.x7.m0` is the device that card X7 of the extraction of DUT instantiates.
 Which schematic device that is, and which of its fingers, comes from the
-extraction's mapping: `places.extracted` (`ledare/layout/places.py`) gives each
+extraction's mapping (`ledare/spec/dut/places/places.rs`), which gives each
 card's schematic device by its name (`Place.instance`, `Place.device`), as a
-block under test carries it (`Block.places`, and `Block.units` with each
+block under test carries it (`Annotated.places`, and `Annotated.units` with each
 finger's rank). A dummy's card has none, as no place or unit names it. A
 schematic MOSFET of several fingers appears as several listed devices, one per
 finger.

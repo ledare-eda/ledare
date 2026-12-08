@@ -205,8 +205,6 @@ py_library(
     testonly = True,
     srcs = ["sky130_overlap_sensitivity.py"],
     deps = [
-        ":miller_ota",
-        ":miller_ota_description",
         ":miller_ota_py_pb2",
         "//ledare:parameters",
         "//ledare/circuit:cards",
@@ -214,26 +212,22 @@ py_library(
         "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:extracted",
         "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/spec/dut",
-        "//ledare/spec/dut:dut_py_pb2",
-        "//third_party/python:protobuf",
+        "//ledare/spec/dut:program",
     ],
 )
 
 rules_for_tests.spec_check_report(
     name = "sky130_overlap_sensitivity_sky130A",
     block = ":miller_ota",
+    circuit = ":miller_ota_sky130A_schematic_circuit",
     dut_deps = [":sky130_overlap_sensitivity"],
     dut_module = "blocks.miller_ota.sky130_overlap_sensitivity",
     extraction = ":miller_ota_sky130A_extraction",
     layout = ":miller_ota_sky130A_layout",
     lvs = ":miller_ota_sky130A_lvs_report.binpb",
     pdk = "sky130A",
-    schematic = ":miller_ota_schematic",
     shard_count = 1,
     test_tags = ["manual"],
     tests = [

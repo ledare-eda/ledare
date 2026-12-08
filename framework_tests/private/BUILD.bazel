@@ -17,6 +17,7 @@ load("//ledare:spec_check_test.bzl", "spec_runner_answers_test")
 load("//ledare:verification_test.bzl", "block_process_data_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -959,56 +960,62 @@ py_test(
     ],
 )
 
+[
+    cells_file(
+        name = "%s_gf180mcuD_cells" % block,
+        testonly = True,
+        gds = "//blocks/%s:%s_gf180mcuD_gds" % (block, block),
+    )
+    for block in ("buffer", "preamp")
+]
+
+[
+    circuit_file(
+        name = "%s_gf180mcuD_circuit" % block,
+        testonly = True,
+        circuit = "//blocks/%s:%s_gf180mcuD_schematic_circuit" % (block, block),
+    )
+    for block in ("buffer", "preamp")
+]
+
 # That real blocks' Monte Carlo samples deal the same units before and
-# after layout, the buffer's inverters, the buffer drawn from its stick
-# diagram and the inverters from theirs, and the preamplifier's quads, drawn from its stick diagram, in
-# the test's process, which its arguments give.
+# after layout, the buffer's inverters and the preamplifier's quads, from
+# their built schematic circuits, drawn cells, and extracted netlists
+# through `//ledare/spec/dut:block_under_test`.
 py_test(
     name = "mismatch_units_test",
     size = "small",
     srcs = ["mismatch_units_test.py"],
     args = [
-        "--diagram=buffer:$(rlocationpath //blocks/buffer:buffer_diagram):$(rlocationpath :buffer_code_descriptors)",
-        "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
-        "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
-        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--draw=$(rlocationpath //ledare/layout/draw)",
+        "--block=%s:$(rlocationpath :%s_gf180mcuD_circuit):$(rlocationpath :%s_gf180mcuD_cells):$(rlocationpath //blocks/%s:%s_gf180mcuD_extraction):$(rlocationpath //blocks/%s:%s_gf180mcuD_lvs_report.binpb)" % (block, block, block, block, block, block, block)
+        for block in ("buffer", "preamp")
     ],
     data = [
-        ":buffer_code_descriptors",
-        ":inverter_code_descriptors",
-        ":preamp_code_descriptors",
-        "//blocks/buffer:buffer_diagram",
-        "//blocks/inverter:inverter_diagram",
-        "//blocks/preamp:preamp_diagram",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
+        ":%s_gf180mcuD_cells" % block
+        for block in ("buffer", "preamp")
+    ] + [
+        ":%s_gf180mcuD_circuit" % block
+        for block in ("buffer", "preamp")
+    ] + [
+        "//blocks/%s:%s_gf180mcuD_extraction" % (block, block)
+        for block in ("buffer", "preamp")
+    ] + [
+        "//blocks/%s:%s_gf180mcuD_lvs_report.binpb" % (block, block)
+        for block in ("buffer", "preamp")
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//blocks/buffer",
-        "//blocks/buffer:buffer_description",
-        "//blocks/inverter",
-        "//blocks/inverter:inverter_description",
-        "//blocks/preamp",
-        "//blocks/preamp:preamp_description",
-        "//ledare/circuit:cards",
+        "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:child_cells",
-        "//ledare/layout:places",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec/dut:program",
         "//ledare/toolbox/ngspice:simulation",
         "//ledare/toolbox/ngspice/compile:netlister_testing",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//third_party/python:protobuf",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
         "@rules_python//python/runfiles",
     ],
 )
