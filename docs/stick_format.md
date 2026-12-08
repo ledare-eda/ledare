@@ -2215,7 +2215,11 @@ Left to right, the lowering keeps the written order between
 
 - two columns whose metal on one layer overlaps in height. A column has metal on
   its own layer along its run and, at each landing, on every layer from the
-  thing it lands on up to its own;
+  thing it lands on up to its own. Where two columns meet only at pins of one
+  row of cells, whether they overlap in height is judged by those pins' placed
+  vertical ranges (extended upward or downward along each column's run), so
+  columns landing on top and bottom pins at disjoint heights are not ordered
+  apart;
 - a column and the end of a band that it passes or joins, but a band that its
   `unordered` names (see [Row ends](#row-ends)).
 
@@ -3829,19 +3833,21 @@ schematic; a row of cells that calls a subcell places no instance, and its
   statement's frame and appears in at most one pair; `mirror_y`'s `columns`
   pairs two distinct columns (no `{c: c}`), and effective pairs (those that
   actually match a point, including top/bottom edges) cannot contradict the
-  bound order (apart from two single-station columns landing only on one row of
-  cells) or an effective `left_of` statement (one whose items are guaranteed to
-  emit orderable metal on a selected layer), either directly or transitively
-  across `mirror_y` statements (leaving flush cell pins and columns that a
-  continued upright cell rail pin may split into separate runs to the
-  expansion); two columns that a `mirror_x`, a `mirror_y`, or a `half_turn`
-  without `about`, pairs stand over parts alike, of the same words and counts,
-  or neither over a part; two columns that a `mirror_x` or a `half_turn` makes
-  each other's images, or a column that is its own, are unordered against each
-  other's bands' images, of the bands between its `first` and `last`, and two
-  distinct columns paired by `mirror_y` follow the same rule for each image band
-  that the partner column reaches (see [Symmetry](#symmetry)); the points that
-  no statement gives an image are listed (see
+  bound order (apart from columns whose metal meets only at bracketed pin
+  landings on a row of cells where neither passes strictly through that row,
+  which the expansion checks against the pins' placed heights) or an effective
+  `left_of` statement (one whose items are guaranteed to emit orderable metal on
+  a selected layer), either directly or transitively across `mirror_y`
+  statements (leaving flush cell pins and columns that a continued upright cell
+  rail pin may split into separate runs to the expansion); two columns that a
+  `mirror_x`, a `mirror_y`, or a `half_turn` without `about`, pairs stand over
+  parts alike, of the same words and counts, or neither over a part; two columns
+  that a `mirror_x` or a `half_turn` makes each other's images, or a column that
+  is its own, are unordered against each other's bands' images, of the bands
+  between its `first` and `last`, and two distinct columns paired by `mirror_y`
+  follow the same rule for each image band that the partner column reaches (see
+  [Symmetry](#symmetry)); the points that no statement gives an image are listed
+  (see
   [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).
 - **Shields:** a `shield`'s `by` is a supply or ground port of the schematic,
   not `net`; one net shields `net`; `net` has a column on m3 or above; at every

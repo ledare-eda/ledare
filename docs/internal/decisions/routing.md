@@ -8603,7 +8603,9 @@ pairs with `end()`, while unlisted columns keep `end_image`'s fallback.
 statement's frame, enables `over_parts` for `mirror_y`, and checks only
 effective `mirror_y` pairs (pairs that actually match at least one point pair,
 including matched top/bottom column boundaries) against the bound partial order
-(excluding two single-station columns landing only on one row of cells) and
+(excluding pairs whose line-index overlap meets only at bracketed pin landings
+on a row of cells where neither column passes strictly through that row, leaving
+placed pin height overlap to expansion while keeping `Bound::Columns`) and
 effective `left_of` statements (whose items are guaranteed to emit orderable
 metal on a selected layer, leaving flush cell-pin stations and columns that a
 continued upright cell rail pin may split into separate runs to the expansion),
@@ -9949,9 +9951,20 @@ the second's, through any stops between, as a trunk and its landing, none at
 all: an order of their runs kept the layer's space between them, more than the
 contacts that they land among left (the StrongARM's on gf180mcuD). Two that are
 only both on a run's or rail's metal there, as two landings among the sets in a
-wire's brackets, no path of pieces orders, so their order is stated. A `left_of`
-or an `above` orders, on each of its layers, every join of each thing with metal
-on the layer, an interior one's too, and its piece there nearest the other, with
+wire's brackets, no path of pieces orders, so their order is stated. Where two
+columns' runs or landings meet at one row of cells alone, `facing_on` checks the
+pins' placed y-ranges on that row (for flush `Pin` stations, `Via.at` pin vias,
+`Via.on` landings, and gap vias directly between two pins of that row, extended
+upward or downward by each run's `made.chain` direction so cross-frame columns
+preserve direction too) and omits pairs whose vertical ranges are strictly
+disjoint, so columns paired by `mirror_y(columns = {a: b})` on top and bottom
+pins of the same row of cells are not ordered apart, while overlapping,
+touching, crossed, same-direction, or passing-through runs still take their
+order and `check_explicit_left_of_conflicts` refuses any deferred explicit
+`left_of` statement contradicting emitted bound orders at the authored statement
+even without `mirror_y` (proposals/frame_fill.md, step 19). A `left_of` or an
+`above` orders, on each of its layers, every join of each thing with metal on
+the layer, an interior one's too, and its piece there nearest the other, with
 its pads; where it names the same items as a bound order, its own keeps, with
 its label and provenance, as it holds the pads too. A `left_of` between a column
 and contacts orders the column against each contact's support, on no layer,

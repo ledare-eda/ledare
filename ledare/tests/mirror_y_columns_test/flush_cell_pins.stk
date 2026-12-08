@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A subcell with top and bottom pins of mirror-image nets (`outp` at top, `outn` at bottom on m3)
+    placed in a `mirror_y` parent frame, where two columns `op_c` and `on_c` land flush on those
+    pins of the same row of cells and are paired by `mirror_y(columns = {op_c: on_c})`
+    (proposals/frame_fill.md, step 19). Because the top and bottom pins stand at disjoint heights,
+    the paired columns do not face each other and pass DRC, LVS and the symmetry test on both PDKs.
+"""
+
+
+def pair():
+    """M1 over ground over M2, exposing `outp` at top and `outn` at bottom on m3."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(rail_u, upper, ground, lower, rail_l),
+                    right_end(rail_u, upper, ground, lower, rail_l),
+                    vss_col := column("vss"),
+                    sub_op := column("outp", to = "top", pin = "top"),
+                    sub_on := column("outn", to = "bottom", pin = "bottom"),
+                ],
+                rows = [
+                    rail_u := rail("vss", contacts(upper, "vss"), vss_col),
+                    t_outp := track(wire("outp", contacts(upper, "outp"), sub_op)),
+                    upper := row("M1", sd = "up"),
+                    t_inp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                    ground := rail("vss", vss_col, pin = True),
+                    t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                    lower := row("M2", sd = "down"),
+                    t_outn := track(wire("outn", contacts(lower, "outn"), sub_on)),
+                    rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+                ],
+                symmetry = [
+                    mirror_y(nets = schematic(), columns = {sub_op: sub_on}),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                op_c := column("outp", to = "top", pin = "top"),
+                on_c := column("outn", to = "bottom", pin = "bottom"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(pair()),
+            ],
+            straps = [
+                strap("outp", [contacts(stage, "outp"), op_c], layer = "m3"),
+                strap("outn", [contacts(stage, "outn"), on_c], layer = "m3"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {op_c: on_c}),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(stage),
+    ],
+)

@@ -7477,3 +7477,146 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
         .count();
     assert_eq!(bound_against_f, N - 501);
 }
+
+#[test]
+fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
+    let mut facts = cells_facts();
+    facts.pdk.layers.insert("m4".to_string());
+    facts.pdk.metals.push("m4".to_string());
+
+    // 1. Two m4 columns landing by bracketed via over m3 straps on opposite
+    //    sides of a `Def::Cells` row: overlap only at the `Def::Cells` row, so
+    //    frontend defers height-overlap checking to expansion, while still
+    //    keeping `Bound::Columns` for expansion to verify.
+    let opposite_via = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"top\"),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"XC\"),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let ok = resolved_with(opposite_via, &facts).expect("opposite-side m4-over-m3 should resolve");
+    assert!(
+        ok.bound
+            .iter()
+            .any(|b| matches!(b, crate::variant::Bound::Columns { .. })),
+        "Bound::Columns must remain so expansion checks placed pin y-ranges"
+    );
+
+    // 2. Reversed `left_of(b, a)` is also deferred to expansion when `a` and `b`
+    //    meet only at bracketed `Def::Cells` pin landings.
+    let reversed_left_of = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"top\"),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"XC\"),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(b, a),
+    ],
+)
+";
+    assert!(
+        resolved_with(reversed_left_of, &facts).is_ok(),
+        "left_of(b, a) across cells-pin-only overlap should defer to expansion"
+    );
+
+    // 3. Passing strictly through the `Def::Cells` row is still refused in frontend.
+    let passing_through = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"top\"),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+                right_end(stage),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"XC\"),
+                t_dn := track(wire(\"outp\", a, to = \"left\"), wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let err = resolved_with(passing_through, &facts).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("holds them at one x") && m.contains("overlaps in height")),
+        "passing strictly through cells row must be refused in frontend, got {err:?}"
+    );
+
+    // 4. Unbracketed straps (columns beside the cell, not bracketed on pins)
+    //    are still refused in frontend.
+    let unbracketed = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+                a := column(\"outp\", layer = \"m4\", to = \"top\"),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+            ],
+            rows = [
+                t_up := track(wire(\"outp\", a, to = \"right\")),
+                stage := cells(\"XC\"),
+                t_dn := track(wire(\"outn\", b, to = \"right\")),
+            ],
+            straps = [
+                strap(\"outp\", contacts(stage, \"outp\"), a, layer = \"m3\"),
+                strap(\"outn\", contacts(stage, \"outn\"), b, layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let err = resolved_with(unbracketed, &facts).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("holds them at one x") && m.contains("overlaps in height")),
+        "unbracketed straps on cells row must still be refused in frontend, got {err:?}"
+    );
+}

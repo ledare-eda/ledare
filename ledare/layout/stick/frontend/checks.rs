@@ -65,6 +65,10 @@ pub(crate) struct Index<'v> {
     /// cell-pin node (with no orderable metal of its own) or continue an
     /// upright rail pin (splitting the column into separate runs).
     pub flush_cell_vias: BTreeSet<Id>,
+    /// Column vias bracketed with contacts of a `Def::Cells` row on any layer:
+    /// in expansion such a landing stands at the placed pin's y-range within
+    /// the row of cells (flush `Pin`, `Via.at(Pin)`, or `Via.on` between pins).
+    pub cells_pin_vias: BTreeSet<Id>,
     /// Each column's height in its frame's lines, top and bottom, an edge
     /// that it reaches past every line; the full frame span `(-1, len)` for
     /// one whose landings are all in other frames, whose heights the text
@@ -933,6 +937,7 @@ impl<'v> Index<'v> {
             ends: BTreeMap::new(),
             landings: BTreeMap::new(),
             flush_cell_vias: BTreeSet::new(),
+            cells_pin_vias: BTreeSet::new(),
             span: BTreeMap::new(),
             layers: BTreeMap::new(),
             maybe: BTreeMap::new(),
@@ -1054,10 +1059,11 @@ impl<'v> Index<'v> {
                     })
                 {
                     for join in joins {
-                        if let StrapJoin::Via(via) = join
-                            && variant.column(variant.via(*via).column).layer == strap.layer
-                        {
-                            index.flush_cell_vias.insert(*via);
+                        if let StrapJoin::Via(via) = join {
+                            index.cells_pin_vias.insert(*via);
+                            if variant.column(variant.via(*via).column).layer == strap.layer {
+                                index.flush_cell_vias.insert(*via);
+                            }
                         }
                     }
                 }
@@ -1183,7 +1189,11 @@ impl<'v> Index<'v> {
                 }
             }
         }
-        let ordered: Vec<(Id, Id)> = column_pairs.iter().map(|(l, r, _)| (*l, *r)).collect();
+        let ordered: Vec<(Id, Id)> = column_pairs
+            .iter()
+            .filter(|(l, r, _)| !index.cells_pin_only_overlap(*l, *r))
+            .map(|(l, r, _)| (*l, *r))
+            .collect();
         index.order = Order::new(&index.ends, &ordered, &end_pairs, released);
         index.column_pairs = column_pairs;
         index.end_pairs = end_pairs;
@@ -1589,29 +1599,89 @@ impl<'v> Index<'v> {
             .disjoint_from_line(self.variant, &[VNode::Via(via)], line)
     }
 
-    /// Where `column` draws no vertical run and lands only on one row of
-    /// cells, that row of cells: two such columns on one row may stand on
-    /// two pins of the cell one above the other at one x, between which the
-    /// expansion emits no `LEFT_TO_RIGHT` order (`orders.rs`, `columns_order`).
-    fn single_cells_pin(&self, column: Id) -> Option<Id> {
-        if self.column_has_vertical_segment(column) || !self.variant.column(column).to.is_empty() {
-            return None;
-        }
-        let landings = self.landings.get(&column)?;
-        let (first, ..) = landings.first()?;
-        if !matches!(self.variant.thing(*first).def, Def::Cells(_)) {
-            return None;
-        }
-        landings
-            .iter()
-            .all(|(line, ..)| line == first)
-            .then_some(*first)
+    /// Whether `column` has a bracketed cell-pin landing at `line` (a
+    /// `Def::Cells` band).
+    fn has_cells_pin_landing(&self, column: Id, line: Id) -> bool {
+        self.landings
+            .get(&column)
+            .into_iter()
+            .flatten()
+            .any(|(at, via, _)| *at == line && self.cells_pin_vias.contains(via))
     }
 
-    /// Whether `l` and `r` are both single-station columns standing only on
-    /// pins of the same row of cells.
-    fn same_cells_row(&self, l: Id, r: Id) -> bool {
-        self.single_cells_pin(l).is_some() && self.single_cells_pin(l) == self.single_cells_pin(r)
+    /// Whether every height overlap between `metal_a` (of `col_a`) and
+    /// `metal_b` (of `col_b`) in `frame`'s lines meets only at a `Def::Cells`
+    /// row where neither interval passes strictly through that row and both
+    /// columns land on pins of that row. The front end knows no pin heights, so
+    /// whether those two face each other is left to expansion (`orders.rs`,
+    /// `facing_on`).
+    fn overlap_only_at_cells_pins(
+        &self,
+        frame: usize,
+        col_a: Id,
+        metal_a: &[(String, isize, isize)],
+        col_b: Id,
+        metal_b: &[(String, isize, isize)],
+    ) -> bool {
+        let mut any = false;
+        for (l1, t1, b1) in metal_a {
+            for (l2, t2, b2) in metal_b {
+                if l1 != l2 || t1 > b2 || t2 > b1 {
+                    continue;
+                }
+                any = true;
+                let top = (*t1).max(*t2);
+                let bottom = (*b1).min(*b2);
+                if top != bottom {
+                    return false;
+                }
+                let Ok(index) = usize::try_from(top) else {
+                    return false;
+                };
+                let Some(&line) = self.lines[frame].get(index) else {
+                    return false;
+                };
+                if !matches!(self.variant.thing(line).def, Def::Cells(_)) {
+                    return false;
+                }
+                if (*t1 < top && top < *b1) || (*t2 < top && top < *b2) {
+                    return false;
+                }
+                if !self.has_cells_pin_landing(col_a, line)
+                    || !self.has_cells_pin_landing(col_b, line)
+                {
+                    return false;
+                }
+            }
+        }
+        any
+    }
+
+    /// Whether two columns `l` and `r` whose metal overlaps by line index
+    /// (in their declaring frame, or in their shared foreign frame when both
+    /// land only in that one other frame) meet only at a `Def::Cells` row where
+    /// both land on pins of that row, leaving whether their placed y-ranges
+    /// overlap to expansion.
+    fn cells_pin_only_overlap(&self, l: Id, r: Id) -> bool {
+        let (Some(&(fl, _)), Some(&(fr, _))) = (self.column.get(&l), self.column.get(&r)) else {
+            return false;
+        };
+        if fl != fr {
+            return false;
+        }
+        match (self.foreign_only_frame(l), self.foreign_only_frame(r)) {
+            (Some(Some(fa)), Some(Some(fb))) if fa == fb => self.overlap_only_at_cells_pins(
+                fa,
+                l,
+                &self.metal_in_frame(l, fa),
+                r,
+                &self.metal_in_frame(r, fb),
+            ),
+            (None, None) => {
+                self.overlap_only_at_cells_pins(fl, l, &self.metal_of(l), r, &self.metal_of(r))
+            }
+            _ => false,
+        }
     }
 
     /// Number of distinct vertical stations of `column` across all frames
@@ -1707,8 +1777,9 @@ impl<'v> Index<'v> {
     }
 
     /// Whether the bound order (`Bound::Columns` and `Bound::End`, excluding
-    /// columns that may split into multiple runs and `same_cells_row` pairs)
-    /// transitively forces column `left` strictly left of column `right`.
+    /// columns that may split into multiple runs and `cells_pin_only_overlap`
+    /// pairs) transitively forces column `left` strictly left of column
+    /// `right`.
     fn bound_columns_forced(&self, left: Id, right: Id) -> bool {
         let (Some(pl), Some(pr)) = (self.column_place(left), self.column_place(right)) else {
             return false;
@@ -1720,7 +1791,7 @@ impl<'v> Index<'v> {
             .column_pairs
             .iter()
             .filter(|(l, r, _)| {
-                !self.same_cells_row(*l, *r)
+                !self.cells_pin_only_overlap(*l, *r)
                     && !self.column_may_split_into_runs(*l)
                     && !self.column_may_split_into_runs(*r)
             })
@@ -1793,8 +1864,9 @@ impl<'v> Index<'v> {
     /// Whether the written bound order or an effective `left_of` statement
     /// forces two columns `a` and `b` of one frame strictly apart across x:
     /// returns `(left, right, why)` when they cannot stand at one x, excluding
-    /// two single-station columns standing only on pins of one row of cells
-    /// and leaving columns that may split on continued cell rails to expansion.
+    /// pairs that meet only at pins of one row of cells (whose placed y-ranges
+    /// expansion checks) and leaving columns that may split on continued cell
+    /// rails to expansion.
     pub(crate) fn columns_forced_apart(&self, a: Id, b: Id) -> Option<(Id, Id, ForcedApart)> {
         if a == b || self.column_may_split_on_cells(a) || self.column_may_split_on_cells(b) {
             return None;
@@ -1803,13 +1875,9 @@ impl<'v> Index<'v> {
         if pa.at.0 != pb.at.0 {
             return None;
         }
-        let same_cells_row = |l: Id, r: Id| {
-            self.single_cells_pin(l).is_some()
-                && self.single_cells_pin(l) == self.single_cells_pin(r)
-        };
         for (left, right, layers) in &self.column_pairs {
             if ((*left == a && *right == b) || (*left == b && *right == a))
-                && !same_cells_row(*left, *right)
+                && !self.cells_pin_only_overlap(*left, *right)
             {
                 return Some((*left, *right, ForcedApart::Overlap(layers.clone())));
             }
@@ -1824,7 +1892,7 @@ impl<'v> Index<'v> {
             .column_pairs
             .iter()
             .filter(|(l, r, _)| {
-                !same_cells_row(*l, *r)
+                !self.cells_pin_only_overlap(*l, *r)
                     && !self.column_may_split_on_cells(*l)
                     && !self.column_may_split_on_cells(*r)
             })
@@ -1916,15 +1984,11 @@ impl<'v> Index<'v> {
                 k
             }
         };
-        let same_cells_row = |l: Id, r: Id| {
-            self.single_cells_pin(l).is_some()
-                && self.single_cells_pin(l) == self.single_cells_pin(r)
-        };
         type EdgeWhy = Option<(Id, Id, &'static str)>;
         let mut adj: BTreeMap<Kind, Vec<(Kind, EdgeWhy)>> = BTreeMap::new();
         for (l, r, _) in &self.column_pairs {
             if self.column.get(l).is_some_and(|&(cf, _)| cf == frame)
-                && !same_cells_row(*l, *r)
+                && !self.cells_pin_only_overlap(*l, *r)
                 && !self.column_may_split_on_cells(*l)
                 && !self.column_may_split_on_cells(*r)
             {
@@ -6490,7 +6554,7 @@ impl<'a> Checker<'a> {
                     .column_pairs
                     .iter()
                     .find(|(l, r, _)| *l == y && *r == x)
-                    && !self.ix.same_cells_row(y, x)
+                    && !self.ix.cells_pin_only_overlap(y, x)
                 {
                     let layer = bound_layers
                         .iter()

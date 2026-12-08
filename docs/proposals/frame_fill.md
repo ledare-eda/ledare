@@ -193,7 +193,7 @@ and of the reports cited. Built so far across these pull requests:
   `foreign_column_probes.stk`, `foreign_column_drop.stk`, `expansion_e5.rs`),
   with zero block layout goldens moved.
 
-<!-- steps 13-14 land from their own branches. -->
+<!-- step 14 lands from its own branch. -->
 
 - **#332 (step 15):** ngspice's KLU interface
   (`third_party/ngspice/klu_refactor_rgrowth.patch`) checks `klu_rgrowth` after
@@ -214,8 +214,26 @@ and of the reports cited. Built so far across these pull requests:
   reproducer `third_party/ngspice/klu_refactor_rgrowth_repro.cir`) and recorded
   in `ledare/toolbox/ngspice/docs/decisions.md`.
 
-<!-- steps 16-19 land from their own branches. -->
+<!-- steps 17-18 land from their own branches. -->
 
+- **#347 (step 19):** cell-pin height overlap for paired `mirror_y` columns.
+  `ledare/layout/stick/expansion/orders.rs`'s `facing_on` compares columns that
+  meet only at pins of one `Def::Cells` row by their placed pin y-ranges
+  (extending runs from `made.chain` endpoints, including cross-frame columns,
+  across flush `Pin` stations, `Via.at`, `Via.on`, and gap vias directly between
+  two pins of that row), so columns landing on disjoint top and bottom pins of
+  the same row of cells no longer emit a conflicting `left_of(a, b)` under
+  `mirror_y(columns = {a: b})`, while overlapping, touching, crossed,
+  same-direction, and passing-through runs remain refused.
+  `ledare/layout/stick/frontend/checks.rs` agrees by deferring pairs whose
+  line-index overlap meets only at bracketed `Def::Cells` pin landings (without
+  passing strictly through that row) to expansion while keeping `Bound::Columns`
+  intact, and step 13's `check_explicit_left_of_conflicts` in `orders.rs`
+  catches deferred `left_of` statements that contradict emitted bound orders at
+  the authored statement even without `mirror_y`. Drawn two-PDK fixture
+  `flush_cell_pins` in `ledare/tests/mirror_y_columns_test` passes DRC, LVS,
+  matching, symmetry, and `columns_test` on both PDKs; no existing block layout
+  golden moved.
 - **step 20:** KLU's escalation steps skip the marginal `0.1` tolerance
   (`tol_ladder` narrowed from `{0.1, 0.5, 1.0}` to `{0.5, 1.0}`, keeping
   `KLU_RGROWTH_FACTOR_TARGET = 1e-2`). Eliminates the marginal `tol = 0.1`
@@ -2689,8 +2707,31 @@ it, but the diagram's rows and tracks are fixed in its text.
       Adopted and recorded in
       [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
 
-<!-- Steps 17-19 land from their own branches. -->
+<!-- Steps 17-18 land from their own branches. -->
 
+19. **Cell-pin height overlap for paired `mirror_y` columns.** While drawing
+    `fd_ota`'s top-to-bottom layout (step 4a), pairing two columns with
+    `mirror_y(columns = {a: b})` where both landed by flush `strap` on top and
+    bottom pins of the same row of cells was refused in expansion
+    (`ledare/layout/stick/expansion/orders.rs`): `facing_on` judged column
+    overlap by line index at the `Def::Cells` band alone, treating disjoint top
+    and bottom pins as overlapping and emitting `left_of(a, b)` in conflict with
+    `mirror_y`. Step 4a had to work around it by routing those pins through
+    `cells(..., above = [...], below = [...])` to paired columns in the gaps
+    between frames. `facing_on` now compares the placed pin y-ranges on that
+    `Def::Cells` row (for flush `Pin` stations, `Via.at` pin vias, `Via.on`
+    landings, and gap vias joined directly between two pins of the row),
+    extending each run upward or downward from its `made.chain` endpoints so
+    runs leaving top and bottom pins in opposite directions (including
+    cross-frame columns) are not ordered apart, while crossed, same-direction,
+    passing-through, touching, and same-height pins still face each other and
+    are refused under `mirror_y`. The front end (`frontend/checks.rs`) matches
+    by deferring pairs whose line-index overlap meets only at bracketed
+    `Def::Cells` pin landings (with neither column passing strictly through that
+    row) to expansion while keeping `Bound::Columns` intact, and step 13's
+    `check_explicit_left_of_conflicts` refuses any deferred explicit `left_of`
+    statement that contradicts emitted bound orders at the authored statement
+    whether or not `mirror_y` is present.
 20. **KLU's escalation steps skip the marginal tolerance.** Drops the `0.1` step
     from `klu_escalate_factor`'s ladder in
     `third_party/ngspice/klu_refactor_rgrowth.patch` so escalation runs through
@@ -2888,6 +2929,15 @@ moves its Ledare pin. That is unverified until it does.
   metered-transient entry had kept open for when a deck showed the defect, with
   `fd_ota`'s post-layout evidence and the threshold and tolerance-ladder
   measurements.
+- routing.md, Stick symmetry and column facing (step 19): `expansion/orders.rs`
+  (`facing_on`) compares columns that meet only at pins of one `Def::Cells` row
+  by their placed pin y-ranges (extended along each run's vertical direction),
+  so top and bottom pins at strictly disjoint heights do not face each other or
+  conflict with `mirror_y(columns = {a: b})`, while overlapping or touching pin
+  ranges are still ordered and refused; `frontend/checks.rs` defers pairs whose
+  overlap meets only at bracketed `Def::Cells` pin landings (without passing
+  strictly through the row) to expansion while keeping `Bound::Columns`.
+  `stick_format.md` updates "What the order binds" and "Each variant checks".
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
