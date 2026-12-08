@@ -60,6 +60,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/signoff:finish_placed",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",
     ],
@@ -77,6 +78,9 @@ check_fixtures(
     catalogues = _BOTH,
     check = "u_shaped_diffusion",
     drawn = {
+        "flared_bare": _GF180,
+        "flared_device": _GF180,
+        "flared_dummies": _GF180,
         "hand_hole": _GF180,
         "hand_letter": _GF180,
         "hand_one": _GF180,

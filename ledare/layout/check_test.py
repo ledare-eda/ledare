@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 import os
 import re
 import subprocess
@@ -64,6 +65,7 @@ from ledare.schematic.schematic import (
     inp,
     no_connect,
     out,
+    supply,
 )
 from ledare.signoff import (
     fixture_pools,
@@ -112,6 +114,152 @@ def _calibrated(spec: str, pdk: pdk_lib.Pdk) -> bytes:
     `pdk`, of its calibration's target, `<spec>_<pdk>_calibration`, by the
     pool rules that a block's are (check_mirror.py)."""
     return fixture_pools.symmetry("ledare/layout", f"{spec}_{pdk.name}_calibration")
+
+
+def _single_device_block(
+    pdk: pdk_lib.Pdk,
+    *,
+    nmos: bool,
+    width_nm: int,
+    fingers: int,
+    name: str,
+) -> Block:
+    """Single core MOSFET M1 of `fingers` fingers `width_nm` wide at
+    `min_length_nm`, source and bulk tied to port `s`."""
+    core = pdk.device_class("core")
+    make = core.nmos if nmos else core.pmos
+    device = make(w=width_nm * fingers, l=core.min_length_nm, fingers=fingers)
+    netlist = Netlist()
+    netlist.add("M1", device, d="d", g="g", s="s", b="s")
+    rail = ground("s") if nmos else supply("s")
+    return netlist.build(name, [inout("d"), inp("g"), rail])
+
+
+def _single_device_script(*, butted: bool, multi_drain: bool) -> str:
+    """Procedural layout routing M1 over its bulk rail `s` (`sd = 'down'`).
+    Handles 1- or 2-finger single-drain access (`multi_drain=False`) and
+    3-finger collected drains (`multi_drain=True`), ordinary or `butted=True`."""
+    butt = ", butted = True" if butted else ""
+    if not multi_drain:
+        return f"""
+def layout():
+    place_rows([row("nmos", "M1", sd = "down"{butt}), rail("ground", "s")])
+    g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
+    d_acc = access("nmos.d.sd.access", contacts("nmos", "d")[0], layer = "m2", side = "down")
+    for k, pin in enumerate(contacts("nmos", "s")):
+        r = terminal("ground.rail.%d" % k, source = "ground.rail")
+        name = "nmos.s.sd.strap" if k == 0 else "nmos.s.sd.strap.%d" % (k + 1)
+        segment(name, pin, r, layer = "m1", direction = "down")
+    g_end = terminal("ground.rail.right.end", source = "ground.rail")
+    g_land = via("ground.landing", bottom = "m1", top = "m3")
+    via_g = via("via.G.top+2", bottom = "m2", top = "m3")
+    via_d = via("via.D.nmos+1", bottom = "m2", top = "m3")
+    eg_t = boundary("edge.G.top", layer = "m3", side = "top")
+    ed_t = boundary("edge.D.top", layer = "m3", side = "top")
+    es_t = boundary("edge.S.top", layer = "m3", side = "top")
+    eg_b = boundary("edge.G.bottom", layer = "m3", side = "bottom")
+    ed_b = boundary("edge.D.bottom", layer = "m3", side = "bottom")
+    es_b = boundary("edge.S.bottom", layer = "m3", side = "bottom")
+    segment("rail.ground.right", g_end, g_land, layer = "m1", direction = "right", continues = True)
+    segment("wire.top+2.G", via_g, g_acc.landing, layer = "m2", direction = "right")
+    segment("wire.nmos+1.D", d_acc.landing, via_d, layer = "m2", direction = "right")
+    wg_t = segment("wire.G.top", via_g, eg_t, layer = "m3", direction = "up")
+    wd_t = segment("wire.D.top", via_d, ed_t, layer = "m3", direction = "up")
+    ws_t = segment("wire.S.top", g_land, es_t, layer = "m3", direction = "up")
+    wg_b = segment("wire.G.bot", eg_b, via_g, layer = "m3", direction = "up")
+    wd_b = segment("wire.D.bot", ed_b, via_d, layer = "m3", direction = "up")
+    ws_b = segment("wire.S.bot", es_b, g_land, layer = "m3", direction = "up")
+    above(via_d, bound("ground"), name = "order.ground.via_d")
+    above(via_g, bound("nmos"), name = "order.nmos.via_g")
+    above(bound("nmos"), via_d, name = "order.via_d.nmos")
+    left_of(bound("ground"), wd_b, name = "order.ground.wd_b")
+    left_of(bound("nmos"), wd_t, name = "order.nmos.wd_t")
+    left_of(wd_b, g_land, layers = ["m3"], name = "order.wd_b.g_land")
+    left_of(wd_b, ws_b, layers = ["m3"], name = "order.wd_b.ws_b")
+    left_of(wd_b, ws_t, layers = ["m3"], name = "order.wd_b.ws_t")
+    left_of(wd_t, ws_t, layers = ["m3"], name = "order.wd_t.ws_t")
+    left_of(wg_b, via_d, layers = ["m3"], name = "order.wg_b.via_d")
+    left_of(wg_b, wd_b, layers = ["m3"], name = "order.wg_b.wd_b")
+    left_of(wg_b, wd_t, layers = ["m3"], name = "order.wg_b.wd_t")
+    left_of(wg_t, wd_t, layers = ["m3"], name = "order.wg_t.wd_t")
+    export("g", wg_t, run = True)
+    export("d", wd_t, run = True)
+    export("s", ws_t, run = True)
+"""
+    return f"""
+def layout():
+    place_rows([row("nmos", "M1", sd = "down"{butt}), rail("ground", "s")])
+    g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
+    d_col = collect("nmos.d.sd.collect", contacts("nmos", "d"), layer = "m2", side = "down")
+    for k, pin in enumerate(contacts("nmos", "s")):
+        r = terminal("ground.rail.%d" % k, source = "ground.rail")
+        name = "nmos.s.sd.strap" if k == 0 else "nmos.s.sd.strap.%d" % (k + 1)
+        segment(name, pin, r, layer = "m1", direction = "down")
+    g_end = terminal("ground.rail.right.end", source = "ground.rail")
+    g_land = via("ground.landing", bottom = "m1", top = "m3")
+    via_g = via("via.G.top+2", bottom = "m2", top = "m3")
+    via_d = via("via.D.nmos+1", bottom = "m2", top = "m3")
+    eg_t = boundary("edge.G.top", layer = "m3", side = "top")
+    ed_t = boundary("edge.D.top", layer = "m3", side = "top")
+    es_t = boundary("edge.S.top", layer = "m3", side = "top")
+    eg_b = boundary("edge.G.bottom", layer = "m3", side = "bottom")
+    ed_b = boundary("edge.D.bottom", layer = "m3", side = "bottom")
+    es_b = boundary("edge.S.bottom", layer = "m3", side = "bottom")
+    segment("rail.ground.right", g_end, g_land, layer = "m1", direction = "right", continues = True)
+    segment("wire.top+2.G", via_g, g_acc.landing, layer = "m2", direction = "right")
+    segment("wire.nmos+1.D", d_col.taps[-1], via_d, layer = "m2", direction = "right")
+    wg_t = segment("wire.G.top", via_g, eg_t, layer = "m3", direction = "up")
+    wd_t = segment("wire.D.top", via_d, ed_t, layer = "m3", direction = "up")
+    ws_t = segment("wire.S.top", g_land, es_t, layer = "m3", direction = "up")
+    wg_b = segment("wire.G.bot", eg_b, via_g, layer = "m3", direction = "up")
+    wd_b = segment("wire.D.bot", ed_b, via_d, layer = "m3", direction = "up")
+    ws_b = segment("wire.S.bot", es_b, g_land, layer = "m3", direction = "up")
+    above(bound("nmos"), d_col.taps[0], name = "order.nmos.d_col")
+    above(d_col.taps[0], rail_bound("ground"), name = "order.d_col.ground")
+    above(via_d, bound("ground"), name = "order.ground.via_d")
+    above(via_g, bound("nmos"), name = "order.nmos.via_g")
+    above(bound("nmos"), via_d, name = "order.via_d.nmos")
+    left_of(bound("ground"), wd_b, name = "order.ground.wd_b")
+    left_of(bound("nmos"), wd_t, name = "order.nmos.wd_t")
+    left_of(wd_b, g_land, layers = ["m3"], name = "order.wd_b.g_land")
+    left_of(wd_b, ws_b, layers = ["m3"], name = "order.wd_b.ws_b")
+    left_of(wd_b, ws_t, layers = ["m3"], name = "order.wd_b.ws_t")
+    left_of(wd_t, ws_t, layers = ["m3"], name = "order.wd_t.ws_t")
+    left_of(wg_b, via_d, layers = ["m3"], name = "order.wg_b.via_d")
+    left_of(wg_b, wd_b, layers = ["m3"], name = "order.wg_b.wd_b")
+    left_of(wg_b, wd_t, layers = ["m3"], name = "order.wg_b.wd_t")
+    left_of(wg_t, wd_t, layers = ["m3"], name = "order.wg_t.wd_t")
+    export("g", wg_t, run = True)
+    export("d", wd_t, run = True)
+    export("s", ws_t, run = True)
+"""
+
+
+def _mosfet_diffusion_params(
+    spice: str, length_unit_m: float
+) -> list[tuple[float, float, float, float]]:
+    """Returns `(nrd, nrs, sa_nm, sb_nm)` for every extracted MOSFET card."""
+
+    def scaled(text: str) -> float:
+        if text[-1:].isalpha():
+            return cards_lib.number(text, 0)
+        return float(text) * length_unit_m
+
+    rows: list[tuple[float, float, float, float]] = []
+    for line in spice.splitlines():
+        words = line.split()
+        if not words or not words[0].startswith("X"):
+            continue
+        values = dict(word.split("=", 1) for word in words if "=" in word)
+        rows.append(
+            (
+                float(values["nrd"]),
+                float(values["nrs"]),
+                scaled(values["sa"]) * 1e9,
+                scaled(values["sb"]) * 1e9,
+            )
+        )
+    return rows
 
 
 def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
@@ -1658,6 +1806,213 @@ ext2spice -o resistors.spice resistors
         reference = reference.replace(" s s ", " x x ")
         result = self._lvs(reference)
         self.assertFalse(result.netlists_match, result.result)
+
+    def _draw_single_routed(
+        self,
+        *,
+        nmos: bool,
+        width_nm: int,
+        fingers: int,
+        butted: bool,
+        tag: str,
+    ) -> tuple[Block, Cell, Path]:
+        block = _single_device_block(
+            self.pdk,
+            nmos=nmos,
+            width_nm=width_nm,
+            fingers=fingers,
+            name=tag,
+        )
+        script = _single_device_script(butted=butted, multi_drain=fingers >= 3)
+        cell, _ = placed_rows_testing.draw_script(
+            block,
+            self.pdk,
+            script,
+            label=f"//ledare/layout:{tag}",
+            descriptors=placed_rows_testing.runfile(check_mirror.CASES_DESCRIPTORS),
+            name=f"{tag}.stk.star",
+        )
+        gds_path = self._write(cell, f"{tag}.gds")
+        return block, cell, gds_path
+
+    def _check_routed_drc_guidelines_and_lvs(
+        self, block: Block, gds_path: Path, tag: str
+    ) -> str:
+        """Runs full DRC decks (checking mandatory clean and guideline deck
+        visibility), Netgen LVS, and Magic parasitic extraction."""
+        code, run_path, run_files = self._drc_run(gds_path, f"drc_{tag}")
+        self.assertEqual(code, 0, tag)
+        raw = report_pb2.Report.FromString(run_path.read_bytes())
+        self.assertEqual(raw.violations, 0, f"{tag}: {raw}")
+        adapted = drc_check.adapt(raw)
+        self.assertEqual(adapted.violations, 0, f"{tag}: {adapted}")
+        if self.pdk.name == "gf180mcuD":
+            guideline_decks = [
+                d for d in raw.decks if d.configuration.id == "guidelines"
+            ]
+            self.assertEqual(len(guideline_decks), 1, tag)
+            for rule in guideline_decks[0].rules:
+                self.assertEqual(rule.kind, rules_pb2.guideline, (tag, rule.name))
+            drc_report_path = self.directory / f"act_{tag}.binpb"
+            drc_files = self.directory / f"act_{tag}_files"
+            programs.run(
+                drc_check.ADAPTER,
+                [
+                    f"--report={run_path}",
+                    f"--drc={drc_report_path}",
+                    f"--run-files={run_files}",
+                    f"--files={drc_files}",
+                ],
+                {},
+                [],
+            )
+            self.assertTrue((drc_files / "guidelines.lyrdb").is_file(), tag)
+
+        reference = self.directory / f"{tag}_reference.spice"
+        reference.write_text(subcircuits(block.package, self.pdk))
+        lvs = lvs_check.lvs_report(
+            self.magic,
+            self.netgen,
+            self.pdk,
+            gds_path,
+            reference,
+            self.directory / f"lvs_{tag}",
+        )
+        self.assertTrue(lvs.netlists_match, f"{tag}: {lvs.result}")
+        self.assertTrue(lvs.properties_match, f"{tag}: {lvs.result}")
+
+        spice = extraction_check.extract_parasitics(
+            self.magic,
+            self.pdk,
+            gds_path,
+            self.directory / f"pex_{tag}",
+            block.package,
+        )
+        return extraction_testing.text_of(spice)
+
+    def test_flared_narrow_routed_cells_drc_lvs_and_extraction(self) -> None:
+        """Canonical unbutted default-spacing single-device core layouts:
+        on gf180mcuD flared 220/300/355 nm NMOS & PMOS (1-finger and
+        multi-finger), and on sky130A straight 420 nm NMOS & PMOS guards,
+        passing finish, mandatory DRC, guideline visibility, Netgen LVS,
+        `_junctions` schematic-vs-extracted parity, and `nrd`/`nrs`/`sa`/`sb`
+        sanity checks."""
+        if self.pdk.name == "gf180mcuD":
+            cases = [
+                (True, 220, 1),
+                (True, 220, 2),
+                (True, 220, 3),
+                (True, 300, 2),
+                (True, 355, 2),
+                (False, 220, 1),
+                (False, 220, 2),
+                (False, 355, 2),
+            ]
+        else:
+            cases = [
+                (True, 420, 2),
+                (False, 420, 2),
+            ]
+        length_unit_m = simulation_lib.cards_of(self.pdk).length_unit_m
+        for nmos, width_nm, fingers in cases:
+            kind = "n" if nmos else "p"
+            tag = f"flared_ord_{kind}_{width_nm}_f{fingers}"
+            with self.subTest(tag=tag):
+                block, _, gds_path = self._draw_single_routed(
+                    nmos=nmos,
+                    width_nm=width_nm,
+                    fingers=fingers,
+                    butted=False,
+                    tag=tag,
+                )
+                extracted_text = self._check_routed_drc_guidelines_and_lvs(
+                    block, gds_path, tag
+                )
+                # `_junctions` parity between schematic and extracted netlists.
+                layout_j = _junctions(extracted_text)
+                schematic_j = _junctions(subcircuits(block.package, self.pdk))
+                self.assertEqual(sorted(layout_j), sorted(schematic_j), tag)
+                for net, (area, perimeter) in schematic_j.items():
+                    self.assertGreater(area, 0, (tag, net))
+                    self.assertAlmostEqual(
+                        layout_j[net][0], area, delta=1e-4, msg=(tag, net)
+                    )
+                    self.assertAlmostEqual(
+                        layout_j[net][1], perimeter, delta=5e-3, msg=(tag, net)
+                    )
+                # Extracted `nrd`/`nrs` and `sa`/`sb` sanity checks.
+                params = _mosfet_diffusion_params(extracted_text, length_unit_m)
+                self.assertEqual(len(params), fingers, (tag, params))
+                for nrd, nrs, sa_nm, sb_nm in params:
+                    for val in (nrd, nrs, sa_nm, sb_nm):
+                        self.assertTrue(math.isfinite(val), (tag, params))
+                        self.assertGreater(val, 0.0, (tag, params))
+                    self.assertLess(nrd, 10.0, (tag, params))
+                    self.assertLess(nrs, 10.0, (tag, params))
+                if self.pdk.name == "gf180mcuD":
+                    # Default unbutted flared gf180mcuD geometry:
+                    # end = 470 nm, shared = 580 nm, L = 280 nm (pitch = 860 nm).
+                    expected_pairs = sorted(
+                        tuple(
+                            sorted(
+                                (
+                                    470 + k * 860,
+                                    470 + (fingers - 1 - k) * 860,
+                                )
+                            )
+                        )
+                        for k in range(fingers)
+                    )
+                    actual_pairs = sorted(
+                        (round(min(sa, sb)), round(max(sa, sb)))
+                        for _, _, sa, sb in params
+                    )
+                    self.assertEqual(actual_pairs, expected_pairs, tag)
+
+    def test_flared_narrow_butted_routed_cells_drc_lvs_and_extraction(self) -> None:
+        """Routed `butted=True` narrow layouts through finish, mandatory DRC,
+        guideline visibility, Netgen LVS, and `nrd`/`nrs`/`sa`/`sb` sanity."""
+        if self.pdk.name == "gf180mcuD":
+            cases = [
+                (True, 220, 1),
+                (True, 220, 2),
+                (True, 355, 2),
+                (True, 415, 2),
+                (False, 220, 2),
+                (False, 415, 2),
+            ]
+        else:
+            cases = [
+                (True, 420, 2),
+                (False, 420, 2),
+            ]
+        length_unit_m = simulation_lib.cards_of(self.pdk).length_unit_m
+        for nmos, width_nm, fingers in cases:
+            kind = "n" if nmos else "p"
+            tag = f"flared_butt_{kind}_{width_nm}_f{fingers}"
+            with self.subTest(tag=tag):
+                block, _, gds_path = self._draw_single_routed(
+                    nmos=nmos,
+                    width_nm=width_nm,
+                    fingers=fingers,
+                    butted=True,
+                    tag=tag,
+                )
+                extracted_text = self._check_routed_drc_guidelines_and_lvs(
+                    block, gds_path, tag
+                )
+                params = _mosfet_diffusion_params(extracted_text, length_unit_m)
+                self.assertEqual(len(params), fingers, (tag, params))
+                for nrd, nrs, sa_nm, sb_nm in params:
+                    for val in (nrd, nrs, sa_nm, sb_nm):
+                        self.assertTrue(math.isfinite(val), (tag, params))
+                        self.assertGreater(val, 0.0, (tag, params))
+                    self.assertLess(nrd, 10.0, (tag, params))
+                    self.assertLess(nrs, 10.0, (tag, params))
+                    if self.pdk.name == "gf180mcuD":
+                        # Outer end is either 555 nm + tap width (> 850 nm) or
+                        # unbutted 470 nm (1-finger right drain end).
+                        self.assertGreaterEqual(max(sa_nm, sb_nm), 800.0, (tag, params))
 
 
 if __name__ == "__main__":

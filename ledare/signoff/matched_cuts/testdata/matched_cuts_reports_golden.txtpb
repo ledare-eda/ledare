@@ -1635,6 +1635,816 @@ reports {
   }
 }
 reports {
+  name: "flared_step_220_700_gf180mcuD"
+  report {
+    cell: "step_220_700_228f9ee9570f"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA2: contact"
+      x_um: 0.0
+      y_um: -1.005
+      value: 0.12
+      limit: 0.12
+      ratio: 1.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.12 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA2"
+      parts {
+        local_item: "MA2: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -110
+            y0: -1115
+            x1: 110
+            y1: -895
+          }
+          enclosure_nm: 120
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -960
+        y0: 2680
+        x1: -740
+        y1: 2900
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -55
+        y0: 2850
+        x1: 165
+        y1: 3070
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -530
+        y0: 1965
+        x1: -310
+        y1: 2185
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -530
+        y0: 1495
+        x1: -310
+        y1: 1715
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -540
+        y0: 70
+        x1: -320
+        y1: 290
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 320
+        y0: 70
+        x1: 540
+        y1: 290
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -645
+        x1: 110
+        y1: -425
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -1115
+        x1: 110
+        y1: -895
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+  }
+}
+reports {
+  name: "flared_step_220_700_under_outer_gf180mcuD"
+  report {
+    cell: "step_220_700_228f9ee9570f"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA: contact"
+      x_um: -0.85
+      y_um: 2.79
+      value: 0.02
+      limit: 0.12
+      ratio: 6.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.02 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA"
+      parts {
+        local_item: "MA: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -960
+            y0: 2680
+            x1: -740
+            y1: 2900
+          }
+          enclosure_nm: 20
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -960
+        y0: 2680
+        x1: -740
+        y1: 2900
+      }
+      enclosure_nm: 20
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -55
+        y0: 2850
+        x1: 165
+        y1: 3070
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -530
+        y0: 1965
+        x1: -310
+        y1: 2185
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -530
+        y0: 1495
+        x1: -310
+        y1: 1715
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -540
+        y0: 70
+        x1: -320
+        y1: 290
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 320
+        y0: 70
+        x1: 540
+        y1: 290
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -645
+        x1: 110
+        y1: -425
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -1115
+        x1: 110
+        y1: -895
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+  }
+}
+reports {
+  name: "flared_step_220_700_under_shared_gf180mcuD"
+  report {
+    cell: "step_220_700_228f9ee9570f"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA: contact"
+      x_um: 0.055
+      y_um: 2.96
+      value: 0.02
+      limit: 0.12
+      ratio: 6.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.02 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA"
+      parts {
+        local_item: "MA: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -55
+            y0: 2850
+            x1: 165
+            y1: 3070
+          }
+          enclosure_nm: 20
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -960
+        y0: 2680
+        x1: -740
+        y1: 2900
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -55
+        y0: 2850
+        x1: 165
+        y1: 3070
+      }
+      enclosure_nm: 20
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -530
+        y0: 1965
+        x1: -310
+        y1: 2185
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -530
+        y0: 1495
+        x1: -310
+        y1: 1715
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -540
+        y0: 70
+        x1: -320
+        y1: 290
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 320
+        y0: 70
+        x1: 540
+        y1: 290
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -645
+        x1: 110
+        y1: -425
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -1115
+        x1: 110
+        y1: -895
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+  }
+}
+reports {
+  name: "flared_step_220_830_butted_gf180mcuD"
+  report {
+    cell: "step_220_830_butted_ca84e403ce03"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA2: contact"
+      x_um: 0.015
+      y_um: -1.005
+      value: 0.12
+      limit: 0.12
+      ratio: 1.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.12 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA2"
+      parts {
+        local_item: "MA2: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -95
+            y0: -1115
+            x1: 125
+            y1: -895
+          }
+          enclosure_nm: 120
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -995
+        y0: 2830
+        x1: -775
+        y1: 3050
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -25
+        y0: 3035
+        x1: 195
+        y1: 3255
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -535
+        y0: 2085
+        x1: -315
+        y1: 2305
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -535
+        y0: 1615
+        x1: -315
+        y1: 1835
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -555
+        y0: 100
+        x1: -335
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 365
+        y0: 100
+        x1: 585
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -95
+        y0: -645
+        x1: 125
+        y1: -425
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -95
+        y0: -1115
+        x1: 125
+        y1: -895
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+  }
+}
+reports {
+  name: "flared_step_220_830_butted_under_outer_gf180mcuD"
+  report {
+    cell: "step_220_830_butted_ca84e403ce03"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA: contact"
+      x_um: -0.885
+      y_um: 2.94
+      value: 0.02
+      limit: 0.12
+      ratio: 6.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.02 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA"
+      parts {
+        local_item: "MA: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -995
+            y0: 2830
+            x1: -775
+            y1: 3050
+          }
+          enclosure_nm: 20
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -995
+        y0: 2830
+        x1: -775
+        y1: 3050
+      }
+      enclosure_nm: 20
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -25
+        y0: 3035
+        x1: 195
+        y1: 3255
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -535
+        y0: 2085
+        x1: -315
+        y1: 2305
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -535
+        y0: 1615
+        x1: -315
+        y1: 1835
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -555
+        y0: 100
+        x1: -335
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 365
+        y0: 100
+        x1: 585
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -95
+        y0: -645
+        x1: 125
+        y1: -425
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -95
+        y0: -1115
+        x1: 125
+        y1: -895
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+  }
+}
+reports {
+  name: "flared_step_220_830_butted_under_shared_gf180mcuD"
+  report {
+    cell: "step_220_830_butted_ca84e403ce03"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA: contact"
+      x_um: 0.085
+      y_um: 3.145
+      value: 0.02
+      limit: 0.12
+      ratio: 6.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.02 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA"
+      parts {
+        local_item: "MA: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -25
+            y0: 3035
+            x1: 195
+            y1: 3255
+          }
+          enclosure_nm: 20
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -995
+        y0: 2830
+        x1: -775
+        y1: 3050
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -25
+        y0: 3035
+        x1: 195
+        y1: 3255
+      }
+      enclosure_nm: 20
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -535
+        y0: 2085
+        x1: -315
+        y1: 2305
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -535
+        y0: 1615
+        x1: -315
+        y1: 1835
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -555
+        y0: 100
+        x1: -335
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 365
+        y0: 100
+        x1: 585
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -95
+        y0: -645
+        x1: 125
+        y1: -425
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -95
+        y0: -1115
+        x1: 125
+        y1: -895
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+  }
+}
+reports {
   name: "minimal_sky130A"
   report {
     cell: "pair_af96be46c1c5"
@@ -5291,6 +6101,456 @@ reports {
       devices: "M4"
       cuts: 10
       why: "a test\'s"
+    }
+  }
+}
+reports {
+  name: "straight_step_420_1500_both_gf180mcuD"
+  report {
+    cell: "step_420_1500_both_e868e1ddf5ab"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA2: contact"
+      x_um: 0.0
+      y_um: 2.745
+      value: 0.12
+      limit: 0.12
+      ratio: 1.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.12 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA2"
+      parts {
+        local_item: "MA2: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -110
+            y0: 2635
+            x1: 110
+            y1: 2855
+          }
+          enclosure_nm: 120
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -945
+        y0: 6460
+        x1: -725
+        y1: 6680
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -70
+        y0: 6530
+        x1: 150
+        y1: 6750
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -545
+        y0: 5745
+        x1: -325
+        y1: 5965
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -545
+        y0: 5275
+        x1: -325
+        y1: 5495
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -510
+        y0: 3820
+        x1: -290
+        y1: 4040
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 290
+        y0: 3820
+        x1: 510
+        y1: 4040
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: 3105
+        x1: 110
+        y1: 3325
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: 2635
+        x1: 110
+        y1: 2855
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB"
+      output: "CO.6iii"
+      cut {
+        x0: -70
+        y0: 7000
+        x1: 150
+        y1: 7220
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB"
+      output: "CO.6iii"
+      cut {
+        x0: -70
+        y0: 7470
+        x1: 150
+        y1: 7690
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB"
+      output: "CO.6iii"
+      cut {
+        x0: 730
+        y0: 6530
+        x1: 950
+        y1: 6750
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB"
+      output: "CO.6iii"
+      cut {
+        x0: 730
+        y0: 7000
+        x1: 950
+        y1: 7220
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB"
+      output: "CO.6iii"
+      cut {
+        x0: 730
+        y0: 7470
+        x1: 950
+        y1: 7690
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB"
+      output: "CO.6iii"
+      cut {
+        x0: 330
+        y0: 5745
+        x1: 550
+        y1: 5965
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB"
+      output: "CO.6iii"
+      cut {
+        x0: 330
+        y0: 5275
+        x1: 550
+        y1: 5495
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: -510
+        y0: 170
+        x1: -290
+        y1: 390
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: -510
+        y0: 640
+        x1: -290
+        y1: 860
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: -510
+        y0: 1110
+        x1: -290
+        y1: 1330
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: 290
+        y0: 170
+        x1: 510
+        y1: 390
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: 290
+        y0: 640
+        x1: 510
+        y1: 860
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: 290
+        y0: 1110
+        x1: 510
+        y1: 1330
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -545
+        x1: 110
+        y1: -325
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MB2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -1015
+        x1: 110
+        y1: -795
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+  }
+}
+reports {
+  name: "straight_step_420_1500_narrow_gf180mcuD"
+  report {
+    cell: "step_420_1500_7c343f625693"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "matched_cuts"
+      item: "MA2: contact"
+      x_um: 0.0
+      y_um: -0.975
+      value: 0.12
+      limit: 0.12
+      ratio: 1.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.12 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+      devices: "MA2"
+      parts {
+        local_item: "MA2: contact"
+        matched_cut {
+          cut_layer: "contact"
+          conductor: "m1"
+          cut {
+            x0: -110
+            y0: -1085
+            x1: 110
+            y1: -865
+          }
+          enclosure_nm: 120
+          required_nm: 120
+        }
+      }
+    }
+    checked: "matched_cuts"
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -945
+        y0: 2740
+        x1: -725
+        y1: 2960
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -70
+        y0: 2810
+        x1: 150
+        y1: 3030
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -545
+        y0: 2025
+        x1: -325
+        y1: 2245
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA"
+      output: "CO.6iii"
+      cut {
+        x0: -545
+        y0: 1555
+        x1: -325
+        y1: 1775
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -510
+        y0: 100
+        x1: -290
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: 290
+        y0: 100
+        x1: 510
+        y1: 320
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -615
+        x1: 110
+        y1: -395
+      }
+      enclosure_nm: 120
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "MA2"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: -1085
+        x1: 110
+        y1: -865
+      }
+      enclosure_nm: 120
+      required_nm: 120
     }
   }
 }

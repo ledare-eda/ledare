@@ -46,7 +46,12 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
-from ledare.schematic.intents import Mirrored, ParasiticSymmetry, Symmetric
+from ledare.schematic.intents import (
+    Mirrored,
+    ParasiticSymmetry,
+    Symmetric,
+    moderate_match,
+)
 from ledare.schematic.schematic import (
     Block,
     Netlist,
@@ -114,12 +119,14 @@ def _block(
     mirrored: tuple[tuple[str, str], ...] = (),
     left_open: tuple[str, ...] = (),
     tied: tuple[str, ...] = (),
+    matched: tuple[tuple[str, ...], ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`
     and `left_open`, each a pin left open (`no_connect`): "vdd" a supply and
-    "vss" ground; with symmetric `pairs` and `mirrored` pairs, which
-    native placement checks against the mirrored rows; and ground ports
-    `tied`, which no device's pin is on, that a substrate tie ties."""
+    "vss" ground; with symmetric `pairs`, `mirrored` pairs, and `matched`
+    groups, which native placement checks against the mirrored rows; and
+    ground ports `tied`, which no device's pin is on, that a substrate tie
+    ties."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
@@ -137,6 +144,8 @@ def _block(
         netlist.add_intents(Symmetric((a, b)), ParasiticSymmetry())
     for a, b in mirrored:
         netlist.add_intents(Mirrored((a, b)), ParasiticSymmetry())
+    for group in matched:
+        netlist.add_intents(*moderate_match(group))
     ports: list[PortSpec] = []
     for net in sorted(nets - set(internal)):
         if net == "vdd":
@@ -157,7 +166,9 @@ class _Rows:
     some taps, each the index of a tap row and its rows of contacts
     (`Taps.contact_rows`), the rows of transistors that are `butted`
     (`Transistors.butted`), by their indices, and the guard `rings`, each
-    the indices of its top and bottom tap rows (`declarations.ring`)."""
+    the indices of its top and bottom tap rows (`declarations.ring`). When
+    `stick` is set, it supplies the stick diagram text directly (e.g., for
+    `statements` such as `least_spaces` or `exact_gap`, or explicit `sd`)."""
 
     block: Block
     picture: str
@@ -165,6 +176,7 @@ class _Rows:
     contact_rows: tuple[tuple[int, int], ...] = ()
     butted: tuple[int, ...] = ()
     rings: tuple[tuple[int, int], ...] = ()
+    stick: str | None = None
 
 
 def _stick(rows: _Rows) -> str:
@@ -174,6 +186,8 @@ def _stick(rows: _Rows) -> str:
     both ways, gates to gates and sources and drains to sources and drains;
     with the dummies, the butted rows, the rails' rows of contacts and the
     guard rings that `rows` states (`placed_rows_testing.picture`)."""
+    if rows.stick is not None:
+        return rows.stick
     return placed_rows_testing.picture(
         rows.picture,
         alternate=True,
@@ -262,6 +276,9 @@ class _Case:
     cell: Cell
     # What an unrouted case fails of `finish`'s checks (`check_placed_rows`).
     problems: tuple[str, ...] = ()
+    # When True, DRC checks "m1"'s least area (`M1.3` / `met1.6`) without
+    # exempting unlanded contacts (for routed untaken-pad cases).
+    strict_m1_area: bool = False
 
 
 # --- Cases of one polarity -------------------------------------------------
@@ -951,6 +968,469 @@ def _strongarm(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
+# --- Narrow flared finger cases (gf180mcuD) and straight guards (sky130A) --
+
+_BOUNDARY_WIDTHS = (220, 225, 300, 355, 360, 415, 420)
+
+
+def _flared_boundaries(t: _Kind) -> _Rows:
+    """Ordinary boundary widths (220, 225, 300, 355, 360, 415, 420 nm),
+    1-finger and 2-finger, alternating sd="up" and sd="down"."""
+    b = t.bulk
+    devices: dict[str, _Device] = {}
+    lines = [f"tap {b}"]
+    for k, width in enumerate(_BOUNDARY_WIDTHS, 1):
+        devices[f"M{k}"] = (t(width, fingers=2), f"d{k}", f"g{k}", b, b)
+        devices[f"S{k}"] = (t(width, fingers=1), f"sd{k}", f"sg{k}", f"ss{k}", b)
+        lines.append(f"M{k}")
+        lines.append(f"S{k}")
+        if k % 3 == 0:
+            lines.append(f"tap {b}")
+    lines.append(f"tap {b}")
+    return _Rows(_block(f"flared_boundaries_{t.name}", devices), "\n".join(lines))
+
+
+def _flared_butted_boundaries(t: _Kind) -> _Rows:
+    """Butted boundary widths (220, 225, 300, 355, 360, 415, 420 nm),
+    2-finger rows separated by taps so no two butted rows abut."""
+    b = t.bulk
+    devices: dict[str, _Device] = {}
+    lines = [f"tap {b}"]
+    butted_indices: list[int] = []
+    for k, width in enumerate(_BOUNDARY_WIDTHS, 1):
+        devices[f"M{k}"] = (t(width, fingers=2), f"d{k}", f"g{k}", b, b)
+        butted_indices.append(len(lines))
+        lines.append(f"M{k}")
+        lines.append(f"tap {b}")
+    return _Rows(
+        _block(f"flared_butted_boundaries_{t.name}", devices),
+        "\n".join(lines),
+        butted=tuple(butted_indices),
+    )
+
+
+def _flared_odd_and_single_butts(t: _Kind) -> _Rows:
+    """Odd multi-finger narrow rows and single-sided butts: left-only butts
+    (1-finger and 3-finger with source on bulk at the left outer end) and
+    right-only butts (a two-group series row whose right outer end alone is
+    on bulk, at 1 finger and 3 fingers)."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        # Ordinary odd multi-finger (3 fingers).
+        "MO1": (t(220, fingers=3), "do1", "go1", b, b),
+        "MO2": (t(355, fingers=3), "do2", "go2", "so2", b),
+        # Left-only butts: 1-finger and 3-finger with source on bulk (left).
+        "ML1": (t(220, fingers=1), "dl1", "gl1", b, b),
+        "ML3": (t(220, fingers=3), "dl3", "gl3", b, b),
+        # Right-only butts: shared middle net puts bulk on the right outer end.
+        "MRA": (t(220, fingers=1), "dr1", "gr1a", "mr1", b),
+        "MRB": (t(220, fingers=1), "mr1", "gr1b", b, b),
+        "MRC": (t(220, fingers=1), "dr3", "gr3a", "mr3", b),
+        "MRD": (t(355, fingers=3), "mr3", "gr3b", b, b),
+    }
+    stick = placed_rows_testing.frame_of(
+        f't0 := rail("{b}")',
+        'odd_ord := row("MO1", sd = "up")',
+        'odd_ord2 := row("MO2", sd = "down")',
+        f't1 := rail("{b}")',
+        'left_one := row("ML1", sd = "up", butted = True)',
+        f't2 := rail("{b}")',
+        'left_three := row("ML3", sd = "down", butted = True)',
+        f't3 := rail("{b}")',
+        'right_one := row("MRA . MRB", sd = "up", butted = True)',
+        f't4 := rail("{b}")',
+        'right_three := row("MRC ~ MRD", sd = "down", butted = True)',
+        f't5 := rail("{b}")',
+    )
+    return _Rows(
+        _block(f"flared_odd_and_single_butts_{t.name}", devices),
+        "",
+        stick=stick,
+    )
+
+
+def _flared_dummies_butted_matched(t: _Kind) -> _Rows:
+    """Narrow flared rows combining dummies > 0, butted=True, and matched
+    groups (moderate_match), unmirrored and mirrored, 1-finger and 2-finger."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        "M1": (t(220, fingers=2), "d1", "g1", b, b),
+        "M2": (t(220, fingers=2), "d2", "g2", b, b),
+        "M3": (t(355, fingers=2), "d3", "g3", b, b),
+        "M4": (t(355, fingers=2), "d4", "g4", b, b),
+        "M5": (t(220, fingers=1), "d5", "g5", b, b),
+        "M6": (t(220, fingers=1), "d6", "g6", b, b),
+    }
+    block = _block(
+        f"flared_dummies_butted_matched_{t.name}",
+        devices,
+        pairs=(("M3", "M4"), ("M5", "M6")),
+        matched=(("M1", "M2"), ("M3", "M4"), ("M5", "M6")),
+    )
+    picture = f"tap {b}\nM1 M2\ntap {b}\nM3 | M4\ntap {b}\nM5 | M6\ntap {b}"
+    return _Rows(
+        block,
+        picture,
+        dummies=((1, 1), (3, 2), (5, 1)),
+        butted=(1, 3, 5),
+    )
+
+
+def _flared_mixed_run_385_joined_head(t: _Kind) -> _Rows:
+    """Mixed-run 3-group 385 nm axis='shared' butted row with joined gate head:
+    left has unmarked non-sharing boundaries (isolated ordinary middle group
+    L1), right shares r1 and r2 into one butted run reaching the shared axis
+    net tail, and L2/R2 share gate net g2 across the axis."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        "L0": (t(385), "la", "gl0", b, b),
+        "L1": (t(385), "lc", "gl1", "lb", b),
+        "L2": (t(385), "tail", "g2", "ld", b),
+        "R2": (t(385), "tail", "g2", "r2", b),
+        "R1": (t(385), "r2", "gr1", "r1", b),
+        "R0": (t(385), "r1", "gr0", b, b),
+    }
+    block = _block(
+        f"flared_mixed_run_385_joined_head_{t.name}",
+        devices,
+        mirrored=(("L0", "R0"), ("L1", "R1"), ("L2", "R2")),
+    )
+    return _Rows(
+        block,
+        f"tap {b}\nL0 L1 L2 | R2 R1 R0\ntap {b}",
+        butted=(1,),
+    )
+
+
+def _flared_mixed_run_385_830_axis(t: _Kind) -> _Rows:
+    """Newly admitted mixed-run straight-axis row 385 385 ~ 830 nm: bulk-facing
+    outer ends, unmarked first boundary sharing s1 on the left half only, and
+    deduplicated centered 830 nm shared-axis cut at y = 305-525 nm."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        "L0": (t(385), "s1", "gl0", b, b),
+        "L1": (t(385), "s2", "gl1", "s1", b),
+        "L2": (t(830), "tail", "g2", "s2", b),
+        "R2": (t(830), "tail", "g2", "rc", b),
+        "R1": (t(385), "rc", "gr1", "rb", b),
+        "R0": (t(385), "ra", "gr0", b, b),
+    }
+    block = _block(
+        f"flared_mixed_run_385_830_axis_{t.name}",
+        devices,
+        mirrored=(("L0", "R0"), ("L1", "R1"), ("L2", "R2")),
+    )
+    stick = placed_rows_testing.frame_of(
+        f'top := rail("{b}")',
+        'mid := row("L0 L1 ~ L2 | R2 ~ R1 R0", sd = "up", butted = True)',
+        f'bot := rail("{b}")',
+    )
+    return _Rows(block, "", stick=stick)
+
+
+def _flared_mixed_run_500_385_830_axis(t: _Kind) -> _Rows:
+    """Case A-only newly admitted mixed-run straight-axis row
+    500 500 ~ 385 ~ 830 nm (zero flared pads emitted anywhere in the row):
+    bulk-facing outer ends, unmarked first boundary sharing `a` on the left half
+    only, and deduplicated centered 830 nm shared-axis cut at y = 305-525 nm."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        "L0": (t(500), "a", "gl0", b, b),
+        "L1": (t(500), "b", "gl1", "a", b),
+        "L2": (t(385), "c", "gl2", "b", b),
+        "L3": (t(830), "tail", "g3", "c", b),
+        "R3": (t(830), "tail", "g3", "rd", b),
+        "R2": (t(385), "rd", "gr2", "rc", b),
+        "R1": (t(500), "rc", "gr1", "rb", b),
+        "R0": (t(500), "ra", "gr0", b, b),
+    }
+    block = _block(
+        f"flared_mixed_run_500_385_830_axis_{t.name}",
+        devices,
+        mirrored=(("L0", "R0"), ("L1", "R1"), ("L2", "R2"), ("L3", "R3")),
+    )
+    stick = placed_rows_testing.frame_of(
+        f'top := rail("{b}")',
+        'mid := row("L0 L1 ~ L2 ~ L3 | R3 ~ R2 ~ R1 R0", sd = "up", butted = True)',
+        f'bot := rail("{b}")',
+    )
+    return _Rows(block, "", stick=stick)
+
+
+def _flared_stepped_joins(t: _Kind) -> _Rows:
+    """`~` and `.` stepped joins across Case B (220 ~ 300, 300 ~ 220, 220 . 300)
+    and Case A (220 ~ 700, 220 . 700 ordinary; 220 ~ 830, 220 . 830, 385 ~ 890,
+    385 . 890 butted), plus equal-width 220 . 220 forced-contact join."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        # Case B ordinary (~ and .) in both orientations.
+        "BA1": (t(220), "mb1", "gb1", "sa1", b),
+        "BA2": (t(300), "da2", "gb1", "mb1", b),
+        "BB1": (t(300), "mb2", "gb2", "sb1", b),
+        "BB2": (t(220), "db2", "gb2", "mb2", b),
+        "BC1": (t(220), "mb3", "gb3", "sc1", b),
+        "BC2": (t(300), "dc2", "gb3", "mb3", b),
+        # Case A ordinary (220 ~ 700 and 220 . 700).
+        "AO1": (t(220), "mo1", "go1", "so1", b),
+        "AO2": (t(700), "do2", "go1", "mo1", b),
+        "AO3": (t(220), "mo2", "go2", "so3", b),
+        "AO4": (t(700), "do4", "go2", "mo2", b),
+        # Equal-width forced contact (220 . 220 on internal series node).
+        "EQ1": (t(220), "meq", "geq1", "seq1", b),
+        "EQ2": (t(220), "deq2", "geq2", "meq", b),
+        # Case B butted (220 ~ 300).
+        "BT1": (t(220), "mbt1", "gbt1a", b, b),
+        "BT2": (t(300), "mbt1", "gbt1b", b, b),
+        # Case A butted (220 ~ 830, 220 . 830, 385 ~ 890, 385 . 890).
+        "B8A": (t(220), "mb8a", "gb8aa", b, b),
+        "B8B": (t(830), "mb8a", "gb8ab", b, b),
+        "B8C": (t(220), "mb8c", "gb8ca", b, b),
+        "B8D": (t(830), "mb8c", "gb8cb", b, b),
+        "B9A": (t(385), "mb9a", "gb9aa", b, b),
+        "B9B": (t(890), "mb9a", "gb9ab", b, b),
+        "B9C": (t(385), "mb9c", "gb9ca", b, b),
+        "B9D": (t(890), "mb9c", "gb9cb", b, b),
+    }
+    block = _block(
+        f"flared_stepped_joins_{t.name}",
+        devices,
+        internal=("meq", "mb3", "mo2", "mb8c", "mb9c"),
+    )
+    picture = "\n".join(
+        [
+            f"tap {b}",
+            "BA1 ~ BA2",
+            "BB1 ~ BB2",
+            "BC1 . BC2",
+            "AO1 ~ AO2",
+            "AO3 . AO4",
+            "EQ1 . EQ2",
+            f"tap {b}",
+            "BT1 ~ BT2",
+            f"tap {b}",
+            "B8A ~ B8B",
+            f"tap {b}",
+            "B8C . B8D",
+            f"tap {b}",
+            "B9A ~ B9B",
+            f"tap {b}",
+            "B9C . B9D",
+            f"tap {b}",
+        ]
+    )
+    return _Rows(block, picture, butted=(8, 10, 12, 14, 16))
+
+
+def _flared_bare_joins(t: _Kind) -> _Rows:
+    """Bare uncontacted joins between narrow fingers (internal series nodes
+    without `.` or `/`): ordinary 220 nm, butted 220 nm, and ordinary 355 nm
+    turned down."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        "M1": (t(220), "mid1", "g1", "s1", b),
+        "M2": (t(220), "d2", "g2", "mid1", b),
+        "M3": (t(220), "mid2", "g3", b, b),
+        "M4": (t(220), "mid2", "g4", b, b),
+        "M5": (t(355), "mid3", "g5", "s5", b),
+        "M6": (t(355), "d6", "g6", "mid3", b),
+    }
+    block = _block(
+        f"flared_bare_joins_{t.name}",
+        devices,
+        internal=("mid1", "mid2", "mid3"),
+    )
+    stick = placed_rows_testing.frame_of(
+        f't0 := rail("{b}")',
+        'r1 := row("M1 M2", sd = "up")',
+        f't1 := rail("{b}")',
+        'r2 := row("M3 M4", sd = "up", butted = True)',
+        f't2 := rail("{b}")',
+        'r3 := row("M5 M6", sd = "down")',
+        f't3 := rail("{b}")',
+    )
+    return _Rows(block, "", stick=stick)
+
+
+def _flared_least_spaces(t: _Kind, layers: tuple[str, ...]) -> _Rows:
+    """Narrow flared equal-width and stepped rows under `least_spaces` for
+    `poly`, `diff`, or both."""
+    b = t.bulk
+    tag = "_".join(layers)
+    devices: dict[str, _Device] = {
+        "M1": (t(220, fingers=2), "d1", "g1", "s1", b),
+        "M2": (t(220, fingers=2), "d2", "g2", b, b),
+        "S1": (t(220), "ms1", "gs1", "ss1", b),
+        "S2": (t(300), "ds2", "gs1", "ms1", b),
+        "S3": (t(300), "ms2", "gs2", "ss3", b),
+        "S4": (t(220), "ds4", "gs2", "ms2", b),
+        "B1": (t(220), "mb1", "gb1a", b, b),
+        "B2": (t(300), "mb1", "gb1b", b, b),
+        "A1": (t(220), "ma1", "ga1", "sa1", b),
+        "A2": (t(700), "da2", "ga1", "ma1", b),
+    }
+    layers_arg = ", ".join(f'"{layer}"' for layer in layers)
+    stick = placed_rows_testing.frame_of(
+        f't0 := rail("{b}")',
+        'ord := row("M1", sd = "up")',
+        'step_up := row("S1 ~ S2", sd = "down")',
+        'step_dn := row("S3 ~ S4", sd = "up")',
+        'case_a := row("A1 ~ A2", sd = "down")',
+        f't1 := rail("{b}")',
+        'butt := row("M2", sd = "up", butted = True)',
+        f't2 := rail("{b}")',
+        'butt_step := row("B1 ~ B2", sd = "down", butted = True)',
+        f't3 := rail("{b}")',
+        statements=[
+            f'least_spaces(layers = [{layers_arg}], why = "narrow flare test")'
+        ],
+    )
+    return _Rows(
+        _block(f"flared_least_spaces_{tag}_{t.name}", devices),
+        "",
+        stick=stick,
+    )
+
+
+def _flared_sd_down(t: _Kind) -> _Rows:
+    """Narrow flared rows explicitly turned `sd = "down"`: 220 and 355 nm
+    ordinary and butted, single- and multi-finger, plus a Case B step."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        "M1": (t(220, fingers=1), "d1", "g1", "s1", b),
+        "M2": (t(220, fingers=2), "d2", "g2", b, b),
+        "M3": (t(355, fingers=3), "d3", "g3", "s3", b),
+        "M4": (t(220, fingers=2), "d4", "g4", b, b),
+        "S1": (t(220), "ms", "gs", "ss1", b),
+        "S2": (t(300), "ds2", "gs", "ms", b),
+    }
+    stick = placed_rows_testing.frame_of(
+        f't0 := rail("{b}")',
+        'r1 := row("M1", sd = "down")',
+        'r2 := row("M2", sd = "down")',
+        'r3 := row("M3", sd = "down")',
+        'r4 := row("S1 ~ S2", sd = "down")',
+        f't1 := rail("{b}")',
+        'r5 := row("M4", sd = "down", butted = True)',
+        f't2 := rail("{b}")',
+    )
+    return _Rows(_block(f"flared_sd_down_{t.name}", devices), "", stick=stick)
+
+
+def _flared_opposite_implant(n: _Kind, p: _Kind) -> _Rows:
+    """Opposite-implant narrow flared neighbors: butted 220 nm PMOS beside
+    ordinary 220 nm NMOS, butted 220 nm NMOS beside ordinary 220 nm PMOS, and
+    ordinary 220 nm PMOS beside ordinary 220 nm NMOS."""
+    devices: dict[str, _Device] = {
+        "MP1": (p(220, fingers=2), "y1", "a1", "vdd", "vdd"),
+        "MN1": (n(220, fingers=2), "y1", "a1", "vss", "vss"),
+        "MN2": (n(220, fingers=2), "y2", "a2", "vss", "vss"),
+        "MP2": (p(220, fingers=2), "y2", "a2", "vdd", "vdd"),
+        "MP3": (p(355, fingers=2), "y3", "a3", "vdd", "vdd"),
+        "MN3": (n(220, fingers=2), "y3", "a3", "vss", "vss"),
+    }
+    picture = "tap vdd\nMP1\nMN1\ntap vss\nMN2\nMP2\ntap vdd\nMP3\nMN3\ntap vss"
+    return _Rows(_block("flared_opposite_implant", devices), picture, butted=(1, 4))
+
+
+def _flared_ring_tap_distance(n: _Kind) -> _Rows:
+    """A 220 nm flared NMOS row inside a guard ring near gf180mcuD's 20 um
+    tap-distance limit (DF.13/DF.14): 50 fingers (~43 um wide > 2 * 20 um)
+    spaced 18 um from top and bottom guard-ring rails."""
+    devices: dict[str, _Device] = {
+        "MN1": (n(220, fingers=50), "out", "inp", "vss", "vss"),
+    }
+    stick = placed_rows_testing.frame_of(
+        'top_ring := rail("vss")',
+        'nmos := row("MN1", sd = "up")',
+        'bot_ring := rail("vss", ring = top_ring)',
+        statements=[
+            "exact_gap(top_ring, nmos, 18000)",
+            "exact_gap(nmos, bot_ring, 18000)",
+        ],
+    )
+    return _Rows(_block("flared_ring_tap_distance", devices), "", stick=stick)
+
+
+_UNTAKEN_OUTER_220_SCRIPT = """
+def layout():
+    place_rows([
+        row("nmos", "MNA | MNB", sd = "down"),
+        rail("ground", "vss"),
+    ])
+    g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
+    for k, pin in enumerate(contacts("nmos", "vss")):
+        r = terminal("ground.rail.%d" % k, source = "ground.rail")
+        name = "nmos.vss.sd.strap" if k == 0 else "nmos.vss.sd.strap.%d" % (k + 1)
+        segment(name, pin, r, layer = "m1", direction = "down")
+    g_end = terminal("ground.rail.right.end", source = "ground.rail")
+    g_land = via("ground.landing", bottom = "m1", top = "m3")
+    via_g = via("via.G.top+2", bottom = "m2", top = "m3")
+    eg_t = boundary("edge.G.top", layer = "m3", side = "top")
+    es_t = boundary("edge.S.top", layer = "m3", side = "top")
+    eg_b = boundary("edge.G.bottom", layer = "m3", side = "bottom")
+    es_b = boundary("edge.S.bottom", layer = "m3", side = "bottom")
+    segment("rail.ground.right", g_end, g_land, layer = "m1", direction = "right", continues = True)
+    segment("wire.top+2.G", via_g, g_acc.landing, layer = "m2", direction = "right")
+    wg_t = segment("wire.G.top", via_g, eg_t, layer = "m3", direction = "up")
+    ws_t = segment("wire.S.top", g_land, es_t, layer = "m3", direction = "up")
+    wg_b = segment("wire.G.bottom", eg_b, via_g, layer = "m3", direction = "up")
+    ws_b = segment("wire.S.bottom", es_b, g_land, layer = "m3", direction = "up")
+    above(via_g, bound("nmos"), name = "order.nmos.via_g")
+    left_of(wg_b, g_land, layers = ["m3"], name = "order.wg_b.g_land")
+    left_of(wg_b, ws_b, layers = ["m3"], name = "order.wg_b.ws_b")
+    left_of(wg_b, ws_t, layers = ["m3"], name = "order.wg_b.ws_t")
+    left_of(wg_t, ws_t, layers = ["m3"], name = "order.wg_t.ws_t")
+    export("g", wg_t, run = True)
+    export("vss", ws_t, run = True)
+"""
+
+
+def _flared_untaken_outer_220(pdk: pdk_lib.Pdk) -> _Case:
+    """Routed 220 nm mirrored pair on gf180mcuD whose outer flared drains are
+    left open (`no_connect`) and untaken: verifies untaken_pads grows their m1
+    pads within the flared region's bounding box to satisfy M1.3 (strict DRC
+    with no M1.3 exemption)."""
+    n = _Kind(pdk, nmos=True)
+    devices: dict[str, _Device] = {
+        "MNA": (n(220), "da", "g", "vss", "vss"),
+        "MNB": (n(220), "db", "g", "vss", "vss"),
+    }
+    block = _block(
+        "flared_untaken_outer_220",
+        devices,
+        pairs=(("MNA", "MNB"),),
+        left_open=("da", "db"),
+    )
+    cell, _ = placed_rows_testing.draw_script(
+        block,
+        pdk,
+        _UNTAKEN_OUTER_220_SCRIPT,
+        label="//ledare/layout:flared_untaken_outer_220",
+        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
+        name="flared_untaken_outer_220.stk.star",
+    )
+    return _Case(block, cell, strict_m1_area=True)
+
+
+def _sky130_straight_420_guard(t: _Kind) -> _Rows:
+    """Legal straight 420 nm NMOS/PMOS ordinary and butted guard on sky130A."""
+    b = t.bulk
+    devices: dict[str, _Device] = {
+        "M1": (t(420, fingers=1), "d1", "g1", b, b),
+        "M2": (t(420, fingers=2), "d2", "g2", b, b),
+        "M3": (t(420, fingers=3), "d3", "g3", "s3", b),
+        "B1": (t(420, fingers=2), "db1", "gb1", b, b),
+        "B2": (t(420, fingers=1), "db2", "gb2", b, b),
+    }
+    picture = f"tap {b}\nM1\nM2\nM3\ntap {b}\nB1\ntap {b}\nB2\ntap {b}"
+    return _Rows(
+        _block(f"straight_420_guard_{t.name}", devices),
+        picture,
+        dummies=((5, 1),),
+        butted=(5, 7),
+    )
+
+
 # --- Running the cases -----------------------------------------------------
 
 
@@ -1048,6 +1528,58 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         return _Case(case.block, cell, problems=tuple(problems))
 
     cases["rings_in_frames"] = framed
+
+    if pdk.name == "gf180mcuD":
+        for t in (n, p):
+            cases[f"flared_boundaries_{t.name}"] = rows(
+                functools.partial(_flared_boundaries, t)
+            )
+            cases[f"flared_butted_boundaries_{t.name}"] = rows(
+                functools.partial(_flared_butted_boundaries, t)
+            )
+            cases[f"flared_odd_and_single_butts_{t.name}"] = rows(
+                functools.partial(_flared_odd_and_single_butts, t)
+            )
+            cases[f"flared_dummies_butted_matched_{t.name}"] = rows(
+                functools.partial(_flared_dummies_butted_matched, t)
+            )
+            cases[f"flared_mixed_run_385_joined_head_{t.name}"] = rows(
+                functools.partial(_flared_mixed_run_385_joined_head, t)
+            )
+            cases[f"flared_stepped_joins_{t.name}"] = rows(
+                functools.partial(_flared_stepped_joins, t)
+            )
+            cases[f"flared_bare_joins_{t.name}"] = rows(
+                functools.partial(_flared_bare_joins, t)
+            )
+            cases[f"flared_sd_down_{t.name}"] = rows(
+                functools.partial(_flared_sd_down, t)
+            )
+        cases["flared_mixed_run_385_830_axis_n"] = rows(
+            functools.partial(_flared_mixed_run_385_830_axis, n)
+        )
+        cases["flared_mixed_run_500_385_830_axis_n"] = rows(
+            functools.partial(_flared_mixed_run_500_385_830_axis, n)
+        )
+        for layers in (("poly",), ("diff",), ("poly", "diff")):
+            tag = "_".join(layers)
+            cases[f"flared_least_spaces_{tag}_n"] = rows(
+                functools.partial(_flared_least_spaces, n, layers)
+            )
+        cases["flared_opposite_implant"] = rows(
+            functools.partial(_flared_opposite_implant, n, p)
+        )
+        cases["flared_ring_tap_distance"] = rows(
+            functools.partial(_flared_ring_tap_distance, n)
+        )
+        cases["flared_untaken_outer_220"] = functools.partial(
+            _flared_untaken_outer_220, pdk
+        )
+    elif pdk.name == "sky130A":
+        for t in (n, p):
+            cases[f"straight_420_guard_{t.name}"] = rows(
+                functools.partial(_sky130_straight_420_guard, t)
+            )
     return cases
 
 
@@ -1093,16 +1625,18 @@ class _Result:
     cell: Cell | None = None
     drc: reports_pb2.DrcReport | None = None
     problems: tuple[str, ...] = ()
+    strict_m1_area: bool = False
 
     def broken(self) -> list[reports_pb2.DrcRule]:
-        """The DRC rules that the layout breaks, but "m1"'s least area
-        (`_UNLANDED`), which no case's routing meets."""
+        """The DRC rules that the layout breaks, exempting "m1"'s least area
+        (`_UNLANDED`) on unrouted cases alone."""
         if self.drc is None:
             return []
         return [
             rule
             for rule in self.drc.rules
-            if rule.violations and not _UNLANDED.search(rule.description)
+            if rule.violations
+            and (self.strict_m1_area or not _UNLANDED.search(rule.description))
         ]
 
 
@@ -1125,7 +1659,12 @@ def _check(
     gds.write(cell, Tech(pdk), path)
     shutil.copy(path, outputs)
     drc = drc_check.drc_report(pdk, path, workdir / "drc")
-    result = _Result(cell=cell, drc=drc, problems=case.problems)
+    result = _Result(
+        cell=cell,
+        drc=drc,
+        problems=case.problems,
+        strict_m1_area=case.strict_m1_area,
+    )
     if result.broken():
         shutil.copytree(workdir, outputs / name, ignore=shutil.ignore_patterns("*.gds"))
     return result
@@ -1265,6 +1804,126 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_blocks(self) -> None:
         self._passes("current_mirror", "strongarm", "quad", "mirror_load", "cascode")
+
+    def test_flared_narrow_rows(self) -> None:
+        """Flared narrow rows on gf180mcuD (boundary widths, ordinary and
+        butted, odd multi-finger and left-/right-only butts, dummies + butted
+        + matched, mixed-run 385 nm axis='shared' with joined head, mixed-run
+        385 385 ~ 830 and Case A-only 500 500 ~ 385 ~ 830 straight-axis rows,
+        untaken outer contact M1.3, ~ and . stepped joins, bare uncontacted
+        joins, least_spaces, sd='down', opposite-implant neighbors, and guard
+        ring near tap-distance limit), and straight 420 nm guards on sky130A."""
+        if PDK == "sky130A":
+            self._passes("straight_420_guard_n", "straight_420_guard_p")
+            for name in ("straight_420_guard_n", "straight_420_guard_p"):
+                cell = self.results[name].result().cell
+                assert cell is not None
+                diff_heights = {
+                    s.rect.height for _, s in cell.flat() if s.layer == "diff"
+                }
+                self.assertEqual(diff_heights, {420}, name)
+            return
+        if PDK != "gf180mcuD":
+            self.skipTest(
+                f"narrow flared qualification cases are for gf180mcuD ({PDK})"
+            )
+        self._passes(
+            "flared_boundaries_n",
+            "flared_boundaries_p",
+            "flared_butted_boundaries_n",
+            "flared_butted_boundaries_p",
+            "flared_odd_and_single_butts_n",
+            "flared_odd_and_single_butts_p",
+            "flared_dummies_butted_matched_n",
+            "flared_dummies_butted_matched_p",
+            "flared_mixed_run_385_joined_head_n",
+            "flared_mixed_run_385_joined_head_p",
+            "flared_mixed_run_385_830_axis_n",
+            "flared_mixed_run_500_385_830_axis_n",
+            "flared_stepped_joins_n",
+            "flared_stepped_joins_p",
+            "flared_bare_joins_n",
+            "flared_bare_joins_p",
+            "flared_least_spaces_poly_n",
+            "flared_least_spaces_diff_n",
+            "flared_least_spaces_poly_diff_n",
+            "flared_sd_down_n",
+            "flared_sd_down_p",
+            "flared_opposite_implant",
+            "flared_ring_tap_distance",
+            "flared_untaken_outer_220",
+        )
+        # Mixed-run newly admitted straight-axis rows: single deduplicated
+        # centered 830 nm shared-axis cut at y = 305-525 nm relative to row y0.
+        for name, zero_flared in (
+            ("flared_mixed_run_385_830_axis_n", False),
+            ("flared_mixed_run_500_385_830_axis_n", True),
+        ):
+            cell = self.results[name].result().cell
+            assert cell is not None
+            tail_cuts = [
+                s.rect
+                for _, s in cell.flat()
+                if s.layer == "contact" and s.net == "tail"
+            ]
+            self.assertEqual(len(tail_cuts), 1, f"{name}: {tail_cuts}")
+            diff_y0 = min(s.rect.y0 for _, s in cell.flat() if s.layer == "diff")
+            cut = tail_cuts[0]
+            self.assertEqual(
+                (cut.y0 - diff_y0, cut.y1 - diff_y0),
+                (305, 525),
+                f"{name}: expected centered 830 nm cut at y=305..525",
+            )
+            if zero_flared:
+                heights = {s.rect.height for _, s in cell.flat() if s.layer == "diff"}
+                self.assertEqual(heights, {385, 500, 830}, name)
+        # Bare joins have zero contacts on their internal series nets.
+        for name in ("flared_bare_joins_n", "flared_bare_joins_p"):
+            cell = self.results[name].result().cell
+            assert cell is not None
+            for net in ("mid1", "mid2", "mid3"):
+                cuts = [
+                    s.rect
+                    for _, s in cell.flat()
+                    if s.layer == "contact" and s.net == net
+                ]
+                self.assertEqual(cuts, [], f"{name}: {net} must be bare uncontacted")
+        # Untaken outer 220 nm contacts: strict M1.3 DRC clean and grown pads.
+        untaken_result = self.results["flared_untaken_outer_220"].result()
+        assert untaken_result.drc is not None
+        assert untaken_result.cell is not None
+        self.assertEqual(untaken_result.drc.violations, 0, untaken_result.drc)
+        min_area = Tech(pdk_testing.load(PDK)).area("m1")
+        for net in ("da", "db"):
+            pads = [
+                s.rect
+                for _, s in untaken_result.cell.flat()
+                if s.layer == "m1" and s.net == net
+            ]
+            self.assertEqual(len(pads), 1, f"{net}: {pads}")
+            self.assertGreaterEqual(pads[0].area, min_area, f"{net}: {pads[0]}")
+        # Left-only and right-only butts each have exactly one butted tap on
+        # their respective side (identified by taps that touch diff).
+        odd_cell = self.results["flared_odd_and_single_butts_n"].result().cell
+        assert odd_cell is not None
+        diffs = [s.rect for _, s in odd_cell.flat() if s.layer == "diff"]
+        butted_taps = [
+            s.rect
+            for _, s in odd_cell.flat()
+            if s.layer == "tap" and any(s.rect.touches(d) for d in diffs)
+        ]
+        left_butts = [
+            t for t in butted_taps if any(t.x1 == d.x0 and t.touches(d) for d in diffs)
+        ]
+        right_butts = [
+            t for t in butted_taps if any(t.x0 == d.x1 and t.touches(d) for d in diffs)
+        ]
+        self.assertEqual(
+            len(left_butts), 2, f"expected 2 left-only butts: {butted_taps}"
+        )
+        self.assertEqual(
+            len(right_butts), 2, f"expected 2 right-only butts: {butted_taps}"
+        )
 
     def test_nitride_poly_cuts_are_apart(self) -> None:
         """SKY130's npc, which Magic's DRC ignores, is merged or apart

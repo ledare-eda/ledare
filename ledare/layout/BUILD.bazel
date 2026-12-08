@@ -2327,6 +2327,49 @@ signoff_pool_inputs(
     ]
 ]
 
+# Manual exhaustive 5 nm grid sweep qualification for narrow flared core
+# transistors on gf180mcuD: 28 ordinary (220..355 nm) + 40 butted (220..415 nm)
+# x 2 polarities = 136 routed cells through production draw/finish + sign-off
+# DRC + Magic/Netgen LVS, four workers at a time.
+py_test(
+    name = "narrow_finger_sweep_test_gf180mcuD",
+    # Medium (300 s timeout): 136 full DRC + LVS runs across 4 workers took
+    # 28 s locally.
+    size = "medium",
+    srcs = ["narrow_finger_sweep_test.py"],
+    args = [
+        "gf180mcuD",
+        "$(rlocationpath //third_party/magic)",
+        "$(rlocationpath //tools/netgen)",
+    ],
+    data = [
+        "//ledare/layout/stick/cases:cases_descriptors",
+        "//third_party/magic",
+        "//tools/netgen",
+    ],
+    main = "narrow_finger_sweep_test.py",
+    python_version = PYTHON_VERSION,
+    tags = [
+        "cpu:4",
+        "manual",
+    ],
+    deps = [
+        ":cells",
+        ":gds",
+        ":placed_rows_testing",
+        "//ledare:runfiles",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/toolbox/drc:drc_check",
+        "//ledare/toolbox/lvs:lvs_check",
+        "//ledare/toolbox/ngspice/compile:subcircuits",
+        PDK_TARGETS["gf180mcuD"].library,
+        PDK_TARGETS["gf180mcuD"].physical_verification,
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # A drawer's command lines in a tool's process held to the build's
 # (drawer_lines.py): what a fixture's `name_drawer_lines_test` runs, of its
 # layout's drawing lines (`name_<pdk>_drawing_lines`) and its reference, so

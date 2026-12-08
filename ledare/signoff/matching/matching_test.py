@@ -1554,6 +1554,375 @@ class ShapesTest(unittest.TestCase):
                 )[_SAME]
                 self.assertTrue(rule.passed, rule.detail)
 
+    def test_narrow_flared_and_stepped_contact_positions(self) -> None:
+        """Finished-cell matching check on gf180mcuD for narrow flared outer
+        ends and default-spacing Case A steps (one 280 nm-long finger per
+        group, shared gate net, no added head_spacing constraint) where a
+        matched narrow device shares diffusion with an unmatched wide neighbor:
+        - 220 ~ 700 nm ordinary: outer source (count=1, offset=70 nm,
+          widest=70 nm, gap=180 nm) and shared Case A drain (count=1,
+          offset=240 nm, widest=220 nm, gap=225 nm);
+        - 220 ~ 830 nm butted: outer source (count=1, offset=100 nm,
+          widest=100 nm, gap=210 nm) and shared Case A drain (count=1,
+          offset=305 nm, widest=220 nm, gap=260 nm);
+        - 420 ~ 1500 nm ordinary (unchanged straight regression): outer source
+          (count=1, offset=0 nm, widest=100 nm, gap=150 nm) and shared drain
+          (count=1, offset=70 nm, widest=170 nm, gap=225 nm)."""
+        pdk = pdk_testing.load("gf180mcuD")
+        core = pdk.device_class("core")
+        length = core.min_length_nm
+        self.assertEqual(length, 280)
+
+        cases = [
+            # (label, narrow_w, wide_w, butted,
+            #  src=(y0, y1, gap, offset_str, widest_str, gap_str),
+            #  drn=(y0, y1, gap, offset_str, widest_str, gap_str))
+            (
+                "220_700_ordinary",
+                220,
+                700,
+                False,
+                (70, 290, 180, "0.07 um", "0.07 um", "0.18 um"),
+                (240, 460, 225, "0.24 um", "0.22 um", "0.225 um"),
+            ),
+            (
+                "220_830_butted",
+                220,
+                830,
+                True,
+                (100, 320, 210, "0.1 um", "0.1 um", "0.21 um"),
+                (305, 525, 260, "0.305 um", "0.22 um", "0.26 um"),
+            ),
+            (
+                "420_1500_straight",
+                420,
+                1500,
+                False,
+                (100, 320, 150, "0 um", "0.1 um", "0.15 um"),
+                (170, 390, 225, "0.07 um", "0.17 um", "0.225 um"),
+            ),
+        ]
+
+        for label, narrow_w, wide_w, butted, src_exp, drn_exp in cases:
+            with self.subTest(case=label):
+                # 1. Complete finished cell with identical stepped rows for MA
+                # and MB: passes same_contact_positions with 0 nm spread.
+                netlist_pair = Netlist()
+                s_a = "vss" if butted else "sa"
+                s_b = "vss" if butted else "sb"
+                d_r1 = "dr1"
+                d_r2 = "dr2"
+                netlist_pair.add(
+                    "MA",
+                    core.nmos(w=narrow_w, l=length),
+                    d="j1",
+                    g="g1",
+                    s=s_a,
+                    b="vss",
+                )
+                netlist_pair.add(
+                    "MR1",
+                    core.nmos(w=wide_w, l=length),
+                    d=d_r1,
+                    g="g1",
+                    s="j1",
+                    b="vss",
+                )
+                netlist_pair.add(
+                    "MB",
+                    core.nmos(w=narrow_w, l=length),
+                    d="j2",
+                    g="g2",
+                    s=s_b,
+                    b="vss",
+                )
+                netlist_pair.add(
+                    "MR2",
+                    core.nmos(w=wide_w, l=length),
+                    d=d_r2,
+                    g="g2",
+                    s="j2",
+                    b="vss",
+                )
+                netlist_pair.add_intents(*minimal_match(("MA", "MB")))
+                ports_pair = [
+                    inout(n) for n in sorted(set(netlist_pair.nets) - {"vss"})
+                ] + [ground("vss")]
+                block_pair = netlist_pair.build(f"pair_{label}", ports_pair)
+                butt = ", butted = True" if butted else ""
+                drawing_pair = finish_placed.rows(
+                    block_pair,
+                    f"pair_{label}.stk",
+                    pdk,
+                    finish_placed.frame_of(
+                        't0 := rail("vss")',
+                        f'r1 := row("MA ~ MR1", sd = "up"{butt})',
+                        't1 := rail("vss")',
+                        f'r2 := row("MB ~ MR2", sd = "up"{butt})',
+                    ),
+                )
+                tech = Tech(pdk)
+                w_m1 = tech.width("m1")
+                t0_rail = drawing_pair.pins["t0.rail"].rect
+                t1_rail = drawing_pair.pins["t1.rail"].rect
+                extra: list[Shape] = []
+                for key, shape in drawing_pair.pins.items():
+                    if key.startswith(("t0.", "t1.")):
+                        continue
+                    row_name, net = key.split(".")[0], key.split(".")[1]
+                    if net == "vss":
+                        rail_r = t0_rail if row_name == "r1" else t1_rail
+                        extra += finish_placed.wire(
+                            tech,
+                            "vss",
+                            "m1",
+                            (shape.rect.cx, shape.rect.y0 + w_m1 // 2),
+                            (shape.rect.cx, rail_r.cy),
+                        )
+                    else:
+                        drawing_pair.pin(net, "m1", shape.rect)
+                x_join = max(s.rect.x1 for s in drawing_pair.shapes) + 1000
+                for r in (t0_rail, t1_rail):
+                    extra += finish_placed.wire(
+                        tech, "vss", "m1", (r.x1 - w_m1 // 2, r.cy), (x_join, r.cy)
+                    )
+                extra += finish_placed.wire(
+                    tech, "vss", "m1", (x_join, t0_rail.cy), (x_join, t1_rail.cy)
+                )
+                drawing_pair.pin("vss", "m1", t0_rail)
+                drawing_pair.add_shapes(extra)
+                finished_pair = drawing_pair.finish()
+                pair_report = matching_program.report(
+                    finished_pair, block_pair.package, pdk
+                )
+                self.assertEqual(pair_report.error, "", pair_report.error)
+                (pair_group,) = pair_report.groups
+                pair_rule = {r.rule: r for r in pair_group.rules}[_SAME]
+                self.assertTrue(pair_rule.passed, pair_rule.detail)
+                self.assertEqual(pair_rule.value, 0.0, pair_rule.detail)
+
+                # 2. Exact metric verification on MA's genuine finished row
+                # (`MA ~ MR1`): place a reference MB beside MA ~ MR1 whose
+                # source/drain contacts match the exact expected count, offset,
+                # uncovered gate span, and gate-to-cut gap; assert 0 nm spread
+                # when matched and exact MA values reported on perturbation.
+                netlist_ref = Netlist()
+                netlist_ref.add(
+                    "MA",
+                    core.nmos(w=narrow_w, l=length),
+                    d="j1",
+                    g="g1",
+                    s=s_a,
+                    b="vss",
+                )
+                netlist_ref.add(
+                    "MR1",
+                    core.nmos(w=wide_w, l=length),
+                    d=d_r1,
+                    g="g1",
+                    s="j1",
+                    b="vss",
+                )
+                netlist_ref.add(
+                    "MB",
+                    core.nmos(w=narrow_w, l=length),
+                    d="db",
+                    g="gb",
+                    s="sb",
+                    b="vss",
+                )
+                netlist_ref.add_intents(*minimal_match(("MA", "MB")))
+                ports_ref = [
+                    inout(n) for n in sorted(set(netlist_ref.nets) - {"vss"})
+                ] + [ground("vss")]
+                block_ref = netlist_ref.build(f"ref_{label}", ports_ref)
+                # Extract MA ~ MR1 shapes from `finished_pair` (top row, above t1).
+                y_cut = t1_rail.y1
+                ma_mr_shapes = [s for s in finished_pair.shapes if s.rect.y0 >= y_cut]
+                (ma_ch,) = [
+                    s.rect
+                    for s in ma_mr_shapes
+                    if s.layer == "diff" and s.net == "" and s.rect.height == narrow_w
+                ]
+                ch_x0 = 20_000
+                ch_y0 = 0
+
+                def build_probe(
+                    src_cuts: Sequence[tuple[int, int, int]],
+                    drn_cuts: Sequence[tuple[int, int, int]],
+                    ma_extra: Sequence[Shape] = (),
+                ) -> reports_pb2.MatchingRule:
+                    cell = Cell(block_ref.name)
+                    for s in (*ma_mr_shapes, *ma_extra):
+                        cell.add(s.layer, s.rect, s.net, s.source)
+                    cell.add(
+                        "diff", Rect(ch_x0, ch_y0, ch_x0 + length, ch_y0 + narrow_w)
+                    )
+                    cell.add(
+                        "poly",
+                        Rect(
+                            ch_x0, ch_y0 - 300, ch_x0 + length, ch_y0 + narrow_w + 300
+                        ),
+                        "gb",
+                    )
+                    src_max_y = max(narrow_w, *(y1 for _, y1, _ in src_cuts)) + 100
+                    drn_max_y = max(narrow_w, *(y1 for _, y1, _ in drn_cuts)) + 100
+                    cell.add(
+                        "diff",
+                        Rect(ch_x0 - 1500, ch_y0, ch_x0, ch_y0 + src_max_y),
+                        "sb",
+                    )
+                    cell.add(
+                        "diff",
+                        Rect(
+                            ch_x0 + length,
+                            ch_y0,
+                            ch_x0 + length + 1500,
+                            ch_y0 + drn_max_y,
+                        ),
+                        "db",
+                    )
+                    for y0, y1, gap in src_cuts:
+                        cell.add(
+                            "contact",
+                            Rect(
+                                ch_x0 - gap - 220, ch_y0 + y0, ch_x0 - gap, ch_y0 + y1
+                            ),
+                            "sb",
+                        )
+                    for y0, y1, gap in drn_cuts:
+                        cell.add(
+                            "contact",
+                            Rect(
+                                ch_x0 + length + gap,
+                                ch_y0 + y0,
+                                ch_x0 + length + gap + 220,
+                                ch_y0 + y1,
+                            ),
+                            "db",
+                        )
+                    cell.freeze()
+                    return _measured(block_ref, cell, "gf180mcuD")[_SAME]
+
+                sy0, sy1, sgap, soff_s, swid_s, sgap_s = src_exp
+                dy0, dy1, dgap, doff_s, dwid_s, dgap_s = drn_exp
+                src_ref = [(sy0, sy1, sgap)]
+                drn_ref = [(dy0, dy1, dgap)]
+
+                # Exact agreement across all 5 quantities on both source & drain.
+                exact = build_probe(src_ref, drn_ref)
+                self.assertTrue(exact.passed, exact.detail)
+                self.assertEqual(exact.value, 0.0, exact.detail)
+
+                # Non-vacuous exact readback of MA's flared/outer source metrics.
+                r_scnt = build_probe(
+                    [(sy0, sy1, sgap), (sy0, sy1, sgap + 470)], drn_ref
+                )
+                self.assertFalse(r_scnt.passed)
+                self.assertEqual(
+                    r_scnt.detail, "sources' number of contacts: MB's 2 where MA's is 1"
+                )
+                self.assertAlmostEqual(r_scnt.value, 0.47)
+                r_soff = build_probe([(sy0 + 20, sy1 + 20, sgap)], drn_ref)
+                self.assertFalse(r_soff.passed)
+                self.assertIn(f"where MA's is {soff_s}", r_soff.detail)
+                # Keep offset identical (same midpoint) while shrinking widest span.
+                r_swid = build_probe([(sy0 - 30, sy1 + 30, sgap)], drn_ref)
+                self.assertFalse(r_swid.passed)
+                self.assertIn(
+                    f"sources' widest stretch along the gate without a contact: MA's {swid_s}",
+                    r_swid.detail,
+                )
+                r_sgap = build_probe([(sy0, sy1, sgap + 20)], drn_ref)
+                self.assertFalse(r_sgap.passed)
+                self.assertIn(
+                    "sources' distance from the gate to the nearest contact:",
+                    r_sgap.detail,
+                )
+                self.assertIn(f"where MA's is {sgap_s}", r_sgap.detail)
+                # Direct absolute readback of MA's farthest source contact gap:
+                # add a nearer tie-breaking auxiliary contact inside MA's outer
+                # source diffusion while keeping MA's genuine outer contact
+                # untouched as the farthest contact, and match nearest on MB.
+                ma_near_src = Shape(
+                    "contact",
+                    Rect(
+                        ma_ch.x0 - (sgap - 40),
+                        ma_ch.y0 + sy0,
+                        ma_ch.x0 - (sgap - 50),
+                        ma_ch.y0 + sy1,
+                    ),
+                    s_a,
+                )
+                r_sfar = build_probe(
+                    [(sy0, sy1, sgap - 50), (sy0, sy1, sgap + 20)],
+                    drn_ref,
+                    ma_extra=[ma_near_src],
+                )
+                self.assertFalse(r_sfar.passed)
+                self.assertIn(
+                    "sources' distance from the gate to the farthest contact:",
+                    r_sfar.detail,
+                )
+                self.assertIn(f"where MA's is {sgap_s}", r_sfar.detail)
+                self.assertAlmostEqual(r_sfar.value, 0.02)
+
+                # Non-vacuous exact readback of MA's shared stepped drain metrics.
+                r_dcnt = build_probe(
+                    src_ref, [(dy0, dy1, dgap), (dy0, dy1, dgap + 470)]
+                )
+                self.assertFalse(r_dcnt.passed)
+                self.assertEqual(
+                    r_dcnt.detail, "drains' number of contacts: MB's 2 where MA's is 1"
+                )
+                self.assertAlmostEqual(r_dcnt.value, 0.47)
+                r_doff = build_probe(src_ref, [(dy0 + 20, dy1 + 20, dgap)])
+                self.assertFalse(r_doff.passed)
+                self.assertIn(f"where MA's is {doff_s}", r_doff.detail)
+                # Keep midpoint identical (same offset) while expanding contact
+                # into the gate width to reduce MB's uncovered gate span.
+                expand = 100 if dy0 >= narrow_w else 50
+                r_dwid = build_probe(src_ref, [(dy0 - expand, dy1 + expand, dgap)])
+                self.assertFalse(r_dwid.passed)
+                self.assertIn(
+                    f"drains' widest stretch along the gate without a contact: MA's {dwid_s}",
+                    r_dwid.detail,
+                )
+                r_dgap = build_probe(src_ref, [(dy0, dy1, dgap + 20)])
+                self.assertFalse(r_dgap.passed)
+                self.assertIn(
+                    "drains' distance from the gate to the nearest contact:",
+                    r_dgap.detail,
+                )
+                self.assertIn(f"where MA's is {dgap_s}", r_dgap.detail)
+                # Direct absolute readback of MA's farthest drain contact gap:
+                # place the nearer auxiliary contact on wide's diffusion (at
+                # y = dy0..dy1, strictly above narrow on Case A steps so narrow
+                # still expands via connected same-net diffusion) while leaving
+                # MA's genuine shared cut untouched as the farthest contact.
+                ma_near_drn = Shape(
+                    "contact",
+                    Rect(
+                        ma_ch.x1 + dgap - 50,
+                        ma_ch.y0 + dy0,
+                        ma_ch.x1 + dgap - 40,
+                        ma_ch.y0 + dy1,
+                    ),
+                    "j1",
+                )
+                r_dfar = build_probe(
+                    src_ref,
+                    [(dy0, dy1, dgap - 50), (dy0, dy1, dgap + 20)],
+                    ma_extra=[ma_near_drn],
+                )
+                self.assertFalse(r_dfar.passed)
+                self.assertIn(
+                    "drains' distance from the gate to the farthest contact:",
+                    r_dfar.detail,
+                )
+                self.assertIn(f"where MA's is {dgap_s}", r_dfar.detail)
+                self.assertAlmostEqual(r_dfar.value, 0.02)
+
     def test_a_level_left_without_any_rule_isnt_met(self) -> None:
         """A moderate group without minimal's five rules asks nothing of
         minimal: it meets no level until moderate's eight that it keeps

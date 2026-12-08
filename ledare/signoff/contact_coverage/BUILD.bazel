@@ -58,6 +58,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/signoff:finish_placed",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",
     ],
@@ -79,6 +80,8 @@ check_fixtures(
     check = "contact_coverage",
     drawn = {
         "columns": _GF180,
+        "flared_mixed_run_385_830": _GF180,
+        "flared_within_limit": _GF180,
         "inverter": _BOTH,
         "l_of_li": _SKY130,
         "placed": _SKY130,
@@ -92,14 +95,17 @@ check_fixtures(
         "region_corner_595": _GF180,
         "region_corner_600": _GF180,
         "region_pinned_1290": _GF180,
+        "straight_420_830_butted": _GF180,
     },
     generator = ":contact_coverage_fixtures",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     # The inverter by each PDK's figures: sky130A's licon.12 and li.2, and
-    # Ledare's estimate of DMF.4 on gf180mcuD.
+    # Ledare's estimate of DMF.4 on gf180mcuD; plus the mixed-run 385 385 ~ 830
+    # nm flared fixture's estimated_contact_coverage report.
     reports = [
         "inverter_gf180mcuD",
         "inverter_sky130A",
+        "flared_mixed_run_385_830_gf180mcuD",
     ],
 )
 
