@@ -976,7 +976,7 @@ def _error(
     ``declarations``, the rows placed, as `DeclarationError.invalid_native`
     says them, or the failure's error with its words (none for an
     assertion or a `StopIteration` of none)."""
-    if problems.problems:
+    if problems.problems or problems.frames:
         return DeclarationError.invalid_native(problems, declarations)
     failure = problems.failure
     raised = _RAISED[failure.kind]

@@ -1754,17 +1754,23 @@ path finds the row in the call as written: numbered across all the frames, a row
 would be found by counting the frames before its own. The placement's result
 carries them so (placement.proto's `Problems`: each problem with its path among
 its frame's rows of transistors and taps, the source of the row that it names,
-and the frame's name and index), and native.py has the crate say them with the
-declarations that it placed (`rendered`, and `numbered`, the problems with their
-paths among all the frame's rows, which `DeclarationError.problems` holds), as a
-program in Rust that places rows says them with its own; an error that is no
-problem of the rows' own comes back as the class that Python raised it of and
-its words (`Failure`). *Rejected:* checks that format their own messages (each
-would need the rows' sources and their listing); numbering the problems among
-the rows of transistors and taps only (the numbers would skip the passive rows);
-the result carrying the rendered words (another caller's rows would be written
-as Python writes them); rendering them in Python, as `DeclarationError` did
-until proposals/done/procedural_layouts.md's step 2a (a program that places rows
+and the frame's name and index; or, when more than one frame of `place_frames`
+fails together, each affected frame's own in `Problems.frames`, which `rendered`
+lists in frame order after the problem lines), and native.py has the crate say
+them with the declarations that it placed (`rendered`, and `numbered`, the
+problems with their paths among all the frame's rows, which
+`DeclarationError.problems` holds), as a program in Rust that places rows says
+them with its own; an error that is no problem of the rows' own comes back as
+the class that Python raised it of and its words (`Failure`). Planned
+finger-width refusals (for ordinary contacts, butted diffusion runs and butted
+taps, checked after declaration validation and planning) are carried as these
+same structured `Problem`s rather than pre-formatted text. *Rejected:* checks
+that format their own messages (each would need the rows' sources and their
+listing); numbering the problems among the rows of transistors and taps only
+(the numbers would skip the passive rows); the result carrying the rendered
+words (another caller's rows would be written as Python writes them); rendering
+them in Python, as `DeclarationError` did until
+proposals/done/procedural_layouts.md's step 2a (a program that places rows
 without Python would write them again).
 
 **The placement computes as another language can, to the bit: lengths and their
@@ -1791,12 +1797,21 @@ over every character), while reading a frame's name after its leading ASCII
 letter or `_` by Rust's `char::is_alphanumeric() || '_'` rather than CPython
 3.12's frozen Unicode 15.0.0 `\w` table (so no frame name accepted before is
 refused apart from Unicode-version deltas, without carrying a CPython character
-table); and a row's widths are checked as sorted unique widths
-(`building::Widths::of`), so that the narrowest too-narrow width is reported
-first deterministically. *Rejected:* `math.hypot` and `np.hypot` (libm's and
-Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
-needn't round correctly); `Fraction` (no such type in Rust's standard library);
-`np.argpartition` (its ties fall as its algorithm leaves them).
+table); and a row's widths are passed sorted and unique (`building::Widths::of`)
+for gate-head clearance and as the low-level contact guard, while placement
+(`native::place` and `native::place_frames`) validates and plans every frame
+first and then checks every planned transistor row's finger widths via
+`mos::narrow_fingers` (covering ordinary contacts, butted diffusion runs and
+butted taps' own edge and contact limits), refusing once with structured
+`Problem`s for every offending device across all rows and frames in
+deterministic order (frame order, row order, left-to-right first-appearance
+order within each row, upgraded to the strictest limit when a device appears
+more than once in a row), rather than stopping at the narrowest width inside
+`mos::contact_column` without naming the row or device. *Rejected:* `math.hypot`
+and `np.hypot` (libm's and Python's own algorithms, which round otherwise);
+`** 0.5` (libm's pow, which needn't round correctly); `Fraction` (no such type
+in Rust's standard library); `np.argpartition` (its ties fall as its algorithm
+leaves them).
 
 **The placement moves no row or frame further than 2^53 nm from its origin, and
 refuses a gap or a rail that would, so that its sums of a declaration's lengths

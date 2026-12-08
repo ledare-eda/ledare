@@ -403,6 +403,219 @@ fn apart(
     Ok(ceil(gap, even)? * even)
 }
 
+/// The narrowest finger width that holds a column of `contact`-sized
+/// contacts with `enclosure` on both ends (`contact + 2 * enclosure`).
+fn contact_column_width(contact: i64, enclosure: i64) -> Result<i64> {
+    plus(contact, times(2, enclosure)?)
+}
+
+/// The effective contact enclosure in a butted diffusion run or tap: the
+/// layer's own contact end enclosure or the butted implant-to-contact space,
+/// whichever is larger.
+fn butted_enclosure(enclosure: i64, rules: &pdk_rust_proto::ledare::ButtedTapLayout) -> i64 {
+    enclosure.max(rules.contact_space_nm)
+}
+
+/// The narrowest finger width that holds a contact column on `tech`:
+/// a contact's size and diffusion's end enclosure on both sides.
+pub fn least_contact_width(tech: &Tech) -> Result<i64> {
+    let contact = cut(tech, "contact")?.size_nm;
+    let ends = tech.enclosure("diff", "contact")?.ends;
+    contact_column_width(contact, ends)
+}
+
+/// The least finger widths that a butted row requires on `tech`: diffusion's
+/// end enclosure in a butted run, the run's contact column, the butting edge
+/// length, and the butted tap's own contact column.
+struct ButtedWidthLimits {
+    diff_ends: i64,
+    run: i64,
+    edge: i64,
+    tap_ends: i64,
+    tap_contacts: i64,
+}
+
+fn butted_width_limits(tech: &Tech) -> Result<ButtedWidthLimits> {
+    let rules = butted_rules(tech)?;
+    let contact = cut(tech, "contact")?.size_nm;
+    let diff_ends = butted_enclosure(tech.enclosure("diff", "contact")?.ends, rules);
+    let tap_ends = butted_enclosure(tech.enclosure("tap", "contact")?.ends, rules);
+    Ok(ButtedWidthLimits {
+        diff_ends,
+        run: contact_column_width(contact, diff_ends)?,
+        edge: rules.edge_length_nm,
+        tap_ends,
+        tap_contacts: contact_column_width(contact, tap_ends)?,
+    })
+}
+
+/// Verify that a butted row has PDK rules for butted taps and at least one
+/// outer end on its body net `bulk`, matching `mos_row`'s own refusals.
+pub fn check_butted_row(tech: &Tech, groups: &[Group], dummies: i64, has_axis: bool) -> Result<()> {
+    butted_rules(tech)?;
+    check_butted_ends(groups, dummies, has_axis)
+}
+
+/// Verify that a butted row has at least one outer end on its body net.
+/// When `dummies != 0`, outer ends are synthesized dummies (reported as
+/// `"the dummies' on {net}"`, matching `mos_row`).
+fn check_butted_ends(groups: &[Group], dummies: i64, has_axis: bool) -> Result<()> {
+    if groups.is_empty() {
+        return Ok(());
+    }
+    let bulk = &groups[0].b;
+    let mut ends: Vec<(&Group, &str)> = vec![(&groups[0], groups[0].first()?)];
+    if !has_axis {
+        ends.push((&groups[groups.len() - 1], groups[groups.len() - 1].last()?));
+    }
+    if ends.iter().all(|(_, net)| *net != bulk) {
+        let named: Vec<String> = ends
+            .iter()
+            .map(|(g, net)| {
+                if dummies != 0 || g.device.is_empty() {
+                    format!("the dummies' on {net}")
+                } else {
+                    format!("{}'s on {net}", g.device)
+                }
+            })
+            .collect();
+        return Err(Error::Mos(format!(
+            "a butted row's outer ends are {}; a butted tap butts a source on its body's net, {bulk}, at an outer end",
+            named.join(" and ")
+        )));
+    }
+    Ok(())
+}
+
+/// Each group's diffusion run in `groups` (separated by `between`) and the
+/// runs that butt a tap when `butted` is true: the first run where the left
+/// end is on the bulk, and the last where the right end is and there is no
+/// symmetry axis.
+fn diffusion_runs(
+    groups: &[Group],
+    between: &[String],
+    butted: bool,
+    has_axis: bool,
+) -> Result<(Vec<usize>, BTreeSet<usize>, bool, bool)> {
+    let count = groups.len();
+    let mut runs: Vec<usize> = vec![0];
+    for k in 1..count {
+        let sharing = shares(&groups[k - 1], &groups[k], &between[k - 1])?;
+        runs.push(runs[k - 1] + usize::from(!sharing));
+    }
+    let mut butted_runs: BTreeSet<usize> = BTreeSet::new();
+    let mut left_butted = false;
+    let mut right_butted = false;
+    if butted {
+        let bulk = &groups[0].b;
+        if groups[0].first()? == bulk {
+            left_butted = true;
+            butted_runs.insert(0);
+        }
+        if !has_axis && groups[count - 1].last()? == bulk {
+            right_butted = true;
+            butted_runs.insert(runs[count - 1]);
+        }
+    }
+    Ok((runs, butted_runs, left_butted, right_butted))
+}
+
+/// Why a group's finger width in a planned row is too narrow on a PDK, with
+/// the strictest width limit that applies to that group's place in the row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NarrowFinger {
+    pub group: usize,
+    pub device: String,
+    pub width: i64,
+    pub least: i64,
+    pub reason: String,
+}
+
+/// Every group in `groups` whose fingers are too narrow for its contacts or
+/// its butted tap on `tech`, in group order, each with the strictest limit
+/// that applies to its run and end position.
+pub fn narrow_fingers(
+    tech: &Tech,
+    groups: &[Group],
+    marks: &[String],
+    butted: bool,
+    has_axis: bool,
+) -> Result<Vec<NarrowFinger>> {
+    if groups.is_empty() {
+        return Ok(Vec::new());
+    }
+    let owned;
+    let between: &[String] = if marks.is_empty() {
+        owned = vec![String::new(); groups.len() - 1];
+        &owned
+    } else if marks.len() + 1 == groups.len() {
+        marks
+    } else {
+        return Err(Error::Mos(format!(
+            "marks has {} entries, need {}",
+            marks.len(),
+            groups.len() - 1
+        )));
+    };
+    let ordinary = least_contact_width(tech)?;
+    let butted_limits = if butted {
+        Some(butted_width_limits(tech)?)
+    } else {
+        None
+    };
+    let (runs, butted_runs, left_butted, right_butted) =
+        diffusion_runs(groups, between, butted, has_axis)?;
+    let last = groups.len() - 1;
+    let mut found: Vec<NarrowFinger> = Vec::new();
+    for (k, g) in groups.iter().enumerate() {
+        let mut least = ordinary;
+        let mut reason = format!(
+            "too narrow for contacts on {} (at least {ordinary} nm)",
+            tech.name()
+        );
+        if let Some(ref limits) = butted_limits {
+            if butted_runs.contains(&runs[k]) && limits.run > least {
+                least = limits.run;
+                reason = format!(
+                    "too narrow for the contacts of a butted run of diffusion on {}, \
+                     each within it by {} nm (at least {} nm)",
+                    tech.name(),
+                    limits.diff_ends,
+                    limits.run
+                );
+            }
+            if (k == 0 && left_butted) || (k == last && right_butted) {
+                if limits.tap_contacts > least {
+                    least = limits.tap_contacts;
+                    reason = format!(
+                        "too narrow for a butted tap's contacts on {} (at least {} nm)",
+                        tech.name(),
+                        limits.tap_contacts
+                    );
+                }
+                if limits.edge > least {
+                    least = limits.edge;
+                    reason = format!(
+                        "too narrow to butt a tap on {} (a butting edge is at least {} nm)",
+                        tech.name(),
+                        limits.edge
+                    );
+                }
+            }
+        }
+        if g.width < least {
+            found.push(NarrowFinger {
+                group: k,
+                device: g.device.clone(),
+                width: g.width,
+                least,
+                reason,
+            });
+        }
+    }
+    Ok(found)
+}
+
 /// The pitches of rows of gates `length` long.
 pub fn dimensions(tech: &Tech, least: LeastRows, length: i64) -> Result<Dimensions> {
     let contact = cut(tech, "contact")?.size_nm;
@@ -465,11 +678,11 @@ fn contact_column(
     d: &Dimensions,
     net: &str,
 ) -> Result<Vec<Shape>> {
-    if width < d.contact + 2 * d.diff_ends {
+    let least = contact_column_width(d.contact, d.diff_ends)?;
+    if width < least {
         return Err(Error::Mos(format!(
-            "fingers {width} nm wide are too narrow for contacts on {} (at least {} nm)",
-            tech.name(),
-            d.contact + 2 * d.diff_ends
+            "fingers {width} nm wide are too narrow for contacts on {} (at least {least} nm)",
+            tech.name()
         )));
     }
     let x0 = minus(x, floor(d.contact, 2)?)?;
@@ -652,11 +865,11 @@ fn butted_rules(tech: &Tech) -> Result<&pdk_rust_proto::ledare::ButtedTapLayout>
 /// every side, and so a diffusion's end as long as holds its column so. A
 /// MosError where the PDK gives no rules for butted taps.
 pub fn butted_dimensions(tech: &Tech, d: &Dimensions) -> Result<Dimensions> {
-    let figure = butted_rules(tech)?.contact_space_nm;
-    let sides = d.diff_sides.max(figure);
+    let rules = butted_rules(tech)?;
+    let sides = butted_enclosure(d.diff_sides, rules);
     Ok(Dimensions {
         diff_sides: sides,
-        diff_ends: d.diff_ends.max(figure),
+        diff_ends: butted_enclosure(d.diff_ends, rules),
         end: d
             .end
             .max(tech.snap_up(d.contact_to_gate + d.contact + sides)?),
@@ -723,30 +936,20 @@ fn butted_tap(
     net: &str,
     region: &[Shape],
 ) -> Result<Rect> {
-    let rules = tech
-        .pdk()
-        .layout
-        .mos
-        .butted
-        .as_option()
-        .cloned()
-        .unwrap_or_default();
-    if width < rules.edge_length_nm {
+    let limits = butted_width_limits(tech)?;
+    if width < limits.edge {
         return Err(Error::Mos(format!(
             "fingers {width} nm wide are too narrow to butt a tap on {} (a butting edge is at least {} nm)",
             tech.name(),
-            rules.edge_length_nm
+            limits.edge
         )));
     }
-    let enclosure = tech
-        .enclosure("tap", "contact")?
-        .ends
-        .max(rules.contact_space_nm);
-    if width < d.contact + 2 * enclosure {
+    let enclosure = limits.tap_ends;
+    if width < limits.tap_contacts {
         return Err(Error::Mos(format!(
             "fingers {width} nm wide are too narrow for a butted tap's contacts on {} (at least {} nm)",
             tech.name(),
-            d.contact + 2 * enclosure
+            limits.tap_contacts
         )));
     }
     let x0 = if left {
@@ -1087,20 +1290,8 @@ fn drawn(
     // Each group's run of diffusion, and whether a tap butts it: the first
     // run where the left end is on the bulk, the last where the right end
     // is, but at an axis.
-    let mut runs: Vec<usize> = vec![0];
-    for k in 1..count {
-        let sharing = shares(&groups[k - 1], &groups[k], &between[k - 1])?;
-        runs.push(runs[k - 1] + usize::from(!sharing));
-    }
-    let mut butted_runs: BTreeSet<usize> = BTreeSet::new();
-    if options.butted {
-        if groups[0].first()? == bulk {
-            butted_runs.insert(0);
-        }
-        if axis.is_none() && groups[count - 1].last()? == bulk {
-            butted_runs.insert(runs[count - 1]);
-        }
-    }
+    let (runs, butted_runs, _, _) =
+        diffusion_runs(&groups, &between, options.butted, axis.is_some())?;
     let bd = if options.butted {
         butted_dimensions(tech, &d)?
     } else {
@@ -1129,7 +1320,7 @@ fn drawn(
     if options.butted {
         let found = butt(tech, &bd)?;
         butt_found = Some(found);
-        let least_width = bd.contact + 2 * bd.diff_ends;
+        let least_width = contact_column_width(bd.contact, bd.diff_ends)?;
         if let Some(narrow) = groups
             .iter()
             .enumerate()
@@ -1166,26 +1357,7 @@ fn drawn(
         }
     };
     if butt_found.is_some() {
-        let mut ends: Vec<(&Group, &str)> = vec![(&groups[0], groups[0].first()?)];
-        if axis.is_none() {
-            ends.push((&groups[count - 1], groups[count - 1].last()?));
-        }
-        if ends.iter().all(|(_, net)| *net != bulk) {
-            let named: Vec<String> = ends
-                .iter()
-                .map(|(g, net)| {
-                    if g.device.is_empty() {
-                        format!("the dummies' on {net}")
-                    } else {
-                        format!("{}'s on {net}", g.device)
-                    }
-                })
-                .collect();
-            return Err(Error::Mos(format!(
-                "a butted row's outer ends are {}; a butted tap butts a source on its body's net, {bulk}, at an outer end",
-                named.join(" and ")
-            )));
-        }
+        check_butted_ends(&groups, 0, axis.is_some())?;
     }
     let mut butts: Vec<Rect> = Vec::new();
 

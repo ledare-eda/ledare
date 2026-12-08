@@ -2759,3 +2759,103 @@ fn a_shared_region_s_lone_cuts_are_the_wider_group_s() {
         ]
     );
 }
+
+/// `mos::narrow_fingers` enforces the butted tap's own contact-enclosure and
+/// edge-length limits at the butted ends, the butted diffusion-run limit on
+/// shared neighbours in a butted run, and the ordinary contact limit on
+/// runs separated by `/`.
+#[test]
+fn narrow_fingers_checks_butted_tap_enclosure_and_edge_limits_at_ends() {
+    let mk = |device: &str, s: &str, d: &str, width: i64| Group {
+        device: device.into(),
+        d: d.into(),
+        g: "g".into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_03v3".into(),
+        device_class: "core".into(),
+        polarity: mos::NMOS,
+        width,
+        length: 280,
+        fingers: 1,
+        flipped: false,
+        dummy: false,
+        matched: false,
+    };
+
+    // Case 1: tap-over-contact enclosure (150 nm -> 520 nm) exceeds the
+    // butted diffusion-run limit (420 nm).
+    let mut pdk = descriptor("gf180mcuD");
+    for rule in &mut pdk.layout.get_or_insert_default().rules {
+        if rule.layer == "tap" && rule.other == "contact" {
+            rule.enclosure_nm = Some(150);
+            rule.end_enclosure_nm = Some(150);
+        }
+    }
+    let t_tap = Tech::new(pdk).unwrap();
+    // M1 (480 nm, left end on vss) ~ M2 (400 nm, same butted run) / M3 (360 nm, middle) / M4 (480 nm, right end on vss)
+    let groups = [
+        mk("M1", "vss", "n1", 480),
+        mk("M2", "n1", "n2", 400),
+        mk("M3", "n3", "n4", 360),
+        mk("M4", "n5", "vss", 480),
+    ];
+    let marks = vec![mos::SHARE.into(), mos::BREAK.into(), mos::BREAK.into()];
+    let found = mos::narrow_fingers(&t_tap, &groups, &marks, true, false).unwrap();
+    assert_eq!(
+        found,
+        vec![
+            mos::NarrowFinger {
+                group: 0,
+                device: "M1".into(),
+                width: 480,
+                least: 520,
+                reason: "too narrow for a butted tap's contacts on gf180mcuD (at least 520 nm)"
+                    .into(),
+            },
+            mos::NarrowFinger {
+                group: 1,
+                device: "M2".into(),
+                width: 400,
+                least: 420,
+                reason: "too narrow for the contacts of a butted run of diffusion on gf180mcuD, \
+                         each within it by 100 nm (at least 420 nm)"
+                    .into(),
+            },
+            mos::NarrowFinger {
+                group: 3,
+                device: "M4".into(),
+                width: 480,
+                least: 520,
+                reason: "too narrow for a butted tap's contacts on gf180mcuD (at least 520 nm)"
+                    .into(),
+            },
+        ]
+    );
+
+    // Case 2: butted edge_length_nm (560 nm) exceeds both butted-run (420 nm)
+    // and tap-contact (420 nm) limits at the butted end.
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout
+        .get_or_insert_default()
+        .mos
+        .get_or_insert_default()
+        .butted
+        .get_or_insert_default()
+        .edge_length_nm = 560;
+    let t_edge = Tech::new(pdk).unwrap();
+    let end_groups = [mk("M1", "vss", "n1", 500), mk("M2", "n1", "n2", 420)];
+    let found =
+        mos::narrow_fingers(&t_edge, &end_groups, &[mos::SHARE.into()], true, false).unwrap();
+    assert_eq!(
+        found,
+        vec![mos::NarrowFinger {
+            group: 0,
+            device: "M1".into(),
+            width: 500,
+            least: 560,
+            reason: "too narrow to butt a tap on gf180mcuD (a butting edge is at least 560 nm)"
+                .into(),
+        }]
+    );
+}

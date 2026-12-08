@@ -287,10 +287,21 @@ pub struct Given<'a> {
     pub units: &'a BTreeMap<String, i64>,
 }
 
+/// One frame's structured row problems, with the frame's name ("" where one
+/// frame is placed) and its index among the frames.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrameProblems {
+    pub problems: Vec<Problem>,
+    pub frame: String,
+    pub index: usize,
+}
+
 /// Why the rows can't be placed: the rows' own problems of one frame's
-/// rows of transistors and taps (`checking::native_problems`), with the
-/// frame's name, "" where one frame is placed, and its index; or an error
-/// of the stages', a `RowsError` among them.
+/// rows of transistors and taps (`checking::native_problems` or planned
+/// finger-width checks), with the frame's name, "" where one frame is
+/// placed, and its index; multiple frames' problems when more than one
+/// frame of `place_frames` fails together; or an error of the stages', a
+/// `RowsError` among them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Problems {
@@ -298,6 +309,7 @@ pub enum Failure {
         frame: String,
         index: usize,
     },
+    FramesProblems(Vec<FrameProblems>),
     Error(Error),
     /// Another of Python's errors, by its class's name, with its words.
     Raised(&'static str, String),
@@ -3106,6 +3118,102 @@ fn tap_nets<'r>(rows: impl IntoIterator<Item = &'r Native>) -> impl Iterator<Ite
     })
 }
 
+/// A frame whose declarations have been validated and whose transistor and
+/// tap rows have been planned, ready for width checking and drawing.
+struct PreparedFrame<'r> {
+    rows: &'r [Native],
+    cells: Vec<&'r CellRow>,
+    passive: Vec<&'r Native>,
+    rising: BTreeSet<usize>,
+    words: Vec<(String, String)>,
+    rail_widths: Vec<(String, i64)>,
+    actual: Vec<i64>,
+    stated_words: Vec<String>,
+    stated: Vec<Gap>,
+    instance_rows: Vec<Named<'r>>,
+    pairs: Vec<cells::Pairs>,
+    drawings: Vec<(String, Drawing)>,
+    spaces: Vec<(String, Vec<(String, i64)>)>,
+    planned: Vec<planning::Row>,
+    meets: &'r [Meet],
+    frame: String,
+    index: usize,
+}
+
+/// Check every planned transistor row in `prepared` for fingers too narrow
+/// for their contacts or butted taps on `tech`, returning structured
+/// [`Problem`]s in declaration row order and left-to-right first-appearance
+/// order within each row (upgrading a repeated device's problem to its
+/// strictest limit in that row).
+fn check_frame_widths(tech: &Tech, prepared: &PreparedFrame<'_>) -> Result<Vec<Problem>> {
+    let mut problems: Vec<Problem> = Vec::new();
+    // `prepared.planned` stands in reverse order of `prepared.cells` (bottom up).
+    for (cell_index, row) in prepared.planned.iter().rev().enumerate() {
+        let planning::Row::Mos(plan) = row else {
+            continue;
+        };
+        // Record every device's first appearance in left-to-right declaration
+        // order across the full planned row so repeated devices keep their
+        // declaration order even when an earlier occurrence passes and a
+        // later one fails.
+        let mut order: Vec<String> = Vec::new();
+        let mut first_seen: BTreeSet<String> = BTreeSet::new();
+        let mut note = |device: &str| {
+            if first_seen.insert(device.to_string()) {
+                order.push(device.to_string());
+            }
+        };
+        if plan.symmetric {
+            for g in &plan.groups {
+                note(&g.device);
+            }
+            for g in plan.images.iter().rev() {
+                note(&g.device);
+            }
+        } else {
+            for g in &plan.groups {
+                note(&g.device);
+            }
+        }
+        let mut strictest: BTreeMap<String, mos::NarrowFinger> = BTreeMap::new();
+        let mut record = |found: mos::NarrowFinger| match strictest.get_mut(&found.device) {
+            Some(existing) if found.least > existing.least => *existing = found,
+            Some(_) => {}
+            None => {
+                strictest.insert(found.device.clone(), found);
+            }
+        };
+        if plan.symmetric {
+            for found in mos::narrow_fingers(tech, &plan.groups, &plan.marks, plan.butted, true)? {
+                record(found);
+            }
+            for found in mos::narrow_fingers(tech, &plan.images, &plan.marks, plan.butted, true)?
+                .into_iter()
+                .rev()
+            {
+                record(found);
+            }
+        } else {
+            for found in mos::narrow_fingers(tech, &plan.groups, &plan.marks, plan.butted, false)? {
+                record(found);
+            }
+        }
+        for device in order {
+            if let Some(found) = strictest.remove(&device) {
+                problems.push(Problem {
+                    path: format!("rows[{cell_index}]"),
+                    wrong: format!(
+                        "{} has fingers {} nm wide, {}",
+                        found.device, found.width, found.reason
+                    ),
+                    valid: format!("widen its fingers to at least {} nm", found.least),
+                });
+            }
+        }
+    }
+    Ok(problems)
+}
+
 /// Validate and place one frame's rows (native.py's `_place`), with the
 /// meets between its rows of cells, and its rows that its symmetry
 /// statements make each other's images held to be mirror images as drawn
@@ -3123,6 +3231,44 @@ fn place_frame(
     frame: &str,
     index: usize,
 ) -> Placing<Placement> {
+    let prepared = prepare_frame(
+        given,
+        rows,
+        gaps,
+        stated,
+        rail_widths,
+        meets,
+        images,
+        what,
+        frame,
+        index,
+    )?;
+    let problems = check_frame_widths(given.tech, &prepared)?;
+    if !problems.is_empty() {
+        return Err(Failure::Problems {
+            problems,
+            frame: prepared.frame,
+            index: prepared.index,
+        });
+    }
+    finish_frame(given, prepared)
+}
+
+/// Validate one frame's declarations, draw its passive and instance rows,
+/// and plan its transistor and tap rows.
+#[allow(clippy::too_many_arguments)]
+fn prepare_frame<'r>(
+    given: &Given<'_>,
+    rows: &'r [Native],
+    gaps: &[StatedGap],
+    stated: Option<&[StatedGap]>,
+    rail_widths: &[(String, Value)],
+    meets: &'r [Meet],
+    images: &[RowImage],
+    what: &str,
+    frame: &str,
+    index: usize,
+) -> Placing<PreparedFrame<'r>> {
     let tech = given.tech;
     let mut names: BTreeSet<String> = BTreeSet::new();
     for row in rows {
@@ -3388,11 +3534,7 @@ fn place_frame(
     }
     units_counted(given, &unit_rows, what)?;
     check_images(given, rows, images, &drawings, what)?;
-    let mut planned: Vec<planning::Row> = Vec::new();
-    let mut built_cells: Vec<mos::Row> = Vec::new();
-    let mut plans: Vec<(String, MosRow)> = Vec::new();
-    let columns: Vec<(String, rings::Columns)>;
-    if !cells.is_empty() {
+    let planned: Vec<planning::Row> = if !cells.is_empty() {
         let owned_cells: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
         let (device_image, net_image) =
             mirroring::mirror_map(&owned_cells, given.devices).map_err(Error::Rows)?;
@@ -3404,7 +3546,73 @@ fn place_frame(
             current: given.current,
             grounds: given.grounds,
         };
-        planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
+        let planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
+        // Reject forbidden nested n-well guard rings and ineligible butted
+        // rows before aggregating finger-width problems, so neither is hidden
+        // behind a widening hint that leaves the frame unplaceable.
+        holes(tech, &planned)?;
+        for row in planned.iter().rev() {
+            if let planning::Row::Mos(plan) = row
+                && plan.butted
+            {
+                mos::check_butted_row(tech, &plan.groups, plan.dummies, plan.symmetric)?;
+                if plan.symmetric {
+                    mos::check_butted_row(tech, &plan.images, plan.dummies, true)?;
+                }
+            }
+        }
+        planned
+    } else {
+        Vec::new()
+    };
+    Ok(PreparedFrame {
+        rows,
+        cells,
+        passive,
+        rising,
+        words,
+        rail_widths,
+        actual,
+        stated_words,
+        stated,
+        instance_rows,
+        pairs,
+        drawings,
+        spaces,
+        planned,
+        meets,
+        frame: frame.to_string(),
+        index,
+    })
+}
+
+/// Build, stack, and finish one prepared frame's rows.
+fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Placement> {
+    let tech = given.tech;
+    let PreparedFrame {
+        rows,
+        cells,
+        passive,
+        rising,
+        words,
+        rail_widths,
+        actual,
+        stated_words,
+        stated,
+        instance_rows,
+        pairs,
+        drawings,
+        spaces,
+        mut planned,
+        meets,
+        frame,
+        index,
+    } = prepared;
+    let frame = frame.as_str();
+    let mut built_cells: Vec<mos::Row> = Vec::new();
+    let mut plans: Vec<(String, MosRow)> = Vec::new();
+    let columns: Vec<(String, rings::Columns)>;
+    if !cells.is_empty() {
         // Each transistor row's regions without a contact, once its groups
         // are planned: by rules 1 to 7, of the block's series nodes that no
         // tap row takes, then kept where a matched group would stand
@@ -3418,7 +3626,6 @@ fn place_frame(
             }
         }
         uncontacted::alike(&mut judged, &given.uncontacted.matched)?;
-        holes(tech, &planned)?;
         let widths: Vec<building::Widths> = planned
             .iter()
             .filter_map(|r| match r {
@@ -4739,7 +4946,10 @@ fn frames_placed(
         uncontacted: &narrowed,
         ..*given
     };
-    let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
+    // Validate and plan every frame before aggregating finger-width problems
+    // across all frames, so declaration and planning errors are never hidden
+    // by a geometry failure in an earlier frame.
+    let mut prepared: Vec<PreparedFrame<'_>> = Vec::with_capacity(frames.len());
     for (k, f) in frames.iter().enumerate() {
         let own: Vec<(String, Value)> = rail_widths
             .iter()
@@ -4754,7 +4964,7 @@ fn frames_placed(
         let found = match at {
             Some(at) => {
                 let gaps: Vec<StatedGap> = at[k].iter().map(|&nm| StatedGap::Nm(nm)).collect();
-                place_frame(
+                prepare_frame(
                     given,
                     &f.rows,
                     &gaps,
@@ -4767,7 +4977,7 @@ fn frames_placed(
                     k,
                 )
             }
-            None => place_frame(
+            None => prepare_frame(
                 given,
                 &f.rows,
                 &f.gaps,
@@ -4780,7 +4990,33 @@ fn frames_placed(
                 k,
             ),
         };
-        placed.push(found?);
+        prepared.push(found?);
+    }
+    let mut width_problems: Vec<FrameProblems> = Vec::new();
+    for p in &prepared {
+        let problems = check_frame_widths(tech, p)?;
+        if !problems.is_empty() {
+            width_problems.push(FrameProblems {
+                problems,
+                frame: p.frame.clone(),
+                index: p.index,
+            });
+        }
+    }
+    if !width_problems.is_empty() {
+        if width_problems.len() == 1 {
+            let one = width_problems.pop().expect("one frame with problems");
+            return Err(Failure::Problems {
+                problems: one.problems,
+                frame: one.frame,
+                index: one.index,
+            });
+        }
+        return Err(Failure::FramesProblems(width_problems));
+    }
+    let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
+    for p in prepared {
+        placed.push(finish_frame(given, p)?);
     }
     let least: Vec<i64> = stated.iter().map(StatedGap::nm).collect();
     let first = placed[0].clone();

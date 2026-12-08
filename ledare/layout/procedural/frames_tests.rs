@@ -730,3 +730,55 @@ fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
         );
     }
 }
+
+#[test]
+fn multi_frame_narrow_fingers_report_both_frames_in_procedural_layout() {
+    use circuit_rust_proto::ledare::device;
+
+    use crate::Inputs;
+    use crate::testing::{NAME, package, parameters, pdk, rendered};
+
+    let mut circuit = package();
+    for m in &mut circuit.modules {
+        let Some(module::Body::Netlist(ref mut body)) = m.body else {
+            continue;
+        };
+        for d in &mut body.devices {
+            if let Some(device::Kind::Mosfet(ref mut mos)) = d.kind {
+                if d.name == "M1" {
+                    mos.finger_width_nm = 220;
+                } else if d.name == "M3" {
+                    mos.finger_width_nm = 250;
+                }
+            }
+        }
+    }
+    let text = program(&format!(
+        "{FRAMES}place_rows([left, right], align = \"top\")\n"
+    ));
+    let given = Inputs::new(NAME, text.clone(), parameters(), circuit, pdk()).expect("inputs");
+    let shown = rendered(&text, &given);
+    assert!(
+        !shown.contains("a fault of Ledare's"),
+        "expected structured multi-frame width diagnostics, got:\n{shown}"
+    );
+    assert!(
+        shown.contains(
+            "M1 has fingers 220 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); \
+             widen its fingers to at least 360 nm"
+        ),
+        "missing M1 diagnostic:\n{shown}"
+    );
+    assert!(
+        shown.contains(
+            "M3 has fingers 250 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); \
+             widen its fingers to at least 360 nm"
+        ),
+        "missing M3 diagnostic:\n{shown}"
+    );
+    assert!(
+        shown.contains("Rows of frame('left', ...):")
+            && shown.contains("Rows of frame('right', ...):"),
+        "missing per-frame row listings:\n{shown}"
+    );
+}

@@ -707,6 +707,64 @@ fn a_frames_problems_are_within_it() {
 }
 
 #[test]
+fn multi_frame_problems_render_and_number_within_each_frame() {
+    let loads = Native::Resistors(Resistors {
+        left: vec!["R1".into()],
+        right: None,
+        name: Value::Str("loads".into()),
+        tap: Value::Str("down".into()),
+        flipped: Value::Tuple(Vec::new()),
+        flipped_names: Vec::new(),
+        turned: Vec::new(),
+        source: Some("a.py:5".into()),
+    });
+    let declared = message::Declarations {
+        frames: vec![
+            declared_frame("left", &[loads, row_of_pair("pair_l", "a.py:9")]),
+            declared_frame("right", &[row_of_pair("pair_r", "b.py:2")]),
+        ],
+        ..Default::default()
+    };
+    let problems = message::Problems {
+        frames: vec![
+            message::FrameProblems {
+                problems: vec![problem("rows[0]", "left wrong", "left valid")],
+                frame: "left".into(),
+                index: 0,
+                ..Default::default()
+            },
+            message::FrameProblems {
+                problems: vec![problem("rows[0]", "right wrong", "right valid")],
+                frame: "right".into(),
+                index: 1,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        rendered(&problems, &declared),
+        [
+            "a.py:9: row(\"M1 | M2\", sd=\"up\", name=\"pair_l\"): left wrong; left valid",
+            "b.py:2: row(\"M1 | M2\", sd=\"up\", name=\"pair_r\"): right wrong; right valid",
+            "",
+            "Rows of frame('left', ...):",
+            "    resistors('R1', name='loads', tap='down'),  # frames[0].rows[0]",
+            "    row(\"M1 | M2\", sd=\"up\", name=\"pair_l\"),  # frames[0].rows[1]",
+            "",
+            "Rows of frame('right', ...):",
+            "    row(\"M1 | M2\", sd=\"up\", name=\"pair_r\"),  # frames[1].rows[0]",
+        ]
+        .join("\n")
+    );
+    let paths: Vec<String> = numbered(&problems, &declared)
+        .into_iter()
+        .map(|p| p.path)
+        .collect();
+    assert_eq!(paths, ["frames[0].rows[1]", "frames[1].rows[0]"]);
+}
+
+#[test]
 fn a_row_without_a_source_is_named_by_its_declaration_alone() {
     let declared = message::Declarations {
         frames: vec![declared_frame(
