@@ -1074,6 +1074,7 @@ build_test(
     alias(
         name = "parent_elsewhere" + suffix,
         actual = ":parent" + suffix,
+        tags = ["manual"] if suffix == "_block_under_test_files" else [],
         visibility = [
             "//ledare:__pkg__",
             "//ledare/tests/estimates_test/elsewhere:__pkg__",
@@ -1081,6 +1082,7 @@ build_test(
     )
     for suffix in [
         "",
+        "_block_under_test_files",
         "_facts",
         "_measurement_types",
         "_schematic",
