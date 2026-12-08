@@ -11,8 +11,9 @@
 // drawing, lies in it, so that a minimum over the box bounds every drawing. A
 // solve whose result puts such a column beyond half the box is a fault of the
 // model, as no coordinate of a layout comes near it. Every solve runs with
-// presolve but without its dual reductions, within work limits that are the
-// same on every machine, a call's own (SolveLimits); a build's run on one
+// presolve but without its dual reductions or probing, within work limits that
+// are the same on every machine, a call's own (SolveLimits); a build's run on
+// one
 // worker, and a tool's may give Solve's lead objectives and binary tie runs
 // more where binaries are open, Minimize, Narrow and coordinate ties always on
 // one; an optimum counts only where CP-SAT's integer bound equals it exactly,
@@ -245,6 +246,10 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
 // CP-SAT is given, a tool's above a build's too.
 std::optional<SolveLimits> SolveParametersOf(double budget, double spent,
                                              const SolveLimits& limits);
+
+// The `cp_model_probing_level` that CP-SAT's parameters set for `limits` and
+// `parallel`, read back from the parameters themselves. A seam for the tests.
+int32_t SolveProbingLevelOf(const SolveLimits& limits, bool parallel);
 
 }  // namespace ledare::routing
 

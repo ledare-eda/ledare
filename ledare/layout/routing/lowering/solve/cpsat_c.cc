@@ -279,6 +279,19 @@ int32_t LedareCpsatSolveParametersOf(double budget, double spent,
   }
 }
 
+int32_t LedareCpsatSolveProbingLevelOf(LedareCpsatSolveLimits limits,
+                                       int32_t parallel,
+                                       int32_t* probing_level) {
+  namespace routing = ::ledare::routing;
+  try {
+    *probing_level =
+        routing::SolveProbingLevelOf(routing::LimitsOf(limits), parallel != 0);
+    return 1;
+  } catch (...) {
+    return -1;
+  }
+}
+
 void LedareCpsatFree(LedareCpsatResult* result) {
   delete static_cast<::ledare::routing::Owner*>(result->owner);
   *result = LedareCpsatResult{};

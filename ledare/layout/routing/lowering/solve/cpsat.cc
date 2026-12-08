@@ -361,12 +361,18 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
 
 // Every solve's parameters: one worker unless `parallel` enables `limit`'s
 // workers (Solve's lead objectives and binary tie runs with open binaries), a
-// fixed seed, presolve, the linear relaxation with cuts, and the work limits.
-// Presolve keeps every feasible solution, which leaves out its dual reductions,
-// whose rounds ran to their cap of 1,000 on first solves, narrowing free
-// columns' domains from the box a step at a time: 0.21 s, where the solve
-// without them takes 0.02 s (third_party/ortools/README.md). On one worker,
-// `use_objective_lb_search` stays on: without it, linear scan
+// fixed seed, presolve without dual reductions or probing, the linear
+// relaxation with cuts, and the work limits. Presolve keeps every feasible
+// solution, which leaves out its dual reductions, whose rounds ran to their cap
+// of 1,000 on first solves, narrowing free columns' domains from the box a step
+// at a time: 0.21 s, where the solve without them takes 0.02 s
+// (third_party/ortools/README.md). Presolve probing (`cp_model_probing_level`)
+// is set to 0: with dual reductions already disabled, probing spends
+// substantial deterministic work on the lowering's big-M and difference models
+// without improving optima or conflict cores (-37.9% deterministic work across
+// checked-in block layouts, -23.0% across corpus Narrow calls, and faster
+// freed-order solves). On one worker, `use_objective_lb_search` stays on:
+// without it, linear scan
 // (`MinimizeIntegerVariableWithLinearScanAndLazyEncoding`) can step down a
 // wide ±2^31 box domain one unit per feasible solution with zero conflicts and
 // negligible deterministic time (hanging >1,000 s on `order_row_track_far`).
@@ -391,6 +397,7 @@ SatParameters Parameters(const SolveLimits& limit, bool parallel) {
   parameters.set_use_absl_random(false);
   parameters.set_cp_model_presolve(true);
   parameters.set_keep_all_feasible_solutions_in_presolve(true);
+  parameters.set_cp_model_probing_level(0);
   parameters.set_linearization_level(2);
   if (parallel && limit.workers > 1) {
     // Keep one portfolio worker on objective-LB search to prevent linear-scan
@@ -1795,6 +1802,10 @@ std::optional<SolveLimits> SolveParametersOf(double budget, double spent,
   return SolveLimits{.work = parameters.max_deterministic_time(),
                      .conflicts = parameters.max_number_of_conflicts(),
                      .workers = parameters.num_workers()};
+}
+
+int32_t SolveProbingLevelOf(const SolveLimits& limits, bool parallel) {
+  return Parameters(limits, parallel).cp_model_probing_level();
 }
 
 absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,

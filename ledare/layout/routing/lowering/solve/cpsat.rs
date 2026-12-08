@@ -351,6 +351,24 @@ pub fn solve_parameters_of(
     }
 }
 
+/// The `cp_model_probing_level` that CP-SAT's parameters set for `limits` and
+/// `parallel`, read back from them (cpsat.h's `SolveProbingLevelOf`). A seam
+/// for the tests.
+pub fn solve_probing_level_of(limits: SolveLimits, parallel: bool) -> Result<i32, Fault> {
+    let mut found = -1;
+    // SAFETY: the call writes `found` and reads nothing else of the caller's.
+    match unsafe {
+        ffi::LedareCpsatSolveProbingLevelOf(
+            ffi::SolveLimits::of(limits),
+            i32::from(parallel),
+            &mut found,
+        )
+    } {
+        1 => Ok(found),
+        _ => Err(Fault::Raised("the solver's C++ raised an exception".into())),
+    }
+}
+
 /// cpsat.h's constants as the C++ holds them, which [`BOX`], [`NO_LOWER`],
 /// [`NO_UPPER`], [`WORK_LIMIT`], [`CONFLICT_LIMIT`] and [`WORKERS`] copy,
 /// for the tests that hold the copies to them.
@@ -606,6 +624,11 @@ mod ffi {
             spent: f64,
             limits: SolveLimits,
             parameters: *mut SolveLimits,
+        ) -> i32;
+        pub fn LedareCpsatSolveProbingLevelOf(
+            limits: SolveLimits,
+            parallel: i32,
+            probing_level: *mut i32,
         ) -> i32;
         pub fn LedareCpsatFree(result: *mut Result);
     }

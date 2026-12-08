@@ -15,13 +15,13 @@ calls {
   call: "minimize"
   objective: 1536
   point_sha256: "436bfcd217f4b0eea49c0905ee6154c3eadee5146cf156726f965adef5aff603"
-  work_bits: 4550084985857162254
+  work_bits: 4550807351426864583
 }
 calls {
   layout: "buck_stage_gf180mcuD"
   number: 175
   call: "narrow"
-  work_bits: 4569949952303518464
+  work_bits: 4566965962975141304
   solves: 5
 }
 calls {
@@ -30,13 +30,13 @@ calls {
   call: "minimize"
   objective: 4176
   point_sha256: "34f3e8b156240fdf9a8d55ae30e50d55c77c80d7bd1b50f4efacacf1934db25c"
-  work_bits: 4578436839145069955
+  work_bits: 4578724925884496702
 }
 calls {
   layout: "buck_stage_gf180mcuD"
   number: 362
   call: "narrow"
-  work_bits: 4584860566582796916
+  work_bits: 4582506742187126139
   conflicts: 14
   solves: 2
 }
@@ -46,13 +46,13 @@ calls {
   call: "minimize"
   objective: 6494
   point_sha256: "b254abcba1ac484c59f4c25b343e7a3f9daac656bcaa9f5774182bbcf73d2e29"
-  work_bits: 4565079351864314565
+  work_bits: 4565084504657900284
 }
 calls {
   layout: "buck_stage_gf180mcuD"
   number: 1299
   call: "narrow"
-  work_bits: 4582011918278075469
+  work_bits: 4579344960314708011
   conflicts: 12
   solves: 3
 }
@@ -62,13 +62,13 @@ calls {
   call: "minimize"
   objective: 1536
   point_sha256: "91d4b31c2bea919c17569c94dbed71e13ccf3b4f429c827cfc35766d65838775"
-  work_bits: 4550206388011982007
+  work_bits: 4550927941924945091
 }
 calls {
   layout: "buck_stage_gf180mcuD"
   number: 1433
   call: "narrow"
-  work_bits: 4570003365000863703
+  work_bits: 4567001789900216544
   solves: 4
 }
 calls {
@@ -77,13 +77,13 @@ calls {
   call: "minimize"
   objective: 969
   point_sha256: "5109272c0a5a01251a3752c68a6c76a58f79289d76a9e2949344cde3b6ceac3a"
-  work_bits: 4548428068959580178
+  work_bits: 4549085534843782974
 }
 calls {
   layout: "buck_stage_sky130A"
   number: 331
   call: "narrow"
-  work_bits: 4571020224416458420
+  work_bits: 4567553496224166259
   solves: 5
 }
 calls {
@@ -92,13 +92,13 @@ calls {
   call: "minimize"
   objective: 969
   point_sha256: "a548281b051c203b9eb43e18461e962559869b5ae8429068a28d708ac4749be4"
-  work_bits: 4565722514691982054
+  work_bits: 4564104220973774436
 }
 calls {
   layout: "buck_stage_sky130A"
   number: 457
   call: "narrow"
-  work_bits: 4584946621051169281
+  work_bits: 4581715586074922360
   conflicts: 14
   solves: 4
 }
@@ -108,13 +108,13 @@ calls {
   call: "minimize"
   objective: 969
   point_sha256: "decbee0d494d2801bcadeded696f1683505b491d20c390cd110a85d606e71742"
-  work_bits: 4565722514691982054
+  work_bits: 4564104220973774436
 }
 calls {
   layout: "buck_stage_sky130A"
   number: 792
   call: "narrow"
-  work_bits: 4584946618168865521
+  work_bits: 4581715586074922360
   conflicts: 14
   solves: 4
 }
@@ -124,13 +124,13 @@ calls {
   call: "minimize"
   objective: 969
   point_sha256: "492c241b8f07d1cbacf218d472976bfb0b48618033dcd61f738f4bc95567e07f"
-  work_bits: 4548428068959580178
+  work_bits: 4549085534843782974
 }
 calls {
   layout: "buck_stage_sky130A"
   number: 1005
   call: "narrow"
-  work_bits: 4571020224416458420
+  work_bits: 4567553496224166259
   solves: 5
 }
 calls {
@@ -139,13 +139,13 @@ calls {
   call: "minimize"
   objective: 8992
   point_sha256: "988932d086f40e5bb2cdb55eede02e3246bf7c04cef8acaee372d7e6447dc3d7"
-  work_bits: 4591857285129501400
+  work_bits: 4591913638185826343
 }
 calls {
   layout: "current_dac_gf180mcuD"
   number: 2
   call: "narrow"
-  work_bits: 4587941084372518839
+  work_bits: 4585906160844140965
   conflicts: 13
   solves: 1
 }
@@ -155,13 +155,13 @@ calls {
   call: "minimize"
   objective: -7751
   point_sha256: "e73637da2ef1814ad8a0896febe08bada9947f6785ce475e70247dab5c917003"
-  work_bits: 4560007735278819674
+  work_bits: 4559983743056095782
 }
 calls {
   layout: "current_dac_gf180mcuD"
   number: 63
   call: "narrow"
-  work_bits: 4568946316498670274
+  work_bits: 4566379971006925351
   solves: 1
 }
 calls {
@@ -170,13 +170,13 @@ calls {
   call: "minimize"
   objective: -6214
   point_sha256: "00dad4f40ddd85a842bf4b1c2e7777eea7d0db2f12b5c731f0031f8c4ffea577"
-  work_bits: 4573020850591212897
+  work_bits: 4574101704957898632
 }
 calls {
   layout: "current_dac_gf180mcuD"
   number: 64
   call: "narrow"
-  work_bits: 4587398661354366744
+  work_bits: 4585483812750829636
   solves: 1
 }
 calls {
@@ -185,13 +185,13 @@ calls {
   call: "minimize"
   objective: 9022
   point_sha256: "151b919076a84dbdd04da5daab47e8827bf2b45102a25a19bc742f789fc961ad"
-  work_bits: 4585005603690143098
+  work_bits: 4585469704639456271
 }
 calls {
   layout: "current_dac_gf180mcuD"
   number: 865
   call: "narrow"
-  work_bits: 4587719566164676777
+  work_bits: 4585728101668268086
   solves: 1
 }
 calls {
@@ -200,13 +200,13 @@ calls {
   call: "minimize"
   objective: -6670
   point_sha256: "39fb6ce654d3f4ce7dbac5e96c48a43a245155691bfce5dd3134b57ea209986c"
-  work_bits: 4573768761195967366
+  work_bits: 4574990394562523853
 }
 calls {
   layout: "current_dac_gf180mcuD"
   number: 1084
   call: "narrow"
-  work_bits: 4587399535124752048
+  work_bits: 4585484728026389105
   solves: 1
 }
 calls {
@@ -215,13 +215,13 @@ calls {
   call: "minimize"
   objective: 9158
   point_sha256: "b136c3a20cbad763d5bb263bcc437fdfb1d34db00b4f4504e36865184cd535db"
-  work_bits: 4576754861793402435
+  work_bits: 4577137411961881676
 }
 calls {
   layout: "current_dac_gf180mcuD"
   number: 1347
   call: "narrow"
-  work_bits: 4588512846588072386
+  work_bits: 4586275552544244392
   conflicts: 15
   solves: 1
 }
@@ -231,13 +231,13 @@ calls {
   call: "minimize"
   objective: -8497
   point_sha256: "b55f4cd7c47204c50f817219429048cbb46eea4c9d08f3f553b0477000917324"
-  work_bits: 4560141708668366173
+  work_bits: 4560114654286126045
 }
 calls {
   layout: "current_dac_gf180mcuD"
   number: 1407
   call: "narrow"
-  work_bits: 4573276489144642734
+  work_bits: 4570511458310378849
   solves: 9
 }
 calls {
@@ -246,13 +246,13 @@ calls {
   call: "minimize"
   objective: 8002
   point_sha256: "b75708b1ab4eeb3c9893771107bb805be07c41d94bcdff146ba533c1065f2f6d"
-  work_bits: 4591621187338023155
+  work_bits: 4591677795269263973
 }
 calls {
   layout: "current_dac_sky130A"
   number: 2
   call: "narrow"
-  work_bits: 4587866264242511247
+  work_bits: 4585838021373131936
   conflicts: 11
   solves: 1
 }
@@ -262,13 +262,13 @@ calls {
   call: "minimize"
   objective: -7599
   point_sha256: "153f173a7ee1aed9f382062f2e0d26d909cb4fc77ec8ffe252395b469bb5caf1"
-  work_bits: 4560073667852848858
+  work_bits: 4560049675630124966
 }
 calls {
   layout: "current_dac_sky130A"
   number: 59
   call: "narrow"
-  work_bits: 4568942604091425441
+  work_bits: 4566382691901676223
   solves: 1
 }
 calls {
@@ -277,13 +277,13 @@ calls {
   call: "minimize"
   objective: 8002
   point_sha256: "33ffd366c50c5f4571af01a4bf69ea4af4339d669f630e406210933e04205ca2"
-  work_bits: 4575954519084476620
+  work_bits: 4576370265379484066
 }
 calls {
   layout: "current_dac_sky130A"
   number: 222
   call: "narrow"
-  work_bits: 4587904805593006615
+  work_bits: 4585808090565012243
   conflicts: 14
   solves: 1
 }
@@ -293,13 +293,13 @@ calls {
   call: "minimize"
   objective: -8169
   point_sha256: "9cf912b58ce05ee2e794845fac5236b2dac01ba0306055eba6cffc419c16d437"
-  work_bits: 4560073667852848858
+  work_bits: 4560049675630124966
 }
 calls {
   layout: "current_dac_sky130A"
   number: 276
   call: "narrow"
-  work_bits: 4568942604091425441
+  work_bits: 4566382691901676223
   solves: 1
 }
 calls {
@@ -308,13 +308,13 @@ calls {
   call: "minimize"
   objective: 38558
   point_sha256: "8f0aef5957e605e43fb5f7e9e82a12d2790af9693b35c4895b058327187aaaae"
-  work_bits: 4575131727375153630
+  work_bits: 4575668486611363421
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 1
   call: "narrow"
-  work_bits: 4582320057779216271
+  work_bits: 4580585726174977780
   solves: 1
 }
 calls {
@@ -323,13 +323,13 @@ calls {
   call: "minimize"
   objective: 687
   point_sha256: "ed1bd03998a299a5cf330e92be936a7bdde477e170b0bf611ac34a007ce163e8"
-  work_bits: 4535688727542881771
+  work_bits: 4535621067246802646
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 34
   call: "narrow"
-  work_bits: 4550301718903778398
+  work_bits: 4548302803466235971
   solves: 1
 }
 calls {
@@ -338,13 +338,13 @@ calls {
   call: "minimize"
   objective: 980
   point_sha256: "fb24dbaf7757e38b5504aceac7b43241bada55e73a8f425ea6b9af8c6851dd41"
-  work_bits: 4569308319958415601
+  work_bits: 4570374183045880954
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 35
   call: "narrow"
-  work_bits: 4582370672322811266
+  work_bits: 4580619693234175461
   solves: 1
 }
 calls {
@@ -353,13 +353,13 @@ calls {
   call: "minimize"
   objective: 252
   point_sha256: "c80ddb901f911391086e3c9da0857b5b87aa83f9859f9038a23775d4fade913d"
-  work_bits: 4569306094575492350
+  work_bits: 4570372225140746770
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 36
   call: "narrow"
-  work_bits: 4582370672322811266
+  work_bits: 4580619693234175461
   solves: 1
 }
 calls {
@@ -367,14 +367,14 @@ calls {
   number: 90
   call: "minimize"
   objective: 39703
-  point_sha256: "e068ee7901969332524902df786fcb56cda375de2dfc296e4066a99f58d213cb"
-  work_bits: 4571293133201379188
+  point_sha256: "af2dea5e3a6414dadbba383142b7be7cc73033b24cbd092c8e3824f9ac852104"
+  work_bits: 4571902948694540864
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 90
   call: "narrow"
-  work_bits: 4584164964892839145
+  work_bits: 4581915050390009913
   conflicts: 3
   solves: 1
 }
@@ -384,13 +384,13 @@ calls {
   call: "minimize"
   objective: 655
   point_sha256: "069857bab4af643aac3b13778f568be898a0cde1358e6dfcbecc4893490da4f2"
-  work_bits: 4552524549019046847
+  work_bits: 4550326758108392594
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 120
   call: "narrow"
-  work_bits: 4571713563192728769
+  work_bits: 4569175276261714726
   solves: 44
 }
 calls {
@@ -399,13 +399,13 @@ calls {
   call: "minimize"
   objective: -289
   point_sha256: "95322ef3f665313cec7d240d59941c33bfc853ac62150e8d0d387d8e82c3096e"
-  work_bits: 4527456587277442771
+  work_bits: 4527334700637336664
 }
 calls {
   layout: "double_tail_gf180mcuD"
   number: 49
   call: "narrow"
-  work_bits: 4546827847336665228
+  work_bits: 4544567110527421507
   solves: 1
 }
 calls {
@@ -414,13 +414,13 @@ calls {
   call: "minimize"
   objective: -432
   point_sha256: "06b9c6a8871734bc13b911f548dc6c3afcd3c06e68d59404f103e36461577317"
-  work_bits: 4569445543650430911
+  work_bits: 4570468663552006876
 }
 calls {
   layout: "double_tail_gf180mcuD"
   number: 50
   call: "narrow"
-  work_bits: 4582219111782101850
+  work_bits: 4580491317373074588
   solves: 1
 }
 calls {
@@ -429,13 +429,13 @@ calls {
   call: "minimize"
   objective: -2147482469
   point_sha256: "c960910e200f8ffbccaed06825fb046d3318ad9ade0486e3b492651491bf84cc"
-  work_bits: 4569445380857914459
+  work_bits: 4570468768237279492
 }
 calls {
   layout: "double_tail_gf180mcuD"
   number: 67
   call: "narrow"
-  work_bits: 4582219111782101850
+  work_bits: 4580491317373074588
   solves: 1
 }
 calls {
@@ -444,13 +444,13 @@ calls {
   call: "minimize"
   objective: -139
   point_sha256: "836e0d742206f5cd7e27e1afe3ce5dd1ec95418ed0a086b98e492d89a687ab65"
-  work_bits: 4569444082668300273
+  work_bits: 4570467202569876238
 }
 calls {
   layout: "double_tail_gf180mcuD"
   number: 134
   call: "narrow"
-  work_bits: 4582219111782101850
+  work_bits: 4580491317373074588
   solves: 1
 }
 calls {
@@ -459,13 +459,13 @@ calls {
   call: "minimize"
   objective: 45856
   point_sha256: "37caf7a88f1c6e69ffa2b837c923f4c96ac7e8527e90f3fba5889cccb14f16dd"
-  work_bits: 4573094955568621750
+  work_bits: 4573651314564949806
 }
 calls {
   layout: "double_tail_gf180mcuD"
   number: 156
   call: "narrow"
-  work_bits: 4582339343827086884
+  work_bits: 4580581504291720007
   solves: 1
 }
 calls {
@@ -474,13 +474,13 @@ calls {
   call: "minimize"
   objective: 44856
   point_sha256: "f6bb70374758e06d83fae555aaad186a51e2bcae407c03d726575ac8c38d0fe8"
-  work_bits: 4569750938606650910
+  work_bits: 4570863163610071929
 }
 calls {
   layout: "double_tail_gf180mcuD"
   number: 311
   call: "narrow"
-  work_bits: 4582410573923820601
+  work_bits: 4580593181838764574
   solves: 1
 }
 calls {
@@ -489,13 +489,13 @@ calls {
   call: "minimize"
   objective: -289
   point_sha256: "95322ef3f665313cec7d240d59941c33bfc853ac62150e8d0d387d8e82c3096e"
-  work_bits: 4527456587277442771
+  work_bits: 4527334700637336664
 }
 calls {
   layout: "double_tail_gf180mcuD"
   number: 360
   call: "narrow"
-  work_bits: 4546827847336665228
+  work_bits: 4544567110527421507
   solves: 1
 }
 calls {
@@ -504,13 +504,13 @@ calls {
   call: "minimize"
   objective: -1012
   point_sha256: "231378475fb813ec540f47d712e36afb9ec452adf750f725065d59fef799fe46"
-  work_bits: 4555378369845536589
+  work_bits: 4557251877620699415
 }
 calls {
   layout: "folded_cascode_gf180mcuD"
   number: 171
   call: "narrow"
-  work_bits: 4576476012703446753
+  work_bits: 4573254056846620578
   conflicts: 3
   solves: 3
 }
@@ -520,13 +520,13 @@ calls {
   call: "minimize"
   objective: 56
   point_sha256: "358f03aaec416b31e75111679a678888e829fa25d27b9027bca98ddc5aec5a89"
-  work_bits: 4547974005158096349
+  work_bits: 4547842425122914389
 }
 calls {
   layout: "folded_cascode_gf180mcuD"
   number: 172
   call: "narrow"
-  work_bits: 4565183162230913903
+  work_bits: 4562935541992878787
   conflicts: 2
   solves: 3
 }
@@ -536,13 +536,13 @@ calls {
   call: "minimize"
   objective: 56
   point_sha256: "358f03aaec416b31e75111679a678888e829fa25d27b9027bca98ddc5aec5a89"
-  work_bits: 4547974005158096349
+  work_bits: 4547842425122914389
 }
 calls {
   layout: "folded_cascode_gf180mcuD"
   number: 411
   call: "narrow"
-  work_bits: 4565183162230913903
+  work_bits: 4562935541992878787
   conflicts: 2
   solves: 3
 }
@@ -552,14 +552,14 @@ calls {
   call: "minimize"
   objective: 2084
   point_sha256: "b8043cf65864859f8a3d16f628ea848dd344381b40055475a9e39573ce0a33d2"
-  work_bits: 4574011020430837660
+  work_bits: 4574229609310997218
 }
 calls {
   layout: "folded_cascode_gf180mcuD"
   number: 4081
   call: "narrow"
-  work_bits: 4589270250444832869
-  conflicts: 18
+  work_bits: 4586171418423661014
+  conflicts: 14
   solves: 1
 }
 calls {
@@ -568,13 +568,13 @@ calls {
   call: "minimize"
   objective: 10286
   point_sha256: "af2cd024b308e0453774db2b6cb1015741dee66bb0e887badd95a3db4941ddbb"
-  work_bits: 4570556699279967686
+  work_bits: 4570973125149568104
 }
 calls {
   layout: "folded_cascode_gf180mcuD"
   number: 4884
   call: "narrow"
-  work_bits: 4589708472836105635
+  work_bits: 4586623728883220420
   conflicts: 12
   solves: 1
 }
@@ -584,13 +584,13 @@ calls {
   call: "minimize"
   objective: 56
   point_sha256: "7ebc2c05dcadfdade3a9b1ed28db628e572d51548b1375f3e6d3eabb920d0088"
-  work_bits: 4551276880019410466
+  work_bits: 4551063516049229810
 }
 calls {
   layout: "folded_cascode_gf180mcuD"
   number: 4955
   call: "narrow"
-  work_bits: 4576692374117125352
+  work_bits: 4574441814318367613
   conflicts: 1
   solves: 128
 }
@@ -599,12 +599,12 @@ calls {
   call: "minimize"
   objective: 6548
   point_sha256: "a06962f15ec494b1f028760acbd5379fb06422024f038b4ff50db6bd1872f40b"
-  work_bits: 4585213710495347660
+  work_bits: 4585663232483316569
 }
 calls {
   layout: "miller_ota_gf180mcuD"
   call: "narrow"
-  work_bits: 4588183374382032206
+  work_bits: 4586075419672171306
   solves: 1
 }
 calls {
@@ -613,13 +613,13 @@ calls {
   call: "minimize"
   objective: 59
   point_sha256: "352f901d4a9bf16b3bf93fd8ce528afa95f5ebc1de4860a0f16909cf04609cd3"
-  work_bits: 4551175092582631338
+  work_bits: 4551392194010735273
 }
 calls {
   layout: "miller_ota_gf180mcuD"
   number: 85
   call: "narrow"
-  work_bits: 4566689596477171694
+  work_bits: 4563800826571537828
   conflicts: 1
   solves: 1
 }
@@ -629,13 +629,13 @@ calls {
   call: "minimize"
   objective: 138
   point_sha256: "2cc4b2e69d774e2483f6114c1eed1e1b5939c29e95e20664f4fc0c7221193b17"
-  work_bits: 4571323257783610420
+  work_bits: 4572224092348682267
 }
 calls {
   layout: "miller_ota_gf180mcuD"
   number: 86
   call: "narrow"
-  work_bits: 4588260986603152464
+  work_bits: 4585965193154430574
   solves: 1
 }
 calls {
@@ -644,13 +644,13 @@ calls {
   call: "minimize"
   objective: 6668
   point_sha256: "d46a45dd2be7e4e5d98f1115c58283907076cdcd91646580d09d2c28c36d3505"
-  work_bits: 4577082262937658096
+  work_bits: 4577286519513363916
 }
 calls {
   layout: "miller_ota_gf180mcuD"
   number: 183
   call: "narrow"
-  work_bits: 4588962224953151256
+  work_bits: 4586511163842621489
   conflicts: 5
   solves: 1
 }
@@ -660,13 +660,13 @@ calls {
   call: "minimize"
   objective: 491
   point_sha256: "ff5a7c336be07bae20bdf67e8ab8aeec8350419a463a31443b1a890ceadfe440"
-  work_bits: 4571608530614037104
+  work_bits: 4572584082685267671
 }
 calls {
   layout: "miller_ota_gf180mcuD"
   number: 270
   call: "narrow"
-  work_bits: 4588261484232896889
+  work_bits: 4585965690784175000
   solves: 1
 }
 calls {
@@ -675,13 +675,13 @@ calls {
   call: "minimize"
   objective: 59
   point_sha256: "cdc03e61db980672bca6e5b3ec2a36e8c548c275e5ae150b5c03e449e804d9b7"
-  work_bits: 4551258874226226234
+  work_bits: 4551472212518539133
 }
 calls {
   layout: "miller_ota_gf180mcuD"
   number: 474
   call: "narrow"
-  work_bits: 4566717419295429706
+  work_bits: 4563841740379982170
   conflicts: 1
   solves: 1
 }
@@ -690,12 +690,12 @@ calls {
   call: "minimize"
   objective: 8052
   point_sha256: "e6ce99b79a62cefbd935f2084a583c021b93de30219ee496995bbc3b13ec6fcd"
-  work_bits: 4581298489860440811
+  work_bits: 4581670427483892884
 }
 calls {
   layout: "ota_low_offset_sky130A"
   call: "narrow"
-  work_bits: 4585022245275905275
+  work_bits: 4582863372052098072
   conflicts: 2
   solves: 1
 }
@@ -705,13 +705,13 @@ calls {
   call: "minimize"
   objective: 28
   point_sha256: "4ab3a9e44649de19bbbf12379ff89a2e84b090617c2c53c0e5f32f322a52bfad"
-  work_bits: 4548372087223373233
+  work_bits: 4548245819850484499
 }
 calls {
   layout: "ota_low_offset_sky130A"
   number: 51
   call: "narrow"
-  work_bits: 4563601091364861210
+  work_bits: 4561731683235607892
   conflicts: 2
   solves: 5
 }
@@ -721,13 +721,13 @@ calls {
   call: "minimize"
   objective: 2140
   point_sha256: "e6ce99b79a62cefbd935f2084a583c021b93de30219ee496995bbc3b13ec6fcd"
-  work_bits: 4567680382738964959
+  work_bits: 4568479180912388246
 }
 calls {
   layout: "ota_low_offset_sky130A"
   number: 52
   call: "narrow"
-  work_bits: 4585029015715783554
+  work_bits: 4582841903748638978
   conflicts: 2
   solves: 1
 }
@@ -737,13 +737,13 @@ calls {
   call: "minimize"
   objective: 2140
   point_sha256: "e6ce99b79a62cefbd935f2084a583c021b93de30219ee496995bbc3b13ec6fcd"
-  work_bits: 4567680382738964959
+  work_bits: 4568479180912388246
 }
 calls {
   layout: "ota_low_offset_sky130A"
   number: 121
   call: "narrow"
-  work_bits: 4585029015715783554
+  work_bits: 4582841903748638978
   conflicts: 2
   solves: 1
 }
@@ -753,13 +753,13 @@ calls {
   call: "minimize"
   objective: 258608
   point_sha256: "7097eaca671cce8b2d206da58026112a8c3e832fd1e2bb2e9ca7ad8556047ea9"
-  work_bits: 4567792200795667272
+  work_bits: 4568612196583874176
 }
 calls {
   layout: "ota_low_offset_sky130A"
   number: 188
   call: "narrow"
-  work_bits: 4585011751413769747
+  work_bits: 4582704337500585575
   conflicts: 2
   solves: 1
 }
@@ -769,13 +769,13 @@ calls {
   call: "minimize"
   objective: 28
   point_sha256: "4ab3a9e44649de19bbbf12379ff89a2e84b090617c2c53c0e5f32f322a52bfad"
-  work_bits: 4548383450417722639
+  work_bits: 4548257183044833905
 }
 calls {
   layout: "ota_low_offset_sky130A"
   number: 237
   call: "narrow"
-  work_bits: 4563704017851112567
+  work_bits: 4561852722174036876
   conflicts: 2
   solves: 5
 }
@@ -785,13 +785,13 @@ calls {
   call: "minimize"
   objective: -224
   point_sha256: "ab408c76f4924bf10f6edc39d9fdba5ce0618ed801b814ec93e4c7939a2c2824"
-  work_bits: 4538025531567352682
+  work_bits: 4537918321451979522
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 49
   call: "narrow"
-  work_bits: 4560852496683328528
+  work_bits: 4557784452904764313
   solves: 1
 }
 calls {
@@ -800,13 +800,13 @@ calls {
   call: "minimize"
   objective: 150
   point_sha256: "833ed483ef0829d5e2d8688f0c185836257971d17bafe81e51dc982d4d74f145"
-  work_bits: 4571372358187897589
+  work_bits: 4572138790139971296
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 50
   call: "narrow"
-  work_bits: 4585916027660516155
+  work_bits: 4584107020709580685
   solves: 1
 }
 calls {
@@ -815,13 +815,13 @@ calls {
   call: "minimize"
   objective: 52833
   point_sha256: "80f0b4ccbbf3ad0d3c69042e4e96d1bfd2771b8b2daa5ed0ede1ebf77570038e"
-  work_bits: 4575278794775539547
+  work_bits: 4575890444264748848
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 257
   call: "narrow"
-  work_bits: 4586063343457551914
+  work_bits: 4584324120754755509
   solves: 1
 }
 calls {
@@ -830,13 +830,13 @@ calls {
   call: "minimize"
   objective: 3238
   point_sha256: "f9c6e15a9d546fa270a98ac86c60915c62c3d8197440359232ac733218bedeae"
-  work_bits: 4581110835250061911
+  work_bits: 4581622073906414358
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 468
   call: "narrow"
-  work_bits: 4586074816142839013
+  work_bits: 4584347952619356719
   solves: 1
 }
 calls {
@@ -845,13 +845,13 @@ calls {
   call: "minimize"
   objective: 118
   point_sha256: "6febaf99623cbfa4d2c9f405630bea369ae367e2fc600a2badffd98c68a241f6"
-  work_bits: 4572187857240968805
+  work_bits: 4573135596980914990
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 600
   call: "narrow"
-  work_bits: 4585917590157385274
+  work_bits: 4584110145703318922
   solves: 1
 }
 calls {
@@ -860,13 +860,13 @@ calls {
   call: "minimize"
   objective: 7001
   point_sha256: "6fa7ae4908758afc1a953713882bacdf6d80c106ed01bcc4f1a8ee7e96fc5419"
-  work_bits: 4573397219526688861
+  work_bits: 4574496889719903211
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 830
   call: "narrow"
-  work_bits: 4586919216113084878
+  work_bits: 4585153207832847267
   conflicts: 11
   solves: 1
 }
@@ -876,13 +876,13 @@ calls {
   call: "minimize"
   objective: -236
   point_sha256: "9a885d4f348a5bb39f5023ec88e06b53ca24a14530e19e8d79598f1f05af0688"
-  work_bits: 4541963984051932752
+  work_bits: 4541828918172416672
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 874
   call: "narrow"
-  work_bits: 4567414380375823086
+  work_bits: 4563675219278493130
   solves: 3
 }
 calls {
@@ -891,13 +891,13 @@ calls {
   call: "minimize"
   objective: 1041
   point_sha256: "e88f963650156665417faf6c7b7d906b6bcc9a55710d278c2bb7f79b0eeee1f8"
-  work_bits: 4581084643327758053
+  work_bits: 4581077245908701454
 }
 calls {
   layout: "strongarm_gf180mcuD"
   number: 79
   call: "narrow"
-  work_bits: 4590471823112541583
+  work_bits: 4586838182398810065
   conflicts: 4
   solves: 58
 }
@@ -907,13 +907,13 @@ calls {
   call: "minimize"
   objective: 1580
   point_sha256: "2d626be4ec3319fe7c6d6b0c323905936fee76eacec2136680f03bc131c97861"
-  work_bits: 4581661144901842688
+  work_bits: 4581938672710549519
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 89
   call: "narrow"
-  work_bits: 4589589196446197189
+  work_bits: 4586932493686323847
   conflicts: 4
   solves: 71
 }
@@ -923,13 +923,13 @@ calls {
   call: "minimize"
   objective: 632
   point_sha256: "39a3b76436fcefde8cf3aca8ff8ec686bb8c7ea737e1e5add24d1be0cf0f3cc9"
-  work_bits: 4584114370053829233
+  work_bits: 4584393680913289003
 }
 calls {
   layout: "double_tail_authored_sky130A"
   number: 88
   call: "narrow"
-  work_bits: 4589620106296523297
+  work_bits: 4587000524321542841
   conflicts: 4
   solves: 71
 }
@@ -937,14 +937,14 @@ calls {
   layout: "quad_start"
   call: "minimize"
   objective: 62908
-  point_sha256: "137ff831f84c24210cc5503a03b6939ee4cd79fa3a1108a1a70f05c2e9dc990c"
-  work_bits: 4591013806337116858
+  point_sha256: "584d98d400c1d4fabeb21ceb54bd7fd71f0e814453df58361e41eee70fe39c03"
+  work_bits: 4591362371842805210
 }
 calls {
   layout: "quad_start"
   call: "narrow"
-  work_bits: 4599899938649540646
-  conflicts: 25
+  work_bits: 4598624885839184908
+  conflicts: 24
   solves: 1
 }
 calls {
@@ -952,15 +952,16 @@ calls {
   number: 1
   call: "minimize"
   objective: 152045
-  point_sha256: "9d0e938c9731655c1529a1dc577450afafc5d983422b5e524abf66e001fc0aec"
-  work_bits: 4595945280036146662
+  point_sha256: "fbd00ee0b8e7d6fa2deb1f88ba092e1c3bac76a435f2b5a5c923288981fd6f34"
+  work_bits: 4595736493443777371
+  conflicts: 1
 }
 calls {
   layout: "two_quads_start"
   number: 1
   call: "narrow"
-  work_bits: 4607528419089825402
-  conflicts: 99
+  work_bits: 4606652316072642246
+  conflicts: 94
   solves: 1
 }
 calls {
@@ -969,13 +970,13 @@ calls {
   call: "minimize"
   objective: 12395
   point_sha256: "a444a5dfc6d6706fb9ed32aa349847a5780bc771b47be61317b18a5261f5db3e"
-  work_bits: 4589285347124353996
+  work_bits: 4589452004406193815
 }
 calls {
   layout: "buck_infeasible"
   number: 2
   call: "narrow"
-  work_bits: 4598500830426582616
+  work_bits: 4596549746040508623
   conflicts: 3
   solves: 1
 }
@@ -992,7 +993,7 @@ calls {
   number: 3540
   call: "narrow"
   outcome: 1
-  work_bits: 4598605989017175361
+  work_bits: 4596316070303093371
   conflicts: 3
   rows: 385
   rows: 387

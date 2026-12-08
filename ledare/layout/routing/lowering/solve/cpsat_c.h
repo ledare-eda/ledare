@@ -165,6 +165,12 @@ int32_t LedareCpsatSolveParametersOf(double budget, double spent,
                                      struct LedareCpsatSolveLimits limits,
                                      struct LedareCpsatSolveLimits* parameters);
 
+// cpsat.h's SolveProbingLevelOf: 1 with `probing_level` set, and -1 where its
+// C++ raised an exception, which the call caught.
+int32_t LedareCpsatSolveProbingLevelOf(struct LedareCpsatSolveLimits limits,
+                                       int32_t parallel,
+                                       int32_t* probing_level);
+
 // Releases what `result` holds, once; its arrays and its message are then
 // gone.
 void LedareCpsatFree(struct LedareCpsatResult* result);
