@@ -53,6 +53,11 @@ message DirectPlacement {
   string instance = 1;
   string cell = 2;
   PlacementTransform transform = 3;
+  // Sorted distinct non-top cell names appearing anywhere in this direct
+  // placement's subtree, including `cell` itself. Allows cell-keyed
+  // inheritance checks (G13 and deep non-variant deck markers) to verify
+  // ownership across every occurrence of a cell without re-reading the layout.
+  repeated string subtree_cells = 4;
 }
 
 message GuidelineOrigin {

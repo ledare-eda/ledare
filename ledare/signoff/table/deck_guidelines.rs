@@ -434,16 +434,11 @@ pub fn package_guidelines_with_inheritance(
             let mut stated: Vec<&str> = Vec::new();
             let mut remaining: Vec<Finding<'_>> = Vec::new();
             let mut items = Vec::new();
-            for &(at_pos, finding) in &findings {
+            for &(_, finding) in &findings {
                 let why = guidelines::stated_width_why(&finding, signoff);
                 if !why.is_empty() {
                     stated.push(why);
                     items.push(finding_item(&finding, "least_widths", why, &report.cell));
-                } else if let Some(inh) = inh_outcome
-                    .inherited_markers
-                    .get(&(at_pos.output, at_pos.violation))
-                {
-                    items.push(inherited_finding_item(&finding, inh, &report.cell));
                 } else {
                     remaining.push(finding);
                     items.push(finding_item(
@@ -473,7 +468,6 @@ pub fn package_guidelines_with_inheritance(
                     remaining.len(),
                 ));
             }
-            parts.extend(inherited_sentences(block, inherited_summaries));
             found.push(lined(line(&check, &by, parts, Rating::NOT_FOLLOWED), items));
             continue;
         }
@@ -485,7 +479,7 @@ pub fn package_guidelines_with_inheritance(
             let mut generated: Vec<Finding<'_>> = Vec::new();
             let mut unknown: Vec<Finding<'_>> = Vec::new();
             let mut own_block: Vec<Finding<'_>> = Vec::new();
-            for &(at_pos, finding) in &findings {
+            for &(_, finding) in &findings {
                 let pad_why = guidelines::stated_pad_why(&finding, signoff);
                 if !pad_why.is_empty() {
                     stated.push(pad_why);
@@ -502,18 +496,13 @@ pub fn package_guidelines_with_inheritance(
                     };
                     generated.push(finding);
                     items.push(finding_item(&finding, by, why, &report.cell));
-                } else if finding.source == BLOCK
-                    && let Some(inh) = inh_outcome
-                        .inherited_markers
-                        .get(&(at_pos.output, at_pos.violation))
-                {
-                    items.push(inherited_finding_item(&finding, inh, &report.cell));
+                } else if finding.source == UNKNOWN {
+                    // Untraceable landing provenance is never accepted by a
+                    // block decline (the judge always fails on UNKNOWN).
+                    unknown.push(finding);
+                    items.push(finding_item(&finding, "", "", &report.cell));
                 } else {
-                    if finding.source == UNKNOWN {
-                        unknown.push(finding);
-                    } else {
-                        own_block.push(finding);
-                    }
+                    own_block.push(finding);
                     items.push(finding_item(
                         &finding,
                         declined_by(decline),
@@ -597,7 +586,6 @@ pub fn package_guidelines_with_inheritance(
                     0,
                 ));
             }
-            parts.extend(inherited_sentences(block, inherited_summaries));
             found.push(lined(line(&check, &by, parts, Rating::NOT_FOLLOWED), items));
             continue;
         }

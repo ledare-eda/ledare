@@ -605,7 +605,25 @@ not a step of this proposal.
      `m2.3c` using `connect` + `evaluate_nets`) ran 40 / 40 markers flat
      (including `m2.3c`) and matched 40 / 40 under exact `T⁻¹`, while
      parent-caused `PRECISION_ROUTING_m2` matched 0. Any future deep-mode
-     `variant != ""` marker fails closed.
+     `variant != ""` marker fails closed, and deep non-variant markers require
+     the marker's cell to appear in `DirectPlacement.subtree_cells` of a single
+     direct placement across the entire layout.
+   - *Conservative exclusion for `DFM.2` (`package.relaxed_widths`) and
+     unexplained `BLOCK` `DMF.5` (`package.end_pads`):* per the rule above
+     ("where they can't, every marker stays the parent's"), `metal_margin.drc`
+     emits single wires without naming their qualifying neighbor pair (so a
+     parent can replace a wire's partner and re-trigger the exact same child
+     wire polygon via a new parent-involving pair), and `dmf5.drc` emits only
+     the cut polygon while measuring the attached wire 500 nm away (while
+     `records.rs` does not emit `end_pad_landings` on unexplained `BLOCK` cuts,
+     so parent metal can widen the attached wire without changing the cut
+     polygon or its `BLOCK` source). Unexplained `DFM.2` and unexplained `BLOCK`
+     `DMF.5` markers therefore stay parent-owned, while stated `least_widths`,
+     `no_end_pads`, `no_notch_fill`, `GENERATED` `pad_blocker` (all via
+     `SignoffReport`), unexplained `G13` findings (across all
+     `DirectPlacement.subtree_cells` occurrences), and all other package-deck
+     guidelines (`DMF.1`, `DF.1b`, `PL.3b`, `SH.4`, `sky130A`'s guidelines,
+     etc.) follow the inheritance rules.
 
 ## Not chosen
 

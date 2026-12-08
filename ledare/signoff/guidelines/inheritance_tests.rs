@@ -38,6 +38,21 @@ fn direct_placement(instance: &str, cell: &str, t: PlacementTransform) -> Direct
     }
 }
 
+fn direct_placement_with_subtree(
+    instance: &str,
+    cell: &str,
+    t: PlacementTransform,
+    subtree_cells: &[&str],
+) -> DirectPlacement {
+    DirectPlacement {
+        instance: instance.into(),
+        cell: cell.into(),
+        transform: Some(t).into(),
+        subtree_cells: subtree_cells.iter().map(|s| (*s).into()).collect(),
+        ..Default::default()
+    }
+}
+
 fn tested_child(instance: &str, field: &str, target: &str) -> TestedChild {
     TestedChild {
         instance: instance.into(),
@@ -653,6 +668,44 @@ fn deep_variant_ambiguity_and_multiset_consumption_fail_closed() {
     );
     assert!(out.inherited_markers.is_empty());
 
+    // 3b. Deep-mode variant == "" when child_c is placed BOTH directly as
+    // verified X1 AND inside a wrapper UNIT/X2 fails closed via subtree_cells.
+    let parent_deep_wrapped = drc_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![guideline_rule(
+            "SH.4",
+            "SH.4",
+            vec![violation_of(vec![place_val(
+                "child_c",
+                "edge: (0,0;0,1)",
+                None,
+            )])],
+        )],
+        &[],
+        vec![
+            direct_placement_with_subtree("X1", "child_c", tf(0, 0, 0, false), &["child_c"]),
+            direct_placement_with_subtree(
+                "UNIT",
+                "unit_c",
+                tf(5000, 0, 0, false),
+                &["child_c", "unit_c"],
+            ),
+        ],
+    );
+    let parent_so_x1 = signoff_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![tested_child("X1", "c", "//c")],
+    );
+    let out = inherit_guidelines(
+        &parent_deep_wrapped,
+        Some(&parent_so_x1),
+        Package::default(),
+        &inh,
+    );
+    assert!(out.inherited_markers.is_empty());
+
     // 4. Coincident flat placements matching the same marker fail closed.
     let parent_coincident = drc_report(
         "gf180mcuD",
@@ -953,22 +1006,33 @@ fn mixed_own_and_inherited_pins_residual_and_stale_decline_names_children() {
 }
 
 #[test]
-fn dfm2_inherits_only_when_unexplained_in_child_and_requires_child_signoff() {
+fn dfm2_stays_parent_owned_while_stated_least_widths_still_explains() {
     let pkg = Package {
         relaxed_widths: &["DFM.2"],
         ..Default::default()
     };
+    // Sol's pair-swap scenario: child emits wires A and B for pair A/B; parent
+    // adds wire C beside B and a short shape beside A eliminating A/B, so
+    // parent emits B and C for the new pair B/C. B's polygon matches the
+    // child's B identically, yet DFM.2 stays conservatively parent-owned.
     let child_drc = drc_report(
         "gf180mcuD",
         "child_c",
         vec![guideline_rule(
             "DFM.2_Metal1",
             "DFM.2",
-            vec![violation_of(vec![place_val(
-                "child_c",
-                "box: (0,0;0.23,1)",
-                Some(drc_rect(0, 0, 230, 1000)),
-            )])],
+            vec![
+                violation_of(vec![place_val(
+                    "child_c",
+                    "box: (0,0;0.23,1)",
+                    Some(drc_rect(0, 0, 230, 1000)),
+                )]),
+                violation_of(vec![place_val(
+                    "child_c",
+                    "box: (0.46,0;0.69,2.5)",
+                    Some(drc_rect(460, 0, 690, 2500)),
+                )]),
+            ],
         )],
         &[],
         vec![],
@@ -979,11 +1043,18 @@ fn dfm2_inherits_only_when_unexplained_in_child_and_requires_child_signoff() {
         vec![guideline_rule(
             "DFM.2_Metal1",
             "DFM.2",
-            vec![violation_of(vec![place_val(
-                "parent_c",
-                "box: (0,0;0.23,1)",
-                Some(drc_rect(0, 0, 230, 1000)),
-            )])],
+            vec![
+                violation_of(vec![place_val(
+                    "parent_c",
+                    "box: (0.46,0;0.69,2.5)",
+                    Some(drc_rect(460, 0, 690, 2500)),
+                )]),
+                violation_of(vec![place_val(
+                    "parent_c",
+                    "box: (0.92,1.5;1.15,2.5)",
+                    Some(drc_rect(920, 1500, 1150, 2500)),
+                )]),
+            ],
         )],
         &[],
         vec![direct_placement("XC", "child_c", tf(0, 0, 0, false))],
@@ -993,79 +1064,77 @@ fn dfm2_inherits_only_when_unexplained_in_child_and_requires_child_signoff() {
         "parent_c",
         vec![tested_child("XC", "c", "//c")],
     );
+    let child_so = signoff_report("gf180mcuD", "child_c", vec![]);
     let inputs = EffectiveInputs::default();
-
-    // 1. Missing child SignoffReport -> fails closed for DFM.2.
-    let inh_no_so = GuidelineInheritanceInputs {
+    let inh = GuidelineInheritanceInputs {
         self_inputs: Some(&inputs),
         children: vec![GuidelineChildBaseline {
             field: "c",
             target: "//c",
             inputs: &inputs,
             drc: Some(&child_drc),
-            signoff: None,
+            signoff: Some(&child_so),
         }],
     };
-    assert!(
-        inherit_guidelines(&parent_drc, Some(&parent_so), pkg, &inh_no_so)
-            .inherited_markers
-            .is_empty()
-    );
 
-    // 2. Child SignoffReport present and marker is unexplained -> inherits!
-    let child_so_unexplained = signoff_report("gf180mcuD", "child_c", vec![]);
-    let inh_ok = GuidelineInheritanceInputs {
-        self_inputs: Some(&inputs),
-        children: vec![GuidelineChildBaseline {
-            field: "c",
-            target: "//c",
-            inputs: &inputs,
-            drc: Some(&child_drc),
-            signoff: Some(&child_so_unexplained),
-        }],
-    };
-    assert_eq!(
-        inherit_guidelines(&parent_drc, Some(&parent_so), pkg, &inh_ok)
-            .inherited_markers
-            .len(),
-        1
-    );
+    // 1. Both B (matching child's B polygon) and C stay parent-owned (0
+    // inherited), so pinning C alone fails and parent must pin both.
+    let out = inherit_guidelines(&parent_drc, Some(&parent_so), pkg, &inh);
+    assert!(out.inherited_markers.is_empty());
+    let res_c_only = problems_with_inheritance(
+        &parent_drc,
+        &[("DFM.2", vec![("DFM.2_Metal1", 1)])],
+        pkg,
+        Some(&parent_so),
+        &inh,
+    )
+    .unwrap();
+    assert_eq!(res_c_only.problems.len(), 1);
+    assert!(res_c_only.problems[0].contains("findings differ"));
+    let res_both = problems_with_inheritance(
+        &parent_drc,
+        &[("DFM.2", vec![("DFM.2_Metal1", 2)])],
+        pkg,
+        Some(&parent_so),
+        &inh,
+    )
+    .unwrap();
+    assert!(res_both.problems.is_empty(), "{:?}", res_both.problems);
 
-    // 3. Child marker WAS explained by `stated_least_widths`, while parent's
-    // unstated wire broke `stated_width_why` on parent -> MUST NOT inherit!
-    let mut child_so_stated = signoff_report("gf180mcuD", "child_c", vec![]);
-    child_so_stated.stated_least_widths.push(StatedLeastWidth {
-        cell: "child_c".into(),
+    // 2. Stated `least_widths` recorded in `SignoffReport` (`records.rs`) still
+    // explains the stated wire without inheritance.
+    let mut parent_so_stated = parent_so.clone();
+    parent_so_stated.stated_least_widths.push(StatedLeastWidth {
+        cell: "parent_c".into(),
         layer: "m1".into(),
-        line: Some(cell_rect(0, 0, 230, 1000)).into(),
-        scope: "".into(),
-        why: "narrow finger".into(),
+        line: Some(cell_rect(460, 0, 690, 2500)).into(),
+        scope: "XC".into(),
+        why: "narrow child bus".into(),
         ..Default::default()
     });
-    let inh_stated = GuidelineInheritanceInputs {
-        self_inputs: Some(&inputs),
-        children: vec![GuidelineChildBaseline {
-            field: "c",
-            target: "//c",
-            inputs: &inputs,
-            drc: Some(&child_drc),
-            signoff: Some(&child_so_stated),
-        }],
-    };
-    assert!(
-        inherit_guidelines(&parent_drc, Some(&parent_so), pkg, &inh_stated)
-            .inherited_markers
-            .is_empty()
-    );
+    let res_stated = problems_with_inheritance(
+        &parent_drc,
+        &[("DFM.2", vec![("DFM.2_Metal1", 1)])],
+        pkg,
+        Some(&parent_so_stated),
+        &inh,
+    )
+    .unwrap();
+    assert!(res_stated.problems.is_empty(), "{:?}", res_stated.problems);
+    assert!(res_stated.inheritance.inherited_markers.is_empty());
 }
 
 #[test]
-fn dmf5_inheritance_audit_block_only_foreign_landing_and_invariants_never_inherit() {
+fn dmf5_unexplained_block_stays_parent_owned_while_records_and_invariants_hold() {
     let pkg = Package {
         end_pads: &["DMF.5"],
         ..Default::default()
     };
     let inputs = EffectiveInputs::default();
+    // Widened-wire cut with no `end_pad_landings` record (normal for hand-drawn
+    // BLOCK cuts without `no_end_pads` or a pass outcome): cut polygon and
+    // BLOCK source match the child identically, yet DMF.5 stays conservatively
+    // parent-owned.
     let child_drc_block = drc_report(
         "gf180mcuD",
         "child_c",
@@ -1098,19 +1167,11 @@ fn dmf5_inheritance_audit_block_only_foreign_landing_and_invariants_never_inheri
         &[BLOCK as i32],
         vec![direct_placement("XC", "child_c", tf(1000, 2000, 0, false))],
     );
-    let mut parent_so = signoff_report(
+    let parent_so = signoff_report(
         "gf180mcuD",
         "parent_c",
         vec![tested_child("XC", "c", "//c")],
     );
-    parent_so.end_pad_landings.push(EndPadLanding {
-        cell: "parent_c".into(),
-        cut: Some(shape_cut("via1", cell_rect(1000, 2000, 1260, 2260))).into(),
-        metal: "m1".into(),
-        along: "x".into(),
-        scope: "XC/sub".into(),
-        ..Default::default()
-    });
     let inh = GuidelineInheritanceInputs {
         self_inputs: Some(&inputs),
         children: vec![GuidelineChildBaseline {
@@ -1122,97 +1183,73 @@ fn dmf5_inheritance_audit_block_only_foreign_landing_and_invariants_never_inheri
         }],
     };
 
-    // 1. Child unexplained BLOCK DMF.5 with only child-scope landing -> inherits!
+    // 1. Unexplained BLOCK DMF.5 stays parent-owned even with no
+    // `end_pad_landings` record (or with a child-scope landing record).
     let out =
         problems_with_inheritance(&parent_drc_block, &[], pkg, Some(&parent_so), &inh).unwrap();
-    assert!(out.problems.is_empty(), "{:?}", out.problems);
-    assert_eq!(out.inheritance.inherited_markers.len(), 1);
+    assert!(out.inheritance.inherited_markers.is_empty());
+    assert_eq!(out.problems.len(), 1);
+    assert!(out.problems[0].contains("undeclined guideline finding"));
 
-    // 2. Parent adds top-level metal landing (`scope == ""`) on the child's cut ->
-    // blocks inheritance so parent owns the finding!
-    let mut parent_so_foreign = parent_so.clone();
-    parent_so_foreign.end_pad_landings.push(EndPadLanding {
+    // 2. Stated `no_end_pads` in `SignoffReport` (`records.rs`) still explains
+    // the cut without inheritance.
+    let mut parent_so_stated = parent_so.clone();
+    parent_so_stated.end_pad_landings.push(EndPadLanding {
         cell: "parent_c".into(),
         cut: Some(shape_cut("via1", cell_rect(1000, 2000, 1260, 2260))).into(),
         metal: "m1".into(),
-        along: "y".into(),
-        scope: "".into(),
+        along: "x".into(),
+        scope: "XC".into(),
         ..Default::default()
     });
-    let out =
-        problems_with_inheritance(&parent_drc_block, &[], pkg, Some(&parent_so_foreign), &inh)
+    parent_so_stated.stated_no_end_pads.push(StatedNoEndPad {
+        cell: "parent_c".into(),
+        cut: Some(shape_cut("via1", cell_rect(1000, 2000, 1260, 2260))).into(),
+        metal: "m1".into(),
+        scope: "XC".into(),
+        why: "tight pitch".into(),
+        ..Default::default()
+    });
+    let res_stated =
+        problems_with_inheritance(&parent_drc_block, &[], pkg, Some(&parent_so_stated), &inh)
             .unwrap();
-    assert!(out.inheritance.inherited_markers.is_empty());
-    assert_eq!(out.problems.len(), 1);
+    assert!(res_stated.problems.is_empty(), "{:?}", res_stated.problems);
+    assert!(res_stated.inheritance.inherited_markers.is_empty());
 
-    // 3. Child's cut was GENERATED (not BLOCK) -> parent turning it BLOCK stays parent-owned.
-    let child_drc_gen = drc_report(
+    // 3. GENERATED landing with a recorded blocker in `SignoffReport` still
+    // passes via `records.rs`.
+    let parent_drc_gen = drc_report(
         "gf180mcuD",
-        "child_c",
+        "parent_c",
         vec![guideline_rule(
             "DMF.5_Via1_Metal1",
             "DMF.5",
             vec![violation_of(vec![place_val(
-                "child_c",
-                "box: (0,0;0.26,0.26)",
-                Some(drc_rect(0, 0, 260, 260)),
+                "parent_c",
+                "box: (1,2;1.26,2.26)",
+                Some(drc_rect(1000, 2000, 1260, 2260)),
             )])],
         )],
         &[GENERATED as i32],
-        vec![],
+        vec![direct_placement("XC", "child_c", tf(1000, 2000, 0, false))],
     );
-    let inh_gen = GuidelineInheritanceInputs {
-        self_inputs: Some(&inputs),
-        children: vec![GuidelineChildBaseline {
-            field: "c",
-            target: "//c",
-            inputs: &inputs,
-            drc: Some(&child_drc_gen),
-            signoff: Some(&child_so_clean),
-        }],
-    };
-    assert!(
-        inherit_guidelines(&parent_drc_block, Some(&parent_so), pkg, &inh_gen)
-            .inherited_markers
-            .is_empty()
-    );
-
-    // 4. Child's cut was explained by `stated_no_end_pads` -> stays parent-owned.
-    let mut child_so_stated = signoff_report("gf180mcuD", "child_c", vec![]);
-    child_so_stated.end_pad_landings.push(EndPadLanding {
-        cell: "child_c".into(),
-        cut: Some(shape_cut("via1", cell_rect(0, 0, 260, 260))).into(),
+    let mut parent_so_gen_ok = parent_so.clone();
+    parent_so_gen_ok.end_pads.push(EndPadFinding {
+        cell: "parent_c".into(),
+        cut: Some(shape_cut("via1", cell_rect(1000, 2000, 1260, 2260))).into(),
         metal: "m1".into(),
         along: "x".into(),
-        scope: "".into(),
+        blocker: "same-net notch spacing".into(),
         ..Default::default()
     });
-    child_so_stated.stated_no_end_pads.push(StatedNoEndPad {
-        cell: "child_c".into(),
-        cut: Some(shape_cut("via1", cell_rect(0, 0, 260, 260))).into(),
-        metal: "m1".into(),
-        scope: "".into(),
-        why: "tight pitch".into(),
-        ..Default::default()
-    });
-    let inh_stated = GuidelineInheritanceInputs {
-        self_inputs: Some(&inputs),
-        children: vec![GuidelineChildBaseline {
-            field: "c",
-            target: "//c",
-            inputs: &inputs,
-            drc: Some(&child_drc_block),
-            signoff: Some(&child_so_stated),
-        }],
-    };
-    assert!(
-        inherit_guidelines(&parent_drc_block, Some(&parent_so), pkg, &inh_stated)
-            .inherited_markers
-            .is_empty()
-    );
+    let res_gen =
+        problems_with_inheritance(&parent_drc_gen, &[], pkg, Some(&parent_so_gen_ok), &inh)
+            .unwrap();
+    assert!(res_gen.problems.is_empty(), "{:?}", res_gen.problems);
+    assert!(res_gen.inheritance.inherited_markers.is_empty());
 
-    // 5. Full-evidence invariants (UNKNOWN, unexplained GENERATED, unflagged_ends)
-    // NEVER inherit even when matching a child marker!
+    // 4. Full-evidence invariants (UNKNOWN, unexplained GENERATED,
+    // unflagged_ends) continue to fail.
     for bad_source in [UNKNOWN as i32, GENERATED as i32] {
         let parent_bad = drc_report(
             "gf180mcuD",
@@ -1245,7 +1282,7 @@ fn dmf5_inheritance_audit_block_only_foreign_landing_and_invariants_never_inheri
     });
     let res = problems_with_inheritance(
         &parent_drc_block,
-        &[],
+        &[("DMF.5", vec![("DMF.5_Via1_Metal1", 1)])],
         pkg,
         Some(&parent_so_unflagged),
         &inh,
@@ -1397,4 +1434,174 @@ fn g13_inheritance_parent_drawn_stale_decline_unchecked_and_unverified_guard() {
     // 5. Missing parent `DrcReport` fails closed for G13.
     let (map, _) = inherit_g13(&parent_so_child_only, None, &inh);
     assert!(map.is_empty());
+
+    // 6. Leaf placed BOTH directly as verified `X1` and inside unverified
+    // parent-authored wrapper `UNIT/X2` -> stays parent-owned!
+    let parent_drc_wrapped = drc_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![],
+        &[],
+        vec![
+            direct_placement_with_subtree("X1", "child_c", tf(0, 0, 0, false), &["child_c"]),
+            direct_placement_with_subtree(
+                "UNIT",
+                "unit_c",
+                tf(5000, 0, 0, false),
+                &["child_c", "unit_c"],
+            ),
+        ],
+    );
+    let mut parent_so_wrapped = signoff_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![tested_child("X1", "c", "//c")],
+    );
+    parent_so_wrapped.g13_lines.push(child_line.clone());
+    let (map, _) = inherit_g13(&parent_so_wrapped, Some(&parent_drc_wrapped), &inh);
+    assert!(
+        map.is_empty(),
+        "G13 under unverified wrapper UNIT/X2 must stay parent-owned"
+    );
+
+    // 7. Leaf inside two middle branches (`M1` valid, `M2` invalid/unchecked)
+    // -> stays parent-owned!
+    let mut m1_so = signoff_report("gf180mcuD", "m1_c", vec![]);
+    m1_so.g13_lines.push(child_line.clone());
+    let mut m2_so = signoff_report("gf180mcuD", "m2_c", vec![]);
+    m2_so.g13_lines.push(child_line.clone());
+    let parent_drc_two_mid = drc_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![],
+        &[],
+        vec![
+            direct_placement_with_subtree("M1", "m1_c", tf(0, 0, 0, false), &["child_c", "m1_c"]),
+            direct_placement_with_subtree(
+                "M2",
+                "m2_c",
+                tf(5000, 0, 0, false),
+                &["child_c", "m2_c"],
+            ),
+        ],
+    );
+    let mut parent_so_two_mid = signoff_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![
+            tested_child("M1", "m1", "//m1"),
+            tested_child("M2", "m2", "//m2"),
+        ],
+    );
+    parent_so_two_mid.g13_lines.push(child_line.clone());
+    let inh_one_invalid = GuidelineInheritanceInputs {
+        self_inputs: Some(&inputs),
+        children: vec![
+            GuidelineChildBaseline {
+                field: "m1",
+                target: "//m1",
+                inputs: &inputs,
+                drc: None,
+                signoff: Some(&m1_so),
+            },
+            GuidelineChildBaseline {
+                field: "m2",
+                target: "//m2",
+                inputs: &unchecked_inputs,
+                drc: None,
+                signoff: Some(&m2_so),
+            },
+        ],
+    };
+    let (map, _) = inherit_g13(
+        &parent_so_two_mid,
+        Some(&parent_drc_two_mid),
+        &inh_one_invalid,
+    );
+    assert!(
+        map.is_empty(),
+        "G13 shared across valid M1 and invalid M2 must stay parent-owned"
+    );
+
+    // 8. Leaf inside two verified middle branches of the SAME target (`//m1`)
+    // inherits cleanly with `top_boxes = None` (since `dp.cell != line.cell`,
+    // never emitting a bogus transform).
+    let parent_drc_same_mid = drc_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![],
+        &[],
+        vec![
+            direct_placement_with_subtree("M1A", "m1_c", tf(0, 0, 0, false), &["child_c", "m1_c"]),
+            direct_placement_with_subtree(
+                "M1B",
+                "m1_c",
+                tf(5000, 0, 90, false),
+                &["child_c", "m1_c"],
+            ),
+        ],
+    );
+    let mut parent_so_same_mid = signoff_report(
+        "gf180mcuD",
+        "parent_c",
+        vec![
+            tested_child("M1A", "m1", "//m1"),
+            tested_child("M1B", "m1", "//m1"),
+        ],
+    );
+    parent_so_same_mid.g13_lines.push(child_line);
+    let inh_same_mid = GuidelineInheritanceInputs {
+        self_inputs: Some(&inputs),
+        children: vec![GuidelineChildBaseline {
+            field: "m1",
+            target: "//m1",
+            inputs: &inputs,
+            drc: None,
+            signoff: Some(&m1_so),
+        }],
+    };
+    let (map, summaries) = inherit_g13(
+        &parent_so_same_mid,
+        Some(&parent_drc_same_mid),
+        &inh_same_mid,
+    );
+    assert_eq!(map.len(), 1);
+    assert_eq!(map[&0].child, "//m1");
+    assert_eq!(map[&0].instances, vec!["M1A", "M1B"]);
+    assert_eq!(
+        map[&0].top_boxes,
+        vec![("M1A".to_string(), None), ("M1B".to_string(), None)]
+    );
+    assert_eq!(summaries.len(), 1);
+
+    // 9. Leaf inside valid M1 (holds G13) and valid M2 (missing G13) fails closed.
+    let m2_so_empty = signoff_report("gf180mcuD", "m2_c", vec![]);
+    let inh_m2_missing = GuidelineInheritanceInputs {
+        self_inputs: Some(&inputs),
+        children: vec![
+            GuidelineChildBaseline {
+                field: "m1",
+                target: "//m1",
+                inputs: &inputs,
+                drc: None,
+                signoff: Some(&m1_so),
+            },
+            GuidelineChildBaseline {
+                field: "m2",
+                target: "//m2",
+                inputs: &inputs,
+                drc: None,
+                signoff: Some(&m2_so_empty),
+            },
+        ],
+    };
+    let (map, _) = inherit_g13(
+        &parent_so_two_mid,
+        Some(&parent_drc_two_mid),
+        &inh_m2_missing,
+    );
+    assert!(
+        map.is_empty(),
+        "G13 missing in one containing branch must stay parent-owned"
+    );
 }

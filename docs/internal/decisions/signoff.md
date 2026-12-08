@@ -809,48 +809,51 @@ and in the child's variant, as `gf180mcu.drc` writes one
 marker's frame ..."). For Step 5 package-deck guideline inheritance
 (`docs/proposals/done/inherited_shortfalls.md`), `drc_adapt` also records the
 top cell's direct level-1 placements sorted by instance name on
-`DrcReport.placements` (reusing `PlacementTransform`; empty for leaf blocks),
-without changing `cell.proto`, `report.proto`, or `third_party/drc/`.
-Empirically on `//blocks/dac_comparator` (`gf180mcuD`: 2,378 / 2,378 flat
-markers, 2,366 / 2,366 child markers matched across `XC`, `XN`, and mirrored
-`XP`, leaving exactly 12 parent-drawn markers; `sky130A`: 0 guideline findings)
-and synthetic D4-orientation fixtures on both PDKs (`gf180mcuD`: 64 / 64 flat
-markers across `DF.1b`, `DFM.2_Metal1`, `PL.3b_LV`, `SH.4`; `sky130A`: 40 / 40
-flat markers across `PRECISION_ROUTING_m2`, `x.23f`, `x.18_via`, and
-`floating_m2.drc`'s `m2.3c`), both PDKs' package guideline decks run flat and
-preserve exact unrounded KLayout marker primitives (`box`, `polygon`, `edge`,
-`edge-pair` with `|` and `/`) in `Place.value`; any deep-mode `variant != ""`
-marker fails closed. *Rejected:* checking flattened, so that every marker is in
-the top cell at each placement where it applies (it checks a cell once per
-placement and reports its markers per placement, giving up the work that the
-hierarchy saves at scale; it changes what a violation counts; and it defeats a
-deck's selection of cells by name, a sky130A fuse cell having no `791_m1.4`
-finding deep and four flattened in a review's probe; "Hierarchical DRC is really
-not a bad thing, it can avoid a lot of work", the owner); a flat run as a
-fallback for placing alone, where a report has a marker in a variant (machinery
-for a case that hasn't occurred: no layout's report has one); no box, with words
-alone (a failing rule with no place on the layout, where the report gives one);
-the box framed in the variant's base cell (a view would show it at the
-placements of the cell's other variants, where nothing is wrong). The sign-off
-table, the conformance suite and step 2d match a hazard to the rules of the deck
-that ran it exactly. The electromigration report says the spec's reasons for
-declaring no DC state or no activity (`no_operating_point`, `no_activity`), and
-the symmetry report the typical DC state at which it took the groups' drops, or
-the spec's reason for declaring none (`typical_state`, `no_operating_point`).
-The decks' string (`deck`) stays as it was, for people. Of the decks' files, the
-action keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
-PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's name and
-each deck by its configured path, so that they are the same wherever they ran;
-the logs, which name the run's paths and time, print where a deck fails.
-*Rejected:* a deck's tool as a string ("klayout"), which a reader would map to
-an answer's deck by a table of its own; an enum in `pdk.proto` (originally
-`DeckRules.Deck` lived in `pdk.proto` and `drc_report.proto` imported it, but
-naming tool-specific runners in `pdk.proto` violated "pdk.proto names no tool",
-so `DeckRules` now holds the deck's configuration ID string `id` and
-`DrcDeck.Deck` lives in `drc_report.proto`, mapped by `signoff_configs`, with
-`drc_report.proto` no longer importing `pdk.proto`); rules by description alone
-(a hazard's rules would be found by their descriptions' prefixes); the decks'
-whole directory (its logs and Magic's script differ from run to run).
+`DrcReport.placements` (reusing `PlacementTransform` plus each placement's
+sorted distinct reachable `subtree_cells`; empty for leaf blocks), without
+changing `cell.proto`, `report.proto`, or `third_party/drc/`. Empirically on
+`//blocks/dac_comparator` (`gf180mcuD`: 2,378 / 2,378 flat markers, 2,366 /
+2,366 child markers matched across `XC`, `XN`, and mirrored `XP`, leaving
+exactly 12 parent-drawn markers; `sky130A`: 0 guideline findings) and synthetic
+D4-orientation fixtures on both PDKs (`gf180mcuD`: 64 / 64 flat markers across
+`DF.1b`, `DFM.2_Metal1`, `PL.3b_LV`, `SH.4`; `sky130A`: 40 / 40 flat markers
+across `PRECISION_ROUTING_m2`, `x.23f`, `x.18_via`, and `floating_m2.drc`'s
+`m2.3c`), both PDKs' package guideline decks run flat and preserve exact
+unrounded KLayout marker primitives (`box`, `polygon`, `edge`, `edge-pair` with
+`|` and `/`) in `Place.value`; any deep-mode `variant != ""` marker fails
+closed, and deep non-variant markers require `place.cell` to appear in
+`subtree_cells` of only one direct placement across the entire layout.
+*Rejected:* checking flattened, so that every marker is in the top cell at each
+placement where it applies (it checks a cell once per placement and reports its
+markers per placement, giving up the work that the hierarchy saves at scale; it
+changes what a violation counts; and it defeats a deck's selection of cells by
+name, a sky130A fuse cell having no `791_m1.4` finding deep and four flattened
+in a review's probe; "Hierarchical DRC is really not a bad thing, it can avoid a
+lot of work", the owner); a flat run as a fallback for placing alone, where a
+report has a marker in a variant (machinery for a case that hasn't occurred: no
+layout's report has one); no box, with words alone (a failing rule with no place
+on the layout, where the report gives one); the box framed in the variant's base
+cell (a view would show it at the placements of the cell's other variants, where
+nothing is wrong). The sign-off table, the conformance suite and step 2d match a
+hazard to the rules of the deck that ran it exactly. The electromigration report
+says the spec's reasons for declaring no DC state or no activity
+(`no_operating_point`, `no_activity`), and the symmetry report the typical DC
+state at which it took the groups' drops, or the spec's reason for declaring
+none (`typical_state`, `no_operating_point`). The decks' string (`deck`) stays
+as it was, for people. Of the decks' files, the action keeps KLayout's native
+reports (`<name>_drc_files/drc.lyrdb` for the PDK's deck, `own.lyrdb` for the
+package's), the GDS named by its file's name and each deck by its configured
+path, so that they are the same wherever they ran; the logs, which name the
+run's paths and time, print where a deck fails. *Rejected:* a deck's tool as a
+string ("klayout"), which a reader would map to an answer's deck by a table of
+its own; an enum in `pdk.proto` (originally `DeckRules.Deck` lived in
+`pdk.proto` and `drc_report.proto` imported it, but naming tool-specific runners
+in `pdk.proto` violated "pdk.proto names no tool", so `DeckRules` now holds the
+deck's configuration ID string `id` and `DrcDeck.Deck` lives in
+`drc_report.proto`, mapped by `signoff_configs`, with `drc_report.proto` no
+longer importing `pdk.proto`); rules by description alone (a hazard's rules
+would be found by their descriptions' prefixes); the decks' whole directory (its
+logs and Magic's script differ from run to run).
 
 **A report is in a file that only its readers load.** Each check's report is in
 a file of its own, which its check's program and the readers of reports load:
@@ -8274,11 +8277,12 @@ only where recorded provenance shows Ledare generated the landing; a landing
 recorded as block-drawn belongs to the block. The table reports untraceable
 landing provenance separately.
 
-For package-deck guidelines (every non-`package.judged` guideline ID, including
-unexplained `DFM.2` and unexplained `BLOCK`-drawn `DMF.5`) and unexplained `G13`
-findings, Step 5 of `docs/proposals/done/inherited_shortfalls.md` shares a
-single inheritance engine (`ledare/signoff/guidelines/inheritance.rs`) across
-the sign-off judge, the sign-off table, and the sign-off view:
+For package-deck guidelines (every non-`package.judged`,
+non-`package.relaxed_widths`, non-`package.end_pads` guideline ID) and
+unexplained `G13` findings, Step 5 of
+`docs/proposals/done/inherited_shortfalls.md` shares a single inheritance engine
+(`ledare/signoff/guidelines/inheritance.rs`) across the sign-off judge, the
+sign-off table, and the sign-off view:
 
 - A parent's flat marker inherits from a verified direct child placement
   (`SignoffReport.tested_children` paired with `DrcReport.placements` and the
@@ -8286,26 +8290,36 @@ the sign-off judge, the sign-off table, and the sign-off view:
   of `drc`) only when exact integer femtometre `T⁻¹(parent_marker_value)`
   canonically matches an eligible marker in the child's standalone `DrcReport`
   for one unambiguous placement (1-to-1 multiset consumption; deep-mode
-  `variant != ""` markers, unparseable/empty `Place.value`, ambiguous
-  placements, and replaced markers at equal count fail closed). Because
-  `drc_actions` runs KLayout guideline decks on the filled GDS, any placement
-  with `SignoffReport.removed_fill` gets no package-deck guideline baseline
-  (Rule 2).
-- `DFM.2` (`relaxed_widths`) inherits only when unexplained by
-  `stated_width_why` on both parent and child (requiring the child's
-  `SignoffReport`). `DMF.5` (`end_pads`) already carries per-drawing provenance
-  for `GENERATED` landings via `records::record_end_pads` (`Metal::inside`), and
-  inherits only unexplained `BLOCK`-drawn landings whose child match is also
-  `BLOCK`-drawn and unexplained and has no foreign-scope `end_pad_landings`
-  entry on that cut. Full-evidence invariants (`scope` disagreements,
-  `unflagged_ends`, `DMF.5` `UNKNOWN` landings, and unexplained `DMF.5`
-  `GENERATED` landings) never inherit.
+  `variant != ""` markers, deep non-variant markers whose cell appears in
+  `subtree_cells` of more than one direct placement, unparseable/empty
+  `Place.value`, ambiguous placements, and replaced markers at equal count fail
+  closed). Because `drc_actions` runs KLayout guideline decks on the filled GDS,
+  any placement with `SignoffReport.removed_fill` gets no package-deck guideline
+  baseline (Rule 2).
+- `DFM.2` (`package.relaxed_widths`) and unexplained `BLOCK`-drawn `DMF.5`
+  (`package.end_pads`) stay conservatively parent-owned per Open Question 1:
+  `metal_margin.drc` emits single wires without naming their qualifying neighbor
+  pair (so a parent can replace a wire's partner and re-trigger the same child
+  wire polygon from a new parent-involving pair), and `dmf5.drc` emits only the
+  cut polygon while measuring the attached wire 500 nm away (and `records.rs`
+  does not emit `end_pad_landings` on unexplained `BLOCK` cuts, so parent metal
+  can widen the attached wire without changing the cut polygon or its `BLOCK`
+  source). Stated `least_widths`, `no_end_pads`, `no_notch_fill`, and
+  `GENERATED` `pad_blocker` findings continue to be explained via
+  `SignoffReport` (`records.rs`), and full-evidence invariants (`scope`
+  disagreements, `unflagged_ends`, `DMF.5` `UNKNOWN` landings — which also stay
+  strictly unaccepted in the sign-off table even when the block has a `DMF.5`
+  decline — and unexplained `DMF.5` `GENERATED` landings) never inherit.
 - Unexplained `G13LineFinding`s (`SignoffReport.g13_lines`) read drawn
   `cells.binpb` only (no fill, so `removed_fill` retains the baseline) and
-  inherit when `g13.cell != parent.cell`, no unverified or invalid placement
-  places `g13.cell`, and a unique verified direct child target's
-  `SignoffReport.g13_lines` holds the exact unexplained key (supporting
-  multi-level chaining).
+  inherit only when `g13.cell != parent.cell`, NO unverified, malformed, or
+  invalid-baseline direct placement contains `g13.cell` anywhere in its
+  `DirectPlacement.subtree_cells`, EVERY direct placement whose `subtree_cells`
+  contains `g13.cell` is a verified tested child holding the exact matching
+  unexplained finding in its standalone `SignoffReport`, and all such placements
+  map to a unique verified child target (lifting `box_nm` only when
+  `dp.cell == g13.cell` so nested middle-child occurrences never emit a bogus
+  transform).
 - The parent's `guideline_decline` pins count only the parent's own residual
   findings; restating a wholly-inherited guideline or `G13` decline fails naming
   the owning child target(s); and the sign-off table rates inherited guideline

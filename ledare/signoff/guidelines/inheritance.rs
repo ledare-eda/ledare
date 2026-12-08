@@ -5,34 +5,31 @@
 //! sign-off judge, the sign-off table, and the sign-off view
 //! (`docs/proposals/done/inherited_shortfalls.md`, Step 5).
 //!
-//! A package-deck guideline marker (of any non-`package.judged` guideline ID,
-//! including unexplained `DFM.2` and `BLOCK`-drawn `DMF.5`) or an unexplained
-//! `G13LineFinding` belongs to a verified direct child, and is excluded from
-//! the parent's owned findings and `guideline_decline` pins, only when all six
-//! inheritance rules hold:
+//! A package-deck guideline marker (of any non-`package.judged`,
+//! non-`package.relaxed_widths`, non-`package.end_pads` guideline ID) or an
+//! unexplained `G13LineFinding` belongs to a verified direct child, and is
+//! excluded from the parent's owned findings and `guideline_decline` pins,
+//! only when all six inheritance rules hold:
 //!
 //! 1. **The holder**: a single verified direct (level-1) placement holds the
 //!    marker (unambiguously matching under exact `T⁻¹` for flat markers, or
-//!    placing the unique cell for deep `variant == ""` markers; deep-mode
-//!    `variant != ""` markers always fail closed).
+//!    placing the unique cell across all direct placements' `subtree_cells`
+//!    for deep `variant == ""` markers; deep-mode `variant != ""` markers
+//!    always fail closed).
 //! 2. **The exact child (+ pruned fill)**: `(instance, field, target)` is in
 //!    `SignoffReport.tested_children`, matches a unique direct child baseline
 //!    on the same PDK, and matches a unique direct placement `(instance, cell,
-//!    transform)` in `DrcReport.placements`. Because `drc_actions` runs
-//!    KLayout guideline decks on the filled GDS, any placement with
-//!    `SignoffReport.removed_fill` gets no baseline for package-deck
-//!    guidelines, while `G13` (which reads drawn `cells.binpb` only, no fill)
-//!    keeps its baseline.
+//!    transform, subtree_cells)` in `DrcReport.placements`. Because
+//!    `drc_actions` runs KLayout guideline decks on the filled GDS, any
+//!    placement with `SignoffReport.removed_fill` gets no baseline for
+//!    package-deck guidelines, while `G13` (which reads drawn `cells.binpb`
+//!    only, no fill) keeps its baseline.
 //! 3. **The same finding**: exact canonical KLayout `Place.value` geometry
 //!    (`box`, `polygon`, `edge`, `edge-pair`) in exact integer femtometres
 //!    after `T⁻¹`, matched 1-to-1 against the child's standalone `DrcReport`
 //!    markers in the child's own frame (`variant == ""`), or exact
-//!    `G13LineFinding` key match against an unexplained child `G13LineFinding`.
-//!    For `DFM.2` (`package.relaxed_widths`), the child's matched marker must
-//!    also be unexplained by `stated_width_why`; for `DMF.5`
-//!    (`package.end_pads`), the child's matched marker must also have
-//!    `source == BLOCK` and empty `stated_pad_why`, and no parent-scope
-//!    `end_pad_landings` entry may land on that cut.
+//!    `G13LineFinding` key match across every direct placement whose
+//!    `subtree_cells` contains `g13.cell`.
 //! 4. **The same figure**: same PDK guideline deck output (`child.pdk ==
 //!    parent.pdk`, exact `(guideline, output_name)`).
 //! 5. **No worse, without tolerance**: exact integer geometry and G13 width
@@ -41,9 +38,18 @@
 //!    its standalone `DrcReport` matches the PDK, passes `grouped_at`, and ran
 //!    the guideline deck (`!guidelines.is_empty()`).
 //!
-//! Full-evidence invariants (`matched_cut_guidelines` deck reconciliation,
-//! `DMF.5` `UNKNOWN` landing provenance, `DMF.5` `GENERATED` landings with no
-//! recorded blocker, and `unflagged_ends`) are never inherited.
+//! Per Open Question 1 ("where they can't, every marker stays the parent's"),
+//! `package.relaxed_widths` (`DFM.2`, whose `metal_margin.drc` emits single
+//! wires without naming their qualifying neighbor pair) and `package.end_pads`
+//! (`DMF.5`, whose `dmf5.drc` emits only the cut polygon while measuring the
+//! attached wire 500 nm away, with no `end_pad_landings` recorded on
+//! unexplained `BLOCK` cuts) stay conservatively parent-owned when
+//! unexplained; stated `least_widths`, `no_end_pads`, `no_notch_fill`, and
+//! `GENERATED` `pad_blocker` findings continue to be explained through
+//! `SignoffReport` (`records.rs`). Full-evidence invariants
+//! (`matched_cut_guidelines` deck reconciliation, `DMF.5` `UNKNOWN` landing
+//! provenance, `DMF.5` `GENERATED` landings with no recorded blocker, and
+//! `unflagged_ends`) are never inherited.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -52,12 +58,9 @@ use drc_proto::drc::Place;
 use drc_report_rust_proto::ledare::{DirectPlacement, DrcReport};
 use exceptions_rust_proto::ledare::EffectiveInputs;
 use placement_transform_rust_proto::ledare::PlacementTransform;
-use report_rust_proto::ledare::{G13LineFinding, SignoffReport};
+use report_rust_proto::ledare::{G13LineFinding, SignoffReport, TestedChild};
 
-use crate::{
-    BLOCK, Finding, G13_EXPLAINED, Package, at_cut, corners, finding, grouped_at, pad_cut,
-    pad_metal, stated_pad_why, stated_width_why,
-};
+use crate::{G13_EXPLAINED, Package, corners, finding, grouped_at};
 
 #[cfg(test)]
 #[path = "inheritance_tests.rs"]
@@ -223,13 +226,30 @@ pub(crate) fn has_pruned_fill(parent_signoff: &SignoffReport, instance: &str) ->
     })
 }
 
-/// Returns whether a drawing `scope` lies inside direct placement `instance`
-/// (exact match or descendant `"{instance}/..."`).
-fn scope_in_instance(scope: &str, instance: &str) -> bool {
-    scope == instance
-        || scope
-            .strip_prefix(instance)
-            .is_some_and(|rest| rest.starts_with('/'))
+/// Returns the distinct non-empty cell names reachable under direct placement
+/// `dp`. Uses `dp.subtree_cells` when populated (always set by `drc_adapt`),
+/// unioned with `dp.cell` when non-empty (falling back to `[dp.cell]` in
+/// synthetic tests that omit `subtree_cells`).
+fn effective_subtree_cells(dp: &DirectPlacement) -> BTreeSet<&str> {
+    let mut cells: BTreeSet<&str> = dp
+        .subtree_cells
+        .iter()
+        .map(String::as_str)
+        .filter(|c| !c.is_empty())
+        .collect();
+    if !dp.cell.is_empty() {
+        cells.insert(dp.cell.as_str());
+    }
+    cells
+}
+
+/// Returns whether package-deck guideline ID `gid` is excluded from exact
+/// marker inheritance: Ledare-judged guidelines (`package.judged`),
+/// `package.relaxed_widths` (`DFM.2`), and `package.end_pads` (`DMF.5`).
+fn excluded_from_deck_inheritance(package: Package<'_>, gid: &str) -> bool {
+    package.judged.contains(&gid)
+        || package.relaxed_widths.contains(&gid)
+        || package.end_pads.contains(&gid)
 }
 
 /// Returns whether `finding` is an unexplained `G13LineFinding` (requiring a
@@ -604,61 +624,6 @@ struct EligiblePlacement<'a> {
     remaining: HashMap<MarkerKey, usize>,
 }
 
-/// Returns whether any `EndPadLanding` in `parent_signoff` lands on the cut of
-/// `finding` (in `parent_cell` frame, at `cut_rect` when lifted for deep mode)
-/// with a `scope` outside `instance`.
-fn has_foreign_end_pad_landing(
-    finding: &Finding<'_>,
-    parent_signoff: &SignoffReport,
-    parent_cell: &str,
-    instance: &str,
-    deep_transform: Option<&PlacementTransform>,
-) -> bool {
-    let (layer, metal) = (pad_cut(finding), pad_metal(finding));
-    parent_signoff.end_pad_landings.iter().any(|landing| {
-        if landing.cell != parent_cell || landing.metal != metal {
-            return false;
-        }
-        let Some(cut) = landing.cut.as_option() else {
-            return false;
-        };
-        if cut.layer != layer {
-            return false;
-        }
-        if scope_in_instance(&landing.scope, instance) {
-            return false;
-        }
-        match deep_transform {
-            None => at_cut(finding, &landing.cell, cut.rect.as_option()),
-            Some(t) => {
-                let Some(lrect) = cut.rect.as_option() else {
-                    return false;
-                };
-                let near = |a: i64, b: i64| (i128::from(a) - i128::from(b)).abs() <= 1;
-                finding.violation.places.iter().any(|place| {
-                    let Some(b) = place.bounds_nm.as_option() else {
-                        return false;
-                    };
-                    let child_rect = Rect {
-                        x0: b.x0,
-                        y0: b.y0,
-                        x1: b.x1,
-                        y1: b.y1,
-                        ..Default::default()
-                    };
-                    let Some(lifted) = apply_placement_transform_rect(t, &child_rect) else {
-                        return false;
-                    };
-                    near(lifted.x0, lrect.x0)
-                        && near(lifted.y0, lrect.y0)
-                        && near(lifted.x1, lrect.x1)
-                        && near(lifted.y1, lrect.y1)
-                })
-            }
-        }
-    })
-}
-
 /// Summarizes `(target, instance_list)` pairs into sorted
 /// `Vec<InheritedChildSummary>`.
 fn summarize_children(
@@ -709,12 +674,15 @@ pub fn inherit_guidelines(
             .or_insert(Some(cb));
     }
 
-    // Index direct placements on `parent_drc` by unique instance name.
+    // Index direct placements on `parent_drc` by unique instance name and count
+    // how many direct placements' subtrees contain each cell name (so deep-mode
+    // non-variant markers fail closed whenever a cell occurs under more than
+    // one direct placement, whether directly or inside a wrapper).
     let mut dp_by_instance: HashMap<&str, Option<&DirectPlacement>> = HashMap::new();
-    let mut dp_count_by_cell: HashMap<&str, usize> = HashMap::new();
+    let mut subtree_count_by_cell: HashMap<&str, usize> = HashMap::new();
     for dp in &parent_drc.placements {
-        if !dp.cell.is_empty() {
-            *dp_count_by_cell.entry(dp.cell.as_str()).or_default() += 1;
+        for cell in effective_subtree_cells(dp) {
+            *subtree_count_by_cell.entry(cell).or_default() += 1;
         }
         if dp.instance.is_empty() {
             continue;
@@ -774,18 +742,9 @@ pub fn inherit_guidelines(
             let Ok(child_groups) = grouped_at(child_drc) else {
                 continue;
             };
-            let child_so = cb.signoff.filter(|so| so.pdk == parent_drc.pdk);
             let mut markers: HashMap<MarkerKey, usize> = HashMap::new();
             for (gid, ats) in child_groups {
-                if package.judged.contains(&gid) {
-                    continue;
-                }
-                let is_relaxed = package.relaxed_widths.contains(&gid);
-                let is_end_pads = package.end_pads.contains(&gid);
-                // DFM.2 and DMF.5 require child SignoffReport to verify that
-                // the child's marker was also unexplained (`stated_width_why`
-                // / `stated_pad_why` empty and `source == BLOCK` for DMF.5).
-                if (is_relaxed || is_end_pads) && child_so.is_none() {
+                if excluded_from_deck_inheritance(package, gid) {
                     continue;
                 }
                 for at in ats {
@@ -796,14 +755,6 @@ pub fn inherit_guidelines(
                         .places
                         .iter()
                         .any(|p| p.cell != child_drc.cell || !p.variant.is_empty())
-                    {
-                        continue;
-                    }
-                    if is_relaxed && !stated_width_why(&f, child_so).is_empty() {
-                        continue;
-                    }
-                    if is_end_pads
-                        && (f.source != BLOCK || !stated_pad_why(&f, child_so).is_empty())
                     {
                         continue;
                     }
@@ -848,23 +799,13 @@ pub fn inherit_guidelines(
         && let Ok(parent_groups) = grouped_at(parent_drc)
     {
         for (gid, ats) in parent_groups {
-            if package.judged.contains(&gid) {
+            if excluded_from_deck_inheritance(package, gid) {
                 continue;
             }
-            let is_relaxed = package.relaxed_widths.contains(&gid);
-            let is_end_pads = package.end_pads.contains(&gid);
             let mut inherited_entries_for_gid: Vec<(String, Vec<String>)> = Vec::new();
 
             for at in ats {
                 let f = finding(parent_drc, at);
-                if is_relaxed && !stated_width_why(&f, Some(parent_so)).is_empty() {
-                    continue;
-                }
-                if is_end_pads
-                    && (f.source != BLOCK || !stated_pad_why(&f, Some(parent_so)).is_empty())
-                {
-                    continue;
-                }
                 if f.violation.places.is_empty() {
                     continue;
                 }
@@ -883,17 +824,6 @@ pub fn inherit_guidelines(
                     // verified direct placement.
                     let mut matches: Vec<(usize, MarkerKey)> = Vec::new();
                     for (p_idx, p) in eligible_placements.iter().enumerate() {
-                        if is_end_pads
-                            && has_foreign_end_pad_landing(
-                                &f,
-                                parent_so,
-                                &parent_drc.cell,
-                                p.instance,
-                                None,
-                            )
-                        {
-                            continue;
-                        }
                         let Some(geoms) =
                             canonical_violation_geoms(&f.violation.places, Some(p.transform))
                         else {
@@ -936,12 +866,13 @@ pub fn inherit_guidelines(
                         .push((p.target.to_owned(), vec![p.instance.to_owned()]));
                 } else {
                     // Deep-mode marker with `variant == ""` and
-                    // `place.cell == child_cell`: inherit only when a unique
-                    // direct placement in `parent_drc.placements` places
-                    // `first_cell`, that placement is verified and eligible,
-                    // and the exact marker exists in the child's standalone
-                    // `DrcReport`.
-                    if dp_count_by_cell.get(first_cell).copied().unwrap_or(0) != 1 {
+                    // `place.cell == child_cell`: inherit only when across ALL
+                    // `parent_drc.placements`, `first_cell` appears in
+                    // `subtree_cells` of exactly one direct placement, that
+                    // direct placement places `first_cell` directly (`dp.cell
+                    // == first_cell`) and is verified and eligible, and the
+                    // exact marker exists in the child's standalone `DrcReport`.
+                    if subtree_count_by_cell.get(first_cell).copied().unwrap_or(0) != 1 {
                         continue;
                     }
                     let Some(p_idx) = eligible_placements
@@ -950,17 +881,6 @@ pub fn inherit_guidelines(
                     else {
                         continue;
                     };
-                    if is_end_pads
-                        && has_foreign_end_pad_landing(
-                            &f,
-                            parent_so,
-                            &parent_drc.cell,
-                            eligible_placements[p_idx].instance,
-                            Some(eligible_placements[p_idx].transform),
-                        )
-                    {
-                        continue;
-                    }
                     let Some(geoms) = canonical_violation_geoms(&f.violation.places, None) else {
                         continue;
                     };
@@ -1038,9 +958,19 @@ pub fn inherit_guidelines(
 }
 
 /// Evaluates G13 inheritance on `parent_signoff.g13_lines` (using `parent_drc`
-/// for direct placement transforms and unverified-placement guards; fails
-/// closed if `parent_drc` is absent). Because `G13` reads drawn `cells.binpb`
-/// only (no fill), `removed_fill` does not block G13 inheritance.
+/// for direct placement transforms, `subtree_cells`, and unverified-placement
+/// guards; fails closed if `parent_drc` is absent). Because `G13` reads drawn
+/// `cells.binpb` only (no fill), `removed_fill` does not block G13 inheritance.
+///
+/// Because `record_g13_lines` emits one finding per cell definition across the
+/// whole layout, an unexplained finding in `line.cell` inherits only when:
+/// - `line.cell` is non-empty and not `parent_signoff.cell`;
+/// - NO unverified, malformed, or invalid-baseline direct placement contains
+///   `line.cell` anywhere in its `subtree_cells`;
+/// - at least one direct placement contains `line.cell` in its `subtree_cells`,
+///   EVERY such direct placement is a verified tested child whose standalone
+///   `SignoffReport` contains the exact matching unexplained `G13LineFinding`,
+///   and all such direct placements map to a unique verified child target.
 pub fn inherit_g13(
     parent_signoff: &SignoffReport,
     parent_drc: Option<&DrcReport>,
@@ -1069,45 +999,44 @@ pub fn inherit_g13(
             .or_insert(Some(cb));
     }
 
-    let tested_instances: HashSet<&str> = parent_signoff
-        .tested_children
-        .iter()
-        .filter(|tc| !tc.instance.is_empty() && !tc.field.is_empty() && !tc.target.is_empty())
-        .map(|tc| tc.instance.as_str())
-        .collect();
-
-    let mut dp_by_instance: HashMap<&str, &DirectPlacement> = HashMap::new();
-    let mut unverified_cells: HashSet<&str> = HashSet::new();
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    for dp in &drc.placements {
-        *counts.entry(dp.instance.as_str()).or_default() += 1;
-        if !dp.cell.is_empty() && !tested_instances.contains(dp.instance.as_str()) {
-            unverified_cells.insert(dp.cell.as_str());
-        }
-    }
-    for dp in &drc.placements {
-        if !dp.instance.is_empty() && counts.get(dp.instance.as_str()) == Some(&1) {
-            dp_by_instance.insert(dp.instance.as_str(), dp);
-        }
-    }
-
-    // Build per-field unexplained G13 key sets for valid child baselines, and
-    // track any cell placed by a tested child whose baseline is invalid (e.g.
-    // opted out of `drc` or missing `SignoffReport`) so we fail closed.
-    let mut valid_keys_by_field: HashMap<&str, HashSet<G13Key>> = HashMap::new();
-    let mut invalid_tested_cells: HashSet<&str> = HashSet::new();
-    let mut valid_placements: Vec<(&str, &str, &str)> = Vec::new();
-
+    let mut tc_by_instance: HashMap<&str, Option<&TestedChild>> = HashMap::new();
     for tc in &parent_signoff.tested_children {
         if tc.instance.is_empty() || tc.field.is_empty() || tc.target.is_empty() {
             continue;
         }
-        let Some(dp) = dp_by_instance.get(tc.instance.as_str()) else {
-            continue;
-        };
-        if dp.cell.is_empty() {
+        tc_by_instance
+            .entry(tc.instance.as_str())
+            .and_modify(|slot| *slot = None)
+            .or_insert(Some(tc));
+    }
+
+    let mut dp_instance_counts: HashMap<&str, usize> = HashMap::new();
+    for dp in &drc.placements {
+        if !dp.instance.is_empty() {
+            *dp_instance_counts.entry(dp.instance.as_str()).or_default() += 1;
+        }
+    }
+
+    // Track every cell reachable under any unverified, malformed, or
+    // invalid-baseline direct placement so G13 never drops parent ownership
+    // when a cell occurs both under a verified branch and an unverified one.
+    let mut blocked_cells: HashSet<&str> = HashSet::new();
+    let mut valid_keys_by_field: HashMap<&str, HashSet<G13Key>> = HashMap::new();
+    let mut valid_placements: Vec<(&str, &str, &str, &DirectPlacement, BTreeSet<&str>)> =
+        Vec::new();
+
+    for dp in &drc.placements {
+        let subtree = effective_subtree_cells(dp);
+        let unique_inst =
+            !dp.instance.is_empty() && dp_instance_counts.get(dp.instance.as_str()) == Some(&1);
+        if !unique_inst || dp.cell.is_empty() {
+            blocked_cells.extend(subtree);
             continue;
         }
+        let Some(Some(tc)) = tc_by_instance.get(dp.instance.as_str()) else {
+            blocked_cells.extend(subtree);
+            continue;
+        };
         let valid_cb = by_field
             .get(tc.field.as_str())
             .and_then(|opt| *opt)
@@ -1115,16 +1044,12 @@ pub fn inherit_g13(
             .filter(|cb| !cb.inputs.unchecked.iter().any(|u| u == "drc"))
             .and_then(|cb| {
                 let child_so = cb.signoff.filter(|so| so.pdk == parent_signoff.pdk)?;
-                Some((cb, child_so))
+                (child_so.cell == dp.cell).then_some((cb, child_so))
             });
         let Some((cb, child_so)) = valid_cb else {
-            invalid_tested_cells.insert(dp.cell.as_str());
+            blocked_cells.extend(subtree);
             continue;
         };
-        if child_so.cell != dp.cell {
-            invalid_tested_cells.insert(dp.cell.as_str());
-            continue;
-        }
         valid_keys_by_field.entry(cb.field).or_insert_with(|| {
             child_so
                 .g13_lines
@@ -1133,7 +1058,13 @@ pub fn inherit_g13(
                 .map(g13_key)
                 .collect()
         });
-        valid_placements.push((tc.instance.as_str(), tc.field.as_str(), tc.target.as_str()));
+        valid_placements.push((
+            tc.instance.as_str(),
+            tc.field.as_str(),
+            tc.target.as_str(),
+            dp,
+            subtree,
+        ));
     }
 
     let mut summary_entries: Vec<(String, Vec<String>)> = Vec::new();
@@ -1144,25 +1075,33 @@ pub fn inherit_g13(
         if line.cell.is_empty() || line.cell == parent_signoff.cell {
             continue;
         }
-        if unverified_cells.contains(line.cell.as_str())
-            || invalid_tested_cells.contains(line.cell.as_str())
-        {
+        if blocked_cells.contains(line.cell.as_str()) {
             continue;
         }
         let key = g13_key(line);
         let mut targets: BTreeSet<&str> = BTreeSet::new();
         let mut instances: Vec<String> = Vec::new();
-        for &(inst, field, target) in &valid_placements {
+        let mut dp_for_inst: HashMap<&str, &DirectPlacement> = HashMap::new();
+        let mut missing_in_some_occurrence = false;
+        for &(inst, field, target, dp, ref subtree) in &valid_placements {
+            if !subtree.contains(line.cell.as_str()) {
+                continue;
+            }
             if valid_keys_by_field
                 .get(field)
                 .is_some_and(|keys| keys.contains(&key))
             {
                 targets.insert(target);
                 instances.push(inst.to_owned());
+                dp_for_inst.insert(inst, dp);
+            } else {
+                missing_in_some_occurrence = true;
+                break;
             }
         }
-        // Require a unique verified child target.
-        if targets.len() != 1 {
+        // Require every occurrence of `line.cell` to be covered by a matching
+        // valid baseline and all occurrences to map to a unique child target.
+        if missing_in_some_occurrence || targets.len() != 1 {
             continue;
         }
         let target = (*targets.iter().next().unwrap()).to_owned();
@@ -1170,7 +1109,7 @@ pub fn inherit_g13(
         let top_boxes: Vec<(String, Option<Rect>)> = instances
             .iter()
             .map(|inst| {
-                let lifted = dp_by_instance
+                let lifted = dp_for_inst
                     .get(inst.as_str())
                     .filter(|dp| dp.cell == line.cell)
                     .and_then(|dp| dp.transform.as_option())

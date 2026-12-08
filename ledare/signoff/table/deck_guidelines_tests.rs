@@ -1158,12 +1158,12 @@ fn package_guidelines_inheritance_generic_dfm2_and_dmf5_pass_gate() {
     let declines = vec![
         (
             "DFM.2".into(),
-            vec![("DFM.2_Metal1".into(), 1)],
+            vec![("DFM.2_Metal1".into(), 2)],
             "parent wire".into(),
         ),
         (
             "DMF.5".into(),
-            vec![("DMF.5_Via1_Metal1".into(), 1)],
+            vec![("DMF.5_Via1_Metal1".into(), 2)],
             "parent cut".into(),
         ),
     ];
@@ -1186,25 +1186,140 @@ fn package_guidelines_inheritance_generic_dfm2_and_dmf5_pass_gate() {
             line.key,
             line.result
         );
-        assert!(
-            line.sentences
-                .iter()
-                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
-            "expected Inherited sentence on {}: {}",
-            line.key,
-            line.result
-        );
-        assert!(
-            line.result.contains("../child/child_signoff.md"),
-            "expected relative child link on {}: {}",
-            line.key,
-            line.result
-        );
     }
+
+    // Generic package-deck guideline (PL.3b) inherits cleanly with relative link.
     let pl3b = lines.iter().find(|l| l.key == "PL.3b").unwrap();
+    assert!(
+        pl3b.sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+        "expected Inherited sentence on PL.3b: {}",
+        pl3b.result
+    );
+    assert!(
+        pl3b.result.contains("../child/child_signoff.md"),
+        "expected relative child link on PL.3b: {}",
+        pl3b.result
+    );
     assert_eq!(pl3b.items.len(), 1);
     assert_eq!(pl3b.items[0].accepted_by, "inherited");
     assert_eq!(pl3b.items[0].places[0].cell, "XC");
     assert_eq!(pl3b.items[0].places[0].child, "//blocks/child:child");
     assert!(pl3b.items[0].places[0].frame.is_empty());
+
+    // Unexplained DFM.2 and BLOCK DMF.5 stay conservatively parent-owned (no
+    // Inherited sentence, accepted only by parent's own least_widths/decline).
+    for key in ["DFM.2", "DMF.5"] {
+        let row = lines.iter().find(|l| l.key == key).unwrap();
+        assert!(
+            !row.sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "{key} must stay parent-owned: {}",
+            row.result
+        );
+        assert!(
+            row.items.iter().all(|i| i.accepted_by != "inherited"),
+            "{key} items must not be inherited: {:?}",
+            row.items
+        );
+    }
+    let dfm2 = lines.iter().find(|l| l.key == "DFM.2").unwrap();
+    assert_eq!(dfm2.items.len(), 3);
+    assert_eq!(dfm2.items[0].accepted_by, "guideline_decline");
+    assert_eq!(dfm2.items[1].accepted_by, "least_widths");
+    assert_eq!(dfm2.items[2].accepted_by, "guideline_decline");
+    let dmf5 = lines.iter().find(|l| l.key == "DMF.5").unwrap();
+    assert_eq!(dmf5.items.len(), 2);
+    assert!(
+        dmf5.items
+            .iter()
+            .all(|i| i.accepted_by == "guideline_decline")
+    );
+}
+
+#[test]
+fn dmf5_unknown_item_stays_unaccepted_with_block_decline_and_passes_gate() {
+    let report = DrcReport {
+        cell: "parent_c".into(),
+        pdk: "gf180mcuD".into(),
+        guideline_findings: 2,
+        guidelines: vec![Rule {
+            title: "Route end pads".into(),
+            violations: vec![
+                Violation {
+                    places: vec![DrcPlace {
+                        cell: "parent_c".into(),
+                        role: "marker".into(),
+                        value: "box: (1,2;1.26,2.26)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 1000,
+                            y0: 2000,
+                            x1: 1260,
+                            y1: 2260,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                Violation {
+                    places: vec![DrcPlace {
+                        cell: "parent_c".into(),
+                        role: "marker".into(),
+                        value: "box: (5,6;5.26,6.26)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 5000,
+                            y0: 6000,
+                            x1: 5260,
+                            y1: 6260,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..output("DMF.5_Via1_Metal1", "DMF.5")
+        }],
+        guideline_origins: vec![
+            GuidelineOrigin {
+                source: SOURCE_BLOCK.into(),
+                ..Default::default()
+            },
+            GuidelineOrigin {
+                source: SOURCE_UNKNOWN.into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let decline: Decline = (
+        "DMF.5".into(),
+        vec![("DMF.5_Via1_Metal1".into(), 1)],
+        "hand-drawn pad".into(),
+    );
+    let found = package_guidelines(&report, &[decline], &end_pads(), None).expect("lines");
+    assert_eq!(found.len(), 1);
+    let linked = crate::accepts::link(found[0].clone());
+    assert_eq!(
+        crate::gate::consistent_line(&found[0]),
+        Vec::<String>::new(),
+        "result={}",
+        found[0].result
+    );
+    assert_eq!(linked.items.len(), 2);
+    // BLOCK item is accepted by the block decline and linked to the decline sentence.
+    assert_eq!(linked.items[0].detail, "block");
+    assert_eq!(linked.items[0].accepted_by, "guideline_decline");
+    assert_eq!(linked.items[0].accepted, "hand-drawn pad");
+    assert!(linked.items[0].acceptance.is_some());
+    // UNKNOWN item stays strictly unaccepted (never linked to the decline).
+    assert_eq!(linked.items[1].detail, "unknown");
+    assert!(linked.items[1].accepted_by.is_empty());
+    assert!(linked.items[1].accepted.is_empty());
+    assert_eq!(linked.items[1].acceptance, None);
 }

@@ -774,10 +774,11 @@ pub fn problems(
 /// Like [`problems`], applying Rules 1–6 package-deck guideline and G13
 /// inheritance from verified direct child baselines (`inheritance`) so the
 /// parent pins only its own residual findings and stale declines of wholly-
-/// inherited guidelines name their owning child target(s). Full-evidence
-/// invariants (`scope` disagreements, `unflagged_ends`, `DMF.5` `UNKNOWN`
-/// landings, and `DMF.5` unexplained `GENERATED` landings) are never
-/// inherited.
+/// inherited guidelines name their owning child target(s). Per Open Question 1,
+/// unexplained `package.relaxed_widths` (`DFM.2`) and `package.end_pads`
+/// (`DMF.5`) markers stay parent-owned, and full-evidence invariants (`scope`
+/// disagreements, `unflagged_ends`, `DMF.5` `UNKNOWN` landings, and `DMF.5`
+/// unexplained `GENERATED` landings) are never inherited.
 pub fn problems_with_inheritance(
     report: &DrcReport,
     accepted: &Accepted<'_>,

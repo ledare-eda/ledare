@@ -783,7 +783,8 @@ in `BUILD.bazel` is held equal to the file's unfinishing processes. For
 `speed_critical_fanout`, the eight participating pool checks
 (`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
-`high_voltage_wells`; `diode_bias` excluded), and package-deck guidelines plus
+`high_voltage_wells`; `diode_bias` excluded), and package-deck guidelines
+(excluding `package.judged`, `DFM.2`, and unexplained `BLOCK` `DMF.5`) plus
 unexplained `G13` findings, a parent inherits measured shortfalls of verified
 direct tested children under matching reason-free `EffectiveInputs` (compared
 once in `answers_reading::inheritance`, `pool_inheritance`, or

@@ -1080,4 +1080,93 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
         &s.of,
         Some(Says::Inherited(inh)) if inh.count == 1 && inh.instances == ["XC"]
     )));
+
+    // Nested middle-child G13 (`line.cell = "leaf_c"` inside verified `XM`
+    // placing `mid_c` with `subtree_cells = ["leaf_c", "mid_c"]`) inherits with
+    // `box_nm` unset (never emitting a bogus transform) and passes the gate.
+    let nested_g13 = G13LineFinding {
+        cell: "leaf_c".into(),
+        net: "leaf_n".into(),
+        layer: "m1".into(),
+        line: Some(Rect {
+            x0: 10,
+            y0: 20,
+            x1: 240,
+            y1: 520,
+            ..Default::default()
+        })
+        .into(),
+        target_width_nm: 300,
+        drawn_width_nm: 230,
+        ..Default::default()
+    };
+    let mid_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "mid_c".into(),
+        g13_lines: vec![nested_g13.clone()],
+        ..Default::default()
+    };
+    let top_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "top_c".into(),
+        tested_children: vec![TestedChild {
+            instance: "XM".into(),
+            field: "m1".into(),
+            target: "//blocks/mid:mid".into(),
+            ..Default::default()
+        }],
+        g13_lines: vec![nested_g13],
+        ..Default::default()
+    };
+    let top_drc = DrcReport {
+        pdk: "gf180mcuD".into(),
+        cell: "top_c".into(),
+        placements: vec![DirectPlacement {
+            instance: "XM".into(),
+            cell: "mid_c".into(),
+            transform: Some(PlacementTransform {
+                x: 4000,
+                y: 5000,
+                rotation: 90,
+                mirror: false,
+                ..Default::default()
+            })
+            .into(),
+            subtree_cells: vec!["leaf_c".into(), "mid_c".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mid_inh = GuidelineInheritanceInputs {
+        self_inputs: Some(&inputs),
+        children: vec![GuidelineChildBaseline {
+            field: "m1",
+            target: "//blocks/mid:mid",
+            inputs: &inputs,
+            drc: None,
+            signoff: Some(&mid_so),
+        }],
+    };
+    let nested_line = g13_line_with_inheritance(
+        &top_so,
+        Some(&top_drc),
+        &[],
+        10,
+        SOURCE,
+        "",
+        &block,
+        &mid_inh,
+    )
+    .expect("nested line");
+    assert_eq!(
+        crate::gate::consistent_line(&nested_line),
+        Vec::<String>::new(),
+        "result={}",
+        nested_line.result
+    );
+    assert_eq!(nested_line.items.len(), 1);
+    assert_eq!(nested_line.items[0].accepted_by, "inherited");
+    assert_eq!(nested_line.items[0].places[0].cell, "XM");
+    assert_eq!(nested_line.items[0].places[0].child, "//blocks/mid:mid");
+    assert!(nested_line.items[0].places[0].box_nm.as_option().is_none());
 }

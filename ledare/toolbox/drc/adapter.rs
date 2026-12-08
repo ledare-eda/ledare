@@ -11,7 +11,7 @@
 //! it (`origin`). A refusal is Python's, by its class and its words
 //! (`Raised`), as drc_check.py raised it, in its order.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use cell_rust_proto::ledare::{Shape, shape::Source};
 use cell_tree::Tree;
@@ -290,7 +290,31 @@ fn shapes_by_cell(tree: &Tree) -> Result<HashMap<&str, Vec<Shape>>, Raised> {
     Ok(by_cell)
 }
 
-/// Direct (level-1) placements of `tree`'s top cell, sorted by instance name.
+/// Sorted distinct non-top cell names appearing anywhere in the subtree rooted
+/// at `root` (including `tree.name(root)` itself).
+fn subtree_cell_names(tree: &Tree, root: usize) -> Vec<String> {
+    let mut visited: HashSet<usize> = HashSet::new();
+    let mut stack: Vec<usize> = vec![root];
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    while let Some(cell_idx) = stack.pop() {
+        if !visited.insert(cell_idx) {
+            continue;
+        }
+        let name = tree.name(cell_idx);
+        if !name.is_empty() {
+            names.insert(name.to_owned());
+        }
+        if let Some(cell) = tree.cells().get(cell_idx) {
+            for child in &cell.instances {
+                stack.push(child.cell);
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
+/// Direct (level-1) placements of `tree`'s top cell, sorted by instance name,
+/// each carrying its transform and sorted distinct `subtree_cells`.
 /// Empty for leaf cells with no placed children.
 fn direct_placements(tree: &Tree) -> Vec<DirectPlacement> {
     let Some(top) = tree.cells().first() else {
@@ -310,6 +334,7 @@ fn direct_placements(tree: &Tree) -> Vec<DirectPlacement> {
                 ..Default::default()
             })
             .into(),
+            subtree_cells: subtree_cell_names(tree, inst.cell),
             ..Default::default()
         })
         .collect();

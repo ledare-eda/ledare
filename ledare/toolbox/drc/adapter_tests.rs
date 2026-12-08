@@ -688,6 +688,7 @@ fn direct_placements_record_level_one_only_sorted_by_instance() {
                     ..Default::default()
                 })
                 .into(),
+                subtree_cells: vec!["leaf".to_string()],
                 ..Default::default()
             },
             DirectPlacement {
@@ -701,9 +702,87 @@ fn direct_placements_record_level_one_only_sorted_by_instance() {
                     ..Default::default()
                 })
                 .into(),
+                subtree_cells: vec!["leaf".to_string(), "mid".to_string()],
                 ..Default::default()
             },
         ]
+    );
+
+    // Leaf cell placed both directly (`X1`) and inside a multi-level wrapper
+    // (`UNIT/SUB/X2`) appears in both placements' sorted distinct `subtree_cells`.
+    let wrapped = Library {
+        top: "top".to_string(),
+        cells: vec![
+            Cell {
+                name: "leaf".to_string(),
+                body: Some(cell::Body::Geometry(Box::default())),
+                ..Default::default()
+            },
+            Cell {
+                name: "sub".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![
+                        CellPlacement {
+                            name: "X2A".to_string(),
+                            cell: "leaf".to_string(),
+                            ..Default::default()
+                        },
+                        CellPlacement {
+                            name: "X2B".to_string(),
+                            cell: "leaf".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Cell {
+                name: "unit".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![CellPlacement {
+                        name: "SUB".to_string(),
+                        cell: "sub".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Cell {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![
+                        CellPlacement {
+                            name: "X1".to_string(),
+                            cell: "leaf".to_string(),
+                            ..Default::default()
+                        },
+                        CellPlacement {
+                            name: "UNIT".to_string(),
+                            cell: "unit".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let wrapped_cells = Tree::read(wrapped.encode_to_vec()).unwrap();
+    let wrapped_found = adapt(&report, Some(&wrapped_cells)).unwrap();
+    assert_eq!(wrapped_found.placements.len(), 2);
+    assert_eq!(wrapped_found.placements[0].instance, "UNIT");
+    assert_eq!(
+        wrapped_found.placements[0].subtree_cells,
+        vec!["leaf".to_string(), "sub".to_string(), "unit".to_string()]
+    );
+    assert_eq!(wrapped_found.placements[1].instance, "X1");
+    assert_eq!(
+        wrapped_found.placements[1].subtree_cells,
+        vec!["leaf".to_string()]
     );
 
     // Leaf cell has no direct placements.

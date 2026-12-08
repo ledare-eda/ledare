@@ -5687,4 +5687,174 @@ fn step_5_drc_package_deck_guideline_and_g13_inheritance() {
         ),
         "stdout={stdout}"
     );
+
+    // 4. Configured `relaxed_widths` (DFM.2) and `end_pads` (DMF.5) stay
+    // conservatively parent-owned even when matching the child's standalone
+    // DRC markers.
+    let pkg_cfg = ws.write_proto(
+        "_main/pkg_judge.binpb",
+        &DrcJudgeConfig {
+            package_guidelines: Some(PackageGuidelines {
+                relaxed_widths: vec!["DFM.2".into()],
+                end_pads: vec!["DMF.5".into()],
+                ..Default::default()
+            })
+            .into(),
+            ..Default::default()
+        },
+    );
+    let child_dfm_drc = ws.write_proto(
+        "_main/child_dfm_drc.binpb",
+        &DrcReport {
+            pdk: "toy".into(),
+            cell: "child_c".into(),
+            decks: vec![klayout_deck.clone()],
+            guidelines: vec![
+                DrcRule {
+                    name: "DFM.2_Metal1".into(),
+                    guideline: "DFM.2".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "child_c".into(),
+                            role: "marker".into(),
+                            value: "box: (0,0;0.23,1)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                DrcRule {
+                    name: "DMF.5_Via1_Metal1".into(),
+                    guideline: "DMF.5".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "child_c".into(),
+                            role: "marker".into(),
+                            value: "box: (0,0;0.26,0.26)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            guideline_findings: 2,
+            guideline_origins: vec![
+                GuidelineOrigin {
+                    source: 2.into(),
+                    ..Default::default()
+                };
+                2
+            ],
+            ..Default::default()
+        },
+    );
+    let parent_dfm_drc = ws.write_proto(
+        "_main/parent_dfm_drc.binpb",
+        &DrcReport {
+            pdk: "toy".into(),
+            cell: "parent_c".into(),
+            decks: vec![klayout_deck],
+            guidelines: vec![
+                DrcRule {
+                    name: "DFM.2_Metal1".into(),
+                    guideline: "DFM.2".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (1,2;1.23,3)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                DrcRule {
+                    name: "DMF.5_Via1_Metal1".into(),
+                    guideline: "DMF.5".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (1,2;1.26,2.26)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            guideline_findings: 2,
+            guideline_origins: vec![
+                GuidelineOrigin {
+                    source: 2.into(),
+                    ..Default::default()
+                };
+                2
+            ],
+            placements: vec![DirectPlacement {
+                instance: "XC".into(),
+                cell: "child_c".into(),
+                transform: Some(PlacementTransform {
+                    x: 1000,
+                    y: 2000,
+                    rotation: 0,
+                    mirror: false,
+                    ..Default::default()
+                })
+                .into(),
+                subtree_cells: vec!["child_c".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_so_no_g13 = ws.write_proto(
+        "_main/parent_so_no_g13.binpb",
+        &SignoffReport {
+            pdk: "toy".into(),
+            cell: "parent_c".into(),
+            tested_children: vec![TestedChild {
+                instance: "XC".into(),
+                field: "c1".into(),
+                target: "//b:child".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_path}"),
+            "--block=//b:parent".into(),
+            format!("--pdk-manifest={manifest}"),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=drc".into(),
+            format!("--report={parent_dfm_drc}"),
+            format!("--decks={decks}"),
+            format!("--config={pkg_cfg}"),
+            format!("--signoff-report={parent_so_no_g13}"),
+            format!("--child-report=c1|{child_dfm_drc}"),
+            format!("--child-signoff-report=c1|{child_so}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "DFM.2 & DMF.5 must stay parent-owned:\n{stdout}");
+    assert!(
+        stdout.contains("DFM.2: 1 undeclined guideline finding(s)"),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains("DMF.5: 1 undeclined guideline finding(s)"),
+        "stdout={stdout}"
+    );
+    assert!(!stdout.contains("drc: takes"), "stdout={stdout}");
 }
