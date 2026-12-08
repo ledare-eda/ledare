@@ -4142,7 +4142,7 @@ for each supply, matching's conditions in their order, and
 `matching * supplies(0.9, 1.0)` each of matching's with each supply; a formula
 of one product stands as its axes, as it did. The checker holds an axis of the
 block's own to every condition: a test sweeps it where each of its products
-does, a table's keys are the values that any of them sweeps it to, and a
+does, a table has a case of each value that any of them sweeps it to, and a
 condition that would sweep it twice, in two factors of a product, is refused at
 the second sweep; the count of axes is the whole sum's (`MOST_AXES`).
 *Rejected:* splitting the Python test in two, tt's and the fast corners' (the
@@ -4157,20 +4157,31 @@ make an arbitrary edge, and a formula's sum costs one factor of a second kind).
 Stick's table (docs/stick_format.md, "Tables"), at the top of a bench or a spec:
 its key an axis swept with `sweep(...)` in `1`, read alone, never a column of
 `points(...)`; its keys number literals, read by the axis's value in `1` at the
-condition, exactly the values to which each test that reads it sweeps the axis,
-each once, with no default; its values expressions all numbers or all
-quantities, each two of one dimension and one kind.** The current DAC's transfer
+condition, each once, a case of each value to which a test that reads it sweeps
+the axis, with no default, and maybe cases of other values, which that test
+doesn't read; its values expressions all numbers or all quantities, each two of
+one dimension and one kind.** The current DAC's transfer
 test sweeps an index in `1`, `output_case`, that chooses among cases its Python
 spec listed, `_OUTPUT_CASES[int(value_in(condition["output_case"], "1"))]`, the
 receiver's levels of each output, which are computed formulas of `r()` and
 `condition().vdd` (its `transition` codes, which are written in place, moved to
 `points(...)`, below). Stick's table chooses by a key with fixed values, `pdk()`
 or an enum's, and refuses an `Int` key, which has no list of values to cover; an
-axis's values are listed, in each test's sweep, so the checker holds a table's
-keys to them where a test reads it, through a formula, a bench's instance that
-the test measures, or an expectation, refusing a swept value that it has no case
-of and a case of a value that it isn't swept to, as Stick refuses a table that
-leaves a value out or names one that the key can't take. The key is a number,
+axis's values are listed, in each test's sweep, so the checker holds a table to
+them where a test reads it, through a formula, a bench's instance that the test
+measures, or an expectation, refusing a swept value that it has no case of, as
+Stick refuses a table that leaves a value out, where the test reads it or at the
+measure whose instance does, naming the table, its axis, the test and each such
+value. Stick also refuses a table that names a value that the key can't take,
+and this one doesn't refuse a case of a value that a test doesn't sweep its axis
+to, which that test doesn't read (the user's decision of 2026-12-08): a Stick
+key's values are its type's, the same at every read of the table, so that a
+value outside them is a mistake wherever it is; an axis's are each test's own,
+and a block states its table once, as a code's bit,
+`bit2 = {0: 0, 1: 0, ..., 7: 1}[condition()["code"]]`, for tests that each
+reach some of it, at its top code alone or a probe at four of its eight codes.
+A case of a value that no test sweeps the axis to is read by none, and refused
+by none. The key is a number,
 not a quantity, `{0: ...}`, not `{q("0 1"): ...}`: an axis in `1` reads its
 value as one, as `condition()["output_case"]`, a quantity in `1`, gives the
 value of its sweep's `q("0 1")`; and whole numbers print without a point, `0`,
@@ -4193,9 +4204,20 @@ the tables over one axis at their cases of one key together, as one condition
 chooses each one's, a key that types every table as an earlier one does that
 earlier one, and a case that reads a table or an axis swept in several units a
 choice of its own, so that a table over another table's cases types at each of
-theirs, and every case's unit is typed that a condition reaches; and the runner
-evaluates the key, then the case that it chooses, and no other, at each
-condition, refusing a value that it has no case of (formulas.rs, `Values`).
+theirs, and every case's unit is typed, whether or not a test reaches it; and
+the runner evaluates the key, then the case that it chooses, and no other, at
+each condition, refusing a value that it has no case of (formulas.rs, `Values`).
+A case that a test doesn't reach is checked all the same: each use of the table
+is typed at its unit, as a read of an axis is at a unit that another test alone
+sweeps it in, and a test that reads the table sweeps each axis that any of its
+cases reads, to values that each table that a case reads has a case of. A table
+means the same at each use, its cases checked where they are written, whichever
+tests reach them: as its cases are of one dimension and one kind, a typing at a
+case that a test doesn't reach refuses only what that case's unit takes past a
+unit's bounds, which stating the case in another unit mends; what a test sweeps
+doesn't depend on the values to which it sweeps another axis; and the checker
+types the bench and the spec whole at each choice of units and cases, never one
+test apart, as typing a test at the cases that it reaches alone would.
 *Rejected:* a table of tuples, as Python's `_OUTPUT_CASES` of three values a
 case (a formula is one value, so each of its values is a table of its own over
 one axis); a table of fixtures or instances, a measure chosen by the condition
@@ -4205,7 +4227,24 @@ into a test of its own); an `int(...)` of an axis (an index is a table's key,
 and an axis's value stays a quantity elsewhere); a default case (Stick has none,
 so that a value added to a sweep is refused at each table over it until the
 table gives it its case); a quantity key, `q("0 1")` (a key is matched to the
-axis's value in `1`, which a number states).
+axis's value in `1`, which a number states); keys exactly the values to which
+each test that reads the table sweeps the axis, as they were until the user's
+decision of 2026-12-08 (no test could read some of a table's cases, a test at a
+block's top code alone or a probe at four of its eight, whose workarounds, three
+axes of 0 and 1 and sums of their products, or `points(...)` repeating the
+code's bits in each test, were long and copied the block's mapping, for a
+refusal of a case that a test doesn't reach, which is no fault of the test's: a
+mistyped key is still refused where a test sweeps the value that it meant); an
+opt-out on a table, as `partial = True` (a switch that changes what a table
+means, which a reader of each use would look up at the table); a warning of a
+case that a test doesn't reach (it is no fault, and a diagnostic of the checker
+refuses);
+keys held to the values to which any test of the spec sweeps the axis (whether
+a test's read of a table is refused would depend on the spec's other tests, and
+removing a test could refuse a table that it alone reached); a table read at
+some of its cases refused for `points(...)` written in its place (each test
+that reads it would copy the block's mapping); a use typed at the cases that
+its test reaches alone (as above).
 
 **An axis whose points set several values at once is
 `points("<name>", columns = [...], rows = [[...], ...])` among a product of

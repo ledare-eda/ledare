@@ -415,10 +415,11 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
 
 /// The tables over the axis `axis`, `over`, as one way to retype the reads
 /// (`check`), where they have two: at the first typing's cases, each
-/// table's first, and at each key of any of them, each table at its case
-/// of the key, or its first where it has none, as a test that sweeps the
-/// axis there doesn't read it; a key that reads every table as an earlier
-/// one does, each case of one unit or the same dependent case, is the
+/// table's first, and at each key of any of them, whether or not a test
+/// sweeps the axis there, as a table means the same at each use, each table
+/// at its case of the key, or its first where it has none, as a test that
+/// sweeps the axis there doesn't read it; a key that reads every table as an
+/// earlier one does, each case of one unit or the same dependent case, is the
 /// earlier's.
 fn tables_dimension(axis: &str, over: &[&TableUnits]) -> Option<Dimension> {
     let read = |indices: &[usize]| -> Vec<CaseUnit> {
@@ -806,8 +807,8 @@ struct AxisRead {
     file: File,
     at: Option<At>,
     via: Option<String>,
-    /// Of a table's key, the table's keys, which a test that reads it
-    /// sweeps the axis to exactly; `via` names the table.
+    /// Of a table's key, the table's keys, among which a test that reads it
+    /// has each value that it sweeps the axis to; `via` names the table.
     keys: Option<Vec<f64>>,
 }
 
@@ -2722,8 +2723,8 @@ impl Checker<'_> {
     /// case's that the choice names (`Choice`), of its cases' units, which
     /// it records, each with whether it depends on another choice
     /// (`TableUnits`), so that a use is typed at every case's unit; and its
-    /// read of the axis, by its keys, which each test that reads it sweeps
-    /// the axis to exactly (`TableRead`).
+    /// read of the axis, by its keys, among which each test that reads it
+    /// has each value that it sweeps the axis to (`TableRead`).
     fn table(&mut self, file: File, index: usize, name: &str, table: &Table) -> Kind {
         const KEY: &str = "a table's key is an axis of the block's own swept in 1, read alone, as condition()[\"output_case\"] of sweep(\"output_case\", q(\"0 1\"), q(\"1 1\"))";
         self.reads.clear();
@@ -4839,12 +4840,13 @@ impl Checker<'_> {
         }
     }
 
-    /// That `read`, of `test`, by a table's key, reads it at keys that are
-    /// exactly the values that the test's conditions sweep its axis to,
-    /// `values`, each in `1`, and never a column assigned by `points(...)`,
-    /// `from_points`: a value that it has no case of, or a case of a value
-    /// that it isn't swept to, refused where it is read, or at the measure
-    /// `measured`, whose instance reads it.
+    /// That `read`, of `test`, by a table's key, has a case of each value
+    /// that the test's conditions sweep its axis to, `values`, each in `1`,
+    /// and is never a column assigned by `points(...)`, `from_points`: a
+    /// value that it has no case of refused where it is read, or at the
+    /// measure `measured`, whose instance reads it. A case of a value that
+    /// the test doesn't sweep the axis to is one that the test doesn't
+    /// read.
     fn table_keys(
         &mut self,
         test: &Test,
@@ -4891,11 +4893,6 @@ impl Checker<'_> {
             .copied()
             .filter(|value| !keys.contains(value))
             .collect();
-        let extra: Vec<f64> = keys
-            .iter()
-            .copied()
-            .filter(|key| !swept.contains(key))
-            .collect();
         if !missing.is_empty() {
             self.error(
                 file,
@@ -4905,19 +4902,6 @@ impl Checker<'_> {
                     read.axis,
                     shown(&missing),
                     test.name
-                ),
-            );
-        }
-        if !extra.is_empty() {
-            self.error(
-                file,
-                place,
-                format!(
-                    "{table}, a table of {}, has cases of {}, to which test {}'s conditions don't sweep it: a table's keys are exactly its axis's values, {}",
-                    read.axis,
-                    shown(&extra),
-                    test.name,
-                    shown(swept)
                 ),
             );
         }

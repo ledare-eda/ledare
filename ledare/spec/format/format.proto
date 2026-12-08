@@ -99,8 +99,8 @@ message Keyed {
 // formulas choose by a key (docs/stick_format.md, "Tables"):
 // `{0: lowest, 1: middle}[condition()["output_case"]]`, the value of the
 // case whose key is the axis's value in `1` at the condition. Its keys are
-// exactly the values that each test that reads it sweeps the axis to, each
-// once, and it has no default.
+// each once, of each value that a test that reads it sweeps the axis to and
+// maybe of others, which that test doesn't read, and it has no default.
 message Table {
   // The axis, `condition()["output_case"]`.
   Expression key = 1;

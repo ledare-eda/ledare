@@ -6468,6 +6468,21 @@ fn every_read_of_a_table_types_at_each_of_its_cases_units() {
             "10:41"
         )]
     );
+    // At a case that no test reaches too, as a table means the same at each
+    // use and its cases are typed where they are written.
+    assert_eq!(
+        one_axis(
+            &format!("{chosen}\n"),
+            "sweep(\"case\", q(\"0 1\"))",
+            "chosen ** 20",
+            "q(\"1 V^20\")"
+        ),
+        [past(
+            "spec:10:31: where chosen is its case 1, in yV",
+            "10:31",
+            "10:41"
+        )]
+    );
     // Through a formula, at the formula, which no read of it repeats.
     assert_eq!(
         one_axis(

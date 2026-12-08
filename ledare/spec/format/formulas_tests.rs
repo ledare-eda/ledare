@@ -919,12 +919,17 @@ fn tabled(table: &str, values: &str) -> String {
 fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
     let table = "{0: r().max_offset, 1: r().max_offset / 2}[condition()[\"case\"]]";
     let both = "q(\"0 1\"), q(\"1 1\")";
-    assert_eq!(
-        diagnostics(BENCH, &tabled(table, both)),
-        Vec::<String>::new()
-    );
+    // A test that sweeps the axis to some of its keys reads their cases
+    // alone, and leaves the others unread.
+    for values in [both, "q(\"0 1\")", "q(\"1 1\")"] {
+        assert_eq!(
+            diagnostics(BENCH, &tabled(table, values)),
+            Vec::<String>::new(),
+            "{values}"
+        );
+    }
     for (table, values, why) in [
-        // Its keys are exactly the swept values, with no default.
+        // It has a case of each swept value, with no default.
         (
             table,
             "q(\"0 1\"), q(\"1 1\"), q(\"2 1\")",
@@ -932,8 +937,8 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
         ),
         (
             table,
-            "q(\"0 1\")",
-            "spec:25:69: limit, a table of case, has cases of 1, to which test response's conditions don't sweep it: a table's keys are exactly its axis's values, 0",
+            "q(\"1 1\"), q(\"2 1\"), q(\"3 1\")",
+            "spec:25:69: limit, a table of case, has no case of 2 and 3, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default",
         ),
         // Its key is an axis of the block's own, in 1, that a test sweeps.
         (
@@ -1029,8 +1034,12 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
     assert_eq!(diagnostics(&bench, &measured(both)), Vec::<String>::new());
     assert_eq!(
         diagnostics(&bench, &measured("q(\"1 1\")")),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        diagnostics(&bench, &measured("q(\"1 1\"), q(\"2 1\")")),
         [
-            "spec:8:98: held, a table of case, has cases of 0, to which test response's conditions don't sweep it: a table's keys are exactly its axis's values, 1"
+            "spec:8:98: held, a table of case, has no case of 2, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default"
         ]
     );
     // It prints as its file writes it, whole keys without a point, broken
@@ -1080,6 +1089,63 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
             "a table has a case for each value of its axis, at least one, as {0: lowest, 1: middle}[condition()[\"output_case\"]]: it is empty"
         ]
     );
+}
+
+#[test]
+fn a_test_reads_a_table_at_some_of_its_cases() {
+    // The bench's table, which the swing's instance reads, and the response
+    // test, which measures it at `conditions` alone.
+    let read = |table: &str, conditions: &str| {
+        let bench = bench_of(
+            &format!("{table}\n\n"),
+            &[(
+                "biased, level = condition().vdd / 2",
+                "biased, level = condition().vdd * (1 + chosen) / 4",
+            )],
+        );
+        let spec = spec_of(
+            "",
+            &[
+                (
+                    "corners(\"tt\", \"ss\") * temperatures(-40, 125) * supplies(0.9, 1.1) * passive_corners(),",
+                    &format!("{conditions},"),
+                ),
+                (
+                    "levels := bench().levels]",
+                    "levels := bench().levels, swing := bench().swing]",
+                ),
+            ],
+        );
+        diagnostics(&bench, &spec)
+    };
+    // A table of two cases, which a test sweeps to one of.
+    let two = "chosen = {0: 0, 1: 1}[condition()[\"k\"]]";
+    assert_eq!(read(two, "sweep(\"k\", q(\"1 1\"))"), Vec::<String>::new());
+    // A bit of a code of eight, at the top code alone, at four of them, and
+    // at some of them in each product of a sum.
+    let bit = "chosen = {0: 0, 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 1, 7: 1}[condition()[\"code\"]]";
+    for conditions in [
+        "sweep(\"code\", q(\"7 1\"))",
+        "sweep(\"code\", q(\"3 1\"), q(\"4 1\"), q(\"5 1\"), q(\"7 1\"))",
+        "corners(\"tt\") * sweep(\"code\", q(\"3 1\"), q(\"4 1\")) + corners(\"ss\") * sweep(\"code\", q(\"7 1\"))",
+    ] {
+        assert_eq!(read(bit, conditions), Vec::<String>::new(), "{conditions}");
+    }
+    // A value that it has no case of is refused all the same, at the
+    // measure whose instance reads it, of a sum where any of its products
+    // sweeps it there.
+    for conditions in [
+        "sweep(\"code\", q(\"7 1\"), q(\"8 1\"))",
+        "corners(\"tt\") * sweep(\"code\", q(\"3 1\")) + corners(\"ss\") * sweep(\"code\", q(\"8 1\"))",
+    ] {
+        assert_eq!(
+            read(bit, conditions),
+            [
+                "spec:8:98: chosen, a table of code, has no case of 8, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default"
+            ],
+            "{conditions}"
+        );
+    }
 }
 
 /// The tests' spec with `swings` bound as its top formula and the `kick`
