@@ -4708,7 +4708,7 @@ base block in another package still reaches their `testonly` `BlockUnderTest`
 files without widening their visibility or creating cycles; and a child named
 through an alias needs a sibling `<alias>_block_under_test_files` alias, as for
 `<alias>_cells` and `<alias>_schematic_circuits` (whose mismatch is refused at
-analysis by checking each child provider's `block` against
+analysis by checking each child provider's repository-qualified `label` against
 `LedareBlockInfo.children`). A spec-less block still declares the target (with
 empty `schematic` and `extracted` dicts and its children's providers) and a
 layoutless block or variant carries an empty `extracted` dict, so parents and
