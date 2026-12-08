@@ -30,7 +30,8 @@ place_rows([upper, lower])
   the frame's axis; `line_up` then moves `b`'s row, as `meet` does
   (rows/instances.rs, `met`).
 - **It joins nothing.** The rows stack by the rules between their shapes, as any
-  two rows do, and the router draws the net's wire between the pins, now short.
+  two rows do, and the wire that the diagram or script writes on the net joins
+  the pins, now short.
 - **It names no coordinate.** The row follows the pins. When a child's layout
   moves its pins, the parent's row moves with them.
 - **No word changes meaning.** `contact_set`, `left` and `right` are accepted by
@@ -206,13 +207,15 @@ pins touch: the same move, with its pins paired one to one, and the join made by
 touching instead of by a wire. What it adds is what `line_up` can't state:
 
 - **The join.** A meet's pins are joined where they stand, and no wire of the
-  routing joins them. A `line_up` leaves the join to the router.
+  routing joins them. A `line_up` joins nothing: the diagram's or script's own
+  wire joins its pins.
 - **The stacking's exception.** The rows stack with no space between a meet's
   pins' metal. `line_up` with `exact_gap(a, b, 0)` neither asks for nor promises
   touching: where the two rows' cells abut and their seams hold, exported metal
   may meet by the ordinary rules of abutment; where they don't, the stacking
   keeps the rules' spaces between the rows' shapes, and the pins stay apart.
-  Either way the router joins them.
+  Pins whose metal touches at a seam that holds are joined by the abutment; pins
+  left apart need a wire written to join them.
 - **The checks of the join.** Pins paired one to one, each pair on one layer,
   the cuts that one pin refuses carried to the pin it touches, and the drawing
   step's check that they touch, with no notch or neck.
@@ -307,8 +310,9 @@ Each step is a PR that leaves the tree working and records its decisions in
    - `procedural_comparisons_test` gains a case of a diagram and a script that
      each state a `line_up`, their declarations compared with the new field's
      sources normalized, as the existing fields' are. Its expectation is its
-     own: it asks no `Expanded.meets` entry, and the meet case keeps asking for
-     one. That test stops at the expansion and draws nothing.
+     own: both its expansions have an empty `Expanded.meets`, which catches a
+     `line_up` written as a meet by mistake, and the meet case keeps asking for
+     a nonempty one. That test stops at the expansion and draws nothing.
    - A block fixture in `ledare/tests/stick_block_test` and one in
      `ledare/tests/script_layout_test`: two rows of cells of unlike widths, the
      narrow one lined up under the wide one's end, with a track between them
