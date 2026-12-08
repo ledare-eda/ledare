@@ -2776,19 +2776,18 @@ What follows from the statements:
   correspondence (its `about` pins' midpoint, or where its centre is free across
   the lines, the height about which the lowering placed its pairs), the midpoint
   of each two rows of a capacitor, of capacitor units or of resistors that it
-  makes each other's images, the centre
-  of a rail that it makes its own image, the middle band of an odd number of its
-  lines, and the axis of the subcell that `axis` names. They must all give one
-  height, or the drawing refuses the frame, naming each source and its height:
-  two rows of a capacitor about a tie whose gaps differ stand off the tie, as
-  nothing holds those gaps equal where the statement pairs no node. A statement
-  with none of them is refused too, as no height is guessed: pair something
-  under it, or draw a rail or a pair of capacitor or resistor rows on its axis. Two
-  such statements of one frame about two heights are refused. A frame's
-  `mirror_x` without `within` asks for its strip's fill mirrored left to right
-  about its axis, as a pair that its rows mirror about it does, though it holds
-  no pair of devices. A frame that asks neither and holds no pair keeps the
-  generator's own fill.
+  makes each other's images, the centre of a rail that it makes its own image,
+  the middle band of an odd number of its lines, and the axis of the subcell
+  that `axis` names. They must all give one height, or the drawing refuses the
+  frame, naming each source and its height: two rows of a capacitor about a tie
+  whose gaps differ stand off the tie, as nothing holds those gaps equal where
+  the statement pairs no node. A statement with none of them is refused too, as
+  no height is guessed: pair something under it, or draw a rail or a pair of
+  capacitor or resistor rows on its axis. Two such statements of one frame about
+  two heights are refused. A frame's `mirror_x` without `within` asks for its
+  strip's fill mirrored left to right about its axis, as a pair that its rows
+  mirror about it does, though it holds no pair of devices. A frame that asks
+  neither and holds no pair keeps the generator's own fill.
 - `axis` on a `mirror_y` without `within` names a row of cells, alone in it a
   subcell whose own layout is its own image top to bottom: the statement relies
   on the subcell's axis height for its frame's fill, as a source beside the

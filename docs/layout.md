@@ -2000,16 +2000,15 @@ mirrored:
   states `top_to_bottom = True`; the height is what the layout establishes,
   never a guess: the statement's correspondence's centre, the midpoint of each
   two rows of a capacitor, of capacitor units or of resistors that it makes each
-  other's images, the centre of a
-  rail that it makes its own image, and the axis of a subcell that is its own
-  image top to bottom, where the statement says that it relies on it by naming
-  its row of cells (a `mirror_y`'s `axis`; a procedural frame names its rail,
-  its correspondence or its row of cells as `axis`, or takes its `images`). A
-  subcell's own drawing records that height in its cell, as its own sources give
-  it (`Geometry.twice_axis_y`), and its placement moves it into the frame; a
-  quarter turn lays it across, which is refused. The drawing refuses a frame
-  whose sources give two heights, naming each, one with none, and one whose
-  statements stand about two heights;
+  other's images, the centre of a rail that it makes its own image, and the axis
+  of a subcell that is its own image top to bottom, where the statement says
+  that it relies on it by naming its row of cells (a `mirror_y`'s `axis`; a
+  procedural frame names its rail, its correspondence or its row of cells as
+  `axis`, or takes its `images`). A subcell's own drawing records that height in
+  its cell, as its own sources give it (`Geometry.twice_axis_y`), and its
+  placement moves it into the frame; a quarter turn lays it across, which is
+  refused. The drawing refuses a frame whose sources give two heights, naming
+  each, one with none, and one whose statements stand about two heights;
 - **both ways** inside both of its bands, so that its fill there is invariant
   under a half turn about the frame's centre too.
 
