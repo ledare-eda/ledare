@@ -240,30 +240,38 @@ fn finger_lands(channels: &[Rect], layers: &Layers) -> Vec<Vec<Land>> {
         .collect()
 }
 
-/// Returns the indices in `siblings` reachable from `start` through touching
-/// shapes in `siblings` that all belong to `Some(holder)` in `diff_holders`.
-fn same_holder_reachable(
+/// `(holder, component_id)` for a held `diff` shape within its `(net, holder)`
+/// connected components.
+type DiffComp = (usize, usize);
+
+/// Precomputes same-holder connected components of non-empty-net `diff` shapes
+/// grouped by `(net, holder)` once using `geometry::regions`, returning a
+/// vector parallel to `diff`.
+fn diff_holder_components(
     diff: &[(Rect, String)],
     diff_holders: &[Option<usize>],
-    siblings: &[usize],
-    start: usize,
-    holder: usize,
-) -> HashSet<usize> {
-    let mut visited: HashSet<usize> = HashSet::from([start]);
-    let mut queue: Vec<usize> = vec![start];
-    while let Some(cur) = queue.pop() {
-        let cur_rect = &diff[cur].0;
-        for &next in siblings {
-            if !visited.contains(&next)
-                && diff_holders.get(next).copied().flatten() == Some(holder)
-                && cur_rect.touches(&diff[next].0)
-            {
-                visited.insert(next);
-                queue.push(next);
+) -> Vec<Option<DiffComp>> {
+    let mut by_net_holder: HashMap<(&str, usize), Vec<usize>> = HashMap::new();
+    for (i, (_, net)) in diff.iter().enumerate() {
+        if !net.is_empty()
+            && let Some(h) = diff_holders.get(i).copied().flatten()
+        {
+            by_net_holder.entry((net.as_str(), h)).or_default().push(i);
+        }
+    }
+    let mut comp_of: Vec<Option<DiffComp>> = vec![None; diff.len()];
+    let mut next_comp = 0usize;
+    for ((_, holder), indices) in by_net_holder {
+        let rects: Vec<Rect> = indices.iter().map(|&i| diff[i].0).collect();
+        for group in geometry::regions(&rects) {
+            let comp = next_comp;
+            next_comp += 1;
+            for local_idx in group {
+                comp_of[indices[local_idx]] = Some((holder, comp));
             }
         }
     }
-    visited
+    comp_of
 }
 
 /// The cuts of the matched devices, of `channels`, the matched fingers' in
@@ -283,21 +291,23 @@ pub fn cuts(
     top: &str,
 ) -> Vec<Cut> {
     cuts_with_holders(
-        channels, resistors, devices, layers, None, cut_layers, straps, top,
+        channels, resistors, devices, layers, None, None, cut_layers, straps, top,
     )
 }
 
-/// As [`cuts`], optionally taking parallel per-layer direct-instance holder
-/// indices (`layer_holders`) so each returned [`Cut::external_fallback`]
-/// records whether any owner needed non-same-holder diffusion in the
-/// zero-direct-cut diffusion fallback to reach that cut (or any higher cut
-/// climbed from it).
+/// As [`cuts`], optionally taking parallel per-finger direct-instance holders
+/// (`channel_holders`) and per-layer direct-instance holders (`layer_holders`)
+/// so each returned [`Cut::external_fallback`] records whether any owner
+/// needed non-finger-holder diffusion (in a channel-adjacent `diff` land or in
+/// the zero-direct-cut diffusion fallback) to reach that cut or any higher cut
+/// climbed from it.
 #[allow(clippy::too_many_arguments)]
 pub fn cuts_with_holders(
     channels: &[Rect],
     resistors: &[Vec<Land>],
     devices: &[usize],
     layers: &Layers,
+    channel_holders: Option<&[Option<usize>]>,
     layer_holders: Option<&HashMap<String, Vec<Option<usize>>>>,
     cut_layers: &[CutLayer],
     straps: &[String],
@@ -309,7 +319,11 @@ pub fn cuts_with_holders(
             .iter()
             .map(|r| r.iter().cloned().map(|land| (land, None)).collect()),
     );
-    type DiffPieces = (Vec<usize>, HashMap<usize, Vec<usize>>);
+    type DiffPieces = (
+        Vec<usize>,
+        HashMap<usize, Vec<usize>>,
+        Option<Vec<Option<DiffComp>>>,
+    );
     let mut nets = Nets::default();
     let mut diff_pieces: Option<DiffPieces> = None;
     let diff_holders = layer_holders.and_then(|m| m.get("diff").map(Vec::as_slice));
@@ -333,6 +347,7 @@ pub fn cuts_with_holders(
     for (land, start) in lands.iter().enumerate() {
         // The land's device, as each of a device's fingers is a land.
         let device = devices[land];
+        let finger_holder = channel_holders.and_then(|ch| ch.get(land).copied().flatten());
         let mut landing: Vec<(String, Rect, String, bool, Option<usize>, bool)> = start
             .iter()
             .map(|((layer, rect, net), diff_index)| {
@@ -345,6 +360,14 @@ pub fn cuts_with_holders(
             let mut climbing = Vec::new();
             for (layer, rect, net, last, diff_index, landed_external) in &landing {
                 let mut hits: Vec<(&CutLayer, Vec<Rect>, bool)> = Vec::new();
+                let direct_external = *landed_external
+                    || (layer == "diff"
+                        && diff_index.is_some_and(|k| {
+                            diff_holders.is_some_and(|dh| {
+                                finger_holder.is_none()
+                                    || dh.get(k).copied().flatten() != finger_holder
+                            })
+                        }));
                 for cut_layer in cut_layers {
                     if !cut_layer.below.contains(layer) {
                         continue;
@@ -358,7 +381,7 @@ pub fn cuts_with_holders(
                             .collect()
                     };
                     if !on.is_empty() {
-                        hits.push((cut_layer, on, *landed_external));
+                        hits.push((cut_layer, on, direct_external));
                     }
                 }
                 // Only when a channel-adjacent "diff" rectangle directly
@@ -369,7 +392,7 @@ pub fn cuts_with_holders(
                     && layer == "diff"
                     && let Some(k) = *diff_index
                 {
-                    let (pieces, members) = diff_pieces.get_or_insert_with(|| {
+                    let (pieces, members, held_piece) = diff_pieces.get_or_insert_with(|| {
                         let diff = layers.of("diff");
                         let diff_rects: Vec<Rect> = diff.iter().map(|(r, _)| *r).collect();
                         let diff_nets: Vec<&str> = diff.iter().map(|(_, n)| n.as_str()).collect();
@@ -380,32 +403,34 @@ pub fn cuts_with_holders(
                                 members.entry(piece).or_default().push(i);
                             }
                         }
-                        (pieces, members)
+                        let held_piece = diff_holders.map(|dh| diff_holder_components(diff, dh));
+                        (pieces, members, held_piece)
                     });
                     let diff = layers.of("diff");
                     if let Some(siblings) = members.get(&pieces[k]) {
-                        // Determine which siblings are reachable from `k` through
-                        // `k`'s own single holder's diffusion shapes alone.
-                        let own_reachable: Option<HashSet<usize>> = diff_holders.and_then(|dh| {
-                            let start_h = dh.get(k).copied().flatten()?;
-                            if siblings
-                                .iter()
-                                .all(|&s| dh.get(s).copied().flatten() == Some(start_h))
-                            {
-                                return None;
-                            }
-                            Some(same_holder_reachable(diff, dh, siblings, k, start_h))
+                        // A fallback sibling is local to the matched finger iff
+                        // both `k` and `m` belong to the finger's own holder and
+                        // lie in the same precomputed `(net, holder)` component.
+                        let start_comp = finger_holder.and_then(|fh| {
+                            held_piece
+                                .as_ref()?
+                                .get(k)
+                                .copied()
+                                .flatten()
+                                .filter(|&(h, _)| h == fh)
                         });
-                        let start_unheld =
-                            diff_holders.is_some_and(|dh| dh.get(k).copied().flatten().is_none());
                         for &m in siblings {
                             if m == k {
                                 continue;
                             }
                             let sibling = &diff[m].0;
-                            let external = *landed_external
-                                || start_unheld
-                                || own_reachable.as_ref().is_some_and(|ok| !ok.contains(&m));
+                            let same_holder_path = start_comp.is_some()
+                                && held_piece
+                                    .as_ref()
+                                    .and_then(|hp| hp.get(m).copied().flatten())
+                                    == start_comp;
+                            let external =
+                                *landed_external || (diff_holders.is_some() && !same_holder_path);
                             for cut_layer in cut_layers {
                                 if !cut_layer.below.contains(layer) {
                                     continue;

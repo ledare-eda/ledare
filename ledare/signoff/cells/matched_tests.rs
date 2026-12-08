@@ -1536,6 +1536,133 @@ fn matched_cuts_flared_fallback_preserves_child_and_clears_parent_enclosure() {
     );
     assert_eq!(stated_parent_wide[0].local_path, "");
     assert!(stated_parent_wide[0].local_devices.is_empty());
+
+    // Case 4: X1's wide pad is detached from X1's narrow diff (left edge moved
+    // from x=1000 to x=1100 so it encloses `drain_cut` without touching X1's
+    // narrow diff at x=700..1000), while sibling instance `X2` provides a
+    // self-contained same-net diff path touching X1's channel at
+    // (700, 250)-(1000, 350) and reaching the cut at (1000, -100)-(1500, 400).
+    // Even though X2's own path is wholly within X2, it is NOT within X1 (the
+    // matched finger's holder), so removing X2 leaves the cut unreachable from
+    // X1: both finding and stated-cut paths MUST clear child attribution to `""`
+    // in either placement order.
+    let mut x1_detached_shapes = child_without_wide_diff;
+    x1_detached_shapes.push(shape_msg("diff", rect(1100, -100, 1500, 400), "d"));
+    let x2_bridge_shapes = vec![
+        shape_msg("diff", rect(700, 250, 1000, 350), "b"),
+        shape_msg("diff", rect(1000, -100, 1500, 400), "b"),
+    ];
+    let x2_bridge_mod = Module {
+        name: "bridge".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let mut x2_pkg = parent_pkg;
+    if let Some(module::Body::Netlist(n)) = &mut x2_pkg.modules[0].body {
+        n.instances.push(Instance {
+            name: "X2".to_string(),
+            module: "bridge".to_string(),
+            connections: vec![Connection {
+                port: "b".to_string(),
+                net: "net_d".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    x2_pkg.modules.push(x2_bridge_mod);
+
+    for x2_first in [false, true] {
+        let mut placements = vec![
+            Placement {
+                name: "X1".to_string(),
+                cell: "child".to_string(),
+                ..Default::default()
+            },
+            Placement {
+                name: "X2".to_string(),
+                cell: "bridge".to_string(),
+                ..Default::default()
+            },
+        ];
+        if x2_first {
+            placements.reverse();
+        }
+        let x2_lib = Library {
+            top: "top".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![
+                CellMessage {
+                    name: "top".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        placements,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                CellMessage {
+                    name: "child".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        shapes: x1_detached_shapes.clone(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                CellMessage {
+                    name: "bridge".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        shapes: x2_bridge_shapes.clone(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let x2_cells = Cells::read(x2_lib.encode_to_vec(), x2_pkg.encode_to_vec(), &pdk_bytes)
+            .expect("x2_cells reads");
+        let x2_found = x2_cells.matched_findings(&hazard).unwrap();
+        assert_eq!(x2_found.len(), 1, "x2_first={x2_first}");
+        assert_eq!(x2_found[0].item, "X1:M1: contact");
+        assert_eq!(x2_found[0].parts.len(), 1);
+        assert_eq!(
+            x2_found[0].parts[0].instance, "",
+            "sibling X2 diff bridging X1's channel to cut must clear finding attribution (x2_first={x2_first})"
+        );
+        assert_eq!(x2_found[0].parts[0].transform, MessageField::none());
+        let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(xm)) =
+            &x2_found[0].parts[0].detail
+        else {
+            panic!("expected MatchedCut detail");
+        };
+        assert_eq!(xm.cut.as_option(), Some(&proto_rect(&drain_cut)));
+        assert_eq!((xm.enclosure_nm, xm.required_nm), (40, 120));
+
+        // Same sibling-bridge setup on the stated-cut (`no_matched_enclosures`) path.
+        let mut x2_stated_lib = x2_lib;
+        if let Some(cell::Body::Geometry(g)) = &mut x2_stated_lib.cells[1].body {
+            g.no_matched_enclosures = vec![parameters_rust_proto::ledare::NoMatchedEnclosures {
+                devices: vec!["M1".to_string()],
+                why: Some("waive flared narrow finger".to_string()),
+                ..Default::default()
+            }];
+        }
+        let x2_stated_cells = Cells::read(
+            x2_stated_lib.encode_to_vec(),
+            x2_pkg.encode_to_vec(),
+            &pdk_bytes,
+        )
+        .expect("x2_stated_cells reads");
+        let x2_stated = x2_stated_cells.matched_stated(&hazard).unwrap();
+        assert_eq!(x2_stated.len(), 1, "x2_first={x2_first}");
+        assert_eq!(x2_stated[0].cuts, 1);
+        assert_eq!(
+            x2_stated[0].instance, "",
+            "sibling X2 diff bridge must clear stated-cut attribution (x2_first={x2_first})"
+        );
+        assert_eq!(x2_stated[0].local_path, "");
+        assert!(x2_stated[0].local_devices.is_empty());
+    }
 }
 
 /// Routing over resistors across all 8 placement orientations produces holder-frame

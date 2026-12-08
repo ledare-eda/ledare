@@ -338,12 +338,14 @@ impl Cells {
         let held = sorted_by_natural(held, |f| item_of(&f.path, &f.device));
         let heads = self.resistor_heads(&reading, &modules, &matched)?;
         let mut device_holders: HashMap<String, (Option<usize>, String)> = HashMap::new();
+        let mut channel_holders: Vec<Option<usize>> = Vec::with_capacity(held.len());
         for f in &held {
             let item = item_of(&f.path, &f.device);
             let (holder, local_dev) = match self.channel_holder(&f.path, &f.channel, &f.device) {
                 Some((inst_idx, local)) => (Some(inst_idx), local),
                 None => (None, item.clone()),
             };
+            channel_holders.push(holder);
             device_holders
                 .entry(item)
                 .and_modify(|existing| {
@@ -430,6 +432,7 @@ impl Cells {
             &lands,
             &owners,
             &layers,
+            Some(&channel_holders),
             Some(&layer_holders),
             &cut_layers,
             &straps,
