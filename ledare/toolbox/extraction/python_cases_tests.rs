@@ -506,7 +506,7 @@ fn the_flat_copies_are_pythons_bytes() {
             }
             other => panic!("a fixture {other} that the test doesn't build"),
         };
-        let given = flat::flat(&gds, &case.gds_path, case.nets, &pins, &fill)
+        let given = flat::flat(&gds, &case.gds_path, case.nets, &pins, &fill, None)
             .map(|library| library.write().expect("the flat copy writes"));
         let problem = match (given, did_raise(&case.raised)) {
             (Err(flat::Failure::Refused(words)), false) if case.origin.test.contains(REFUSED) => {

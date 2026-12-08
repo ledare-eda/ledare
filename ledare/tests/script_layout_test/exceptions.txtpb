@@ -10,6 +10,7 @@ target: "drawn_abutting"
 target: "paired"
 target: "stacked"
 target: "placing"
+target: "open_pin"
 target: "drawn_cut"
 target: "drawn_turned"
 target: "drawn_nested"
@@ -80,6 +81,15 @@ guideline_decline {
   why: "the diagram joins the ports by one cut, as the fixture draws it"
   item { name: "in: via3" at_most: 2 }
   item { name: "out: via3" at_most: 2 }
+  item { name: "vss: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  target: "open_pin"
+  why: "the diagram joins the ports by one cut, as the fixture draws it"
+  item { name: "in: via3" at_most: 2 }
+  item { name: "out: via3" at_most: 1 }
   item { name: "vss: via3" at_most: 1 }
 }
 

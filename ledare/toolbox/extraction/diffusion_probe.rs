@@ -67,6 +67,7 @@ fn run() -> Result<(), String> {
         false,
         &Default::default(),
         &Default::default(),
+        None,
     )
     .map_err(|e| e.to_string())?;
     let points_text = String::from_utf8(read("points")?).map_err(|e| e.to_string())?;

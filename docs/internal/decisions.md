@@ -870,6 +870,7 @@ result (`<name>_extraction.binpb`, including typed passive sizes in whole
 nanometres, read by the post-layout block under test — which turns it into a
 module of typed `Cards` with no SPICE text — deck compiler, runner, and symmetry
 check). Benches probe the circuit alike before and after layout; extraction
-retains coupling capacitance and wire resistance.
-[Details](decisions/signoff.md#net-names);
+retains coupling capacitance and wire resistance. A net that its parent draws
+nothing of, as a block's pin left open with `no_connect()`, is named at the
+block's pin. [Details](decisions/signoff.md#net-names);
 [extraction](decisions/signoff.md#extraction).

@@ -223,8 +223,16 @@ puts \"{mark} SCALE [cif scale out]\"
 }
 
 /// `gds` flattened as `_flat` writes it into `workdir`'s `flat.gds`, made
-/// with the directories above it.
-fn flattened(gds: &Path, workdir: &Path, nets: bool, pdk: &Pdk) -> Result<PathBuf, Stop> {
+/// with the directories above it; with `nets`, each net labelled, those
+/// that a cell doesn't label at its blocks' pins on them where `package`,
+/// the schematic, says which net each pin is on.
+fn flattened(
+    gds: &Path,
+    workdir: &Path,
+    nets: bool,
+    pdk: &Pdk,
+    package: Option<&Package>,
+) -> Result<PathBuf, Stop> {
     // The fill's layers read first, as Python evaluated `_flat`'s
     // arguments, then the pins'.
     let fill = flat::fill_layers(pdk)?;
@@ -233,8 +241,12 @@ fn flattened(gds: &Path, workdir: &Path, nets: bool, pdk: &Pdk) -> Result<PathBu
     } else {
         HashSet::new()
     };
+    let circuit = package.filter(|_| nets).map(|package| flat::Circuit {
+        package,
+        drawing: flat::drawing_layers(pdk),
+    });
     let bytes = std::fs::read(gds).map_err(|error| eda::os_raised(&error, gds))?;
-    let copy = flat::flat(&bytes, &named(gds), nets, &pins, &fill)?;
+    let copy = flat::flat(&bytes, &named(gds), nets, &pins, &fill, circuit.as_ref())?;
     std::fs::create_dir_all(workdir).map_err(|error| eda::os_raised(&error, workdir))?;
     let path = workdir.join("flat.gds");
     let written = copy
@@ -520,7 +532,11 @@ pub fn extract_parasitics(
     let netlist = workdir.join("extracted.spice");
     // The heads' Tcl first, then the flat copy, as Python evaluated them.
     let heads = heads(pdk)?;
-    let script = parasitics_script(&heads, &flattened(gds, workdir, false, pdk)?, &netlist)?;
+    let script = parasitics_script(
+        &heads,
+        &flattened(gds, workdir, false, pdk, None)?,
+        &netlist,
+    )?;
     let lines = eda::run_magic(
         &tools.magic,
         &tools.runfiles,
@@ -598,7 +614,7 @@ pub fn extract_parasitics(
         .map(|(name, x, y)| (name.to_string(), *x, *y))
         .collect();
     let names_dir = workdir.join("names");
-    let labelled = flattened(gds, &names_dir, true, pdk)?;
+    let labelled = flattened(gds, &names_dir, true, pdk, schematic.package)?;
     let script = [
         eda::load_top_cell(&labelled).map_err(value_error)?,
         b"extract all\n".to_vec(),

@@ -29,7 +29,13 @@
 //! the labels of the nets inside the blocks are named with the path of
 //! their instances (`inside`), and the shapes of the blocks' pins are left
 //! out (`pin_shapes`), so that the labels by which the parent names its
-//! blocks' nets make no pins of the flat cell.
+//! blocks' nets make no pins of the flat cell. Given the schematic
+//! (`Circuit`), it also names a net of a cell's module that the cell has no
+//! label of, as a block's pin that a script leaves open with `no_connect()`
+//! is on, at each pin of the cell's blocks that is on it: a net label of its
+//! flat name at the pin's label, on its metal's drawing layer
+//! (decisions/signoff.md, "A parent's net that the parent's cell doesn't
+//! label is named at its blocks' pins on it").
 //!
 //! Its points are gdstk's floating point, by gdstk's operations in their
 //! order, so that its bytes are gdstk's by construction, whatever the
@@ -62,6 +68,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
+use circuit_rust_proto::ledare::{Instance, Module, Package, module::Body};
 use gds::{Boundary, Element, ElementKind, Library, Point, Property, Real, Structure, Text, Units};
 use gdstk_held::{
     DATES, held_properties, magnification, property, radians, real, real_of, written_transform,
@@ -152,6 +159,28 @@ pub fn pin_layers(pdk: &Pdk) -> HashSet<Layer> {
     (pdk.layout.layers.iter())
         .filter_map(|layer| layer.pin.as_option().and_then(layer_of))
         .collect()
+}
+
+/// Of each of the PDK's layers that pins can be on, its pins' label layer
+/// with its drawing layer, on which a net's label names it.
+#[must_use]
+pub fn drawing_layers(pdk: &Pdk) -> HashMap<Layer, Layer> {
+    (pdk.layout.layers.iter())
+        .filter_map(|layer| {
+            let label = layer.label.as_option().and_then(layer_of)?;
+            Some((label, layer_of(&layer.gds)?))
+        })
+        .collect()
+}
+
+/// The schematic of the layout that the copy which names the nets is of,
+/// and the PDK's drawing layer of each pin's label layer
+/// (`drawing_layers`): of each block that a cell places, the copy names
+/// the net of the cell's module that each of the block's pins is on, where
+/// the cell has no label of it (`inside`).
+pub struct Circuit<'a> {
+    pub package: &'a Package,
+    pub drawing: HashMap<Layer, Layer>,
 }
 
 /// The PDK's fill layers (`FillLayers`), as `_fill_layers` gave them, a
@@ -712,15 +741,42 @@ fn placed_polygons(
 /// with what it places; each placed by the placements on its way down, at
 /// their origins alone, the innermost first, as each level placed it
 /// (`Label::placed`), and named with their instances, the outermost first
-/// (`names.inside`). A stack of its own.
-fn inside(cells: &[Cell], top: usize) -> Vec<Label> {
+/// (`names.inside`). Given the schematic (`circuit`), each cell on the way
+/// is walked with its module, the top's the package's top and a block's
+/// its instance's, and of each pin of a block whose net in the placing
+/// cell's module the placing cell has no label of, the pin's label follows
+/// its block's, as a net's label on its metal's drawing layer, named with
+/// the placing cell's instances: an open pin's net, `XA.outn` of a block
+/// placed as XA, or a net that the blocks' pins alone join. A pin's label
+/// on a layer that names no drawing layer, or of a block that the
+/// schematic hasn't, gets none. A stack of its own.
+fn inside(cells: &[Cell], top: usize, circuit: Option<&Circuit<'_>>) -> Vec<Label> {
+    let modules: HashMap<&str, &Module> = circuit.map_or_else(HashMap::new, |c| {
+        (c.package.modules.iter())
+            .map(|m| (m.name.as_str(), m))
+            .collect()
+    });
+    // Each module's instances, by its name and theirs.
+    let instances: HashMap<(&str, &str), &Instance> = (modules.values())
+        .filter_map(|m| match &m.body {
+            Some(Body::Netlist(netlist)) => Some((m.name.as_str(), &netlist.instances)),
+            _ => None,
+        })
+        .flat_map(|(module, list)| list.iter().map(move |i| ((module, i.name.as_str()), i)))
+        .collect();
     let mut found = Vec::new();
-    let mut way: Vec<(usize, usize)> = vec![(top, 0)];
+    // Each cell on the way down, the next of its placements, and its
+    // module, where the schematic has it.
+    let first = circuit.and_then(|c| modules.get(c.package.top.as_str()).copied());
+    let mut way: Vec<(usize, usize, Option<&Module>)> = vec![(top, 0, first)];
     let mut placements: Vec<&Placement> = Vec::new();
     let mut prefix = String::new();
     let mut prefixes: Vec<usize> = Vec::new();
-    while let Some((cell, next)) = way.last_mut() {
-        let Some(placement) = cells[*cell].placements.get(*next) else {
+    // Of each placing cell, its own labels' texts, the nets that it names.
+    let mut named: HashMap<usize, HashSet<&str>> = HashMap::new();
+    while let Some((cell, next, module)) = way.last_mut() {
+        let (cell, module) = (*cell, *module);
+        let Some(placement) = cells[cell].placements.get(*next) else {
             way.pop();
             if let Some(length) = prefixes.pop() {
                 placements.pop();
@@ -732,7 +788,8 @@ fn inside(cells: &[Cell], top: usize) -> Vec<Label> {
         let Some(name) = property(&placement.properties, INSTANCE_NAME_PROPERTY) else {
             continue;
         };
-        prefixes.push(prefix.len());
+        let outer = prefix.len();
+        prefixes.push(outer);
         prefix.push_str(&format!("X{name}."));
         placements.push(placement);
         let child = &cells[placement.child];
@@ -745,7 +802,40 @@ fn inside(cells: &[Cell], top: usize) -> Vec<Label> {
             placed.text = format!("{prefix}{}", label.text);
             found.push(placed);
         }
-        way.push((placement.child, 0));
+        let instance = module.and_then(|m| instances.get(&(m.name.as_str(), name)).copied());
+        if let (Some(circuit), Some(instance)) = (circuit, instance) {
+            let own = named.entry(cell).or_insert_with(|| {
+                (cells[cell].labels.iter())
+                    .map(|l| l.text.as_str())
+                    .collect()
+            });
+            for label in child.labels.iter().filter(|label| label.pin()) {
+                let Some(net) = (instance.connections.iter())
+                    .find(|c| c.port == label.text)
+                    .map(|c| c.net.as_str())
+                else {
+                    continue;
+                };
+                let Some(&(layer, text_type)) =
+                    circuit.drawing.get(&(label.layer, label.text_type))
+                else {
+                    continue;
+                };
+                if own.contains(net) {
+                    continue;
+                }
+                let mut placed = (placements.iter().rev()).fold(label.clone(), |l, p| l.placed(p));
+                placed.text = format!("{}{net}", &prefix[..outer]);
+                (placed.layer, placed.text_type) = (layer, text_type);
+                placed.properties = vec![Property {
+                    attribute: NET_LABEL_PROPERTY,
+                    value: NET_LABEL.to_owned(),
+                }];
+                found.push(placed);
+            }
+        }
+        let inner = instance.and_then(|i| modules.get(i.module.as_str()).copied());
+        way.push((placement.child, 0, inner));
     }
     found
 }
@@ -963,9 +1053,10 @@ pub fn nanometre_units(library: &Library, gds: &str) -> Result<(), String> {
 
 /// The flat copy of `bytes`, the GDS `gds`, as extraction.py's `_flat`
 /// wrote it (see the module's documentation): with `nets`, the labels of
-/// every net, the shapes of the blocks' pins on `pin_layers` left out;
-/// without, the top cell's pins alone; the fill's layers as `fill` gives
-/// them.
+/// every net, the shapes of the blocks' pins on `pin_layers` left out, and,
+/// given the schematic (`circuit`), a label of each net of a cell's module
+/// that the cell has none of at its blocks' pins on it (`inside`); without,
+/// the top cell's pins alone; the fill's layers as `fill` gives them.
 ///
 /// # Errors
 ///
@@ -978,6 +1069,7 @@ pub fn flat(
     nets: bool,
     pin_layers: &HashSet<Layer>,
     fill: &FillLayers,
+    circuit: Option<&Circuit<'_>>,
 ) -> Result<Library, Failure> {
     let library = gds::read(bytes).map_err(|error| refused(format!("{gds}: {error}")))?;
     nanometre_units(&library, gds).map_err(refused)?;
@@ -1009,7 +1101,7 @@ pub fn flat(
     let order = walked(&cells, top)?;
     let labels: Vec<Label> = if nets {
         let mut labels = cells[top].labels.clone();
-        labels.extend(inside(&cells, top));
+        labels.extend(inside(&cells, top, circuit));
         for (k, cell) in cells.iter_mut().enumerate() {
             if k != top {
                 let shapes = pin_shapes(cell, pin_layers);

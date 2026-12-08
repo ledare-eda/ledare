@@ -5,8 +5,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:defs.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -82,6 +83,7 @@ ledare_exceptions(
         ":drawn_variant",
         ":paired",
         ":paired_list",
+        ":open_pin",
         ":placing",
         ":quarter",
         ":sliced",
@@ -621,6 +623,63 @@ ledare_block(
     schematic = "placing.schi.star",
     verification = ":placing_verification",
     deps = [":placing_py_pb2"],
+)
+
+# `placing` with the child's pin outn left open with `no_connect()`, on a
+# net of its own, XA.outn, that the parent draws nothing of: its flat
+# extraction names the net at the child's pin, so its symmetry and
+# post-layout tests, which read the extraction's names, pass
+# (decisions/signoff.md, "A parent's net that the parent's cell doesn't
+# label is named at its blocks' pins on it"). Its parameters and
+# verification are placing's.
+ledare_block(
+    name = "open_pin",
+    children = {"drawn": ":drawn"},
+    exceptions = ":shared_exceptions",
+    layout = "open_pin.stk",
+    parameters_message = "ledare.tests.script_layout_test.PlacingParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "open_pin.schi.star",
+    verification = ":placing_verification",
+    deps = [":placing_py_pb2"],
+)
+
+# The extraction's typed result of each PDK's layout of open_pin, which
+# open_pin_names_test reads.
+[
+    filegroup(
+        name = "open_pin_%s_extraction_binpb" % pdk,
+        srcs = [":open_pin_%s_extraction" % pdk],
+        output_group = "extraction",
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# open_pin's extraction on each PDK names its nets as the schematic does,
+# the open pin's net XA.outn among them. Small: it reads the two built
+# extractions.
+rust_test(
+    name = "open_pin_names_test",
+    size = "small",
+    srcs = ["open_pin_names_test.rs"],
+    data = [
+        ":open_pin_gf180mcuD_extraction_binpb",
+        ":open_pin_sky130A_extraction_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD": "$(rlocationpath :open_pin_gf180mcuD_extraction_binpb)",
+        "SKY130A": "$(rlocationpath :open_pin_sky130A_extraction_binpb)",
+    },
+    deps = [
+        "//ledare/circuit:extraction_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The parent's matching action reads the cells that the child's own
