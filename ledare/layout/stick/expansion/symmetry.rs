@@ -54,7 +54,6 @@
 //! whose lines hold no band has its centre across them free (`free`, as
 //! `_free_y`). A statement that pairs nodes and has no centre is refused.
 
-use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
@@ -163,34 +162,42 @@ fn mirrored(a: &Rect, b: &Rect, mirror: Mirror) -> bool {
     }
 }
 
-/// A placed cell pin candidate from one side of a paired set, for one-to-one
-/// stacked-pin matching (`match_cell_pins`).
+/// A placed cell pin candidate from one side of a paired set, for cell-pin
+/// matching (`match_cell_pins`).
 struct CellPinCandidate<'a> {
     name: &'a str,
     window: Rect,
     layer: &'a str,
 }
 
-/// Diagnostic returned when two paired sets have different counts of stacked
-/// cell pins sharing `(layer, x)` and cannot be paired one-to-one.
-struct CellPinAmbiguity {
-    names: BTreeSet<String>,
-    message: String,
+/// Outcome of matching cell pins of two paired sets (`match_cell_pins`):
+/// one-to-one matched pairs plus any leftover candidates from stacked buckets
+/// (`ps.len() > 1 || qs.len() > 1`) to list in `Expanded.unpaired`.
+struct CellPinMatch<'a> {
+    paired: Vec<(&'a str, &'a str)>,
+    unpaired_a: Vec<(&'a str, &'static str)>,
+    unpaired_b: Vec<(&'a str, &'static str)>,
 }
 
-/// Matches cell pins of two paired sets one-to-one under `mirror`. Within a
-/// bucket of stacked candidates sharing `(layer, x)`, a vertical reflection
-/// (`mirror_y` or `half_turn`) reverses vertical order: sort one side ascending
-/// by `(y0, y1)` and the other descending by `(y1, y0)` (the image of `(y0, y1)`
-/// under `y -> C - y`) and pair by index. Needs no centre (works even with a
-/// free axis or unequal row bounds) and refuses only when the two sides' bucket
-/// sizes differ.
+/// Matches cell pins of two paired sets one-to-one under `mirror`, never
+/// pairing by order and never refusing differing bucket sizes
+/// (docs/internal/decisions/routing.md):
+///
+/// - A bucket with one candidate on each side pairs them directly.
+/// - A stacked bucket (`ps.len() > 1 || qs.len() > 1`) pairs `p` with `q` only
+///   when the statement's vertical centre `centre_y` (four times the y centre)
+///   is validly known in placed coordinates and `q`'s window is the unique
+///   exact vertical reflection of `p`'s window about `centre_y` (and vice
+///   versa).
+/// - Every candidate left without a unique partner is returned in `unpaired_a`
+///   / `unpaired_b` so expansion lists it in `Expanded.unpaired`.
 fn match_cell_pins<'a>(
-    statement: &str,
     a_pins: &[CellPinCandidate<'a>],
     b_pins: &[CellPinCandidate<'a>],
     mirror: Mirror,
-) -> Result<Vec<(&'a str, &'a str)>, CellPinAmbiguity> {
+    centre_y: Option<i64>,
+    kind: SymmetryKind,
+) -> CellPinMatch<'a> {
     type BucketKey<'b> = (&'b str, i64, i64, Option<(i64, i64)>);
     let key_of = |c: &CellPinCandidate<'a>| -> BucketKey<'a> {
         (
@@ -215,10 +222,14 @@ fn match_cell_pins<'a>(
             })
             .push(p);
     }
-    let mut out: Vec<(&'a str, &'a str)> = Vec::new();
+    let mut out = CellPinMatch {
+        paired: Vec::new(),
+        unpaired_a: Vec::new(),
+        unpaired_b: Vec::new(),
+    };
     for key in keys {
-        let mut ps = groups[&key].clone();
-        let mut qs: Vec<&CellPinCandidate<'a>> = b_pins
+        let ps = &groups[&key];
+        let qs: Vec<&CellPinCandidate<'a>> = b_pins
             .iter()
             .filter(|q| {
                 !q.name.is_empty() && images(&ps[0].window, ps[0].layer, &q.window, q.layer, mirror)
@@ -227,41 +238,81 @@ fn match_cell_pins<'a>(
         if qs.is_empty() {
             continue;
         }
-        if ps.len() != qs.len() {
-            let names: BTreeSet<String> = ps
-                .iter()
-                .chain(qs.iter())
-                .map(|c| c.name.to_string())
-                .collect();
-            let list = |items: &[&CellPinCandidate<'_>]| -> String {
-                items
-                    .iter()
-                    .map(|c| format!("`{}`", c.name))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+        if ps.len() == 1 && qs.len() == 1 {
+            out.paired.push((ps[0].name, qs[0].name));
+            continue;
+        }
+        if mirror.level {
+            const SAME_WINDOW: &str = "multiple pins share its layer and window";
+            for p in ps {
+                out.unpaired_a.push((p.name, SAME_WINDOW));
+            }
+            for q in &qs {
+                out.unpaired_b.push((q.name, SAME_WINDOW));
+            }
+            continue;
+        }
+        let Some(four_y) = centre_y else {
+            let reason = match kind {
+                SymmetryKind::HalfTurn => {
+                    "multiple pins share its layer and mirrored x interval, and the half_turn's \
+                     vertical centre is unknown at expansion (write `about` with contacts on \
+                     these two rows to give it)"
+                }
+                SymmetryKind::MirrorY => {
+                    "multiple pins share its layer and x interval, and a mirror_y's vertical \
+                     centre is unknown at expansion"
+                }
+                SymmetryKind::MirrorX => "multiple pins share its layer and window",
             };
-            return Err(CellPinAmbiguity {
-                names,
-                message: format!(
-                    "`{statement}` cannot pair the cell pins {} with {} one-to-one on {}: \
-                     the two sides have {} and {} pins at the same mirrored x interval and layer",
-                    list(&ps),
-                    list(&qs),
-                    ps[0].layer,
-                    ps.len(),
-                    qs.len(),
-                ),
-            });
+            for p in ps {
+                out.unpaired_a.push((p.name, reason));
+            }
+            for q in &qs {
+                out.unpaired_b.push((q.name, reason));
+            }
+            continue;
+        };
+        let y_mirrors = |p: &Rect, q: &Rect| -> bool {
+            2 * (p.y0 + q.y1) == four_y && 2 * (p.y1 + q.y0) == four_y
+        };
+        let mut p_hits: Vec<Vec<usize>> = Vec::with_capacity(ps.len());
+        let mut q_hit_counts: Vec<usize> = vec![0; qs.len()];
+        for p in ps {
+            let hits: Vec<usize> = qs
+                .iter()
+                .enumerate()
+                .filter_map(|(j, q)| y_mirrors(&p.window, &q.window).then_some(j))
+                .collect();
+            for &j in &hits {
+                q_hit_counts[j] += 1;
+            }
+            p_hits.push(hits);
         }
-        if ps.len() > 1 {
-            ps.sort_by_key(|c| (c.window.y0, c.window.y1, c.name));
-            qs.sort_by_key(|c| (Reverse((c.window.y1, c.window.y0)), c.name));
+        let mut q_paired: Vec<bool> = vec![false; qs.len()];
+        const DUP_REFLECTED: &str = "multiple pins share its layer and exact reflected window";
+        for (i, p) in ps.iter().enumerate() {
+            match p_hits[i].as_slice() {
+                [j] if q_hit_counts[*j] == 1 => {
+                    out.paired.push((p.name, qs[*j].name));
+                    q_paired[*j] = true;
+                }
+                [] => out.unpaired_a.push((p.name, "")),
+                _ => out.unpaired_a.push((p.name, DUP_REFLECTED)),
+            }
         }
-        for (p, q) in ps.into_iter().zip(qs) {
-            out.push((p.name, q.name));
+        for (j, q) in qs.iter().enumerate() {
+            if !q_paired[j] {
+                let reason = if q_hit_counts[j] == 0 {
+                    ""
+                } else {
+                    DUP_REFLECTED
+                };
+                out.unpaired_b.push((q.name, reason));
+            }
         }
     }
-    Ok(out)
+    out
 }
 
 /// The window that `mirror` makes the image of window `a`: across x the
@@ -813,7 +864,6 @@ impl Expander<'_> {
         let mut heads_seen: BTreeSet<(String, String)> = BTreeSet::new();
         let mut cell_pins: Vec<(String, String)> = Vec::new();
         let mut cell_pins_seen: BTreeSet<(String, String)> = BTreeSet::new();
-        let mut cell_pin_ambiguity_seen: BTreeSet<BTreeSet<String>> = BTreeSet::new();
         let mut push_cell_pin = |first: &str, second: &str| {
             if first.is_empty() || second.is_empty() || first == second {
                 return;
@@ -827,8 +877,9 @@ impl Expander<'_> {
                 cell_pins.push((first.to_string(), second.to_string()));
             }
         };
-        // Each pin without an image, its net and what takes it.
-        let mut unpaired: Vec<(String, String, Span)> = Vec::new();
+        // Each pin without an image, its net, what takes it, and an optional
+        // reason (for stacked pins whose vertical centre is unknown at expansion).
+        let mut unpaired: Vec<(String, String, Span, &'static str)> = Vec::new();
         let mut missed: Option<Missed> = None;
         let mut links: Vec<(Option<reach::Role>, Option<reach::Role>)> = Vec::new();
         for (a, b) in &s.judged.images {
@@ -873,16 +924,17 @@ impl Expander<'_> {
                     }
                     // Two sets of rows of cells that it pairs: match their pins
                     // one-to-one at their mirror places on their layer as
-                    // placed (`match_cell_pins`), pairing stacked pins on the
-                    // same `(layer, x)` in opposite vertical order and refusing
-                    // only when bucket sizes differ (`Expanded.cell_pin_pairs`).
-                    let is_cell_band = |set: &Set| {
-                        matches!(
-                            self.variant.thing(self.lines.band(set.of.band)).def,
-                            Def::Cells(_)
-                        )
-                    };
-                    if is_cell_band(set) && is_cell_band(other) {
+                    // placed (`match_cell_pins`), pairing stacked pins only
+                    // when a written `about` on these same two rows rigidly
+                    // establishes the vertical centre at expansion, and listing
+                    // any leftover candidates in `Expanded.unpaired` rather
+                    // than guessing or refusing (`Expanded.cell_pin_pairs`).
+                    let band_a = self.lines.band(set.of.band);
+                    let band_b = self.lines.band(other.of.band);
+                    let is_cell_band =
+                        |band: Id| matches!(self.variant.thing(band).def, Def::Cells(_));
+                    if is_cell_band(band_a) && is_cell_band(band_b) {
+                        let centre_y = self.written_centre_y(s, band_a, band_b);
                         let matched = if a.line == Line::Line(set.of.band)
                             && b.line == Line::Line(other.of.band)
                         {
@@ -904,7 +956,23 @@ impl Expander<'_> {
                                     layer: contacts::layer_of(q),
                                 })
                                 .collect();
-                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror))
+                            let range_a = self
+                                .points
+                                .get(a)
+                                .map(|m| m.range)
+                                .or_else(|| self.pass_through_span(band_a, &set.net))
+                                .unwrap_or(s.range);
+                            let range_b = self
+                                .points
+                                .get(b)
+                                .map(|m| m.range)
+                                .or_else(|| self.pass_through_span(band_b, &other.net))
+                                .unwrap_or(s.range);
+                            Some((
+                                match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind),
+                                range_a,
+                                range_b,
+                            ))
                         } else if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b))
                         {
                             let a_cands: Vec<CellPinCandidate<'_>> = x
@@ -925,22 +993,24 @@ impl Expander<'_> {
                                     layer: q.layer.as_str(),
                                 })
                                 .collect();
-                            Some(match_cell_pins(name, &a_cands, &b_cands, mirror))
+                            Some((
+                                match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind),
+                                x.range,
+                                y.range,
+                            ))
                         } else {
                             None
                         };
-                        match matched {
-                            Some(Ok(found)) => {
-                                for (p, q) in found {
-                                    push_cell_pin(p, q);
-                                }
+                        if let Some((found, range_a, range_b)) = matched {
+                            for (p, q) in found.paired {
+                                push_cell_pin(p, q);
                             }
-                            Some(Err(err)) => {
-                                if cell_pin_ambiguity_seen.insert(err.names) {
-                                    self.fail(s.range, err.message);
-                                }
+                            for (p, reason) in found.unpaired_a {
+                                unpaired.push((p.to_string(), set.net.clone(), range_a, reason));
                             }
-                            None => {}
+                            for (q, reason) in found.unpaired_b {
+                                unpaired.push((q.to_string(), other.net.clone(), range_b, reason));
+                            }
                         }
                     }
                     let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
@@ -992,7 +1062,7 @@ impl Expander<'_> {
                                 push(n.clone(), m.clone());
                             }
                             (_, None) if cells(set) => {
-                                unpaired.push((p.contact.clone(), set.net.clone(), x.range));
+                                unpaired.push((p.contact.clone(), set.net.clone(), x.range, ""));
                             }
                             _ => {}
                         }
@@ -1022,7 +1092,7 @@ impl Expander<'_> {
                                 .iter()
                                 .any(|p| images(&q.window, &q.layer, &p.window, &p.layer, mirror));
                             if !image {
-                                unpaired.push((q.contact.clone(), other.net.clone(), y.range));
+                                unpaired.push((q.contact.clone(), other.net.clone(), y.range, ""));
                             }
                         }
                     }
@@ -1036,8 +1106,8 @@ impl Expander<'_> {
                 }
             }
         }
-        for (contact, net, range) in unpaired {
-            self.list_unpaired(&contact, &net, (name, s.range), range);
+        for (contact, net, range, reason) in unpaired {
+            self.list_unpaired(&contact, &net, (name, s.range), range, reason);
         }
         Paired {
             pairs,
@@ -1048,10 +1118,52 @@ impl Expander<'_> {
         }
     }
 
+    /// The text range of the `pass_through` statement passing `net` on `band`,
+    /// if any.
+    fn pass_through_span(&self, band: Id, net: &str) -> Option<Span> {
+        self.variant
+            .statements
+            .iter()
+            .find_map(|st| match &st.kind {
+                StatementKind::PassThrough { rows, ports }
+                    if rows.contains(&band) && ports.iter().any(|p| p == net) =>
+                {
+                    Some(st.range)
+                }
+                _ => None,
+            })
+    }
+
+    /// Four times the statement's vertical reflection centre
+    /// (`y0 + y1 + y0' + y1'`), when a written `about` names two contacts on
+    /// the exact same two bands `{band_a, band_b}` as the paired cell-pin sets
+    /// (so each pin stack and its row's `about` contact sit rigidly in the same
+    /// row, invariant under lowering's gap widening). Returns `None` otherwise.
+    fn written_centre_y(&self, s: &Symmetry, band_a: Id, band_b: Id) -> Option<i64> {
+        let centre = s.judged.centres.first()?;
+        let (ca, cb) = self.written_about(s)?;
+        let ca_band = self.lines.band(centre.a.of.band);
+        let cb_band = self.lines.band(centre.b.of.band);
+        if (ca_band == band_a && cb_band == band_b) || (ca_band == band_b && cb_band == band_a) {
+            let wa = window(ca);
+            let wb = window(cb);
+            Some(wa.y0 + wa.y1 + wb.y0 + wb.y1)
+        } else {
+            None
+        }
+    }
+
     /// Lists `contact`, a row of cells' pin of `net` that `statement`, the
     /// statement's correspondence's name and its place, gives no image,
     /// taken at `range`, once for each statement (`Expanded.unpaired`).
-    fn list_unpaired(&mut self, contact: &str, net: &str, statement: (&str, Span), range: Span) {
+    fn list_unpaired(
+        &mut self,
+        contact: &str,
+        net: &str,
+        statement: (&str, Span),
+        range: Span,
+        reason: &str,
+    ) {
         let (name, at) = statement;
         if self
             .unpaired
@@ -1067,6 +1179,7 @@ impl Expander<'_> {
             end: range.end,
             pin: pin_words(contact, net),
             statement_start: at.start,
+            reason: reason.to_string(),
             ..Default::default()
         });
     }
@@ -1164,7 +1277,7 @@ impl Expander<'_> {
                     });
                     if !imaged {
                         let net = contacts::net_of(contact);
-                        self.list_unpaired(&contact.name, net, (&name, s.range), range);
+                        self.list_unpaired(&contact.name, net, (&name, s.range), range, "");
                     }
                 }
             }

@@ -741,6 +741,12 @@ fn build_profile(
         if !touched_scopes.contains(&key) {
             continue;
         }
+        // Drop nested scopes that draw no cuts on this component before
+        // classifying whole-net coverage; keep the top scope (`path.is_empty()`)
+        // so an explicit top-level whole-net statement still registers.
+        if !sc.path.is_empty() && !cut_layers_by_scope.contains_key(&key) {
+            continue;
+        }
         if let Some(stmt) = sc
             .single_cuts
             .iter()

@@ -321,13 +321,24 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     if !expanded.unpaired.is_empty() {
         out.push_str("unpaired pins:\n");
         for unpaired in &expanded.unpaired {
-            let _ = writeln!(
-                out,
-                "  {} under {}, taken at {}",
-                unpaired.contact,
-                unpaired.statement,
-                place(file, text, unpaired.start)
-            );
+            let _ = if unpaired.reason.is_empty() {
+                writeln!(
+                    out,
+                    "  {} under {}, taken at {}",
+                    unpaired.contact,
+                    unpaired.statement,
+                    place(file, text, unpaired.start)
+                )
+            } else {
+                writeln!(
+                    out,
+                    "  {} under {}, taken at {} ({})",
+                    unpaired.contact,
+                    unpaired.statement,
+                    place(file, text, unpaired.start),
+                    unpaired.reason
+                )
+            };
         }
     }
     if !expanded.cell_pin_pairs.is_empty() {

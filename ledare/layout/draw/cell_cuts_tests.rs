@@ -1180,6 +1180,38 @@ fn partial_whole_net_equal_scope_counts_different_layers_is_refused() {
     });
     run_pair_check(left_with_cut_free, right_same, "g1", "g2", "gates", true)
         .expect("cut-free nested drawing carrying whole-net must not break equal partial coverage");
+
+    // Regression (Finding 3): neither side covers any cut-bearing scope—two
+    // paired stick wrappers share an unstated `mcon` via, and left alone passes
+    // through a metal-only nested drawing carrying `single_cuts(["g1"])`. That
+    // cut-free nested drawing must NOT make left `Partial` against right `None`.
+    let mut stick_left_cut_free = simple_net_geo("g1", false);
+    stick_left_cut_free
+        .shapes
+        .push(shape("m1", "g1", (800, 0, 1400, 200), "pass_metal"));
+    stick_left_cut_free.subcells.push(SubcellScope {
+        path: "pass_metal".into(),
+        x: 800,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+        r#box: proto_rect(0, 0, 600, 200),
+        single_cuts: vec![single_cuts(&["g1"], &[])],
+        ..Default::default()
+    });
+    let stick_right_plain = simple_net_geo("g2", false);
+    run_pair_check(
+        stick_left_cut_free,
+        stick_right_plain,
+        "g1",
+        "g2",
+        "mirror_y",
+        false,
+    )
+    .expect(
+        "cut-free nested drawing carrying whole-net when neither side covers a cut-bearing scope \
+         must pass",
+    );
 }
 
 #[test]

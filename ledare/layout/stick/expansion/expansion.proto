@@ -277,6 +277,10 @@ message UnpairedPin {
   // Where the statement's text starts, in bytes of the diagram's file,
   // whose line names it, as `stick_check` names a statement.
   uint32 statement_start = 6;
+  // Optional reason why this pin was left unpaired when multiple stacked pins
+  // share `(layer, x)` and cannot be uniquely paired at expansion (empty for
+  // ordinary pins with no image as placed).
+  string reason = 7;
 }
 
 // A port of this cell that a `pass_through` passes, and the rows' contacts

@@ -11455,31 +11455,39 @@ statement compares that has no image as placed is listed with the statement
 (`Expanded.unpaired`), not refused, as the front end lists a point without an
 image; so is a pin that `pass_through` passes, in a row that a statement
 compares, that no other pin is the image of, as the proposal lists the DAC
-comparator's one `clk` pin wherever it stands, on the axis too. The build's
-expand step prints the list in `stick_check`'s words, which Bazel shows as the
-action's output; `stick_check`, which places no rows, can't, and the front end
-stays free of the expansion. It needs nothing of the lowering's. *Rejected:*
-pairing by order, the leftmost contact of one set with the rightmost of the
-other under `mirror_x` and `half_turn`, and in their order under `mirror_y` (it
-pairs contacts that stand apart where a row's pattern repeats rather than
-mirrors, as the Miller OTA's `M3 M4 | M3 M4`, or image rows place a device on
-opposite sides, as the mirror bank's `r3` and `r2` under `mirror_y()`, which the
-lowering finds contradictory); refusing two sets whose numbers of contacts
-differ as placed (some of their contacts still stand at mirror places, which the
-statement holds); a parameter on a statement that leaves out sets of contacts
-(new syntax for what the contacts' places already say); refusing such a diagram
-(it turns away a correct symmetric layout, as the mirror bank's, whose other
-points the statement holds); pairing by the patterns' places in the front end (a
-pattern's place isn't a contact's, as fingers split and share diffusion, which
-only the rows' placement knows); pairing a cell's pins by their windows alone (a
-via from m2 and one from m3 at mirror places would be held as images, which they
-aren't), or by their x alone under `mirror_x` (a turned cell's pins at two
-heights would be); dropping a pin without an image from the report (a child's
-asymmetry would go unseen); the build printing the front end's points too (a
-block's list, the Miller OTA's 27 points, printed whenever its declarations
-rerun, where `stick_check` and the framework's golden show them); the cells'
-pins' layers in the front end (the children's cells as inputs to it, which the
-user's choice for Phase 1 defers: "A row of cells is a word of its own, ...").
+comparator's one `clk` pin wherever it stands, on the axis too. When multiple
+stacked cell pins share the same layer and mirrored x interval under `mirror_y`
+or `half_turn`, expansion pairs them only when a written `about` with contacts
+on those same two rows rigidly establishes the vertical centre in placed
+coordinates (invariant under lowering's gap widening) and each window is the
+unique exact reflection of the other; it never guesses by order and never
+refuses differing counts, listing every candidate left without a unique partner
+in `Expanded.unpaired` (with why when the vertical centre is unknown at
+expansion). The build's expand step prints the list in `stick_check`'s words,
+which Bazel shows as the action's output; `stick_check`, which places no rows,
+can't, and the front end stays free of the expansion. It needs nothing of the
+lowering's. *Rejected:* pairing by order, the leftmost contact of one set with
+the rightmost of the other under `mirror_x` and `half_turn`, and in their order
+under `mirror_y` (it pairs contacts that stand apart where a row's pattern
+repeats rather than mirrors, as the Miller OTA's `M3 M4 | M3 M4`, or image rows
+place a device on opposite sides, as the mirror bank's `r3` and `r2` under
+`mirror_y()`, which the lowering finds contradictory); refusing two sets whose
+numbers of contacts differ as placed (some of their contacts still stand at
+mirror places, which the statement holds); a parameter on a statement that
+leaves out sets of contacts (new syntax for what the contacts' places already
+say); refusing such a diagram (it turns away a correct symmetric layout, as the
+mirror bank's, whose other points the statement holds); pairing by the patterns'
+places in the front end (a pattern's place isn't a contact's, as fingers split
+and share diffusion, which only the rows' placement knows); pairing a cell's
+pins by their windows alone (a via from m2 and one from m3 at mirror places
+would be held as images, which they aren't), or by their x alone under
+`mirror_x` (a turned cell's pins at two heights would be); dropping a pin
+without an image from the report (a child's asymmetry would go unseen); the
+build printing the front end's points too (a block's list, the Miller OTA's 27
+points, printed whenever its declarations rerun, where `stick_check` and the
+framework's golden show them); the cells' pins' layers in the front end (the
+children's cells as inputs to it, which the user's choice for Phase 1 defers: "A
+row of cells is a word of its own, ...").
 
 **A symmetry statement's correspondence takes its centre from two contacts that
 the graph holds as pins: a written `about`'s, which binds; else of the first set

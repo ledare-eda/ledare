@@ -1198,12 +1198,19 @@ on `Expanded.cell_pin_pairs` (`expansion.proto`, `CellPinPairs`), excluding
 `about` (which places the axis alone). Stick expansion
 (`stick/expansion/symmetry.rs`) captures pairs directly from `Expander::pairs`'s
 existing `images(...)` matcher over placed-cell sets (covering vias, same-metal
-joins, rails, `pass_through`, and node-less statements); within a bucket of
-stacked pins sharing `(layer, x)` under `mirror_y` or `half_turn`, it sorts one
-side ascending by `(y0, y1)` and the other descending by `(y1, y0)` and pairs
-them by index (requiring no vertical centre and working with unequal row bounds,
-explicit `about`, or free axes), refusing only when the two sides' bucket sizes
-differ. The procedural host (`procedural/correspondences.rs`, `images.rs`)
+joins, rails, `pass_through`, and node-less statements), following the decision
+in [routing.md](routing.md) ("A contact's image under a symmetry statement is
+the partner net's contact at its mirror place ..."): a `(layer, x)` bucket with
+one candidate on each side pairs directly; a stacked bucket pairs two candidates
+only when the statement's vertical centre is rigidly known in placed
+coordinates—specifically, a `half_turn` with a written `about` whose two
+contacts stand on those same two rows (invariant under lowering's gap widening,
+and independent of row bounds)—and `q`'s window is the unique exact vertical
+reflection of `p`'s about that centre. It never pairs by order and never refuses
+differing bucket sizes; every candidate left without a unique partner is listed
+in `Expanded.unpaired` (noting why when the vertical centre is unknown at
+expansion, and that a written `about` on those two rows gives it for
+`half_turn`). The procedural host (`procedural/correspondences.rs`, `images.rs`)
 captures pairs of direct cell terminals and vias chained via `via.at` to a cell
 terminal, and records the subcell's full slash-separated path from the
 parameters' root on `Expanded.subcell_path` (`procedural/plan.rs::own_path`).
@@ -1218,18 +1225,19 @@ nested child-block `Placement`s, following port connections—and compares the
 **stated** single-cut choices reaching that component across all three statement
 kinds, keyed by `(scope_path, local_net)` so tied ports of one child block keep
 their individual choices: whole-net statements (`single_cuts` with empty `at`,
-comparing the top-scope flag and the cut-layer multisets of covered and
-uncovered cut-bearing drawings whenever coverage is partial, ignoring cut-free
-drawings), named gate heads (`single_cuts.at` matching `NamedCut.head == true`,
-compared by cut-layer multiset), and named routing vias (`single_cuts.at`
-matching `NamedCut.head == false`, compared by cut-layer multiset). Two fast
-paths avoid unnecessary work: two instances of the same cell at the same port
-and pin index (such as `dac_comparator`'s `XP | XN`), and cells with no
-`single_cuts` anywhere in their tree. Refusals name the pairing, both pins by
-their exact placed contact names (preserving pin ordinals such as `.0`/`.1`),
-and each side's choices in that layout's own authoring syntax—stick diagrams'
-`single_cuts([...])`, `cuts = "one"`, and `head_cuts = "one"`, and procedural
-layouts' `single_cuts { nets: [...], why: "..." }` and
+dropping nested drawings that draw no cuts on the component before classifying
+coverage while keeping the top scope, and comparing the top-scope flag and the
+cut-layer multisets of covered and uncovered cut-bearing drawings whenever
+coverage is partial), named gate heads (`single_cuts.at` matching
+`NamedCut.head == true`, compared by cut-layer multiset), and named routing vias
+(`single_cuts.at` matching `NamedCut.head == false`, compared by cut-layer
+multiset). Two fast paths avoid unnecessary work: two instances of the same cell
+at the same port and pin index (such as `dac_comparator`'s `XP | XN`), and cells
+with no `single_cuts` anywhere in their tree. Refusals name the pairing, both
+pins by their exact placed contact names (preserving pin ordinals such as
+`.0`/`.1`), and each side's choices in that layout's own authoring syntax—stick
+diagrams' `single_cuts([...])`, `cuts = "one"`, and `head_cuts = "one"`, and
+procedural layouts' `single_cuts { nets: [...], why: "..." }` and
 `single_cuts { nets: [...], at: ["<path>/<item>"], why: "..." }` with the full
 path from the parameters' root at any nesting depth—with copy-pasteable advice
 computed from the multiset difference of cut-layer sets (naming only excess
