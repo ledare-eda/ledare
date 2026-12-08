@@ -3418,12 +3418,14 @@ or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
 the exactness that its expression has in place. Typing exact lengths in `nm`
 statically was tried and removed because changing lengths' static spelling
 ripples into table-choice combinations, unit grammar-length bounds (including
-sensitivity quotients), and fallback diagnostics on unfixed expressions, while
-plan-time unit checking covers lengths from what the run gives. Where an
-expression or limit bound reads any non-exact operand outside `to(...)`, the
-checker makes no new refusal and runs only its dimension checks (plus
-`within_relative` about `degC`, whose every unit is an absolute temperature).
-Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
+sensitivity quotients), and fallback diagnostics on unfixed expressions; a limit
+that reads an exact length is held to its units by the runner, which compares
+the unit strings that it reads (`nm`) when it records the expectation, after
+simulating. Where an expression or limit bound reads any non-exact operand
+outside `to(...)`, the checker makes no new refusal and runs only its dimension
+checks, and, as before, `within_relative`'s check of its target's zero, which
+refuses a target that it types as a level or in `degC`, as a swept axis is typed
+in its first sweep's unit. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
 `within(v, condition().vdd / 2, q("10 mV"))`,
 `within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
 `between(each(m.levels), each(m.levels), q("5000 mV"))`,
@@ -3438,7 +3440,9 @@ swept axis, a multi-unit or unfixed table, or a statistic is held to its
 dimension (ledare/spec/recording.rs). Because every `.spec` statistic (`sigma`,
 `mean`, `threshold_sensitivity`, `current_factor_sensitivity`) calls the core
 with `unit = None`, samples whose exact unit has no normative unit are refused
-at check time and at run time (`ledare/spec/runner/evaluation.rs`) with shared
+at check time, and samples of any unit that establish no normative unit at run
+time (`ledare/spec/runner/evaluation.rs`), in a statistic's own name
+(`threshold_sensitivity`, not the core's `gradient_sensitivities`), with shared
 `spec_format::no_normative_unit` wording: for unspecified ratio levels (`dB`,
 `dB/Hz`, `dB/Hz^(1/2)`), it derives only converting linear suggestions keeping
 any density denominator (`{stat}(to(..., "V/V"))` or `{stat}(to(..., "W/W"))`,

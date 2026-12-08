@@ -896,9 +896,11 @@ spec(
   respelling. Where an expression or limit bound reads any unfixed operand
   outside `to(...)` (a requirement, parameter or PDK quantity, an exact length,
   a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
-  unfixed table, or a statistic), the checker applies only dimension checks,
-  leaving exact-unit checks to run time. A requirement, parameter or PDK
-  quantity read alone keeps its file's unit.
+  unfixed table, or a statistic), the checker applies only dimension checks, and
+  refuses a relative tolerance about a target that it types as a level or in
+  `degC` (a swept axis is typed in its first sweep's unit), leaving exact-unit
+  checks to run time. A requirement, parameter or PDK quantity read alone keeps
+  its file's unit.
 
 ## Axes of the block's own
 
