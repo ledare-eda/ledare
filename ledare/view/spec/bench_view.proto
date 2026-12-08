@@ -379,9 +379,12 @@ message Line {
   // Whether its measurements record no relative margin, so that they rank
   // by margin.
   bool by_margin = 10;
-  // Whether the report holds it: a spec's expectation of a test that the
-  // check left out (`unsimulated`), or of a label that it recorded none of,
-  // isn't, and is neither passed nor failed.
+  // Whether the check evaluated it: the report holds its summary, its
+  // measurements of different quantities, or an error of it, at a condition
+  // or at a group, or its label's refusal, which make it a failure; a
+  // spec's expectation of a test that the check left out (`unsimulated`),
+  // or of a label that it recorded nothing of, isn't, and is neither passed
+  // nor failed.
   bool checked = 11;
   // The unit of a difference of its values, in which `Cell.unit_margin` is:
   // the unit's own, or "dB" of a level and "K" of degC.
@@ -428,6 +431,12 @@ message Line {
   // the test's conditions and at groups of them, why, its error's message,
   // which errs this line alone (`TestError.label`); empty of any other.
   string refused = 22;
+  // Of a line whose label another line of its test has, in either check,
+  // the id of its row, of the expectations that it is of, each its position
+  // and of `each(...)` its key, begun with `#`s that no label of the test
+  // begins with (results.rs, `assign_rows`), as a label is no row's
+  // identity; empty of any other line, whose row its label is.
+  string row = 23;
 }
 
 // A group of a test's conditions at which an expectation that reads a

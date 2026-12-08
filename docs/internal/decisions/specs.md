@@ -5730,22 +5730,32 @@ alone, and in no condition's cell, as a group's condition, as of a collapsed
 passive corner, may read as one of the test's, and a refused label's errs its
 own line alone (`Line.refused`), as its verdict in its row, the summary, the
 fallback, the ranking and the headline. A row's identity is the expectation that
-it is of, by its position, and of `each(...)` its key, everywhere: its rows are
-built of the report's labels each with the expectations that it is of, a group's
-as its records name them, a condition's as `owner` finds them, and an
-expectation that no row is of has its placeholder alone, of an expectation held
-at groups that erred a row of each of its declared keys, or of the collection's
-keys where the view has them, else its template's, which its errors err; a line
-names its expectation by a key, its label or of a label that another expectation
-of the test has too its label and its position, `{}_budget#1`
-(`expectation_key`), by which the page's data holds each expectation apart, with
-its label to show (`lb`); a row that erred, at a condition or at a group, is
+it is of, by its position, and of `each(...)` its key, everywhere, and a label
+serves display alone: its rows are built of the report's labels each with the
+expectations that it is of, of a group's measurements those that their records
+name (`Group.expectation`, `Group.key`), run-time keys too, and of a measurement
+at a condition the expectation held at each condition whose label, a member's or
+a pattern's with the collection's keys, it is (`owner`), never one held at
+groups, which is a row's by its records alone; a row of the report's label has
+its summary and its measurements at conditions, and an expectation that no row
+is of has its placeholder, of one held at groups that erred a row of each of its
+declared keys, or of the collection's keys where the view has them and they are
+any, else its template's, which its errors err, of none of another row's
+measurements. A row whose label another row of its test has, in either check,
+has an id (`Line.row`, the page's `r`), of its expectations' positions and keys,
+and an expectation whose label another of its test has a key of its position
+(`Line.expectation`, the page's expectations' key, its label to show, `lb`),
+each begun with more `#`s than any label of the test begins with (`id_prefix`),
+so that no label is one, whatever an author writes; the page's rows, its
+lookups, its pairing of a row with its own in the other check and its selection
+name a row by its id, else its label (`rowKey`, `row_name`), and a view without
+results names a shared label's rows by their expectations' positions likewise
+(`bench_rows`, `benchRows`). A row that erred, at a condition or at a group, is
 checked and failed, in its verdict and in the headline, as the page shows it;
-and every refusal of a label, of two units or of two kinds, errs its own line
-alone. Labels serve display, the report's own key of a summary and its
-measurements, a row's pairing with its own across the two checks, whose labels
-are a row each, and a line of conditions' identity, `owner`'s. What a line of
-several expectations reduces is said of each grouping by its own count,What a
+and every refusal of a label, of two units or of two kinds, errs the report's
+row of its label alone. Labels serve display, the report's own key of a summary
+and its measurements, and a line of conditions' identity, `owner`'s. What a line
+of several expectations reduces is said of each grouping by its own count,What a
 line of several expectations reduces is said of each grouping by its own count,
 or of several "several groupings: ...", in the view and in the spec test's
 summary alike, each as its expectation's records say it. The text summary, the

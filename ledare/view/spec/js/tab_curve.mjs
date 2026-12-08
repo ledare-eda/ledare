@@ -181,7 +181,7 @@ export function fieldLimits(row, measure, pick) {
         side,
         lo,
         hi,
-        own: line.l === row.label,
+        own: line.t + "/" + (line.r || line.l) === row.key,
       });
     }
   }

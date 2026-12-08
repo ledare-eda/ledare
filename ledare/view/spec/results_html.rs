@@ -94,6 +94,73 @@ fn shown_unit<'a>(line: &'a proto::Line, before: Option<&'a proto::Line>) -> &'a
 /// The spec's expectation of a report's line, as the reader found it
 /// (results.rs, `owner`): its own, or of `each(...)`, the one whose member
 /// it is; none of a line of none, or of several.
+/// A row of a view without results: an expectation's, or of `each({...})`
+/// a member's, its label, the measures that it reads, and its name, by
+/// which the page and its selection name it.
+pub(crate) struct BenchRow<'t> {
+    pub label: &'t str,
+    pub measures: &'t [String],
+    pub name: String,
+}
+
+/// `test`'s rows of a view without results, in the spec's order, each
+/// named by its label, or of a label that several rows have by the id of
+/// its expectation's position and of a member its index, begun with `#`s
+/// that no label of the test begins with (`results::id_prefix`), as the
+/// page's `benchRows` names them, as a label is no row's identity.
+pub(crate) fn bench_rows(test: &proto::Test) -> Vec<BenchRow<'_>> {
+    let mut rows: Vec<(BenchRow<'_>, String)> = Vec::new();
+    for (k, e) in test.expectations.iter().enumerate() {
+        if e.members.is_empty() {
+            let row = BenchRow {
+                label: &e.label,
+                measures: &e.measures,
+                name: String::new(),
+            };
+            rows.push((row, k.to_string()));
+        } else {
+            for (m, member) in e.members.iter().enumerate() {
+                let row = BenchRow {
+                    label: &member.label,
+                    measures: &member.measures,
+                    name: String::new(),
+                };
+                rows.push((row, format!("{k}.{m}")));
+            }
+        }
+    }
+    let labels = test.expectations.iter().flat_map(|e| {
+        std::iter::once(e.label.as_str()).chain(e.members.iter().map(|m| m.label.as_str()))
+    });
+    let prefix = crate::results::id_prefix(labels);
+    let shared = |label: &str| rows.iter().filter(|(r, _)| r.label == label).count() > 1;
+    let names: Vec<String> = rows
+        .iter()
+        .map(|(row, id)| {
+            if shared(row.label) {
+                format!("{prefix}{id}")
+            } else {
+                row.label.to_owned()
+            }
+        })
+        .collect();
+    rows.into_iter()
+        .zip(names)
+        .map(|((row, _), name)| BenchRow { name, ..row })
+        .collect()
+}
+
+/// The name of `line`'s row, by which the page's lines and its selection
+/// name it: its row id where a label is several rows' (`Line.row`), else
+/// its label.
+pub(crate) fn row_name(line: &proto::Line) -> &str {
+    if line.row.is_empty() {
+        &line.label
+    } else {
+        &line.row
+    }
+}
+
 fn spec_label(line: &proto::Line) -> Option<&str> {
     (!line.expectation.is_empty()).then_some(line.expectation.as_str())
 }
@@ -289,11 +356,10 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
         first = false;
         // The line before layout of each line, where this is after it.
         let earlier = |line: &proto::Line| {
-            (key == "x").then_some(before).flatten().and_then(|b| {
-                b.lines
-                    .iter()
-                    .find(|l| l.test == line.test && l.label == line.label)
-            })
+            (key == "x")
+                .then_some(before)
+                .flatten()
+                .and_then(|b| b.lines.iter().find(|l| crate::results::same_row(l, line)))
         };
         let _ = write!(out, "{}:{{\"lines\":[", js(key));
         let mut units: HashMap<(&str, &str), (&str, &str)> = HashMap::new();
@@ -304,13 +370,18 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 out.push(',');
             }
             let unit = shown_unit(line, earlier(line));
-            units.insert((&line.test, &line.label), (&line.unit, unit));
+            // Of a line of conditions, whose samples these are; a row of
+            // groups, which a label may share, has none.
+            if line.groups.is_empty() {
+                units.insert((&line.test, &line.label), (&line.unit, unit));
+            }
             line_json(view, line, unit, &places, &collections, ranks[i], out);
         }
         out.push_str("],\"smp\":{");
         let lines_by_key: HashMap<(&str, &str), &proto::Line> = results
             .lines
             .iter()
+            .filter(|l| l.groups.is_empty())
             .map(|l| ((l.test.as_str(), l.label.as_str()), l))
             .collect();
         for (i, s) in results.samples.iter().enumerate() {
@@ -1278,6 +1349,10 @@ fn line_json(
             String::new()
         } else {
             format!("\"rf\":{},", js(&line.refused))
+        } + &if line.row.is_empty() {
+            String::new()
+        } else {
+            format!("\"r\":{},", js(&line.row))
         }
     );
     // A cell's data, a condition's or a group's.
@@ -1566,24 +1641,18 @@ pub fn keys(view: &BenchView) -> Vec<String> {
     keys.push("results".to_string());
     if checks.is_empty() {
         // Without results, each expectation's line, a member of each({...})
-        // its own, at each of its test's conditions.
+        // its own, at each of its test's conditions, by its row's name
+        // (`bench_rows`).
         for test in &view.tests {
             let conditions = test
                 .conditions
                 .as_option()
                 .map_or(0, |c| c.conditions.len());
-            for e in &test.expectations {
-                let labels: Vec<&str> = if e.members.is_empty() {
-                    vec![e.label.as_str()]
-                } else {
-                    e.members.iter().map(|m| m.label.as_str()).collect()
-                };
-                for label in labels {
-                    let key = format!("result:{}/{label}", test.name);
-                    keys.push(key.clone());
-                    for i in 0..conditions {
-                        keys.push(format!("{key}@{i}"));
-                    }
+            for row in bench_rows(test) {
+                let key = format!("result:{}/{}", test.name, row.name);
+                keys.push(key.clone());
+                for i in 0..conditions {
+                    keys.push(format!("{key}@{i}"));
                 }
             }
         }
@@ -1591,7 +1660,7 @@ pub fn keys(view: &BenchView) -> Vec<String> {
     }
     for results in checks {
         for line in &results.lines {
-            let key = format!("result:{}/{}", line.test, line.label);
+            let key = format!("result:{}/{}", line.test, row_name(line));
             if keys.contains(&key) {
                 continue;
             }

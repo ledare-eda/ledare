@@ -569,9 +569,7 @@ pub fn calls(
             let Some(expectation) = crate::results::line_expectation(test, line) else {
                 continue;
             };
-            let other = theirs
-                .iter()
-                .find(|l| l.test == line.test && l.label == line.label);
+            let other = theirs.iter().find(|l| crate::results::same_row(l, line));
             for index in kept_conditions(conditions, line, other) {
                 if is_omitted(index as usize) {
                     continue;

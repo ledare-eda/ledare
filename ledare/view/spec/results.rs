@@ -385,11 +385,23 @@ pub(crate) fn expectation_of<'t>(
     }
 }
 
+/// A prefix of `#`s longer than any that one of `labels` begins with, so
+/// that an id that it begins, of a position and of `each(...)` a key, is
+/// none of them, whatever an author's labels say: a label is any text.
+pub(crate) fn id_prefix<'l>(labels: impl IntoIterator<Item = &'l str>) -> String {
+    let longest = labels
+        .into_iter()
+        .map(|label| label.chars().take_while(|c| *c == '#').count())
+        .max()
+        .unwrap_or(0);
+    "#".repeat(longest + 1)
+}
+
 /// The key of `test`'s expectation at `index` by which the view's lines
 /// and its page's data name it (`Line.expectation`): its label, as the spec
 /// writes it, where no other expectation of the test has that label, else
-/// its label and its position, `{}_budget#1`, as a label is no
-/// expectation's identity.
+/// an id of its position, which no label of the test is (`id_prefix`), as
+/// a label is no expectation's identity; its label shows apart.
 pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
     let label = &test.expectations[index].label;
     if test
@@ -399,9 +411,64 @@ pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
         .count()
         > 1
     {
-        format!("{label}#{index}")
+        let labels = test.expectations.iter().flat_map(|e| {
+            std::iter::once(e.label.as_str()).chain(e.members.iter().map(|m| m.label.as_str()))
+        });
+        format!("{}{index}", id_prefix(labels))
     } else {
         label.clone()
+    }
+}
+
+/// Whether `a` and `b`, lines of the two checks, are one row: of one test,
+/// one label and one row id (`Line.row`), which tells apart the rows of a
+/// label that several rows of a test have (`assign_rows`).
+pub(crate) fn same_row(a: &proto::Line, b: &proto::Line) -> bool {
+    a.test == b.test && a.label == b.label && a.row == b.row
+}
+
+/// Each line's row id of `before` and `after`, the two checks' results of
+/// `tests`: of a line whose label another line of its test has, in either
+/// check, the id of the expectations that it is of, which `results` left in
+/// it, begun with a prefix that no label of the test begins with
+/// (`id_prefix`), so that one row has one id in both checks and no label is
+/// one; of any other line none, so that its row is its label, as before.
+pub(crate) fn assign_rows(
+    tests: &[proto::Test],
+    mut before: Option<&mut proto::Results>,
+    mut after: Option<&mut proto::Results>,
+) {
+    for test in tests {
+        let mut labels: Vec<String> = test
+            .expectations
+            .iter()
+            .flat_map(|e| {
+                std::iter::once(e.label.clone()).chain(e.members.iter().map(|m| m.label.clone()))
+            })
+            .collect();
+        let mut shared: BTreeSet<String> = BTreeSet::new();
+        for results in [before.as_deref(), after.as_deref()].into_iter().flatten() {
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for line in results.lines.iter().filter(|l| l.test == test.name) {
+                labels.push(line.label.clone());
+                if !seen.insert(line.label.as_str()) {
+                    shared.insert(line.label.clone());
+                }
+            }
+        }
+        let prefix = id_prefix(labels.iter().map(String::as_str));
+        for results in [before.as_deref_mut(), after.as_deref_mut()]
+            .into_iter()
+            .flatten()
+        {
+            for line in results.lines.iter_mut().filter(|l| l.test == test.name) {
+                line.row = if shared.contains(&line.label) {
+                    format!("{prefix}{}", line.row)
+                } else {
+                    String::new()
+                };
+            }
+        }
     }
 }
 
@@ -430,9 +497,11 @@ pub(crate) fn line_expectation<'t>(
 type Owners = Vec<(usize, Option<String>)>;
 
 /// A row of a test's results: its label, as shown, the spec's expectation
-/// that it is of alone, if one, the owner that the reader found, and the
-/// expectations that it is of.
-type Row<'s> = (String, Option<&'s Expectation>, Owner, Owners);
+/// that it is of alone, if one, the owner that the reader found, the
+/// expectations that it is of, and whether it is the report's row of its
+/// label, which its summary and its measurements at conditions are of, or
+/// an expectation's that no row of the report is of.
+type Row<'s> = (String, Option<&'s Expectation>, Owner, Owners, bool);
 
 /// Which expectation of a test a report's line is of (`owner`): its index
 /// among the test's, and of `each(...)` its key; or why it is of none.
@@ -811,9 +880,10 @@ pub(crate) fn align_stated(
             if line.checked || line.limit.is_empty() || line.cells.iter().any(|c| c.measured) {
                 continue;
             }
-            let Some(other) = others.iter().find(|o| {
-                o.test == line.test && o.label == line.label && o.cells.iter().any(|c| c.measured)
-            }) else {
+            let Some(other) = others
+                .iter()
+                .find(|o| same_row(o, line) && o.cells.iter().any(|c| c.measured))
+            else {
                 continue;
             };
             if other.unit == line.unit || !other.mixed.is_empty() {
@@ -1699,6 +1769,11 @@ impl Filler<'_> {
                     .iter()
                     .filter(|s| same_test(&s.test, &test.name))
             };
+            // The expectations held at groups, by their positions.
+            let grouped_at: BTreeSet<usize> = planned
+                .as_ref()
+                .map(|p| p.grouped.iter().map(|case| case.index).collect())
+                .unwrap_or_default();
             let owners_of = |label: &str| -> Owners {
                 let mut found: Owners = Vec::new();
                 for m in report.measurements.iter().filter(|m| {
@@ -1712,8 +1787,13 @@ impl Filler<'_> {
                         found.push((at, key));
                     }
                 }
+                // Of a measurement at a condition, its expectation as its
+                // label gives it, of the expectations held at each condition
+                // alone: one held at groups is a row's by its records alone,
+                // never by its label's words.
                 for owner in candidates(test, &keys, label).0 {
-                    if !found.iter().any(|(at, _)| *at == owner.0) {
+                    if !grouped_at.contains(&owner.0) && !found.iter().any(|(at, _)| *at == owner.0)
+                    {
                         found.push(owner);
                     }
                 }
@@ -1770,6 +1850,7 @@ impl Filler<'_> {
                             Some(expectation),
                             found_of(label, owners),
                             owners.clone(),
+                            true,
                         ));
                     }
                 }
@@ -1791,10 +1872,14 @@ impl Filler<'_> {
                                 Some(expectation),
                                 Owner::Of(i, key.clone()),
                                 vec![(i, key)],
+                                false,
                             ));
                         }
                     }
-                    (Some(shown), true) if shown.label.contains("{}") && keys(i).is_some() => {
+                    (Some(shown), true)
+                        if shown.label.contains("{}")
+                            && keys(i).is_some_and(|found| !found.is_empty()) =>
+                    {
                         for key in keys(i).unwrap_or_default() {
                             let key = Some(key);
                             labels.push((
@@ -1802,6 +1887,7 @@ impl Filler<'_> {
                                 Some(expectation),
                                 Owner::Of(i, key.clone()),
                                 vec![(i, key)],
+                                false,
                             ));
                         }
                     }
@@ -1810,28 +1896,50 @@ impl Filler<'_> {
                         Some(expectation),
                         Owner::Of(i, None),
                         vec![(i, None)],
+                        false,
                     )),
                 }
             }
             for (label, owners) in &reported {
                 if owners.len() != 1 {
-                    labels.push((label.clone(), None, found_of(label, owners), owners.clone()));
+                    labels.push((
+                        label.clone(),
+                        None,
+                        found_of(label, owners),
+                        owners.clone(),
+                        true,
+                    ));
                 }
             }
-            for (label, expectation, found, row_owners) in &labels {
+            for (label, expectation, found, row_owners, reported_row) in &labels {
                 let label: &str = label.as_str();
                 let label = &label;
                 // A group's measurements, of an expectation that reads a
                 // reduction over conditions, told by their mark before any
-                // joins a condition: each a place of its own (`groups`).
+                // joins a condition: each a place of its own (`groups`), of
+                // the expectations that the row is of, by their records;
+                // and of the report's row of the label alone, its
+                // measurements at conditions and its summary, never another
+                // row's of the same words.
                 let (grouped, measurements): (Vec<&Measurement>, Vec<&Measurement>) = report
                     .measurements
                     .iter()
                     .filter(|m| same_test(&m.test, &test.name) && m.label == *label)
+                    .filter(|m| {
+                        if m.group.is_set() {
+                            row_owners.iter().any(|(at, key)| {
+                                usize::try_from(m.group.expectation).ok() == Some(*at)
+                                    && key.as_ref().is_none_or(|key| *key == m.group.key)
+                            })
+                        } else {
+                            *reported_row
+                        }
+                    })
                     .partition(|m| m.group.is_set());
                 let summary = report
                     .expectations
                     .iter()
+                    .filter(|_| *reported_row)
                     .find(|s| same_test(&s.test, &test.name) && s.label == *label);
                 // A line of measurements and no summary: of different
                 // quantities, each in its own unit, no worst, no rank.
@@ -2078,7 +2186,8 @@ impl Filler<'_> {
                     .errors
                     .iter()
                     .find(|e| {
-                        same_test(&e.test, &test.name)
+                        *reported_row
+                            && same_test(&e.test, &test.name)
                             && e.label == **label
                             && e.condition.is_unset()
                             && e.group_conditions.is_empty()
@@ -2159,6 +2268,21 @@ impl Filler<'_> {
                     worst_group,
                     reduced,
                     refused,
+                    // The id of the expectations that it is of, which
+                    // `assign_rows` begins and keeps of a label that several
+                    // rows have: each's position and of `each(...)` its key,
+                    // its length first, so that two sets read apart.
+                    row: match row_owners.as_slice() {
+                        [] => "?".to_owned(),
+                        owners => owners
+                            .iter()
+                            .map(|(at, key)| match key {
+                                Some(key) => format!("{at}:{}:{key}", key.len()),
+                                None => at.to_string(),
+                            })
+                            .collect::<Vec<_>>()
+                            .join(","),
+                    },
                     ..Default::default()
                 });
                 let found = expectation.and_then(|e| {

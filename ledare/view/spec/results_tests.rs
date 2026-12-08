@@ -5817,8 +5817,8 @@ mod groups {
         assert_eq!(
             rows,
             [
-                ("first_budget", "{}_budget#0", "first"),
-                ("second_budget", "{}_budget#1", "second"),
+                ("first_budget", "#0", "first"),
+                ("second_budget", "#1", "second"),
             ]
         );
         // Each row's own member: its value and claim.
@@ -5841,8 +5841,8 @@ mod groups {
         assert_eq!(values, ["q(\"1 dB\")", "q(\"2 dB\")"]);
         let mut data = String::new();
         crate::results_html::json(&found, &mut data, false);
-        assert!(data.contains("\"{}_budget#0\":{"), "two keys");
-        assert!(data.contains("\"{}_budget#1\":{"), "two keys");
+        assert!(data.contains("\"#0\":{"), "two keys");
+        assert!(data.contains("\"#1\":{"), "two keys");
         assert!(data.contains("\"lb\":\"{}_budget\""), "its label");
         assert!(!data.contains("\"l\":\"{}_budget\""), "no template row");
     }
@@ -5885,5 +5885,263 @@ mod groups {
         let words = crate::summary::render(&found);
         assert!(said(&words, "gain").ends_with("; pass"), "{words}");
         assert!(said(&words, "span").contains("; ERROR: "), "{words}");
+    }
+
+    #[test]
+    fn an_expectations_key_is_none_of_its_tests_labels() {
+        // Two each({...}) of "{}_budget" and a third of "{}_budget#0": three
+        // keys, none another's, as a label is any text.
+        let spec = derived_spec(
+            "swing := greatest(gain.gain, over = \"temperature\", per = \"corner\")",
+            "                at_most(each({\"first\": q(\"1 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"second\": q(\"2 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"third\": q(\"3 dB\")}), swing, label = \"{}_budget#0\"),\n",
+        );
+        let found = view(spec, Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let test = found
+            .tests
+            .iter()
+            .find(|t| t.name == "response")
+            .expect("response");
+        let keys: Vec<String> = (0..3)
+            .map(|i| crate::results::expectation_key(test, i))
+            .collect();
+        assert_eq!(keys, ["#0", "#1", "{}_budget#0"]);
+        let mut data = String::new();
+        crate::results_html::json(&found, &mut data, false);
+        for key in &keys {
+            assert_eq!(
+                data.matches(&format!("\"{key}\":{{\"m\"")).count(),
+                1,
+                "{key}"
+            );
+        }
+    }
+
+    /// The tests' spec with a test `coupled` of two supplies, the given
+    /// expectations, beside a bound of a farad's greatest over the supply,
+    /// and its check after layout, whose block's `inp` has `aggressors`, of
+    /// `measurements` and `errors`.
+    fn coupled(
+        expect: &str,
+        aggressors: &[&str],
+        measurements: Vec<Measurement>,
+        errors: Vec<TestError>,
+    ) -> proto::BenchView {
+        let spec: &'static str = Box::leak(
+            SPEC.replace(
+                "        \"area\": test(",
+                &format!(
+                    "        \"coupled\": test(\n            conditions = supplies(1.0, 1.1),\n            derived = [bound := greatest(q(\"1 fF\") * condition().supply_scale, over = \"supply\")],\n            expect = [\n{expect}            ],\n        ),\n        \"area\": test("
+                ),
+            )
+            .into_boxed_str(),
+        );
+        let mut after = check(Netlist::EXTRACTED, "amp_0_extracted", [33.5, 29.0, 32.0]);
+        after.reports[0].measurements.extend(measurements);
+        after.reports[0].errors.extend(errors);
+        let mut block = spec_fixtures::BlockUnderTest::default();
+        block.coupling.insert(
+            "inp".into(),
+            spec_fixtures::Coupling {
+                aggressors: aggressors
+                    .iter()
+                    .map(|net| {
+                        (
+                            (*net).to_string(),
+                            quantity_rust_proto::ledare::Quantity {
+                                value: Some(1e-16),
+                                unit: Some("F".into()),
+                                ..Default::default()
+                            },
+                        )
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+        );
+        after.block_under_test = Some(block);
+        made_of(spec, None, Some(after)).expect("a view")
+    }
+
+    /// The group error of `coupled`'s expectation at `expectation`, its
+    /// one group of both supplies.
+    fn coupled_error(label: &str, expectation: i32) -> TestError {
+        TestError {
+            test: "test_coupled".into(),
+            message: "its bound gives no value".into(),
+            label: label.into(),
+            group_conditions: vec![0, 1],
+            expectation: Some(expectation),
+            ..Default::default()
+        }
+    }
+
+    /// `view`'s extracted lines of `coupled`, each its label, row id, key,
+    /// whether a cell measured, and its groups that erred.
+    fn coupled_rows(view: &proto::BenchView) -> Vec<(String, String, String, bool, usize)> {
+        view.extracted
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .filter(|l| l.test == "coupled")
+            .map(|l| {
+                (
+                    l.label.clone(),
+                    l.row.clone(),
+                    l.key.clone().unwrap_or_default(),
+                    l.cells.iter().any(|c| c.measured),
+                    crate::results::erred_groups(l).len(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_grouped_errors_rows_are_its_own_beside_a_measured_line_of_one_label() {
+        // A bound at each supply labelled coupling_clk, measured, beside a
+        // grouped each over the aggressors into inp, coupling_{}, whose one
+        // group erred: the measured line keeps its cells, and the grouped
+        // expectation's rows, clk's and out's, err apart, each its own.
+        let at = |vdd: f64, value: f64| {
+            let mut m = crate::testing::measured("coupled", "coupling_clk", "tt", 27.0, value, 0.0);
+            m.unit = "fF".into();
+            m.condition.as_option_mut().expect("a condition").vdd = MessageField::some(q(vdd, "V"));
+            m.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(2.0)),
+                ..Default::default()
+            });
+            m.margin = 2.0 - value;
+            m
+        };
+        let measured = vec![at(1.8, 1.0), at(1.8 * 1.1, 1.1)];
+        let found = coupled(
+            "                at_most(each(layout().coupling[\"inp\"]), bound, label = \"coupling_{}\"),\n                at_most(q(\"1 fF\") * condition().supply_scale, q(\"2 fF\"), label = \"coupling_clk\"),\n",
+            &["clk", "out"],
+            measured.clone(),
+            vec![coupled_error("coupling_{}", 0)],
+        );
+        let rows = coupled_rows(&found);
+        assert_eq!(
+            rows,
+            [
+                (
+                    "coupling_clk".into(),
+                    "#0:3:clk".into(),
+                    "clk".into(),
+                    false,
+                    1
+                ),
+                ("coupling_out".into(), String::new(), "out".into(), false, 1),
+                ("coupling_clk".into(), "#1".into(), String::new(), true, 0),
+            ]
+        );
+        let words = crate::summary::render(&found);
+        let said: Vec<&str> = words
+            .lines()
+            .filter(|l| l.starts_with("  coupled/"))
+            .collect();
+        assert!(
+            said.iter()
+                .any(|l| l.starts_with("  coupled/coupling_clk:") && l.contains("ERROR")),
+            "{words}"
+        );
+        assert!(
+            said.iter()
+                .any(|l| l.starts_with("  coupled/coupling_clk:") && l.ends_with("; pass")),
+            "{words}"
+        );
+        let mut data = String::new();
+        crate::results_html::json(&found, &mut data, false);
+        assert!(data.contains("\"r\":\"#0:3:clk\""), "row ids in the data");
+        assert!(data.contains("\"r\":\"#1\""), "row ids in the data");
+    }
+
+    #[test]
+    fn a_grouped_each_of_no_keys_errs_its_template_row() {
+        // The aggressors into inp, none: the run finds no key, and the
+        // grouped each's error stands on its template's row.
+        let found = coupled(
+            "                at_most(each(layout().coupling[\"inp\"]), bound, label = \"coupling_{}\"),\n",
+            &[],
+            Vec::new(),
+            vec![coupled_error("coupling_{}", 0)],
+        );
+        assert_eq!(
+            coupled_rows(&found),
+            [("coupling_{}".into(), String::new(), String::new(), false, 1)]
+        );
+        let words = crate::summary::render(&found);
+        assert!(
+            words
+                .lines()
+                .any(|l| l.starts_with("  coupled/coupling_{}:") && l.contains("ERROR")),
+            "{words}"
+        );
+    }
+
+    #[test]
+    fn two_failed_expectations_of_one_template_keep_a_row_of_each_key_each() {
+        // Two grouped each over the aggressors into inp, both coupling_{},
+        // both erred: a row of each key of each, four, each its own id.
+        let found = coupled(
+            "                at_most(each(layout().coupling[\"inp\"]), bound, label = \"coupling_{}\"),\n                at_least(each(layout().coupling[\"inp\"]), bound * 0, label = \"coupling_{}\"),\n",
+            &["clk", "out"],
+            Vec::new(),
+            vec![
+                coupled_error("coupling_{}", 0),
+                coupled_error("coupling_{}", 1),
+            ],
+        );
+        let rows: Vec<(String, String, String)> = coupled_rows(&found)
+            .into_iter()
+            .map(|(label, row, key, _, erred)| {
+                assert_eq!(erred, 1, "{label}");
+                (label, row, key)
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("coupling_clk".into(), "#0:3:clk".into(), "clk".into()),
+                ("coupling_out".into(), "#0:3:out".into(), "out".into()),
+                ("coupling_clk".into(), "#1:3:clk".into(), "clk".into()),
+                ("coupling_out".into(), "#1:3:out".into(), "out".into()),
+            ]
+        );
+        let words = crate::summary::render(&found);
+        assert_eq!(
+            words.matches("  coupled/coupling_clk:").count(),
+            2,
+            "{words}"
+        );
+        let keys = crate::results_html::keys(&found);
+        assert!(
+            keys.contains(&"result:coupled/#1:3:clk".to_string()),
+            "{keys:?}"
+        );
+    }
+
+    #[test]
+    fn a_view_without_results_names_a_shared_labels_rows_by_their_ids() {
+        // Two spreads under one label, span, and the gain: without results,
+        // the spreads' rows are named by their ids, the gain's by its label,
+        // as the page's benchRows names them.
+        let spec = spec(
+            "",
+            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
+        );
+        let found = made_of(spec, None, None).expect("a view");
+        let test = found
+            .tests
+            .iter()
+            .find(|t| t.name == "response")
+            .expect("response");
+        let names: Vec<String> = crate::results_html::bench_rows(test)
+            .into_iter()
+            .map(|row| row.name)
+            .collect();
+        assert_eq!(names, ["gain", "#1", "#2"]);
+        let keys = crate::results_html::keys(&found);
+        assert!(keys.contains(&"result:response/#2".to_string()), "{keys:?}");
     }
 }

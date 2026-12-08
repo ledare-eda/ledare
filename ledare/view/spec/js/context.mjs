@@ -139,7 +139,9 @@ export const stages = ["s", "x"].filter((k) => data.results[k]);
 export function lineOf(check, key) {
   const found = data.results[check];
   if (!found) return undefined;
-  return found.lines.find((l) => l.t + "/" + l.l === key);
+  // Its row's name, its row id where a label is several rows' (`r`), else
+  // its label, as model.mjs's `rowKey` makes it.
+  return found.lines.find((l) => l.t + "/" + (l.r || l.l) === key);
 }
 
 // The check whose figures a line's worst and `@worst` are: after layout

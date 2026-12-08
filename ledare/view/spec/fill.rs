@@ -328,6 +328,13 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     if let Some(check) = &inputs.extracted {
         view.extracted = MessageField::some(filler.results(&view, check)?);
     }
+    // Each row's id, of a label that several rows of a test have
+    // (`results::assign_rows`).
+    crate::results::assign_rows(
+        &view.tests,
+        view.schematic.as_option_mut(),
+        view.extracted.as_option_mut(),
+    );
     // A line that one check holds nothing of, its limit the spec's, in the
     // unit of its line in the other check (`results::align_stated`).
     if let (Some(before), Some(after)) = (
@@ -610,13 +617,14 @@ pub(crate) fn favoured_conditions(
             .as_option()
             .map(|c| c.conditions.as_slice())
             .unwrap_or_default();
-        let other = theirs
-            .iter()
-            .find(|l| l.test == line.test && l.label == line.label);
-        favoured.insert(
-            (line.test.clone(), line.label.clone()),
-            crate::curves::kept_conditions(conditions, line, other),
-        );
+        let other = theirs.iter().find(|l| crate::results::same_row(l, line));
+        // Of a label that several rows have, their conditions together: a
+        // row of groups keeps none of its own, and samples are a
+        // condition's line's.
+        favoured
+            .entry((line.test.clone(), line.label.clone()))
+            .or_insert_with(BTreeSet::new)
+            .extend(crate::curves::kept_conditions(conditions, line, other));
     }
     favoured
 }
@@ -633,7 +641,9 @@ pub(crate) fn member_samples_bytes(
         results
             .lines
             .iter()
-            .find(|l| l.test == s.test && l.label == s.label)
+            // A line of conditions', whose samples these are; a row of
+            // groups, which a label may share, has none.
+            .find(|l| l.test == s.test && l.label == s.label && l.groups.is_empty())
             .and_then(|l| l.cells.get(s.condition as usize))
             .and_then(|c| c.every_key.as_deref())
     };

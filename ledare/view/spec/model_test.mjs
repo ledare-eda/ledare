@@ -281,6 +281,45 @@ test("a reduction that reads no measure says the conditions that it reads, not c
   assert.ok(!said.includes("calls"), said);
 });
 
+test("two rows of one label are two rows, each by its own id, never merged", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  // Two failed expectations' rows of coupling_clk, each its row id
+  // (results.rs, `assign_rows`): the page keeps both.
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    for (const r of ["#0:3:clk", "#1:3:clk"])
+      lines.push({
+        ...gain,
+        l: "coupling_clk",
+        r,
+        rk: lines.length,
+        w: -1,
+        k: 1,
+        p: 0,
+        c: [],
+        gr: [
+          {
+            n: "over supply",
+            cs: [0, 1, 2, 3],
+            c: { e: "its bound gives no value" },
+          },
+        ],
+        wg: -1,
+        rd: ["of the whole test (1 group)"],
+      });
+  }
+  const dom = await load(specView("a", "response/#1:3:clk@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  for (const id of ["#0:3:clk", "#1:3:clk"]) {
+    const found = row(root, "response/" + id);
+    assert.ok(found, id);
+    const shown = cells(found).map((c) => c.textContent);
+    assert.ok(shown.includes("coupling_clk"), shown.join(" | "));
+    assert.ok(shown.includes("✕ error"), shown.join(" | "));
+  }
+});
+
 // The report's order of nearest failing, as the page's data carries it
 // (each cell's `or`, results.rs's `worst_first`).
 unitView();
@@ -516,4 +555,17 @@ test("a group's error is of its own expectation's line alone", async () => {
   } finally {
     data.results = prev;
   }
+});
+
+test("a view without results names rows of a shared label by their ids", async () => {
+  const { idPrefix, rowKey } = await import("./js/model.mjs");
+  // No label begins with as many #s as an id does, whatever the labels.
+  assert.equal(idPrefix(["span", "#0", "##x"]), "###");
+  assert.equal(idPrefix(["span"]), "#");
+  // A line's row: its id where it has one, else its label.
+  assert.equal(
+    rowKey({ t: "c", l: "coupling_clk", r: "#0:3:clk" }),
+    "c/#0:3:clk",
+  );
+  assert.equal(rowKey({ t: "c", l: "gain" }), "c/gain");
 });

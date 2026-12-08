@@ -46,33 +46,41 @@ pub fn keys(view: &BenchView) -> Vec<String> {
 }
 
 /// The first line, in the spec's order, that reads a measure of the
-/// measurement `name`, or of a measurement on the fixture `fixture`.
+/// measurement `name`, or of a measurement on the fixture `fixture`: of a
+/// check's lines, by the expectation that each is of
+/// (`results::line_expectation`), else of the spec's rows
+/// (`results_html::bench_rows`), each by its row's name.
 fn first_line_of(view: &BenchView, reads: &dyn Fn(&str) -> bool) -> Option<String> {
-    let keys = crate::results_html::keys(view);
+    let checks: Vec<&crate::proto::Results> =
+        [view.extracted.as_option(), view.schematic.as_option()]
+            .into_iter()
+            .flatten()
+            .collect();
     for test in &view.tests {
-        for e in &test.expectations {
-            let measured = |measures: &[String]| {
-                test.measures
-                    .iter()
-                    .any(|m| measures.contains(&m.name) && reads(&m.instance))
-            };
-            let labels: Vec<&str> = if e.members.is_empty() {
-                measured(&e.measures)
-                    .then_some(e.label.as_str())
-                    .into_iter()
-                    .collect()
-            } else {
-                e.members
-                    .iter()
-                    .filter(|m| measured(&m.measures))
-                    .map(|m| m.label.as_str())
-                    .collect()
-            };
-            for label in labels {
-                let line = format!("{}/{label}", test.name);
-                if keys.contains(&format!("result:{line}")) {
-                    return Some(line);
+        let measured = |measures: &[String]| {
+            test.measures
+                .iter()
+                .any(|m| measures.contains(&m.name) && reads(&m.instance))
+        };
+        if checks.is_empty() {
+            for row in crate::results_html::bench_rows(test) {
+                if measured(row.measures) {
+                    return Some(format!("{}/{}", test.name, row.name));
                 }
+            }
+            continue;
+        }
+        for line in checks
+            .iter()
+            .flat_map(|results| results.lines.iter())
+            .filter(|l| l.test == test.name)
+        {
+            if crate::results::line_expectation(test, line).is_some_and(|e| measured(&e.measures)) {
+                return Some(format!(
+                    "{}/{}",
+                    test.name,
+                    crate::results_html::row_name(line)
+                ));
             }
         }
     }
