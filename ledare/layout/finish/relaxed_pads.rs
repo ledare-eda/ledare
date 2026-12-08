@@ -938,6 +938,21 @@ fn index_of<'k>(shapes: impl IntoIterator<Item = &'k Kept>) -> Near {
     near
 }
 
+/// An index holding only MOSFET marker shapes from `shapes`; empty when `tech`
+/// declares no MOSFET markers.
+fn markers_index<'k>(tech: &Tech, shapes: impl IntoIterator<Item = &'k Kept>) -> Near {
+    let mut near = Near::new();
+    if tech.mos_markers().is_empty() {
+        return near;
+    }
+    for shape in shapes {
+        if tech.is_mos_marker(&shape.layer) {
+            near.add(shape.clone());
+        }
+    }
+    near
+}
+
 /// The conductors' pieces of `shapes`, as the old relaxed_rules.py's `_Joined`.
 fn joined_of<'k>(tech: &Tech, shapes: impl IntoIterator<Item = &'k Kept>) -> Joined {
     let mut joined = Joined::default();
@@ -988,7 +1003,9 @@ impl Judge<'_> {
         }
         covering.push(a.rect);
         covering.push(b.rect);
-        notched(self.room_tech, self.room, a.metal(), b.metal(), &covering)
+        let pair_view = relaxed_room::view_for_pair(self.room_tech, &a.rect, &b.rect, near)?;
+        let pair_tech = pair_view.as_ref().unwrap_or(self.room_tech);
+        notched(pair_tech, self.room, a.metal(), b.metal(), &covering)
     }
 
     /// Each two shapes of different groups that may stand within a space of
@@ -1009,7 +1026,7 @@ impl Judge<'_> {
             }
         }
         for (i, shape) in index.shapes().iter().enumerate() {
-            let space = self.room_tech.space(&shape.layer, None)?;
+            let space = relaxed_room::max_layer_space(self.room_tech, &shape.layer)?;
             let distance = reach(self.room_tech, self.room, &shape.layer, space.into())?;
             for j in index.indices(&[shape.layer.as_str()], &shape.rect, distance) {
                 if j > i && owners[j] != owners[i] {
@@ -1154,9 +1171,11 @@ fn contested_pads(
     judge.pairs(&groups, |one, other, a, b| {
         let alone = index_of([b]);
         let mut clash = if a.net != b.net {
-            let space = tech.space(&a.layer, None)?;
+            let pair_view = relaxed_room::view_for_pair(tech, &a.rect, &b.rect, near)?;
+            let pair_tech = pair_view.as_ref().unwrap_or(tech);
+            let space = pair_tech.space(&a.layer, None)?;
             let why = blocker(
-                tech,
+                pair_tech,
                 room,
                 a.metal(),
                 &[a.rect],
@@ -1550,7 +1569,9 @@ fn run_rounds<E>(
         for number in scan {
             let cut = &cuts[number];
             let shapes = state.by_net.get(&cut.shape.net);
-            for (line, pad) in candidates.read(tech, number, cut, shapes)? {
+            let cut_view = relaxed_room::view_under(tech, &cut.shape.rect, &state.near)?;
+            let cut_tech = cut_view.as_ref().unwrap_or(tech);
+            for (line, pad) in candidates.read(cut_tech, number, cut, shapes)? {
                 let k = key(cut, &line);
                 let fresh = match state.decided.get(&k) {
                     None => true,
@@ -1602,8 +1623,11 @@ fn run_rounds<E>(
                     });
                     if reopen && reopened_cuts.insert(partner_idx) {
                         let shapes = state.by_net.get(&partner_cut.shape.net);
+                        let partner_view =
+                            relaxed_room::view_under(tech, &partner_cut.shape.rect, &state.near)?;
+                        let partner_tech = partner_view.as_ref().unwrap_or(tech);
                         for (line, pad) in
-                            candidates.read(tech, partner_idx, partner_cut, shapes)?
+                            candidates.read(partner_tech, partner_idx, partner_cut, shapes)?
                         {
                             let k = key(partner_cut, &line);
                             if !in_found.contains(&k)
@@ -1714,10 +1738,17 @@ fn run_rounds<E>(
                             whys[i] = CORNER_NECK.into();
                             continue;
                         }
-                        let space = tech.space(&p.layer, None)?;
+                        let pair_view = relaxed_room::view_for_pair(
+                            room_tech,
+                            &p.rect,
+                            &other.rect,
+                            &state.near,
+                        )?;
+                        let pair_tech = pair_view.as_ref().unwrap_or(room_tech);
+                        let space = pair_tech.space(&p.layer, None)?;
                         let alone = index_of([other]);
                         let why = blocker(
-                            room_tech,
+                            pair_tech,
                             room,
                             p.metal(),
                             &[p.rect],
@@ -2204,6 +2235,7 @@ fn reconcile_surviving<E>(
     } else {
         None
     };
+    let marker_near = markers_index(tech, obstacles.iter().map(|o| &o.shape));
     let mut read_cache: HashMap<usize, Vec<(Scoped, Scoped)>> = HashMap::new();
     let ensure_read = |number: usize,
                        read_cache: &mut HashMap<usize, Vec<(Scoped, Scoped)>>,
@@ -2212,7 +2244,9 @@ fn reconcile_surviving<E>(
         if let std::collections::hash_map::Entry::Vacant(e) = read_cache.entry(number) {
             let cut = &cuts[number];
             let shapes = by_net.get(&cut.shape.net);
-            let read = candidates.read(tech, number, cut, shapes)?;
+            let cut_view = relaxed_room::view_under(tech, &cut.shape.rect, &marker_near)?;
+            let cut_tech = cut_view.as_ref().unwrap_or(tech);
+            let read = candidates.read(cut_tech, number, cut, shapes)?;
             e.insert(read);
         }
         Ok(())
@@ -2604,7 +2638,9 @@ pub fn enclosure_findings<E>(
     for number in ordered {
         let cut = &cuts[number];
         let shapes = by_net.get(&cut.shape.net);
-        for (line, pad) in candidates.read(tech, number, cut, shapes)? {
+        let cut_view = relaxed_room::view_under(tech, &cut.shape.rect, &near)?;
+        let cut_tech = cut_view.as_ref().unwrap_or(tech);
+        for (line, pad) in candidates.read(cut_tech, number, cut, shapes)? {
             let pad = pad.shape;
             if !pad_blocker(room_tech, room, pad.metal(), &near)?.is_empty()
                 || near_plate(room_tech, room, &pad.layer, &[pad.rect], &near)?
@@ -2621,7 +2657,7 @@ pub fn enclosure_findings<E>(
             if !refused.is_empty() || on_pin(room, &[pad.metal()]) {
                 continue;
             }
-            let Some(relaxed) = tech
+            let Some(relaxed) = cut_tech
                 .relaxed_enclosure(&line.shape.layer, &cut.shape.layer)
                 .map_err(Failure::from)?
             else {

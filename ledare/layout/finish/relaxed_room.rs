@@ -892,6 +892,40 @@ pub fn view_under(tech: &Tech, rect: &Rect, near: &Near) -> Result<Option<Tech>,
     Ok(Some(tech.under(markers)?))
 }
 
+/// The view of `tech` under the union of MOSFET markers in `near` covering `a`
+/// or `b`; None where no marker covers either (or the PDK declares none), in
+/// which case `tech` itself holds the view.
+pub fn view_for_pair(
+    tech: &Tech,
+    a: &Rect,
+    b: &Rect,
+    near: &Near,
+) -> Result<Option<Tech>, Failure> {
+    if tech.mos_markers().is_empty() {
+        return Ok(None);
+    }
+    let mut markers = markers_covering(tech, a, near)?;
+    markers.extend(markers_covering(tech, b, near)?);
+    if markers.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(tech.under(markers)?))
+}
+
+/// Largest `space(layer, None)` across `tech` and every single-marker view
+/// declared in `tech`; equal to `tech.space(layer, None)` when the PDK
+/// declares no MOSFET markers.
+pub fn max_layer_space(tech: &Tech, layer: &str) -> Result<i64, Failure> {
+    let mut space = tech.space(layer, None)?;
+    if !tech.mos_markers().is_empty() {
+        for m in tech.mos_markers() {
+            let view = tech.under([m.layer.as_str()])?;
+            space = space.max(view.space(layer, None)?);
+        }
+    }
+    Ok(space)
+}
+
 /// Whether `rect` on `layer` stays wholly inside every marker in `markers`
 /// in `near` with at least each marker's enclosure for `layer`.
 pub fn inside_markers(

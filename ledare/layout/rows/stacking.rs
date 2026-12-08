@@ -459,7 +459,10 @@ pub(crate) fn seam_holds(
         for &j in &edge_b {
             let (s, t) = (&a[i], &b[j]);
             if s.layer == t.layer && s.rect.touches(&t.rect) {
-                if s.net != t.net || clipped(&s.rect) != clipped(&t.rect) {
+                if tech.is_mos_marker(&s.layer)
+                    || s.net != t.net
+                    || clipped(&s.rect) != clipped(&t.rect)
+                {
                     return Ok(false);
                 }
                 touching.insert((i, j));
@@ -498,7 +501,7 @@ pub(crate) fn seam_holds(
         asking_more(tech, least_rows, b, &present)?,
     );
     let exempt = |i: usize, j: usize| {
-        (a[i].layer == b[j].layer && union_a[i] == union_b[j])
+        (!tech.is_mos_marker(&a[i].layer) && a[i].layer == b[j].layer && union_a[i] == union_b[j])
             || (!at_a(&a[i].rect) && !at_b(&b[j].rect) && !more_a[i] && !more_b[j])
     };
     Ok(seams::apart(tech, least_rows, a, b, up, &exempt)? == 0)

@@ -4039,3 +4039,312 @@ fn retry_cycle_detection_tracks_enrolled_cuts_and_unjudged_ends() {
         "late cut 2 must draw its pad: {found:?}"
     );
 }
+
+#[test]
+fn marker_views_govern_poly_pad_sizing_notches_and_simultaneous_pairs() {
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{
+        GdsLayer, Layer, MarkerLayer, MarkerSpace, MosClassLayout, MosMarker,
+    };
+
+    let gf_base = gf();
+    let mut pdk = gf_base.pdk().clone();
+    let layout = pdk.layout.get_or_insert_default();
+    let add_marker = |layers: &mut Vec<Layer>, name: &str, gds: i32| {
+        layers.push(Layer {
+            name: name.into(),
+            gds: MessageField::some(GdsLayer {
+                layer: gds,
+                datatype: 0,
+                ..Default::default()
+            }),
+            min_width_nm: 500,
+            min_space_nm: 500,
+            ..Default::default()
+        });
+    };
+    add_marker(&mut layout.layers, "mark_poly", 210);
+    add_marker(&mut layout.layers, "mark_hi", 211);
+    let outside_all = || {
+        ["diff", "poly", "nwell"]
+            .into_iter()
+            .map(|l| MarkerSpace {
+                layer: l.into(),
+                space_nm: 240,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_poly".into(),
+        diffusion_enclosure_nm: 200,
+        poly_enclosure_nm: 200,
+        layers: vec![MarkerLayer {
+            name: "poly".into(),
+            min_width_nm: 420,
+            min_space_nm: 430,
+            ..Default::default()
+        }],
+        outside: outside_all(),
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_hi".into(),
+        diffusion_enclosure_nm: 200,
+        poly_enclosure_nm: 200,
+        layers: vec![MarkerLayer {
+            name: "poly".into(),
+            min_width_nm: 420,
+            min_space_nm: 500,
+            ..Default::default()
+        }],
+        outside: outside_all(),
+        ..Default::default()
+    });
+    layout.mos_classes = vec![
+        MosClassLayout {
+            device_class: "core".into(),
+            markers: vec![],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "thick_oxide".into(),
+            markers: vec!["mark_poly".into()],
+            ..Default::default()
+        },
+    ];
+    let marked_tech = Tech::new(pdk).expect("valid marked tech");
+
+    // 1. Candidate sizing under mark_poly:
+    //    end_pad_candidates sizes poly pad to at least marked min_width (420 nm > 360 nm)
+    let cut_a = s("contact", -290, 70, -70, 290, "a");
+    let line_a = s("poly", -1000, 0, 0, 360, "a");
+    let band = s("mark_poly", -1500, -500, 1500, 2200, "");
+    let end_sized = relaxed_fill::end_pad_candidates(
+        &marked_tech,
+        cut_a.metal(),
+        &[band.metal(), line_a.metal()],
+    )
+    .expect("marked end_pad_candidates");
+    assert_eq!(end_sized.len(), 1);
+    assert_eq!(
+        end_sized[0].2.width(),
+        420,
+        "end pad width under mark_poly must use marked min_width 420 nm"
+    );
+
+    // 2. Two different-net poly end pads facing vertically under `mark_poly`
+    //    (min_space = 430 nm vs base 240 nm):
+    //    Line A y=[0, 360], pad A grows +70 nm up to y1=430;
+    //    Line B y=[880, 1240], pad B grows -70 nm down to y0=810.
+    //    Each pad alone clears the other's original landing by 450 nm (>= 430 nm),
+    //    while both pads together stand 380 nm apart (< 430 nm marked minimum,
+    //    well above base 240 nm).
+    let cut_b = s("contact", -290, 950, -70, 1170, "b");
+    let line_b = s("poly", -1000, 880, 0, 1240, "b");
+    let cuts = [own(cut_a.clone()), own(cut_b.clone())];
+    let obs_marked = ordered(vec![
+        own(band.clone()),
+        own(line_a.clone()),
+        own(line_b.clone()),
+        own(cut_a.clone()),
+        own(cut_b.clone()),
+    ]);
+    let obs_unmarked = ordered(vec![
+        own(line_a.clone()),
+        own(line_b.clone()),
+        own(cut_a.clone()),
+        own(cut_b.clone()),
+    ]);
+    let mut test_room = room(Rect::new(-2500, -1500, 2500, 3000));
+    test_room.least_spaces = vec![statements::Relaxation {
+        kind: statements::Relaxed::LeastSpaces,
+        nets: vec![],
+        layers: vec!["poly".into()],
+        at: vec![],
+        why: "test marked minimum".into(),
+    }];
+    let images = HashMap::new();
+
+    // Verify each pad individually passes pad_blocker against the full marked geometry!
+    let near_marked = index_of(obs_marked.iter().map(|o| &o.shape));
+    assert_eq!(
+        pad_blocker(
+            &marked_tech,
+            &test_room,
+            s("poly", -390, -70, 30, 430, "a").metal(),
+            &near_marked
+        )
+        .expect("pad A alone"),
+        "",
+        "pad A alone clears line B (450 nm >= 430 nm)"
+    );
+    assert_eq!(
+        pad_blocker(
+            &marked_tech,
+            &test_room,
+            s("poly", -390, 810, 30, 1310, "b").metal(),
+            &near_marked
+        )
+        .expect("pad B alone"),
+        "",
+        "pad B alone clears line A (450 nm >= 430 nm)"
+    );
+
+    // Together under mark_poly, grown pads stand 380 nm apart (< 430 nm marked
+    // minimum) -> BOTH must be rejected as CONTESTED_PAD!
+    let found_marked = end_pads(
+        &marked_tech,
+        &marked_tech,
+        &test_room,
+        &cuts,
+        &obs_marked,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("marked end_pads");
+    assert_eq!(found_marked.len(), 2);
+    assert!(
+        found_marked
+            .iter()
+            .all(|o| o.pad.is_none() && o.why == CONTESTED_PAD),
+        "simultaneous poly pads violating marked 430 nm spacing must both be contested: {found_marked:?}"
+    );
+
+    // Control without marker: base poly space is 240 nm << 380 nm -> BOTH draw!
+    let found_base = end_pads(
+        &marked_tech,
+        &marked_tech,
+        &test_room,
+        &cuts,
+        &obs_unmarked,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("unmarked end_pads");
+    assert!(
+        found_base
+            .iter()
+            .all(|o| o.pad.is_some() && o.why.is_empty()),
+        "without marker, both pads have plenty of room and must draw: {found_base:?}"
+    );
+
+    // 3. Mirror-group pairwise check under mark_poly (same vertical symmetry
+    //    about y = 620: line A y=[0, 360], line B y=[880, 1240], bbox y=[-1000, 2240]):
+    //    each clears the other's original landing, but together stand 380 < 430 nm -> SPACING!
+    let mut mirror_room = test_room.clone();
+    mirror_room.bbox = Rect::new(-2000, -1000, 2000, 2240);
+    let mirror_images = HashMap::from([("a".into(), "b".into()), ("b".into(), "a".into())]);
+    let found_mirror = end_pads(
+        &marked_tech,
+        &marked_tech,
+        &mirror_room,
+        &cuts,
+        &obs_marked,
+        &options(&mirror_images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("mirror marked end_pads");
+    assert!(
+        found_mirror
+            .iter()
+            .all(|o| o.pad.is_none() && o.why == SPACING),
+        "mirrored poly pads violating marked 430 nm space must be blocked by SPACING: {found_mirror:?}"
+    );
+
+    // 4. Two pads under overlapping markers (pad A under mark_poly alone,
+    //    pad B under mark_poly + mark_hi where mark_hi raises space to 500 nm):
+    //    Line A y=[0, 360] (pad y1=430), Line B y=[950, 1310] (pad y0=880):
+    //    each alone clears by 520 nm (>= 500 nm), together they stand 450 nm
+    //    (< 500 nm from mark_hi, > 430 nm from mark_poly) -> CONTESTED_PAD!
+    let cut_bh = s("contact", -290, 1020, -70, 1240, "b");
+    let line_bh = s("poly", -1000, 950, 0, 1310, "b");
+    let band_hi = s("mark_hi", -1500, 675, 1500, 2200, "");
+    let cuts_h = [own(cut_a.clone()), own(cut_bh.clone())];
+    let obs_h = ordered(vec![
+        own(band.clone()),
+        own(band_hi),
+        own(line_a.clone()),
+        own(line_bh.clone()),
+        own(cut_a.clone()),
+        own(cut_bh.clone()),
+    ]);
+    let found_overlap = end_pads(
+        &marked_tech,
+        &marked_tech,
+        &test_room,
+        &cuts_h,
+        &obs_h,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("overlapping markers end_pads");
+    assert!(
+        found_overlap
+            .iter()
+            .all(|o| o.pad.is_none() && o.why == CONTESTED_PAD),
+        "pads under different/overlapping markers must use larger view (500 nm): {found_overlap:?}"
+    );
+
+    // 5. Same-net poly pads under mark_poly (430 nm) whose grown pads leave a
+    //    380 nm gap (above base 240 nm, below marked 430 nm) bridged by a
+    //    same-net poly trace on the left -> Judge::notched detects the marked
+    //    notch and closes it with a fill strip!
+    let cut_a2 = s("contact", -290, 950, -70, 1170, "a");
+    let line_a2 = s("poly", -1000, 880, 0, 1240, "a");
+    let bridge = s("poly", -1420, 0, -1000, 1240, "a");
+    let cuts_same = [own(cut_a.clone()), own(cut_a2.clone())];
+    let obs_same = ordered(vec![
+        own(s("mark_poly", -1800, -500, 1500, 2200, "")),
+        own(line_a.clone()),
+        own(line_a2.clone()),
+        own(bridge.clone()),
+        own(cut_a.clone()),
+        own(cut_a2.clone()),
+    ]);
+    let found_same = end_pads(
+        &marked_tech,
+        &marked_tech,
+        &test_room,
+        &cuts_same,
+        &obs_same,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("same-net marked end_pads");
+    let horiz_same: Vec<&EndPad> = found_same
+        .iter()
+        .filter(|o| !vertical(&o.line.shape))
+        .collect();
+    assert_eq!(horiz_same.len(), 2);
+    assert!(
+        horiz_same
+            .iter()
+            .all(|o| o.pad.is_some() && !o.fills.is_empty()),
+        "same-net poly pads 380 nm apart under mark_poly (430 nm) must detect & fill the marked notch: {found_same:?}"
+    );
+    // Control: without mark_poly, 380 nm >= base 240 nm is NOT a notch -> no fill!
+    let obs_same_base = ordered(vec![
+        own(line_a),
+        own(line_a2),
+        own(bridge),
+        own(cut_a),
+        own(cut_a2),
+    ]);
+    let found_same_base = end_pads(
+        &marked_tech,
+        &marked_tech,
+        &test_room,
+        &cuts_same,
+        &obs_same_base,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("same-net unmarked end_pads");
+    assert!(
+        found_same_base
+            .iter()
+            .all(|o| o.pad.is_some() && o.fills.is_empty()),
+        "without marker, 380 nm gap is not a notch so no fill is added: {found_same_base:?}"
+    );
+}

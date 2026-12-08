@@ -133,6 +133,35 @@ impl NetMetal for Among<'_, '_> {
     }
 }
 
+/// The view of `tech` under MOSFET markers in `shapes` covering `rect`, or
+/// `None` when none cover it (or `tech` declares no MOSFET markers).
+fn view_under_metals(
+    tech: &Tech,
+    rect: &Rect,
+    shapes: &[Metal<'_>],
+) -> Result<Option<Tech>, Failure> {
+    if tech.mos_markers().is_empty() {
+        return Ok(None);
+    }
+    let mut markers = Vec::new();
+    for m in tech.mos_markers() {
+        let covering: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| s.layer == m.layer && s.rect.overlaps(rect))
+            .map(|s| s.rect)
+            .collect();
+        if !covering.is_empty()
+            && geometry::covered(rect, covering.iter().map(|r| Ok::<Rect, Failure>(*r)))?
+        {
+            markers.push(m.layer.as_str());
+        }
+    }
+    if markers.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(tech.under(markers)?))
+}
+
 /// The landings of `cut` that the end-pad guideline reads, on the
 /// conductors that it names for the cut, each with the pad that it asks
 /// for there (the old relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
@@ -142,8 +171,9 @@ pub fn end_pad_candidates(
     cut: Metal<'_>,
     shapes: &[Metal<'_>],
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    let view = view_under_metals(tech, &cut.rect, shapes)?;
     end_pad_candidates_in(
-        tech,
+        view.as_ref().unwrap_or(tech),
         cut,
         &Among {
             net: cut.net,
@@ -259,8 +289,9 @@ pub fn enclosure_candidates(
     cut: Metal<'_>,
     shapes: &[Metal<'_>],
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    let view = view_under_metals(tech, &cut.rect, shapes)?;
     enclosure_candidates_in(
-        tech,
+        view.as_ref().unwrap_or(tech),
         cut,
         &Among {
             net: cut.net,
@@ -623,7 +654,7 @@ pub fn same_near(
             tech,
             room,
             shape.layer,
-            tech.space(shape.layer, None)?.into(),
+            relaxed_room::max_layer_space(tech, shape.layer)?.into(),
         )?;
         for i in near.indices(&[shape.layer], &shape.rect, distance) {
             if near.shapes()[i].net == shape.net {
@@ -812,28 +843,60 @@ pub fn notch_fill(
             each.extend(fills);
         }
         for fill in &each {
-            let mut others = Near::new();
-            for s in new.iter().chain(&each) {
-                if s.net != fill.net {
-                    others.add(s.clone());
+            if tech.mos_markers().is_empty() {
+                let mut others = Near::new();
+                for s in new.iter().chain(&each) {
+                    if s.net != fill.net {
+                        others.add(s.clone());
+                    }
                 }
-            }
-            let why = blocker(
-                tech,
-                room,
-                fill.metal(),
-                &[fill.rect],
-                &others,
-                tech.space(&fill.layer, None)?.into(),
-                false,
-            )?;
-            if !why.is_empty() {
-                let clause = if why == PLATE_SPACE {
-                    FILL_PLATE_SPACE
-                } else {
-                    FILL_ROOM
-                };
-                return Ok((Vec::new(), clause.into()));
+                let why = blocker(
+                    tech,
+                    room,
+                    fill.metal(),
+                    &[fill.rect],
+                    &others,
+                    tech.space(&fill.layer, None)?.into(),
+                    false,
+                )?;
+                if !why.is_empty() {
+                    let clause = if why == PLATE_SPACE {
+                        FILL_PLATE_SPACE
+                    } else {
+                        FILL_ROOM
+                    };
+                    return Ok((Vec::new(), clause.into()));
+                }
+            } else {
+                let mut plate = false;
+                for s in new.iter().chain(&each) {
+                    if s.net == fill.net {
+                        continue;
+                    }
+                    let mut alone = Near::new();
+                    alone.add(s.clone());
+                    let pair_view = relaxed_room::view_for_pair(tech, &fill.rect, &s.rect, near)?;
+                    let pair_tech = pair_view.as_ref().unwrap_or(tech);
+                    let why = blocker(
+                        pair_tech,
+                        room,
+                        fill.metal(),
+                        &[fill.rect],
+                        &alone,
+                        pair_tech.space(&fill.layer, None)?.into(),
+                        false,
+                    )?;
+                    if !why.is_empty() {
+                        if why == PLATE_SPACE {
+                            plate = true;
+                        } else {
+                            return Ok((Vec::new(), FILL_ROOM.into()));
+                        }
+                    }
+                }
+                if plate {
+                    return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
+                }
             }
         }
         return Ok((each, String::new()));
@@ -878,17 +941,7 @@ pub fn notch_fill(
             // them sorted.
             let mut gaps: BTreeSet<(i64, i64, i64, i64)> = BTreeSet::new();
             for (shape, other) in pairs {
-                let pair_view = if tech.mos_markers().is_empty() {
-                    None
-                } else {
-                    let mut markers = relaxed_room::markers_covering(tech, &shape.rect, near)?;
-                    markers.extend(relaxed_room::markers_covering(tech, &other.rect, near)?);
-                    if markers.is_empty() {
-                        None
-                    } else {
-                        Some(tech.under(markers)?)
-                    }
-                };
+                let pair_view = relaxed_room::view_for_pair(tech, &shape.rect, &other.rect, near)?;
                 let pair_tech = pair_view.as_ref().unwrap_or(tech);
                 if !notched(pair_tech, room, shape.metal(), other.metal(), &rects)? {
                     continue;

@@ -136,6 +136,7 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
     let mut pplus: Vec<Rect> = Vec::new();
     let mut nplus: Vec<Rect> = Vec::new();
     let mut polys: Vec<(usize, &str, Rect)> = Vec::new();
+    let mut gate_poly_rects: Vec<Rect> = Vec::new();
     let mut diffs_raw: Vec<(usize, &str, Rect)> = Vec::new();
     let mut diff_only_rects: Vec<Rect> = Vec::new();
 
@@ -144,17 +145,26 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
             marker_rects[mi].push(s.rect);
             continue;
         }
-        match s.layer {
-            "nwell" => nwells.push((idx, s.layer, s.rect)),
-            "pplus" => pplus.push(s.rect),
-            "nplus" => nplus.push(s.rect),
-            "poly" => polys.push((idx, s.layer, s.rect)),
-            "diff" => {
-                diffs_raw.push((idx, s.layer, s.rect));
+        // Classify geometry by physical GDS layer so aliases (such as poly2
+        // resistor bodies on poly's GDS layer, or diffusion/tap aliases) are
+        // checked alike, while keeping MOSFET gate recognition distinct.
+        if spacing::one_gds(tech, s.layer, "nwell") {
+            nwells.push((idx, s.layer, s.rect));
+        } else if spacing::one_gds(tech, s.layer, "pplus") {
+            pplus.push(s.rect);
+        } else if spacing::one_gds(tech, s.layer, "nplus") {
+            nplus.push(s.rect);
+        } else if spacing::one_gds(tech, s.layer, "poly") {
+            polys.push((idx, s.layer, s.rect));
+            if s.layer == "poly" {
+                gate_poly_rects.push(s.rect);
+            }
+        } else if spacing::one_gds(tech, s.layer, "diff") || spacing::one_gds(tech, s.layer, "tap")
+        {
+            diffs_raw.push((idx, s.layer, s.rect));
+            if s.layer == "diff" {
                 diff_only_rects.push(s.rect);
             }
-            "tap" => diffs_raw.push((idx, s.layer, s.rect)),
-            _ => {}
         }
     }
 
@@ -163,10 +173,10 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
         if nwell_rects.iter().any(|w| w.overlaps(rect)) {
             return false;
         }
-        match layer {
-            "tap" => !nplus.iter().any(|n| n.overlaps(rect)),
-            "diff" => !pplus.is_empty() && covered_by(rect, &pplus),
-            _ => false,
+        if layer == "tap" {
+            !nplus.iter().any(|n| n.overlaps(rect))
+        } else {
+            !pplus.is_empty() && covered_by(rect, &pplus)
         }
     };
 
@@ -223,7 +233,7 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
             }
         }
 
-        // Checks 1 & 2 for poly.
+        // Checks 1 & 2 for poly and its GDS aliases (e.g. poly resistor bodies).
         for comp in &poly_comps {
             let any_overlaps = comp
                 .iter()
@@ -237,12 +247,17 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
             let all_covered = comp.iter().all(|(_, _, r)| covered_by(r, m_rects));
             if !all_covered {
                 let bbox = Rect::bounding(comp.iter().map(|(_, _, r)| *r)).expect("non-empty");
-                found.push(format!("poly {bbox} crosses MOSFET marker {}", m.layer));
+                let label = if comp.iter().all(|(_, l, _)| *l == comp[0].1) {
+                    comp[0].1
+                } else {
+                    "poly"
+                };
+                found.push(format!("{label} {bbox} crosses MOSFET marker {}", m.layer));
             } else {
-                for (_, _, r) in comp {
+                for (_, layer, r) in comp {
                     if let Some(shortfall) = enclosure_shortfall(r, m.poly_enclosure_nm, m_rects) {
                         found.push(format!(
-                            "poly {r} inside MOSFET marker {} is short of its {} nm \
+                            "{layer} {r} inside MOSFET marker {} is short of its {} nm \
                              enclosure by {shortfall} nm",
                             m.layer, m.poly_enclosure_nm
                         ));
@@ -350,11 +365,11 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
         }
     }
 
-    // Collect every transistor gate (poly overlapping diff).
-    let poly_rects: Vec<Rect> = polys.iter().map(|(_, _, r)| *r).collect();
+    // Collect every transistor gate (poly overlapping diff; exclude poly aliases
+    // like resistor bodies from gate recognition).
     let mut gates: BTreeSet<Rect> = BTreeSet::new();
-    meeting::each(&poly_rects, &diff_only_rects, 0, |p, d| {
-        let pr = poly_rects[p];
+    meeting::each(&gate_poly_rects, &diff_only_rects, 0, |p, d| {
+        let pr = gate_poly_rects[p];
         let dr = diff_only_rects[d];
         if pr.overlaps(&dr) {
             let x0 = pr.x0.max(dr.x0);

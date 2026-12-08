@@ -412,3 +412,74 @@ fn substrate_tap_is_excepted_from_enclosure_and_crossing_but_not_outside_space()
     );
     assert!(found[0].contains("tap") && found[0].contains("200 nm"));
 }
+
+#[test]
+fn poly_gds_alias_resistor_is_checked_for_crossing_enclosure_and_outside_space() {
+    let tech = fixture_tech();
+    assert!(
+        spacing::one_gds(&tech, "resistor", "poly"),
+        "gf180mcuD fixture resistor must share poly's GDS layer (30/0)"
+    );
+
+    // 1. Resistor straddling a Dualgate band edge is caught as crossing.
+    let crossing = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("resistor", 800, -100, 1200, 1000, "r"),
+    ];
+    let found = problems(&tech, &crossing).unwrap();
+    assert_eq!(
+        found.len(),
+        1,
+        "crossing resistor must be caught: {found:?}"
+    );
+    assert!(
+        found[0].contains("resistor")
+            && found[0].contains("crosses")
+            && found[0].contains("dualgate"),
+        "{}",
+        found[0]
+    );
+
+    // 2. Resistor wholly inside Dualgate but short of poly_enclosure_nm (200 < 220 -> 20 nm short).
+    let under_enclosed = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("resistor", 800, 200, 1200, 1500, "r"),
+    ];
+    let found = problems(&tech, &under_enclosed).unwrap();
+    assert_eq!(
+        found.len(),
+        1,
+        "under-enclosed resistor must be caught: {found:?}"
+    );
+    assert!(
+        found[0].contains("resistor")
+            && found[0].contains("by 20 nm")
+            && found[0].contains("dualgate"),
+        "{}",
+        found[0]
+    );
+
+    // 3. Resistor outside Dualgate nearer than poly outside space (200 < 240).
+    let too_close_outside = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("resistor", 2200, 500, 2600, 1500, "r"),
+    ];
+    let found = problems(&tech, &too_close_outside).unwrap();
+    assert_eq!(
+        found.len(),
+        1,
+        "outside resistor within poly outside space must be caught: {found:?}"
+    );
+    assert!(
+        found[0].contains("resistor") && found[0].contains("200 nm"),
+        "{}",
+        found[0]
+    );
+
+    // 4. Resistor wholly inside Dualgate with full poly_enclosure_nm (220 nm) passes.
+    let enclosed = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("resistor", 800, 220, 1200, 1780, "r"),
+    ];
+    assert_eq!(problems(&tech, &enclosed).unwrap(), Vec::<String>::new());
+}

@@ -26,7 +26,6 @@
 //!   marker-free base): all 8 acceptance scenarios including abutting cells.
 
 use std::collections::{BTreeSet, HashMap};
-use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -48,7 +47,10 @@ use draw_inputs::{Inputs, Source};
 use draw_lowering::Said;
 use expansion_rust_proto::ledare::stick::Expanded;
 use geometry::Rect;
-use graph_rust_proto::ledare::routing::Graph;
+use graph_rust_proto::ledare::routing::{
+    Boundary, Graph, Node, Pin as GraphPin, Segment, Spacing, Via, boundary, node,
+    pin as graph_pin, segment,
+};
 use parameters_rust_proto::ledare::SingleCuts;
 use pdk_rust_proto::ledare::{
     GdsLayer, Layer, MarkerLayer, MarkerSpace, MosClassLayout, MosMarker, Pdk, Rule, tap_distance,
@@ -56,8 +58,8 @@ use pdk_rust_proto::ledare::{
 use placed::facing::{self, Frame as FacingFrame, Row as FacingRow};
 use placed_rust_proto::ledare::rows::{Frame as PlacedFrameMsg, Rows};
 use placement_rust_proto::ledare::rows::{
-    Again, At, Declarations, DeclaredFrame, DeclaredRow, Gaps, Instances, Resistors, Taps,
-    Transistors, Value, declared_row, place_result, value,
+    Declarations, DeclaredFrame, DeclaredRow, Instances, Resistors, Taps, Transistors, Value,
+    declared_row, value,
 };
 use relaxed_room::{Kept, Room};
 use statements_rust_proto::ledare::{Statement, Statements, statement};
@@ -89,6 +91,7 @@ struct FixtureOptions {
     poly_enclosure_nm: i64,
     tap_min_width_nm: i64,
     with_shared_markers: bool,
+    allow_nwell_holes: bool,
 }
 
 impl Default for FixtureOptions {
@@ -97,6 +100,7 @@ impl Default for FixtureOptions {
             poly_enclosure_nm: 220,
             tap_min_width_nm: 0,
             with_shared_markers: true,
+            allow_nwell_holes: false,
         }
     }
 }
@@ -138,6 +142,9 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
         }
     }
     let layout = pdk.layout.get_or_insert_default();
+    if opts.allow_nwell_holes {
+        layout.nwell_hole_rule.clear();
+    }
     let add_layer = |layers: &mut Vec<Layer>, name: &str, gds: i32, width: i64, space: i64| {
         layers.push(Layer {
             name: name.to_string(),
@@ -236,11 +243,15 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
         add_layer(&mut layout.layers, "mark_a", 201, 400, 400);
         add_layer(&mut layout.layers, "mark_b", 202, 500, 500);
         add_layer(&mut layout.layers, "mark_c", 203, 600, 600);
-        // mark_a has larger diffusion enclosure (500 > 200); mark_b has larger
-        // poly enclosure (500 > 150) so on class_ab their bands cross!
+        // mark_a has larger diffusion enclosure (730 > 430 nwell enc > 200) and
+        // diff-tap space (900 nm) and nwell outside space (2000 nm); mark_b has
+        // larger poly enclosure (800 > 150), uncontacted_nm (420 > 360),
+        // poly-diff space (320 > 260), and poly outside space (1600 nm) so on
+        // class_ab their bands genuinely cross and BOTH markers independently
+        // govern row dimensions and clearances!
         layout.mos_markers.push(MosMarker {
             layer: "mark_a".to_string(),
-            diffusion_enclosure_nm: 500,
+            diffusion_enclosure_nm: 730,
             poly_enclosure_nm: 150,
             own_wells: true,
             layers: vec![MarkerLayer {
@@ -248,12 +259,26 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
                 min_space_nm: 1600,
                 ..Default::default()
             }],
-            rules: vec![Rule {
-                layer: "poly".to_string(),
-                other: "diff".to_string(),
-                space_nm: Some(260),
-                ..Default::default()
-            }],
+            rules: vec![
+                Rule {
+                    layer: "poly".to_string(),
+                    other: "diff".to_string(),
+                    space_nm: Some(260),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "diff".to_string(),
+                    other: "tap".to_string(),
+                    space_nm: Some(900),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "tap".to_string(),
+                    other: "diff".to_string(),
+                    space_nm: Some(900),
+                    ..Default::default()
+                },
+            ],
             outside: vec![
                 MarkerSpace {
                     layer: "diff".to_string(),
@@ -267,7 +292,7 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
                 },
                 MarkerSpace {
                     layer: "nwell".to_string(),
-                    space_nm: 250,
+                    space_nm: 2000,
                     ..Default::default()
                 },
                 MarkerSpace {
@@ -282,7 +307,7 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
         layout.mos_markers.push(MosMarker {
             layer: "mark_b".to_string(),
             diffusion_enclosure_nm: 200,
-            poly_enclosure_nm: 600,
+            poly_enclosure_nm: 800,
             own_wells: false,
             layers: vec![MarkerLayer {
                 name: "nwell".to_string(),
@@ -303,7 +328,7 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
                 },
                 MarkerSpace {
                     layer: "poly".to_string(),
-                    space_nm: 220,
+                    space_nm: 1600,
                     ..Default::default()
                 },
                 MarkerSpace {
@@ -514,14 +539,15 @@ fn place_decls(
 
 type BoundSlack = (String, String, i64, i64, i64);
 
-type DrawnInverter = (
-    placement_rust_proto::ledare::rows::PlaceRequest,
-    Rows,
-    Geometry,
-    draw_rows::Drawing,
-    Inputs,
-    Vec<BoundSlack>,
-);
+struct DrawnInverter {
+    pre_rows: Rows,
+    moved_rows: Option<Rows>,
+    solver_gaps: Vec<(String, String, i64)>,
+    cell: Geometry,
+    drawing: draw_rows::Drawing,
+    inputs: Inputs,
+    slacks: Vec<BoundSlack>,
+}
 
 type FrameFacingData = (
     Vec<(String, Rect, String)>,
@@ -529,9 +555,147 @@ type FrameFacingData = (
     Vec<Option<placed::Edges>>,
 );
 
-/// Draw a placed inverter frame through placement, real CP-SAT lowering (using
-/// `INVERTER_GRAPH`), `applied`, and `draw_finishing::checked`. Returns
-/// `(place_request, placed_rows, finished_geometry, drawing, inputs, slacks)`.
+/// Builds a routing graph whose asymmetric `Spacing` constraints force the
+/// CP-SAT lowering solver to widen different row gaps unevenly (triggering
+/// `Again` re-placement).
+fn uneven_widen_graph(rows_msg: &Rows, ring_mode: RingMode) -> Graph {
+    match ring_mode {
+        RingMode::Plain => {
+            let mut g = inverter_graph();
+            g.spacings.push(Spacing {
+                name: "spread_top".into(),
+                a: vec!["vdd".into()],
+                b: vec!["a".into()],
+                times: 6,
+                ..Default::default()
+            });
+            g.spacings.push(Spacing {
+                name: "spread_bot".into(),
+                a: vec!["a".into()],
+                b: vec!["vss".into()],
+                times: 4,
+                ..Default::default()
+            });
+            g
+        }
+        RingMode::GuardRing | RingMode::RingAroundRing | RingMode::AnnulusRing => {
+            let find_pin = |prefix: &str| {
+                rows_msg
+                    .pins
+                    .iter()
+                    .find(|p| p.name.starts_with(prefix))
+                    .unwrap_or_else(|| panic!("no pin with prefix {prefix}"))
+                    .clone()
+            };
+            let (p0, p1, p2) = match ring_mode {
+                RingMode::GuardRing => (
+                    find_pin("vdd."),
+                    find_pin("pmos.gp.gate."),
+                    find_pin("nmos.gn.gate."),
+                ),
+                RingMode::RingAroundRing => (
+                    find_pin("outer_top."),
+                    find_pin("pmos.gp.gate."),
+                    find_pin("nmos.gn.gate."),
+                ),
+                RingMode::AnnulusRing => (
+                    find_pin("outer_top."),
+                    find_pin("inner_top."),
+                    find_pin("nmos.gn.gate."),
+                ),
+                RingMode::Plain => unreachable!(),
+            };
+            let mut nodes = Vec::new();
+            let mut segments = Vec::new();
+            for (idx, pin) in [&p0, &p1, &p2].iter().enumerate() {
+                let p_name = format!("p_{idx}");
+                let v_name = format!("v_{idx}");
+                let b_name = format!("b_{idx}");
+                nodes.push(Node {
+                    kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                        name: p_name.clone(),
+                        source: pin.name.clone(),
+                        native_area: EnumValue::from(graph_pin::NativeArea::AUTO),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                let direct_via = matches!(ring_mode, RingMode::AnnulusRing) && idx < 2;
+                nodes.push(Node {
+                    kind: Some(node::Kind::Via(Box::new(Via {
+                        name: v_name.clone(),
+                        bottom: "m1".into(),
+                        top: "m2".into(),
+                        at: if direct_via {
+                            Some(p_name.clone())
+                        } else {
+                            None
+                        },
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                nodes.push(Node {
+                    kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                        name: b_name.clone(),
+                        layer: "m2".into(),
+                        side: EnumValue::from(boundary::Side::RIGHT),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+                if !direct_via {
+                    let m1_dir = if matches!(ring_mode, RingMode::AnnulusRing) {
+                        segment::Direction::UP
+                    } else {
+                        segment::Direction::RIGHT
+                    };
+                    segments.push(Segment {
+                        name: format!("s1_{idx}"),
+                        layer: "m1".into(),
+                        start: p_name,
+                        end: v_name.clone(),
+                        direction: EnumValue::from(m1_dir),
+                        ..Default::default()
+                    });
+                }
+                segments.push(Segment {
+                    name: format!("s2_{idx}"),
+                    layer: "m2".into(),
+                    start: v_name,
+                    end: b_name,
+                    direction: EnumValue::from(segment::Direction::RIGHT),
+                    ..Default::default()
+                });
+            }
+            Graph {
+                nodes,
+                segments,
+                spacings: vec![
+                    Spacing {
+                        name: "spread_top".into(),
+                        a: vec![p0.shape.net.clone()],
+                        b: vec![p1.shape.net.clone()],
+                        times: 22,
+                        ..Default::default()
+                    },
+                    Spacing {
+                        name: "spread_bot".into(),
+                        a: vec![p1.shape.net.clone()],
+                        b: vec![p2.shape.net.clone()],
+                        times: 18,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }
+        }
+    }
+}
+
+/// Draw a placed inverter/ring frame through placement, real CP-SAT lowering,
+/// `applied`, and `draw_finishing::checked`. When `widen_unevenly` is true,
+/// adds asymmetric routing spacings so the solver genuinely moves rows unevenly.
 fn draw_and_finish_single_frame_inverter(
     tag: &str,
     tech: Tech,
@@ -539,6 +703,7 @@ fn draw_and_finish_single_frame_inverter(
     n_width_nm: i64,
     p_width_nm: i64,
     ring_mode: RingMode,
+    widen_unevenly: bool,
 ) -> DrawnInverter {
     let (ports, nets, devices) = match ring_mode {
         RingMode::Plain => (
@@ -581,7 +746,6 @@ fn draw_and_finish_single_frame_inverter(
                 "sp".into(),
                 "vdd".into(),
                 "vss".into(),
-                "vdd_ring".into(),
             ],
             vec![
                 mos_device(
@@ -603,6 +767,25 @@ fn draw_and_finish_single_frame_inverter(
                     1,
                 ),
             ],
+        ),
+        RingMode::AnnulusRing => (
+            Vec::new(),
+            vec![
+                "dn".into(),
+                "gn".into(),
+                "sn".into(),
+                "vdd".into(),
+                "vss".into(),
+            ],
+            vec![mos_device(
+                &tech,
+                "MN",
+                class,
+                Polarity::NMOS,
+                ["dn", "gn", "sn", "vss"],
+                n_width_nm,
+                1,
+            )],
         ),
     };
     let module = Module {
@@ -643,6 +826,13 @@ fn draw_and_finish_single_frame_inverter(
             tap_decl("outer_bot", "vss", "outer", "inner"),
             tx_decl("nmos", &["MN"], "down"),
         ],
+        RingMode::AnnulusRing => vec![
+            tap_decl("outer_top", "vdd", "outer", "inner"),
+            tap_decl("inner_top", "vss", "inner", ""),
+            tx_decl("nmos", &["MN"], "down"),
+            tap_decl("inner_bot", "vss", "inner", ""),
+            tap_decl("outer_bot", "vdd", "outer", "inner"),
+        ],
     };
     let declarations = Declarations {
         frames: vec![DeclaredFrame {
@@ -671,16 +861,15 @@ fn draw_and_finish_single_frame_inverter(
         rows_placing::Carried::default(),
     )
     .unwrap_or_else(|e| panic!("{tag}: placement failed: {e:?}"));
-    let place_req = outcome.request.clone();
-    let rows_msg = outcome.placed.rows.as_option().expect("rows").clone();
+    let pre_rows = outcome.placed.rows.as_option().expect("rows").clone();
 
     // Compute bound slacks for reporting.
-    let offsets: HashMap<&str, i64> = rows_msg
+    let offsets: HashMap<&str, i64> = pre_rows
         .rows
         .iter()
         .map(|r| (r.name.as_str(), r.offset))
         .collect();
-    let slacks: Vec<(String, String, i64, i64, i64)> = rows_msg
+    let slacks: Vec<BoundSlack> = pre_rows
         .marker_bounds
         .iter()
         .map(|b| {
@@ -712,14 +901,20 @@ fn draw_and_finish_single_frame_inverter(
         std::process::id(),
         tag
     ));
-    std::fs::write(&rows_file, rows_msg.encode_to_vec()).expect("write rows");
+    std::fs::write(&rows_file, pre_rows.encode_to_vec()).expect("write rows");
     let mut drawing =
         draw_rows::placed(tag, rows_file.as_os_str(), &mut inputs).expect("draw_rows");
     let _ = std::fs::remove_file(&rows_file);
 
-    let graph = match ring_mode {
-        RingMode::Plain => inverter_graph(),
-        RingMode::GuardRing | RingMode::RingAroundRing => Graph::default(),
+    let graph = if widen_unevenly {
+        uneven_widen_graph(&pre_rows, ring_mode)
+    } else {
+        match ring_mode {
+            RingMode::Plain => inverter_graph(),
+            RingMode::GuardRing | RingMode::RingAroundRing | RingMode::AnnulusRing => {
+                Graph::default()
+            }
+        }
     };
     let expanded = Expanded {
         graph: MessageField::some(graph),
@@ -742,6 +937,17 @@ fn draw_and_finish_single_frame_inverter(
             let _ = std::fs::remove_file(&diagram_file);
             panic!("{tag}: lowering failed: {:?}", e.failure)
         });
+    let moved_rows = lowered
+        .moved
+        .as_ref()
+        .and_then(|p| p.rows.as_option())
+        .cloned();
+    let solver_gaps: Vec<(String, String, i64)> = lowered
+        .choices
+        .gaps
+        .iter()
+        .map(|g| (g.upper.clone(), g.lower.clone(), g.nm))
+        .collect();
     draw_lowering::applied::applied(
         &mut drawing,
         &inputs,
@@ -761,7 +967,15 @@ fn draw_and_finish_single_frame_inverter(
         checked.refusal
     );
     let cell = drawing.cell.clone();
-    (place_req, rows_msg, cell, drawing, inputs, slacks)
+    DrawnInverter {
+        pre_rows,
+        moved_rows,
+        solver_gaps,
+        cell,
+        drawing,
+        inputs,
+        slacks,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -769,6 +983,7 @@ enum RingMode {
     Plain,
     GuardRing,
     RingAroundRing,
+    AnnulusRing,
 }
 
 /// Converts a placed frame message into a `facing::Frame` for exact lookup comparison.
@@ -1220,13 +1435,17 @@ fn class_view_rules_govern_widths_butted_taps_flared_fingers_and_uncontacted() {
     // 3. Flared narrow fingers under dualgate (300 nm < min contacted diff 360 nm)
     //    place cleanly using thick_oxide's 330 nm poly-diff neck, pass finish,
     //    and G13 lengthens their end caps without false refusal!
-    let (_, _rows, finished_cell, _, _, _) = draw_and_finish_single_frame_inverter(
+    let DrawnInverter {
+        cell: finished_cell,
+        ..
+    } = draw_and_finish_single_frame_inverter(
         "flared_hv_inv",
         tech.clone(),
         "thick_oxide",
         300,
         300,
         RingMode::Plain,
+        false,
     );
     let relaxed_poly_strips: Vec<&Shape> = finished_cell
         .shapes
@@ -1591,38 +1810,15 @@ fn whole_frames_side_by_side_stand_at_exact_lookup_need_and_base_frames_unchange
 #[test]
 fn marker_bands_enclose_contributors_reproduce_on_again_and_record_bound_slacks() {
     let tech = gf180_fixture_tech(FixtureOptions::default());
+    let annulus_tech = gf180_fixture_tech(FixtureOptions {
+        allow_nwell_holes: true,
+        ..Default::default()
+    });
     let dg = tech.mos_marker("dualgate").expect("dualgate");
     let cap_growth =
         tech.relaxed_end_cap().unwrap().unwrap() - tech.extension("poly", "diff").unwrap();
 
-    for (label, mode, nw, pw) in [
-        ("plain_hv", RingMode::Plain, 600, 800),
-        ("guard_ring_hv", RingMode::GuardRing, 1000, 1000),
-        ("ring_around_ring_hv", RingMode::RingAroundRing, 1000, 1000),
-    ] {
-        let (mut place_req, rows_msg, finished_cell, _drawing, _inputs, slacks) =
-            draw_and_finish_single_frame_inverter(label, tech.clone(), "thick_oxide", nw, pw, mode);
-
-        // Record & assert positive slack on every marker bound.
-        eprintln!("=== {label} marker_bounds ({} bounds) ===", slacks.len());
-        for (lower, upper, least, actual, slack) in &slacks {
-            eprintln!(
-                "  {lower} -> {upper}: least={least} nm, actual={actual} nm, slack={slack} nm"
-            );
-            assert!(
-                *slack >= 0,
-                "{label}: bound {lower}->{upper} broken (slack={slack})"
-            );
-        }
-
-        // Verify the band encloses every contributor at its enclosure and has
-        // edges anchored to the outer rows alone.
-        let band_shape = rows_msg
-            .shapes
-            .iter()
-            .find(|s| s.layer == "dualgate")
-            .expect("dualgate band drawn");
-        let band = rect_of(band_shape.rect.as_option());
+    let assert_contributors_enclosed = |label: &str, rows_msg: &Rows, band: Rect| {
         for s in &rows_msg.shapes {
             let r = rect_of(s.rect.as_option());
             match s.layer.as_str() {
@@ -1657,64 +1853,164 @@ fn marker_bands_enclose_contributors_reproduce_on_again_and_record_bound_slacks(
                 _ => {}
             }
         }
+    };
 
-        // Verify `Again` reproduces the exact band predicted by the band's
-        // recorded edges when rows are moved unevenly (each gap widened in turn).
-        let band_idx = rows_msg
+    for (label, case_tech, mode, nw, pw) in [
+        ("plain_hv", &tech, RingMode::Plain, 600, 800),
+        ("guard_ring_hv", &tech, RingMode::GuardRing, 1000, 1000),
+        (
+            "ring_around_ring_hv",
+            &tech,
+            RingMode::RingAroundRing,
+            1000,
+            1000,
+        ),
+        (
+            "annulus_ring_hv",
+            &annulus_tech,
+            RingMode::AnnulusRing,
+            1000,
+            1000,
+        ),
+    ] {
+        let DrawnInverter {
+            pre_rows,
+            moved_rows,
+            solver_gaps,
+            cell: finished_cell,
+            slacks,
+            ..
+        } = draw_and_finish_single_frame_inverter(
+            label,
+            case_tech.clone(),
+            "thick_oxide",
+            nw,
+            pw,
+            mode,
+            true,
+        );
+
+        // Record & assert positive slack on every marker bound.
+        eprintln!("=== {label} marker_bounds ({} bounds) ===", slacks.len());
+        for (lower, upper, least, actual, slack) in &slacks {
+            eprintln!(
+                "  {lower} -> {upper}: least={least} nm, actual={actual} nm, slack={slack} nm"
+            );
+            assert!(
+                *slack >= 0,
+                "{label}: bound {lower}->{upper} broken (slack={slack})"
+            );
+        }
+
+        // Confirm Setter::Second n-well annulus was genuinely drawn for annulus_ring_hv.
+        if matches!(mode, RingMode::AnnulusRing) {
+            let nwell_count = pre_rows
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "nwell")
+                .count();
+            assert!(
+                nwell_count >= 4,
+                "annulus_ring_hv must draw the Setter::Second n-well annulus (>= 4 rects, got {nwell_count})"
+            );
+        }
+
+        // Verify pre-solve band encloses every contributor.
+        let pre_band_idx = pre_rows
             .shapes
             .iter()
             .position(|s| s.layer == "dualgate")
-            .expect("band index");
-        let band_edge = rows_msg
+            .expect("pre-solve dualgate band");
+        let pre_band = rect_of(pre_rows.shapes[pre_band_idx].rect.as_option());
+        assert_contributors_enclosed(&format!("{label} pre-solve"), &pre_rows, pre_band);
+
+        // Verify the CP-SAT lowering solver genuinely moved rows unevenly and
+        // triggered `Again` re-placement!
+        let again_rows = moved_rows.unwrap_or_else(|| {
+            panic!("{label}: expected solver to move rows and trigger Again re-placement")
+        });
+        assert_eq!(
+            solver_gaps.len(),
+            pre_rows.rows.len() - 1,
+            "{label}: solver gap count matches row pairs"
+        );
+        let pre_gaps: Vec<i64> = pre_rows
+            .rows
+            .windows(2)
+            .map(|w| rect_of(w[0].envelope.as_option()).y0 - rect_of(w[1].envelope.as_option()).y1)
+            .collect();
+        let deltas: Vec<i64> = solver_gaps
+            .iter()
+            .zip(&pre_gaps)
+            .map(|((_, _, solved), &initial)| solved - initial)
+            .collect();
+        let unique_deltas: BTreeSet<i64> = deltas.iter().copied().collect();
+        assert!(
+            deltas.iter().any(|&d| d > 0) && unique_deltas.len() >= 2,
+            "{label}: solver must widen rows unevenly (pre_gaps={pre_gaps:?}, solver_gaps={solver_gaps:?}, deltas={deltas:?})"
+        );
+
+        // Compute the solver's row offsets purely from pre-solve row envelopes
+        // and the solver's chosen `solver_gaps` (independently of `Again`), then
+        // project the pre-solve band edge records at those solver offsets and
+        // assert exact equality with the band `Again` actually drew!
+        let local_env: HashMap<&str, (i64, i64)> = pre_rows
+            .rows
+            .iter()
+            .map(|r| {
+                let env = rect_of(r.envelope.as_option());
+                (r.name.as_str(), (env.y0 - r.offset, env.y1 - r.offset))
+            })
+            .collect();
+        let bottom_row = pre_rows.rows.last().expect("bottom row");
+        let mut solver_offsets: HashMap<&str, i64> = HashMap::new();
+        solver_offsets.insert(bottom_row.name.as_str(), bottom_row.offset);
+        for (upper, lower, gap_nm) in solver_gaps.iter().rev() {
+            let lo_off = solver_offsets[lower.as_str()];
+            let lo_top = local_env[lower.as_str()].1;
+            let hi_bot = local_env[upper.as_str()].0;
+            solver_offsets.insert(upper.as_str(), lo_off + lo_top + gap_nm - hi_bot);
+        }
+
+        let pre_band_edge = pre_rows
             .edges
             .iter()
-            .find(|e| e.shape as usize == band_idx)
-            .expect("band edges");
-        let bot_e = band_edge.bottom.as_option().expect("bottom edge");
-        let top_e = band_edge.top.as_option().expect("top edge");
-
-        let ngaps = rows_msg.rows.len() - 1;
-        let uneven_gaps: Vec<i64> = (0..ngaps).map(|k| 400 + (k as i64) * 350).collect();
-        place_req.again = MessageField::some(Again {
-            at: MessageField::some(At {
-                frames: vec![Gaps {
-                    nm: uneven_gaps,
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }),
-            ..Default::default()
-        });
-        let re_result = rows::messages::place(&place_req);
-        let re_placed = match re_result.result {
-            Some(place_result::Result::Placed(p)) => p,
-            other => panic!("{label}: Again failed: {other:?}"),
-        };
-        let re_rows = re_placed.rows.as_option().expect("re-placed rows");
-        let re_band = rect_of(
-            re_rows
+            .find(|e| e.shape as usize == pre_band_idx)
+            .expect("pre-solve band edges");
+        let bot_e = pre_band_edge.bottom.as_option().expect("bottom edge");
+        let top_e = pre_band_edge.top.as_option().expect("top edge");
+        if matches!(mode, RingMode::AnnulusRing) {
+            assert_eq!(
+                bot_e.row, "outer_bot",
+                "annulus band bottom set by Setter::Second"
+            );
+            assert_eq!(
+                top_e.row, "outer_top",
+                "annulus band top set by Setter::Second"
+            );
+        }
+        let projected_band = Rect::new(
+            pre_band.x0,
+            solver_offsets[bot_e.row.as_str()] + bot_e.above,
+            pre_band.x1,
+            solver_offsets[top_e.row.as_str()] + top_e.above,
+        );
+        let again_band = rect_of(
+            again_rows
                 .shapes
                 .iter()
                 .find(|s| s.layer == "dualgate")
-                .expect("re-placed band")
+                .expect("Again dualgate band")
                 .rect
                 .as_option(),
         );
-        let re_offsets: HashMap<&str, i64> = re_rows
-            .rows
-            .iter()
-            .map(|r| (r.name.as_str(), r.offset))
-            .collect();
-        let expected_band = Rect::new(
-            band.x0,
-            re_offsets[bot_e.row.as_str()] + bot_e.above,
-            band.x1,
-            re_offsets[top_e.row.as_str()] + top_e.above,
-        );
         assert_eq!(
-            re_band, expected_band,
-            "{label}: Again must reproduce the exact band predicted by edges"
+            again_band, projected_band,
+            "{label}: band drawn by Again must equal pre-solve edge projection at solver offsets"
         );
+        // Recheck ALL contributors in Again's solved placement against the band!
+        assert_contributors_enclosed(&format!("{label} solved Again"), &again_rows, again_band);
+
         // Finished cell passes mos_markers directly too.
         let flat: Vec<spacing::Shape<'_>> = finished_cell
             .shapes
@@ -1726,7 +2022,7 @@ fn marker_bands_enclose_contributors_reproduce_on_again_and_record_bound_slacks(
             })
             .collect();
         assert_eq!(
-            mos_markers::problems(&tech, &flat).unwrap(),
+            mos_markers::problems(case_tech, &flat).unwrap(),
             Vec::<String>::new()
         );
     }
@@ -2175,13 +2471,18 @@ fn finish_refuses_band_crossing_nwell_and_incompatible_bands_over_empty_space() 
 
     // Start from a passing thick_oxide inverter, then mutate shapes and re-run
     // `draw_finishing::checked`.
-    let (_, _, _, mut drawing1, mut inputs1, _) = draw_and_finish_single_frame_inverter(
+    let DrawnInverter {
+        drawing: mut drawing1,
+        inputs: mut inputs1,
+        ..
+    } = draw_and_finish_single_frame_inverter(
         "cross_nwell_check",
         tech.clone(),
         "thick_oxide",
         600,
         800,
         RingMode::Plain,
+        false,
     );
     // Shift dualgate band right by 500 nm so it crosses the nwell's left edge.
     let dg_shape = drawing1
@@ -2204,13 +2505,18 @@ fn finish_refuses_band_crossing_nwell_and_incompatible_bands_over_empty_space() 
 
     // Two incompatible bands (mark_a and mark_c) overlapping over empty space
     // (far from all transistors, covering no diff, poly, or nwell).
-    let (_, _, _, mut drawing2, mut inputs2, _) = draw_and_finish_single_frame_inverter(
+    let DrawnInverter {
+        drawing: mut drawing2,
+        inputs: mut inputs2,
+        ..
+    } = draw_and_finish_single_frame_inverter(
         "incompat_empty_check",
         tech,
         "core",
         600,
         800,
         RingMode::Plain,
+        false,
     );
     drawing2.cell.shapes.push(Shape {
         layer: "mark_a".into(),
@@ -2243,76 +2549,201 @@ fn finish_refuses_band_crossing_nwell_and_incompatible_bands_over_empty_space() 
 fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
     let tech = gf180_fixture_tech(FixtureOptions::default());
 
+    // Local clone with `class_b` ([mark_b]) added ONLY for direct single-marker
+    // baseline comparisons against `class_ab` (main `tech` intentionally omits
+    // `{mark_b}` so Bullet 5 tests refusal of a gate under mark_b alone).
+    let tech_with_b = {
+        let mut pdk = tech.pdk().clone();
+        let template = pdk
+            .device_classes
+            .iter()
+            .find(|d| d.name == "class_a")
+            .expect("class_a")
+            .clone();
+        let mut dev_b = template;
+        dev_b.name = "class_b".into();
+        pdk.device_classes.push(dev_b);
+        if let Some(tap_distance::Answer::Limits(limits)) = &mut pdk
+            .signoff
+            .get_or_insert_default()
+            .tap_distance
+            .get_or_insert_default()
+            .answer
+        {
+            let a_rules: Vec<_> = limits
+                .rules
+                .iter()
+                .filter(|r| r.device_class == "class_a")
+                .cloned()
+                .collect();
+            for r in a_rules {
+                let mut cloned = r;
+                cloned.device_class = "class_b".into();
+                limits.rules.push(cloned);
+            }
+        }
+        pdk.layout
+            .get_or_insert_default()
+            .mos_classes
+            .push(MosClassLayout {
+                device_class: "class_b".into(),
+                markers: vec!["mark_b".into()],
+                ..Default::default()
+            });
+        Tech::new(pdk).expect("valid tech_with_b")
+    };
+
     // --- Bullet 1: class_ab draws two crossing bands (mark_a wider, mark_b taller),
-    //     rows use max(A, B) figures (uncontacted_nm = 420), solved & finishes! ---
-    // Use butted taps on the outer transistor rows so poly extends vertically to
-    // the frame ends (giving mark_b larger y reach) while diff+butted tap+nwell
-    // gives mark_a larger x reach — so the two rectangles genuinely cross!
-    let ab_mod = Module {
-        name: "class_ab_crossing".into(),
-        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
-        body: Some(module::Body::Netlist(Box::new(Netlist {
-            nets: vec![
-                "dn".into(),
-                "gn".into(),
-                "sn".into(),
-                "dp".into(),
-                "gp".into(),
-                "sp".into(),
-                "vdd".into(),
-                "vss".into(),
-            ],
-            devices: vec![
-                mos_device(
-                    &tech,
-                    "MN",
-                    "class_ab",
-                    Polarity::NMOS,
-                    ["dn", "gn", "sn", "vss"],
-                    1000,
-                    1,
-                ),
-                mos_device(
-                    &tech,
-                    "MP",
-                    "class_ab",
-                    Polarity::PMOS,
-                    ["dp", "gp", "sp", "vdd"],
-                    1000,
-                    1,
-                ),
-            ],
-            ..Default::default()
-        }))),
-        ..Default::default()
+    //     rows use max(A, B) figures (distinguished from A alone AND from B alone by
+    //     measured row dimensions: diff-to-tap 900 nm from mark_a AND uncontacted
+    //     gate-to-gate 420 nm from mark_b), solved & finishes! ---
+    let place_standalone =
+        |use_tech: &Tech, tag: &str, cls: &str| -> (Rows, Package, Declarations) {
+            let m = Module {
+                name: tag.into(),
+                kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec![
+                        "dn".into(),
+                        "mid".into(),
+                        "gn1".into(),
+                        "gn2".into(),
+                        "sn".into(),
+                        "dp".into(),
+                        "gp".into(),
+                        "sp".into(),
+                        "vdd".into(),
+                        "vss".into(),
+                    ],
+                    devices: vec![
+                        mos_device(
+                            use_tech,
+                            "MN1",
+                            cls,
+                            Polarity::NMOS,
+                            ["dn", "gn1", "mid", "vss"],
+                            1000,
+                            1,
+                        ),
+                        mos_device(
+                            use_tech,
+                            "MN2",
+                            cls,
+                            Polarity::NMOS,
+                            ["mid", "gn2", "sn", "vss"],
+                            1000,
+                            1,
+                        ),
+                        mos_device(
+                            use_tech,
+                            "MP",
+                            cls,
+                            Polarity::PMOS,
+                            ["dp", "gp", "sp", "vdd"],
+                            1000,
+                            1,
+                        ),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let pkg = Package {
+                top: tag.into(),
+                modules: vec![m],
+                ..Default::default()
+            };
+            let decls = Declarations {
+                frames: vec![DeclaredFrame {
+                    rows: vec![
+                        tx_decl("pmos", &["MP"], "down"),
+                        tap_decl("vdd", "vdd", "", ""),
+                        tap_decl("vss", "vss", "", ""),
+                        DeclaredRow {
+                            row: Some(declared_row::Row::Transistors(Box::new(Transistors {
+                                name: "nmos".into(),
+                                left: vec!["MN1".into(), "MN2".into()],
+                                marks: vec!["~".into()],
+                                sd: str_val("up"),
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let out = place_decls(
+                tag,
+                use_tech,
+                &pkg,
+                &decls,
+                &Statements::default(),
+                rows_placing::Carried::default(),
+            )
+            .unwrap_or_else(|e| panic!("{tag}: place failed: {e:?}"));
+            (
+                out.placed.rows.as_option().expect("rows").clone(),
+                pkg,
+                decls,
+            )
+        };
+    let measure_row_dims = |rows_msg: &Rows| -> (i64, i64) {
+        let vss_tap_bot = rows_msg
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "tap" && s.net == "vss")
+            .map(|s| rect_of(s.rect.as_option()).y0)
+            .min()
+            .expect("vss tap");
+        let nmos_diffs: Vec<Rect> = rows_msg
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff")
+            .map(|s| rect_of(s.rect.as_option()))
+            .filter(|r| r.y1 <= vss_tap_bot)
+            .collect();
+        let nmos_diff_top = nmos_diffs.iter().map(|r| r.y1).max().expect("nmos diff");
+        // 1. Uncontacted gate-to-gate spacing in `nmos` (the gate fingers over nmos diff).
+        let mut nmos_gates: Vec<Rect> = rows_msg
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "poly" && matches!(s.net.as_str(), "gn1" | "gn2"))
+            .map(|s| rect_of(s.rect.as_option()))
+            .filter(|p| {
+                nmos_diffs
+                    .iter()
+                    .any(|d| p.x0 < d.x1 && p.x1 > d.x0 && p.y0 < d.y1 && p.y1 > d.y0)
+            })
+            .collect();
+        nmos_gates.sort_by_key(|r| r.x0);
+        assert_eq!(nmos_gates.len(), 2, "expected 2 nmos gate fingers");
+        let uncontacted_gap = nmos_gates[1].x0 - nmos_gates[0].x1;
+        // 2. Vertical diff-to-tap spacing between `nmos` diff and `vss` tap.
+        (uncontacted_gap, vss_tap_bot - nmos_diff_top)
     };
-    let ab_pkg = Package {
-        top: "class_ab_crossing".into(),
-        modules: vec![ab_mod],
-        ..Default::default()
-    };
-    let ab_decls = Declarations {
-        frames: vec![DeclaredFrame {
-            rows: vec![
-                tx_decl("pmos", &["MP"], "down"),
-                tap_decl("vdd", "vdd", "", ""),
-                tap_decl("vss", "vss", "", ""),
-                tx_decl("nmos", &["MN"], "up"),
-            ],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let ab_out = place_decls(
-        "class_ab_crossing",
-        &tech,
-        &ab_pkg,
-        &ab_decls,
-        &Statements::default(),
-        rows_placing::Carried::default(),
-    )
-    .expect("place class_ab_crossing");
-    let ab_rows = ab_out.placed.rows.as_option().expect("ab rows").clone();
+    let (a_only_rows, _, _) = place_standalone(&tech, "class_a_only", "class_a");
+    let (b_only_rows, _, _) = place_standalone(&tech_with_b, "class_b_only", "class_b");
+    let (ab_rows, ab_pkg, ab_decls) = place_standalone(&tech, "class_ab_crossing", "class_ab");
+    let (uncon_a, dt_a) = measure_row_dims(&a_only_rows);
+    let (uncon_b, dt_b) = measure_row_dims(&b_only_rows);
+    let (uncon_ab, dt_ab) = measure_row_dims(&ab_rows);
+    assert_eq!(uncon_a, 360, "class_a uncontacted_nm must be 360");
+    assert_eq!(uncon_b, 420, "class_b uncontacted_nm must be 420");
+    assert_eq!(
+        uncon_ab, 420,
+        "class_ab uncontacted_nm must equal max(360, 420) = 420 (distinguishing from class_a alone)"
+    );
+    assert!(
+        dt_b < 900,
+        "class_b diff-to-tap ({dt_b}) must be below mark_a's 900 nm"
+    );
+    assert_eq!(dt_a, 900, "class_a diff-to-tap must be 900 nm");
+    assert_eq!(
+        dt_ab, 900,
+        "class_ab diff-to-tap must equal max(900, base) = 900 (distinguishing from class_b alone)"
+    );
     let mut ab_inputs = Inputs {
         source: Source::Diagram(PathBuf::from("class_ab_crossing.stk")),
         part: None,
@@ -2647,12 +3078,185 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
         assert_eq!(pairs[0].need(), 5);
     }
 
-    // --- Bullet 4: class_ab (crossing bands) beside core frame keeps core's
-    //     gates, diff, and nwells out of EACH band (including part of mark_a not
-    //     covered by mark_b), both as placed and after a real CP-SAT solve! ---
-    let (ab_core, pkg_ab_core, decls_ab_core) = place_pair("ab_beside_core", "class_ab", "core");
+    // --- Bullet 4: class_ab (genuinely crossing bands) beside core frame:
+    //     explicitly verify crossing (neither contains the other), and solve TWO
+    //     side-by-side pairs through real CP-SAT lowering proving BOTH mark_a
+    //     (on the part where mark_a reaches past mark_b) AND mark_b (independently)
+    //     govern solved clearances so neither marker can be silently ignored! ---
+    let solve_crossing_ab_beside_core = |use_tech: &Tech,
+                                         tag: &str,
+                                         left_cls: &str,
+                                         right_has_pmos: bool|
+     -> (Rows, Geometry, i64) {
+        let mut devices = vec![
+            mos_device(
+                use_tech,
+                "MP1",
+                left_cls,
+                Polarity::PMOS,
+                ["d1", "g", "vdd", "vdd"],
+                600,
+                1,
+            ),
+            mos_device(
+                use_tech,
+                "MN1",
+                left_cls,
+                Polarity::NMOS,
+                ["d1", "g", "vss", "vss"],
+                600,
+                1,
+            ),
+            mos_device(
+                use_tech,
+                "MN2",
+                "core",
+                Polarity::NMOS,
+                ["d2", "g", "vss", "vss"],
+                600,
+                1,
+            ),
+        ];
+        let mut right_rows = vec![
+            tap_decl("vss1", "vss", "", ""),
+            tx_decl("n1", &["MN2"], "up"),
+        ];
+        if right_has_pmos {
+            devices.push(mos_device(
+                use_tech,
+                "MP2",
+                "core",
+                Polarity::PMOS,
+                ["d2", "g", "vdd", "vdd"],
+                600,
+                1,
+            ));
+            right_rows = vec![
+                tx_decl("p1", &["MP2"], "down"),
+                tap_decl("vdd1", "vdd", "", ""),
+                tap_decl("vss1", "vss", "", ""),
+                tx_decl("n1", &["MN2"], "up"),
+            ];
+        }
+        let m = Module {
+            name: tag.into(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec![
+                    "d1".into(),
+                    "d2".into(),
+                    "g".into(),
+                    "vdd".into(),
+                    "vss".into(),
+                ],
+                devices,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let pkg = Package {
+            top: tag.into(),
+            modules: vec![m],
+            ..Default::default()
+        };
+        // Put outer transistor rows on top/bottom so mark_a (wider) and
+        // mark_b (taller) genuinely cross on class_ab!
+        let decls = Declarations {
+            frames: vec![
+                DeclaredFrame {
+                    name: "f0".into(),
+                    rows: vec![
+                        tx_decl("p0", &["MP1"], "down"),
+                        tap_decl("vdd0", "vdd", "", ""),
+                        tap_decl("vss0", "vss", "", ""),
+                        tx_decl("n0", &["MN1"], "up"),
+                    ],
+                    ..Default::default()
+                },
+                DeclaredFrame {
+                    name: "f1".into(),
+                    rows: right_rows,
+                    ..Default::default()
+                },
+            ],
+            gaps: Vec::new(),
+            align: str_val("bottom"),
+            ..Default::default()
+        };
+        let out = place_decls(
+            tag,
+            use_tech,
+            &pkg,
+            &decls,
+            &Statements::default(),
+            rows_placing::Carried::default(),
+        )
+        .unwrap_or_else(|e| panic!("{tag}: place failed: {e:?}"));
+        let rows_msg = out.placed.rows.as_option().expect("rows").clone();
+        let mut inputs = Inputs {
+            source: Source::Diagram(PathBuf::from(format!("{tag}.stk"))),
+            part: None,
+            message: "Empty".into(),
+            parameters: empty_parameters(),
+            tech: use_tech.clone(),
+            package: pkg,
+            children: Children::new([]),
+            subcells: Vec::new(),
+            declarations: decls,
+            statements: Statements::default(),
+        };
+        let rows_file = std::env::temp_dir().join(format!(
+            "draw_mosfet_classes_{}_{}.binpb",
+            std::process::id(),
+            tag
+        ));
+        std::fs::write(&rows_file, rows_msg.encode_to_vec()).expect("write");
+        let mut drawing =
+            draw_rows::placed(tag, rows_file.as_os_str(), &mut inputs).expect("placed");
+        let _ = std::fs::remove_file(&rows_file);
+        let diag_file = std::env::temp_dir().join(format!(
+            "draw_mosfet_classes_{}_{}.stk",
+            std::process::id(),
+            tag
+        ));
+        std::fs::write(&diag_file, "").expect("write diag");
+        let lowered = draw_lowering::lowered(
+            &mut drawing,
+            &inputs,
+            &Expanded {
+                graph: MessageField::some(Graph::default()),
+                ..Default::default()
+            },
+            &Said {
+                block: tag,
+                name: "ab_core.stk",
+                path: diag_file.as_os_str(),
+                script: false,
+            },
+            &[],
+        )
+        .unwrap_or_else(|e| panic!("lower {tag} failed: {:?}", e.failure));
+        let _ = std::fs::remove_file(&diag_file);
+        let solved_gap = lowered.choices.frame_gaps[0].nm;
+        draw_lowering::applied::applied(
+            &mut drawing,
+            &inputs,
+            &lowered.result,
+            lowered.moved,
+            &lowered.choices,
+        )
+        .unwrap_or_else(|e| panic!("apply {tag} failed: {:?}", e.failure));
+        (rows_msg, drawing.cell.clone(), solved_gap)
+    };
+
+    // 4a. class_ab beside core PMOS+NMOS: mark_a (outside nwell = 2000 nm, on
+    //     the part extending past mark_b) governs the solved frame gap!
+    let (ab_core_a, cell_ab_a, solved_gap_ab_a) =
+        solve_crossing_ab_beside_core(&tech, "ab_beside_core_a", "class_ab", true);
+    let (_, _, solved_gap_b_only) =
+        solve_crossing_ab_beside_core(&tech_with_b, "b_beside_core_a", "class_b", true);
     let ab_mark_a = rect_of(
-        ab_core.frames[0]
+        ab_core_a.frames[0]
             .shapes
             .iter()
             .find(|s| s.layer == "mark_a")
@@ -2661,7 +3265,7 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
             .as_option(),
     );
     let ab_mark_b = rect_of(
-        ab_core.frames[0]
+        ab_core_a.frames[0]
             .shapes
             .iter()
             .find(|s| s.layer == "mark_b")
@@ -2669,70 +3273,36 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
             .rect
             .as_option(),
     );
-    // Verify mark_a extends past mark_b on the right (the uncovered part facing core!).
-    assert!(ab_mark_a.x1 > ab_mark_b.x1);
-    for s in &ab_core.frames[1].shapes {
-        let r = rect_of(s.rect.as_option());
-        if matches!(s.layer.as_str(), "diff" | "tap" | "poly" | "nwell") {
-            assert!(
-                r.x0 - ab_mark_a.x1 >= 250,
-                "core {} {r} must keep mark_a's 250 nm outside space from {ab_mark_a}",
-                s.layer
-            );
-            assert!(
-                r.x0 - ab_mark_b.x1 >= 220,
-                "core {} {r} must keep mark_b's 220 nm outside space from {ab_mark_b}",
-                s.layer
-            );
-        }
-    }
-    // Also verify after a real CP-SAT solve.
-    let mut ab_inputs = Inputs {
-        source: Source::Diagram(PathBuf::from("ab_beside_core.stk")),
-        part: None,
-        message: "Empty".into(),
-        parameters: empty_parameters(),
-        tech: tech.clone(),
-        package: pkg_ab_core,
-        children: Children::new([]),
-        subcells: Vec::new(),
-        declarations: decls_ab_core,
-        statements: Statements::default(),
-    };
-    let rows_file = std::env::temp_dir().join(format!(
-        "draw_mosfet_classes_{}_ab_core.binpb",
-        std::process::id()
-    ));
-    std::fs::write(&rows_file, ab_core.encode_to_vec()).expect("write");
-    let mut ab_drawing =
-        draw_rows::placed("ab_beside_core", rows_file.as_os_str(), &mut ab_inputs).expect("placed");
-    let _ = std::fs::remove_file(&rows_file);
-    let lowered_ab = draw_lowering::lowered(
-        &mut ab_drawing,
-        &ab_inputs,
-        &Expanded {
-            graph: MessageField::some(Graph::default()),
-            ..Default::default()
-        },
-        &Said {
-            block: "ab_beside_core",
-            name: "ab_core.stk",
-            path: OsStr::new("ab_core.stk"),
-            script: false,
-        },
-        &[],
-    )
-    .unwrap_or_else(|e| panic!("lower ab_beside_core failed: {:?}", e.failure));
-    draw_lowering::applied::applied(
-        &mut ab_drawing,
-        &ab_inputs,
-        &lowered_ab.result,
-        lowered_ab.moved,
-        &lowered_ab.choices,
-    )
-    .unwrap_or_else(|e| panic!("apply ab_beside_core failed: {:?}", e.failure));
-    let flat_ab_core: Vec<spacing::Shape<'_>> = ab_drawing
-        .cell
+    // Explicitly assert mark_a and mark_b CROSS (neither contains the other)!
+    assert!(
+        ab_mark_a.x0 < ab_mark_b.x0
+            && ab_mark_b.x1 < ab_mark_a.x1
+            && ab_mark_b.y0 < ab_mark_a.y0
+            && ab_mark_a.y1 < ab_mark_b.y1,
+        "ab_beside_core bands must genuinely cross: mark_a={ab_mark_a}, mark_b={ab_mark_b}"
+    );
+    let core_nwell_a = rect_of(
+        ab_core_a.frames[1]
+            .shapes
+            .iter()
+            .find(|s| s.layer == "nwell")
+            .expect("core nwell")
+            .rect
+            .as_option(),
+    );
+    let nwell_clearance = core_nwell_a.x0 - ab_mark_a.x1;
+    assert!(
+        (2000..2005).contains(&nwell_clearance),
+        "mark_a's 2000 nm outside(nwell) on the protruding part past mark_b must govern exactly (got {nwell_clearance} nm)"
+    );
+    let env_ab_a = rect_of(ab_core_a.frames[1].envelope.as_option()).x0
+        - rect_of(ab_core_a.frames[0].envelope.as_option()).x1;
+    assert_eq!(solved_gap_ab_a, env_ab_a);
+    assert!(
+        solved_gap_ab_a > solved_gap_b_only,
+        "mark_a must strictly widen gap over class_b alone ({solved_gap_ab_a} > {solved_gap_b_only})"
+    );
+    let flat_ab_a: Vec<spacing::Shape<'_>> = cell_ab_a
         .shapes
         .iter()
         .map(|s| spacing::Shape {
@@ -2742,7 +3312,55 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
         })
         .collect();
     assert_eq!(
-        mos_markers::problems(&tech, &flat_ab_core).unwrap(),
+        mos_markers::problems(&tech, &flat_ab_a).unwrap(),
+        Vec::<String>::new()
+    );
+
+    // 4b. class_ab beside core NMOS-only (no nwell): mark_b (outside poly =
+    //     1600 nm) independently governs the solved frame gap!
+    let (ab_core_b, cell_ab_b, solved_gap_ab_b) =
+        solve_crossing_ab_beside_core(&tech, "ab_beside_core_b", "class_ab", false);
+    let (_, _, solved_gap_a_only) =
+        solve_crossing_ab_beside_core(&tech, "a_beside_core_b", "class_a", false);
+    let ab_mark_b_2 = rect_of(
+        ab_core_b.frames[0]
+            .shapes
+            .iter()
+            .find(|s| s.layer == "mark_b")
+            .unwrap()
+            .rect
+            .as_option(),
+    );
+    let core_poly_b = ab_core_b.frames[1]
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "poly")
+        .map(|s| rect_of(s.rect.as_option()).x0)
+        .min()
+        .expect("core poly");
+    let poly_clearance = core_poly_b - ab_mark_b_2.x1;
+    assert!(
+        (1600..1605).contains(&poly_clearance),
+        "mark_b's 1600 nm outside(poly) must independently govern exactly (got {poly_clearance} nm)"
+    );
+    let env_ab_b = rect_of(ab_core_b.frames[1].envelope.as_option()).x0
+        - rect_of(ab_core_b.frames[0].envelope.as_option()).x1;
+    assert_eq!(solved_gap_ab_b, env_ab_b);
+    assert!(
+        solved_gap_ab_b > solved_gap_a_only,
+        "mark_b must strictly widen gap over class_a alone ({solved_gap_ab_b} > {solved_gap_a_only})"
+    );
+    let flat_ab_b: Vec<spacing::Shape<'_>> = cell_ab_b
+        .shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: s.layer.as_str(),
+            rect: rect_of(s.rect.as_option()),
+            net: s.net.as_str(),
+        })
+        .collect();
+    assert_eq!(
+        mos_markers::problems(&tech, &flat_ab_b).unwrap(),
         Vec::<String>::new()
     );
 
@@ -3079,5 +3697,56 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
     assert_eq!(
         gap_ap_wide, 0,
         "control with 300 nm combined margin abuts edge-to-edge"
+    );
+
+    // Same-marker abutment (class_a abutting class_a; mark_a min_space_nm = 400):
+    // 1. Aligned bands touching right at the abutting edge must NOT be joined
+    //    at zero separation; gap must open to mark_a's 400 nm min_space_nm!
+    let gap_aa_touching = place_abutting_pair(
+        "abut_aa_touching",
+        vec![
+            m1_box_l(),
+            box_rail("mark_a", Rect::new(500, 600, 4000, 2000)),
+        ],
+        vec![
+            m1_box_r(),
+            box_rail("mark_a", Rect::new(0, 600, 3500, 2000)),
+        ],
+    );
+    assert_eq!(
+        gap_aa_touching, 400,
+        "aligned touching mark_a bands must NOT join across an abutting seam; must open to 400 nm"
+    );
+    // 2. Inset margins too small (150 + 150 = 300 < 400) must open by 100 nm.
+    let gap_aa_short = place_abutting_pair(
+        "abut_aa_short",
+        vec![
+            m1_box_l(),
+            box_rail("mark_a", Rect::new(500, 600, 3850, 2000)),
+        ],
+        vec![
+            m1_box_r(),
+            box_rail("mark_a", Rect::new(150, 600, 3500, 2000)),
+        ],
+    );
+    assert_eq!(
+        gap_aa_short, 100,
+        "mark_a + mark_a with 300 nm combined margin must open gap by 100 nm to meet 400 nm"
+    );
+    // 3. Sufficient margins (200 + 200 = 400 >= 400) place edge-to-edge (gap 0).
+    let gap_aa_wide = place_abutting_pair(
+        "abut_aa_wide",
+        vec![
+            m1_box_l(),
+            box_rail("mark_a", Rect::new(500, 600, 3800, 2000)),
+        ],
+        vec![
+            m1_box_r(),
+            box_rail("mark_a", Rect::new(200, 600, 3500, 2000)),
+        ],
+    );
+    assert_eq!(
+        gap_aa_wide, 0,
+        "mark_a + mark_a with 400 nm combined margin must abut edge-to-edge"
     );
 }
