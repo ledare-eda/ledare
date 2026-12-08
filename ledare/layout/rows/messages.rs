@@ -203,16 +203,66 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         })
         .collect();
     let gaps: Vec<StatedGap> = declarations.gaps.iter().map(gap_of).collect();
-    native::place_frames(
+    let align_links = align_links_of(&declarations.align_links)?;
+    native::place_frames_linked(
         &given,
         &frames,
         &gaps,
         &value_of(declarations.align.as_option()),
+        &align_links,
         &rail_widths,
         at.as_deref(),
         apart.as_deref(),
         &meets,
     )
+}
+
+/// Convert `Declarations.align_links` into [`native::DeclaredAlignLink`]s,
+/// refusing negative frame indices or unset/unknown anchor kinds.
+fn align_links_of(links: &[message::AlignLink]) -> Result<Vec<native::DeclaredAlignLink>, Failure> {
+    let anchor_of =
+        |anchor: Option<&message::AlignAnchor>| -> Result<native::DeclaredAlignAnchor, Failure> {
+            let Some(anchor) = anchor else {
+                return Err(Failure::Error(Error::Rows(
+                    "place_frames align_links: an alignment link's anchor is unset".to_string(),
+                )));
+            };
+            match anchor.kind.as_known() {
+                Some(message::align_anchor::Kind::TOP) => Ok(native::DeclaredAlignAnchor::Top),
+                Some(message::align_anchor::Kind::BOTTOM) => {
+                    Ok(native::DeclaredAlignAnchor::Bottom)
+                }
+                Some(message::align_anchor::Kind::ROW) => {
+                    Ok(native::DeclaredAlignAnchor::Row(anchor.row.clone()))
+                }
+                _ => Err(Failure::Error(Error::Rows(
+                    "place_frames align_links: an alignment link's anchor kind is unset"
+                        .to_string(),
+                ))),
+            }
+        };
+    let mut out = Vec::with_capacity(links.len());
+    for link in links {
+        let frame = usize::try_from(link.frame).map_err(|_| {
+            Failure::Error(Error::Rows(format!(
+                "place_frames align_links: frame index {} is negative",
+                link.frame
+            )))
+        })?;
+        let reference = usize::try_from(link.reference).map_err(|_| {
+            Failure::Error(Error::Rows(format!(
+                "place_frames align_links: reference frame index {} is negative",
+                link.reference
+            )))
+        })?;
+        out.push(native::DeclaredAlignLink {
+            frame,
+            reference,
+            anchor: anchor_of(link.anchor.as_option())?,
+            ref_anchor: anchor_of(link.ref_anchor.as_option())?,
+        });
+    }
+    Ok(out)
 }
 
 /// A meet of a declarations' message, its pins' halves as given, an
@@ -1330,6 +1380,23 @@ fn placed_message(p: &Placement) -> message::Placed {
                         rows: names.clone(),
                         ..Default::default()
                     })),
+                    Align::Links(links) => {
+                        view::align::Align::Links(Box::new(view::align::Links {
+                            links: links
+                                .iter()
+                                .map(|link| view::align::Link {
+                                    frame: i32::try_from(link.frame)
+                                        .expect("frames within 32 bits"),
+                                    reference: i32::try_from(link.reference)
+                                        .expect("frames within 32 bits"),
+                                    row: link.row.clone(),
+                                    ref_row: link.ref_row.clone(),
+                                    ..Default::default()
+                                })
+                                .collect(),
+                            ..Default::default()
+                        }))
+                    }
                 }),
                 ..Default::default()
             }),

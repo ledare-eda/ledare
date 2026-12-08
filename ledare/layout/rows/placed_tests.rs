@@ -47,6 +47,74 @@ fn alignment_refuses_missing_rows_and_wrong_row_counts() {
 }
 
 #[test]
+fn align_links_handles_trees_and_refuses_cycles_or_missing_rows() {
+    let frames = ["f0", "f1", "f2"];
+    let rows = ["f0", "f0", "f1", "f1", "f2", "f2"];
+    let names = ["a0", "b0", "a1", "b1", "a2", "b2"];
+    // Non-monotone tree: f0 -- f2 -- f1, returned in topological parent-before-child order.
+    let links = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 2,
+            row: "a1".into(),
+            ref_row: "a2".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 0,
+            row: "b2".into(),
+            ref_row: "b0".into(),
+        },
+    ]);
+    assert_eq!(
+        align_links(&frames, &rows, &names, Some(&links)),
+        Ok(vec![(2, 0, 5, 1), (1, 2, 2, 4)])
+    );
+    assert_eq!(
+        aligned(&frames, &rows, &names, Some(&links)),
+        Ok(vec![1, 2, 5])
+    );
+    // Cycle f1 -> f2 -> f1 is refused.
+    let cycle = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 2,
+            row: "a1".into(),
+            ref_row: "a2".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 1,
+            row: "b2".into(),
+            ref_row: "b1".into(),
+        },
+    ]);
+    assert_eq!(
+        align_links(&frames, &rows, &names, Some(&cycle)),
+        Err(Unaligned::Index)
+    );
+    // Unknown row name is refused.
+    let unknown = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 0,
+            row: "nope".into(),
+            ref_row: "a0".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 0,
+            row: "b2".into(),
+            ref_row: "b0".into(),
+        },
+    ]);
+    assert_eq!(
+        align_links(&frames, &rows, &names, Some(&unknown)),
+        Err(Unaligned::Unnamed)
+    );
+}
+
+#[test]
 fn two_shapes_face_each_other_where_they_stand_nearer_than_their_space() {
     // The old mirrored_test.py's small cases of `Facing.faces`'s copy, its
     // Python (facing.py's `b.y0 < a.y1 + space and a.y0 < b.y1 + space`)

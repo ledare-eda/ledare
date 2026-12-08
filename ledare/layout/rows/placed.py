@@ -68,10 +68,25 @@ auto = AtLeast(0)
 # A gap as Layout.place_rows takes it: pinned, in nm, or at least that.
 Gap = int | AtLeast
 
+
+@dataclass(frozen=True)
+class AlignLink:
+    """One single-row vertical alignment link between two frames
+    (`placed.proto`'s `Align.Link`): frame ``frame`` (1..n-1)'s ``row`` stays
+    at its placed vertical offset from frame ``reference`` (its parent in a
+    spanning tree rooted at frame 0)'s ``ref_row``."""
+
+    frame: int
+    reference: int
+    row: str
+    ref_row: str
+
+
 # Where frames side by side are aligned (Layout.place_frames): their top
-# rows' tops level, their bottom rows' bottoms, or the middles of the rails
-# of the rows named, one in each frame, left to right.
-Align = Literal["top", "bottom"] | tuple[str, ...]
+# rows' tops level, their bottom rows' bottoms, one named row per frame
+# standing level (rails, single-subcell rows of cells, or self-image passive
+# rows), or a tree of single-row links between frames.
+Align = Literal["top", "bottom"] | tuple[str, ...] | tuple[AlignLink, ...]
 
 
 @dataclass(frozen=True)

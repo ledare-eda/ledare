@@ -2013,6 +2013,20 @@ fn align_of(align: &placed_rust_proto::ledare::rows::Align) -> placed::Align {
             placed::Align::Bottom
         }
         Some(align::Align::Rows(named)) => placed::Align::Named(named.rows.clone()),
+        Some(align::Align::Links(links)) => placed::Align::Links(
+            links
+                .links
+                .iter()
+                .filter_map(|link| {
+                    Some(placed::AlignLink {
+                        frame: usize::try_from(link.frame).ok()?,
+                        reference: usize::try_from(link.reference).ok()?,
+                        row: link.row.clone(),
+                        ref_row: link.ref_row.clone(),
+                    })
+                })
+                .collect(),
+        ),
         _ => placed::Align::Top,
     }
 }

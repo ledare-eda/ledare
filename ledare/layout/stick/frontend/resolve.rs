@@ -2994,6 +2994,15 @@ impl<'a> Builder<'a> {
                     .collect::<Option<Vec<Id>>>()?;
                 StatementKind::ExcludeFill { rows }
             }
+            K::AlignAxes { items } => {
+                let items = items
+                    .iter()
+                    .map(|item| self.reference(item))
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .collect::<Option<Vec<Id>>>()?;
+                StatementKind::AlignAxes { items }
+            }
         };
         Some(Statement {
             kind,

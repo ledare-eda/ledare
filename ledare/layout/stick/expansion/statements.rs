@@ -157,7 +157,8 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         // place (`expand_freeing`).
         StatementKind::Meet { .. }
         | StatementKind::PassThrough { .. }
-        | StatementKind::ExcludeFill { .. } => return None,
+        | StatementKind::ExcludeFill { .. }
+        | StatementKind::AlignAxes { .. } => return None,
     };
     Some(Statement {
         kind: Some(kind),

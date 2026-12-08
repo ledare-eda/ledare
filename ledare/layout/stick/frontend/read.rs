@@ -128,6 +128,7 @@ const WORDS: &[&str] = &[
     "meet",
     "pass_through",
     "exclude_fill",
+    "align_axes",
     "schematic",
     "p",
     "pdk",
@@ -155,6 +156,7 @@ const STATEMENTS: &[&str] = &[
     "meet",
     "pass_through",
     "exclude_fill",
+    "align_axes",
 ];
 
 /// A word's signature: its positional parameters (the first `required` of
@@ -2958,6 +2960,7 @@ impl<'t> Reader<'t> {
             "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
             "meet" => sig(&["a", "b"], None, &[], true),
             "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
+            "align_axes" => sig(&[], Some("items"), &[], true),
             _ => sig(&["mode"], None, &[], true),
         };
         let args = self.bind(call, word, &signature)?;
@@ -3174,6 +3177,20 @@ impl<'t> Reader<'t> {
                     rows.push(self.reference(row, &what("rows"))?);
                 }
                 StatementKind::ExcludeFill { rows }
+            }
+            "align_axes" => {
+                if args.rest.len() < 2 {
+                    return self.fail(
+                        args.range,
+                        "this `align_axes` names fewer than two frames or rails: give two or more \
+                         frames or rails to stand level",
+                    );
+                }
+                let mut items = Vec::new();
+                for item in &args.rest {
+                    items.push(self.reference(item, &what("items"))?);
+                }
+                StatementKind::AlignAxes { items }
             }
             _ => {
                 let mode = self.string(p[0], "`cut_choices`' mode")?;

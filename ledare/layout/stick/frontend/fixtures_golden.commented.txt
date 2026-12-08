@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -1276,6 +1276,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
         mirror_x(),
         ^^^^^^^^^^

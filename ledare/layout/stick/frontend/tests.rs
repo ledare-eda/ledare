@@ -5433,3 +5433,160 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
         "expected jointly conflicting second pair excluded from hints, got {hints:?}"
     );
 }
+
+#[test]
+fn align_axes_parses_round_trips_and_checks_structure() {
+    let mut facts = capped_facts();
+    let mos = |d: &str, g: &str| Device {
+        kind: DeviceKind::Mosfet,
+        terminals: [("d", d), ("g", g), ("s", "vss"), ("b", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    facts.devices.insert("M0".to_string(), mos("out0", "in0"));
+    facts.devices.insert("M3".to_string(), mos("outn", "inp"));
+    facts.devices.insert("M4".to_string(), mos("outp", "inn"));
+    let schema = schema();
+
+    let two_frames = |extra_layout: &str, stmt: &str| {
+        format!(
+            "layout(
+    frames = [
+        left := frame(
+            columns = [left_end(u1, g1, l1), right_end(u1, g1, l1)],
+            rows = [
+                u1 := row(\"M1\", sd = \"up\"),
+                g1 := rail(\"vss\"),
+                l1 := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+        right := frame(
+            columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
+            rows = [
+                u2 := row(\"M3\", sd = \"up\"),
+                g2 := rail(\"vss\"),
+                l2 := row(\"M4\", sd = \"down\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+{extra_layout}    statements = [
+        {stmt}
+    ],
+)
+"
+        )
+    };
+
+    // Valid full-coverage align_axes parses, checks, and round-trips through print.
+    let valid = two_frames("", "align_axes(left, right),");
+    let variant = resolved_with(&valid, &facts).unwrap();
+    assert!(variant.statements.iter().any(|s| matches!(
+        s.kind,
+        crate::variant::StatementKind::AlignAxes { ref items } if items.len() == 2
+    )));
+    let parsed = read(&valid, &schema).unwrap();
+    let printed = print(&parsed);
+    assert!(printed.contains("align_axes(left, right),"), "{printed}");
+
+    // Fewer than two items refused at parse time.
+    let too_few = two_frames("", "align_axes(left),");
+    let errs = read(&too_few, &schema).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("fewer than two frames or rails")),
+        "{errs:?}"
+    );
+
+    // Non-Frame/Rail item refused at resolve time.
+    let bad_kind = two_frames("", "align_axes(left, u2),");
+    let errs = resolved_with(&bad_kind, &facts).unwrap_err();
+    assert!(errs.iter().any(|m| m.contains("Frame | Rail")), "{errs:?}");
+
+    // Duplicate item or two items from one frame refused.
+    let dup_item = two_frames("", "align_axes(left, right, left),");
+    let errs = resolved_with(&dup_item, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("named twice in this `align_axes`")),
+        "{errs:?}"
+    );
+    let same_frame = two_frames("", "align_axes(left, g1, right),");
+    let errs = resolved_with(&same_frame, &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("both belong to frame")),
+        "{errs:?}"
+    );
+
+    // Full-coverage align_axes beside layout(align = "bottom") refused.
+    let redundant_align = two_frames("    align = \"bottom\",\n", "align_axes(left, right),");
+    let errs = resolved_with(&redundant_align, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("already aligns every frame")),
+        "{errs:?}"
+    );
+
+    // Three frames: partial align_axes + layout(align = "bottom") accepted,
+    // shared-frame merge accepted, conflicting items on shared frame refused,
+    // and disjoint align_axes groups refused.
+    let three_frames = |extra_layout: &str, stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        left := frame(
+            columns = [left_end(u1, g1, l1), right_end(u1, g1, l1)],
+            rows = [
+                u1 := row(\"M1\", sd = \"up\"),
+                g1 := rail(\"vss\"),
+                l1 := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+        right := frame(
+            columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
+            rows = [
+                u2 := row(\"M3\", sd = \"up\"),
+                g2 := rail(\"vss\"),
+                l2 := row(\"M4\", sd = \"down\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+        frame(
+            columns = [left_end(b, gb), right_end(b, gb)],
+            rows = [
+                b := row(\"M0\", sd = \"down\"),
+                gb := rail(\"vss\"),
+            ],
+        ),
+    ],
+{extra_layout}    statements = [
+        {stmts}
+    ],
+)
+"
+        )
+    };
+    assert!(
+        resolved_with(
+            &three_frames("    align = \"bottom\",\n", "align_axes(left, right),"),
+            &facts
+        )
+        .is_ok()
+    );
+    assert!(
+        resolved_with(
+            &three_frames("", "align_axes(left, right), align_axes(right, gb),"),
+            &facts
+        )
+        .is_ok()
+    );
+    let conflict = three_frames("", "align_axes(left, right), align_axes(g2, gb),");
+    let errs = resolved_with(&conflict, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("can't stand level at two different rows")),
+        "{errs:?}"
+    );
+}

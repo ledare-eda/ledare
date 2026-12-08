@@ -82,6 +82,7 @@ from ledare.layout.rows.facing import Edges
 from ledare.layout.rows.facing import Facing as Facing
 from ledare.layout.rows.placed import (
     Align,
+    AlignLink,
     Apart,
     AtLeast,
     Gap,
@@ -1083,8 +1084,14 @@ def _view(
     align: Align | None = None
     if rows.HasField("align"):
         a = rows.align
-        if a.WhichOneof("align") == "rows":
+        which = a.WhichOneof("align")
+        if which == "rows":
             align = tuple(a.rows.rows)
+        elif which == "links":
+            align = tuple(
+                AlignLink(link.frame, link.reference, link.row, link.ref_row)
+                for link in a.links.links
+            )
         else:
             align = "top" if a.side == placed_pb2.Align.TOP else "bottom"
     return NativeRows(

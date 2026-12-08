@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::AlignLink;
 
 /// Of each row, its devices' places.
 fn places(rows: &[&[(&str, i64)]]) -> Vec<BTreeMap<String, i64>> {
@@ -135,4 +136,103 @@ fn a_subcell_that_holds_some_of_a_group_and_not_all_pins_its_gaps() {
     assert!(partial(&groups, &wholes, &holds_ma, &[false, false], 1).is_empty());
     assert!(partial(&groups, &wholes, &|_, whole| whole, &[true], 1).is_empty());
     assert!(partial(&groups, &wholes, &|_, _| 0, &[true], 1).is_empty());
+}
+
+#[test]
+fn align_links_propagates_gap_motion_through_the_frame_tree() {
+    // Three frames: f0 (b0), f1 (top1 over bot1), f2 (a2).
+    // Link tree: f1.bot1 -> f0.b0, f2.a2 -> f1.top1.
+    // Widening the free gap in f1 (top1 to bot1) moves top1 AND f2 together
+    // against bot1 and f0.
+    let names = ["b0", "top1", "bot1", "a2"];
+    let row_frames = ["f0", "f1", "f1", "f2"];
+    let align = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 0,
+            row: "bot1".into(),
+            ref_row: "b0".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 1,
+            row: "a2".into(),
+            ref_row: "top1".into(),
+        },
+    ]);
+    let members = vec!["MA".to_string(), "MB".to_string()];
+    let groups: [&[String]; 1] = [&members];
+    // MA in f0, MB in f2: widening f1's gap moves MB (with f2) relative to MA (in f0).
+    let skewed = places(&[&[("MA", 1)], &[], &[], &[("MB", 1)]]);
+    let placement = Placement {
+        names: &names,
+        row_frames: &row_frames,
+        places: &skewed,
+        adjacent: &[(1, 2)],
+        free: &[true],
+        frame_names: &["f0", "f1", "f2"],
+        frames_free: &[false, false],
+        align: Some(&align),
+        together: &[vec![0]],
+    };
+    assert_eq!(
+        uncentred(&placement, &groups),
+        vec![Uncentred::Rows {
+            members: "MA/MB".into(),
+            top: 0,
+            bottom: 3,
+            gaps: vec![0],
+        }]
+    );
+    // Vertically balanced across the cut (and horizontally balanced per frame so
+    // only vertical motion is tested): MA has 1 in f0, 1 in f1.top1, 1 in f1.bot1,
+    // 1 in f2 (average dy = 2/4 = 1/2); MB has 1 in f0, 1 in f1.top1, 1 in f1.bot1,
+    // 1 in f2 -> wait, give MB 1 in f0, 2 in f1.bot1? No, test unequal horizontally
+    // balanced vertically: MA = [f0:1, top1:2, bot1:0, f2:1] (dy_avg = 3/4) vs
+    // MB = [f0:1, top1:0, bot1:2, f2:1] (dy_avg = 1/4) -> refused; and balanced:
+    // MA = [f0:1, top1:1, bot1:1, f2:1] (dy_avg = 2/4), MB = [f0:1, top1:1, bot1:1, f2:1] -> ok.
+    // Even better, check that `balanced` (MA in f1.top1/bot1, MB in f0/f2) produces
+    // NO `Uncentred::Rows` (only `Uncentred::Frames` from the horizontal asymmetry).
+    let balanced = places(&[&[("MB", 1)], &[("MA", 1)], &[("MA", 1)], &[("MB", 1)]]);
+    let placement_balanced = Placement {
+        places: &balanced,
+        ..placement
+    };
+    assert!(
+        uncentred(&placement_balanced, &groups)
+            .iter()
+            .all(|u| !matches!(u, Uncentred::Rows { .. })),
+        "vertical centroids stay aligned when f2 moves with f1.top1"
+    );
+}
+
+#[test]
+fn equal_gaps_straddling_a_middle_aligned_row_keep_symmetric_centroids_level() {
+    // Frame 0 has top (MA), axis (MB), bottom (MA), aligned at `axis` with frame 1.
+    // Both MA and MB also place equal counts in frame 1 so frame gaps are balanced
+    // horizontally; widening both gaps of frame 0 equally expands top (+1) and
+    // bottom (-1) about `axis`, keeping MA's and MB's centroids aligned.
+    let names = ["top", "axis", "bot", "side"];
+    let row_frames = ["f0", "f0", "f0", "f1"];
+    let rows_places = places(&[
+        &[("MA", 1)],
+        &[("MB", 2)],
+        &[("MA", 1)],
+        &[("MA", 2), ("MB", 2)],
+    ]);
+    let align = Align::Named(vec!["axis".into(), "side".into()]);
+    let members = vec!["MA".to_string(), "MB".to_string()];
+    let groups: [&[String]; 1] = [&members];
+    let placement = Placement {
+        names: &names,
+        row_frames: &row_frames,
+        places: &rows_places,
+        adjacent: &[(0, 1), (1, 2)],
+        free: &[true, true],
+        frame_names: &["f0", "f1"],
+        frames_free: &[false],
+        align: Some(&align),
+        together: &[vec![0, 1]],
+    };
+    assert!(uncentred(&placement, &groups).is_empty());
 }

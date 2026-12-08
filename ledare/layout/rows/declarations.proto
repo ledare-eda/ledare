@@ -44,6 +44,41 @@ message Declarations {
   // nothing else joins, ...").
   reserved 6;
   reserved "uncontacted";
+  // Alignment links between frames side by side (proposals/frame_fill.md,
+  // step 11), used where a layout mixes axis alignment with an edge or rail
+  // straps across frames: one link for each frame k from 1 to n - 1 to another
+  // frame `reference`, forming a spanning tree rooted at frame 0. When
+  // non-empty, supersedes `align`.
+  repeated AlignLink align_links = 7;
+}
+
+// A single-row vertical alignment anchor of a frame (`AlignLink`).
+message AlignAnchor {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // The top of the frame's top row envelope.
+    TOP = 1;
+    // The bottom of the frame's bottom row envelope.
+    BOTTOM = 2;
+    // One row of the frame: a rail (tap row or resistor/diode body rail), a
+    // single-subcell row of cells (its recorded `Geometry.twice_axis_y`), or a
+    // self-image passive row (`DeclaredFrame.images` with `a == b`).
+    ROW = 3;
+  }
+
+  Kind kind = 1;
+  // The row's name where `kind == ROW`; empty for `TOP` and `BOTTOM`.
+  string row = 2;
+}
+
+// One vertical alignment link between two frames (`Declarations.align_links`):
+// frame `frame` (1..n-1) stands with its `anchor` level with frame
+// `reference` (its parent in a spanning tree rooted at frame 0)'s `ref_anchor`.
+message AlignLink {
+  int32 frame = 1;
+  int32 reference = 2;
+  AlignAnchor anchor = 3;
+  AlignAnchor ref_anchor = 4;
 }
 
 // The members and passive rows of one `exclude_fill`, in their rows' order:

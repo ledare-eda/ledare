@@ -5206,8 +5206,34 @@ mod _core {
                 _ => placed::Align::Named(Vec::new()),
             }));
         }
-        if align.is_instance_of::<PyTuple>() {
-            return Ok(Some(placed::Align::Named(align.extract()?)));
+        if let Ok(tuple) = align.cast::<PyTuple>() {
+            if let Ok(names) = tuple.extract::<Vec<String>>() {
+                return Ok(Some(placed::Align::Named(names)));
+            }
+            let mut links = Vec::with_capacity(tuple.len());
+            let mut all_links = true;
+            for item in tuple.iter() {
+                if let (Ok(frame), Ok(reference), Ok(row), Ok(ref_row)) = (
+                    item.getattr("frame").and_then(|v| v.extract::<usize>()),
+                    item.getattr("reference").and_then(|v| v.extract::<usize>()),
+                    item.getattr("row").and_then(|v| v.extract::<String>()),
+                    item.getattr("ref_row").and_then(|v| v.extract::<String>()),
+                ) {
+                    links.push(placed::AlignLink {
+                        frame,
+                        reference,
+                        row,
+                        ref_row,
+                    });
+                } else {
+                    all_links = false;
+                    break;
+                }
+            }
+            if all_links && !links.is_empty() {
+                return Ok(Some(placed::Align::Links(links)));
+            }
+            return Ok(Some(placed::Align::Named(tuple.extract()?)));
         }
         Ok(Some(placed::Align::Named(Vec::new())))
     }

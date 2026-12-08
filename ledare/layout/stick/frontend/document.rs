@@ -972,6 +972,12 @@ pub enum StatementKind {
         /// The rows of cells, resistors or capacitors.
         rows: Vec<Ref<kinds::Excluded>>,
     },
+    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
+    /// axes and rails at one y coordinate across frames side by side.
+    AlignAxes {
+        /// The frames and rails to align at one height.
+        items: Vec<Ref<kinds::AxisAligned>>,
+    },
 }
 
 /// The kinds of things, and the unions of them that references name.
@@ -1085,6 +1091,9 @@ pub mod kinds {
         /// What `exclude_fill` names.
         Excluded, "Cells | Resistors | Capacitors | CapacitorUnits",
         [Cells, Resistors, Capacitors, CapacitorUnits]);
+    ref_kind!(
+        /// What `align_axes` names.
+        AxisAligned, "Frame | Rail", [Frame, Rail]);
     ref_kind!(
         /// A column.
         Column, "Column", [Column]);

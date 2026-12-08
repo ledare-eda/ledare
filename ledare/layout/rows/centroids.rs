@@ -21,7 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Align, aligned};
+use crate::{Align, align_links};
 
 /// The placed rows as the guard reads them.
 pub struct Placement<'a> {
@@ -107,15 +107,18 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
         return found;
     }
     let rows = names.len();
-    let aligned: BTreeMap<&str, usize> = match align {
+    // `align_links` returns links in topological order (parent before child).
+    let links: Vec<(usize, usize, usize, usize)> = match align {
         Some(align) if frame_names.len() > 1 => {
-            match aligned(frame_names, row_frames, names, Some(align)) {
-                Ok(held) => frame_names.iter().copied().zip(held).collect(),
-                Err(_) => BTreeMap::new(),
-            }
+            align_links(frame_names, row_frames, names, Some(align)).unwrap_or_default()
         }
-        _ => BTreeMap::new(),
+        _ => Vec::new(),
     };
+    let frame_idx: BTreeMap<&str, usize> = frame_names
+        .iter()
+        .enumerate()
+        .map(|(i, &f)| (f, i))
+        .collect();
     for members in groups {
         let total =
             |m: &str| -> i64 { places.iter().map(|p| p.get(m).copied().unwrap_or(0)).sum() };
@@ -130,20 +133,35 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
         if with.len() < 2 || totals.contains(&0) {
             continue;
         }
-        // Each member's places in the rows that gap `k` moves against the
-        // others: those below it in its frame; where frames stand side by
-        // side, those away from its frame's aligned row, which stays where
-        // it is.
+        // Each member's signed vertical displacement when gap `k` widens by 1:
+        // rows above `k` in its frame move by +1 relative to rows below it, and
+        // where frames stand side by side each linked frame shifts across the
+        // alignment tree so its aligned row stays level with its reference row.
         let away = |k: usize, m: &str| -> i64 {
-            let (upper, lower) = adjacent[k];
+            let (upper, _) = adjacent[k];
             let frame = row_frames[upper];
-            let side: Vec<usize> = match aligned.get(frame) {
-                Some(&held) if held >= lower => (0..=upper).collect(),
-                _ => (lower..rows).collect(),
+            let local_dy = |r: usize| -> i64 {
+                if row_frames[r] == frame && r <= upper {
+                    1
+                } else {
+                    0
+                }
             };
-            side.into_iter()
-                .filter(|&r| row_frames[r] == frame)
-                .map(|r| places[r].get(m).copied().unwrap_or(0))
+            if frame_names.len() <= 1 || links.is_empty() {
+                return (0..=upper)
+                    .filter(|&r| row_frames[r] == frame)
+                    .map(|r| places[r].get(m).copied().unwrap_or(0))
+                    .sum();
+            }
+            let mut shift = vec![0i64; frame_names.len()];
+            for &(f, reference, own_row, ref_row) in &links {
+                shift[f] = shift[reference] + local_dy(ref_row) - local_dy(own_row);
+            }
+            (0..rows)
+                .map(|r| {
+                    let dy = frame_idx.get(row_frames[r]).map_or(0, |&f| shift[f]) + local_dy(r);
+                    dy * places[r].get(m).copied().unwrap_or(0)
+                })
                 .sum()
         };
         // Whether the members' shares, each `moved / total`, differ.

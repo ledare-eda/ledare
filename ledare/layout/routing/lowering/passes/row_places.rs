@@ -374,13 +374,10 @@ fn frame_rows<S: Solver + Clone>(
 ) -> Result<(), Error> {
     gap_rows(constraints, placed, names, alike)?;
     let rows = &placed.rows;
-    // Refused where the alignment can't be read (`Rows::aligned`), the
+    // Refused where the alignment can't be read (`Rows::align_links`), the
     // request's failure.
-    let aligned = placed.aligned().map_err(refused)?;
-    let (&first, others) = aligned
-        .split_first()
-        .expect("frames side by side, each with its aligned row");
-    for &k in others {
+    let links = placed.align_links().map_err(refused)?;
+    for (_, _, k, first) in links {
         let apart = i128::from(rows[k].offset) - i128::from(rows[first].offset);
         let why = format!(
             "frame {}'s {} aligned with frame {}'s {}",
