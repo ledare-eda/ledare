@@ -582,8 +582,9 @@ network, good for gain and power and approximate for 12-bit settling.
    (`cards_monte_carlo_e2e_test.rs`, on both `sky130A` and `gf180mcuD`) hold
    `driver(dut())`, parallel identical copies, and
    `driver(dut(), child = "X1")`: independent per-copy draws, operating-point
-   join, and `gf180mcuD` stress read-back. Every existing netlist written when
-   no `Cards` module is placed more than once under Monte Carlo remains
+   join, internal-node probing inside a cloned `Cards` scope, and `gf180mcuD`
+   stress read-back. Every existing netlist written from valid input annotations
+   when no `Cards` module is placed more than once under Monte Carlo remains
    byte-for-byte identical. Durable decision recorded in
    [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#netlists)
    and

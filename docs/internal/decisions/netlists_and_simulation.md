@@ -257,20 +257,24 @@ than one path in a Monte Carlo deck gets a subcircuit of its own named
 `<module>__<path>` via the same post-order DFS `per_instance` pass used for
 `Body::Netlist` modules (`ledare/toolbox/ngspice/compile/netlister.rs`), while
 single-placed modules of cards keep their original name so every deck written
-without multi-placed cards under Monte Carlo stays byte-for-byte identical.
-Because a module of cards carries its annotations keyed by original module name,
-the deck compiler resolves `units` and `places` (`fingers`) for each clone
-through its `origins` map so every placement receives independent per-instance
-mismatch draws under its own path prefix (still refusing a varying module of
-cards without `units`, and composing with gradients when `places` are present),
-and moves `stress_scales` from replaced `Cards` modules onto their clones,
-removing the original key only when the original module no longer remains in the
-rewritten package while still capturing and refusing any pre-existing orphan
-scale key (including one spelling a generated clone name). Downstream deck
-readers (`bindings.rs`, `deck.rs`, `convert/readback.rs`, `bench_view::op`) walk
-instance paths, so probes, operating-point joins, and `gf180mcuD` stress
-read-back hold across every copy without changing the testbench or
-`SessionRequest` formats (verified on `sky130A` and `gf180mcuD` in
+from valid input annotations without multi-placed cards under Monte Carlo stays
+byte-for-byte identical (pre-existing orphan stress keys that happen to spell a
+generated clone name are now refused rather than silently consumed, and
+generated clone names colliding case-insensitively with a PDK subcircuit are
+refused before deck emission). Because a module of cards carries its annotations
+keyed by original module name, the deck compiler resolves `units` and `places`
+(`fingers`) for each clone through its `origins` map so every placement receives
+independent per-instance mismatch draws under its own path prefix (still
+refusing a varying module of cards without `units`, and composing with gradients
+when `places` are present), and moves `stress_scales` from replaced `Cards`
+modules onto their clones, removing the original key only when the original
+module no longer remains in the rewritten package while still capturing and
+refusing any pre-existing orphan scale key (including one spelling a generated
+clone name). Downstream deck readers (`bindings.rs`, `deck.rs`,
+`convert/readback.rs`, `bench_view::op`) walk instance paths, so probes,
+operating-point joins, and `gf180mcuD` stress read-back hold across every copy
+without changing the testbench or `SessionRequest` formats (verified on
+`sky130A` and `gf180mcuD` in
 `ledare/toolbox/ngspice/compile/cards_monte_carlo_e2e_test.rs`;
 [ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
 "Mismatch is dealt by device: ..."). *Why:* an extracted block driven by copies

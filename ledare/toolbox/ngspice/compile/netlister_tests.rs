@@ -1466,6 +1466,101 @@ fn multi_placed_cards_under_monte_carlo() {
         dec_dealer.estimates,
         BTreeSet::from(["estimated_resistor_mismatch".into()])
     );
+
+    // 6. Generated Cards subcircuit colliding with a PDK subcircuit (exact or
+    // differing only in ASCII case) is refused before writing the deck or
+    // flattening noise devices.
+    let sky_devs = load_devices("SKY130A_CELL_DEVICES");
+    for inst_name in ["nfet_01v8", "NFET_01V8"] {
+        let mut pdk_clash = inverter_package();
+        pdk_clash.modules[0].name = "sky130_fd_pr".into();
+        if let Some(module::Body::Netlist(tb)) = &mut pdk_clash.modules[1].body {
+            tb.instances[0].name = inst_name.into();
+            tb.instances[0].module = "sky130_fd_pr".into();
+            let second = Instance {
+                name: "twin".into(),
+                module: "sky130_fd_pr".into(),
+                connections: tb.instances[0].connections.clone(),
+                ..Default::default()
+            };
+            tb.instances.push(second);
+        }
+        pdk_clash.modules[0].body = Some(module::Body::Cards(Box::new(
+            circuit_cards_testing::cards(concat!(
+                ".subckt sky130_fd_pr a y vdd vss\n",
+                "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+                "X1 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n",
+                ".ends sky130_fd_pr\n",
+            )),
+        )));
+        let clash_units = HashMap::from([(
+            "sky130_fd_pr".into(),
+            vec![
+                Unit {
+                    instance: "X0".into(),
+                    device: "MN".into(),
+                    index: 0,
+                    cell: "sky130_fd_pr__nfet_01v8".into(),
+                },
+                Unit {
+                    instance: "X1".into(),
+                    device: "MP".into(),
+                    index: 0,
+                    cell: "sky130_fd_pr__pfet_01v8".into(),
+                },
+            ],
+        )]);
+        let mut devices_out = Vec::new();
+        let err = netlister::circuit(
+            &pdk_clash,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&clash_units),
+                devices: Some(&mut devices_out),
+                cell_devices: Some(&sky_devs),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            format!(
+                "sky130_fd_pr at {inst_name} would be sky130_fd_pr__{inst_name}, a subcircuit of the PDK"
+            )
+        );
+    }
+
+    // 7. Direct `flattened` refuses recursive subcircuit instantiation instead
+    // of overflowing the stack.
+    let cyclic_pkg = Package {
+        top: "tb".into(),
+        modules: vec![
+            Module {
+                name: "self_loop".into(),
+                ..Default::default()
+            },
+            Module {
+                name: "tb".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let cyclic_written: HashMap<String, Vec<(String, String)>> = HashMap::from([
+        (
+            "tb".to_string(),
+            vec![("XU1".to_string(), "self_loop".to_string())],
+        ),
+        (
+            "self_loop".to_string(),
+            vec![("X0".to_string(), "self_loop".to_string())],
+        ),
+    ]);
+    assert_eq!(
+        netlister::flattened(&cyclic_pkg, &cyclic_written, &HashMap::new()).unwrap_err(),
+        "subcircuit self_loop instantiates itself recursively"
+    );
 }
 
 #[test]

@@ -20,7 +20,7 @@ use circuit_rust_proto::ledare::{Module, Package, device, module};
 use ledare_literals::quoted;
 use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell;
 
-use crate::body::Body;
+use crate::body::{self, Body};
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{self, Dealer, Estimated, Unit};
 use crate::process::Process;
@@ -42,6 +42,7 @@ pub struct Mismatch<'a> {
     units: &'a HashMap<String, Vec<Unit>>,
     origins: HashMap<String, String>,
     extracted: HashMap<String, String>,
+    pdk_subcircuits: HashSet<String>,
 }
 
 impl<'a> Mismatch<'a> {
@@ -109,6 +110,15 @@ impl<'a> Mismatch<'a> {
             })
             .collect();
 
+        let mut pdk_subcircuits: HashSet<String> = body::vocabulary(Some(pdk.written()))?
+            .subcircuits
+            .keys()
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        for c in &pdk.simulation.mismatch_cells {
+            pdk_subcircuits.insert(c.cell.to_ascii_lowercase());
+        }
+
         Ok(Self {
             dealer,
             parameters,
@@ -119,7 +129,14 @@ impl<'a> Mismatch<'a> {
             units,
             origins: HashMap::new(),
             extracted,
+            pdk_subcircuits,
         })
+    }
+
+    /// Whether `name` matches any PDK subcircuit cell name (case-insensitively,
+    /// as SPICE folds subcircuit names).
+    pub fn is_pdk_subcircuit(&self, name: &str) -> bool {
+        self.pdk_subcircuits.contains(&name.to_ascii_lowercase())
     }
 
     pub fn varies(&self, cell: &str) -> bool {
@@ -397,6 +414,12 @@ pub fn per_instance(
             if modules.contains_key(name.as_str()) {
                 return Err(format!(
                     "{} at {path} would be {name}, a module of the circuit",
+                    module.name,
+                ));
+            }
+            if mismatch.is_pdk_subcircuit(&name) {
+                return Err(format!(
+                    "{} at {path} would be {name}, a subcircuit of the PDK",
                     module.name,
                 ));
             }
@@ -739,45 +762,60 @@ pub fn flattened(
     fn walk(
         name: &str,
         path: &mut Vec<String>,
+        visiting: &mut HashSet<String>,
         written: &HashMap<String, Vec<(String, String)>>,
         placed: &HashMap<String, String>,
         cell_devices: &HashMap<String, Vec<String>>,
         found: &mut Vec<String>,
-    ) {
-        let Some(entries) = written.get(name) else {
-            return;
-        };
-        for (spice, cell) in entries {
-            let is_x = spice.starts_with('X') || spice.starts_with('x');
-            if is_x && let Some(sub_mod) = placed.get(&cell.to_ascii_lowercase()) {
-                path.push(spice.to_ascii_lowercase());
-                walk(sub_mod, path, written, placed, cell_devices, found);
-                path.pop();
-            } else if is_x {
-                // The devices of a PDK's cell, inside the instances and the
-                // cell's own, by ngspice's flat names (`deck_words::flat`).
-                let mut within = path.clone();
-                within.push(spice.to_ascii_lowercase());
-                if let Some(devs) = cell_devices.get(&cell.to_ascii_lowercase()) {
-                    for d in devs.iter().filter(|d| !d.is_empty()) {
-                        found.push(deck_words::flat(d, &within));
+    ) -> Result<(), String> {
+        if !visiting.insert(name.to_string()) {
+            return Err(format!("subcircuit {name} instantiates itself recursively"));
+        }
+        if let Some(entries) = written.get(name) {
+            for (spice, cell) in entries {
+                let is_x = spice.starts_with('X') || spice.starts_with('x');
+                if is_x && let Some(sub_mod) = placed.get(&cell.to_ascii_lowercase()) {
+                    path.push(spice.to_ascii_lowercase());
+                    walk(
+                        sub_mod,
+                        path,
+                        visiting,
+                        written,
+                        placed,
+                        cell_devices,
+                        found,
+                    )?;
+                    path.pop();
+                } else if is_x {
+                    // The devices of a PDK's cell, inside the instances and the
+                    // cell's own, by ngspice's flat names (`deck_words::flat`).
+                    let mut within = path.clone();
+                    within.push(spice.to_ascii_lowercase());
+                    if let Some(devs) = cell_devices.get(&cell.to_ascii_lowercase()) {
+                        for d in devs.iter().filter(|d| !d.is_empty()) {
+                            found.push(deck_words::flat(d, &within));
+                        }
                     }
+                } else if path.is_empty() || !spice.is_empty() {
+                    found.push(deck_words::flat(spice, path.as_slice()));
                 }
-            } else if path.is_empty() || !spice.is_empty() {
-                found.push(deck_words::flat(spice, path.as_slice()));
             }
         }
+        visiting.remove(name);
+        Ok(())
     }
 
     let mut path = Vec::new();
+    let mut visiting = HashSet::new();
     walk(
         &package.top,
         &mut path,
+        &mut visiting,
         written,
         &placed,
         cell_devices,
         &mut found,
-    );
+    )?;
     Ok(found)
 }
 

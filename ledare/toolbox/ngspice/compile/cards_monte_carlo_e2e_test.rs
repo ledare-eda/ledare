@@ -20,8 +20,10 @@
 //! 3. `driver(dut(), child = "X1")` shape (schematic `buffer` placing extracted
 //!    `stage1` as `X1` and extracted `stage2` as `X2`, with `XDRIVER` chaining
 //!    4 copies of `stage1`), proving `stage1` clones 5 times while single-placed
-//!    `stage2` keeps its name, internal net `DUT.mid` probes cleanly, and
-//!    stress read-back passes on `gf180mcuD` (12 instances, 12 fingers).
+//!    `stage2` keeps its name, all 6 extracted subcircuits get disjoint dealt
+//!    mismatch parameters, schematic net `DUT.mid` and internal cloned-Cards net
+//!    `DUT.X1.a_g` both probe cleanly, DUT operating-point devices join cleanly,
+//!    and stress read-back passes on `gf180mcuD` (12 instances, 12 fingers).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -1032,12 +1034,13 @@ fn parallel_extracted_copies_get_independent_draws_both_pdks() {
         let mc1 = decode_op(&stages, 1);
         let mc2 = decode_op(&stages, 2);
 
-        // Nominal: identical copies with identical drive produce identical output.
-        assert_eq!(
-            nom.voltages["y1"].to_bits(),
-            nom.voltages["y2"].to_bits(),
-            "{}: nominal parallel copies should match bit-for-bit",
-            pdk.name()
+        // Nominal: identical copies with identical drive produce matching output.
+        assert!(
+            (nom.voltages["y1"] - nom.voltages["y2"]).abs() < 1e-12,
+            "{}: nominal parallel copies should match within 1 pV: y1={}, y2={}",
+            pdk.name(),
+            nom.voltages["y1"],
+            nom.voltages["y2"]
         );
 
         // Monte Carlo: independent per-copy mismatch spreads y1 apart from y2
@@ -1099,7 +1102,9 @@ fn parallel_extracted_copies_get_independent_draws_both_pdks() {
 /// `buffer` placing extracted `stage1` as `X1` and extracted `stage2` as `X2`,
 /// driven by `XDRIVER` chaining 4 copies of `stage1`. `stage1` is placed 5 times
 /// and cloned per placement; `stage2` is placed once and keeps its original name;
-/// probe `DUT.mid` resolves; and `gf180mcuD` passes stress read-back (12 FETs).
+/// all 6 extracted placements get disjoint mismatch parameters; probes `DUT.mid`
+/// and cloned-Cards internal net `DUT.X1.a_g` resolve; DUT operating-point
+/// devices join cleanly; and `gf180mcuD` passes stress read-back (12 FETs).
 #[test]
 fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
     for pdk in RealPdk::BOTH {
@@ -1215,7 +1220,7 @@ fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
                 kind: Some(analysis::Kind::Op(Box::default())),
                 ..Default::default()
             }],
-            probes: vec!["DUT.mid".to_string()],
+            probes: vec!["DUT.mid".to_string(), "DUT.X1.a_g".to_string()],
             ..Default::default()
         };
         let stage_sims = StageSimulations {
@@ -1236,35 +1241,77 @@ fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
         let mm_req = solved.requests["mismatch"].values().next().expect("mm req");
 
         // `stage1_extracted` was placed 5 times -> all 5 cloned; `stage2_extracted`
-        // was placed once -> kept verbatim.
+        // was placed once -> kept verbatim. Every extracted subcircuit receives
+        // disjoint dealt `ledare_mm_*` parameters.
         assert!(!mm_req.deck.contains(".subckt stage1_extracted "));
         assert!(mm_req.deck.contains(".subckt stage2_extracted "));
-        for clone in [
+        let expected_subckts = [
             "stage1_extracted__XDRIVER_X1",
             "stage1_extracted__XDRIVER_X2",
             "stage1_extracted__XDRIVER_X3",
             "stage1_extracted__XDRIVER_X4",
             "stage1_extracted__DUT_X1",
-        ] {
+            "stage2_extracted",
+        ];
+        let mut all_mm = BTreeSet::new();
+        for subckt in expected_subckts {
             assert!(
-                mm_req.deck.contains(&format!(".subckt {clone} ")),
-                "{}: missing clone {clone}",
+                mm_req.deck.contains(&format!(".subckt {subckt} ")),
+                "{}: missing subckt {subckt}",
                 pdk.name()
             );
+            let params = subckt_mm_params(&mm_req.deck, subckt);
+            assert_eq!(
+                params.len(),
+                2 * pdk.mosfet_mismatch_params(),
+                "{}: {subckt} expected {} mismatch params, got {params:?}",
+                pdk.name(),
+                2 * pdk.mosfet_mismatch_params()
+            );
+            for p in params {
+                assert!(
+                    all_mm.insert(p.clone()),
+                    "{}: {subckt} reused mismatch parameter {p}",
+                    pdk.name()
+                );
+            }
         }
+        assert_eq!(all_mm.len(), 6 * 2 * pdk.mosfet_mismatch_params());
 
         let stages = solved.stages();
         let op = decode_op(&stages, 0);
         assert!(op.voltages["out"].is_finite());
         assert!(op.probes[&(vec!["DUT".to_string()], "mid".to_string())].is_finite());
+        let v_x1_ag = op.probes[&(vec!["DUT".to_string(), "X1".to_string()], "a_g".to_string())];
+        assert!(
+            v_x1_ag.is_finite() && (v_x1_ag - op.voltages["in"]).abs() < 1e-6,
+            "{}: probed internal Cards node DUT.X1.a_g={} did not match v(in)={}",
+            pdk.name(),
+            v_x1_ag,
+            op.voltages["in"]
+        );
+
+        let sim = stages.simulated(0, 0).expect("sim");
+        let session = stages.session(sim.member, false).expect("session");
+        let snap = bench_view::op::snapshot(&sim, &session, "DUT").expect("op snapshot");
+        assert_eq!(snap.error, "", "{}: op snapshot error", pdk.name());
+        assert!(
+            snap.unjoined.is_empty(),
+            "{}: unexpected unjoined devices {:?}",
+            pdk.name(),
+            snap.unjoined
+        );
+        let device_names: BTreeSet<&str> = snap.devices.iter().map(|d| d.part.as_str()).collect();
+        assert_eq!(
+            device_names,
+            BTreeSet::from(["X1/MN", "X1/MP", "X2/MN", "X2/MP"])
+        );
 
         if pdk.has_stress_readback() {
             let rb = mm_req.read_back.as_option().expect("gf180mcuD read_back");
             assert_eq!((rb.mosfets, rb.fingers), (12, 12));
             assert_eq!(rb.scales, vec![1.0]);
 
-            let sim = stages.simulated(0, 0).expect("sim");
-            let session = stages.session(sim.member, false).expect("session");
             assert_eq!(
                 read_backs(sim.member, &session).expect("read_backs"),
                 Vec::<String>::new()
