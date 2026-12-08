@@ -240,6 +240,47 @@ test("a line of groups that a check left out is not checked, never an error", as
   assert.ok(shown.includes("not checked"), shown.join(" | "));
 });
 
+test("a reduction that reads no measure says the conditions that it reads, not calls", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  // The greatest temperature of the test, which reads the condition alone.
+  data.tests.response.e.hottest = expectation(
+    [],
+    "at_most",
+    'greatest(condition().temperature, over = "temperature") at most 150 °C',
+  );
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    const measuredCell = gain.c.find((c) => "v" in c);
+    lines.push({
+      ...gain,
+      l: "hottest",
+      e: "hottest",
+      rk: lines.length,
+      w: -1,
+      p: 1,
+      c: [],
+      gr: [
+        {
+          n: "over temperature",
+          cs: [0, 1],
+          c: { ...measuredCell, t: "125", mt: "+25 K", ok: 1, or: 1 },
+        },
+      ],
+      wg: 0,
+      rd: [
+        "of the whole test (1 group)",
+        "the greatest over 2 points of temperature",
+      ],
+    });
+  }
+  const dom = await load(specView("a", "response/hottest@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const said = pane(root).querySelector(".repeats").textContent;
+  assert.ok(said.includes(", of the conditions "), said);
+  assert.ok(!said.includes("calls"), said);
+});
+
 // The report's order of nearest failing, as the page's data carries it
 // (each cell's `or`, results.rs's `worst_first`).
 unitView();
@@ -403,4 +444,74 @@ test("a line of groups draws a dot a group in its strip, the worst the group's",
       ["ss, over supply", true, true, null],
     ],
   );
+});
+
+test("a line of groups whose two-sided limit differs by group says by group, each dot its group's limit", async () => {
+  const { stripDescription } = await import("./js/strip.mjs");
+  const { limitText } = await import("./js/model.mjs");
+  // The proposal's current against a fixed lower bound and an upper one in
+  // proportion to the supply, at each corner and supply.
+  const cell = (v, hi) => ({
+    v: v - 30,
+    t: String(v),
+    lo: 30,
+    hi,
+    mg: v - 30,
+    mt: "+" + (v - 30),
+    ok: 1,
+  });
+  const row = {
+    mode: "margin",
+    test: "response",
+    lo: null,
+    hi: null,
+    nominal: -1,
+    o: null,
+    c: {
+      cells: [],
+      worst: -1,
+      groups: [
+        {
+          name: "tt, vdd 1.62 V, over temperature",
+          conditions: [0, 1],
+          cell: cell(31, 32.4),
+        },
+        {
+          name: "tt, vdd 1.98 V, over temperature",
+          conditions: [2, 3],
+          cell: cell(32, 39.6),
+        },
+      ],
+      worstGroup: 0,
+      unit: "dB",
+      mixed: "",
+    },
+  };
+  assert.equal(limitText(row), "by group");
+  const tips = stripDescription(row).dots.map((d) => d.tip);
+  assert.ok(tips[0].includes(", limit ") && tips[0].includes("32.4"), tips[0]);
+  assert.ok(tips[1].includes(", limit ") && tips[1].includes("39.6"), tips[1]);
+});
+
+test("a group's error is of its own expectation's line alone", async () => {
+  const { data } = await import("./js/context.mjs");
+  const { stageHasError } = await import("./js/model.mjs");
+  const prev = data.results;
+  data.results = {
+    s: {
+      err: [
+        ["response", "ss, over supply", "its member gives no value", "spread"],
+      ],
+    },
+  };
+  try {
+    const of = (e) => ({ test: "response", c: { line: { e } }, o: null });
+    assert.equal(stageHasError(of("spread"), "s"), true);
+    assert.equal(stageHasError(of("gain"), "s"), false);
+    // An error of no group is every line's of its test.
+    data.results.s.err.push(["response", "tt, -40 °C", "the solver gave up"]);
+    assert.equal(stageHasError(of("gain"), "s"), true);
+  } finally {
+    data.results = prev;
+  }
 });

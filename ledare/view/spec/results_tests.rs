@@ -1197,13 +1197,20 @@ mod join {
             .position(|l| l.label == "gain")
             .unwrap();
         assert_eq!(ranks[at_line].1, 0);
-        // A line of conditions keeps its worst group unset.
+        // A line of conditions keeps its worst group unset, and no cell of
+        // it holds the group's error, though the group's condition reads as
+        // one of the test's, at the typical passive corner.
         let high = results
             .lines
             .iter()
             .find(|l| l.label == "high")
             .expect("high");
         assert_eq!(high.worst_group, None);
+        assert!(
+            high.cells.iter().all(|c| c.error != "the type raised"),
+            "{:?}",
+            high.cells
+        );
     }
 
     #[test]
@@ -5351,5 +5358,53 @@ mod groups {
         assert!(of_line.contains("\"bm\":1"), "{of_line}");
         assert!(of_line.contains("\"rm\":null"), "{of_line}");
         assert!(!of_line.contains("\"rt\":"), "{of_line}");
+    }
+
+    #[test]
+    fn a_groups_error_is_of_its_own_expectations_line_alone() {
+        // The proposal's spread over temperature at each corner beside the
+        // gain at each condition, one test's: ss's group erred, the gain
+        // passes at every condition, so no line but the spread's errs.
+        let spec = spec(
+            "",
+            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"spread\"),\n",
+        );
+        let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
+            .into_iter()
+            .map(|(corner, t)| measured("response", "gain", corner, t, 34.0, 30.0))
+            .collect();
+        let spread = spread("spread", "tt", 1.8, &[0, 1], 1.0, 3.0);
+        let mut measurements = gains.clone();
+        measurements.push(spread.clone());
+        let found = view(
+            spec,
+            measurements,
+            vec![summary("gain", &gains), summary("spread", &[spread])],
+            vec![erred("spread", "ss", &[2, 3], "its member gives no value")],
+            Vec::new(),
+        );
+        let results = found.schematic.as_option().expect("results");
+        let (_, gain) = line(&found, "gain");
+        let (_, of) = line(&found, "spread");
+        assert!(crate::results::line_errors(results, gain).is_empty());
+        assert_eq!(crate::results::line_errors(results, of).len(), 1);
+        assert!(gain.cells.iter().all(|c| c.measured), "{:?}", gain.cells);
+        let words = crate::summary::render(&found);
+        assert!(said(&words, "gain").ends_with("; pass"), "{words}");
+        assert!(
+            said(&words, "spread")
+                .ends_with("; ERROR at ss, over temperature: its member gives no value"),
+            "{words}"
+        );
+        // The page's data carries the error's label, its fourth field.
+        let mut data = String::new();
+        crate::results_html::json(&found, &mut data, false);
+        let err = &data[data.find("\"err\":").expect("its errors")..];
+        assert!(
+            err.starts_with("\"err\":[[\"response\",")
+                && err.contains("\"its member gives no value\",\"spread\"]]"),
+            "{}",
+            &err[..err.len().min(200)]
+        );
     }
 }

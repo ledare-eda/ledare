@@ -503,12 +503,9 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         let value = worst
             .map(|cell| unit_text(&cell.text, &line.unit))
             .unwrap_or_else(|| "no value".to_string());
-        // Its test's errors in the report, which no line of it passes.
-        let erred: Vec<&proto::Problem> = results
-            .errors
-            .iter()
-            .filter(|e| e.test == line.test || e.test.strip_prefix("test_") == Some(&line.test))
-            .collect();
+        // Its test's errors in the report, which no line of it passes, of a
+        // group's its own expectation's alone.
+        let erred = crate::results::line_errors(results, line);
         let (limit, mut verdict) = line_words(line, &erred);
         if !line.checked
             && !crate::fill::line_has_error(line, &erred)

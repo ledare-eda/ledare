@@ -1161,6 +1161,24 @@ pub(crate) fn line_cells(line: &proto::Line) -> Vec<&proto::Cell> {
     }
 }
 
+/// The errors of `results` that `line` is of: its test's, but of a group's
+/// error, which records the label of the expectation held at the group
+/// (`Problem.label`), its own expectation's alone, as another's group is
+/// none of its, so that the summary and the fallback say no other line's.
+pub(crate) fn line_errors<'r>(
+    results: &'r proto::Results,
+    line: &proto::Line,
+) -> Vec<&'r proto::Problem> {
+    results
+        .errors
+        .iter()
+        .filter(|e| {
+            (e.test == line.test || e.test.strip_prefix("test_") == Some(&line.test))
+                && (e.label.is_empty() || e.label == line.expectation)
+        })
+        .collect()
+}
+
 /// Whether the measured cells of `line` (`line_cells`), a condition's or a
 /// group's, state more than one limit, as a limit by condition, or by
 /// group, does.
@@ -1493,12 +1511,14 @@ impl Filler<'_> {
             let at = |condition: &Recorded| -> Option<u32> {
                 recorded_identity(condition).and_then(|key| index.get(&key).copied())
             };
-            // The test's errors, by the conditions at which each stands.
+            // The test's errors, by the conditions at which each stands; a
+            // group's none, whose condition, as of a collapsed passive
+            // corner at the typical one's, may read as one of the test's.
             let mut errors: HashMap<u32, String> = HashMap::new();
             for error in report
                 .errors
                 .iter()
-                .filter(|e| same_test(&e.test, &test.name))
+                .filter(|e| same_test(&e.test, &test.name) && e.group_conditions.is_empty())
             {
                 if let Some(i) = error.condition.as_option().and_then(at) {
                     errors.entry(i).or_insert_with(|| error.message.clone());
@@ -1952,6 +1972,7 @@ impl Filler<'_> {
                     .and_then(|c| reading::words::describe_condition(c).ok())
                     .unwrap_or_default(),
                 message: error.message.clone(),
+                label: error.label.clone(),
                 ..Default::default()
             })
             .collect();

@@ -508,6 +508,9 @@ message Problem {
   string test = 1;
   string condition = 2;
   string message = 3;
+  // Of a group's error, the label of the expectation held at the group
+  // (`TestError.label`), whose line alone it is of; empty of any other.
+  string label = 4;
 }
 
 // What a call's measurement returned: its result message's fields, each a

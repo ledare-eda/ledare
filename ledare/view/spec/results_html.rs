@@ -507,11 +507,17 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             }
             let _ = write!(
                 out,
-                "[{},{},{}]",
+                "[{},{},{}",
                 js(e.test.strip_prefix("test_").unwrap_or(&e.test)),
                 js(&display::text(&e.condition)),
                 js(&e.message)
             );
+            // Of a group's error, the label of its expectation, whose line
+            // alone it is of; none of any other, whose data keeps its bytes.
+            if !e.label.is_empty() {
+                let _ = write!(out, ",{}", js(&e.label));
+            }
+            out.push(']');
         }
         let notes: Vec<String> = results
             .notes

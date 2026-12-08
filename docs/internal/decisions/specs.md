@@ -5705,13 +5705,21 @@ other line any of them, so that every view of no such line keeps its bytes; the
 page (js/model.mjs) reads a line of groups as no condition's cells, its `worst`
 none and its worst group apart, so that what draws a line by its conditions
 draws none of it, while its row, its readout and its limit read its worst group,
-its strip draws a dot a group, of no id, which says itself on hover and chooses
-nothing, and its pane says what it reduces and each group, its value, its margin
-and the conditions of the calls that it reads; a group that erred errs its line,
-with its name and why, in its row, the text summary, the page's fallback and the
-tightness ranking alike, though no group measured (results.rs, `erred_groups`).
-The text summary, the page's fallback and the tightness ranking read a line of
-groups' worst group's cell and name by the same rule as a condition's
+a two-sided limit that differs by group "by group", its strip draws a dot a
+group, of no id, which says itself on hover and chooses nothing, and its pane
+says what it reduces and each group, its value, its margin and the conditions of
+the calls that it reads, or of an expectation that reads no measure, as a
+reduction of `condition().temperature` reads no call, the conditions that it
+reads; a group that erred errs its line, with its name and why, in its row, the
+text summary, the page's fallback and the tightness ranking alike, though no
+group measured (results.rs, `erred_groups`); and a group's error, which carries
+its expectation's label through the view (`Problem.label`, the page's data's
+error's fourth field, of a group's error alone), is of its own line alone, in
+the summary's verdict, the fallback and the page (results.rs, `line_errors`),
+and of no condition's cell, as another expectation's group is none of a line's,
+and a group's condition, as of a collapsed passive corner, may read as one of
+the test's. The text summary, the page's fallback and the tightness ranking read
+a line of groups' worst group's cell and name by the same rule as a condition's
 (results.rs, `worst_of`, `line_cells`), the fallback the worst group's name
 beside the line's, a limit that differs by group the worst group's, said to be
 that, "limit by group, ≤ 5.94 uA at the worst", and a line of groups is judged

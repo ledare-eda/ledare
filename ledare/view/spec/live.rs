@@ -547,13 +547,7 @@ pub fn fallback(view: &BenchView) -> Markup {
                     };
                     display::text(text)
                 };
-                let erred: Vec<&crate::proto::Problem> = results
-                    .errors
-                    .iter()
-                    .filter(|e| {
-                        e.test == line.test || e.test.strip_prefix("test_") == Some(&line.test)
-                    })
-                    .collect();
+                let erred = crate::results::line_errors(results, line);
                 let (worst_text, worst_tip) = match worst {
                     _ if !groups_erred.is_empty() => ("✕ error".to_string(), None),
                     Some(c) => (

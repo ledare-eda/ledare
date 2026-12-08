@@ -248,10 +248,14 @@ export function worstCellOf(view) {
 }
 
 // A line of groups in words: what it reduces, then each group, its value
-// and margin, and the conditions whose calls it reads.
+// and margin, and the conditions whose calls it reads, or of a reduction
+// that reads no measure, as of `condition().temperature`, which reads no
+// call, the conditions that it reads.
 export function groupsText(row) {
   const view = row.c;
   if (!view || !view.groups) return "";
+  const calls = !!(row.spec && row.spec.m && row.spec.m.length);
+  const at = calls ? ", of the calls at " : ", of the conditions ";
   const said = view.reduced.length
     ? capital(view.reduced[0]) +
       (view.reduced.length > 1 ? ": " + view.reduced.slice(1).join("; ") : "") +
@@ -273,7 +277,7 @@ export function groupsText(row) {
       (group.name || "the whole test") +
       ": " +
       value +
-      (where ? ", of the calls at " + where : "") +
+      (where ? at + where : "") +
       "."
     );
   });
@@ -423,7 +427,8 @@ export function limitOf(cell, unit) {
 }
 
 // The limit in the table: its bounds, or where they differ between
-// conditions which side they are on.
+// conditions, or of a line of groups between groups, which side they are
+// on.
 export function limitText(row) {
   if (!row.c && !row.o) return row.spec ? row.spec.lim || "" : "";
   if (row.mode === "holds") return "holds true";
@@ -441,7 +446,9 @@ export function limitText(row) {
     if (first.lo !== null && first.hi !== null)
       return cells.every((c) => Math.abs(c.lo + c.hi) <= 1e-9 * Math.abs(c.hi))
         ? "±" + span(cells.map((c) => c.hi))
-        : "by condition";
+        : view.groups
+          ? "by group"
+          : "by condition";
     return first.lo !== null
       ? "≥ " + span(cells.map((c) => c.lo))
       : "≤ " + span(cells.map((c) => c.hi));
@@ -583,8 +590,13 @@ export function stageHasError(row, stage) {
   if (!row || !stage) return false;
   const errors =
     (data.results && data.results[stage] && data.results[stage].err) || [];
+  // A group's error, which carries its expectation's label, is of that
+  // expectation's line alone (results.rs, `line_errors`).
+  const own = (row.c || row.o || { line: {} }).line.e || null;
   return errors.some(
-    ([test]) => test === row.test || test === "test_" + row.test,
+    ([test, , , label]) =>
+      (test === row.test || test === "test_" + row.test) &&
+      (!label || label === own),
   );
 }
 
