@@ -209,6 +209,32 @@ class CopyTest(unittest.TestCase):
             (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
             (self.spice / "lib.spice").write_text(_LIBRARY)
 
+        # An external included helper whose card is a `.lib` reference to a
+        # library outside the copied models is refused (so it cannot load a
+        # reserved subcircuit uninspected at simulation time).
+        external_lib = self.root / "external.lib"
+        external_lib.write_text(
+            ".lib tt\n.SUBCKT LEDARE_CARDS__inverter__dut a y\nR0 a y 2k\n.ends\n.endl tt\n"
+        )
+        outside.write_text(f'.lib "{external_lib}" tt\n')
+        for rel, card in (
+            ("corners/tt.spice", f'.include "{outside}"\n'),
+            (
+                "lib.spice",
+                f'.lib tt\n.include "{outside}"\n.endl tt\n',
+            ),
+        ):
+            with self.subTest(outside_lib_via=rel):
+                (self.spice / rel).write_text(card)
+                with self.assertRaisesRegex(
+                    ModelsError,
+                    r"outside_helper\.spice: .*library directive in an included file "
+                    r"outside the copied models",
+                ):
+                    copy(self.root, "pdk", self.output)
+            (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
+            (self.spice / "lib.spice").write_text(_LIBRARY)
+
         # Subcircuits not starting with `ledare_cards__` are still accepted.
         (self.spice / "corners" / "tt.spice").write_text(
             ".subckt ledare_other a y\n.ends\n.subckt ledare_cards_other a y\n.ends\n"

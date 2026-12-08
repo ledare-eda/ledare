@@ -48,11 +48,12 @@ modules of cards under Monte Carlo (ledare/toolbox/ngspice/compile/netlister.rs)
 from __future__ import annotations
 
 import argparse
+import os
 import posixpath
 import re
 import shutil
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from ledare.pdk import estimate_part_pb2, pdk_pb2, section_files
@@ -136,10 +137,20 @@ def _refuse_options(reading: model_cards.Reading, name: str) -> None:
 _RESERVED_SUBCIRCUIT_PREFIX = "ledare_cards__"
 
 
-def _refuse_reserved_subcircuits(cards: Sequence[model_cards.Card]) -> None:
+def _refuse_reserved_subcircuits(
+    cards: Sequence[model_cards.Card], copied: Collection[Path]
+) -> None:
     """Refuses any `.subckt` card in `cards` whose name starts with
-    `_RESERVED_SUBCIRCUIT_PREFIX` (ignoring ASCII case)."""
+    `_RESERVED_SUBCIRCUIT_PREFIX` (ignoring ASCII case), and any `.lib...` card
+    in an included file outside `copied` (which `sections.split` did not
+    validate or expand)."""
     for card in cards:
+        if card.command.startswith(".lib") and card.file not in copied:
+            raise ModelsError(
+                f"{card.file}: {card.text.strip()} is a library directive in an "
+                "included file outside the copied models, which Ledare's model "
+                "copies don't allow"
+            )
         if card.command != ".subckt":
             continue
         words = card.text.split()
@@ -268,14 +279,19 @@ def copy(
         # Read every copied model file with `own=False` after section splits and
         # reference checks so `.subckt` definitions reached through relative or
         # absolute `.include` directives (even outside `model_files()`) are
-        # checked too.
+        # checked too, and any unvalidated `.lib` directive in an external
+        # included helper is refused.
+        copied = {
+            Path(os.path.normpath(str((output / name).absolute()))) for name in written
+        }
         _refuse_reserved_subcircuits(
             model_cards.read(
                 [output / name for name in names],
                 behaviour,
-                kinds=(".subckt",),
+                kinds=(".subckt", ".lib"),
                 own=False,
-            )
+            ),
+            copied,
         )
 
 
