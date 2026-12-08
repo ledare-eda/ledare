@@ -346,14 +346,17 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
       straight) and on internal pitches (`640 nm` vs `520 nm`, causing
       `mos.rs:1764-1771`'s joined head reflection to draw two misaligned cut
       arrays `15 nm` apart).
-    - Even when the axis-facing group is straight (`last.width >= butted_pad_h`,
-      e.g., a mirrored `gf180mcuD` butted row with `385 385 ~ 830 nm` groups per
-      half whose unmarked `385`–`385` boundary shares diffusion on only one
-      half), the ordinary half would emit `830 nm` shared-axis cuts at
-      `y = 70–290` and `540–760 nm` while the butted half emits one centered cut
-      at `y = 305–525 nm`. All three survive `unique(shapes)` at `x = 0`,
-      leaving `15 nm` gaps against the `250 nm` minimum (`CO.2a`), and splitting
-      gate heads does not resolve those source/drain cuts.
+    - Even when the axis-facing group is straight (`last.width >= butted_pad_h`)
+      —and even when **no flared pad is emitted anywhere in the row** because
+      every narrow finger sits between two Case A steps (e.g., a mirrored
+      `gf180mcuD` butted row with `385 385 ~ 830 nm` or `500 500 ~ 385 ~ 830 nm`
+      groups per half, bulk-facing outer ends, and an unmarked first boundary
+      sharing diffusion on only one half)—the ordinary half would emit `830 nm`
+      shared-axis cuts at `y = 70–290` and `540–760 nm` while the butted half
+      emits one centered cut at `y = 305–525 nm`. All three survive
+      `unique(shapes)` at `x = 0`, leaving `15 nm` gaps against the `250 nm`
+      minimum (`CO.2a`), and splitting gate heads does not resolve those
+      source/drain cuts.
     - Moreover, even with equal horizontal spans, if the ordinary half still
       contains an isolated ordinary group whose contacts sit lower than the
       butted half's `420 nm` pads (e.g., an isolated ordinary `385 nm` middle
@@ -361,14 +364,19 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
       `420 nm` pads), the two halves would compute `head_contact_top` `20 nm`
       apart vertically and emit overlapping joined-head cut arrays that `unique`
       cannot deduplicate. Therefore, before calling `placed_halves` or
-      `mos_row`:
+      `mos_row`, define `newly_admitted` as whether **either half contains any
+      group narrower than its run's straight contacted minimum**
+      (`g.width < pad_h_for(butted_runs.contains(&runs[k]))`, i.e., any row that
+      would have been refused by the pre-proposal straight-width check at
+      `mos.rs:1323-1336`—covering flared-axis rows, flared-off-axis rows such as
+      `385 385 ~ 830 nm`, and Case A-only rows such as `500 500 ~ 385 ~ 830 nm`,
+      while remaining `false` for every previously valid all-straight row such
+      as a mixed-run `830 ~ 500 nm` row):
     1. **Scoped `axis_butted` and `axis_matched` propagation:** Whenever
-       `axis == "shared"` AND **either half has any flared region** (i.e., any
-       newly supported flared row—whether the axis-facing group itself is flared
-       or straight—while all-straight mirrored rows such as a mixed-run
-       `830 ~ 500 nm` row have zero flared regions on either half and are
-       preserved bit-for-bit, keeping the ordinary half's `830 nm` 2-contact
-       column untouched), `build_halves` computes
+       `axis == "shared"` AND `newly_admitted` is true (preserving every
+       previously valid all-straight mirrored row such as `830 ~ 500 nm`
+       bit-for-bit, keeping the ordinary half's `830 nm` 2-contact column
+       untouched), `build_halves` computes
        `axis_butted = left_last_in_butted_run || right_last_in_butted_run` and
        `axis_matched = last.matched || image_last.matched`, propagates
        `axis_butted` to **both** halves' entire axis-touching diffusion run (via
@@ -380,11 +388,12 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
        island), and both halves emit identical symmetric central `base`,
        optional `pad`, `contact`, and `strap` shapes centered at `x = 0` after
        shifting by `-half.end` (including straight axis groups such as `830 nm`
-       in `385 385 ~ 830 nm`, where both halves emit the single centered
-       `y = 305–525 nm` cut and `unique(shapes)` deduplicates it cleanly).
+       in `385 385 ~ 830 nm` and `500 500 ~ 385 ~ 830 nm`, where both halves
+       emit the single centered `y = 305–525 nm` cut and `unique(shapes)`
+       deduplicates it cleanly).
     2. **Unified joined-head geometry (horizontal and vertical):** When
-       `options.join` is true and either half has any flared region,
-       `build_halves` computes one shared
+       `options.join` is true and `newly_admitted` is true, `build_halves`
+       computes one shared
        `head_contact_top = left_head_contact_top.min(right_head_contact_top)`
        (the stricter/lower clearance of the two halves) and passes it to both
        halves via `RowOptions`, AND verifies that the **full** reflected
@@ -552,12 +561,14 @@ recording their bounding rectangles in `active` for `Row.active`:
        ordinary with cut at `y = 240–460 nm`, or `220 ~ 830 nm` butted with cut
        at `y = 305–525 nm`), the matched finger's channel touches only `narrow`,
        so both checks must reach `wide`'s contact through same-net diffusion:
-       - In `matched_cuts.rs` (`finger_lands:143-194`, `cuts:248`), for each
+       - In `matched_cuts.rs` (`finger_lands:143-194`, `cuts:244-255`), for each
          channel-adjacent non-empty-net `"diff"` rectangle `r`
          (`r.touches(c) && !r.overlaps(c)`), first check whether `r` directly
-         overlaps any cut on a `cut_layer` whose `below` contains `"diff"` (as
-         today). **Only when `r` directly overlaps zero cuts**, expand `r` to
-         its connected same-net `"diff"` piece via
+         overlaps any **same-net** cut on a `cut_layer` whose `below` contains
+         `"diff"` (using the exact same `nets.of(layers, &cut_layer.name, net)`
+         and `c.overlaps(rect)` predicate as `cuts` at lines `248–254`). **Only
+         when `r` directly overlaps zero same-net cuts**, expand `r` to its
+         connected same-net `"diff"` piece via
          `cut_connections::pieces(&diff_rects, &diff_nets)`—mirroring `"poly"`
          at lines `146–154`. Because channels carry `net == ""` and butted taps
          are drawn on `"tap"` (`mos.rs:992`), same-net `"diff"` pieces stay
@@ -758,14 +769,15 @@ message FlaredSourceDrain {
    single-source effective flared dimensions in `mos.rs` and `rows` (ordinary
    and `butted=True`, matched groups, `dummies > 0` with `butted=True` and odd
    single-side butts, `axis="shared"` propagating `axis_butted` and
-   `axis_matched` across any newly supported flared row's axis-touching run with
-   unified joined-head geometry and `axis="gap"`, flipped `sd="down"`,
-   unequal-width `~` and `.` joins in both orientations under default /
-   `least_spaces(layers="poly")` / `least_spaces(layers="diff")`, bare
-   uncontacted joins, `head_contact_top` preserving straight rows,
-   `head_spacing`, `row.top`, flared-only `untaken_pads` growth box preserving
-   straight stepped rows, `finish::unbutted` outer-edge `x0`/`x1` check,
-   `matched_cuts::finger_lands` zero-direct-cut same-net `"diff"` fallback,
+   `axis_matched` across any newly admitted mirrored row's axis-touching run
+   (including Case A-only rows) with unified joined-head geometry and
+   `axis="gap"`, flipped `sd="down"`, unequal-width `~` and `.` joins in both
+   orientations under default / `least_spaces(layers="poly")` /
+   `least_spaces(layers="diff")`, bare uncontacted joins, `head_contact_top`
+   preserving straight rows, `head_spacing`, `row.top`, flared-only
+   `untaken_pads` growth box preserving straight stepped rows,
+   `finish::unbutted` outer-edge `x0`/`x1` check, `matched_cuts::finger_lands`
+   zero-direct-cut same-net `"diff"` fallback,
    `matching_measures::contact_places` `on.is_empty()` same-net diffusion
    fallback, and `mos::narrow_fingers` enforcing `w >= tech.width("diff")`).
    Update width-refusal fixtures and the two StrongARM size-variant goldens;
@@ -777,22 +789,26 @@ message FlaredSourceDrain {
    (`220 ~ 830 nm` butted and `220 ~ 700 nm` ordinary, verifying direct net
    assignment on both `[wide, narrow]` rectangles without `regions_diff`
    failing, shared-cut ownership and deliberate under-enclosure detection in
-   `matched_cuts`, and exact `matching` values—`count = 1`, `offset = 240 nm`
-   ordinary / `305 nm` butted, `widest = 220 nm`, and exact gate-to-cut
-   distances—when the `220 nm` device is matched and the wider neighbor is
-   unmatched), an untaken outer contact on `220 nm` `gf180mcuD`, a straight
-   `420 ~ 1500 nm` `untaken_pads`, `matching`, and `matched_cuts` preservation
-   regression (both narrow-only matched and both-matched with narrow sorting
-   first), a mixed-run 3-finger `385 nm` `axis="shared"` row with joined gate
-   head—both with matching head heights and with an isolated ordinary `385 nm`
-   middle group on one half creating a `20 nm` `head_contact_top`
-   difference—built via an unmarked asymmetric net boundary and bulk-facing
-   outer ends on both halves, a mixed-run flared row with a straight shared axis
-   (`385 385 ~ 830 nm` with an unmarked `385`–`385` boundary sharing on only one
-   half, verifying a single deduplicated centered `830 nm` shared-axis cut at
-   `y = 305–525 nm`), a straight mirrored `830 ~ 500 nm` mixed-run regression
-   verifying the ordinary half's `830 nm` group keeps 2 contacts, and the
-   `830 nm` `gf180mcuD` straight butted `head_contact_top` boundary).
+   `matched_cuts`, and exact `matching` values on default-spacing fixtures with
+   one `280 nm`-long finger per group and shared gate net (no added
+   `head_spacing` constraint)—`count = 1`, `offset = 240 nm` ordinary / `305 nm`
+   butted, `widest = 220 nm`, and nearest = farthest gate-to-cut distance
+   `225 nm` ordinary / `260 nm` butted—when the `220 nm` device is matched and
+   the wider neighbor is unmatched), an untaken outer contact on `220 nm`
+   `gf180mcuD`, a straight `420 ~ 1500 nm` `untaken_pads`, `matching`, and
+   `matched_cuts` preservation regression (both narrow-only matched and
+   both-matched with narrow sorting first), a mixed-run 3-finger `385 nm`
+   `axis="shared"` row with joined gate head—both with matching head heights and
+   with an isolated ordinary `385 nm` middle group on one half creating a
+   `20 nm` `head_contact_top` difference—built via an unmarked asymmetric net
+   boundary and bulk-facing outer ends on both halves, mixed-run newly admitted
+   rows with a straight shared axis (both `385 385 ~ 830 nm` and the Case A-only
+   `500 500 ~ 385 ~ 830 nm` with bulk-facing outer ends and an unmarked first
+   boundary sharing on only one half, verifying a single deduplicated centered
+   `830 nm` shared-axis cut at `y = 305–525 nm`), a straight mirrored
+   `830 ~ 500 nm` mixed-run regression verifying the ordinary half's `830 nm`
+   group keeps 2 contacts, and the `830 nm` `gf180mcuD` straight butted
+   `head_contact_top` boundary).
 2. **Step 2 — Descriptor `DeviceClass.flared_source_drain` and pre-layout
    `spice_writer.rs`:** Add `FlaredSourceDrain` on `DeviceClass` in `pdk.proto`
    and populate it on `gf180mcuD.txtpb`'s `core` class only (leaving
@@ -810,14 +826,14 @@ message FlaredSourceDrain {
    - Boundary widths (`220, 225, 300, 355, 360, 415, 420 nm`), NMOS and PMOS,
      ordinary and `butted=True`, odd multi-finger and left-only/right-only
      butts, `dummies > 0` + `butted=True` + `matched=True`, mixed-run 3-finger
-     `385 nm` `axis="shared"` with joined gate head, mixed-run
-     `385 385 ~ 830 nm` straight-axis flared row (mandatory DRC clean in
-     `rows_check_test.py` with the deduplicated centered `830 nm` shared-axis
-     cut at `y = 305–525 nm`), untaken outer contact (`M1.3`), `~` and `.`
-     stepped joins (including `220 ~ 830 nm` butted, `220 ~ 700 nm` ordinary,
-     and `385 ~ 890 nm` butted), bare uncontacted joins, `least_spaces`,
-     `sd="down"`, opposite-implant neighbors, and a guard ring near the
-     tap-distance limit.
+     `385 nm` `axis="shared"` with joined gate head, mixed-run newly admitted
+     straight-axis rows (`385 385 ~ 830 nm` and Case A-only
+     `500 500 ~ 385 ~ 830 nm`, mandatory DRC clean in `rows_check_test.py` with
+     the deduplicated centered `830 nm` shared-axis cut at `y = 305–525 nm`),
+     untaken outer contact (`M1.3`), `~` and `.` stepped joins (including
+     `220 ~ 830 nm` butted, `220 ~ 700 nm` ordinary, and `385 ~ 890 nm` butted),
+     bare uncontacted joins, `least_spaces`, `sd="down"`, opposite-implant
+     neighbors, and a guard ring near the tap-distance limit.
    - Explicit mandatory DRC + guideline checks, `finish`, Netgen LVS,
      `_junctions` schematic-vs-extracted parity on canonical unbutted layouts,
      extracted `nrd`/`nrs` and `sa`/`sb` sanity checks, and finished-cell
@@ -834,14 +850,16 @@ message FlaredSourceDrain {
      `385 385 ~ 830 nm` mixed-run fixture, matching unchanged straight
      `420 ~ 830 nm` butted step behavior), `matching` (asserting exact contact
      counts, offsets, uncovered gate spans, and gate-to-cut distances on flared
-     outer ends and on a matched `220 nm` device sharing a Case A step with an
-     unmatched `700 nm` ordinary \[`count = 1`, `offset = 240 nm`,
-     `widest = 220 nm`, exact gate-to-cut gaps\] or `830 nm` butted
-     \[`count = 1`, `offset = 305 nm`, `widest = 220 nm`, exact gate-to-cut
-     gaps\] neighbor, plus unchanged straight `420 ~ 1500 nm` stepped behavior),
-     `matched_cuts` (asserting outer contact ownership and shared-cut ownership
-     on matched `220 ~ 700 nm` ordinary / `220 ~ 830 nm` butted steps where the
-     wider neighbor is unmatched, negative fixtures with deliberate
+     outer ends and on default-spacing fixtures with one `280 nm`-long finger
+     per group and shared gate net—no added `head_spacing` constraint—for a
+     matched `220 nm` device sharing a Case A step with an unmatched `700 nm`
+     ordinary \[`count = 1`, `offset = 240 nm`, `widest = 220 nm`, nearest =
+     farthest gate-to-cut gap `225 nm`\] or `830 nm` butted \[`count = 1`,
+     `offset = 305 nm`, `widest = 220 nm`, nearest = farthest gate-to-cut gap
+     `260 nm`\] neighbor, plus unchanged straight `420 ~ 1500 nm` stepped
+     behavior), `matched_cuts` (asserting outer contact ownership and shared-cut
+     ownership on matched `220 ~ 700 nm` ordinary / `220 ~ 830 nm` butted steps
+     where the wider neighbor is unmatched, negative fixtures with deliberate
      under-enclosure at both the outer contact and that shared Case A cut, and
      unchanged cut sets and owners on straight `420 ~ 1500 nm`—both when only
      `420 nm` is matched and when both are matched with `420 nm` sorting first),
