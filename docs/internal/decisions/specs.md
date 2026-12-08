@@ -3499,23 +3499,23 @@ value formulas of those, calling the three shared bound predicates in
 `ledare/spec/recording.rs` (`check_between_units`, `check_within_units`,
 `check_within_relative_target_unit`), and refuses a resolved bound-unit mismatch
 before anything simulates (even if a run might stop earlier for another reason
-before reaching that expectation); every other unit check is deferred to
-recording after simulating, where it runs if the expectation is reached.** The
-check runs once in `plan::plan` before any request is built (including
-in-process callers such as `data_run.calls` through `runner_extension.rs`), over
-the tests and resolved conditions that planning selects
-(`checked(spec, unsimulated, defers_layout)?.run`, `spec_formulas.expanded`,
-`resolve(&expanded, pdk)`), deduplicating each test's conditions by the unit
-tuple of only the swept axes read by that test's 3-predicate limits so large
-sweeps pay once per distinct relevant axis-unit tuple. When any limit is
-refused, `plan::plan` returns the limit refusals alone before per-measure
-planning. An operand is eligible iff it is not a crossing bound (`!each`),
-converts with `spec_format::tree(bound, true)` with no statistics and every
-literal formula (including aliases of earlier literal formulas) substituted in
-place (matching `Formulas::in_place`; inside a formula definition itself, only
-earlier literal formulas bound above it are substituted, matching
-`Formulas::new`), every name resolves to an exact unit — a non-population
-measure's non-crossed figure is typed from its declared unit via
+before reaching that expectation); every unit check that neither the static
+checker nor planning makes is deferred to recording after simulating, where it
+runs if the expectation is reached.** The check runs once in `plan::plan` before
+any request is built (including in-process callers such as `data_run.calls`
+through `runner_extension.rs`), over the tests and resolved conditions that
+planning selects (`checked(spec, unsimulated, defers_layout)?.run`,
+`spec_formulas.expanded`, `resolve(&expanded, pdk)`), deduplicating each test's
+conditions by the unit tuple of only the swept axes read by that test's
+3-predicate limits so large sweeps pay once per distinct relevant axis-unit
+tuple. When any limit is refused, `plan::plan` returns the limit refusals alone
+before per-measure planning. An operand is eligible iff it is not a crossing
+bound (`!each`), converts with `spec_format::tree(bound, true)` with no
+statistics and every literal formula (including aliases of earlier literal
+formulas) substituted in place (matching `Formulas::in_place`; inside a formula
+definition itself, only earlier literal formulas bound above it are substituted,
+matching `Formulas::new`), every name resolves to an exact unit — a
+non-population measure's non-crossed figure is typed from its declared unit via
 `spec_format::read_path(..., Across::Never)` where that unit is not `"any"`
 (with `reading.length` resolved to `"nm"`, matching `scope::length_of`,
 independent of how the static checker types exact lengths), a plain value
@@ -3642,10 +3642,11 @@ schematic beside its netlist, the protocol's `Annotated`, and a role kind of a
 schematic's device, for what one word reads).
 
 **A spec's expressions read the layout's coupling into a sensitive net,
-`layout().coupling["ibias"]`, a map by aggressor of the capacitance in F that
-the extracted block's wiring couples into the net, as dut's `coupling` gives it;
-and an expectation's value of the sum of several figures is `sum(...)` of one
-path across a collection, one measurement,
+`layout().coupling["ibias"]`, a map by aggressor of the capacitance that the
+extracted block's wiring couples into the net, as dut's `coupling` gives it
+(generated in F; a check uses the unit that the block under test states); and an
+expectation's value of the sum of several figures is `sum(...)` of one path
+across a collection, one measurement,
 `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`.**
 The mirror bank's spec bounds the coupling into its bias input from every
 aggressor, its Python's `sum(abs(c) for c in self.coupling("ibias").values())`.

@@ -787,12 +787,12 @@ spec(
   `"area": test(expect = [at_most(layout().area, r().max_area, label = "area")])`.
 - The layout's coupling into a sensitive net of the block's schematic, a bias
   port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
-  capacitance in F that the extracted block's wiring couples into it: a mirrored
-  net's less its image's, 0 of each aggressor before layout. A value of several
-  reads across it, by its aggressors sorted, `each(layout().coupling["ibias"])`,
-  and an expectation reads one aggressor's,
-  `layout().coupling["ibias"]["outa"]`; the run refuses a net that isn't
-  sensitive.
+  capacitance that the extracted block's wiring couples into it (generated in F;
+  a check uses the unit that the block under test states): a mirrored net's less
+  its image's, 0 of each aggressor before layout. A value of several reads
+  across it, by its aggressors sorted, `each(layout().coupling["ibias"])`, and
+  an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
+  the run refuses a net that isn't sensitive.
 - Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
   whole value: `each` holds each key's figure to the limit as a measurement of
   its own, labelled by its key in the label's `{}`; `every` holds every one to
@@ -921,11 +921,12 @@ spec(
   label as written (its template) rather than expanding `{}`. The same plan-time
   refusal applies where bench tests and characterization scripts plan a spec's
   tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a
-  run records cleanly, planning accepts. Every other unit check — including
-  required operands that read a table, keyed dict, crossing bound, statistic or
-  unset file field, `at_least` and `at_most` runtime unit checks, and
-  one-unit-per-label checks across expectations or conditions — is deferred to
-  recording after simulating, where it is checked if the expectation is reached.
+  run records cleanly, planning accepts. Every unit check that neither the
+  static checker nor planning makes — including required operands that read a
+  table, keyed dict, crossing bound, statistic or unset file field, `at_least`
+  and `at_most` runtime unit checks, and one-unit-per-label checks across
+  expectations or conditions — is deferred to recording after simulating, where
+  it is checked if the expectation is reached.
 
 ## Axes of the block's own
 
