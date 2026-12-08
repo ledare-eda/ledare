@@ -16,10 +16,13 @@ added `<name>_block_under_test_files` and `LedareBlockUnderTestFilesInfo` in
 attribute on layoutless `ledare_variant`, the pure-Rust splice program
 (`//ledare/spec/dut:splice`), report/summary/table wording, Starlark refusal
 tests, and the two dual-PDK specimens in `framework_tests/private/child_forms`,
-and Step 6 landed nested `"schematic"` child forms for form-carrying children
-with recursive splicing, Starlark tests, and the three-level dual-PDK specimen
-in `framework_tests/private/child_forms`; Steps 5 and 7 remain unbuilt
-([Steps](#steps); [Open](#open), 1). It does not wait on
+Step 5 added the `Children` toggle, recursive expandable box, schematic-instance
+badges, and plain-text summary in `ledare/view/spec`, and Step 6 landed nested
+`"schematic"` child forms for form-carrying children with recursive splicing,
+Starlark tests, and the three-level dual-PDK specimen (including verification
+view and summary coverage) in `framework_tests/private/child_forms`; only
+conditional Step 7 remains unbuilt ([Steps](#steps); [Open](#open), 1). It does
+not wait on
 [done/block_under_test_in_rust.md](done/block_under_test_in_rust.md), written
 the same day ([The splice](#the-splice)). The figures of this repository are of
 main `8d3e1dd98`; those of the downstream repository were read there on
@@ -718,9 +721,11 @@ network, good for gain and power and approximate for 12-bit settling.
    (placing `:buffer_stages_extracted` as `"schematic"` alongside
    `//blocks/inverter` as `"extracted"`, deduplicating the shared extracted
    inverter module, probing `DUT.XBUF.mid` and `DUT.n1`, running Monte Carlo
-   across both placements of the extracted inverter, and verifying `gf180mcuD`
-   stress read-back and sign-off table consistency). Durable decisions updated
-   in [specs.md](../internal/decisions/specs.md#the-runner) (and
+   across both placements of the extracted inverter, verifying `gf180mcuD`
+   stress read-back and sign-off table consistency, and exercising its real
+   verification view, nested Children box, and plain-text summary on both PDKs
+   and in jsdom). Durable decisions updated in
+   [specs.md](../internal/decisions/specs.md#the-runner) (and
    [specs.md](../internal/decisions/specs.md#area-power-and-delay)) and
    [blocks.md](../internal/decisions/blocks.md#all-blocks), and documented in
    [writing_a_block.md](../writing_a_block.md#variants) and

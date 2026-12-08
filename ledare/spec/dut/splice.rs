@@ -494,11 +494,6 @@ fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
         .filter(|f| f.unplaced && f.form == EnumValue::from(child_form::Form::SCHEMATIC))
         .map(|f| f.field.as_str())
         .collect();
-    let unplaced: Vec<&str> = forms
-        .iter()
-        .filter(|f| f.unplaced)
-        .map(|f| f.field.as_str())
-        .collect();
 
     let mut placed_parts = Vec::new();
     if !extracted.is_empty() {
@@ -518,27 +513,31 @@ fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
         placed_parts.push(format!("{} as {clause}", listed(&schematic)));
     }
 
+    let mut unplaced_parts = Vec::new();
+    if !unplaced_extracted.is_empty() {
+        unplaced_parts.push(format!(
+            "{} stated as extracted",
+            listed(&unplaced_extracted)
+        ));
+    }
+    if !unplaced_schematic.is_empty() {
+        unplaced_parts.push(format!(
+            "{} stated as schematic",
+            listed(&unplaced_schematic)
+        ));
+    }
+
     let summary = if !placed_parts.is_empty() {
         let joined = placed_parts.join(", and ");
-        if unplaced.is_empty() {
+        if unplaced_parts.is_empty() {
             format!("with {joined}")
         } else {
-            format!("with {joined} ({} not placed)", listed(&unplaced))
+            format!(
+                "with {joined} ({}, not placed)",
+                unplaced_parts.join(" and ")
+            )
         }
-    } else if !unplaced.is_empty() {
-        let mut unplaced_parts = Vec::new();
-        if !unplaced_extracted.is_empty() {
-            unplaced_parts.push(format!(
-                "{} stated as extracted",
-                listed(&unplaced_extracted)
-            ));
-        }
-        if !unplaced_schematic.is_empty() {
-            unplaced_parts.push(format!(
-                "{} stated as schematic",
-                listed(&unplaced_schematic)
-            ));
-        }
+    } else if !unplaced_parts.is_empty() {
         format!("with {}, not placed", unplaced_parts.join(" and "))
     } else {
         String::new()

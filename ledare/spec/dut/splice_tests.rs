@@ -1697,7 +1697,7 @@ fn unplaced_schematic_child_and_mixed_unplaced_resting_lines() {
          drawn"
     );
 
-    // Placed schematic child + unplaced schematic child.
+    // Placed schematic child + unplaced schematic child keeps the unplaced form.
     let placed_plus_unplaced = splice(
         top_parent,
         &top_decls,
@@ -1709,8 +1709,38 @@ fn unplaced_schematic_child_and_mixed_unplaced_resting_lines() {
     .unwrap();
     assert_eq!(
         placed_plus_unplaced.report.as_option().unwrap().resting[0],
-        "with buffer as its schematic with its children's forms (unused not placed); the wiring \
-         between top's children isn't drawn"
+        "with buffer as its schematic with its children's forms (unused stated as schematic, not \
+         placed); the wiring between top's children isn't drawn"
+    );
+
+    // Placed extracted child + mixed unplaced extracted and schematic children.
+    let placed_plus_mixed_unplaced = child_forms_resting_lead(
+        "top",
+        &[
+            ChildForm {
+                field: "main".to_owned(),
+                form: child_form::Form::EXTRACTED.into(),
+                unplaced: false,
+                ..Default::default()
+            },
+            ChildForm {
+                field: "a".to_owned(),
+                form: child_form::Form::EXTRACTED.into(),
+                unplaced: true,
+                ..Default::default()
+            },
+            ChildForm {
+                field: "b".to_owned(),
+                form: child_form::Form::SCHEMATIC.into(),
+                unplaced: true,
+                ..Default::default()
+            },
+        ],
+    );
+    assert_eq!(
+        placed_plus_mixed_unplaced,
+        "with main as extracted from its layout (a stated as extracted and b stated as schematic, \
+         not placed); the wiring between top's children isn't drawn"
     );
 
     // Mixed unplaced extracted + unplaced schematic lead line.
@@ -1865,5 +1895,181 @@ fn schematic_child_own_mosfets_not_duplicated_as_unprefixed_parent_resting() {
     assert!(
         resting_kept.iter().any(|l| l == &child_prefixed_line),
         "grandparent must also keep child-prefixed resting line: {resting_kept:#?}"
+    );
+}
+
+#[test]
+fn two_distinct_placed_schematic_fields_deduplicate_shared_grandchild() {
+    let (buf_a, inv1_but) = make_spliced_buffer(
+        "gf180mcuD",
+        Some(1.0),
+        vec![stress_record(2, false, 0.0)],
+        vec![stress_record(6, false, 0.0)],
+    );
+    // Build a second spliced schematic child sharing `inv1_but` (`//blocks/inverter:inverter`)
+    // alongside a distinct second extracted grandchild (`inverter_3333_extracted`).
+    let (mut buf_b_parent, buf_b_decls) = make_buffer_parent("gf180mcuD", false);
+    let rename_buf_b = |pkg: &mut Package| {
+        pkg.top = "buffer_b_aaaa".to_owned();
+        for m in &mut pkg.modules {
+            if m.name == "buffer_aaaa" {
+                m.name = "buffer_b_aaaa".to_owned();
+                if let Some(module::Body::Netlist(nl)) = m.body.as_mut() {
+                    for inst in &mut nl.instances {
+                        if inst.name == "X2" {
+                            inst.module = "inverter_3333".to_owned();
+                        }
+                    }
+                }
+            } else if m.name == "inverter_2222" {
+                m.name = "inverter_3333".to_owned();
+            }
+        }
+    };
+    if let Some(pkg) = buf_b_parent
+        .dut
+        .as_option_mut()
+        .and_then(|dut| dut.testbench.as_option_mut())
+    {
+        rename_buf_b(pkg);
+    }
+    if let Some(pkg) = buf_b_parent.schematic.as_option_mut() {
+        rename_buf_b(pkg);
+    }
+    if let Some(rep) = buf_b_parent.report.as_option_mut() {
+        rep.block = "//blocks/buffer:buffer_b_ext".to_owned();
+        rep.module = "buffer_b_aaaa".to_owned();
+    }
+    let inv3_but = make_extracted_child(
+        "gf180mcuD",
+        "//blocks/buffer:inverter_x5",
+        "inverter_3333",
+        "inverter_3333_extracted",
+        &["a", "y", "vdd", "gnd"],
+        Some(1.0),
+        vec![stress_record(10, false, 0.0)],
+        vec!["with the PDK package's rough estimate of the diffusion's stress".to_owned()],
+        "sha333",
+    );
+    let buf_b = splice(
+        buf_b_parent,
+        &buf_b_decls,
+        &[
+            extracted_child("first", "//blocks/inverter:inverter", inv1_but),
+            extracted_child("second", "//blocks/buffer:inverter_x5", inv3_but),
+        ],
+    )
+    .unwrap();
+    let buf_a_top = buf_a.dut.testbench.as_option().unwrap().top.clone();
+    let buf_b_top = buf_b.dut.testbench.as_option().unwrap().top.clone();
+    assert_ne!(buf_a_top, buf_b_top);
+
+    // Grandparent places two distinct schematic child fields (`left` and `right`).
+    let (mut top_parent, mut top_decls) = make_depth_parent("gf180mcuD", true);
+    let wire_right = |pkg: &mut Package| {
+        if let Some(module::Body::Netlist(nl)) = pkg.modules[0].body.as_mut() {
+            for inst in &mut nl.instances {
+                if inst.name == "XBUF2" {
+                    inst.module = "buffer_b_aaaa".to_owned();
+                }
+            }
+        }
+    };
+    if let Some(pkg) = top_parent
+        .dut
+        .as_option_mut()
+        .and_then(|dut| dut.testbench.as_option_mut())
+    {
+        wire_right(pkg);
+    }
+    if let Some(pkg) = top_parent.schematic.as_option_mut() {
+        wire_right(pkg);
+    }
+    for p in &mut top_decls.parts {
+        if let Some(part::Part::Instance(inst)) = p.part.as_mut() {
+            if p.name == "XBUF1" {
+                inst.child = "left".to_owned();
+            } else if p.name == "XBUF2" {
+                inst.child = "right".to_owned();
+            }
+        }
+    }
+
+    let out = splice(
+        top_parent,
+        &top_decls,
+        &[
+            schematic_child("left", "//blocks/buffer:buffer_a_ext", buf_a),
+            schematic_child("right", "//blocks/buffer:buffer_b_ext", buf_b),
+        ],
+    )
+    .unwrap();
+
+    let pkg = out.dut.testbench.as_option().unwrap();
+    let names: BTreeSet<&str> = pkg.modules.iter().map(|m| m.name.as_str()).collect();
+    // Shared `inverter_1111_extracted` is deduplicated across `left` and `right`,
+    // while `inverter_2222_extracted`, `inverter_3333_extracted`, and unswapped
+    // schematic `inverter_1111` (for `XINV`) each remain once.
+    assert_eq!(
+        names,
+        BTreeSet::from([
+            pkg.top.as_str(),
+            buf_a_top.as_str(),
+            buf_b_top.as_str(),
+            "inverter_1111_extracted",
+            "inverter_2222_extracted",
+            "inverter_3333_extracted",
+            "inverter_1111",
+        ])
+    );
+    assert_eq!(out.dut.annotated.len(), 3);
+
+    let report = out.report.as_option().unwrap();
+    assert_eq!(report.child_forms.len(), 2);
+    assert_eq!(report.child_forms[0].field, "left");
+    assert_eq!(report.child_forms[1].field, "right");
+    assert_eq!(report.child_forms[0].children.len(), 2);
+    assert_eq!(report.child_forms[1].children.len(), 2);
+    assert_eq!(
+        report.resting[0],
+        "with left and right as their schematics with their children's forms; the wiring between \
+         top's children isn't drawn"
+    );
+    assert!(
+        report
+            .resting
+            .iter()
+            .any(|l| l.starts_with("left: first: ")),
+        "{:?}",
+        report.resting
+    );
+    assert!(
+        report
+            .resting
+            .iter()
+            .any(|l| l.starts_with("right: first: ")),
+        "{:?}",
+        report.resting
+    );
+    assert!(
+        report
+            .resting
+            .iter()
+            .any(|l| l.starts_with("right: second: ")),
+        "{:?}",
+        report.resting
+    );
+
+    // Placement-weighted stress fingers sum across both schematic fields:
+    // left (2 + 6) + right (2 + 10) = 20; shared leaf target deduplicated.
+    assert_eq!(report.stressed.len(), 1);
+    assert_eq!(report.stressed[0].fingers, 20);
+    assert_eq!(
+        report.stressed[0].children,
+        vec![
+            "//blocks/buffer:inverter_x3",
+            "//blocks/buffer:inverter_x5",
+            "//blocks/inverter:inverter",
+        ]
     );
 }

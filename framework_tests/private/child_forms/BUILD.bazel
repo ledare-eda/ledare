@@ -250,6 +250,16 @@ ledare_variant(
             srcs = [":buffer_parent_extracted_%s_verification_view" % pdk],
             output_group = "summary",
         ),
+        filegroup(
+            name = "depth_parent_spliced_%s_view_data" % pdk,
+            srcs = [":depth_parent_spliced_%s_verification_view" % pdk],
+            output_group = "data",
+        ),
+        filegroup(
+            name = "depth_parent_spliced_%s_view_summary" % pdk,
+            srcs = [":depth_parent_spliced_%s_verification_view" % pdk],
+            output_group = "summary",
+        ),
     )
     for pdk in _PDKS
 ]
@@ -300,6 +310,15 @@ rust_test(
         for pdk in _PDKS
     ] + [
         ":depth_parent_spliced_%s_report_binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_verification_view" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_view_data" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_view_summary" % pdk
         for pdk in _PDKS
     ] + [
         ":inverter_%s_postlayout_inspection" % pdk
@@ -359,8 +378,14 @@ rust_test(
         "BUFFER_STAGES_SKY130A_VIEW_SUMMARY": "$(rlocationpath :buffer_stages_extracted_sky130A_view_summary)",
         "DEPTH_PARENT_GF180MCUD_POOL": "$(rlocationpath :depth_parent_spliced_gf180mcuD_inspection)",
         "DEPTH_PARENT_GF180MCUD_REPORT": "$(rlocationpath :depth_parent_spliced_gf180mcuD_report_binpb)",
+        "DEPTH_PARENT_GF180MCUD_VIEW_DATA": "$(rlocationpath :depth_parent_spliced_gf180mcuD_view_data)",
+        "DEPTH_PARENT_GF180MCUD_VIEW_HTML": "$(rlocationpath :depth_parent_spliced_gf180mcuD_verification_view)",
+        "DEPTH_PARENT_GF180MCUD_VIEW_SUMMARY": "$(rlocationpath :depth_parent_spliced_gf180mcuD_view_summary)",
         "DEPTH_PARENT_SKY130A_POOL": "$(rlocationpath :depth_parent_spliced_sky130A_inspection)",
         "DEPTH_PARENT_SKY130A_REPORT": "$(rlocationpath :depth_parent_spliced_sky130A_report_binpb)",
+        "DEPTH_PARENT_SKY130A_VIEW_DATA": "$(rlocationpath :depth_parent_spliced_sky130A_view_data)",
+        "DEPTH_PARENT_SKY130A_VIEW_HTML": "$(rlocationpath :depth_parent_spliced_sky130A_verification_view)",
+        "DEPTH_PARENT_SKY130A_VIEW_SUMMARY": "$(rlocationpath :depth_parent_spliced_sky130A_view_summary)",
         "INVERTER_GF180MCUD_POOL": "$(rlocationpath :inverter_gf180mcuD_postlayout_inspection)",
         "INVERTER_SKY130A_POOL": "$(rlocationpath :inverter_sky130A_postlayout_inspection)",
         "INVERTER_X3_GF180MCUD_POOL": "$(rlocationpath :inverter_x3_gf180mcuD_postlayout_inspection)",
@@ -384,20 +409,23 @@ rust_test(
 )
 
 # Loads the built verification-view HTML pages for `buffer_stages_extracted`
-# (spliced) and `buffer_parent` (plain) in jsdom with Alpine and verifies the
-# live Children toggle, expandable box, resting count, and schematic instance
-# badges end to end.
+# (spliced), `depth_parent_spliced` (3-level nested spliced), `buffer_parent`
+# (plain), and `//blocks/buffer` (plain drawn) in jsdom with Alpine and
+# verifies the live Children toggle, recursive expandable box, resting count,
+# and schematic instance badges end to end.
 js_test(
     name = "view_e2e_test",
     size = "small",
     data = [
         ":buffer_parent_sky130A_verification_view",
         ":buffer_stages_extracted_sky130A_verification_view",
+        ":depth_parent_spliced_sky130A_verification_view",
         "//:node_modules/jsdom",
         "//blocks/buffer:buffer_sky130A_prelayout_verification_view",
     ],
     entry_point = "view_e2e_test.mjs",
     env = {
+        "DEPTH_PARENT_VIEW_HTML": "$(rootpath :depth_parent_spliced_sky130A_verification_view)",
         "PLAIN_DRAWN_VIEW_HTML": "$(rootpath //blocks/buffer:buffer_sky130A_prelayout_verification_view)",
         "PLAIN_VIEW_HTML": "$(rootpath :buffer_parent_sky130A_verification_view)",
         "SPLICED_VIEW_HTML": "$(rootpath :buffer_stages_extracted_sky130A_verification_view)",

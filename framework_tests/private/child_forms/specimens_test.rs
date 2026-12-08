@@ -1280,5 +1280,95 @@ fn depth_parent_spliced_both_pdks() {
             ]),
             "{pdk}: op snapshot devices should join all 6 MOSFETs across 3 levels"
         );
+
+        // 8. Verification view (`BenchView`, rendered HTML/JSON, static fallback,
+        //    and plain-text summary) carries the schematic child, its extracted
+        //    grandchildren, and the undrawn-wiring notes at both levels.
+        let view: BenchView = decode_binpb(&rlocation(&format!("{prefix}_VIEW_DATA")));
+        let html = fs::read_to_string(rlocation(&format!("{prefix}_VIEW_HTML")))
+            .expect("read depth view html");
+        let summary = fs::read_to_string(rlocation(&format!("{prefix}_VIEW_SUMMARY")))
+            .expect("read depth view summary");
+        let sch = view.schematic.as_option().expect("depth schematic results");
+        assert_eq!(sch.child_forms.len(), 2, "{pdk}: view direct child_forms");
+        assert_eq!(sch.child_forms[0].field, "buffer");
+        assert_eq!(sch.child_forms[0].form, "schematic");
+        assert_eq!(
+            sch.child_forms[0].target,
+            "//framework_tests/private/child_forms:buffer_stages_extracted"
+        );
+        assert!(!sch.child_forms[0].unplaced);
+        assert_eq!(sch.child_forms[0].children.len(), 2);
+        assert_eq!(sch.child_forms[0].children[0].field, "first");
+        assert_eq!(sch.child_forms[0].children[0].form, "extracted");
+        assert_eq!(
+            sch.child_forms[0].children[0].target,
+            "//blocks/inverter:inverter"
+        );
+        assert!(!sch.child_forms[0].children[0].lvs_cell.is_empty());
+        assert!(!sch.child_forms[0].children[0].lvs_gds_sha256.is_empty());
+        assert_eq!(sch.child_forms[0].children[1].field, "second");
+        assert_eq!(sch.child_forms[0].children[1].form, "extracted");
+        assert_eq!(
+            sch.child_forms[0].children[1].target,
+            "//blocks/buffer:inverter_x3"
+        );
+        assert!(!sch.child_forms[0].children[1].lvs_cell.is_empty());
+        assert!(!sch.child_forms[0].children[1].lvs_gds_sha256.is_empty());
+        assert_eq!(sch.child_forms[1].field, "inverter");
+        assert_eq!(sch.child_forms[1].form, "extracted");
+        assert_eq!(sch.child_forms[1].target, "//blocks/inverter:inverter");
+        assert_eq!(
+            sch.child_forms[1].lvs_cell,
+            sch.child_forms[0].children[0].lvs_cell
+        );
+        assert_eq!(
+            sch.child_forms[1].lvs_gds_sha256,
+            sch.child_forms[0].children[0].lvs_gds_sha256
+        );
+        assert_eq!(
+            sch.child_forms_unwired,
+            "the wiring between depth_parent's children isn't drawn"
+        );
+        assert!(
+            view.block_child_fields.is_empty(),
+            "{pdk}: Starlark-netlist depth_parent has no drawn schematic hierarchy"
+        );
+        assert!(
+            html.contains(
+                "\"cf\":{\"tally\":\"1 schematic, 1 extracted\",\"unwired\":\"the wiring between depth_parent's children isn't drawn\",\"list\":["
+            ),
+            "{pdk}: HTML missing top-level cf JSON"
+        );
+        assert!(
+            html.contains("\"uw\":\"the wiring between buffer's children isn't drawn\""),
+            "{pdk}: HTML missing nested buffer uw JSON"
+        );
+        assert!(
+            html.contains("<details class=\"children-panel"),
+            "{pdk}: HTML missing static children-panel fallback"
+        );
+        assert!(
+            summary.contains(
+                "\nChildren (1 schematic, 1 extracted)\n  buffer: schematic, //framework_tests/private/child_forms:buffer_stages_extracted\n    first: extracted, //blocks/inverter:inverter, LVS passes ("
+            ),
+            "{pdk}: summary missing buffer schematic child + first grandchild:\n{summary}"
+        );
+        assert!(
+            summary.contains("\n    second: extracted, //blocks/buffer:inverter_x3, LVS passes ("),
+            "{pdk}: summary missing second grandchild:\n{summary}"
+        );
+        assert!(
+            summary.contains("\n    the wiring between buffer's children isn't drawn\n"),
+            "{pdk}: summary missing nested buffer unwired line:\n{summary}"
+        );
+        assert!(
+            summary.contains("\n  inverter: extracted, //blocks/inverter:inverter, LVS passes ("),
+            "{pdk}: summary missing sibling inverter child:\n{summary}"
+        );
+        assert!(
+            summary.contains("\n  the wiring between depth_parent's children isn't drawn\n"),
+            "{pdk}: summary missing top-level depth_parent unwired line:\n{summary}"
+        );
     }
 }

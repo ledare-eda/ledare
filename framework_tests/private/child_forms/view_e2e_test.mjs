@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // End-to-end verification-view test on the real built HTML pages of
-// `buffer_stages_extracted` (spliced) and `buffer_parent` (plain), running
-// their embedded script and Alpine in jsdom.
+// `buffer_stages_extracted` (spliced), `depth_parent_spliced` (3-level nested
+// spliced), `buffer_parent` (plain), and `//blocks/buffer` (plain drawn),
+// running their embedded script and Alpine in jsdom.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -173,5 +174,128 @@ test("built plain drawn buffer verification view keeps baseline shared-level Sch
     notes.length,
     0,
     "plain drawn shared-level Schematic tab keeps 0 baseline root SVG notes",
+  );
+});
+
+test("built depth_parent_spliced verification view renders nested schematic child, extracted grandchildren, and both undrawn-wiring notes", async () => {
+  const dom = await loadPage(process.env.DEPTH_PARENT_VIEW_HTML);
+  const host = dom.window.document.querySelector(".ledare-view.bench-view");
+  assert.ok(host, "bench-view host present");
+  const sr = host.shadowRoot;
+  const results = sr.querySelector(".results");
+  assert.ok(results, "live results pane mounted");
+
+  // Top-row Children toggle shows mixed tally and starts closed.
+  const toggle = results.querySelector('button[data-children="toggle"]');
+  assert.ok(toggle, "Children toggle rendered");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(
+    toggle.textContent.trim(),
+    "Children · 1 schematic, 1 extracted",
+  );
+
+  // Stage label remains "before layout".
+  assert.match(
+    results.querySelector(".rlegend").textContent,
+    /before layout, one condition/,
+  );
+
+  // Clicking opens the recursive Children box with both levels and both unwired notes.
+  await click(dom, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  const box = results.querySelector(".children-box");
+  assert.ok(box, "children-box opened");
+
+  const topItems = Array.from(
+    box.querySelectorAll(":scope > ul.clist > li.citem"),
+  );
+  assert.equal(topItems.length, 2, "two direct children (buffer and inverter)");
+
+  // Direct schematic child `buffer` with nested extracted grandchildren and unwired note.
+  const bufRow = topItems[0].querySelector(":scope > .crow");
+  assert.equal(bufRow.querySelector("code.chip").textContent.trim(), "buffer");
+  assert.equal(
+    bufRow.querySelector(".cform").getAttribute("data-form"),
+    "schematic",
+  );
+  assert.ok(
+    bufRow.textContent.includes(
+      "//framework_tests/private/child_forms:buffer_stages_extracted",
+    ),
+    bufRow.textContent,
+  );
+  const nestedList = topItems[0].querySelector(":scope > ul.clist.nested");
+  assert.ok(nestedList, "nested grandchild list rendered under buffer");
+  const nestedText = nestedList.textContent;
+  assert.ok(nestedText.includes("first"), nestedText);
+  assert.ok(nestedText.includes("//blocks/inverter:inverter"), nestedText);
+  assert.ok(nestedText.includes("second"), nestedText);
+  assert.ok(nestedText.includes("//blocks/buffer:inverter_x3"), nestedText);
+  assert.ok(nestedText.includes("LVS passes"), nestedText);
+  const nestedUnwired = nestedList.querySelector(":scope > li.cunwired-item");
+  assert.ok(nestedUnwired, "nested unwired note rendered under buffer");
+  assert.equal(
+    nestedUnwired.textContent.trim(),
+    "the wiring between buffer's children isn't drawn",
+  );
+
+  // Direct extracted sibling `inverter`.
+  const invRow = topItems[1].querySelector(":scope > .crow");
+  assert.equal(
+    invRow.querySelector("code.chip").textContent.trim(),
+    "inverter",
+  );
+  assert.equal(
+    invRow.querySelector(".cform").getAttribute("data-form"),
+    "extracted",
+  );
+  assert.ok(
+    invRow.textContent.includes("//blocks/inverter:inverter"),
+    invRow.textContent,
+  );
+  assert.ok(invRow.textContent.includes("LVS passes"), invRow.textContent);
+
+  // Top-level undrawn-wiring note for `depth_parent`.
+  const topUnwired = box.querySelector(":scope > p.cunwired");
+  assert.ok(topUnwired, "top-level unwired note rendered");
+  assert.equal(
+    topUnwired.textContent.trim(),
+    "the wiring between depth_parent's children isn't drawn",
+  );
+
+  // "What the results rest on" counts and includes top and nested resting lines.
+  const rnotes = results.querySelector("details.rnotes");
+  const count = Number(rnotes.querySelector(".count").textContent);
+  const noteItems = Array.from(rnotes.querySelectorAll("ul > li")).map(
+    (li) => li.textContent,
+  );
+  assert.ok(count >= 5, `expected >= 5 resting items, got ${count}`);
+  assert.ok(
+    noteItems.some((n) =>
+      n.includes(
+        "with inverter as extracted from its layout, and buffer as its schematic with its children's forms",
+      ),
+    ),
+    JSON.stringify(noteItems),
+  );
+  assert.ok(
+    noteItems.some((n) =>
+      n.startsWith(
+        "buffer: with first and second as extracted from their layouts",
+      ),
+    ),
+    JSON.stringify(noteItems),
+  );
+  assert.ok(
+    noteItems.some((n) => n.startsWith("buffer: first: ")),
+    JSON.stringify(noteItems),
+  );
+  assert.ok(
+    noteItems.some((n) => n.startsWith("buffer: second: ")),
+    JSON.stringify(noteItems),
+  );
+  assert.ok(
+    noteItems.some((n) => n.startsWith("inverter: ")),
+    JSON.stringify(noteItems),
   );
 });
