@@ -4179,4 +4179,106 @@ fn gate_head_enforces_marker_min_poly_width_and_keeps_diff_clearance() {
             row_gap.end
         );
     }
+
+    // Class `poly`–`tap` spacing override (1000 nm) governs both the butted end
+    // region (gate stem to tap) and the gate head clearance, and a marker's
+    // `uncontacted_nm` (700 nm) floors contacted shared regions as well.
+    {
+        use pdk_rust_proto::ledare::Rule;
+        let mut pdk_bt = descriptor("gf180mcuD");
+        let layout = pdk_bt.layout.get_or_insert_default();
+        layout.layers.push(Layer {
+            name: "mark_butt_uncontacted".into(),
+            gds: MessageField::some(GdsLayer {
+                layer: 219,
+                datatype: 0,
+                ..Default::default()
+            }),
+            min_width_nm: 500,
+            min_space_nm: 500,
+            ..Default::default()
+        });
+        layout.mos_markers.push(MosMarker {
+            layer: "mark_butt_uncontacted".into(),
+            diffusion_enclosure_nm: 200,
+            poly_enclosure_nm: 200,
+            rules: vec![Rule {
+                layer: "poly".into(),
+                other: "tap".into(),
+                space_nm: Some(1000),
+                ..Default::default()
+            }],
+            uncontacted_nm: 700,
+            outside: ["diff", "poly", "nwell"]
+                .into_iter()
+                .map(|l| MarkerSpace {
+                    layer: l.into(),
+                    space_nm: 240,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let view = Tech::new(pdk_bt)
+            .expect("valid butted+uncontacted tech")
+            .under(["mark_butt_uncontacted"])
+            .unwrap();
+        let poly_tap_drawn = view.drawn_space("poly", Some("tap"), least_rows()).unwrap();
+        assert!(poly_tap_drawn >= 1000);
+
+        let row_bt = mos::mos_row(
+            &view,
+            least_rows(),
+            &[mk("M1", "d", "g", "vss", 700, 2)],
+            &RowOptions {
+                widths: vec![1000],
+                butted: true,
+                single: vec!["g".into()],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        let taps: Vec<Rect> = row_bt
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "tap")
+            .map(|s| s.rect)
+            .collect();
+        assert!(!taps.is_empty(), "butted row must draw tap shapes");
+        let mut gates: Vec<Rect> = row_bt
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "poly" && s.rect.y1 > 0)
+            .map(|s| s.rect)
+            .collect();
+        gates.sort_by_key(|r| r.x0);
+        assert_eq!(gates.len(), 2);
+        // Contacted gate-to-gate spacing meets the 700 nm uncontacted_nm floor.
+        assert!(
+            gates[1].x0 - gates[0].x1 >= 700,
+            "contacted shared region {} < 700 nm uncontacted_nm floor",
+            gates[1].x0 - gates[0].x1
+        );
+        // Every gate stem and gate head clears every butted tap by >= poly_tap_drawn.
+        let head = row_bt
+            .shapes
+            .iter()
+            .find(|s| s.layer == "poly" && s.rect.y1 <= 0)
+            .expect("butted gate head")
+            .rect;
+        for tap in &taps {
+            assert!(
+                tap.y0 - head.y1 >= poly_tap_drawn,
+                "butted gate head {head} clears tap {tap} by {} < {poly_tap_drawn}",
+                tap.y0 - head.y1
+            );
+            for gate in &gates {
+                let dx = (gate.x0 - tap.x1).max(tap.x0 - gate.x1);
+                assert!(
+                    dx >= poly_tap_drawn,
+                    "gate {gate} clears butted tap {tap} by {dx} < {poly_tap_drawn}"
+                );
+            }
+        }
+    }
 }

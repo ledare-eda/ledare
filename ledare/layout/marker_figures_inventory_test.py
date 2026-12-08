@@ -102,6 +102,7 @@ INVENTORY: dict[str, InventoryEntry] = {
                 ("layer_width", "poly"),
                 ("layer_width", "tap"),
                 ("pair_space", "diff", "poly"),
+                ("pair_space", "poly", "tap"),
                 ("uncontacted_nm",),
             }
         ),

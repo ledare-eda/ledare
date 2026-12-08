@@ -781,7 +781,9 @@ fn pitches(tech: &Tech, least: LeastRows, length: i64, contact: i64) -> Result<D
         let reach = plus(*at(&widths, layer)?, tech.drawn_space(layer, None, least)?)?;
         shared = shared.max(minus(reach, length)?);
     }
-    shared = shared.max(tech.space("poly", None)?);
+    shared = shared
+        .max(tech.space("poly", None)?)
+        .max(tech.uncontacted_nm());
     let even = times(2, tech.grid())?;
     // Even, so that contacts centred in shared regions are on the grid.
     shared = times(ceil(shared, even)?, even)?;
@@ -1019,7 +1021,7 @@ struct Butt {
 }
 
 /// The PDK's butted taps for rows of dimensions `d` (mos.py's `_butt`).
-fn butt(tech: &Tech, d: &Dimensions) -> Result<Butt> {
+fn butt(tech: &Tech, least: LeastRows, d: &Dimensions) -> Result<Butt> {
     let rules = butted_rules(tech)?;
     let mut space = rules.contact_space_nm.max(d.diff_sides);
     let layers = std::iter::once("contact").chain(d.straps.iter().map(String::as_str));
@@ -1036,12 +1038,14 @@ fn butt(tech: &Tech, d: &Dimensions) -> Result<Butt> {
         .enclosure("tap", "contact")?
         .sides
         .max(rules.contact_space_nm);
+    let poly_to_tap = tech.drawn_space("poly", Some("tap"), least)?;
     Ok(Butt {
         tap: tech.snap_up(rules.tap_length_nm.max(space + d.contact + far))?,
         region: tech.snap_up(
             rules
                 .gate_space_nm
-                .max(space + d.contact + d.contact_to_gate),
+                .max(space + d.contact + d.contact_to_gate)
+                .max(poly_to_tap),
         )?,
         space,
     })
@@ -1534,7 +1538,7 @@ fn drawn(
 
     let mut butt_found: Option<Butt> = None;
     if options.butted {
-        butt_found = Some(butt(tech, &bd)?);
+        butt_found = Some(butt(tech, least, &bd)?);
     }
     // A butted end region holds its contacts' column at least as far from
     // its gate as the group's own end would, a matched group's as far as its
@@ -1673,6 +1677,7 @@ fn drawn(
             &options.widths,
             if any_matched { Some(&m) } else { None },
             &flared_samples,
+            options.butted,
         )?,
     };
     let head_top = plus(head_contact_top, poly_contact.sides)?;
@@ -3198,14 +3203,19 @@ fn head_contact_top(
     widths: &[i64],
     matched: Option<&Dimensions>,
     flared_samples: &[(i64, &Dimensions, bool)],
+    butted: bool,
 ) -> Result<i64> {
     let d = matched.unwrap_or(d);
     let held = matched.is_some();
     let poly_contact = tech.enclosure("poly", "contact")?;
     let rules = &tech.pdk().layout.mos;
+    let mut poly_clearance = tech.drawn_space("poly", Some("diff"), least)?;
+    if butted {
+        poly_clearance = poly_clearance.max(tech.drawn_space("poly", Some("tap"), least)?);
+    }
     let mut below = rules
         .poly_contact_to_diff_nm
-        .max(tech.drawn_space("poly", Some("diff"), least)? + poly_contact.sides);
+        .max(poly_clearance + poly_contact.sides);
     let clearance = rules.poly_contact_to_pplus_nm;
     if clearance != 0 {
         below = below.max(clearance + tech.enclosure("pplus", "diff")?.sides);
