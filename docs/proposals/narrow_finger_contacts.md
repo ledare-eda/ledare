@@ -353,16 +353,23 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     (`effective_dimensions(..., run_pad_h).shared`) so head placement, head
     spacing, overhang, and final draw use the exact same internal gate-to-gate
     pitch.
-  - **`head_contact_top`:** Preserve the exact existing calculation on all
-    straight rows (`mos.rs:1371, 2646`, sampling `&d` and `&m` without moving
-    any straight row—including the `830 nm` `gf180mcuD` unmatched butted row
-    where `70 nm` enclosure fits two contacts while `100 nm` fits one centered
-    contact). When any region flares (`width < region_pad_h`), clamp that
-    region's width up to its `region_pad_h` (`run_pad_h` or `tap_pad_h`) for the
-    existing `&d`/`&m` check and additionally take the max clearance
-    (`below = below.max(...)`, which can only keep or lower the head, never move
-    a straight row's head up) against each flared region's actual
-    `(region_pad_h, strap_dims)`.
+  - **`head_contact_top` (`mos.rs:1371, 2608-2663`):** Preserve the exact
+    existing calculation on all straight rows (sampling `&d` and `&m` without
+    moving any straight row—including the `830 nm` `gf180mcuD` unmatched butted
+    row where `70 nm` enclosure fits two contacts while `100 nm` fits one
+    centered contact). Because `Widths::of` (`building.rs:99`) passes every
+    group's finger width to `head_contact_top` even on a Case A-only row that
+    emits zero flared pads (e.g., ordinary `gf180mcuD` `500 ~ 220 ~ 500 nm` with
+    one finger per group, where calling `contact_column(..., 220, d)` would fail
+    below `360 nm`), `head_contact_top` **always** clamps each sampled width to
+    `width.max(ordinary_pad_h)`
+    (`ordinary_pad_h = contact_column_width(d.contact, d.diff_ends)`, `360 nm`
+    on `gf180mcuD`, `290 nm` on `sky130A`) before calling
+    `contact_column(tech, 0, sample_w, d, "")`—a no-op on every previously valid
+    straight row, where every width is already `>= ordinary_pad_h`—and
+    additionally takes the max clearance (`below = below.max(...)`, which can
+    only keep or lower the head, never move a straight row's head up) against
+    each actually flared region's `(region_pad_h, strap_dims)`.
   - **`row.top` and S/D terminal edge:** Define S/D terminal `top` as
     `max(max(g.width) + endcap, max_active_y1, max_sd_strap_y1)`. For straight
     rows (and on `gf180mcuD` where `220 + 220 = 440 >= 420`),
@@ -861,13 +868,18 @@ message FlaredSourceDrain {
    `830 830 ~ 500 nm` mixed-run regression (bulk-facing outer ends, unmarked
    first boundary sharing diffusion on only one half, asserting
    `newly_admitted == false` and that the ordinary half's middle `830 nm` group
-   keeps its 2-contact column unchanged), two direct `sky130A` mirrored butted
-   regressions where `limits.tap_contacts = 410 nm` exceeds
-   `limits.run = 290 nm` (`500 ~ 350 nm` asserting `newly_admitted == false` and
-   zero flaring; and single-group `350 nm` with bulk-facing outer ends asserting
-   the tap-butting outer end flares to `410 nm` while internal/shared-axis
-   regions stay straight at `350 nm`), and the `830 nm` `gf180mcuD` straight
-   butted `head_contact_top` boundary).
+   keeps its 2-contact column unchanged), an ordinary Case A-only
+   `500 ~ 220 ~ 500 nm` row (one finger per group, zero flared pads emitted,
+   verifying `head_contact_top` clamps `220 nm` to `360 nm` and draws cleanly
+   without rejecting `220 < 360`), two direct `sky130A` Rust geometry
+   regressions (`devices_tests.rs` / `building_tests.rs`, kept in Step 1 only
+   because `350 nm` is below `sky130A`'s `420 nm` `difftap.2` channel minimum)
+   where `limits.tap_contacts = 410 nm` exceeds `limits.run = 290 nm`
+   (`500 ~ 350 nm` asserting `newly_admitted == false` and zero flaring; and
+   single-group `350 nm` with bulk-facing outer ends asserting the tap-butting
+   outer end flares to `410 nm` while internal/shared-axis regions stay straight
+   at `350 nm`), and the `830 nm` `gf180mcuD` straight butted `head_contact_top`
+   boundary).
 2. **Step 2 — Descriptor `DeviceClass.flared_source_drain` and pre-layout
    `spice_writer.rs`:** Add `FlaredSourceDrain` on `DeviceClass` in `pdk.proto`
    and populate it on `gf180mcuD.txtpb`'s `core` class only (leaving
@@ -879,10 +891,11 @@ message FlaredSourceDrain {
    checks).
 3. **Step 3 — Routed DRC, extraction, LVS, and sign-off qualification:** Extend
    `rows_check_test.py`, `check_test.py`, and sign-off fixture tests on
-   `gf180mcuD` (plus straight `420 nm` NMOS/PMOS ordinary and butted guards and
-   direct `500 ~ 350 nm` and single-group `350 nm` mirrored butted guards on
-   `sky130A`, and straight `420 ~ 1500 nm` stepped `matching` and `matched_cuts`
-   preservation regressions) covering:
+   `gf180mcuD` (plus legal straight `420 nm` NMOS/PMOS ordinary and butted
+   guards on `sky130A`—the sub-`420 nm` direct `sky130A` `350 nm` cases stay in
+   Step 1 Rust geometry tests since `350 nm` violates `sky130A` `difftap.2`—and
+   straight `420 ~ 1500 nm` stepped `matching` and `matched_cuts` preservation
+   regressions) covering:
    - Boundary widths (`220, 225, 300, 355, 360, 415, 420 nm`), NMOS and PMOS,
      ordinary and `butted=True`, odd multi-finger and left-only/right-only
      butts, `dummies > 0` + `butted=True` + `matched=True`, mixed-run 3-finger
