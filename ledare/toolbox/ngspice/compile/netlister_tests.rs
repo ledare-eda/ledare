@@ -574,23 +574,27 @@ fn monte_carlo_per_instance_and_gradient_combined() {
         2
     );
 
-    // External SPICE placed twice under mismatch fails.
+    // Passive-only module of cards placed twice under mismatch clones cleanly with no draws.
     set_external_inverter(
         &mut twin_pkg,
         ".subckt inverter a y vdd vss\nR0 a y 1000\n.ends\n",
     );
-    assert_eq!(
-        netlister::circuit(
-            &twin_pkg,
-            Some(&sky),
-            &mut CircuitContext {
-                dealer: Some(&mut Dealer::default()),
-                ..Default::default()
-            },
-        )
-        .unwrap_err(),
-        "inverter, a module of cards, is placed 2 times, but a Monte Carlo sample deals each instance's random values on its devices' lines"
-    );
+    let mut passive_dealer = Dealer::default();
+    let passive_spice = netlister::circuit(
+        &twin_pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            dealer: Some(&mut passive_dealer),
+            ..Default::default()
+        },
+    )
+    .expect("passive cards placed twice under mc");
+    assert!(passive_spice.contains(".subckt inverter__dut a y vdd vss\nR0 a y 1000\n.ends\n"));
+    assert!(passive_spice.contains(".subckt inverter__twin a y vdd vss\nR0 a y 1000\n.ends\n"));
+    assert!(!passive_spice.contains(".subckt inverter "));
+    assert!(passive_spice.contains("Xdut in out vdd 0 inverter__dut\n"));
+    assert!(passive_spice.contains("Xtwin in out vdd 0 inverter__twin\n"));
+    assert!(passive_dealer.draws.is_empty());
 
     // Per-instance name colliding with an existing circuit module fails.
     let mut name_clash = buffer_of_two_inverters();
@@ -1054,6 +1058,413 @@ fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
         )
         .unwrap_err(),
         "the circuit has no module of cards other, which has a scale of the estimate of the stress"
+    );
+}
+
+#[test]
+fn multi_placed_cards_under_monte_carlo() {
+    let sky = load_pdk("SKY130A_PDK");
+    let gf = load_pdk("GF180MCUD_PDK");
+    let gf_devs = load_devices("GF180MCUD_CELL_DEVICES");
+
+    // 1. Direct multi-placement on sky130A: each copy gets its own subcircuit,
+    // independent draws, and dummy MOSFETs stay nominal in every copy.
+    let mut twin_sky = inverter_package();
+    if let Some(module::Body::Netlist(tb)) = &mut twin_sky.modules[1].body {
+        let dut = tb.instances[0].clone();
+        tb.instances.push(Instance {
+            name: "twin".into(),
+            module: dut.module,
+            connections: dut.connections,
+            ..Default::default()
+        });
+    }
+    set_external_inverter(
+        &mut twin_sky,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+            "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n",
+            "X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
+            "R0 a a.t0 2.0\n",
+            ".ends inverter\n",
+        ),
+    );
+    let sky_units = HashMap::from([(
+        "inverter".into(),
+        vec![
+            Unit {
+                instance: "X0".into(),
+                device: "MN".into(),
+                index: 0,
+                cell: "sky130_fd_pr__nfet_01v8".into(),
+            },
+            Unit {
+                instance: "X1".into(),
+                device: "MP".into(),
+                index: 0,
+                cell: "sky130_fd_pr__pfet_01v8".into(),
+            },
+        ],
+    )]);
+    let mut sky_dealer = Dealer::default();
+    let sky_spice = netlister::circuit(
+        &twin_sky,
+        Some(&sky),
+        &mut CircuitContext {
+            dealer: Some(&mut sky_dealer),
+            units: Some(&sky_units),
+            ..Default::default()
+        },
+    )
+    .expect("twin cards sky130A mc");
+    assert!(sky_spice.contains(".subckt inverter__dut a y vdd vss\n"));
+    assert!(sky_spice.contains(".subckt inverter__twin a y vdd vss\n"));
+    assert!(!sky_spice.contains(".subckt inverter "));
+    assert!(sky_spice.contains("Xdut in out vdd 0 inverter__dut\n"));
+    assert!(sky_spice.contains("Xtwin in out vdd 0 inverter__twin\n"));
+    assert_eq!(
+        sky_spice
+            .matches("X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n")
+            .count(),
+        2
+    );
+    // 2 copies * 2 MOSFETs * 4 mismatch params per SKY130 MOSFET = 16 draws.
+    assert_eq!(sky_dealer.draws.len(), 16);
+    assert_eq!(sky_dealer.draws[3].units, vec!["dut/MN#0:vth0"]);
+    assert_eq!(sky_dealer.draws[7].units, vec!["dut/MP#0:vth0"]);
+    assert_eq!(sky_dealer.draws[11].units, vec!["twin/MN#0:vth0"]);
+    assert_eq!(sky_dealer.draws[15].units, vec!["twin/MP#0:vth0"]);
+    assert_ne!(sky_dealer.draws[3].value(1), sky_dealer.draws[11].value(1));
+    assert_ne!(sky_dealer.draws[3].value(1), sky_dealer.draws[3].value(2));
+
+    // Missing units on multi-placed Cards module is still refused cleanly.
+    assert_eq!(
+        netlister::circuit(
+            &twin_sky,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter__dut is simulated with mismatch, but without the units of its devices \
+         (X0, X1, X2, ...), which a Monte Carlo sample deals its random values by: \
+         they come from the block's layout generator (ledare/spec/dut/places/places.rs)"
+    );
+
+    // Cloned Cards module name colliding with an existing module is refused cleanly.
+    let mut clash_cards = twin_sky.clone();
+    clash_cards.modules.push(Module {
+        name: "inverter__dut".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    });
+    assert_eq!(
+        netlister::circuit(
+            &clash_cards,
+            Some(&sky),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&sky_units),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "inverter at dut would be inverter__dut, a module of the circuit"
+    );
+
+    // 2. Multi-placed Cards on gf180mcuD with stress_scale (direct + nested
+    // placement alongside a single-placed Cards module that keeps its name).
+    let mut mixed_gf = buffer_of_two_inverters();
+    set_external_inverter(
+        &mut mixed_gf,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+            "X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+            "R0 a y 2.0\n",
+            ".ends inverter\n",
+        ),
+    );
+    let stage2 = Module {
+        name: "stage2".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: port_names(&["a", "y", "vdd", "vss"]),
+        body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+            concat!(
+                ".subckt stage2 a y vdd vss\n",
+                "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+                ".ends stage2\n",
+            ),
+        )))),
+        ..Default::default()
+    };
+    mixed_gf.modules.push(stage2);
+    // Add direct placement of `inverter` at top and single placement of `stage2` in `buffer`.
+    if let Some(module::Body::Netlist(tb)) = &mut mixed_gf.modules[1].body {
+        tb.instances.push(Instance {
+            name: "direct".into(),
+            module: "inverter".into(),
+            connections: conns(&[("a", "in"), ("y", "out"), ("vdd", "vdd"), ("vss", "gnd")]),
+            ..Default::default()
+        });
+    }
+    if let Some(module::Body::Netlist(buf)) = &mut mixed_gf.modules[2].body {
+        buf.instances.push(Instance {
+            name: "X3".into(),
+            module: "stage2".into(),
+            connections: conns(&[("a", "m"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")]),
+            ..Default::default()
+        });
+    }
+    let gf_units = HashMap::from([
+        (
+            "inverter".into(),
+            vec![
+                Unit {
+                    instance: "X0".into(),
+                    device: "MN".into(),
+                    index: 0,
+                    cell: "nfet_03v3".into(),
+                },
+                Unit {
+                    instance: "X1".into(),
+                    device: "MP".into(),
+                    index: 0,
+                    cell: "pfet_03v3".into(),
+                },
+            ],
+        ),
+        (
+            "stage2".into(),
+            vec![Unit {
+                instance: "X0".into(),
+                device: "MN".into(),
+                index: 0,
+                cell: "nfet_03v3".into(),
+            }],
+        ),
+    ]);
+    let gf_scales = HashMap::from([("inverter".into(), 0.5), ("stage2".into(), 0.5)]);
+    let mut gf_dealer = Dealer::default();
+    let mut gf_stressed = Vec::new();
+    let mut gf_counted = Vec::new();
+    let mut gf_devices = Vec::new();
+    let mut cache = SpiceCache::new();
+    let gf_spice = netlister::circuit(
+        &mixed_gf,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut gf_dealer),
+            units: Some(&gf_units),
+            stress_scales: Some(&gf_scales),
+            stressed: Some(&mut gf_stressed),
+            counted: Some(&mut gf_counted),
+            devices: Some(&mut gf_devices),
+            cell_devices: Some(&gf_devs),
+            cache: Some(&mut cache),
+            ..Default::default()
+        },
+    )
+    .expect("mixed direct + nested cards with stress under mc");
+    // `inverter` was placed 3 times (dut/X1, dut/X2, direct), so all 3 are cloned
+    // and original `inverter` is gone; `stage2` was placed once and keeps its name.
+    assert!(!gf_spice.contains(".subckt inverter "));
+    assert!(gf_spice.contains(".subckt inverter__dut_X1 a y vdd vss\n"));
+    assert!(gf_spice.contains(".subckt inverter__dut_X2 a y vdd vss\n"));
+    assert!(gf_spice.contains(".subckt inverter__direct a y vdd vss\n"));
+    assert!(gf_spice.contains(".subckt stage2 a y vdd vss\n"));
+    assert_eq!(gf_spice.matches("ledare_stress=0.5 ").count(), 7);
+    assert_eq!(gf_stressed.len(), 4);
+    assert_eq!(
+        gf_counted,
+        vec![Mosfets {
+            instances: 7,
+            fingers: 7,
+        }]
+    );
+    // 7 MOSFETs * 2 GF180MCU mismatch params (`mis_k`, `mis_vth`) = 14 draws.
+    assert_eq!(gf_dealer.draws.len(), 14);
+    let draw_units: Vec<&str> = gf_dealer
+        .draws
+        .iter()
+        .map(|d| d.units[0].as_str())
+        .collect();
+    assert!(draw_units.contains(&"dut/X1/MN#0:mis_vth"));
+    assert!(draw_units.contains(&"dut/X2/MN#0:mis_vth"));
+    assert!(draw_units.contains(&"direct/MN#0:mis_vth"));
+    assert!(draw_units.contains(&"dut/X3/MN#0:mis_vth"));
+    assert!(gf_devices.iter().any(|d| d.starts_with("m.xdirect.x0.")));
+    assert!(gf_devices.iter().any(|d| d.starts_with("m.xdut.xx1.x0.")));
+    assert!(gf_devices.iter().any(|d| d.starts_with("m.xdut.xx2.x0.")));
+    assert!(gf_devices.iter().any(|d| d.starts_with("m.xdut.xx3.x0.")));
+
+    // 3. Orphan stress scales are still refused alongside cloned Cards modules,
+    // including an orphan key that happens to spell a clone's generated name.
+    let mut twin_gf = inverter_package();
+    if let Some(module::Body::Netlist(tb)) = &mut twin_gf.modules[1].body {
+        let dut = tb.instances[0].clone();
+        tb.instances.push(Instance {
+            name: "twin".into(),
+            module: dut.module,
+            connections: dut.connections,
+            ..Default::default()
+        });
+    }
+    set_external_inverter(
+        &mut twin_gf,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+            "X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
+            ".ends inverter\n",
+        ),
+    );
+    let twin_units = HashMap::from([("inverter".into(), gf_units["inverter"].clone())]);
+    let extra_scales = HashMap::from([("inverter".into(), 0.5), ("other".into(), 1.0)]);
+    assert_eq!(
+        netlister::circuit(
+            &twin_gf,
+            Some(&gf),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&twin_units),
+                stress_scales: Some(&extra_scales),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "the circuit has no module of cards other, which has a scale of the estimate of the stress"
+    );
+    let clone_named_orphan =
+        HashMap::from([("inverter".into(), 0.5), ("inverter__dut".into(), 1.0)]);
+    assert_eq!(
+        netlister::circuit(
+            &twin_gf,
+            Some(&gf),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&twin_units),
+                stress_scales: Some(&clone_named_orphan),
+                ..Default::default()
+            },
+        )
+        .unwrap_err(),
+        "the circuit has no module of cards inverter__dut, which has a scale of the estimate of the stress"
+    );
+    let only_clone_name = HashMap::from([("inverter__dut".into(), 1.0)]);
+    assert!(
+        netlister::circuit(
+            &twin_gf,
+            Some(&gf),
+            &mut CircuitContext {
+                dealer: Some(&mut Dealer::default()),
+                units: Some(&twin_units),
+                stress_scales: Some(&only_clone_name),
+                ..Default::default()
+            },
+        )
+        .unwrap_err()
+        .contains(
+            "inverter__dut: X0 is an instance of a MOSFET of the PDK's classes without a scale"
+        )
+    );
+
+    // 4. Gradient + Monte Carlo + stress_scale combined on a multi-placed Cards module:
+    // every copy receives its gradient shift, stress scale, and independent draws.
+    let grad = nmos_grad(10.0);
+    let places = vec![(
+        "inverter".into(),
+        vec![
+            place("MN", Polarity::Nmos, 1000.0, 0.0, "X0"),
+            place("MP", Polarity::Pmos, 0.0, 0.0, "X1"),
+        ],
+    )];
+    let half_scale = HashMap::from([("inverter".into(), 0.5)]);
+    let mut grad_mc_dealer = Dealer::default();
+    let grad_mc_spice = netlister::circuit(
+        &twin_gf,
+        Some(&gf),
+        &mut CircuitContext {
+            gradient: Some(&grad),
+            places: Some(&places),
+            dealer: Some(&mut grad_mc_dealer),
+            units: Some(&twin_units),
+            stress_scales: Some(&half_scale),
+            ..Default::default()
+        },
+    )
+    .expect("twin cards grad + mc + stress");
+    assert!(grad_mc_spice.contains(".subckt inverter__dut a y vdd vss\n"));
+    assert!(grad_mc_spice.contains(".subckt inverter__twin a y vdd vss\n"));
+    assert_eq!(
+        grad_mc_spice
+            .matches("VX0_gradient a X0_gradient_gate DC 1e-05\n")
+            .count(),
+        2
+    );
+    assert_eq!(
+        grad_mc_spice
+            .matches("X0 y X0_gradient_gate vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=0.5 mm_mis_k=")
+            .count(),
+        2
+    );
+    assert_eq!(grad_mc_dealer.draws.len(), 8);
+    assert_eq!(grad_mc_dealer.draws[1].units, vec!["dut/MN#0:mis_vth"]);
+    assert_eq!(grad_mc_dealer.draws[5].units, vec!["twin/MN#0:mis_vth"]);
+
+    // 5. Multi-placed Cards module with declined mismatch estimate stays nominal
+    // and records the declined estimate.
+    let mut twin_res = twin_gf.clone();
+    set_external_inverter(
+        &mut twin_res,
+        concat!(
+            ".subckt inverter a y vdd vss\n",
+            "XR0 y vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n",
+            ".ends\n",
+        ),
+    );
+    let res_units = HashMap::from([(
+        "inverter".into(),
+        vec![Unit {
+            instance: "XR0".into(),
+            device: "R".into(),
+            index: 0,
+            cell: "ppolyf_u_1k".into(),
+        }],
+    )]);
+    let declined = Estimated {
+        name: "estimated_resistor_mismatch".into(),
+        cell: "ppolyf_u_1k".into(),
+        parameter: "r_rsh0".into(),
+        parallel: "par".into(),
+        scale: None,
+    };
+    let mut dec_dealer = Dealer::default();
+    let dec_spice = netlister::circuit(
+        &twin_res,
+        Some(&gf),
+        &mut CircuitContext {
+            dealer: Some(&mut dec_dealer),
+            units: Some(&res_units),
+            estimated: &[declined],
+            ..Default::default()
+        },
+    )
+    .expect("twin cards declined estimate");
+    assert_eq!(
+        dec_spice
+            .matches("XR0 y vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n")
+            .count(),
+        2
+    );
+    assert!(dec_dealer.draws.is_empty());
+    assert_eq!(
+        dec_dealer.estimates,
+        BTreeSet::from(["estimated_resistor_mismatch".into()])
     );
 }
 

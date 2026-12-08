@@ -40,6 +40,7 @@ pub struct Mismatch<'a> {
     estimated: HashMap<String, Estimated>,
     declined: HashMap<String, Estimated>,
     units: &'a HashMap<String, Vec<Unit>>,
+    origins: HashMap<String, String>,
     extracted: HashMap<String, String>,
 }
 
@@ -116,6 +117,7 @@ impl<'a> Mismatch<'a> {
             estimated: est_map,
             declined: declined_map,
             units,
+            origins: HashMap::new(),
             extracted,
         })
     }
@@ -223,7 +225,12 @@ impl Sample for Mismatch<'_> {
         cards: &mut [Vec<String>],
         prefix: &str,
     ) -> Result<(), String> {
-        let Some(units) = self.units.get(module) else {
+        let origin = self
+            .origins
+            .get(module)
+            .map(String::as_str)
+            .unwrap_or(module);
+        let Some(units) = self.units.get(origin) else {
             let varying: Vec<&str> = written
                 .cards()
                 .filter_map(|card| {
@@ -386,12 +393,6 @@ pub fn per_instance(
         let mut name = module.name.clone();
         let placed_count = count.get(module.name.as_str()).copied().unwrap_or(0);
         if placed_count > 1 {
-            if !matches!(&module.body, Some(module::Body::Netlist(_))) {
-                return Err(format!(
-                    "{}, a module of cards, is placed {placed_count} times, but a Monte Carlo sample deals each instance's random values on its devices' lines",
-                    module.name,
-                ));
-            }
             name = format!("{}__{}", module.name, path.replace('/', "_"));
             if modules.contains_key(name.as_str()) {
                 return Err(format!(
@@ -848,10 +849,19 @@ pub fn circuit(
     let empty_units: HashMap<String, Vec<Unit>> = HashMap::new();
     let mut mismatch_state: Option<Mismatch<'_>> = None;
     let mut paths: HashMap<String, String> = HashMap::new();
+    let mut orphan_scales: HashSet<String> = HashSet::new();
     if let Some(dealer) = ctx.dealer.as_deref_mut() {
         let Some(pdk) = pdk else {
             return Err("a Monte Carlo sample needs a PDK".to_string());
         };
+        let input_modules: HashSet<String> =
+            package.modules.iter().map(|m| m.name.clone()).collect();
+        let cards_modules: HashSet<String> = package
+            .modules
+            .iter()
+            .filter(|m| matches!(m.body, Some(module::Body::Cards(_))))
+            .map(|m| m.name.clone())
+            .collect();
         let mut mm = Mismatch::new(
             dealer,
             pdk,
@@ -862,18 +872,37 @@ pub fn circuit(
         let inst = per_instance(&package, &mm)?;
         package = inst.package;
         paths = inst.paths;
+        let remaining: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
+        for key in scales.keys() {
+            if !input_modules.contains(key) {
+                orphan_scales.insert(key.clone());
+            }
+        }
+        for key in &orphan_scales {
+            scales.remove(key);
+        }
+        let mut moved_scales: HashMap<String, f64> = HashMap::new();
+        let mut replaced_cards: Vec<String> = Vec::new();
         for (name, original) in &inst.origins {
             if !fingers.contains_key(name)
                 && let Some(orig_f) = fingers.get(original).cloned()
             {
                 fingers.insert(name.clone(), orig_f);
             }
-            if !scales.contains_key(name)
+            if name != original
                 && let Some(&orig_s) = scales.get(original)
             {
-                scales.insert(name.clone(), orig_s);
+                moved_scales.insert(name.clone(), orig_s);
+                if cards_modules.contains(original) && !remaining.contains(original.as_str()) {
+                    replaced_cards.push(original.clone());
+                }
             }
         }
+        for original in replaced_cards {
+            scales.remove(&original);
+        }
+        scales.extend(moved_scales);
+        mm.origins = inst.origins;
         mismatch_state = Some(mm);
     }
 
@@ -940,9 +969,14 @@ pub fn circuit(
         }
     }
 
-    if !scales.is_empty() {
-        let mut extra: Vec<&str> = scales.keys().map(String::as_str).collect();
+    if !scales.is_empty() || !orphan_scales.is_empty() {
+        let mut extra: Vec<&str> = scales
+            .keys()
+            .chain(orphan_scales.iter())
+            .map(String::as_str)
+            .collect();
         extra.sort_unstable();
+        extra.dedup();
         return Err(format!(
             "the circuit has no module of cards {}, which has a scale of the estimate of the stress",
             extra.join(", "),

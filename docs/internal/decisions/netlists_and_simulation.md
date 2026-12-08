@@ -250,6 +250,42 @@ agrees with the extraction's only by a test); a field of the message's per
 reader in the circuit (the circuit would carry the extraction's format, which
 only the readers that read it need).
 
+**Under Monte Carlo, a module of cards placed more than once is cloned once per
+instance path, carrying its units and places by origin and moving its stress
+scale to its copies.** Each placement of a `Body::Cards` module placed at more
+than one path in a Monte Carlo deck gets a subcircuit of its own named
+`<module>__<path>` via the same post-order DFS `per_instance` pass used for
+`Body::Netlist` modules (`ledare/toolbox/ngspice/compile/netlister.rs`), while
+single-placed modules of cards keep their original name so every deck written
+without multi-placed cards under Monte Carlo stays byte-for-byte identical.
+Because a module of cards carries its annotations keyed by original module name,
+the deck compiler resolves `units` and `places` (`fingers`) for each clone
+through its `origins` map so every placement receives independent per-instance
+mismatch draws under its own path prefix (still refusing a varying module of
+cards without `units`, and composing with gradients when `places` are present),
+and moves `stress_scales` from replaced `Cards` modules onto their clones,
+removing the original key only when the original module no longer remains in the
+rewritten package while still capturing and refusing any pre-existing orphan
+scale key (including one spelling a generated clone name). Downstream deck
+readers (`bindings.rs`, `deck.rs`, `convert/readback.rs`, `bench_view::op`) walk
+instance paths, so probes, operating-point joins, and `gf180mcuD` stress
+read-back hold across every copy without changing the testbench or
+`SessionRequest` formats (verified on `sky130A` and `gf180mcuD` in
+`ledare/toolbox/ngspice/compile/cards_monte_carlo_e2e_test.rs`;
+[ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
+"Mismatch is dealt by device: ..."). *Why:* an extracted block driven by copies
+of itself (`driver(dut())`) or placed more than once in a parent schematic
+(`driver(dut(), child = "X1")` or spliced extracted children) needs independent
+per-instance mismatch draws written directly on each copy's device cards, and
+retaining the replaced module's original `stress_scale` key beside the copies'
+would trip the orphan-scale guard. *Rejected:* continuing to refuse multi-placed
+modules of cards under Monte Carlo (blocks post-layout benches using
+`driver(dut())` and spliced parents with repeated extracted children); passing
+every dealt parameter through `.subckt` ports instead of cloning the subcircuit
+(changes `.subckt` interfaces and single-placed decks, and grows port lists with
+every finger); copying `stress_scales` onto clones while relaxing the
+orphan-scale check (would hide misspelled or stale scale keys).
+
 ## The simulator
 
 Decisions on how the toolbox's ngspice simulator writes decks, model copies,
