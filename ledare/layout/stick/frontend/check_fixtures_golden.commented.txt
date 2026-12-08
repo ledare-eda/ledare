@@ -524,7 +524,7 @@ clear_strap_frames_two_rows.stk:30:9: this strap on "bias" runs side by side fro
 
 == clear_strap_frames_unbound.stk
 passes on: 
-clear_strap_frames_unbound.stk:30:9: this strap on "vdd" runs side by side from frame to frame past the frame of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold, at the height of its lines in the other frames, which nothing relates to that frame's lines, and the bound relations don't stand it wholly beside them: join it to a line of that frame outside the cleared rows, whose height it then takes, or bound its joins on one side of the rows (in gf180mcuD, sky130A)
+clear_strap_frames_unbound.stk:31:9: this strap on "vdd" runs side by side from frame to frame past the frame of `pair`, which a `clear` keeps clear of other nets and the lowering doesn't hold, at the height of its lines in the other frames, which nothing relates to that frame's lines, and the bound relations don't stand it wholly beside them: join it to a line of that frame outside the cleared rows, whose height it then takes, or bound its joins on one side of the rows (in gf180mcuD, sky130A)
         strap("vdd", v, right_top, layer = "m5"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -929,6 +929,27 @@ floating_column.stk:15:17: `above` joins nothing: no wire, rail or strap lists i
 floating_column.stk:15:48: no wire or strap lists `above` in brackets with the contacts that its `over` names, so nothing places it on them (in sky130A)
                 above := column("tail", over = contact_set(pair, "tail"), to = "top"),
                                                ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== foreign_column_orders.stk
+passes on: 
+foreign_column_orders.stk:24:17: `inside` on "bias" stands within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
+                inside := column("bias"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+foreign_column_orders.stk:50:9: `nbr` stands right of `drop` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
+        left_of(nbr, drop),
+        ^^^^^^^^^^^^^^^^^^
+foreign_column_orders.stk:51:9: `own_m4` stands right of `pin_m4` by the order of `columns`, as their metal on m4 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
+        left_of(own_m4, pin_m4),
+        ^^^^^^^^^^^^^^^^^^^^^^^
+
+== foreign_column_probes.stk
+passes on: 
+foreign_column_probes.stk:73:9: `nbr` stands right of `drop` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
+        left_of(nbr_f, drop_l, layers = ["m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+foreign_column_probes.stk:75:9: "vss" doesn't shield `sig_bad`: the nearest metal at its left on m3 at `t_sig1` is `agg`, on "inn" (in gf180mcuD, sky130A)
+        shield("inp", by = "vss"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == frames_per_variant.stk
 passes on: gf180mcuD, sky130A

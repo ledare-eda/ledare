@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two m3 columns (`up` and `down`) leave XK's shared wide pin of "bias" in opposite directions, so
+    expansion's `runs_meet_joined` emits no `left_of(up, down)` order and the explicit chain `down <
+    middle < up` expands and draws cleanly.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                feed := column("bias", to = "top", pin = "top"),
+                left_end(strips),
+                up := column("bias"),
+                middle := column("bias"),
+                down := column("bias", to = "bottom"),
+                right_end(strips),
+            ],
+            rows = [
+                high := track(wire("bias", feed, middle, layer = "m3")),
+                low := track(wire("bias", feed, up, layer = "m3")),
+                strips := cells("XK"),
+            ],
+            straps = [
+                strap("bias", [contacts(strips, "bias"), up, down], layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(down, middle),
+        left_of(middle, up),
+    ],
+)

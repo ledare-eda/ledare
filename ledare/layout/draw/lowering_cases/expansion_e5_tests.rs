@@ -66,3 +66,13 @@ fn a_column_across_a_subcells_empty_interior_lowers() {
 fn a_column_over_a_block_of_a_subcell_lowers() {
     expansion_e5::run_a_column_over_a_block_of_a_subcell_lowers();
 }
+
+#[test]
+fn a_foreign_only_drop_column_draws_in_columns_order() {
+    expansion_e5::run_a_foreign_only_drop_column_draws_in_columns_order();
+}
+
+#[test]
+fn two_columns_on_shared_wide_pin_draw_reversed_explicit_chain() {
+    expansion_e5::run_two_columns_on_shared_wide_pin_draw_reversed_explicit_chain();
+}

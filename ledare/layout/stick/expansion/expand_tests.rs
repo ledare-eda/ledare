@@ -4782,3 +4782,553 @@ fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
         "expected unknown y-centre reason mentioning written about, got: {listed:?}"
     );
 }
+
+#[test]
+fn a_column_whose_landings_are_all_in_other_frames_emits_column_and_end_orders() {
+    // A multi-frame drop column (`drop`), a single-`to` foreign-only column
+    // (`pin_m4`), and a single-station foreign-only column (`lone`) declared
+    // in frame 1 all emit their `Bound::Columns` and `Bound::End` orders in
+    // expansion. Two foreign-only columns landing only in frame 2 at disjoint
+    // heights (`f_top`, `f_bot`) emit no order against each other, while
+    // overlapping ones (`f_top`, `f_span`) do.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                right_end(tail, ground),
+            ],
+            rows = [
+                t_left := track(
+                    wire(\"tail\", contacts(tail, \"tail\"), drop_l := via(drop)),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\", pin_m4),
+            ],
+        ),
+        frame(
+            columns = [
+                pin_m4 := column(\"vss\", layer = \"m4\", to = \"bottom\", pin = \"bottom\"),
+                drop := column(\"tail\"),
+                nbr := column(\"outn\"),
+                left_end(pair, mid_vss),
+                own_m4 := column(\"vss\", layer = \"m4\"),
+                right_end(pair, mid_vss),
+                lone := column(\"outp\"),
+                f_top := column(\"inp\"),
+                f_bot := column(\"inn\"),
+                f_span := column(\"bias\"),
+            ],
+            rows = [
+                t_mid := track(
+                    wire(\"outn\", nbr, contacts(pair, \"outn\")),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                mid_vss := rail(\"vss\", own_m4),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, load),
+                right_end(roof, load),
+            ],
+            rows = [
+                t_top := track(
+                    wire(\"inp\", f_top, to = \"right\"),
+                    wire(\"bias\", f_span, to = \"right\"),
+                ),
+                roof := rail(\"vdd\"),
+                load := row(\"M3 | M4\", sd = \"down\"),
+                t_bot := track(
+                    wire(\"outp\", lone, to = \"right\"),
+                    wire(\"inn\", f_bot, to = \"right\"),
+                    wire(\"bias\", f_span, to = \"right\"),
+                    wire(\"tail\", drop_r := via(drop), to = \"right\"),
+                ),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(drop_l, drop_r),
+    ],
+)
+";
+    let exp = expanded(text).unwrap_or_else(|errs| panic!("unexpected refusal: {errs:?}"));
+    let graph = exp.graph.as_option().expect("graph");
+    let has_order = |label: &str, layer: Option<&str>| {
+        graph.orders.iter().any(|o| {
+            o.label == label
+                && match layer {
+                    Some(l) => o.layers.iter().any(|x| x == l),
+                    None => true,
+                }
+        })
+    };
+    assert!(has_order("left_of(drop, nbr)", Some("m3")));
+    assert!(has_order("left_of(drop, pair)", None));
+    assert!(has_order("left_of(drop, mid_vss)", None));
+    assert!(has_order("left_of(pin_m4, own_m4)", Some("m4")));
+    assert!(has_order("left_of(pin_m4, pair)", None));
+    assert!(has_order("left_of(pin_m4, mid_vss)", None));
+    assert!(has_order("left_of(nbr, lone)", Some("m3")));
+    assert!(has_order("left_of(pair, lone)", None));
+    assert!(has_order("left_of(mid_vss, lone)", None));
+    assert!(!has_order("left_of(f_top, f_bot)", None));
+    assert!(has_order("left_of(f_top, f_span)", Some("m3")));
+    assert!(has_order("left_of(f_bot, f_span)", Some("m3")));
+}
+
+#[test]
+fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
+    // Review P1, P2:
+    // 1. Disjoint foreign/local single-station m3 columns separated by `above`
+    //    accept reversed `left_of`, omit `Bound::Columns` and `Bound::End`
+    //    for bands above the separator, and still emit `Bound::End` for bands
+    //    whose height remains unresolved.
+    let disjoint_reverse = "layout(
+    frames = [
+        frame(
+            columns = [
+                foreign_probe := column(\"tail\"),
+                local_probe := column(\"outn\"),
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                t_local := track(wire(\"outn\", local_v := via(local_probe), contacts(pair, \"outn\"))),
+                mid_vss := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(tail, ground),
+                right_end(tail, ground),
+            ],
+            rows = [
+                tail := row(\"M0\", sd = \"up\"),
+                t_foreign := track(wire(\"tail\", foreign_v := via(foreign_probe), contacts(tail, \"tail\"))),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(local_v, foreign_v, layers = [\"m3\"]),
+        left_of(local_probe, foreign_probe, layers = [\"m3\"]),
+    ],
+)
+";
+    let exp = expanded(disjoint_reverse)
+        .unwrap_or_else(|errs| panic!("disjoint reversed left_of should expand: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    let has_order = |label: &str| graph.orders.iter().any(|o| o.label == label);
+    assert!(has_order(
+        "left_of(local_probe, foreign_probe, layers = [\"m3\"])"
+    ));
+    assert!(!has_order("left_of(foreign_probe, local_probe)"));
+    // `pair` is above `t_local` -> proven above `foreign_v` -> no `Bound::End`.
+    assert!(!has_order("left_of(foreign_probe, pair)"));
+    // `mid_vss` is below `t_local` -> height vs `foreign_v` unresolved -> bound.
+    assert!(has_order("left_of(foreign_probe, mid_vss)"));
+
+    // 2. Reversing foreign vias against `Bound::Columns` is refused cleanly
+    //    instead of emitting contradictory opposite-x orders.
+    let reversed_foreign_vias = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                right_end(tail, ground),
+            ],
+            rows = [
+                t_top := track(
+                    wire(\"tail\", contacts(tail, \"tail\"), cm_ccr_t := via(cm_ccr)),
+                    wire(\"outn\", nb_cl_t := via(nb_cl), to = \"left\"),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                cm_ccr := column(\"tail\"),
+                nb_cl := column(\"outn\"),
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+            ],
+            rows = [
+                t_mid := track(wire(\"outn\", nb_cl, contacts(pair, \"outn\"))),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                mid_vss := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, load),
+                right_end(roof, load),
+            ],
+            rows = [
+                roof := rail(\"vdd\"),
+                load := row(\"M3 | M4\", sd = \"down\"),
+                t_bot := track(wire(\"tail\", cm_ccr_b := via(cm_ccr), to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(cm_ccr_t, cm_ccr_b),
+        left_of(nb_cl_t, cm_ccr_t, layers = [\"m3\"]),
+    ],
+)
+";
+    let errs = expanded(reversed_foreign_vias).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("`nb_cl`")
+            && m.contains("`cm_ccr`")
+            && m.contains("written order")),
+        "expected reversed foreign via refusal, got {errs:?}"
+    );
+
+    // 3. Reversing two foreign vias of different-layer columns ordered by one
+    //    shared foreign horizontal wire is caught by expansion's run check.
+    let reversed_foreign_wire = "layout(
+    frames = [
+        frame(
+            columns = [
+                c4 := column(\"outn\", layer = \"m4\"),
+                c3 := column(\"outn\", layer = \"m3\"),
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+            ],
+            rows = [
+                t_mid := track(wire(\"outn\", c4, contacts(pair, \"outn\"))),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                mid_vss := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(load, roof),
+                right_end(load, roof),
+            ],
+            rows = [
+                t_f := track(wire(\"outn\", v4 := via(c4), v3 := via(c3), to = \"right\")),
+                load := row(\"M3 | M4\", sd = \"down\"),
+                roof := rail(\"vdd\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        left_of(v3, v4, layers = [\"m2\"]),
+    ],
+)
+";
+    let errs = expanded(reversed_foreign_wire).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("against the written order")),
+        "expected expansion refusal for reversed foreign wire vias, got {errs:?}"
+    );
+
+    // 4. Shared foreign-frame shielding passes and emits both flanking orders.
+    let shared_shield = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+                sh_l := column(\"vss\", to = \"top\"),
+                sig := column(\"outp\"),
+                sh_r := column(\"vss\", to = \"top\"),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                mid_vss := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, load, ground),
+                right_end(roof, load, ground),
+            ],
+            rows = [
+                roof := rail(\"vdd\"),
+                t_sig1 := track(wire(\"outp\", sig, contacts(load, \"outp\"))),
+                load := row(\"M3 | M4\", sd = \"down\"),
+                t_sig2 := track(wire(\"outp\", sig, to = \"right\")),
+                ground := rail(\"vss\", sh_l, sh_r),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        shield(\"outp\", by = \"vss\"),
+    ],
+)
+";
+    let exp = expanded(shared_shield)
+        .unwrap_or_else(|errs| panic!("shared foreign shield should expand: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(sh_l, sig)" && o.layers.iter().any(|l| l == "m3"))
+    );
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(sig, sh_r)" && o.layers.iter().any(|l| l == "m3"))
+    );
+}
+
+#[test]
+fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
+    // 1. Re-review P3 (`cycle-both`, `cycle-first`, `cycle-second`): two
+    //    explicit `left_of` statements bridging a non-splitting local column
+    //    `local_probe` reverse `Bound::Columns(cm_ccr, nb_cl)`. Either
+    //    statement alone expands cleanly; both together are refused by
+    //    expansion's combined-graph cycle check, reporting both authored
+    //    statements.
+    let make_local = |stmts: &str, label_nb_t: bool| {
+        let nb_t = if label_nb_t {
+            "nb_cl_t := via(nb_cl)"
+        } else {
+            "nb_cl"
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                right_end(tail, ground),
+            ],
+            rows = [
+                t_top := track(
+                    wire(\"tail\", contacts(tail, \"tail\"), cm_ccr_t := via(cm_ccr)),
+                    wire(\"outn\", {nb_t}, to = \"left\"),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                cm_ccr := column(\"tail\"),
+                nb_cl := column(\"outn\"),
+                local_probe := column(\"bias\"),
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+            ],
+            rows = [
+                t_mid := track(wire(\"outn\", nb_cl_m := via(nb_cl), contacts(pair, \"outn\"))),
+                t_loc := track(wire(\"bias\", local_v := via(local_probe), to = \"right\")),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                mid_vss := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, load),
+                right_end(roof, load),
+            ],
+            rows = [
+                roof := rail(\"vdd\"),
+                load := row(\"M3 | M4\", sd = \"down\"),
+                t_bot := track(wire(\"tail\", cm_ccr_b := via(cm_ccr), to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(cm_ccr_t, cm_ccr_b),
+        above(nb_cl_t, nb_cl_m),
+        above(cm_ccr_b, local_v, layers = [\"m3\"]),
+{stmts}    ],
+)
+"
+        )
+    };
+    let ok_local_1 = expanded(&make_local(
+        "        left_of(nb_cl_t, local_v, layers = [\"m3\"]),\n",
+        true,
+    ));
+    assert!(
+        ok_local_1.is_ok(),
+        "single explicit left_of #1 (local) should expand: {ok_local_1:?}"
+    );
+    let ok_local_2 = expanded(&make_local(
+        "        left_of(local_v, cm_ccr_t, layers = [\"m3\"]),\n",
+        true,
+    ));
+    assert!(
+        ok_local_2.is_ok(),
+        "single explicit left_of #2 (local) should expand: {ok_local_2:?}"
+    );
+    let errs_local = expanded(&make_local(
+        "        left_of(nb_cl_t, local_v, layers = [\"m3\"]),\n\
+         \x20       left_of(local_v, cm_ccr_t, layers = [\"m3\"]),\n",
+        true,
+    ))
+    .unwrap_err();
+    assert_eq!(
+        errs_local.len(),
+        2,
+        "expected both local-probe cycle statements: {errs_local:?}"
+    );
+    assert!(
+        errs_local
+            .iter()
+            .all(|m| m.contains("left-to-right cycle") && m.contains("left_of(cm_ccr, nb_cl)")),
+        "{errs_local:?}"
+    );
+
+    // 2. Re-review P3 (`cycle-real-outp_cc_t`): a cross-frame column `mid`
+    //    with a flush cell pin and 3 stations bridges two explicit `left_of`
+    //    statements that together reverse the bound `left_of(cm_ccr, nb_cl)`
+    //    order. Either explicit `left_of` alone expands cleanly; both together
+    //    are refused by expansion's combined-graph cycle check, reporting both
+    //    authored statements.
+    let make = |stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                right_end(tail, ground),
+            ],
+            rows = [
+                t_top := track(
+                    wire(\"tail\", contacts(tail, \"tail\"), cm_ccr_t := via(cm_ccr)),
+                    wire(\"outn\", nb_cl_t := via(nb_cl), to = \"left\"),
+                    wire(\"mid\", mid_t := via(mid), to = \"right\"),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                cm_ccr := column(\"tail\"),
+                nb_cl := column(\"outn\"),
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+            ],
+            rows = [
+                t_mid := track(wire(\"outn\", nb_cl_m := via(nb_cl), contacts(pair, \"outn\"))),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                mid_vss := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(strips),
+                mid := column(\"mid\", to = \"top\", over = contact_set(strips, \"mid\")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells(\"XV\"),
+                t_bot := track(wire(\"tail\", cm_ccr_b := via(cm_ccr), to = \"right\")),
+            ],
+            straps = [
+                strap(\"mid\", [contacts(strips, \"mid\"), mid_p := via(mid)], layer = \"m3\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(cm_ccr_t, cm_ccr_b),
+        above(nb_cl_t, nb_cl_m),
+        above(mid_t, mid_p),
+{stmts}    ],
+)
+"
+        )
+    };
+
+    // Either statement alone expands cleanly.
+    let ok1 = expanded(&make(
+        "        left_of(nb_cl_t, mid_t, layers = [\"m3\"]),\n",
+    ));
+    assert!(
+        ok1.is_ok(),
+        "single explicit left_of #1 should expand: {ok1:?}"
+    );
+    let ok2 = expanded(&make(
+        "        left_of(mid_t, cm_ccr_t, layers = [\"m3\"]),\n",
+    ));
+    assert!(
+        ok2.is_ok(),
+        "single explicit left_of #2 should expand: {ok2:?}"
+    );
+
+    // Both together form `cm_ccr < nb_cl < mid < cm_ccr`, refused at both
+    // authored statements in expansion.
+    let errs = expanded(&make(
+        "        left_of(nb_cl_t, mid_t, layers = [\"m3\"]),\n\
+         \x20       left_of(mid_t, cm_ccr_t, layers = [\"m3\"]),\n",
+    ))
+    .unwrap_err();
+    assert_eq!(errs.len(), 2, "expected both cycle statements: {errs:?}");
+    assert!(
+        errs.iter()
+            .all(|m| m.contains("left-to-right cycle") && m.contains("left_of(cm_ccr, nb_cl)")),
+        "{errs:?}"
+    );
+
+    // 3. Re-review P2 (`wide-shared-pin-cycle`): two m3 columns leaving one
+    //    wide cell pin in opposite directions take no bound `left_of(up, down)`
+    //    order (`runs_meet_joined`), so `left_of(down, middle)` together with
+    //    `left_of(middle, up)` expands cleanly with no false cycle.
+    let shared_pin_chain = "layout(
+    frames = [
+        frame(
+            columns = [
+                feed := column(\"bias\", to = \"top\", pin = \"top\"),
+                left_end(strips),
+                up := column(\"bias\"),
+                middle := column(\"bias\"),
+                down := column(\"bias\", to = \"bottom\"),
+                right_end(strips),
+            ],
+            rows = [
+                high := track(wire(\"bias\", feed, middle, layer = \"m3\")),
+                low := track(wire(\"bias\", feed, up, layer = \"m3\")),
+                strips := cells(\"XK\"),
+            ],
+            straps = [
+                strap(\"bias\", [contacts(strips, \"bias\"), up, down], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(down, middle),
+        left_of(middle, up),
+    ],
+)
+";
+    let exp = expanded(shared_pin_chain)
+        .unwrap_or_else(|errs| panic!("shared-pin reversed chain should expand: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    assert!(!graph.orders.iter().any(|o| o.label == "left_of(up, down)"));
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(down, middle)")
+    );
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_of(middle, up)")
+    );
+}

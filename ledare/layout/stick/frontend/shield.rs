@@ -60,19 +60,30 @@ pub(crate) fn check(
     }
     let grounded = grounded(ix, by);
     for column in columns {
-        let (f, _) = ix.column[&column];
+        let (decl_f, _) = ix.column[&column];
         let at = ix.column[&column];
         let layer = v.column(column).layer.clone();
-        let Some(&(top, bottom)) = ix.span.get(&column) else {
+        // When `column` lands solely in one foreign frame `lf`, evaluate its
+        // shield coverage across `lf`'s heights (matching `Bound::Columns`),
+        // while still checking any in-between metal whose height against `lf`
+        // cannot be ruled out.
+        let (eval_f, span) = match ix.foreign_only_frame(column) {
+            Some(Some(lf)) => (lf, ix.span_in_frame(column, lf)),
+            _ => (decl_f, ix.span.get(&column).copied()),
+        };
+        let Some((top, bottom)) = span else {
             continue;
         };
-        let lines = &ix.lines[f];
+        let lines = &ix.lines[eval_f];
+        if lines.is_empty() {
+            continue;
+        }
         let top = top.max(0) as usize;
         let bottom = (bottom.max(0) as usize).min(lines.len().saturating_sub(1));
         // One diagnostic for each side of a column.
         let mut reported: BTreeSet<bool> = BTreeSet::new();
         for (h, &line) in lines.iter().enumerate().take(bottom + 1).skip(top) {
-            let metal = beside(ix, facts, f, h, &layer, column);
+            let metal = beside(ix, facts, decl_f, eval_f, h, &layer, column, by);
             for left in [true, false] {
                 if reported.contains(&left) {
                     continue;
@@ -108,7 +119,7 @@ pub(crate) fn check(
                                 loose.what
                             ))
                         } else {
-                            between(ix, facts, f, h, &layer, at, place, net, by)
+                            between(ix, facts, eval_f, h, &layer, at, place, net, by)
                         }
                     }
                 };
@@ -124,19 +135,40 @@ pub(crate) fn check(
     }
 }
 
-/// The metal on `layer` at the height `h` of frame `f` whose side of
-/// `column` the written order binds.
-fn beside(ix: &Index, facts: &Facts, f: usize, h: usize, layer: &str, column: Id) -> Vec<Metal> {
+/// The metal on `layer` at the height `h` of `eval_f` whose side of
+/// `column` (declared in `decl_f`) the written order binds. A column of the
+/// shield's own net `by` counts only where its proven span in `eval_f`
+/// (`span_in_frame`) reaches `h`, so a column is credited with shielding only
+/// heights it is proven to cover; other nets use
+/// `column_may_reach_line_in_frame` so any aggressor whose height against
+/// `eval_f`'s line cannot be ruled out is still caught.
+#[allow(clippy::too_many_arguments)]
+fn beside(
+    ix: &Index,
+    facts: &Facts,
+    decl_f: usize,
+    eval_f: usize,
+    h: usize,
+    layer: &str,
+    column: Id,
+    by: &str,
+) -> Vec<Metal> {
     let v = ix.variant;
-    let line = ix.lines[f][h];
+    let line = ix.lines[eval_f][h];
     let level = |l: &str| Index::level(facts, l);
     let mut found = Vec::new();
     for (&other, &at) in &ix.column {
-        if other == column || at.0 != f {
+        if other == column || at.0 != decl_f {
             continue;
         }
         let c = v.column(other);
-        if c.layer == layer && ix.reaches(other, h as isize) {
+        let at_height = if c.net == by {
+            ix.span_in_frame(other, eval_f)
+                .is_some_and(|(t, b)| t <= h as isize && h as isize <= b)
+        } else {
+            ix.column_may_reach_line_in_frame(other, eval_f, h)
+        };
+        if c.layer == layer && at_height {
             found.push(Metal {
                 at,
                 net: c.net.clone(),
@@ -145,18 +177,26 @@ fn beside(ix: &Index, facts: &Facts, f: usize, h: usize, layer: &str, column: Id
             });
         }
     }
-    // Vias at the line that span the layer.
+    // Vias at the line (or own-frame aggressor vias whose height against `line`
+    // cannot be ruled out) that span the layer.
     let here = level(layer);
     for (&other, landings) in &ix.landings {
         let Some(&at) = ix.column.get(&other) else {
             continue;
         };
-        if other == column || at.0 != f {
+        if other == column || at.0 != decl_f {
             continue;
         }
         let c = v.column(other);
-        for (at_line, _, from) in landings {
-            if *at_line != line {
+        for (at_line, via, from) in landings {
+            let matches_height = if *at_line == line {
+                true
+            } else {
+                c.net != by
+                    && ix.line.get(at_line).is_some_and(|&(lf, _)| lf != eval_f)
+                    && !ix.via_disjoint_from_line(*via, line)
+            };
+            if !matches_height {
                 continue;
             }
             let (Some(a), Some(b), Some(l)) = (level(from), level(&c.layer), here) else {
@@ -204,12 +244,12 @@ fn beside(ix: &Index, facts: &Facts, f: usize, h: usize, layer: &str, column: Id
 
 /// Why a column of another net than `net` and `by` on a neighbouring metal,
 /// written between the column at `from` and the shield at `to`, stands
-/// between them at the height `h`; `None` where none does.
+/// between them at the height `h` of `eval_f`; `None` where none does.
 #[allow(clippy::too_many_arguments)]
 fn between(
     ix: &Index,
     facts: &Facts,
-    f: usize,
+    eval_f: usize,
     h: usize,
     layer: &str,
     from: X,
@@ -224,13 +264,12 @@ fn between(
         let c = v.column(other);
         let level = Index::level(facts, &c.layer)?;
         let neighbouring = level.abs_diff(here) == 1;
-        (at.0 == f
-            && lo < at
+        (lo < at
             && at < hi
             && neighbouring
             && c.net != net
             && c.net != by
-            && ix.reaches(other, h as isize))
+            && ix.column_may_reach_line_in_frame(other, eval_f, h))
         .then(|| {
             format!(
                 "{} on {:?}, on {}, a neighbouring metal, is written between it and its shield",

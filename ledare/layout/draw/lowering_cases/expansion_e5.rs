@@ -12,13 +12,16 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use buffa::MessageField;
-use cell_rust_proto::ledare::{Rect as RectMessage, Shape};
+use buffa::{Message, MessageField};
+use cell_rust_proto::ledare::{Library, Rect as RectMessage, Shape};
 use expansion_rust_proto::ledare::stick::Expanded;
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing as graph;
 
-use crate::{LoweredFixture, PDKS, PlacedFixture, SubcellSpec, testdata_path};
+use crate::{
+    LoweredFixture, PDKS, PlacedFixture, SubcellSpec, cells_block, child_libraries, fixture_path,
+    testdata_path,
+};
 
 fn ok_lower(fixture: &str, pdk: &str) -> LoweredFixture {
     LoweredFixture::lower(fixture, pdk, false).unwrap_or_else(|err| {
@@ -780,4 +783,150 @@ pub fn run_a_column_over_a_block_of_a_subcell_lowers() {
         "run={run:?} held={held:?}"
     );
     assert_eq!(f.over_reserved(), Vec::<String>::new());
+}
+
+/// A column declared in frame 1 whose landings are all in frames 0 and 2
+/// (`drop`), and a single-`to` column whose only landing is in frame 0
+/// (`pin_m4`), lower and draw in their `columns` order strictly left of
+/// frame 1's neighbour column (`nbr`) and row (`pair`) without any manual
+/// `left_of` statement (`docs/proposals/frame_fill.md`, step 13).
+pub fn run_a_foreign_only_drop_column_draws_in_columns_order() {
+    for pdk in PDKS {
+        let f = ok_lower("foreign_column_drop", pdk);
+        let m3_box = |prefix: &str| -> Rect {
+            let rects: Vec<Rect> = f
+                .drawn
+                .shapes
+                .iter()
+                .filter_map(|o| {
+                    let s = o.shape.as_option()?;
+                    (o.owner.starts_with(prefix) && s.layer == "m3")
+                        .then(|| cell_tree::rect(s.rect.as_option()))
+                })
+                .collect();
+            Rect::bounding(rects).unwrap_or_else(|| panic!("{pdk}: no m3 shapes for {prefix}"))
+        };
+        let m4_box = |prefix: &str| -> Rect {
+            let rects: Vec<Rect> = f
+                .drawn
+                .shapes
+                .iter()
+                .filter_map(|o| {
+                    let s = o.shape.as_option()?;
+                    (o.owner.starts_with(prefix) && s.layer == "m4")
+                        .then(|| cell_tree::rect(s.rect.as_option()))
+                })
+                .collect();
+            Rect::bounding(rects).unwrap_or_else(|| panic!("{pdk}: no m4 shapes for {prefix}"))
+        };
+        let drop_m3 = m3_box("drop/");
+        let nbr_m3 = m3_box("nbr@");
+        let pin_m4 = m4_box("pin_m4/");
+        let pair_bound = cell_tree::rect(f.objects()["row.pair"].rect.as_option());
+        assert!(
+            drop_m3.x1 < nbr_m3.x0,
+            "{pdk}: drop {drop_m3:?} must stand left of nbr {nbr_m3:?}"
+        );
+        assert!(
+            drop_m3.x1 < pair_bound.x0,
+            "{pdk}: drop {drop_m3:?} must stand left of pair {pair_bound:?}"
+        );
+        assert!(
+            pin_m4.x1 < pair_bound.x0,
+            "{pdk}: pin_m4 {pin_m4:?} must stand left of pair {pair_bound:?}"
+        );
+    }
+}
+
+/// Two m3 columns (`up` and `down`) leaving one wide cell pin in opposite
+/// directions take no bound `left_of(up, down)` order (`runs_meet_joined`), so
+/// an explicit reversed chain `down < middle < up` passes front-end check,
+/// expands without a false cycle, and draws in `down < middle < up` x-order on
+/// both PDKs.
+pub fn run_two_columns_on_shared_wide_pin_draw_reversed_explicit_chain() {
+    for pdk in PDKS {
+        let desc = rows_cases::descriptor(pdk);
+        let (package, modules) = cells_block(desc.clone(), Some(&["XK"]));
+        let kids: Vec<(String, Vec<u8>)> = child_libraries(&modules, pdk)
+            .into_iter()
+            .map(|(label, bytes)| {
+                let mut lib = Library::decode_from_slice(&bytes).expect("decode child library");
+                for cell in &mut lib.cells {
+                    if let Some(cell_rust_proto::ledare::cell::Body::Geometry(geom)) =
+                        &mut cell.body
+                    {
+                        for shape in &mut geom.shapes {
+                            if shape.layer == "m3"
+                                && shape.net == "p"
+                                && let Some(r) = shape.rect.as_option_mut()
+                            {
+                                r.x1 = 2200;
+                            }
+                        }
+                        for pin in &mut geom.pins {
+                            if pin.layer == "m3"
+                                && pin.net == "p"
+                                && let Some(r) = pin.rect.as_option_mut()
+                            {
+                                r.x1 = 2200;
+                            }
+                        }
+                    }
+                }
+                (label, lib.encode_to_vec())
+            })
+            .collect();
+        let placed = PlacedFixture::place_with(
+            "cells_order_pin_shared_chain",
+            pdk,
+            &desc,
+            &package,
+            kids,
+            fixture_path("cells_order_pin_shared_chain"),
+        );
+        let expanded = placed.expand();
+        let f = LoweredFixture::lower_expanded(
+            placed,
+            "cells_order_pin_shared_chain.stk",
+            expanded,
+            true,
+        )
+        .unwrap_or_else(|err| {
+            panic!(
+                "cells_order_pin_shared_chain ({pdk}) unexpectedly refused:\n{}",
+                err.refusal.failure.said()
+            )
+        });
+        assert!(
+            !f.graph
+                .orders
+                .iter()
+                .any(|o| o.label == "left_of(up, down)"),
+            "{pdk}: shared cell pin must not emit left_of(up, down)"
+        );
+        let m3_box = |prefix: &str| -> Rect {
+            let rects: Vec<Rect> = f
+                .drawn
+                .shapes
+                .iter()
+                .filter_map(|o| {
+                    let s = o.shape.as_option()?;
+                    (o.owner.starts_with(prefix) && s.layer == "m3")
+                        .then(|| cell_tree::rect(s.rect.as_option()))
+                })
+                .collect();
+            Rect::bounding(rects).unwrap_or_else(|| panic!("{pdk}: no m3 shapes for {prefix}"))
+        };
+        let down_m3 = m3_box("down/");
+        let high_m3 = m3_box("high.bias/");
+        let up_m3 = m3_box("up/");
+        assert!(
+            down_m3.x1 < high_m3.x1,
+            "{pdk}: down {down_m3:?} must stand left of middle at high wire end {high_m3:?}"
+        );
+        assert!(
+            high_m3.x1 < up_m3.x0,
+            "{pdk}: middle at high wire end {high_m3:?} must stand left of up {up_m3:?}"
+        );
+    }
 }

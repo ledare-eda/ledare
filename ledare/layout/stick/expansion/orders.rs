@@ -134,19 +134,20 @@ struct Metal {
     layers: BTreeSet<String>,
 }
 
-/// A column's metal in its frame's lines: its layer; its runs, top to
-/// bottom, each a piece that stands for all of the run's pieces, from the
-/// highest place that the run reaches to the lowest, an edge above or below
-/// every line, as the lowering finds the column's straight runs: one, but
-/// where the column continues a cell's rail pin that stands upright, which
-/// parts it into runs that each stand where their rail does; each join of
-/// its frame at its line's place; and each pin of the graph that it stands
-/// on there, a row of cells' pin on the column's own metal.
+/// A column's metal in a frame's lines: its layer; its runs, top to bottom,
+/// each a piece that stands for all of the run's pieces, from the highest
+/// place that the run reaches to the lowest, an edge above or below every
+/// line, as the lowering finds the column's straight runs: one, but where
+/// the column continues a cell's rail pin that stands upright, which parts
+/// it into runs that each stand where their rail does; each join and each
+/// pin of the graph that it stands on there, with its height span (a single
+/// line `(at, at)` in the frame, or `(-1, isize::MAX / 2)` for a column
+/// whose landings are all in other frames).
 struct ColumnMetal {
     layer: String,
     runs: Vec<(String, isize, isize)>,
-    joins: Vec<(Metal, isize)>,
-    pins: Vec<(String, isize)>,
+    joins: Vec<(Metal, isize, isize)>,
+    pins: Vec<(String, isize, isize)>,
 }
 
 /// What of two columns faces the other on a layer ([`Expander::facing_on`]):
@@ -242,6 +243,23 @@ impl<'a> Expander<'a> {
             }
         }
         self.tracks_in_rows();
+        let bound_l2r: Vec<(String, String, String)> = self
+            .graph
+            .orders
+            .iter()
+            .filter(|o| {
+                o.direction.as_known() == Some(Direction::LEFT_TO_RIGHT) && o.items.len() == 2
+            })
+            .map(|o| {
+                let label = if o.label.is_empty() {
+                    o.name.clone()
+                } else {
+                    o.label.clone()
+                };
+                (o.items[0].clone(), o.items[1].clone(), label)
+            })
+            .collect();
+        let mut explicit_l2r: Vec<(String, String, Span, String)> = Vec::new();
         for statement in &variant.statements {
             if let StatementKind::LeftOfContacts {
                 column,
@@ -285,6 +303,14 @@ impl<'a> Expander<'a> {
                 }
             }
             for ((x, y), layers) in pairs {
+                if across {
+                    explicit_l2r.push((
+                        x.clone(),
+                        y.clone(),
+                        statement.range,
+                        statement.text.clone(),
+                    ));
+                }
                 let what = format!("the order that the statement {} states", statement.text);
                 self.order(
                     direction,
@@ -296,6 +322,318 @@ impl<'a> Expander<'a> {
                     what,
                 );
             }
+        }
+        self.check_explicit_left_of_conflicts(&bound_l2r, &explicit_l2r);
+    }
+
+    /// Catches any explicit `left_of` statement that emits a `LEFT_TO_RIGHT`
+    /// order contradicting the bound `LEFT_TO_RIGHT` orders (or horizontal
+    /// wire/strap segments) on the same vertical runs, reporting the conflict
+    /// at the authored statement. Complements the front end for columns whose
+    /// run membership or cell-pin layers are only settled during expansion.
+    fn check_explicit_left_of_conflicts(
+        &mut self,
+        bound_l2r: &[(String, String, String)],
+        explicit_l2r: &[(String, String, Span, String)],
+    ) {
+        if explicit_l2r.is_empty() {
+            return;
+        }
+        let mut single_x: BTreeSet<String> = BTreeSet::new();
+        let mut pin_source: BTreeMap<String, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Via(v)) => {
+                    single_x.insert(v.name.clone());
+                }
+                Some(node::Kind::Junction(j)) => {
+                    single_x.insert(j.name.clone());
+                }
+                Some(node::Kind::Pin(p)) => {
+                    single_x.insert(p.name.clone());
+                    pin_source.insert(p.name.clone(), p.source.clone());
+                }
+                Some(node::Kind::Boundary(b))
+                    if matches!(
+                        b.side.as_known(),
+                        Some(BoundarySide::TOP | BoundarySide::BOTTOM)
+                    ) =>
+                {
+                    single_x.insert(b.name.clone());
+                }
+                _ => {}
+            }
+        }
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::UP | SegmentDir::DOWN)
+            ) {
+                single_x.insert(seg.name.clone());
+            }
+        }
+        let mut parent: BTreeMap<String, String> =
+            single_x.iter().map(|s| (s.clone(), s.clone())).collect();
+        let find = |parent: &mut BTreeMap<String, String>, start: &str| -> String {
+            let mut cur = start.to_string();
+            let mut trail = Vec::new();
+            while let Some(p) = parent.get(&cur) {
+                if *p == cur {
+                    break;
+                }
+                trail.push(cur.clone());
+                cur = p.clone();
+            }
+            for node in trail {
+                parent.insert(node, cur.clone());
+            }
+            cur
+        };
+        let unite = |parent: &mut BTreeMap<String, String>, a: &str, b: &str| {
+            let (ra, rb) = (find(parent, a), find(parent, b));
+            if ra != rb {
+                let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+                parent.insert(merged, root);
+            }
+        };
+        let mut vertical_rail_pins: BTreeMap<String, String> = BTreeMap::new();
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::UP | SegmentDir::DOWN)
+            ) {
+                if single_x.contains(&seg.start) {
+                    unite(&mut parent, &seg.name, &seg.start);
+                }
+                if single_x.contains(&seg.end) {
+                    unite(&mut parent, &seg.name, &seg.end);
+                }
+                if seg.continues
+                    && single_x.contains(&seg.start)
+                    && let Some(source) = pin_source.get(&seg.start)
+                {
+                    match vertical_rail_pins.entry(source.clone()) {
+                        std::collections::btree_map::Entry::Occupied(e) => {
+                            unite(&mut parent, e.get(), &seg.start);
+                        }
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(seg.start.clone());
+                        }
+                    }
+                }
+            }
+        }
+        for n in &self.graph.nodes {
+            if let Some(node::Kind::Via(v)) = &n.kind
+                && let Some(at) = &v.at
+                && single_x.contains(at)
+            {
+                unite(&mut parent, &v.name, at);
+            }
+        }
+        #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+        enum XNode {
+            Run(String),
+            ObjLeft(String),
+            ObjRight(String),
+        }
+        #[derive(Clone)]
+        enum EdgeKind {
+            Bound(String),
+            ObjSpan,
+            Explicit { range: Span, text: String },
+        }
+        let mut adj: BTreeMap<XNode, Vec<(XNode, EdgeKind)>> = BTreeMap::new();
+        let mut objs: BTreeSet<String> = BTreeSet::new();
+        for (u, v, label) in bound_l2r {
+            match (single_x.contains(u), single_x.contains(v)) {
+                (true, true) => {
+                    let ru = XNode::Run(find(&mut parent, u));
+                    let rv = XNode::Run(find(&mut parent, v));
+                    adj.entry(ru)
+                        .or_default()
+                        .push((rv, EdgeKind::Bound(label.clone())));
+                }
+                (true, false) => {
+                    let ru = XNode::Run(find(&mut parent, u));
+                    objs.insert(v.clone());
+                    adj.entry(ru)
+                        .or_default()
+                        .push((XNode::ObjLeft(v.clone()), EdgeKind::Bound(label.clone())));
+                }
+                (false, true) => {
+                    let rv = XNode::Run(find(&mut parent, v));
+                    objs.insert(u.clone());
+                    adj.entry(XNode::ObjRight(u.clone()))
+                        .or_default()
+                        .push((rv, EdgeKind::Bound(label.clone())));
+                }
+                (false, false) => {}
+            }
+        }
+        for w in &self.graph.withins {
+            if single_x.contains(&w.item) {
+                let rc = XNode::Run(find(&mut parent, &w.item));
+                let label = if w.label.is_empty() {
+                    w.name.clone()
+                } else {
+                    w.label.clone()
+                };
+                objs.insert(w.object.clone());
+                adj.entry(XNode::ObjLeft(w.object.clone()))
+                    .or_default()
+                    .push((rc.clone(), EdgeKind::Bound(label.clone())));
+                adj.entry(rc)
+                    .or_default()
+                    .push((XNode::ObjRight(w.object.clone()), EdgeKind::Bound(label)));
+            }
+        }
+        for obj in objs {
+            adj.entry(XNode::ObjLeft(obj.clone()))
+                .or_default()
+                .push((XNode::ObjRight(obj), EdgeKind::ObjSpan));
+        }
+        for seg in &self.graph.segments {
+            let (left, right) = match seg.direction.as_known() {
+                Some(SegmentDir::RIGHT) => (&seg.start, &seg.end),
+                Some(SegmentDir::LEFT) => (&seg.end, &seg.start),
+                _ => continue,
+            };
+            if single_x.contains(left) && single_x.contains(right) {
+                let rl = XNode::Run(find(&mut parent, left));
+                let rr = XNode::Run(find(&mut parent, right));
+                adj.entry(rl)
+                    .or_default()
+                    .push((rr, EdgeKind::Bound(seg.name.clone())));
+            }
+        }
+        let mut reported: BTreeSet<Span> = BTreeSet::new();
+        let mut failures: Vec<(Span, String)> = Vec::new();
+        let mut explicit_edges: Vec<(XNode, XNode, Span, String)> = Vec::new();
+        for (u, v, range, text) in explicit_l2r {
+            if !single_x.contains(u) || !single_x.contains(v) {
+                continue;
+            }
+            let ru = XNode::Run(find(&mut parent, u));
+            let rv = XNode::Run(find(&mut parent, v));
+            if ru == rv {
+                if reported.insert(*range) {
+                    failures.push((
+                        *range,
+                        format!(
+                            "`{text}` orders two items on the same vertical run (`{u}` and `{v}`): \
+                             this statement contradicts its vertical run"
+                        ),
+                    ));
+                }
+                continue;
+            }
+            adj.entry(ru.clone()).or_default().push((
+                rv.clone(),
+                EdgeKind::Explicit {
+                    range: *range,
+                    text: text.clone(),
+                },
+            ));
+            explicit_edges.push((ru, rv, *range, text.clone()));
+        }
+        // Find cycles in the combined graph of bound and explicit left-to-right
+        // orders, reporting every authored statement on each cycle.
+        for (ru, rv, range, text) in &explicit_edges {
+            if reported.contains(range) {
+                continue;
+            }
+            let mut prev: BTreeMap<XNode, (XNode, EdgeKind)> = BTreeMap::new();
+            let mut seen: BTreeSet<XNode> = [rv.clone()].into();
+            let mut queue: VecDeque<XNode> = VecDeque::new();
+            queue.push_back(rv.clone());
+            let mut found = false;
+            while let Some(cur) = queue.pop_front() {
+                for (nxt, kind) in adj.get(&cur).into_iter().flatten() {
+                    if *nxt == *ru {
+                        prev.insert(nxt.clone(), (cur.clone(), kind.clone()));
+                        found = true;
+                        break;
+                    }
+                    if seen.insert(nxt.clone()) {
+                        prev.insert(nxt.clone(), (cur.clone(), kind.clone()));
+                        queue.push_back(nxt.clone());
+                    }
+                }
+                if found {
+                    break;
+                }
+            }
+            if !found {
+                continue;
+            }
+            let mut stmts: BTreeMap<(u32, u32), (Span, String)> = BTreeMap::new();
+            stmts.insert((range.start, range.end), (*range, text.clone()));
+            let mut bounds: Vec<String> = Vec::new();
+            let mut cur = ru.clone();
+            while cur != *rv {
+                let (p, kind) = prev.get(&cur).expect("BFS parent").clone();
+                match kind {
+                    EdgeKind::Explicit {
+                        range: er,
+                        text: et,
+                    } => {
+                        stmts.entry((er.start, er.end)).or_insert((er, et));
+                    }
+                    EdgeKind::Bound(label) => {
+                        if !bounds.contains(&label) {
+                            bounds.push(label);
+                        }
+                    }
+                    EdgeKind::ObjSpan => {}
+                }
+                cur = p;
+            }
+            let stmt_list: Vec<(Span, String)> = stmts.into_values().collect();
+            for (s, _) in &stmt_list {
+                reported.insert(*s);
+            }
+            if stmt_list.len() == 1 && !bounds.is_empty() {
+                let (s, t) = &stmt_list[0];
+                failures.push((
+                    *s,
+                    format!(
+                        "`{t}` contradicts the bound left-to-right order `{}` on the same \
+                         vertical runs: this statement is against the written order",
+                        bounds[0]
+                    ),
+                ));
+            } else {
+                for (i, (s, t)) in stmt_list.iter().enumerate() {
+                    let others: Vec<String> = stmt_list
+                        .iter()
+                        .enumerate()
+                        .filter(|&(j, _)| j != i)
+                        .map(|(_, (_, ot))| format!("`{ot}`"))
+                        .collect();
+                    let message = if bounds.is_empty() {
+                        format!(
+                            "`{t}` together with {} forms a contradictory left-to-right cycle on \
+                             the same vertical runs",
+                            others.join(", ")
+                        )
+                    } else {
+                        let bound_words: Vec<String> =
+                            bounds.iter().map(|b| format!("`{b}`")).collect();
+                        let noun = if bounds.len() == 1 { "order" } else { "orders" };
+                        format!(
+                            "`{t}` together with {} forms a left-to-right cycle against the bound \
+                             {noun} {} on the same vertical runs",
+                            others.join(", "),
+                            bound_words.join(", ")
+                        )
+                    };
+                    failures.push((*s, message));
+                }
+            }
+        }
+        for (range, message) in failures {
+            self.fail(range, message);
         }
     }
 
@@ -399,28 +737,83 @@ impl<'a> Expander<'a> {
         (f == frame).then_some(at as isize)
     }
 
-    /// The metal of `column` in its frame's lines, as the front end reads a
-    /// column's ([`ColumnMetal`]): each of its runs from its highest join or
-    /// edge of its frame to its lowest, whatever joins of another frame
-    /// stand between, as a run is straight; and its joins of its frame.
-    fn column_metal(&self, column: Id) -> Option<ColumnMetal> {
-        let made = self.columns_made.get(&column)?;
+    /// Where `column` has no landings in its own frame and at least one
+    /// landing in another frame: `Some(Some(lf))` if all of its landings lie
+    /// in the single foreign frame `lf`, or `Some(None)` if they span two or
+    /// more foreign frames; `None` when it has an own-frame landing or no
+    /// landings at all.
+    fn foreign_only_frame(&self, column: Id) -> Option<Option<usize>> {
         let &(frame, _) = self.lines.column.get(&column)?;
+        let made = self.columns_made.get(&column)?;
+        let mut foreign: Option<Option<usize>> = None;
+        for (_, line) in &made.chain {
+            let Some(line) = line else {
+                continue;
+            };
+            let Some(&(lf, _)) = self.lines.at.get(line) else {
+                continue;
+            };
+            if lf == frame {
+                return None;
+            }
+            foreign = match foreign {
+                None => Some(Some(lf)),
+                Some(Some(prev)) if prev == lf => Some(Some(lf)),
+                _ => Some(None),
+            };
+        }
+        foreign
+    }
+
+    /// The metal of `column` in its frame's lines, as the front end reads a
+    /// column's ([`ColumnMetal`]).
+    fn column_metal(&self, column: Id) -> Option<ColumnMetal> {
+        let &(frame, _) = self.lines.column.get(&column)?;
+        self.column_metal_in(column, frame)
+    }
+
+    /// The metal of `column` in `frame`'s lines ([`ColumnMetal`]): each of
+    /// its runs from its highest join or edge in `frame` to its lowest,
+    /// whatever joins of another frame stand between, as a run is straight;
+    /// and its joins and pins in `frame`. Where `column` has no landings in
+    /// `frame` and at least one landing in another frame, its runs, joins
+    /// and pins span all of `frame` (`(-1, isize::MAX / 2)`), matching the
+    /// front end's full-frame span.
+    fn column_metal_in(&self, column: Id, frame: usize) -> Option<ColumnMetal> {
+        let made = self.columns_made.get(&column)?;
         let c = self.variant.column(column);
+        let has_own = made
+            .chain
+            .iter()
+            .any(|(_, line)| line.is_some_and(|l| self.place_in(frame, l).is_some()));
+        let has_foreign = made
+            .chain
+            .iter()
+            .any(|(_, line)| line.is_some_and(|l| self.place_in(frame, l).is_none()));
+        let foreign_only = !has_own && has_foreign;
+        let full = (-1, isize::MAX / 2);
         let mut joins = Vec::new();
         let mut pins = Vec::new();
         for (node, line) in &made.chain {
-            let Some(at) = line.and_then(|line| self.place_in(frame, line)) else {
+            let Some((top, bottom)) = line.and_then(|line| {
+                if let Some(at) = self.place_in(frame, line) {
+                    Some((at, at))
+                } else if foreign_only {
+                    Some(full)
+                } else {
+                    None
+                }
+            }) else {
                 continue;
             };
             if self.has_node(node) {
-                joins.push((self.node_metal(node), at));
+                joins.push((self.node_metal(node), top, bottom));
             }
             if self.is_pin(node) {
-                pins.push((node.clone(), at));
+                pins.push((node.clone(), top, bottom));
             }
         }
-        // A node's place: its line's in the frame, or of a boundary, the
+        // A node's place: its line's in `frame`, or of a boundary, the
         // edge above every line or below it; `None` in another frame.
         let place = |i: usize| match made.chain[i].1 {
             Some(line) => self.place_in(frame, line),
@@ -433,8 +826,14 @@ impl<'a> Expander<'a> {
             .filter_map(|run| {
                 let (&first, &last) = (run.first()?, run.last()?);
                 let (piece, upper) = &made.pieces[first];
+                if foreign_only {
+                    return Some((piece.clone(), full.0, full.1));
+                }
                 let lower = made.pieces[last].1 + 1;
                 let places: Vec<isize> = (*upper..=lower).filter_map(place).collect();
+                if places.is_empty() {
+                    return Some((piece.clone(), full.0, full.1));
+                }
                 Some((piece.clone(), *places.iter().min()?, *places.iter().max()?))
             })
             .collect();
@@ -535,8 +934,8 @@ impl<'a> Expander<'a> {
         let at = |c: &ColumnMetal| -> Vec<String> {
             c.joins
                 .iter()
-                .filter(|(_, p)| *p == top)
-                .map(|(m, _)| m.name.clone())
+                .filter(|(_, jt, jb)| *jt == top && *jb == top)
+                .map(|(m, ..)| m.name.clone())
                 .collect()
         };
         let (ja, jb) = (at(a), at(b));
@@ -580,11 +979,11 @@ impl<'a> Expander<'a> {
                 Vec::new()
             }
         };
-        let joins = |c: &ColumnMetal| -> Vec<(String, isize)> {
+        let joins = |c: &ColumnMetal| -> Vec<(String, isize, isize)> {
             c.joins
                 .iter()
-                .filter(|(m, _)| m.layers.contains(layer))
-                .map(|(m, at)| (m.name.clone(), *at))
+                .filter(|(m, ..)| m.layers.contains(layer))
+                .map(|(m, top, bottom)| (m.name.clone(), *top, *bottom))
                 .collect()
         };
         let (ra, rb) = (runs(a), runs(b));
@@ -615,32 +1014,32 @@ impl<'a> Expander<'a> {
             });
         }
         let mut candidates: Vec<(String, String)> = Vec::new();
-        for (x, top, bottom) in &ra {
-            for (y, at) in joins(b) {
-                if *top <= at && at <= *bottom {
+        for (x, t1, b1) in &ra {
+            for (y, t2, b2) in joins(b) {
+                if *t1 <= b2 && t2 <= *b1 {
                     candidates.push((x.clone(), y));
                 }
             }
         }
-        for (y, top, bottom) in &rb {
-            for (x, at) in joins(a) {
-                if *top <= at && at <= *bottom {
+        for (y, t1, b1) in &rb {
+            for (x, t2, b2) in joins(a) {
+                if *t1 <= b2 && t2 <= *b1 {
                     candidates.push((x, y.clone()));
                 }
             }
         }
         if ra.is_empty() && rb.is_empty() {
             let theirs = joins(b);
-            for (x, p) in joins(a) {
-                for (y, q) in &theirs {
-                    if p == *q {
+            for (x, t1, b1) in joins(a) {
+                for (y, t2, b2) in &theirs {
+                    if t1 <= *b2 && *t2 <= b1 {
                         candidates.push((x.clone(), y.clone()));
                     }
                 }
             }
         }
         if candidates.is_empty() {
-            let pins = |c: &ColumnMetal| -> Vec<(String, isize)> {
+            let pins = |c: &ColumnMetal| -> Vec<(String, isize, isize)> {
                 if c.layer == layer {
                     c.pins.clone()
                 } else {
@@ -651,13 +1050,13 @@ impl<'a> Expander<'a> {
             let shares = |c: &ColumnMetal, pin: &String| {
                 pins(c)
                     .iter()
-                    .any(|(own, _)| station(own).is_some() && station(own) == station(pin))
+                    .any(|(own, ..)| station(own).is_some() && station(own) == station(pin))
             };
             let mut paired = false;
             let mut terminals: Vec<(String, String)> = Vec::new();
-            for (x, top, bottom) in &ra {
-                for (y, at) in pins(b) {
-                    if *top <= at && at <= *bottom {
+            for (x, t1, b1) in &ra {
+                for (y, t2, b2) in pins(b) {
+                    if *t1 <= b2 && t2 <= *b1 {
                         if shares(a, &y) {
                             return Some(Facing::default());
                         }
@@ -668,9 +1067,9 @@ impl<'a> Expander<'a> {
                     }
                 }
             }
-            for (y, top, bottom) in &rb {
-                for (x, at) in pins(a) {
-                    if *top <= at && at <= *bottom {
+            for (y, t1, b1) in &rb {
+                for (x, t2, b2) in pins(a) {
+                    if *t1 <= b2 && t2 <= *b1 {
                         if shares(b, &x) {
                             return Some(Facing::default());
                         }
@@ -682,19 +1081,19 @@ impl<'a> Expander<'a> {
                 }
             }
             if ra.is_empty() && rb.is_empty() {
-                let ours: Vec<(String, isize, bool)> = joins(a)
+                let ours: Vec<(String, isize, isize, bool)> = joins(a)
                     .into_iter()
-                    .map(|(n, p)| (n, p, false))
-                    .chain(pins(a).into_iter().map(|(n, p)| (n, p, true)))
+                    .map(|(n, t, b)| (n, t, b, false))
+                    .chain(pins(a).into_iter().map(|(n, t, b)| (n, t, b, true)))
                     .collect();
-                let theirs: Vec<(String, isize, bool)> = joins(b)
+                let theirs: Vec<(String, isize, isize, bool)> = joins(b)
                     .into_iter()
-                    .map(|(n, p)| (n, p, false))
-                    .chain(pins(b).into_iter().map(|(n, p)| (n, p, true)))
+                    .map(|(n, t, b)| (n, t, b, false))
+                    .chain(pins(b).into_iter().map(|(n, t, b)| (n, t, b, true)))
                     .collect();
-                for (x, p, x_pin) in &ours {
-                    for (y, q, y_pin) in &theirs {
-                        if p != q {
+                for (x, t1, b1, x_pin) in &ours {
+                    for (y, t2, b2, y_pin) in &theirs {
+                        if *t1 > *b2 || *t2 > *b1 {
                             continue;
                         }
                         paired = true;
@@ -750,7 +1149,17 @@ impl<'a> Expander<'a> {
     /// `resolve` binds them on, which would leave the pair unordered.
     fn columns_order(&mut self, left: Id, right: Id, layers: &[String]) {
         let variant = self.variant;
-        let (Some(a), Some(b)) = (self.column_metal(left), self.column_metal(right)) else {
+        let (a, b) = match (
+            self.foreign_only_frame(left),
+            self.foreign_only_frame(right),
+        ) {
+            (Some(Some(fa)), Some(Some(fb))) if fa == fb => (
+                self.column_metal_in(left, fa),
+                self.column_metal_in(right, fb),
+            ),
+            _ => (self.column_metal(left), self.column_metal(right)),
+        };
+        let (Some(a), Some(b)) = (a, b) else {
             return;
         };
         let mut pairs: Pairs = Vec::new();
@@ -882,8 +1291,8 @@ impl<'a> Expander<'a> {
         metal
             .joins
             .iter()
-            .find(|(_, p)| Some(*p) == at)
-            .map(|(join, _)| join.clone())
+            .find(|(_, top, bottom)| at.is_some_and(|p| *top <= p && p <= *bottom))
+            .map(|(join, ..)| join.clone())
             .into_iter()
             .collect()
     }

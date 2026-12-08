@@ -1617,11 +1617,7 @@ fn unordered_alike(
             let Some(Some(Line::Line(image))) = lines.get(&Line::Line(band)) else {
                 continue;
             };
-            if s.kind == SymmetryKind::MirrorY
-                && !ix
-                    .height(*image)
-                    .is_some_and(|(_, at)| ix.reaches(y, at as isize))
-            {
+            if s.kind == SymmetryKind::MirrorY && !ix.reaches_line(y, *image) {
                 continue;
             }
             if theirs.contains(image) {

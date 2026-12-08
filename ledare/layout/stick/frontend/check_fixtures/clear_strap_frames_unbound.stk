@@ -10,6 +10,7 @@ layout(
                 v := column("vdd", layer = "m3", to = "top"),
             ],
             rows = [
+                t := track(wire("vdd", v, to = "right")),
                 top := rail("vss"),
                 pair := row("M1 | M2", sd = "up"),
             ],

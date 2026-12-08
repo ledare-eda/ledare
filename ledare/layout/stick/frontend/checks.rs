@@ -16,6 +16,7 @@
 //! runs from the highest line that joins it to the lowest, and on to an
 //! edge that it reaches.
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use formulas::Diagnostic;
@@ -65,8 +66,10 @@ pub(crate) struct Index<'v> {
     /// upright rail pin (splitting the column into separate runs).
     pub flush_cell_vias: BTreeSet<Id>,
     /// Each column's height in its frame's lines, top and bottom, an edge
-    /// that it reaches past every line; `None` for one that no line of its
-    /// frame joins and that reaches no edge.
+    /// that it reaches past every line; the full frame span `(-1, len)` for
+    /// one whose landings are all in other frames, whose heights the text
+    /// doesn't relate to this frame's lines; `None` for one with no landings
+    /// and no `to` edges.
     pub span: BTreeMap<Id, (isize, isize)>,
     /// The layers that each net has metal on, as written: its wires',
     /// columns' and straps', m1 for its rails, at each of its columns'
@@ -100,6 +103,823 @@ pub(crate) struct Index<'v> {
     /// The order of the variant's places, from its bound relations
     /// ([`order`]).
     pub order: Order,
+    /// Foreign-only columns (no landings in their declaring frame and at least
+    /// one landing in another frame): `Some(lf)` if every landing lies in one
+    /// single foreign frame `lf`, or `None` if landings span two or more
+    /// foreign frames. Absent when the column has an own-frame landing or no
+    /// landings at all.
+    foreign_only: BTreeMap<Id, Option<usize>>,
+    /// The authored vertical partial order across frames (`above`, run
+    /// membership, frame lines, and cell edges), built lazily on the first
+    /// cross-frame height query so single-frame diagrams pay nothing for it.
+    vertical: OnceCell<VerticalOrder>,
+}
+
+/// A node of the authored vertical relation graph ([`VerticalOrder`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum VNode {
+    /// Cell's top edge (`Edge::Top`), strictly above every interior point.
+    Top,
+    /// Cell's bottom edge (`Edge::Bottom`), strictly below every interior point.
+    Bottom,
+    /// Upper boundary of a physical band (`Row`, `Resistors`, `Capacitors`,
+    /// `CapacitorUnits`, `Diodes`, `Cells`, or standalone `Rail`).
+    BandTop(Id),
+    /// Lower boundary of a physical band.
+    BandBot(Id),
+    /// Center height of a `Def::Rail` (including a passive row's body rail),
+    /// lying within its physical band's `[BandTop, BandBot]`.
+    RailY(Id),
+    /// A landing via (`Def::Via`).
+    Via(Id),
+    /// A straight horizontal run segment of a wire (`wire_id`, `segment_index`).
+    WireRun(Id, usize),
+    /// Entry hub for a track's wires on one layer (`track_id`, `layer_id`),
+    /// receiving strict edges from higher tracks of the same frame and layer
+    /// and feeding this track's wire runs weakly.
+    TrackLayerIn(Id, usize),
+    /// Exit hub for a track's wires on one layer (`track_id`, `layer_id`),
+    /// receiving weak edges from this track's wire runs and feeding lower
+    /// tracks of the same frame and layer strictly.
+    TrackLayerOut(Id, usize),
+    /// An empty track (`Def::Track` with no wires), bounded by surrounding bands.
+    EmptyTrack(Id),
+    /// A straight horizontal run segment of a side-by-side strap (`strap_index`, `segment_index`).
+    StrapRun(usize, usize),
+}
+
+/// Forward and reverse reachability bitsets cached for one anchor node `u`.
+///
+/// - `fwd_weak`: nodes `x` with `u ≽ x` (including `u` itself).
+/// - `fwd_strict`: nodes `x` with `u ≻ x` (path with at least one strict edge).
+/// - `rev_weak`: nodes `x` with `x ≽ u` (including `u` itself).
+/// - `rev_strict`: nodes `x` with `x ≻ u` (path with at least one strict edge).
+struct Reach {
+    fwd_weak: Vec<u64>,
+    fwd_strict: Vec<u64>,
+    rev_weak: Vec<u64>,
+    rev_strict: Vec<u64>,
+}
+
+/// Authored vertical relations across frames (`above`, horizontal and vertical
+/// run membership, within-frame band/track orders, and cell edges).
+///
+/// Built lazily only when a cross-frame height query requires it, with linear
+/// same-frame track-layer chains and lazy anchor-memoized forward/reverse BFS
+/// reachability so querying a foreign column against `T` local lines or
+/// columns takes `O(V + E)` once per foreign station rather than `O(T^2)` or
+/// `O(V * (V + E))`.
+struct VerticalOrder {
+    /// Mapping from passive-row body rails to their parent row band.
+    body_parent: BTreeMap<Id, Id>,
+    /// Straight horizontal run nodes of each wire.
+    wire_runs: BTreeMap<Id, Vec<VNode>>,
+    /// Compact node index table.
+    ids: BTreeMap<VNode, usize>,
+    top_idx: usize,
+    bot_idx: usize,
+    weak_adj: Vec<Vec<usize>>,
+    strict_adj: Vec<Vec<usize>>,
+    rev_weak_adj: Vec<Vec<usize>>,
+    rev_strict_adj: Vec<Vec<usize>>,
+    /// Lazily memoized forward/reverse reachability per queried anchor index.
+    reach_cache: RefCell<BTreeMap<usize, Reach>>,
+}
+
+struct VGraph {
+    ids: BTreeMap<VNode, usize>,
+    nodes: Vec<VNode>,
+    weak_adj: Vec<Vec<usize>>,
+    strict_adj: Vec<Vec<usize>>,
+    rev_weak_adj: Vec<Vec<usize>>,
+    rev_strict_adj: Vec<Vec<usize>>,
+    top_idx: usize,
+    bot_idx: usize,
+}
+
+impl VGraph {
+    fn new() -> VGraph {
+        let mut g = VGraph {
+            ids: BTreeMap::new(),
+            nodes: Vec::new(),
+            weak_adj: Vec::new(),
+            strict_adj: Vec::new(),
+            rev_weak_adj: Vec::new(),
+            rev_strict_adj: Vec::new(),
+            top_idx: 0,
+            bot_idx: 1,
+        };
+        g.top_idx = g.intern(VNode::Top);
+        g.bot_idx = g.intern(VNode::Bottom);
+        g
+    }
+
+    fn intern(&mut self, n: VNode) -> usize {
+        if let Some(&i) = self.ids.get(&n) {
+            return i;
+        }
+        let i = self.nodes.len();
+        self.ids.insert(n, i);
+        self.nodes.push(n);
+        self.weak_adj.push(Vec::new());
+        self.strict_adj.push(Vec::new());
+        self.rev_weak_adj.push(Vec::new());
+        self.rev_strict_adj.push(Vec::new());
+        i
+    }
+
+    fn add_weak(&mut self, u: VNode, w: VNode) {
+        let (ui, wi) = (self.intern(u), self.intern(w));
+        if ui != wi && ui != self.bot_idx && wi != self.top_idx {
+            self.weak_adj[ui].push(wi);
+            self.rev_weak_adj[wi].push(ui);
+        }
+    }
+
+    fn add_strict(&mut self, u: VNode, w: VNode) {
+        let (ui, wi) = (self.intern(u), self.intern(w));
+        if ui != wi && ui != self.bot_idx && wi != self.top_idx {
+            self.strict_adj[ui].push(wi);
+            self.rev_strict_adj[wi].push(ui);
+        }
+    }
+
+    fn add_equal(&mut self, u: VNode, w: VNode) {
+        self.add_weak(u, w);
+        self.add_weak(w, u);
+    }
+}
+
+impl VerticalOrder {
+    fn build(ix: &Index<'_>) -> VerticalOrder {
+        let v = ix.variant;
+        let mut body_parent: BTreeMap<Id, Id> = BTreeMap::new();
+        for (idx, thing) in v.things.iter().enumerate() {
+            let id = Id(idx as u32);
+            match &thing.def {
+                Def::Resistors(r) => {
+                    body_parent.insert(r.body, id);
+                }
+                Def::Diodes(d) => {
+                    body_parent.insert(d.body, id);
+                }
+                _ => {}
+            }
+        }
+        let phys = |band: Id| body_parent.get(&band).copied().unwrap_or(band);
+        let mut g = VGraph::new();
+
+        // 1. Frame bands and rails.
+        let mut wire_runs: BTreeMap<Id, Vec<VNode>> = BTreeMap::new();
+        for &frame_id in &v.frames {
+            let frame = v.frame(frame_id);
+            let mut phys_bands: Vec<(usize, Id)> = Vec::new();
+            for (row_pos, &id) in frame.rows.iter().enumerate() {
+                if matches!(v.thing(id).def, Def::Track(_)) || body_parent.contains_key(&id) {
+                    continue;
+                }
+                g.add_weak(VNode::BandTop(id), VNode::BandBot(id));
+                phys_bands.push((row_pos, id));
+            }
+            for pair in phys_bands.windows(2) {
+                g.add_strict(VNode::BandBot(pair[0].1), VNode::BandTop(pair[1].1));
+            }
+            // Rails (standalone and passive-row body rails).
+            for &id in &frame.rows {
+                if let Def::Rail(rail) = &v.thing(id).def {
+                    let p = phys(id);
+                    g.add_weak(VNode::BandTop(p), VNode::RailY(id));
+                    g.add_weak(VNode::RailY(id), VNode::BandBot(p));
+                    for join in &rail.joins {
+                        if let RailJoin::Via(via) = join {
+                            g.add_equal(VNode::Via(*via), VNode::RailY(id));
+                        }
+                    }
+                }
+            }
+            let nearest_before = |row_pos: usize| -> Option<Id> {
+                let idx = phys_bands.partition_point(|&(p, _)| p < row_pos);
+                idx.checked_sub(1).map(|i| phys_bands[i].1)
+            };
+            let nearest_after = |row_pos: usize| -> Option<Id> {
+                let idx = phys_bands.partition_point(|&(p, _)| p <= row_pos);
+                phys_bands.get(idx).map(|&(_, id)| id)
+            };
+
+            // 2. Tracks and wires within `frame`.
+            let mut bind_track =
+                |track_id: Id, row_pos: usize, own_row: Option<Id>, g: &mut VGraph| {
+                    let Def::Track(track) = &v.thing(track_id).def else {
+                        return;
+                    };
+                    let prev_band = nearest_before(row_pos);
+                    let next_band = nearest_after(row_pos);
+                    if track.wires.is_empty() {
+                        let et = VNode::EmptyTrack(track_id);
+                        g.intern(et);
+                        if let Some(pb) = prev_band {
+                            g.add_strict(VNode::BandBot(pb), et);
+                        }
+                        if let Some(nb) = next_band {
+                            g.add_strict(et, VNode::BandTop(nb));
+                        }
+                        return;
+                    }
+                    for &wire_id in &track.wires {
+                        let wire = v.wire(wire_id);
+                        let mut segs: Vec<VNode> = Vec::new();
+                        let mut cur_seg: Option<usize> = None;
+                        let mut next_seg: usize = 0;
+                        for item in &wire.joins {
+                            let has_cells = item.joins().iter().any(|j| match j {
+                                Join::Contacts(c) => ix.cells(c.of),
+                                Join::Gate(g) => ix.cells(g.of),
+                                _ => false,
+                            });
+                            if has_cells {
+                                cur_seg = None;
+                                for join in item.joins() {
+                                    if let Join::Via(via) = join {
+                                        let run = VNode::WireRun(wire_id, next_seg);
+                                        next_seg += 1;
+                                        segs.push(run);
+                                        g.add_equal(VNode::Via(*via), run);
+                                    }
+                                }
+                            } else {
+                                let s = *cur_seg.get_or_insert_with(|| {
+                                    let s = next_seg;
+                                    next_seg += 1;
+                                    segs.push(VNode::WireRun(wire_id, s));
+                                    s
+                                });
+                                let run = VNode::WireRun(wire_id, s);
+                                g.intern(run);
+                                for join in item.joins() {
+                                    if let Join::Via(via) = join {
+                                        g.add_equal(VNode::Via(*via), run);
+                                    }
+                                }
+                            }
+                        }
+                        if segs.is_empty() {
+                            let run = VNode::WireRun(wire_id, 0);
+                            segs.push(run);
+                            g.intern(run);
+                        }
+                        let own_is_cells =
+                            own_row.is_some_and(|r| matches!(v.thing(r).def, Def::Cells(_)));
+                        let wire_lands_on_cells =
+                            |band: Id| -> bool {
+                                own_is_cells
+                                    && matches!(v.thing(band).def, Def::Cells(_))
+                                    && wire.joins.iter().flat_map(Item::joins).any(
+                                        |j| matches!(j, Join::Contacts(c) if c.of.band == band),
+                                    )
+                            };
+                        for &run in &segs {
+                            if let Some(pb) = prev_band {
+                                if wire_lands_on_cells(pb) {
+                                    g.add_weak(VNode::BandTop(pb), run);
+                                } else {
+                                    g.add_strict(VNode::BandBot(pb), run);
+                                }
+                            }
+                            if let Some(nb) = next_band {
+                                if wire_lands_on_cells(nb) {
+                                    g.add_weak(run, VNode::BandBot(nb));
+                                } else {
+                                    g.add_strict(run, VNode::BandTop(nb));
+                                }
+                            }
+                        }
+                        wire_runs.insert(wire_id, segs);
+                    }
+                };
+
+            for (row_pos, &id) in frame.rows.iter().enumerate() {
+                match &v.thing(id).def {
+                    Def::Track(_) => bind_track(id, row_pos, None, &mut g),
+                    Def::Row(Row { above, below, .. }) | Def::Cells(Cells { above, below, .. }) => {
+                        for &t in above.iter().chain(below) {
+                            bind_track(t, row_pos, Some(id), &mut g);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // Same-frame `Bound::Tracks`: two tracks of a frame on each layer where
+        // both have wires strictly order every run of the upper wire above
+        // every run of the lower wire. Encode this in `O(T * |layers| + W)`
+        // edges via per-(track, layer) entry/exit hubs rather than `O(T^2)`
+        // pairwise edges: `run -> Out(t_i, L) ≻ In(t_{i+1}, L) -> run`, with
+        // `In(t_i, L) ≽ Out(t_i, L)` for transitive chaining across gaps while
+        // keeping runs on the same track unrelated to each other.
+        let mut layer_ids: BTreeMap<String, usize> = BTreeMap::new();
+        for f_lines in &ix.lines {
+            let mut prev_out: BTreeMap<usize, VNode> = BTreeMap::new();
+            for &line_id in f_lines {
+                let Def::Track(track) = &v.thing(line_id).def else {
+                    continue;
+                };
+                let mut by_layer: BTreeMap<usize, Vec<Id>> = BTreeMap::new();
+                for &w in &track.wires {
+                    let layer = &v.wire(w).layer;
+                    let next_id = layer_ids.len();
+                    let lid = *layer_ids.entry(layer.clone()).or_insert(next_id);
+                    by_layer.entry(lid).or_default().push(w);
+                }
+                for (lid, wires) in by_layer {
+                    let in_node = VNode::TrackLayerIn(line_id, lid);
+                    let out_node = VNode::TrackLayerOut(line_id, lid);
+                    g.add_weak(in_node, out_node);
+                    if let Some(prev) = prev_out.insert(lid, out_node) {
+                        g.add_strict(prev, in_node);
+                    }
+                    for w in wires {
+                        if let Some(runs) = wire_runs.get(&w) {
+                            for &run in runs {
+                                g.add_weak(run, out_node);
+                                g.add_weak(in_node, run);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Side-by-side straps (frame straps and layout straps).
+        for (si, strap) in all_straps(v).enumerate() {
+            if Index::vertical(strap) {
+                continue;
+            }
+            let band_line = ix.strap_line(strap).map(&phys);
+            let mut segs: Vec<VNode> = Vec::new();
+            let mut cur_seg: Option<usize> = None;
+            let mut next_seg: usize = 0;
+            for item in &strap.joins {
+                let has_cells = item.joins().iter().any(|j| match j {
+                    StrapJoin::Contacts(c) => ix.cells(c.of),
+                    StrapJoin::Gate(g) => ix.cells(g.of),
+                    _ => false,
+                });
+                if has_cells {
+                    cur_seg = None;
+                    for join in item.joins() {
+                        match join {
+                            StrapJoin::Via(via) => {
+                                let run = VNode::StrapRun(si, next_seg);
+                                next_seg += 1;
+                                segs.push(run);
+                                g.add_equal(VNode::Via(*via), run);
+                                for j2 in item.joins() {
+                                    if let StrapJoin::Contacts(c) = j2 {
+                                        let p = phys(c.of.band);
+                                        g.add_weak(VNode::BandTop(p), run);
+                                        g.add_weak(run, VNode::BandBot(p));
+                                    }
+                                }
+                            }
+                            StrapJoin::Rail(Landing { rail, .. }) => {
+                                let run = VNode::StrapRun(si, next_seg);
+                                next_seg += 1;
+                                segs.push(run);
+                                g.add_equal(VNode::RailY(*rail), run);
+                            }
+                            _ => {}
+                        }
+                    }
+                } else {
+                    let s = *cur_seg.get_or_insert_with(|| {
+                        let s = next_seg;
+                        next_seg += 1;
+                        segs.push(VNode::StrapRun(si, s));
+                        s
+                    });
+                    let run = VNode::StrapRun(si, s);
+                    g.intern(run);
+                    for join in item.joins() {
+                        match join {
+                            StrapJoin::Via(via) => {
+                                g.add_equal(VNode::Via(*via), run);
+                            }
+                            StrapJoin::Rail(Landing { rail, .. }) => {
+                                g.add_equal(VNode::RailY(*rail), run);
+                            }
+                            StrapJoin::Contacts(c) => {
+                                let p = phys(c.of.band);
+                                g.add_weak(VNode::BandTop(p), run);
+                                g.add_weak(run, VNode::BandBot(p));
+                            }
+                            StrapJoin::Gate(gate) => {
+                                let p = phys(gate.of.band);
+                                g.add_weak(VNode::BandTop(p), run);
+                                g.add_weak(run, VNode::BandBot(p));
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(p) = band_line {
+                for run in segs {
+                    g.add_weak(VNode::BandTop(p), run);
+                    g.add_weak(run, VNode::BandBot(p));
+                }
+            }
+        }
+
+        // 4. Same-column stations and within-frame vertical chains, in `O(K log K)`
+        //    with `O(K)` edges per column by chaining adjacent sorted landings.
+        for landings in ix.landings.values() {
+            let mut by_frame: BTreeMap<usize, Vec<(usize, Id)>> = BTreeMap::new();
+            for &(line, via, _) in landings {
+                g.intern(VNode::Via(via));
+                if let Some(&(f, at)) = ix.line.get(&line) {
+                    by_frame.entry(f).or_default().push((at, via));
+                }
+            }
+            for mut stations in by_frame.into_values() {
+                stations.sort_by_key(|&(at, via)| (at, via));
+                for pair in stations.windows(2) {
+                    let ((at1, v1), (at2, v2)) = (pair[0], pair[1]);
+                    if at1 == at2 {
+                        g.add_equal(VNode::Via(v1), VNode::Via(v2));
+                    } else {
+                        g.add_strict(VNode::Via(v1), VNode::Via(v2));
+                    }
+                }
+            }
+        }
+
+        // 5. Explicit `above(a, b, layers)` statements.
+        let via_line_frame = |via: Id| -> Option<usize> {
+            let col = v.via(via).column;
+            ix.landings.get(&col)?.iter().find_map(|(line, landed, _)| {
+                (*landed == via).then(|| ix.line.get(line).map(|&(f, _)| f))?
+            })
+        };
+        let via_has_layer = |via: Id, layer: &str| -> bool {
+            if ix.flush_cell_vias.contains(&via) {
+                return false;
+            }
+            let col = v.via(via).column;
+            let c = v.column(col);
+            ix.landings
+                .get(&col)
+                .into_iter()
+                .flatten()
+                .any(|(_, landed, from)| {
+                    *landed == via && ix.between(from, &c.layer).iter().any(|l| l == layer)
+                })
+        };
+        let above_nodes = |id: Id, layer: &str, as_upper: bool| -> Vec<VNode> {
+            match &v.thing(id).def {
+                Def::Via(_) => via_has_layer(id, layer)
+                    .then_some(VNode::Via(id))
+                    .into_iter()
+                    .collect(),
+                Def::Wire(wire) => {
+                    if wire.layer == layer {
+                        wire_runs.get(&id).cloned().unwrap_or_default()
+                    } else {
+                        wire.joins
+                            .iter()
+                            .flat_map(Item::joins)
+                            .filter_map(|j| match j {
+                                Join::Via(via) if via_has_layer(*via, layer) => {
+                                    Some(VNode::Via(*via))
+                                }
+                                _ => None,
+                            })
+                            .collect()
+                    }
+                }
+                Def::Track(track) => {
+                    let mut out = Vec::new();
+                    for &w in &track.wires {
+                        let wire = v.wire(w);
+                        if wire.layer == layer {
+                            out.extend(wire_runs.get(&w).into_iter().flatten().copied());
+                        } else {
+                            for join in wire.joins.iter().flat_map(Item::joins) {
+                                if let Join::Via(via) = join
+                                    && via_has_layer(*via, layer)
+                                {
+                                    out.push(VNode::Via(*via));
+                                }
+                            }
+                        }
+                    }
+                    out
+                }
+                Def::Column(c) => {
+                    if c.layer == layer && ix.column_has_vertical_segment(id) {
+                        if (as_upper && c.to.contains(&Edge::Bottom))
+                            || (!as_upper && c.to.contains(&Edge::Top))
+                        {
+                            return Vec::new();
+                        }
+                        ix.landings
+                            .get(&id)
+                            .into_iter()
+                            .flatten()
+                            .map(|(_, via, _)| VNode::Via(*via))
+                            .collect()
+                    } else {
+                        ix.landings
+                            .get(&id)
+                            .into_iter()
+                            .flatten()
+                            .filter(|(_, via, _)| via_has_layer(*via, layer))
+                            .map(|(_, via, _)| VNode::Via(*via))
+                            .collect()
+                    }
+                }
+                _ => Vec::new(),
+            }
+        };
+
+        for s in &v.statements {
+            let StatementKind::Above { a, b, layers } = &s.kind else {
+                continue;
+            };
+            // Two joins of one column in two frames order the column's vertical
+            // run directly regardless of `layers` (`stations.rs::column_order`).
+            if let (Def::Via(va), Def::Via(vb)) = (&v.thing(*a).def, &v.thing(*b).def)
+                && va.column == vb.column
+                && let (Some(fa), Some(fb)) = (via_line_frame(*a), via_line_frame(*b))
+                && fa != fb
+            {
+                g.add_strict(VNode::Via(*a), VNode::Via(*b));
+                continue;
+            }
+            let selected: &[String] = layers.as_deref().unwrap_or(&ix.metals);
+            for layer in selected {
+                let ups = above_nodes(*a, layer, true);
+                if ups.is_empty() {
+                    continue;
+                }
+                let dns = above_nodes(*b, layer, false);
+                if dns.is_empty() {
+                    continue;
+                }
+                for &u in &ups {
+                    for &d in &dns {
+                        g.add_strict(u, d);
+                    }
+                }
+            }
+        }
+
+        VerticalOrder {
+            body_parent,
+            wire_runs,
+            ids: g.ids,
+            top_idx: g.top_idx,
+            bot_idx: g.bot_idx,
+            weak_adj: g.weak_adj,
+            strict_adj: g.strict_adj,
+            rev_weak_adj: g.rev_weak_adj,
+            rev_strict_adj: g.rev_strict_adj,
+            reach_cache: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    fn has_bit(bits: &[u64], idx: usize) -> bool {
+        (bits[idx / 64] & (1u64 << (idx % 64))) != 0
+    }
+
+    /// Computes weak and strict reachability bitsets from `src` over the given
+    /// weak/strict adjacency lists in `O(V + E)`.
+    fn bfs_direction(
+        src: usize,
+        weak_adj: &[Vec<usize>],
+        strict_adj: &[Vec<usize>],
+    ) -> (Vec<u64>, Vec<u64>) {
+        let n = weak_adj.len();
+        let words = n.div_ceil(64);
+        let mut weak = vec![0u64; words];
+        let mut strict = vec![0u64; words];
+        weak[src / 64] |= 1u64 << (src % 64);
+        let mut queue = Vec::new();
+        queue.push(src);
+        let mut head = 0;
+        while head < queue.len() {
+            let cur = queue[head];
+            head += 1;
+            for &nxt in weak_adj[cur].iter().chain(&strict_adj[cur]) {
+                if (weak[nxt / 64] & (1u64 << (nxt % 64))) == 0 {
+                    weak[nxt / 64] |= 1u64 << (nxt % 64);
+                    queue.push(nxt);
+                }
+            }
+        }
+        let mut s_queue = Vec::new();
+        for &reached in &queue {
+            for &nxt in &strict_adj[reached] {
+                if (strict[nxt / 64] & (1u64 << (nxt % 64))) == 0 {
+                    strict[nxt / 64] |= 1u64 << (nxt % 64);
+                    s_queue.push(nxt);
+                }
+            }
+        }
+        let mut s_head = 0;
+        while s_head < s_queue.len() {
+            let cur = s_queue[s_head];
+            s_head += 1;
+            for &nxt in weak_adj[cur].iter().chain(&strict_adj[cur]) {
+                if (strict[nxt / 64] & (1u64 << (nxt % 64))) == 0 {
+                    strict[nxt / 64] |= 1u64 << (nxt % 64);
+                    s_queue.push(nxt);
+                }
+            }
+        }
+        (weak, strict)
+    }
+
+    /// Ensures forward and reverse reachability from `anchor` are cached.
+    fn ensure_reach(&self, anchor: usize) {
+        if self.reach_cache.borrow().contains_key(&anchor) {
+            return;
+        }
+        let (fwd_weak, fwd_strict) = Self::bfs_direction(anchor, &self.weak_adj, &self.strict_adj);
+        let (rev_weak, rev_strict) =
+            Self::bfs_direction(anchor, &self.rev_weak_adj, &self.rev_strict_adj);
+        self.reach_cache.borrow_mut().insert(
+            anchor,
+            Reach {
+                fwd_weak,
+                fwd_strict,
+                rev_weak,
+                rev_strict,
+            },
+        );
+    }
+
+    /// Whether `a` is proven strictly above `b` with no contradictory cycle,
+    /// computing/reusing reachability anchored at `a` when `anchor_is_a` is
+    /// true (or at `b` otherwise, preferring an already-cached endpoint).
+    fn strictly_above_anchored(&self, a: VNode, b: VNode, anchor_is_a: bool) -> bool {
+        let (Some(&ia), Some(&ib)) = (self.ids.get(&a), self.ids.get(&b)) else {
+            return false;
+        };
+        if ia == ib {
+            return false;
+        }
+        // `Top` has in-degree 0 and `Bottom` has out-degree 0, so neither can
+        // lie on any interior path or cycle.
+        if ia == self.top_idx || ib == self.bot_idx {
+            return true;
+        }
+        if ia == self.bot_idx || ib == self.top_idx {
+            return false;
+        }
+        let use_a = {
+            let cache = self.reach_cache.borrow();
+            if cache.contains_key(&ia) {
+                true
+            } else if cache.contains_key(&ib) {
+                false
+            } else {
+                anchor_is_a
+            }
+        };
+        if use_a {
+            self.ensure_reach(ia);
+            let cache = self.reach_cache.borrow();
+            let r = &cache[&ia];
+            Self::has_bit(&r.fwd_strict, ib) && !Self::has_bit(&r.rev_weak, ib)
+        } else {
+            self.ensure_reach(ib);
+            let cache = self.reach_cache.borrow();
+            let r = &cache[&ib];
+            Self::has_bit(&r.rev_strict, ia) && !Self::has_bit(&r.fwd_weak, ia)
+        }
+    }
+
+    /// Whether two non-empty vertical extents `sa` and `sb` are proven
+    /// vertically disjoint: every point of one strictly above every point of
+    /// the other. Anchors reachability on `sa` when `anchor_a` is true (or
+    /// `sb` otherwise) so repeated queries against one foreign column reuse
+    /// its cached reachability.
+    fn disjoint(&self, sa: &[VNode], sb: &[VNode], anchor_a: bool) -> bool {
+        if sa.is_empty() || sb.is_empty() {
+            return false;
+        }
+        let a_above_b = sa.iter().all(|&a| {
+            sb.iter()
+                .all(|&b| self.strictly_above_anchored(a, b, anchor_a))
+        });
+        if a_above_b {
+            return true;
+        }
+        sb.iter().all(|&b| {
+            sa.iter()
+                .all(|&a| self.strictly_above_anchored(b, a, !anchor_a))
+        })
+    }
+
+    /// Whether every node in `stations` is proven strictly above `line`.
+    fn strictly_above_line(&self, v: &Variant, stations: &[VNode], line: Id) -> bool {
+        if stations.is_empty() {
+            return false;
+        }
+        match &v.thing(line).def {
+            Def::Track(track) => {
+                if track.wires.is_empty() {
+                    let et = VNode::EmptyTrack(line);
+                    return stations
+                        .iter()
+                        .all(|&s| self.strictly_above_anchored(s, et, true));
+                }
+                let runs: Vec<VNode> = track
+                    .wires
+                    .iter()
+                    .flat_map(|w| self.wire_runs.get(w).into_iter().flatten().copied())
+                    .collect();
+                !runs.is_empty()
+                    && stations.iter().all(|&s| {
+                        runs.iter()
+                            .all(|&r| self.strictly_above_anchored(s, r, true))
+                    })
+            }
+            _ => {
+                let p = self.body_parent.get(&line).copied().unwrap_or(line);
+                let bt = VNode::BandTop(p);
+                stations
+                    .iter()
+                    .all(|&s| self.strictly_above_anchored(s, bt, true))
+            }
+        }
+    }
+
+    /// Whether every node in `stations` is proven strictly below `line`.
+    fn strictly_below_line(&self, v: &Variant, stations: &[VNode], line: Id) -> bool {
+        if stations.is_empty() {
+            return false;
+        }
+        match &v.thing(line).def {
+            Def::Track(track) => {
+                if track.wires.is_empty() {
+                    let et = VNode::EmptyTrack(line);
+                    return stations
+                        .iter()
+                        .all(|&s| self.strictly_above_anchored(et, s, false));
+                }
+                let runs: Vec<VNode> = track
+                    .wires
+                    .iter()
+                    .flat_map(|w| self.wire_runs.get(w).into_iter().flatten().copied())
+                    .collect();
+                !runs.is_empty()
+                    && stations.iter().all(|&s| {
+                        runs.iter()
+                            .all(|&r| self.strictly_above_anchored(r, s, false))
+                    })
+            }
+            _ => {
+                let p = self.body_parent.get(&line).copied().unwrap_or(line);
+                let bb = VNode::BandBot(p);
+                stations
+                    .iter()
+                    .all(|&s| self.strictly_above_anchored(bb, s, false))
+            }
+        }
+    }
+
+    /// Whether a vertical extent `stations` is proven vertically disjoint from
+    /// `line` (a band or track).
+    fn disjoint_from_line(&self, v: &Variant, stations: &[VNode], line: Id) -> bool {
+        self.strictly_above_line(v, stations, line) || self.strictly_below_line(v, stations, line)
+    }
+
+    /// Whether a vertical extent `stations` is proven entirely above, or
+    /// entirely below, the entire contiguous interval `lines` (never sitting
+    /// between or straddling lines inside it).
+    fn disjoint_from_interval(&self, v: &Variant, stations: &[VNode], lines: &[Id]) -> bool {
+        if stations.is_empty() || lines.is_empty() {
+            return false;
+        }
+        lines
+            .iter()
+            .all(|&line| self.strictly_above_line(v, stations, line))
+            || lines
+                .iter()
+                .all(|&line| self.strictly_below_line(v, stations, line))
+    }
+
+    #[cfg(test)]
+    fn edge_count(&self) -> usize {
+        self.weak_adj.iter().map(Vec::len).sum::<usize>()
+            + self.strict_adj.iter().map(Vec::len).sum::<usize>()
+    }
+
+    #[cfg(test)]
+    fn cached_anchors(&self) -> usize {
+        self.reach_cache.borrow().len()
+    }
 }
 
 impl<'v> Index<'v> {
@@ -120,6 +940,8 @@ impl<'v> Index<'v> {
             end_pairs: Vec::new(),
             column_pairs: Vec::new(),
             order: Order::new(&BTreeMap::new(), &[], &[], BTreeSet::new()),
+            foreign_only: BTreeMap::new(),
+            vertical: OnceCell::new(),
         };
         for (f, &frame) in variant.frames.iter().enumerate() {
             let frame = variant.frame(frame);
@@ -262,30 +1084,40 @@ impl<'v> Index<'v> {
             }
         }
         let columns: Vec<Id> = index.column.keys().copied().collect();
+        for &id in &columns {
+            let (f, _) = index.column[&id];
+            let mut foreign: Option<Option<usize>> = None;
+            let mut has_own = false;
+            for (line, ..) in index.landings.get(&id).into_iter().flatten() {
+                let Some(&(lf, _)) = index.line.get(line) else {
+                    continue;
+                };
+                if lf == f {
+                    has_own = true;
+                    break;
+                }
+                foreign = match foreign {
+                    None => Some(Some(lf)),
+                    Some(Some(prev)) if prev == lf => Some(Some(lf)),
+                    _ => Some(None),
+                };
+            }
+            if !has_own && let Some(kind) = foreign {
+                index.foreign_only.insert(id, kind);
+            }
+        }
         for id in columns {
             let (f, _) = index.column[&id];
-            let column = variant.column(id);
-            let mut top: Option<isize> = None;
-            let mut bottom: Option<isize> = None;
-            for (line, ..) in index.landings.get(&id).into_iter().flatten() {
-                if let Some(&(lf, at)) = index.line.get(line)
-                    && lf == f
-                {
-                    let at = at as isize;
-                    top = Some(top.map_or(at, |t| t.min(at)));
-                    bottom = Some(bottom.map_or(at, |b| b.max(at)));
-                }
-            }
-            if column.to.contains(&Edge::Top) {
-                top = Some(-1);
-                bottom = bottom.or(Some(-1));
-            }
-            if column.to.contains(&Edge::Bottom) {
-                bottom = Some(index.lines[f].len() as isize);
-                top = top.or(bottom);
-            }
-            if let (Some(top), Some(bottom)) = (top, bottom) {
-                index.span.insert(id, (top, bottom));
+            let span = if index.foreign_only_frame(id).is_some() {
+                // Landings are all in other frames, whose heights the text
+                // doesn't relate to frame `f`'s lines: the column may stand
+                // at any height of frame `f`.
+                Some((-1, index.lines[f].len() as isize))
+            } else {
+                index.span_in_frame(id, f)
+            };
+            if let Some(span) = span {
+                index.span.insert(id, span);
             }
         }
         // Each column against each band of its frame whose height it
@@ -314,12 +1146,10 @@ impl<'v> Index<'v> {
                 if unordered.contains(&band) {
                     continue;
                 }
-                let (Some(&(_, line)), Some(&(left, right))) =
-                    (index.line.get(&band), index.ends.get(&band))
-                else {
+                let Some(&(left, right)) = index.ends.get(&band) else {
                     continue;
                 };
-                if !index.reaches(column, line as isize) {
+                if !index.reaches_line(column, band) {
                     continue;
                 }
                 let against = if at < left {
@@ -346,7 +1176,7 @@ impl<'v> Index<'v> {
                 .collect();
             for (i, &left) in columns.iter().enumerate() {
                 for &right in &columns[i + 1..] {
-                    let layers = index.overlap(&index.metal_of(left), &index.metal_of(right), None);
+                    let layers = index.columns_overlap(left, right, None);
                     if !layers.is_empty() {
                         column_pairs.push((left, right, layers));
                     }
@@ -423,20 +1253,76 @@ impl<'v> Index<'v> {
         }
     }
 
-    /// The metal of a via's landing, by layer and height in its column's
-    /// frame: every layer from what it lands on to its column's, at its
-    /// line; none where its line isn't of that frame.
-    pub(crate) fn metal_of_via(&self, via: Id) -> Vec<(String, isize, isize)> {
-        let column = self.variant.via(via).column;
+    /// Lazily builds and returns the cross-frame [`VerticalOrder`].
+    fn vertical_order(&self) -> &VerticalOrder {
+        self.vertical.get_or_init(|| VerticalOrder::build(self))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn vertical_built(&self) -> bool {
+        self.vertical.get().is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn vertical_edge_count(&self) -> usize {
+        self.vertical.get().map_or(0, VerticalOrder::edge_count)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn vertical_cached_anchors(&self) -> usize {
+        self.vertical.get().map_or(0, VerticalOrder::cached_anchors)
+    }
+
+    /// Where `column` has no landings in its own frame and at least one
+    /// landing in another frame: `Some(Some(lf))` if all of its landings lie
+    /// in the single foreign frame `lf`, or `Some(None)` if they span two or
+    /// more foreign frames; `None` when it has an own-frame landing or no
+    /// landings at all.
+    pub(crate) fn foreign_only_frame(&self, column: Id) -> Option<Option<usize>> {
+        if self.foreign_only.is_empty() {
+            return None;
+        }
+        self.foreign_only.get(&column).copied()
+    }
+
+    /// `column`'s vertical span in `frame`'s lines, from its landings in
+    /// `frame` and its `to` edges; `None` when it has neither.
+    pub(crate) fn span_in_frame(&self, column: Id, frame: usize) -> Option<(isize, isize)> {
         let c = self.variant.column(column);
-        let Some(&(f, _)) = self.column.get(&column) else {
-            return Vec::new();
-        };
+        let mut top: Option<isize> = None;
+        let mut bottom: Option<isize> = None;
+        for (line, ..) in self.landings.get(&column).into_iter().flatten() {
+            if let Some(&(lf, at)) = self.line.get(line)
+                && lf == frame
+            {
+                let at = at as isize;
+                top = Some(top.map_or(at, |t| t.min(at)));
+                bottom = Some(bottom.map_or(at, |b| b.max(at)));
+            }
+        }
+        if c.to.contains(&Edge::Top) {
+            top = Some(-1);
+            bottom = bottom.or(Some(-1));
+        }
+        if c.to.contains(&Edge::Bottom) {
+            bottom = Some(self.lines[frame].len() as isize);
+            top = top.or(bottom);
+        }
+        top.zip(bottom)
+    }
+
+    /// The metal of `column` in `frame`'s lines, by layer and height: its
+    /// own layer along its span in `frame`, and at each landing in `frame`,
+    /// every layer from what it lands on to its own.
+    fn metal_in_frame(&self, column: Id, frame: usize) -> Vec<(String, isize, isize)> {
+        let c = self.variant.column(column);
         let mut metal = Vec::new();
-        for (line, landed, from) in self.landings.get(&column).into_iter().flatten() {
-            if *landed == via
-                && let Some(&(lf, at)) = self.line.get(line)
-                && lf == f
+        if let Some((top, bottom)) = self.span_in_frame(column, frame) {
+            metal.push((c.layer.clone(), top, bottom));
+        }
+        for (line, _, from) in self.landings.get(&column).into_iter().flatten() {
+            if let Some(&(lf, at)) = self.line.get(line)
+                && lf == frame
             {
                 for layer in self.between(from, &c.layer) {
                     metal.push((layer, at as isize, at as isize));
@@ -444,6 +1330,103 @@ impl<'v> Index<'v> {
             }
         }
         metal
+    }
+
+    /// All vertical station nodes of `column` across all frames (every landing
+    /// via plus `Top` / `Bottom` for its `to` edges).
+    fn column_vnodes(&self, column: Id) -> Vec<VNode> {
+        let c = self.variant.column(column);
+        let mut nodes = Vec::new();
+        if c.to.contains(&Edge::Top) {
+            nodes.push(VNode::Top);
+        }
+        for (_, via, _) in self.landings.get(&column).into_iter().flatten() {
+            nodes.push(VNode::Via(*via));
+        }
+        if c.to.contains(&Edge::Bottom) {
+            nodes.push(VNode::Bottom);
+        }
+        nodes
+    }
+
+    /// Metal extents of `column` for cross-frame overlap comparison: its own
+    /// layer across all of its stations (`column_vnodes`), plus its own-frame
+    /// landing via pads (keeping lower via-pad layers of foreign landings
+    /// unprojected, as in [`Index::metal_of`]).
+    fn foreign_metal_extents(&self, column: Id) -> Vec<(String, Vec<VNode>)> {
+        let c = self.variant.column(column);
+        let mut extents = Vec::new();
+        if self.span.contains_key(&column) {
+            let stations = self.column_vnodes(column);
+            if !stations.is_empty() {
+                extents.push((c.layer.clone(), stations));
+            }
+        }
+        let Some(&(f, _)) = self.column.get(&column) else {
+            return extents;
+        };
+        for (line, via, from) in self.landings.get(&column).into_iter().flatten() {
+            if let Some(&(lf, _)) = self.line.get(line)
+                && lf == f
+            {
+                for layer in self.between(from, &c.layer) {
+                    extents.push((layer, vec![VNode::Via(*via)]));
+                }
+            }
+        }
+        extents
+    }
+
+    /// Overlap of columns `a` and `b` when at least one is foreign-only and
+    /// they do not share a single foreign frame: uses [`VerticalOrder`] to rule
+    /// out pairs proven vertically disjoint by authored `above` statements and
+    /// run membership, falling back conservatively when heights remain
+    /// unresolved.
+    fn foreign_columns_overlap(&self, a: Id, b: Id, layers: Option<&[String]>) -> Vec<String> {
+        let ea = self.foreign_metal_extents(a);
+        let eb = self.foreign_metal_extents(b);
+        let vertical = self.vertical_order();
+        // Prefer anchoring reachability on the foreign-only column (usually
+        // 1-2 stations) so comparing one foreign-only column against many local
+        // columns caches and reuses its reachability once.
+        let anchor_a = match (self.foreign_only_frame(a), self.foreign_only_frame(b)) {
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            _ => ea.len() <= eb.len(),
+        };
+        let mut found: Vec<String> = Vec::new();
+        for (layer, sa) in &ea {
+            let named = layers.is_none_or(|l| l.contains(layer));
+            if named
+                && !found.contains(layer)
+                && eb
+                    .iter()
+                    .any(|(lb, sb)| lb == layer && !vertical.disjoint(sa, sb, anchor_a))
+            {
+                found.push(layer.clone());
+            }
+        }
+        found
+    }
+
+    /// The layers on which columns `a` and `b` of one frame overlap in
+    /// height, of `layers` where it names them: compared in their shared
+    /// foreign frame when both land only in that one other frame, in their own
+    /// frame when neither is foreign-only, and via [`VerticalOrder`] (with
+    /// conservative fallback for unresolved heights) otherwise.
+    pub(crate) fn columns_overlap(&self, a: Id, b: Id, layers: Option<&[String]>) -> Vec<String> {
+        if self.foreign_only.is_empty() {
+            return self.overlap(&self.metal_of(a), &self.metal_of(b), layers);
+        }
+        match (self.foreign_only_frame(a), self.foreign_only_frame(b)) {
+            (Some(Some(fa)), Some(Some(fb))) if fa == fb => self.overlap(
+                &self.metal_in_frame(a, fa),
+                &self.metal_in_frame(b, fb),
+                layers,
+            ),
+            (None, None) => self.overlap(&self.metal_of(a), &self.metal_of(b), layers),
+            _ => self.foreign_columns_overlap(a, b, layers),
+        }
     }
 
     /// The metal of `column` in its frame, by layer and height (top and
@@ -517,13 +1500,101 @@ impl<'v> Index<'v> {
             .is_some_and(|&(top, bottom)| top <= at && at <= bottom)
     }
 
+    /// Whether column `id`'s height reaches `line` of its declaring frame: uses
+    /// `self.span` for columns with own-frame landings (or edge-to-edge), and
+    /// rules out foreign-only columns that [`VerticalOrder`] proves strictly
+    /// above or strictly below `line` while keeping the conservative fallback
+    /// for unresolved heights.
+    pub(crate) fn reaches_line(&self, id: Id, line: Id) -> bool {
+        let Some(&(f, _)) = self.column.get(&id) else {
+            return false;
+        };
+        let Some(&(lf, at)) = self.line.get(&line) else {
+            return false;
+        };
+        if lf != f {
+            return false;
+        }
+        if self.foreign_only_frame(id).is_none() {
+            return self.reaches(id, at as isize);
+        }
+        let stations = self.column_vnodes(id);
+        !self
+            .vertical_order()
+            .disjoint_from_line(self.variant, &stations, line)
+    }
+
+    /// Whether column `id` may reach the continuous vertical interval spanned
+    /// by `lines` (a non-empty slice of lines in `id`'s declaring frame): for
+    /// own-frame columns, checks whether `self.span` overlaps any line in
+    /// `lines`; for foreign-only columns, returns `false` only when
+    /// [`VerticalOrder`] proves every station of `id` strictly above every
+    /// line of `lines`, or strictly below every line of `lines` — never
+    /// skipping metal that sits between two lines inside the interval.
+    pub(crate) fn reaches_interval(&self, id: Id, lines: &[Id]) -> bool {
+        if lines.is_empty() {
+            return false;
+        }
+        if self.foreign_only_frame(id).is_none() {
+            return lines.iter().any(|&line| self.reaches_line(id, line));
+        }
+        let Some(&(f, _)) = self.column.get(&id) else {
+            return false;
+        };
+        if !lines
+            .iter()
+            .all(|line| self.line.get(line).is_some_and(|&(lf, _)| lf == f))
+        {
+            return false;
+        }
+        let stations = self.column_vnodes(id);
+        !self
+            .vertical_order()
+            .disjoint_from_interval(self.variant, &stations, lines)
+    }
+
+    /// Whether `column` may reach height `h` (`self.lines[eval_f][h]`) of
+    /// `eval_f`: exact `span_in_frame` when every landing of `column` lies in
+    /// `eval_f` (or it has none), and `!VerticalOrder::disjoint_from_line`
+    /// otherwise so cross-frame aggressors whose height cannot be ruled out
+    /// stay caught.
+    pub(crate) fn column_may_reach_line_in_frame(
+        &self,
+        column: Id,
+        eval_f: usize,
+        h: usize,
+    ) -> bool {
+        let all_in_eval_f = self
+            .landings
+            .get(&column)
+            .into_iter()
+            .flatten()
+            .all(|(line, ..)| self.line.get(line).is_some_and(|&(lf, _)| lf == eval_f));
+        if all_in_eval_f {
+            return self
+                .span_in_frame(column, eval_f)
+                .is_some_and(|(t, b)| t <= h as isize && h as isize <= b);
+        }
+        let line = self.lines[eval_f][h];
+        let stations = self.column_vnodes(column);
+        !self
+            .vertical_order()
+            .disjoint_from_line(self.variant, &stations, line)
+    }
+
+    /// Whether landing `via` is proven vertically disjoint from `line` by
+    /// authored vertical relations.
+    pub(crate) fn via_disjoint_from_line(&self, via: Id, line: Id) -> bool {
+        self.vertical_order()
+            .disjoint_from_line(self.variant, &[VNode::Via(via)], line)
+    }
+
     /// Where `column` draws no vertical run and lands only on one row of
     /// cells, that row of cells: two such columns on one row may stand on
     /// two pins of the cell one above the other at one x, between which the
     /// expansion emits no `LEFT_TO_RIGHT` order (`orders.rs`, `columns_order`).
     fn single_cells_pin(&self, column: Id) -> Option<Id> {
-        let (t, b) = self.span.get(&column).copied()?;
-        if t != b || !self.variant.column(column).to.is_empty() {
+        if self.column_has_vertical_segment(column) || !self.variant.column(column).to.is_empty() {
             return None;
         }
         let landings = self.landings.get(&column)?;
@@ -537,19 +1608,39 @@ impl<'v> Index<'v> {
             .then_some(*first)
     }
 
-    /// Whether `column` draws at least one vertical segment (more than one
-    /// height in its frame or a landing in another frame).
+    /// Whether `l` and `r` are both single-station columns standing only on
+    /// pins of the same row of cells.
+    fn same_cells_row(&self, l: Id, r: Id) -> bool {
+        self.single_cells_pin(l).is_some() && self.single_cells_pin(l) == self.single_cells_pin(r)
+    }
+
+    /// Number of distinct vertical stations of `column` across all frames
+    /// (distinct landing lines plus `to` edges).
+    fn column_station_count(&self, column: Id) -> usize {
+        let mut lines = BTreeSet::new();
+        for (line, ..) in self.landings.get(&column).into_iter().flatten() {
+            lines.insert(*line);
+        }
+        lines.len() + self.variant.column(column).to.len()
+    }
+
+    /// Whether `column` draws at least one vertical segment (two or more
+    /// distinct stations among its landings and `to` edges).
     fn column_has_vertical_segment(&self, column: Id) -> bool {
-        let Some(&(f, _)) = self.column.get(&column) else {
-            return false;
-        };
-        self.span.get(&column).is_some_and(|&(t, b)| t < b)
-            || self
+        self.column_station_count(column) >= 2
+    }
+
+    /// Whether `column` has a flush cell-pin landing and enough stations (`>= 3`,
+    /// i.e. `>= 2` vertical pieces) that continuing an upright rail pin could
+    /// split it into two or more separate vertical runs in expansion.
+    fn column_may_split_into_runs(&self, column: Id) -> bool {
+        self.column_station_count(column) >= 3
+            && self
                 .landings
                 .get(&column)
                 .into_iter()
                 .flatten()
-                .any(|(line, ..)| self.line.get(line).is_some_and(|&(lf, _)| lf != f))
+                .any(|(_, via, _)| self.flush_cell_vias.contains(via))
     }
 
     /// Whether `column` may be split into separate vertical runs by continuing
@@ -566,38 +1657,32 @@ impl<'v> Index<'v> {
                 .any(|(_, via, _)| self.flush_cell_vias.contains(via))
     }
 
-    /// Layers on which `id` (a column or column via) is guaranteed to emit
-    /// orderable metal in expansion's `left_of` handling (excluding flush cell
-    /// pins whose `node_layers` are empty, and excluding columns that a
-    /// continued upright cell rail pin may split into separate runs).
-    fn guaranteed_orderable_layers(&self, id: Id) -> BTreeSet<String> {
+    /// Layers on which `id` (a column or column via, local or foreign) is
+    /// guaranteed to emit orderable metal in expansion's `left_of` handling
+    /// (excluding flush cell pins whose `node_layers` are empty).
+    fn orderable_layers_of(&self, id: Id) -> BTreeSet<String> {
         match &self.variant.thing(id).def {
-            Def::Via(_) => {
+            Def::Via(via) => {
                 if self.flush_cell_vias.contains(&id) {
                     BTreeSet::new()
                 } else {
-                    self.metal_of_via(id)
-                        .into_iter()
-                        .map(|(layer, ..)| layer)
-                        .collect()
+                    let c = self.variant.column(via.column);
+                    let mut layers = BTreeSet::new();
+                    for (_, landed, from) in self.landings.get(&via.column).into_iter().flatten() {
+                        if *landed == id {
+                            layers.extend(self.between(from, &c.layer));
+                        }
+                    }
+                    layers
                 }
             }
             Def::Column(c) => {
-                if self.column_may_split_on_cells(id) {
-                    return BTreeSet::new();
-                }
                 let mut layers = BTreeSet::new();
                 if self.column_has_vertical_segment(id) {
                     layers.insert(c.layer.clone());
                 }
-                let Some(&(f, _)) = self.column.get(&id) else {
-                    return layers;
-                };
-                for (line, via, from) in self.landings.get(&id).into_iter().flatten() {
-                    if !self.flush_cell_vias.contains(via)
-                        && let Some(&(lf, _)) = self.line.get(line)
-                        && lf == f
-                    {
+                for (_, via, from) in self.landings.get(&id).into_iter().flatten() {
+                    if !self.flush_cell_vias.contains(via) {
                         layers.extend(self.between(from, &c.layer));
                     }
                 }
@@ -605,6 +1690,66 @@ impl<'v> Index<'v> {
             }
             _ => BTreeSet::new(),
         }
+    }
+
+    /// Whether `column` is a single-station foreign-only column landing on a
+    /// flush cell pin (for which expansion's `within_item` skips emitting a
+    /// `Within` because its node is a `Pin`).
+    fn is_foreign_single_flush_cell_pin(&self, column: Id) -> bool {
+        self.foreign_only_frame(column).is_some()
+            && !self.column_has_vertical_segment(column)
+            && self
+                .landings
+                .get(&column)
+                .into_iter()
+                .flatten()
+                .all(|(_, via, _)| self.flush_cell_vias.contains(via))
+    }
+
+    /// Whether the bound order (`Bound::Columns` and `Bound::End`, excluding
+    /// columns that may split into multiple runs and `same_cells_row` pairs)
+    /// transitively forces column `left` strictly left of column `right`.
+    fn bound_columns_forced(&self, left: Id, right: Id) -> bool {
+        let (Some(pl), Some(pr)) = (self.column_place(left), self.column_place(right)) else {
+            return false;
+        };
+        if pl.at.0 != pr.at.0 {
+            return false;
+        }
+        let edges: Vec<(Id, Id)> = self
+            .column_pairs
+            .iter()
+            .filter(|(l, r, _)| {
+                !self.same_cells_row(*l, *r)
+                    && !self.column_may_split_into_runs(*l)
+                    && !self.column_may_split_into_runs(*r)
+            })
+            .map(|(l, r, _)| (*l, *r))
+            .collect();
+        let end_pairs: Vec<(Id, Id, Against)> = self
+            .end_pairs
+            .iter()
+            .copied()
+            .filter(|&(col, _, against)| {
+                !self.column_may_split_into_runs(col)
+                    && !(against == Against::Within && self.is_foreign_single_flush_cell_pin(col))
+            })
+            .collect();
+        let order = Order::new(&self.ends, &edges, &end_pairs, BTreeSet::new());
+        order.forced(pl, pr)
+    }
+
+    /// Layers on which `id` (a column or column via) is guaranteed to emit
+    /// orderable metal in expansion's `left_of` handling (excluding flush cell
+    /// pins whose `node_layers` are empty, and excluding columns that a
+    /// continued upright cell rail pin may split into separate runs).
+    fn guaranteed_orderable_layers(&self, id: Id) -> BTreeSet<String> {
+        if matches!(self.variant.thing(id).def, Def::Column(_))
+            && self.column_may_split_on_cells(id)
+        {
+            return BTreeSet::new();
+        }
+        self.orderable_layers_of(id)
     }
 
     /// Strict `left_of` column edges within one frame where both named items
@@ -3105,11 +4250,7 @@ impl<'a> Checker<'a> {
     fn unordered(&mut self, id: Id, column: &Column) {
         let range = self.v.thing(id).range;
         for &band in &column.unordered {
-            let reaches = self
-                .ix
-                .line
-                .get(&band)
-                .is_some_and(|&(_, line)| self.ix.reaches(id, line as isize));
+            let reaches = self.ix.reaches_line(id, band);
             if !reaches {
                 self.fail(
                     range,
@@ -4592,11 +5733,7 @@ impl<'a> Checker<'a> {
                 );
                 continue;
             }
-            let crosses = self
-                .ix
-                .span
-                .get(&column)
-                .is_some_and(|&(t, b)| t <= bottom as isize && b >= top as isize);
+            let crosses = self.ix.reaches_interval(column, &range_lines);
             let Some(at) = self.ix.column_place(column) else {
                 continue;
             };
@@ -5227,9 +6364,23 @@ impl<'a> Checker<'a> {
             return;
         }
         let layer = x.layer.clone();
-        // Each one's vertical run, top and bottom in its frame's lines: a
-        // height that spans more than one line.
-        let run = |id: Id| self.ix.span.get(&id).copied().filter(|&(t, b)| t < b);
+        // Each one's proven vertical run, top and bottom in its frame's lines
+        // (or their shared foreign frame when both land only there): a height
+        // that spans more than one line. Uses `span_in_frame` rather than the
+        // synthetic full-frame span so a foreign-only column whose run in
+        // another frame may not overlap `b`'s height in `f` is left to the
+        // lowering rather than falsely refused.
+        let (f, _) = self.ix.column[&a];
+        let shared_foreign = match (self.ix.foreign_only_frame(a), self.ix.foreign_only_frame(b)) {
+            (Some(Some(fa)), Some(Some(fb))) if fa == fb => Some(fa),
+            _ => None,
+        };
+        let target_frame = shared_foreign.unwrap_or(f);
+        let run = |id: Id| {
+            self.ix
+                .span_in_frame(id, target_frame)
+                .filter(|&(t, b)| t < b)
+        };
         let (Some((t1, b1)), Some((t2, b2))) = (run(a), run(b)) else {
             return;
         };
@@ -5293,18 +6444,59 @@ impl<'a> Checker<'a> {
                 else {
                     return;
                 };
-                if px.0 != py.0 || px <= py {
+                if px.0 != py.0 || px < py {
                     return;
                 }
-                // A via's metal is its own landing's; a column's, all of it.
-                let metal = |id: Id, column: Id| match &self.v.thing(id).def {
-                    Def::Via(_) => self.ix.metal_of_via(id),
-                    _ => self.ix.metal_of(column),
+                // Check against the same bound relation and run membership
+                // that expansion uses, including foreign via endpoints.
+                let la = self.ix.orderable_layers_of(a);
+                let lb = self.ix.orderable_layers_of(b);
+                let stmt_layers: Vec<String> = la
+                    .intersection(&lb)
+                    .filter(|l| layers.as_ref().is_none_or(|named| named.contains(*l)))
+                    .cloned()
+                    .collect();
+                if stmt_layers.is_empty() {
+                    return;
+                }
+                if x == y {
+                    if !self.ix.column_may_split_into_runs(x) {
+                        self.fail(
+                            range,
+                            format!(
+                                "{} and {} are joins of the same column {}, which stands at one \
+                                 x: this statement contradicts its vertical run",
+                                self.name(a),
+                                self.name(b),
+                                self.name(x)
+                            ),
+                        );
+                    }
+                    return;
+                }
+                // `y` is written before `x` in `columns` (`py < px`). A via on
+                // a column that can split across upright cell rail pins may
+                // belong to a different run than the bound order; expansion's
+                // run check judges those.
+                let via_on_split = |id: Id, col: Id| {
+                    matches!(self.v.thing(id).def, Def::Via(_))
+                        && self.ix.column_may_split_into_runs(col)
                 };
-                let shared = self
+                if via_on_split(a, x) || via_on_split(b, y) {
+                    return;
+                }
+                if let Some((_, _, bound_layers)) = self
                     .ix
-                    .overlap(&metal(a, x), &metal(b, y), layers.as_deref());
-                if let Some(layer) = shared.first() {
+                    .column_pairs
+                    .iter()
+                    .find(|(l, r, _)| *l == y && *r == x)
+                    && !self.ix.same_cells_row(y, x)
+                {
+                    let layer = bound_layers
+                        .iter()
+                        .find(|l| stmt_layers.contains(*l))
+                        .or_else(|| bound_layers.first())
+                        .expect("bound column pair has at least one layer");
                     self.fail(
                         range,
                         format!(
@@ -5313,6 +6505,21 @@ impl<'a> Checker<'a> {
                             self.name(x),
                             self.name(y),
                             layer
+                        ),
+                    );
+                    return;
+                }
+                if !self.ix.column_may_split_into_runs(x)
+                    && !self.ix.column_may_split_into_runs(y)
+                    && self.ix.bound_columns_forced(y, x)
+                {
+                    self.fail(
+                        range,
+                        format!(
+                            "{} stands right of {} by the bound order of `columns`: this statement \
+                             is against the written order",
+                            self.name(x),
+                            self.name(y)
                         ),
                     );
                 }
