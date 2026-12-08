@@ -782,19 +782,24 @@ impl<'a> Drawn<'a> {
     }
 
     /// Like [`Drawn::resolve_rects`], transforming both `rects` and a wire
-    /// cross-section's `span` into `instance`'s top-cell frame together. If
-    /// `self.transforms` is `Some` and `instance` has no entry or any inverse
-    /// transform fails, clears `instance` and `instance_net` and returns both
-    /// atoms in the top-cell frame.
-    pub fn resolve_section_atoms(
+    /// cross-section's `span` (preserving exact rational `exact_at` when
+    /// present) into `instance`'s top-cell frame together. If `self.transforms`
+    /// is `Some` and `instance` has no entry or any inverse transform or exact
+    /// coordinate conversion overflows/fails, clears `instance` and
+    /// `instance_net` and returns both atoms in the top-cell frame.
+    pub(crate) fn resolve_section_atoms(
         &self,
         rects: &[Rect],
         span: Span,
+        exact_at: Option<crate::mesh::ExactWorldCoord>,
         instance: &mut String,
         instance_net: &mut String,
     ) -> (Vec<ProtoRect>, Option<CrossSectionSpan>) {
         if instance.is_empty() {
-            return (canonical_proto_rects(rects), Some(span_proto(span)));
+            return (
+                canonical_proto_rects(rects),
+                Some(span_proto_exact(span, exact_at)),
+            );
         }
         let Some(transforms) = self.transforms else {
             return (Vec::new(), None);
@@ -807,7 +812,7 @@ impl<'a> Drawn<'a> {
                     .iter()
                     .map(|r| inv.checked_rect(r))
                     .collect::<Option<_>>()?;
-                let local_span = transform_span(span, &inv)?;
+                let local_span = transform_span_exact(span, exact_at, &inv)?;
                 Some((local_rects, local_span))
             });
         match transformed {
@@ -817,7 +822,10 @@ impl<'a> Drawn<'a> {
             None => {
                 instance.clear();
                 instance_net.clear();
-                (canonical_proto_rects(rects), Some(span_proto(span)))
+                (
+                    canonical_proto_rects(rects),
+                    Some(span_proto_exact(span, exact_at)),
+                )
             }
         }
     }
@@ -5551,6 +5559,7 @@ impl Report<'_> {
         let (local_shapes, local_span) = self.drawn.resolve_section_atoms(
             &judged_crossed,
             judged_section.span(),
+            judged_section.exact_at,
             &mut instance,
             &mut instance_net,
         );
@@ -5646,20 +5655,57 @@ fn canonical_proto_rects(rects: &[Rect]) -> Vec<ProtoRect> {
         .collect()
 }
 
+#[cfg(test)]
 fn span_proto(span: Span) -> CrossSectionSpan {
+    span_proto_exact(span, None)
+}
+
+fn exact_proto_fields(exact: crate::mesh::ExactWorldCoord) -> Option<(i64, u64, u64, f64)> {
+    let c = exact.canonical()?;
+    let floor = i64::try_from(c.floor).ok()?;
+    let rem = u64::try_from(c.rem).ok()?;
+    let den = u64::try_from(c.den).ok()?;
+    let at_nm = c.to_f64();
+    if !at_nm.is_finite() {
+        return None;
+    }
+    Some((floor, rem, den, at_nm))
+}
+
+fn span_proto_exact(
+    span: Span,
+    exact_at: Option<crate::mesh::ExactWorldCoord>,
+) -> CrossSectionSpan {
     match span {
         Span::Axis {
             axis,
             at,
             low,
             high,
-        } => CrossSectionSpan {
-            axis: axis.name().to_string(),
-            at_nm: if at == 0.0 { 0.0 } else { at },
-            low_nm: low,
-            high_nm: high,
-            ..Default::default()
-        },
+        } => {
+            if let Some((at_floor_nm, at_rem, at_den, at_nm)) =
+                exact_at.and_then(exact_proto_fields)
+            {
+                CrossSectionSpan {
+                    axis: axis.name().to_string(),
+                    at_nm,
+                    low_nm: low,
+                    high_nm: high,
+                    at_floor_nm,
+                    at_rem,
+                    at_den,
+                    ..Default::default()
+                }
+            } else {
+                CrossSectionSpan {
+                    axis: axis.name().to_string(),
+                    at_nm: if at == 0.0 { 0.0 } else { at },
+                    low_nm: low,
+                    high_nm: high,
+                    ..Default::default()
+                }
+            }
+        }
         Span::Diagonal { x0, y0, x1, y1 } => {
             let ((cx0, cy0), (cx1, cy1)) = if (x0, y0) <= (x1, y1) {
                 ((x0, y0), (x1, y1))
@@ -5678,7 +5724,46 @@ fn span_proto(span: Span) -> CrossSectionSpan {
     }
 }
 
+#[cfg(test)]
 fn transform_span(span: Span, inv: &Transform) -> Option<CrossSectionSpan> {
+    transform_span_exact(span, None, inv)
+}
+
+fn transform_exact_axis(
+    axis: Axis,
+    exact: crate::mesh::ExactWorldCoord,
+    inv: &Transform,
+) -> Option<(Axis, crate::mesh::ExactWorldCoord)> {
+    match axis {
+        Axis::X => match inv.rotation {
+            0 => Some((Axis::X, exact.checked_add_i64(inv.x)?)),
+            90 => Some((Axis::Y, exact.checked_add_i64(inv.y)?)),
+            180 => Some((Axis::X, exact.checked_neg()?.checked_add_i64(inv.x)?)),
+            270 => Some((Axis::Y, exact.checked_neg()?.checked_add_i64(inv.y)?)),
+            _ => None,
+        },
+        Axis::Y => {
+            let my = if inv.mirror {
+                exact.checked_neg()?
+            } else {
+                exact.canonical()?
+            };
+            match inv.rotation {
+                0 => Some((Axis::Y, my.checked_add_i64(inv.y)?)),
+                90 => Some((Axis::X, my.checked_neg()?.checked_add_i64(inv.x)?)),
+                180 => Some((Axis::Y, my.checked_neg()?.checked_add_i64(inv.y)?)),
+                270 => Some((Axis::X, my.checked_add_i64(inv.x)?)),
+                _ => None,
+            }
+        }
+    }
+}
+
+fn transform_span_exact(
+    span: Span,
+    exact_at: Option<crate::mesh::ExactWorldCoord>,
+    inv: &Transform,
+) -> Option<CrossSectionSpan> {
     match span {
         Span::Axis {
             axis,
@@ -5686,27 +5771,55 @@ fn transform_span(span: Span, inv: &Transform) -> Option<CrossSectionSpan> {
             low,
             high,
         } => {
-            let (out_axis, at_nm, low_nm, high_nm) = match axis {
+            let (low_nm, high_nm) = match axis {
                 Axis::X => {
                     let (ax, ay) = inv.checked_point(0, low)?;
                     let (bx, by) = inv.checked_point(0, high)?;
                     match inv.rotation {
-                        0 => (Axis::X, at + inv.x as f64, ay.min(by), ay.max(by)),
-                        90 => (Axis::Y, at + inv.y as f64, ax.min(bx), ax.max(bx)),
-                        180 => (Axis::X, -at + inv.x as f64, ay.min(by), ay.max(by)),
-                        270 => (Axis::Y, -at + inv.y as f64, ax.min(bx), ax.max(bx)),
+                        0 | 180 => (ay.min(by), ay.max(by)),
+                        90 | 270 => (ax.min(bx), ax.max(bx)),
                         _ => return None,
                     }
                 }
                 Axis::Y => {
                     let (ax, ay) = inv.checked_point(low, 0)?;
                     let (bx, by) = inv.checked_point(high, 0)?;
+                    match inv.rotation {
+                        0 | 180 => (ax.min(bx), ax.max(bx)),
+                        90 | 270 => (ay.min(by), ay.max(by)),
+                        _ => return None,
+                    }
+                }
+            };
+            if let Some(exact) = exact_at {
+                let (out_axis, out_exact) = transform_exact_axis(axis, exact, inv)?;
+                let (at_floor_nm, at_rem, at_den, at_nm) = exact_proto_fields(out_exact)?;
+                return Some(CrossSectionSpan {
+                    axis: out_axis.name().to_string(),
+                    at_nm,
+                    low_nm,
+                    high_nm,
+                    at_floor_nm,
+                    at_rem,
+                    at_den,
+                    ..Default::default()
+                });
+            }
+            let (out_axis, at_nm) = match axis {
+                Axis::X => match inv.rotation {
+                    0 => (Axis::X, at + inv.x as f64),
+                    90 => (Axis::Y, at + inv.y as f64),
+                    180 => (Axis::X, -at + inv.x as f64),
+                    270 => (Axis::Y, -at + inv.y as f64),
+                    _ => return None,
+                },
+                Axis::Y => {
                     let my = if inv.mirror { -at } else { at };
                     match inv.rotation {
-                        0 => (Axis::Y, my + inv.y as f64, ax.min(bx), ax.max(bx)),
-                        90 => (Axis::X, -my + inv.x as f64, ay.min(by), ay.max(by)),
-                        180 => (Axis::Y, -my + inv.y as f64, ax.min(bx), ax.max(bx)),
-                        270 => (Axis::X, my + inv.x as f64, ay.min(by), ay.max(by)),
+                        0 => (Axis::Y, my + inv.y as f64),
+                        90 => (Axis::X, -my + inv.x as f64),
+                        180 => (Axis::Y, -my + inv.y as f64),
+                        270 => (Axis::X, my + inv.x as f64),
                         _ => return None,
                     }
                 }
@@ -5725,12 +5838,15 @@ fn transform_span(span: Span, inv: &Transform) -> Option<CrossSectionSpan> {
         Span::Diagonal { x0, y0, x1, y1 } => {
             let (ax, ay) = inv.checked_point(x0, y0)?;
             let (bx, by) = inv.checked_point(x1, y1)?;
-            Some(span_proto(Span::Diagonal {
-                x0: ax,
-                y0: ay,
-                x1: bx,
-                y1: by,
-            }))
+            Some(span_proto_exact(
+                Span::Diagonal {
+                    x0: ax,
+                    y0: ay,
+                    x1: bx,
+                    y1: by,
+                },
+                None,
+            ))
         }
     }
 }

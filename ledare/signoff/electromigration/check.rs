@@ -360,22 +360,75 @@ impl Flat {
         }
         // Walk `tree.flat(0)` with structural instance segments so level-1
         // holders and both top and child net lookups never split joined paths
-        // on '/' or collide between `"A/B"` and `"A"` -> `"B"`.
+        // on '/' or collide between `"A/B"` and `"A"` -> `"B"`, and track any
+        // rendered net name that is ambiguous across distinct placements so
+        // child attribution is conservatively cleared on ambiguous nets.
+        #[derive(PartialEq, Eq)]
+        enum OriginKey {
+            Visited(usize, std::rc::Rc<str>),
+            Unvisited(Vec<String>, String),
+        }
+        let mut seen_top_origins: HashMap<String, OriginKey> = HashMap::new();
+        let mut ambiguous_top_nets: HashSet<String> = HashSet::new();
+        let mut seen_child_origins: HashMap<(String, String), OriginKey> = HashMap::new();
+        let mut ambiguous_child_nets: HashSet<(String, String)> = HashSet::new();
+
         let mut walk = tree.flat(0);
         while let Some(local) = walk.next() {
             let local = local.map_err(overflow)?;
             let message = local.message(tree);
             let segs = walk.current_segments();
             let path = local.path.to_string();
-            let top_net = nets.at_segments(&segs, &path).net(&message.net);
+            let (top_net, top_origin, top_amb_prefix) =
+                nets.at_segments(&segs, &path).resolve(&message.net);
+            if !top_net.is_empty() {
+                let key = match top_origin {
+                    Some((node, local_net)) => OriginKey::Visited(node, local_net),
+                    None => OriginKey::Unvisited(
+                        segs.iter().map(|s| (*s).to_string()).collect(),
+                        message.net.clone(),
+                    ),
+                };
+                if top_amb_prefix {
+                    ambiguous_top_nets.insert(top_net.clone());
+                } else if let Some(prev) = seen_top_origins.get(&top_net) {
+                    if *prev != key {
+                        ambiguous_top_nets.insert(top_net.clone());
+                    }
+                } else {
+                    seen_top_origins.insert(top_net.clone(), key);
+                }
+            }
             let holder = match segs.first().copied() {
                 Some(inst) if !inst.is_empty() => {
                     let below_segs = &segs[1..];
                     let below_path = below_segs.join("/");
-                    let child_net = child_nets
+                    let (child_net, child_origin, child_amb_prefix) = child_nets
                         .get(inst)
-                        .map(|cn| cn.at_segments(below_segs, &below_path).net(&message.net))
-                        .unwrap_or_default();
+                        .map(|cn| {
+                            cn.at_segments(below_segs, &below_path)
+                                .resolve(&message.net)
+                        })
+                        .unwrap_or_else(|| (String::new(), None, false));
+                    if !child_net.is_empty() {
+                        let holder_key = (inst.to_string(), child_net.clone());
+                        let key = match child_origin {
+                            Some((node, local_net)) => OriginKey::Visited(node, local_net),
+                            None => OriginKey::Unvisited(
+                                below_segs.iter().map(|s| (*s).to_string()).collect(),
+                                message.net.clone(),
+                            ),
+                        };
+                        if child_amb_prefix {
+                            ambiguous_child_nets.insert(holder_key);
+                        } else if let Some(prev) = seen_child_origins.get(&holder_key) {
+                            if *prev != key {
+                                ambiguous_child_nets.insert(holder_key);
+                            }
+                        } else {
+                            seen_child_origins.insert(holder_key, key);
+                        }
+                    }
                     (inst.to_string(), child_net)
                 }
                 _ => (String::new(), String::new()),
@@ -388,6 +441,15 @@ impl Flat {
             paths.push(path);
             local_nets.push(name(&message.net));
             held.push(holder);
+        }
+        if !ambiguous_top_nets.is_empty() || !ambiguous_child_nets.is_empty() {
+            for (shape, holder) in shapes.iter().zip(&mut held) {
+                if ambiguous_top_nets.contains(shape.net.as_ref())
+                    || (!holder.0.is_empty() && ambiguous_child_nets.contains(holder))
+                {
+                    *holder = (String::new(), String::new());
+                }
+            }
         }
         let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
         for placed in tree.placed(0, "") {

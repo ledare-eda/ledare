@@ -8249,3 +8249,338 @@ fn missing_or_uninvertible_transform_clears_child_holder_and_keeps_top_frame() {
         }
     }
 }
+
+/// `Section::exact_at` is transformed in exact rational integer arithmetic
+/// before serialization so large translations (past 2^53 nm where world `f64`
+/// collapses) and non-binary rationals (e.g. `1/3 nm`) match standalone child
+/// atoms bit-for-bit across all 8 D4 transforms, while overflow clears holder.
+#[test]
+fn exact_at_preserved_across_large_translation_and_rational_d4_transforms() {
+    use crate::mesh::ExactWorldCoord;
+
+    let shift: i64 = 1i64 << 54;
+    let local_rect = rect(-100, -100, 1200, 600);
+    let local_cases = [
+        (
+            Axis::X,
+            ExactWorldCoord {
+                floor: 100,
+                rem: 1,
+                den: 3,
+            },
+            -100i64,
+            600i64,
+        ),
+        (
+            Axis::Y,
+            ExactWorldCoord {
+                floor: -25,
+                rem: 2,
+                den: 7,
+            },
+            -100i64,
+            1200i64,
+        ),
+        (
+            Axis::X,
+            ExactWorldCoord {
+                floor: 0,
+                rem: 0,
+                den: 1,
+            },
+            -100i64,
+            600i64,
+        ),
+    ];
+
+    // 1. Every D4 transform at a shift past 2^53 nm recovers standalone
+    //    `CrossSectionSpan` bit-for-bit (both exact fields and `at_nm`), even
+    //    though the world-frame `f64` loses fractional and unit precision.
+    for mirror in [false, true] {
+        for rotation in [0, 90, 180, 270] {
+            let transform = Transform {
+                x: shift,
+                y: -shift,
+                rotation,
+                mirror,
+            };
+            let inv = transform.checked_inverse().expect("invertible");
+            let top_rect = transform.rect(&local_rect);
+            let transforms: HashMap<String, Transform> =
+                [("X1".to_string(), transform)].into_iter().collect();
+
+            for &(axis, local_exact, low, high) in &local_cases {
+                let local_span = Span::Axis {
+                    axis,
+                    at: local_exact.to_f64(),
+                    low,
+                    high,
+                };
+                let (top_axis, top_exact) =
+                    transform_exact_axis(axis, local_exact, &transform).expect("forward exact");
+                let top_proto =
+                    transform_span_exact(local_span, Some(local_exact), &transform).expect("top");
+                // Confirm the world f64 has lost the fractional part at 2^54 nm.
+                if local_exact.rem != 0 {
+                    assert_eq!(
+                        top_proto.at_nm,
+                        top_proto.at_nm.trunc(),
+                        "at 2^54 nm, world f64 has lost fractional precision"
+                    );
+                }
+                let top_span = Span::Axis {
+                    axis: top_axis,
+                    at: top_proto.at_nm,
+                    low: top_proto.low_nm,
+                    high: top_proto.high_nm,
+                };
+
+                // Standalone report via `layers(...)`.
+                let standalone_cell = Cell {
+                    shapes: vec![crate::Shape {
+                        layer: "m1".into(),
+                        rect: local_rect,
+                        net: "a".into(),
+                    }],
+                    pins: vec![],
+                    faces: vec![],
+                };
+                let standalone_net = Network {
+                    net: "a".to_string(),
+                    shapes: [("m1".to_string(), vec![0])].into_iter().collect(),
+                    sections: vec![Section {
+                        layer: "m1".to_string(),
+                        span: local_span,
+                        exact_at: Some(local_exact),
+                    }],
+                    ..Default::default()
+                };
+                let empty_transforms: HashMap<String, Transform> = HashMap::new();
+                let standalone_drawn = Drawn::with_transforms(
+                    &standalone_net,
+                    &standalone_cell,
+                    &[],
+                    &empty_transforms,
+                );
+                let standalone_layers = layers(
+                    &standalone_net,
+                    &kept(&standalone_net, 2.0, 0.0),
+                    &standalone_drawn,
+                    &held(&on()),
+                )
+                .expect("standalone layers");
+                let standalone_span = standalone_layers[0]
+                    .worst
+                    .local_span
+                    .as_option()
+                    .expect("standalone span")
+                    .clone();
+                assert_eq!(standalone_span.at_floor_nm, local_exact.floor as i64);
+                assert_eq!(standalone_span.at_rem, local_exact.rem as u64);
+                assert_eq!(standalone_span.at_den, local_exact.den as u64);
+
+                // Placed child report via `layers(...)`.
+                let placed_cell = Cell {
+                    shapes: vec![crate::Shape {
+                        layer: "m1".into(),
+                        rect: top_rect,
+                        net: "a".into(),
+                    }],
+                    pins: vec![],
+                    faces: vec![],
+                };
+                let placed_net = Network {
+                    net: "a".to_string(),
+                    shapes: [("m1".to_string(), vec![0])].into_iter().collect(),
+                    sections: vec![Section {
+                        layer: "m1".to_string(),
+                        span: top_span,
+                        exact_at: Some(top_exact),
+                    }],
+                    ..Default::default()
+                };
+                let owners = vec![("X1".to_string(), "child_a".to_string())];
+                let placed_drawn =
+                    Drawn::with_transforms(&placed_net, &placed_cell, &owners, &transforms);
+                let placed_layers = layers(
+                    &placed_net,
+                    &kept(&placed_net, 2.0, 0.0),
+                    &placed_drawn,
+                    &held(&on()),
+                )
+                .expect("placed layers");
+                let placed_worst = placed_layers[0].worst.as_option().expect("placed worst");
+                assert_eq!(placed_worst.instance, "X1");
+                assert_eq!(placed_worst.instance_net, "child_a");
+                let placed_span = placed_worst
+                    .local_span
+                    .as_option()
+                    .expect("placed span")
+                    .clone();
+                assert_eq!(
+                    placed_span, standalone_span,
+                    "mirror={mirror}, rotation={rotation}, axis={axis:?}, local_exact={local_exact:?}"
+                );
+                assert_eq!(
+                    placed_span.at_nm.to_bits(),
+                    standalone_span.at_nm.to_bits(),
+                    "at_nm must match standalone bit-for-bit"
+                );
+                let _ = inv;
+            }
+        }
+    }
+
+    // 2. Overflow in exact coordinate inverse transform (floor past i64 or
+    //    denominator past u64) conservatively clears child holder and keeps
+    //    top-frame atoms.
+    let overflow_cell = Cell {
+        shapes: vec![crate::Shape {
+            layer: "m1".into(),
+            rect: local_rect,
+            net: "a".into(),
+        }],
+        pins: vec![],
+        faces: vec![],
+    };
+    let identity_transforms: HashMap<String, Transform> = [(
+        "X1".to_string(),
+        Transform {
+            x: 0,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+        },
+    )]
+    .into_iter()
+    .collect();
+    let owners = vec![("X1".to_string(), "child_a".to_string())];
+    for bad_exact in [
+        ExactWorldCoord {
+            floor: i128::from(i64::MAX) + 10,
+            rem: 1,
+            den: 3,
+        },
+        ExactWorldCoord {
+            floor: 100,
+            rem: 1,
+            den: u128::from(u64::MAX) + 1,
+        },
+    ] {
+        let net = Network {
+            net: "a".to_string(),
+            shapes: [("m1".to_string(), vec![0])].into_iter().collect(),
+            sections: vec![Section {
+                layer: "m1".to_string(),
+                span: Span::Axis {
+                    axis: Axis::X,
+                    at: 100.0,
+                    low: 0,
+                    high: 600,
+                },
+                exact_at: Some(bad_exact),
+            }],
+            ..Default::default()
+        };
+        let drawn = Drawn::with_transforms(&net, &overflow_cell, &owners, &identity_transforms);
+        let found = layers(&net, &kept(&net, 2.0, 0.0), &drawn, &held(&on())).expect("overflow");
+        let w = found[0].worst.as_option().expect("worst");
+        assert_eq!(w.instance, "");
+        assert_eq!(w.instance_net, "");
+        assert_eq!(w.local_span.as_option().expect("span").at_den, 0);
+    }
+
+    // 3. End-to-end meshed measurement translated by 2^50 nm (pure translation,
+    //    90° rotation, and 90° rotation + mirror) matches standalone child
+    //    `local_shapes` and `local_span` (including exact rational fields)
+    //    bit-for-bit.
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    let build_meshed = |t: Option<Transform>| {
+        let map = |r: Rect| t.map_or(r, |tr| tr.rect(&r));
+        let mut sketch = Sketch::default();
+        let region = sketch.add("diff", map(rect(0, 0, 400, 400)), "a");
+        sketch.add("nplus", map(rect(0, 0, 400, 400)), "");
+        sketch.add("contact", map(rect(90, 90, 310, 310)), "a");
+        sketch.add("m1", map(rect(0, 0, 2000, 400)), "a");
+        sketch.pin("a", "m1", map(rect(1600, 0, 2000, 400)));
+        (sketch.cell(), region)
+    };
+    let (s_cell, s_region) = build_meshed(None);
+    let s_state = entering(None, &[(s_region, vec![5.0 * MA])]);
+    let s_refs = [State::Held(&s_state)];
+    let empty_t: HashMap<String, Transform> = HashMap::new();
+    let (s_nets, s_probs) = measure_states_with_transforms_and_groups(
+        &s_cell,
+        &[],
+        Some(&empty_t),
+        &rules_of(&tech, &s_cell),
+        &tech,
+        125.0,
+        &s_refs,
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("standalone meshed");
+    assert!(s_probs.is_empty(), "{s_probs:?}");
+    let s_m1 = s_nets[0]
+        .layers
+        .iter()
+        .find(|l| l.layer == "m1")
+        .expect("s m1");
+
+    for big_transform in [
+        Transform {
+            x: 1i64 << 50,
+            y: -(1i64 << 50),
+            rotation: 0,
+            mirror: false,
+        },
+        Transform {
+            x: 1i64 << 50,
+            y: -(1i64 << 50),
+            rotation: 90,
+            mirror: false,
+        },
+        Transform {
+            x: 1i64 << 50,
+            y: -(1i64 << 50),
+            rotation: 90,
+            mirror: true,
+        },
+    ] {
+        let (p_cell, p_region) = build_meshed(Some(big_transform));
+        let p_state = entering(None, &[(p_region, vec![5.0 * MA])]);
+        let p_refs = [State::Held(&p_state)];
+        let p_held = vec![("X1".to_string(), "child_a".to_string()); p_cell.shapes.len()];
+        let p_t: HashMap<String, Transform> =
+            [("X1".to_string(), big_transform)].into_iter().collect();
+        let (p_nets, p_probs) = measure_states_with_transforms_and_groups(
+            &p_cell,
+            &p_held,
+            Some(&p_t),
+            &rules_of(&tech, &p_cell),
+            &tech,
+            125.0,
+            &p_refs,
+            MeshSize::UNIT,
+            3.0,
+            None,
+        )
+        .expect("placed meshed");
+        assert!(p_probs.is_empty(), "{p_probs:?}");
+
+        let p_m1 = p_nets[0]
+            .layers
+            .iter()
+            .find(|l| l.layer == "m1")
+            .expect("p m1");
+        assert_eq!(p_m1.worst.instance, "X1");
+        assert_eq!(p_m1.worst.local_shapes, s_m1.worst.local_shapes);
+        assert_eq!(p_m1.worst.local_span, s_m1.worst.local_span);
+        assert!(
+            p_m1.worst.local_span.as_option().expect("span").at_den >= 1,
+            "mesh-emitted orthogonal section must populate exact rational fields"
+        );
+    }
+}

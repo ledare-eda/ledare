@@ -54,6 +54,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
       }
@@ -100,6 +102,8 @@ reports {
             at_nm: -595.0
             low_nm: 9285
             high_nm: 9595
+            at_floor_nm: -595
+            at_den: 1
           }
         }
       }
@@ -143,6 +147,8 @@ reports {
             at_nm: 50.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 50
+            at_den: 1
           }
         }
       }
@@ -269,6 +275,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
       }
@@ -328,6 +336,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -385,6 +395,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
       }
@@ -497,6 +509,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
       }
@@ -535,6 +549,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -599,6 +615,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -734,6 +752,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -767,6 +787,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -821,6 +843,8 @@ reports {
             at_nm: -535.0
             low_nm: 9190
             high_nm: 9630
+            at_floor_nm: -535
+            at_den: 1
           }
         }
       }
@@ -867,6 +891,8 @@ reports {
             at_nm: -855.0
             low_nm: 9285
             high_nm: 9595
+            at_floor_nm: -855
+            at_den: 1
           }
         }
       }
@@ -910,6 +936,8 @@ reports {
             at_nm: 50.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 50
+            at_den: 1
           }
         }
         over {
@@ -950,6 +978,8 @@ reports {
             at_nm: 50.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 50
+            at_den: 1
           }
         }
       }
@@ -1286,6 +1316,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -1333,6 +1365,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -1359,6 +1393,8 @@ reports {
             at_nm: -125.0
             low_nm: -10
             high_nm: 370
+            at_floor_nm: -125
+            at_den: 1
           }
         }
       }
@@ -1418,6 +1454,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -1475,6 +1513,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
         over {
@@ -1529,6 +1569,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
         over {
@@ -1631,6 +1673,8 @@ reports {
             at_nm: 950.0
             low_nm: -160
             high_nm: 9780
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -1911,6 +1955,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -1944,6 +1990,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -1970,6 +2018,8 @@ reports {
             at_nm: 1625.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 1625
+            at_den: 1
           }
         }
       }
@@ -2008,6 +2058,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -2072,6 +2124,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
         over {
@@ -2133,6 +2187,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -2678,6 +2734,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
       }
@@ -2724,6 +2782,8 @@ reports {
             at_nm: -595.0
             low_nm: 9285
             high_nm: 9595
+            at_floor_nm: -595
+            at_den: 1
           }
         }
       }
@@ -2767,6 +2827,8 @@ reports {
             at_nm: 50.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 50
+            at_den: 1
           }
         }
       }
@@ -2893,6 +2955,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
       }
@@ -2952,6 +3016,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -3009,6 +3075,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
       }
@@ -3121,6 +3189,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
       }
@@ -3159,6 +3229,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -3223,6 +3295,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -3386,6 +3460,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -3419,6 +3495,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -3466,6 +3544,8 @@ reports {
             at_nm: -595.0
             low_nm: 9285
             high_nm: 9595
+            at_floor_nm: -595
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -3510,6 +3590,8 @@ reports {
             at_nm: 50.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 50
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -3682,6 +3764,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -3729,6 +3813,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -3789,6 +3875,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -3847,6 +3935,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -3963,6 +4053,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -4002,6 +4094,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -4067,6 +4161,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
         estimate: "estimated_column"
@@ -4220,6 +4316,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
       }
@@ -4266,6 +4364,8 @@ reports {
             at_nm: -595.0
             low_nm: 9285
             high_nm: 9595
+            at_floor_nm: -595
+            at_den: 1
           }
         }
       }
@@ -4309,6 +4409,8 @@ reports {
             at_nm: 50.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 50
+            at_den: 1
           }
         }
       }
@@ -4435,6 +4537,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
       }
@@ -4494,6 +4598,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -4551,6 +4657,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
       }
@@ -4663,6 +4771,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
       }
@@ -4701,6 +4811,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -4765,6 +4877,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -4911,6 +5025,8 @@ reports {
             at_nm: 5335.0
             low_nm: -530
             high_nm: -270
+            at_floor_nm: 5335
+            at_den: 1
           }
         }
       }
@@ -4954,6 +5070,8 @@ reports {
             at_nm: -855.0
             low_nm: 9285
             high_nm: 9595
+            at_floor_nm: -855
+            at_den: 1
           }
         }
       }
@@ -5017,6 +5135,8 @@ reports {
             at_nm: 9290.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 9290
+            at_den: 1
           }
         }
       }
@@ -5149,6 +5269,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
       }
@@ -5208,6 +5330,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -5265,6 +5389,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
       }
@@ -5377,6 +5503,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
       }
@@ -5415,6 +5543,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -5479,6 +5609,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -5625,6 +5757,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
       }
@@ -5659,6 +5793,8 @@ reports {
             at_nm: 9310.0
             low_nm: -985
             high_nm: -465
+            at_floor_nm: 9310
+            at_den: 1
           }
         }
       }
@@ -5702,6 +5838,8 @@ reports {
             at_nm: 50.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 50
+            at_den: 1
           }
         }
       }
@@ -5828,6 +5966,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
       }
@@ -5887,6 +6027,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -5944,6 +6086,8 @@ reports {
             at_nm: 490.0
             low_nm: 925
             high_nm: 1235
+            at_floor_nm: 490
+            at_den: 1
           }
         }
       }
@@ -6056,6 +6200,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
       }
@@ -6094,6 +6240,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -6158,6 +6306,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -6285,6 +6435,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
       }
@@ -6325,6 +6477,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -6391,6 +6545,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -6423,6 +6579,8 @@ reports {
             at_nm: 3590.0
             low_nm: 8755
             high_nm: 9035
+            at_floor_nm: 3590
+            at_den: 1
           }
         }
       }
@@ -6570,6 +6728,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
       }
@@ -6606,6 +6766,8 @@ reports {
             at_nm: 9310.0
             low_nm: -985
             high_nm: -465
+            at_floor_nm: 9310
+            at_den: 1
           }
         }
       }
@@ -6656,6 +6818,8 @@ reports {
             at_nm: 855.0
             low_nm: 4740
             high_nm: 5050
+            at_floor_nm: 855
+            at_den: 1
           }
         }
       }
@@ -6685,6 +6849,8 @@ reports {
             at_nm: -1810.0
             low_nm: 585
             high_nm: 865
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -6843,6 +7009,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
       }
@@ -6904,6 +7072,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -7005,6 +7175,8 @@ reports {
             at_nm: -1810.0
             low_nm: -5
             high_nm: 275
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -7149,6 +7321,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
       }
@@ -7189,6 +7363,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -7255,6 +7431,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -7287,6 +7465,8 @@ reports {
             at_nm: -1810.0
             low_nm: 8165
             high_nm: 8445
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -7447,6 +7627,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -7482,6 +7664,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -7510,6 +7694,8 @@ reports {
             at_nm: 1625.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 1625
+            at_den: 1
           }
         }
       }
@@ -7550,6 +7736,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -7616,6 +7804,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
         over {
@@ -7679,6 +7869,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -7711,6 +7903,8 @@ reports {
             at_nm: 3590.0
             low_nm: 8755
             high_nm: 9035
+            at_floor_nm: 3590
+            at_den: 1
           }
         }
       }
@@ -8318,6 +8512,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -8353,6 +8549,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -8388,6 +8586,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -8444,6 +8644,8 @@ reports {
             at_nm: -535.0
             low_nm: 9190
             high_nm: 9630
+            at_floor_nm: -535
+            at_den: 1
           }
         }
         over {
@@ -8500,6 +8702,8 @@ reports {
             at_nm: -535.0
             low_nm: 9190
             high_nm: 9630
+            at_floor_nm: -535
+            at_den: 1
           }
         }
       }
@@ -8536,6 +8740,8 @@ reports {
             at_nm: 9310.0
             low_nm: -985
             high_nm: -465
+            at_floor_nm: 9310
+            at_den: 1
           }
         }
       }
@@ -8586,6 +8792,8 @@ reports {
             at_nm: 855.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 855
+            at_den: 1
           }
         }
         over {
@@ -8633,6 +8841,8 @@ reports {
             at_nm: 855.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 855
+            at_den: 1
           }
         }
         over {
@@ -8680,6 +8890,8 @@ reports {
             at_nm: 855.0
             low_nm: 4740
             high_nm: 5050
+            at_floor_nm: 855
+            at_den: 1
           }
         }
       }
@@ -8709,6 +8921,8 @@ reports {
             at_nm: -1810.0
             low_nm: 585
             high_nm: 865
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
         over {
@@ -8735,6 +8949,8 @@ reports {
             at_nm: -1810.0
             low_nm: 585
             high_nm: 865
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -9395,6 +9611,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -9444,6 +9662,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -9493,6 +9713,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -9521,6 +9743,8 @@ reports {
             at_nm: -125.0
             low_nm: -10
             high_nm: 370
+            at_floor_nm: -125
+            at_den: 1
           }
         }
         over {
@@ -9549,6 +9773,8 @@ reports {
             at_nm: -125.0
             low_nm: -10
             high_nm: 370
+            at_floor_nm: -125
+            at_den: 1
           }
         }
       }
@@ -9610,6 +9836,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -9867,6 +10095,8 @@ reports {
             at_nm: 950.0
             low_nm: -160
             high_nm: 9780
+            at_floor_nm: 950
+            at_den: 1
           }
         }
         over {
@@ -9914,6 +10144,8 @@ reports {
             at_nm: 6570.0
             low_nm: -160
             high_nm: 9780
+            at_floor_nm: 6570
+            at_den: 1
           }
         }
       }
@@ -9943,6 +10175,8 @@ reports {
             at_nm: -1810.0
             low_nm: -5
             high_nm: 275
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
         over {
@@ -9969,6 +10203,8 @@ reports {
             at_nm: -1810.0
             low_nm: -5
             high_nm: 275
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -10523,6 +10759,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -10558,6 +10796,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -10586,6 +10826,8 @@ reports {
             at_nm: 1625.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 1625
+            at_den: 1
           }
         }
       }
@@ -10626,6 +10868,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -10692,6 +10936,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
         over {
@@ -10755,6 +11001,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -10787,6 +11035,8 @@ reports {
             at_nm: -1810.0
             low_nm: 8165
             high_nm: 8445
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -11409,6 +11659,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -11446,6 +11698,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -11476,6 +11730,8 @@ reports {
             at_nm: 1625.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 1625
+            at_den: 1
           }
         }
       }
@@ -11518,6 +11774,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -11586,6 +11844,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
         over {
@@ -11651,6 +11911,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -11683,6 +11945,8 @@ reports {
             at_nm: 3590.0
             low_nm: 8755
             high_nm: 9035
+            at_floor_nm: 3590
+            at_den: 1
           }
         }
       }
@@ -12338,6 +12602,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -12375,6 +12641,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -12412,6 +12680,8 @@ reports {
             at_nm: 8685.0
             low_nm: -515
             high_nm: -285
+            at_floor_nm: 8685
+            at_den: 1
           }
         }
         over {
@@ -12470,6 +12740,8 @@ reports {
             at_nm: -535.0
             low_nm: 9190
             high_nm: 9630
+            at_floor_nm: -535
+            at_den: 1
           }
         }
         over {
@@ -12528,6 +12800,8 @@ reports {
             at_nm: -535.0
             low_nm: 9190
             high_nm: 9630
+            at_floor_nm: -535
+            at_den: 1
           }
         }
       }
@@ -12566,6 +12840,8 @@ reports {
             at_nm: 9310.0
             low_nm: -985
             high_nm: -465
+            at_floor_nm: 9310
+            at_den: 1
           }
         }
       }
@@ -12616,6 +12892,8 @@ reports {
             at_nm: 855.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 855
+            at_den: 1
           }
         }
         over {
@@ -12663,6 +12941,8 @@ reports {
             at_nm: 855.0
             low_nm: -880
             high_nm: -570
+            at_floor_nm: 855
+            at_den: 1
           }
         }
         over {
@@ -12710,6 +12990,8 @@ reports {
             at_nm: 855.0
             low_nm: 4740
             high_nm: 5050
+            at_floor_nm: 855
+            at_den: 1
           }
         }
       }
@@ -12739,6 +13021,8 @@ reports {
             at_nm: -1810.0
             low_nm: 585
             high_nm: 865
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
         over {
@@ -12765,6 +13049,8 @@ reports {
             at_nm: -1810.0
             low_nm: 585
             high_nm: 865
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -13473,6 +13759,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -13524,6 +13812,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -13575,6 +13865,8 @@ reports {
             at_nm: 370.0
             low_nm: -525
             high_nm: -270
+            at_floor_nm: 370
+            at_den: 1
           }
         }
         over {
@@ -13605,6 +13897,8 @@ reports {
             at_nm: -125.0
             low_nm: -10
             high_nm: 370
+            at_floor_nm: -125
+            at_den: 1
           }
         }
         over {
@@ -13635,6 +13929,8 @@ reports {
             at_nm: -125.0
             low_nm: -10
             high_nm: 370
+            at_floor_nm: -125
+            at_den: 1
           }
         }
       }
@@ -13698,6 +13994,8 @@ reports {
             at_nm: 950.0
             low_nm: -95
             high_nm: 455
+            at_floor_nm: 950
+            at_den: 1
           }
         }
       }
@@ -13955,6 +14253,8 @@ reports {
             at_nm: 950.0
             low_nm: -160
             high_nm: 9780
+            at_floor_nm: 950
+            at_den: 1
           }
         }
         over {
@@ -14002,6 +14302,8 @@ reports {
             at_nm: 6570.0
             low_nm: -160
             high_nm: 9780
+            at_floor_nm: 6570
+            at_den: 1
           }
         }
       }
@@ -14031,6 +14333,8 @@ reports {
             at_nm: -1810.0
             low_nm: -5
             high_nm: 275
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
         over {
@@ -14057,6 +14361,8 @@ reports {
             at_nm: -1810.0
             low_nm: -5
             high_nm: 275
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -14651,6 +14957,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -14688,6 +14996,8 @@ reports {
             at_nm: 5860.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 5860
+            at_den: 1
           }
         }
         over {
@@ -14718,6 +15028,8 @@ reports {
             at_nm: 1625.0
             low_nm: 270
             high_nm: 530
+            at_floor_nm: 1625
+            at_den: 1
           }
         }
       }
@@ -14760,6 +15072,8 @@ reports {
             at_nm: 5340.0
             low_nm: 200
             high_nm: 600
+            at_floor_nm: 5340
+            at_den: 1
           }
         }
       }
@@ -14828,6 +15142,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
         over {
@@ -14893,6 +15209,8 @@ reports {
             at_nm: 2540.0
             low_nm: 245
             high_nm: 555
+            at_floor_nm: 2540
+            at_den: 1
           }
         }
       }
@@ -14925,6 +15243,8 @@ reports {
             at_nm: -1810.0
             low_nm: 8165
             high_nm: 8445
+            at_floor_nm: -1810
+            at_den: 1
           }
         }
       }
@@ -15584,6 +15904,8 @@ reports {
             at_nm: 2095.0
             low_nm: -930
             high_nm: -670
+            at_floor_nm: 2095
+            at_den: 1
           }
         }
       }
@@ -15641,6 +15963,8 @@ reports {
             at_nm: 2095.0
             low_nm: 670
             high_nm: 930
+            at_floor_nm: 2095
+            at_den: 1
           }
         }
       }
@@ -15697,6 +16021,8 @@ reports {
             at_nm: 2095.0
             low_nm: -130
             high_nm: 130
+            at_floor_nm: 2095
+            at_den: 1
           }
         }
       }

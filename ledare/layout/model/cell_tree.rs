@@ -943,24 +943,16 @@ pub struct Shapes<'t> {
 
 impl Shapes<'_> {
     /// The exact sequence of instance names from the walk's root cell down to
-    /// the last non-empty instance name enclosing the most recently yielded
-    /// shape's cell (empty for shapes in the root cell or anonymous-only
-    /// subcells). Preserves each segment separately so an instance name
-    /// containing `'/'` never collides with nested placements, while keeping
-    /// `current_segments().join("/") == flat.path`.
+    /// the most recently yielded shape's cell (empty only for shapes in the
+    /// root cell itself), preserving empty (`""`) placement segments as well
+    /// as names containing `'/'` so [`Nets::at_segments`] reaches the exact
+    /// placement node in the `Nets` tree without changing legacy `Flat::path`.
     pub fn current_segments(&self) -> Vec<&str> {
         let frames = self.walk.frames();
         if frames.len() <= 1 {
             return Vec::new();
         }
-        let named = frames
-            .last()
-            .and_then(|frame| frame.path)
-            .map_or(0, |path| path.named);
-        if named == 0 {
-            return Vec::new();
-        }
-        frames[1..=named]
+        frames[1..]
             .iter()
             .filter_map(|frame| frame.path)
             .map(|path| self.tree.made[path.cell].instances[path.at].name.as_str())

@@ -17,7 +17,7 @@
 //! in the same order, by its class and its words (`Fault`).
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
 use cell_rust_proto::ledare::Rect as ProtoRect;
@@ -257,6 +257,19 @@ pub trait NetNames {
         let _ = segments;
         self.net(path, net)
     }
+
+    /// Like [`NetNames::net_segments`], also returning a canonical structural
+    /// origin `(origin_node, local_net)` when backed by `Nets` and whether
+    /// that origin node shares a rendered prefix with another distinct
+    /// placement in the hierarchy.
+    fn resolve_segments(
+        &self,
+        segments: &[&str],
+        path: &str,
+        net: &str,
+    ) -> (String, Option<(usize, String)>, bool) {
+        (self.net_segments(segments, path, net), None, false)
+    }
 }
 
 impl NetNames for Nets {
@@ -266,6 +279,20 @@ impl NetNames for Nets {
 
     fn net_segments(&self, segments: &[&str], path: &str, net: &str) -> String {
         Nets::at_segments(self, segments, path).net(net)
+    }
+
+    fn resolve_segments(
+        &self,
+        segments: &[&str],
+        path: &str,
+        net: &str,
+    ) -> (String, Option<(usize, String)>, bool) {
+        let (rendered, origin, ambiguous) = Nets::at_segments(self, segments, path).resolve(net);
+        (
+            rendered,
+            origin.map(|(node, local)| (node, local.to_string())),
+            ambiguous,
+        )
     }
 }
 
@@ -356,22 +383,56 @@ pub fn wells_with_children(
     child_nets: &HashMap<String, Box<dyn NetNames + '_>>,
     layer: &str,
 ) -> Result<Vec<Well>, Fault> {
+    #[derive(PartialEq, Eq)]
+    enum OriginKey {
+        Visited(usize, String),
+        Unvisited(Vec<String>, String),
+    }
     let shapes: Vec<&FlatShape> = flat.on(layer).collect();
     let rects: Vec<Rect> = shapes.iter().map(|s| s.rect).collect();
+    // Resolve every tapped shape once so we detect any rendered top-level net
+    // name that is ambiguous across distinct placements (e.g. internal net `o`
+    // under both literal `A/B` and nested `A -> B`), and conservatively clear
+    // child attribution on wells tied to ambiguous rendered nets.
+    let mut shape_top_nets: Vec<String> = Vec::with_capacity(shapes.len());
+    let mut seen_top_origins: HashMap<String, OriginKey> = HashMap::new();
+    let mut ambiguous_top_nets: HashSet<String> = HashSet::new();
+    for s in &shapes {
+        if s.net.is_empty() {
+            shape_top_nets.push(String::new());
+            continue;
+        }
+        let (rendered, origin, amb_prefix) = if s.segments.is_empty() && !s.path.is_empty() {
+            (nets.net(&s.path, &s.net), None, false)
+        } else {
+            let segs: Vec<&str> = s.segments.iter().map(String::as_str).collect();
+            nets.resolve_segments(&segs, &s.path, &s.net)
+        };
+        if !rendered.is_empty() {
+            let key = match origin {
+                Some((node, local)) => OriginKey::Visited(node, local),
+                None => OriginKey::Unvisited(s.segments.clone(), s.net.clone()),
+            };
+            if amb_prefix {
+                ambiguous_top_nets.insert(rendered.clone());
+            } else if let Some(prev) = seen_top_origins.get(&rendered) {
+                if *prev != key {
+                    ambiguous_top_nets.insert(rendered.clone());
+                }
+            } else {
+                seen_top_origins.insert(rendered.clone(), key);
+            }
+        }
+        shape_top_nets.push(rendered);
+    }
+
     let mut found = Vec::new();
     for group in geometry::regions(&rects) {
         let members: Vec<Rect> = group.iter().map(|&i| rects[i]).collect();
         let mut tied: Vec<String> = group
             .iter()
             .filter(|&&i| !shapes[i].net.is_empty())
-            .map(|&i| {
-                if shapes[i].segments.is_empty() && !shapes[i].path.is_empty() {
-                    nets.net(&shapes[i].path, &shapes[i].net)
-                } else {
-                    let segs: Vec<&str> = shapes[i].segments.iter().map(String::as_str).collect();
-                    nets.net_segments(&segs, &shapes[i].path, &shapes[i].net)
-                }
-            })
+            .map(|&i| shape_top_nets[i].clone())
             .collect();
         // Python's `sorted` of a set of str, by their code points, as
         // Rust's order of str is.
@@ -393,10 +454,14 @@ pub fn wells_with_children(
                 tied.join(", ")
             )));
         }
+        let well_net = tied.remove(0);
         // Every n-well shape in the connected region must share one non-empty
-        // direct level-1 instance, and its tapped shapes must agree on one
-        // non-empty net in that child's own frame.
-        let holder = {
+        // direct level-1 instance, the top net must not be ambiguous across
+        // distinct placements, and its tapped shapes must agree on one
+        // unambiguous non-empty net in that child's own frame.
+        let holder = if ambiguous_top_nets.contains(&well_net) {
+            None
+        } else {
             let first = shapes[group[0]].instance.as_str();
             if !first.is_empty() && group.iter().all(|&i| shapes[i].instance == first) {
                 Some(first)
@@ -406,24 +471,54 @@ pub fn wells_with_children(
         };
         let (instance, local_net) = if let Some(inst) = holder {
             let mut local_tied: Option<Vec<String>> = Some(Vec::new());
+            let mut local_origin: Option<OriginKey> = None;
             for &i in &group {
                 if shapes[i].net.is_empty() {
                     continue;
                 }
-                let resolved = if let Some(cn) = child_nets.get(inst) {
+                let (resolved, origin_key, child_amb) = if let Some(cn) = child_nets.get(inst) {
                     if shapes[i].segments.is_empty() {
-                        cn.net(&shapes[i].below, &shapes[i].net)
+                        (
+                            cn.net(&shapes[i].below, &shapes[i].net),
+                            OriginKey::Unvisited(Vec::new(), shapes[i].net.clone()),
+                            false,
+                        )
                     } else {
                         let below_segs: Vec<&str> =
                             shapes[i].segments[1..].iter().map(String::as_str).collect();
-                        cn.net_segments(&below_segs, &shapes[i].below, &shapes[i].net)
+                        let (name, origin, amb) =
+                            cn.resolve_segments(&below_segs, &shapes[i].below, &shapes[i].net);
+                        let key = match origin {
+                            Some((node, local)) => OriginKey::Visited(node, local),
+                            None => OriginKey::Unvisited(
+                                shapes[i].segments[1..].to_vec(),
+                                shapes[i].net.clone(),
+                            ),
+                        };
+                        (name, key, amb)
                     }
-                } else if shapes[i].below.is_empty() {
-                    shapes[i].net.clone()
+                } else if shapes[i].below.is_empty() && shapes[i].segments.len() <= 1 {
+                    (
+                        shapes[i].net.clone(),
+                        OriginKey::Unvisited(Vec::new(), shapes[i].net.clone()),
+                        false,
+                    )
                 } else {
                     local_tied = None;
                     break;
                 };
+                if child_amb {
+                    local_tied = None;
+                    break;
+                }
+                match &local_origin {
+                    None => local_origin = Some(origin_key),
+                    Some(prev) if *prev == origin_key => {}
+                    Some(_) => {
+                        local_tied = None;
+                        break;
+                    }
+                }
                 if let Some(list) = local_tied.as_mut() {
                     list.push(resolved);
                 }
@@ -444,7 +539,7 @@ pub fn wells_with_children(
         };
         found.push(Well {
             rects: members,
-            net: tied.remove(0),
+            net: well_net,
             instance,
             local_net,
         });

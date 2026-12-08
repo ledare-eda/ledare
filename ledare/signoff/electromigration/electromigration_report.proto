@@ -241,8 +241,11 @@ message WireCurrent {
 
 // A wire cross-section's exact span in its holder's top-cell frame, in nm.
 // For an axis-aligned cross-section (`axis` is "x" or "y"), `at_nm` is the
-// fixed coordinate along that axis and `[low_nm, high_nm]` is the exact
-// integer span along the perpendicular axis. For a diagonal cross-section
+// fixed coordinate along that axis, `at_floor_nm + at_rem / at_den` (with
+// `0 <= at_rem < at_den`, `gcd(at_rem, at_den) == 1`, and `at_den == 1` when
+// `at_rem == 0`) is its exact rational coordinate when the mesh carried
+// `Section::exact_at` (`at_den == 0` otherwise), and `[low_nm, high_nm]` is the
+// exact integer span along the perpendicular axis. For a diagonal cross-section
 // (`axis` is "diagonal"), `(x0_nm, y0_nm)` and `(x1_nm, y1_nm)` are its
 // canonically ordered endpoints (`(x0_nm, y0_nm) <= (x1_nm, y1_nm)`).
 message CrossSectionSpan {
@@ -254,4 +257,7 @@ message CrossSectionSpan {
   int64 y0_nm = 6;
   int64 x1_nm = 7;
   int64 y1_nm = 8;
+  int64 at_floor_nm = 9;
+  uint64 at_rem = 10;
+  uint64 at_den = 11;
 }

@@ -6462,47 +6462,52 @@ inherited shortfalls (`electromigration`, `voltages`, `hot_carriers`,
 `narrow_poly`, `high_voltage_wells`), and leave `children` off for `diode_bias`
 because no listing accepts a diode over its figure so every level judges every
 diode. Level-1 holders and net lookups are resolved structurally from the
-placement walk (`Tree::flat` segments with `Nets::at_segments`, or
-`Placed.instances`), never by splitting joined paths on `'/'` (so a literal
-`"A/B"` instance never collides with nested `"A"` -> `"B"`). Cell-reading pool
-checks convert holder-owned top-frame atoms into the direct level-1 instance's
-top-cell frame via `Transform::checked_inverse()`, canonically sorted by
-`(x0, y0, x1, y1)` and deduplicated, and clear the child holder (`instance`,
-`instance_net`/`local_net`, `field`, `child`) while keeping top-frame atoms if
-the placement transform is missing or cannot be inverted: `electromigration`
-records `field`, `local_shapes`, `local_span` (for wire cross-sections), and
-`judged_figure` on both `worst` and `over` using the judged section/cut (and
-whole over-limit straight run) for provenance while keeping display fields on
-the named place, and records `shapes` on cut arrays too; `poly_currents` and
-`narrow_poly` record `field`, `child`, and `local_shapes` on `PolyRun` and
-require every cross-section of the entire straight run to share that single
-holder; `high_voltage_wells` records `beyond_v` and per-connected-well
-`WellPart`s (`instance`, `field`, `child`, `local_net` in the child's own
-`Nets`, `marked`, and holder-frame `rects`) on `WellFinding`, attributing a well
-to a level-1 instance only when every n-well polygon in the connected region and
-every overlapping HV marker shape belongs to that single instance.
-Circuit-reading pool checks record `instance`, `field`, `child`, and
-holder-frame names alongside exact comparison components: `voltages` records
-them on `terminals` and `transients` (never on class-level `supplies`, which
-belong to the parent's use), preserves `beyond_v` on every over-limit, estimate,
-or `past` finding (where `past` is only held when no `estimate_override`
-applies, per `voltages_reading.rs`'s `own_figures`), and records `local_node`,
-`on_port`, and `local_causes` (preserving all child-local net identities when
-the parent shorts multiple child ports onto one parent net) on `VoltageCause`;
-`hot_carriers` records `local_device` and `aging_critical_from_child` on
-`HotCarrierDevice`; `resistor_currents` and `preferred_resistor_currents` record
-`local_item` and `beyond_ma_per_um` on `ResistorCurrentFinding`. *Why:* step 4's
-inheritance judge matches a parent's part against the exact child field's report
-in the child's frame with zero tolerance from the reports alone, without
-re-reading layouts or circuits. *Rejected:* collapsing or falling back
-`children_of` by `(generator, parameters)` (a block and its variant of other
-requirements can be driven differently); splitting or joining paths on `'/'` for
-holders or net lookups (collides if an instance name contains `'/'`);
-attributing an over-limit wire or `PolyRun` by its named or worst cross-section
-alone (misattributes tied places or straight runs crossing a child boundary);
-leaving a child holder with top-frame coordinates when an inverse transform
-fails; populating `children` for `diode_bias` or holders on voltage `supplies`
-(neither is inheritable).
+placement walk (`Tree::flat` segments — preserving empty `""` placement segments
+— with `Nets::at_segments`, or `Placed.instances`), never by splitting joined
+paths on `'/'` (so a literal `"A/B"` instance never collides with nested `"A"`
+-> `"B"`), and child attribution is conservatively cleared whenever a resolved
+rendered net name is ambiguous across distinct placements (for example, internal
+net `o` rendering to `"A/B/o"` under both literal `"A/B"` and nested `"A"` ->
+`"B"`). Cell-reading pool checks convert holder-owned top-frame atoms into the
+direct level-1 instance's top-cell frame via `Transform::checked_inverse()`,
+canonically sorted by `(x0, y0, x1, y1)` and deduplicated, and clear the child
+holder (`instance`, `instance_net`/`local_net`, `field`, `child`) while keeping
+top-frame atoms if the placement transform is missing or cannot be inverted (or
+if exact rational coordinate conversion overflows): `electromigration` records
+`field`, `local_shapes`, `local_span` (for wire cross-sections, preserving
+`Section::exact_at` in exact integer inverse arithmetic as
+`at_floor_nm + at_rem / at_den` alongside `at_nm`), and `judged_figure` on both
+`worst` and `over` using the judged section/cut (and whole over-limit straight
+run) for provenance while keeping display fields on the named place, and records
+`shapes` on cut arrays too; `poly_currents` and `narrow_poly` record `field`,
+`child`, and `local_shapes` on `PolyRun` and require every cross-section of the
+entire straight run to share that single holder; `high_voltage_wells` records
+`beyond_v` and per-connected-well `WellPart`s (`instance`, `field`, `child`,
+`local_net` in the child's own `Nets`, `marked`, and holder-frame `rects`) on
+`WellFinding`, attributing a well to a level-1 instance only when every n-well
+polygon in the connected region and every overlapping HV marker shape belongs to
+that single instance. Circuit-reading pool checks record `instance`, `field`,
+`child`, and holder-frame names alongside exact comparison components:
+`voltages` records them on `terminals` and `transients` (never on class-level
+`supplies`, which belong to the parent's use), preserves `beyond_v` on every
+over-limit, estimate, or `past` finding (where `past` is only held when no
+`estimate_override` applies, per `voltages_reading.rs`'s `own_figures`), and
+records `local_node`, `on_port`, and `local_causes` (preserving all child-local
+net identities when the parent shorts multiple child ports onto one parent net)
+on `VoltageCause`; `hot_carriers` records `local_device` and
+`aging_critical_from_child` on `HotCarrierDevice`; `resistor_currents` and
+`preferred_resistor_currents` record `local_item` and `beyond_ma_per_um` on
+`ResistorCurrentFinding`. *Why:* step 4's inheritance judge matches a parent's
+part against the exact child field's report in the child's frame with zero
+tolerance from the reports alone, without re-reading layouts or circuits.
+*Rejected:* collapsing or falling back `children_of` by
+`(generator, parameters)` (a block and its variant of other requirements can be
+driven differently); splitting or joining paths on `'/'` for holders or net
+lookups (collides if an instance name contains `'/'`); attributing an over-limit
+wire or `PolyRun` by its named or worst cross-section alone (misattributes tied
+places or straight runs crossing a child boundary); leaving a child holder with
+top-frame coordinates when an inverse transform fails; populating `children` for
+`diode_bias` or holders on voltage `supplies` (neither is inheritable).
 
 **Shortfalls are listed by PDK, net and layer, `vdd: m3`, with the worst ratio
 accepted; a target whose block has nothing to read names the check in

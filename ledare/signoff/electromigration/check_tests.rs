@@ -1163,12 +1163,20 @@ fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
     let leaf = ProtoCell {
         name: "leaf".to_string(),
         body: Some(Body::Geometry(Box::new(Geometry {
-            shapes: vec![ProtoShape {
-                layer: "m1".to_string(),
-                rect: proto_rect(0, 0, 500, 500),
-                net: "p".to_string(),
-                ..Default::default()
-            }],
+            shapes: vec![
+                ProtoShape {
+                    layer: "m1".to_string(),
+                    rect: proto_rect(0, 0, 500, 500),
+                    net: "p".to_string(),
+                    ..Default::default()
+                },
+                ProtoShape {
+                    layer: "m1".to_string(),
+                    rect: proto_rect(600, 0, 1100, 500),
+                    net: "o".to_string(),
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         }))),
         ..Default::default()
@@ -1288,19 +1296,25 @@ fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
         (
             "nested_then_literal",
             vec![place_nested.clone(), place_literal.clone()],
-            vec!["n_nested", "n_literal"],
+            vec!["n_nested", "A/B/o", "n_literal", "A/B/o"],
             vec![
                 ("A".to_string(), "mid_p".to_string()),
+                // Internal net "o" collides on rendered name "A/B/o" across
+                // A -> B and literal A/B: child attribution is cleared.
+                (String::new(), String::new()),
                 ("A/B".to_string(), "p".to_string()),
+                (String::new(), String::new()),
             ],
         ),
         (
             "literal_then_nested",
             vec![place_literal, place_nested],
-            vec!["n_literal", "n_nested"],
+            vec!["n_literal", "A/B/o", "n_nested", "A/B/o"],
             vec![
                 ("A/B".to_string(), "p".to_string()),
+                (String::new(), String::new()),
                 ("A".to_string(), "mid_p".to_string()),
+                (String::new(), String::new()),
             ],
         ),
     ] {
@@ -1333,6 +1347,168 @@ fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
             "{label}"
         );
     }
+}
+
+/// Unnamed direct placements (`&[""]`) and unnamed leaves below a named child
+/// (`&["X1", ""]`) resolve port bindings through `Nets::at_segments` while
+/// keeping legacy display `paths` and named-holder rules unchanged.
+#[test]
+fn flat_resolves_unnamed_direct_and_nested_placements() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{
+        Cell as ProtoCell, Geometry, Library, Placement, Rect as ProtoRect, Shape as ProtoShape,
+        cell::Body,
+    };
+    use circuit_rust_proto::ledare::{
+        Connection, Instance as CircuitInstance, Module, Netlist, Package, Port, module,
+    };
+
+    let proto_rect = |x0, y0, x1, y1| {
+        MessageField::some(ProtoRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        })
+    };
+    let leaf = ProtoCell {
+        name: "leaf".to_string(),
+        body: Some(Body::Geometry(Box::new(Geometry {
+            shapes: vec![ProtoShape {
+                layer: "m1".to_string(),
+                rect: proto_rect(0, 0, 500, 500),
+                net: "p".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mid = ProtoCell {
+        name: "mid".to_string(),
+        body: Some(Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: String::new(),
+                cell: "leaf".to_string(),
+                x: 100,
+                y: 0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = ProtoCell {
+        name: "top".to_string(),
+        body: Some(Body::Geometry(Box::new(Geometry {
+            placements: vec![
+                Placement {
+                    name: String::new(),
+                    cell: "leaf".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X1".to_string(),
+                    cell: "mid".to_string(),
+                    x: 2000,
+                    y: 0,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![leaf, mid, top],
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("tree");
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "leaf".to_string(),
+                ports: vec![Port {
+                    name: "p".to_string(),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["p".to_string()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "mid".to_string(),
+                ports: vec![Port {
+                    name: "x1_p".to_string(),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["x1_p".to_string()],
+                    instances: vec![CircuitInstance {
+                        name: String::new(),
+                        module: "leaf".to_string(),
+                        connections: vec![Connection {
+                            port: "p".to_string(),
+                            net: "x1_p".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["n_direct_unnamed".to_string(), "n_x1_unnamed".to_string()],
+                    instances: vec![
+                        CircuitInstance {
+                            name: String::new(),
+                            module: "leaf".to_string(),
+                            connections: vec![Connection {
+                                port: "p".to_string(),
+                                net: "n_direct_unnamed".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                        CircuitInstance {
+                            name: "X1".to_string(),
+                            module: "mid".to_string(),
+                            connections: vec![Connection {
+                                port: "x1_p".to_string(),
+                                net: "n_x1_unnamed".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let flat = Flat::of(&tree, &package).expect("flat");
+    let nets: Vec<&str> = flat.shapes.iter().map(|s| s.net.as_ref()).collect();
+    assert_eq!(nets, vec!["n_direct_unnamed", "n_x1_unnamed"]);
+    assert_eq!(flat.paths, vec!["".to_string(), "X1".to_string()]);
+    assert_eq!(
+        flat.held,
+        vec![
+            (String::new(), String::new()),
+            ("X1".to_string(), "x1_p".to_string()),
+        ]
+    );
 }
 
 #[path = "check_stored_tests.rs"]

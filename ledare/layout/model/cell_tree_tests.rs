@@ -1190,6 +1190,64 @@ fn at_segments_distinguishes_slashed_names_from_nested_placements() {
         nets.at_segments(&["nowhere"], "nowhere").net("n"),
         "nowhere/n"
     );
+
+    // `Shapes::current_segments` keeps every placement segment (including
+    // trailing `""`) while preserving legacy `Flat::path`.
+    let mut walk = tree.flat(0);
+    let mut visited: Vec<(Vec<String>, String)> = Vec::new();
+    while let Some(item) = walk.next() {
+        let item = item.expect("flat");
+        let segs = walk
+            .current_segments()
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        visited.push((segs, item.path.to_string()));
+    }
+    assert_eq!(
+        visited,
+        vec![
+            (vec![], "".to_string()),
+            (vec!["".to_string()], "".to_string()),
+            (vec!["a".to_string()], "a".to_string()),
+            (vec!["a".to_string(), "b".to_string()], "a/b".to_string()),
+            (vec!["a".to_string(), "".to_string()], "a".to_string()),
+            (vec!["a/b".to_string()], "a/b".to_string()),
+            (vec!["c".to_string()], "c".to_string()),
+            (vec!["c".to_string(), "b".to_string()], "c/b".to_string()),
+            (vec!["c".to_string(), "".to_string()], "c".to_string()),
+        ]
+    );
+
+    // `At::resolve` reports ambiguous rendered prefixes for internal nets on
+    // colliding placements (`a -> b` vs literal `a/b`), while port nets routed
+    // out to unique parent/top nodes and non-colliding unnamed placements stay
+    // unambiguous.
+    let (n_ab_nested, o_ab_nested, amb_ab_nested) =
+        nets.at_segments(&["a", "b"], "a/b").resolve("o");
+    let (n_ab_lit, o_ab_lit, amb_ab_lit) = nets.at_segments(&["a/b"], "a/b").resolve("o");
+    assert_eq!(n_ab_nested, "a/b/o");
+    assert_eq!(n_ab_lit, "a/b/o");
+    assert_ne!(o_ab_nested, o_ab_lit);
+    assert!(amb_ab_nested);
+    assert!(amb_ab_lit);
+
+    let (p_ab_nested, _, amb_p_nested) = nets.at_segments(&["a", "b"], "a/b").resolve("n");
+    let (p_ab_lit, _, amb_p_lit) = nets.at_segments(&["a/b"], "a/b").resolve("n");
+    assert_eq!(p_ab_nested, "a/mid.b");
+    assert_eq!(p_ab_lit, "top.a/b");
+    assert!(!amb_p_nested);
+    assert!(!amb_p_lit);
+
+    let (u_direct, _, amb_u_direct) = nets.at_segments(&[""], "").resolve("n");
+    let (u_nested, _, amb_u_nested) = nets.at_segments(&["a", ""], "a").resolve("n");
+    let (u_nested_o, _, amb_u_nested_o) = nets.at_segments(&["a", ""], "a").resolve("o");
+    assert_eq!(u_direct, "top.");
+    assert_eq!(u_nested, "a/mid.");
+    assert_eq!(u_nested_o, "a//o");
+    assert!(!amb_u_direct);
+    assert!(!amb_u_nested);
+    assert!(!amb_u_nested_o);
 }
 
 #[test]

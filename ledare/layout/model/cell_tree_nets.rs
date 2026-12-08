@@ -21,8 +21,9 @@
 
 use crate::{Name, Tree};
 use circuit_rust_proto::ledare::{Module, Package, module};
-use std::collections::HashMap;
+use std::cell::OnceCell;
 use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::rc::Rc;
 
@@ -119,6 +120,9 @@ pub struct Nets {
     /// dict kept the last of a path.
     paths: HashMap<(Hashed, usize), Vec<usize>>,
     base: u64,
+    /// Lazily populated set of node indices whose rendered net prefix
+    /// (`prefix(node)`) is shared by at least one other distinct node.
+    ambiguous_prefixes: OnceCell<HashSet<usize>>,
 }
 
 /// A module's netlist's instances by their names, the last of a name, as
@@ -177,6 +181,7 @@ impl Nets {
             nodes: Vec::new(),
             paths: HashMap::new(),
             base,
+            ambiguous_prefixes: OnceCell::new(),
         };
         // Each visited cell's netlist's map, once read: None for a cell
         // whose module the circuit hasn't, or has no netlist; keyed by cell
@@ -233,6 +238,7 @@ impl Nets {
             nodes: Vec::new(),
             paths: HashMap::new(),
             base,
+            ambiguous_prefixes: OnceCell::new(),
         };
         nets.push(None, Rc::from(""), HashMap::new());
         nets
@@ -362,6 +368,40 @@ impl Nets {
         }
     }
 
+    /// Whether `node`'s rendered net prefix (`prefix(node)`) is shared by at
+    /// least one other distinct node in this `Nets` tree (for example, literal
+    /// `"A/B"` and nested `"A"` -> `"B"` both rendering `"A/B/"`). Computed
+    /// lazily once per `Nets`, with an O(N) zero-allocation fast path whenever
+    /// no non-root placement name is empty or contains `'/'`.
+    pub fn is_ambiguous_prefix(&self, node: usize) -> bool {
+        self.ambiguous_prefixes
+            .get_or_init(|| {
+                let any_special = self
+                    .nodes
+                    .iter()
+                    .skip(1)
+                    .any(|n| n.name.is_empty() || n.name.contains('/'));
+                if !any_special {
+                    return HashSet::new();
+                }
+                let mut groups: HashMap<String, Vec<usize>> =
+                    HashMap::with_capacity(self.nodes.len());
+                for idx in 0..self.nodes.len() {
+                    let mut p = String::new();
+                    self.prefix(idx, &mut p);
+                    groups.entry(p).or_default().push(idx);
+                }
+                let mut ambiguous = HashSet::new();
+                for nodes in groups.into_values() {
+                    if nodes.len() > 1 {
+                        ambiguous.extend(nodes);
+                    }
+                }
+                ambiguous
+            })
+            .contains(&node)
+    }
+
     /// Net `net` of the cell placed at `path`, as the cell names it; "" for
     /// no net (`Nets.net`).
     pub fn net(&self, path: &str, net: &str) -> String {
@@ -444,6 +484,32 @@ impl At<'_> {
             Some(node) => self.nets.render(&self.nets.named(node, net)),
             None if self.path.is_empty() => net.to_string(),
             None => format!("{}/{net}", self.path),
+        }
+    }
+
+    /// Like [`At::net`], also returning the canonical structural origin
+    /// `(origin_node, local_net)` when the placement was visited in `Nets`
+    /// (`None` for an empty net or an unvisited placement) and whether
+    /// `origin_node` shares a rendered prefix with another distinct placement
+    /// in this `Nets` tree.
+    pub fn resolve(&self, net: &str) -> (String, Option<(usize, Rc<str>)>, bool) {
+        if net.is_empty() {
+            return (String::new(), None, false);
+        }
+        match self.node {
+            Some(node) => match self.nets.named(node, net) {
+                Named::Nothing => (String::new(), None, false),
+                Named::Of { node, net } => {
+                    let rendered = self.nets.render(&Named::Of {
+                        node,
+                        net: net.clone(),
+                    });
+                    let ambiguous = self.nets.is_ambiguous_prefix(node);
+                    (rendered, Some((node, net)), ambiguous)
+                }
+            },
+            None if self.path.is_empty() => (net.to_string(), None, false),
+            None => (format!("{}/{net}", self.path), None, false),
         }
     }
 }

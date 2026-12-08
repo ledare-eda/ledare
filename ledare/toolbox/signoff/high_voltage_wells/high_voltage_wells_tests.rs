@@ -1410,7 +1410,14 @@ fn per_well_parts_merged_sibling_mirrored_markers_and_beyond_v() {
 fn literal_slashed_and_nested_instances_resolve_without_collision() {
     use super::Library as DrawnLibrary;
 
-    let leaf_cell = drawn("leaf", vec![shape(NWELL, "p", 0, 0, 500, 500)], vec![]);
+    let leaf_cell = drawn(
+        "leaf",
+        vec![
+            shape(NWELL, "p", 0, 0, 500, 500),
+            shape(NWELL, "o", 1000, 0, 1500, 500),
+        ],
+        vec![],
+    );
     let mid_cell = drawn("mid", vec![], vec![placement("B", "leaf")]);
 
     let p_nested = Placement {
@@ -1526,13 +1533,27 @@ fn literal_slashed_and_nested_instances_resolve_without_collision() {
         let child_nets = <DrawnLibrary<'_> as Drawn<Infallible>>::child_nets(&drawn_lib).unwrap();
 
         let found_wells = wells_with_children(&flat, &*nets, &child_nets, NWELL).unwrap();
-        assert_eq!(found_wells.len(), 2, "{label}");
-        let by_net_map: HashMap<&str, &Well> =
-            found_wells.iter().map(|w| (w.net.as_str(), w)).collect();
-        assert_eq!(by_net_map["n_nested"].instance, "A", "{label}");
-        assert_eq!(by_net_map["n_nested"].local_net, "mid_p", "{label}");
-        assert_eq!(by_net_map["n_literal"].instance, "A/B", "{label}");
-        assert_eq!(by_net_map["n_literal"].local_net, "p", "{label}");
+        assert_eq!(found_wells.len(), 4, "{label}");
+        let port_nested = found_wells
+            .iter()
+            .find(|w| w.net == "n_nested")
+            .expect("n_nested well");
+        let port_literal = found_wells
+            .iter()
+            .find(|w| w.net == "n_literal")
+            .expect("n_literal well");
+        assert_eq!(port_nested.instance, "A", "{label}");
+        assert_eq!(port_nested.local_net, "mid_p", "{label}");
+        assert_eq!(port_literal.instance, "A/B", "{label}");
+        assert_eq!(port_literal.local_net, "p", "{label}");
+        // Internal net `o` renders to `"A/B/o"` in both `A -> B` and literal
+        // `A/B`: both wells conservatively clear child attribution.
+        let colliding: Vec<&Well> = found_wells.iter().filter(|w| w.net == "A/B/o").collect();
+        assert_eq!(colliding.len(), 2, "{label}");
+        for w in &colliding {
+            assert_eq!(w.instance, "", "{label}");
+            assert_eq!(w.local_net, "", "{label}");
+        }
 
         // `on_nets` also uses structural segments so devices in `A -> B` and
         // `A/B` bind to their own distinct top nets.
@@ -1545,7 +1566,10 @@ fn literal_slashed_and_nested_instances_resolve_without_collision() {
         assert_eq!(by_flat["XA/B.M1"], "n_literal", "{label}");
 
         let midway = at("midway");
-        let states = [(&midway, by_net(&[("n_nested", 3.3), ("n_literal", 3.3)]))];
+        let states = [(
+            &midway,
+            by_net(&[("n_nested", 3.3), ("n_literal", 3.3), ("A/B/o", 3.3)]),
+        )];
         let found = findings_with_parts(
             &sky130a_rule(),
             &found_wells,
@@ -1566,7 +1590,128 @@ fn literal_slashed_and_nested_instances_resolve_without_collision() {
         assert_eq!(by_item["n_literal"].parts[0].instance, "A/B", "{label}");
         assert_eq!(by_item["n_literal"].parts[0].field, "literal_f", "{label}");
         assert_eq!(by_item["n_literal"].parts[0].local_net, "p", "{label}");
+        let amb_finding = by_item["A/B/o"];
+        assert_eq!(amb_finding.parts.len(), 2, "{label}");
+        for part in &amb_finding.parts {
+            assert_eq!(part.instance, "", "{label}");
+            assert_eq!(part.field, "", "{label}");
+            assert_eq!(part.child, "", "{label}");
+            assert_eq!(part.local_net, "", "{label}");
+        }
     }
+}
+
+/// Unnamed direct placements (`&[""]`) and unnamed leaves below a named child
+/// (`&["X1", ""]`) resolve port bindings through `Nets::at_segments` while
+/// keeping legacy `FlatShape.path` and named-holder attribution unchanged.
+#[test]
+fn unnamed_direct_and_child_nested_placements_resolve_ports_and_holders() {
+    use super::Library as DrawnLibrary;
+
+    let leaf_cell = drawn("leaf", vec![shape(NWELL, "p", 0, 0, 500, 500)], vec![]);
+    let mid_cell = drawn("mid", vec![], vec![placement("", "leaf")]);
+    let top_tree = library(
+        vec![
+            drawn(
+                "top",
+                vec![],
+                vec![
+                    Placement {
+                        name: String::new(),
+                        cell: "leaf".to_string(),
+                        x: 0,
+                        y: 0,
+                        ..Default::default()
+                    },
+                    Placement {
+                        name: "X1".to_string(),
+                        cell: "mid".to_string(),
+                        x: 3000,
+                        y: 0,
+                        ..Default::default()
+                    },
+                ],
+            ),
+            mid_cell,
+            leaf_cell,
+        ],
+        "top",
+    );
+    let inst = |name: &str, module_name: &str, conns: &[(&str, &str)]| Instance {
+        name: name.to_string(),
+        module: module_name.to_string(),
+        connections: conns
+            .iter()
+            .map(|(p, n)| Connection {
+                port: (*p).to_string(),
+                net: (*n).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let mut leaf_mod = module(
+        "leaf",
+        Netlist {
+            nets: vec!["p".to_string()],
+            ..Default::default()
+        },
+    );
+    leaf_mod.ports = vec![Port {
+        name: "p".to_string(),
+        ..Default::default()
+    }];
+    let mut mid_mod = module(
+        "mid",
+        Netlist {
+            nets: vec!["x1_p".to_string()],
+            instances: vec![inst("", "leaf", &[("p", "x1_p")])],
+            ..Default::default()
+        },
+    );
+    mid_mod.ports = vec![Port {
+        name: "x1_p".to_string(),
+        ..Default::default()
+    }];
+    let top_mod = module(
+        "top",
+        Netlist {
+            nets: vec!["n_direct_unnamed".to_string(), "n_x1_unnamed".to_string()],
+            instances: vec![
+                inst("", "leaf", &[("p", "n_direct_unnamed")]),
+                inst("X1", "mid", &[("x1_p", "n_x1_unnamed")]),
+            ],
+            ..Default::default()
+        },
+    );
+    let pkg = Package {
+        top: "top".to_string(),
+        modules: vec![top_mod, mid_mod, leaf_mod],
+        ..Default::default()
+    };
+    let drawn_lib = DrawnLibrary {
+        tree: &top_tree,
+        package: &pkg,
+    };
+    let flat = <DrawnLibrary<'_> as Drawn<Infallible>>::flat(&drawn_lib, &[NWELL]).unwrap();
+    assert_eq!(flat.shapes.len(), 2);
+    assert_eq!(flat.shapes[0].path, "");
+    assert_eq!(flat.shapes[0].segments, vec![""]);
+    assert_eq!(flat.shapes[0].instance, "");
+    assert_eq!(flat.shapes[1].path, "X1");
+    assert_eq!(flat.shapes[1].segments, vec!["X1", ""]);
+    assert_eq!(flat.shapes[1].instance, "X1");
+
+    let nets = <DrawnLibrary<'_> as Drawn<Infallible>>::nets(&drawn_lib).unwrap();
+    let child_nets = <DrawnLibrary<'_> as Drawn<Infallible>>::child_nets(&drawn_lib).unwrap();
+    let found_wells = wells_with_children(&flat, &*nets, &child_nets, NWELL).unwrap();
+    assert_eq!(found_wells.len(), 2);
+    assert_eq!(found_wells[0].net, "n_direct_unnamed");
+    assert_eq!(found_wells[0].instance, "");
+    assert_eq!(found_wells[0].local_net, "");
+    assert_eq!(found_wells[1].net, "n_x1_unnamed");
+    assert_eq!(found_wells[1].instance, "X1");
+    assert_eq!(found_wells[1].local_net, "x1_p");
 }
 
 /// Missing or uninvertible placement transforms clear `instance`, `field`,
