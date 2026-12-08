@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:internal.bzl", "INTERNAL_BLOCKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -1258,12 +1259,13 @@ py_proto_library(
 )
 
 rust_binary(
-    name = "draw",
+    name = "draw_binary",
     srcs = ["draw.rs"],
     # The lowering's program, which the drawing runs as Python's does,
     # found in the runfiles (lowering.rs).
     data = ["//ledare/layout/routing/lowering/program:lower"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":draw_arguments_rust",
         ":draw_choices_rust",
@@ -1285,6 +1287,11 @@ rust_binary(
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "draw",
+    program = ":draw_binary",
 )
 
 # The program for the tests of Ledare's own fixtures, which draw their
@@ -1688,10 +1695,11 @@ py_test(
 # placement or routing lowering, for test-only sign-off fixtures
 # (finish_placed.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
-    name = "finish_placed",
+    name = "finish_placed_binary",
     testonly = True,
     srcs = ["finish_placed.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":draw_finishing_rust",
         ":draw_inputs_rust",
@@ -1716,6 +1724,12 @@ rust_binary(
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
+)
+
+exec_program(
+    name = "finish_placed",
+    testonly = True,
+    program = ":finish_placed_binary",
 )
 
 # `finish_placed` in `--records` mode (matching `draw`'s finished row records,
@@ -1767,10 +1781,11 @@ rust_test(
 # without Python's `Layout` or finish bindings
 # (check_placed_rows.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
-    name = "check_placed_rows",
+    name = "check_placed_rows_binary",
     testonly = True,
     srcs = ["check_placed_rows.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":draw_placed_rust_proto",
         "//ledare:build_decode_rust",
@@ -1790,6 +1805,12 @@ rust_binary(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "check_placed_rows",
+    testonly = True,
+    program = ":check_placed_rows_binary",
 )
 
 # That `check_placed_rows` passes on clean placed fixtures, catches each

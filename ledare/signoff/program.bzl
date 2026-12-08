@@ -8,6 +8,8 @@ a second build of it in the target's configuration, which a test's is
 (fastbuild) and which ran the voltage check's report of the largest blocks
 some twenty times slower."""
 
+load("//ledare:exec_program.bzl", "exec_program_default_info")
+
 LedareProgramInfo = provider(
     doc = """Which program an `exec_program` runs, through any `exec_program`
     between, so that a check tool's validation (`ledare/pdk_checks.bzl`) knows
@@ -36,16 +38,11 @@ PdkCheckProgramInfo = provider(
 )
 
 def _exec_program_impl(ctx):
-    program = ctx.attr.program[DefaultInfo].files_to_run.executable
-    executable = ctx.actions.declare_file(ctx.label.name)
-    ctx.actions.symlink(output = executable, target_file = program, is_executable = True)
-    runfiles = ctx.runfiles(files = [executable, program]).merge(
-        ctx.attr.program[DefaultInfo].default_runfiles,
-    )
     inner = ctx.attr.program
+    program = inner[DefaultInfo].files_to_run.executable
     builder = inner[LedareProgramInfo].builder if LedareProgramInfo in inner else program.owner
     providers = [
-        DefaultInfo(executable = executable, files = depset([executable]), runfiles = runfiles),
+        exec_program_default_info(ctx),
         LedareProgramInfo(builder = builder),
     ]
     if PdkCheckProgramInfo in inner:

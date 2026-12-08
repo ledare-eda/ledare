@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
@@ -120,9 +121,10 @@ rust_library(
 # script with subcells, its plan (`--plan`), a subcell's run (`--part`,
 # `--callee`) and the block's (`--subcells`, `--subcell-cells`).
 rust_binary(
-    name = "script_layout",
+    name = "script_layout_binary",
     srcs = ["script_layout.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":procedural_layout",
         "//ledare:build_decode_rust",
@@ -135,6 +137,11 @@ rust_binary(
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
+)
+
+exec_program(
+    name = "script_layout",
+    program = ":script_layout_binary",
 )
 
 # A procedural layout's host steps (script_layout.py), which `ScriptLayout`

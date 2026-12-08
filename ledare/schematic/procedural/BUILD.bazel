@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
@@ -106,10 +107,10 @@ rust_test(
 # errors at their places and exits 1; exits 2 where its inputs don't read
 # (script_declarations.rs).
 rust_binary(
-    name = "script_declarations",
+    name = "script_declarations_binary",
     srcs = ["script_declarations.rs"],
     edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
+    visibility = ["//visibility:private"],
     deps = [
         ":procedural_schematic",
         "//ledare:build_decode_rust",
@@ -118,6 +119,12 @@ rust_binary(
         "@crates//:buffa-descriptor",
         "@crates//:libc",
     ],
+)
+
+exec_program(
+    name = "script_declarations",
+    program = ":script_declarations_binary",
+    visibility = ["//visibility:public"],
 )
 
 # The finish, the crate `procedural_finish`: the circuit from a script's
@@ -173,10 +180,10 @@ rust_test(
 # asked, the intents' sources; or the script's errors at their places, and
 # exit 1 (script_circuit.rs).
 rust_binary(
-    name = "script_circuit",
+    name = "script_circuit_binary",
     srcs = ["script_circuit.rs"],
     edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
+    visibility = ["//visibility:private"],
     deps = [
         ":declarations_rust_proto",
         ":procedural_finish",
@@ -187,6 +194,12 @@ rust_binary(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "script_circuit",
+    program = ":script_circuit_binary",
+    visibility = ["//visibility:public"],
 )
 
 # The generator of a script, which runs the host's program and the

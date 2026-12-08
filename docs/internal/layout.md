@@ -34,8 +34,8 @@ directory of their own:
 ```sh
 layout=//blocks/inverter:inverter_gf180mcuD_layout
 bazel build --remote_download_outputs=all "$layout"
-bazel build -c opt --build_runfile_links //ledare/layout/draw:draw
-program="$(bazel info -c opt bazel-bin)/ledare/layout/draw/draw"
+bazel build --build_runfile_links //ledare/layout/draw:draw
+program="$(bazel info bazel-bin)/ledare/layout/draw/draw"
 out="$(mktemp -d)"
 bazel aquery --output=jsonproto "mnemonic(\"LedareLayout\", $layout)" | python3 -c '
 import json, sys
