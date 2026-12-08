@@ -1162,3 +1162,54 @@ fn a_label_held_at_groups_counts_its_groups_in_every_line() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_label_of_two_expectations_that_group_apart_says_each_grouping() {
+    use measurement_rust_proto::ledare::{ConditionReduction, Group};
+    // The offset's spread over the temperature at each corner and over the
+    // corner at each temperature, under one label, each its own
+    // expectation's, as the records name them.
+    let mut rep = report(Netlist::SCHEMATIC);
+    rep.errors.clear();
+    let base = rep.expectations[1]
+        .worst
+        .as_option()
+        .expect("a worst")
+        .clone();
+    let grouped = |expectation: i32, kept: &str, over: &str, conditions: Vec<i32>| {
+        let mut m = base.clone();
+        m.group = MessageField::some(Group {
+            kept: vec![kept.to_owned()],
+            conditions,
+            reductions: vec![ConditionReduction {
+                over: vec![over.to_owned()],
+                per: vec![kept.to_owned()],
+                ..Default::default()
+            }],
+            expectation,
+            ..Default::default()
+        });
+        m
+    };
+    rep.measurements = vec![
+        grouped(0, "corner", "temperature", vec![0, 1]),
+        grouped(0, "corner", "temperature", vec![2, 3]),
+        grouped(1, "temperature", "corner", vec![0, 2]),
+    ];
+    rep.expectations[1].worst = MessageField::some(rep.measurements[0].clone());
+    rep.expectations[1].evaluations = 3;
+    let mut lines = Vec::new();
+    print_summary(&rep, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    })
+    .unwrap();
+    let offset = lines
+        .iter()
+        .find(|l| l.contains("test_offset/offset"))
+        .expect("the offset's line");
+    assert!(
+        offset.contains(") several groupings: at each corner (2 groups): ")
+            && offset.contains("; at each temperature (1 group): "),
+        "{offset}"
+    );
+}

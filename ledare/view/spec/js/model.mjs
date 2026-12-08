@@ -153,11 +153,13 @@ function stageOf(line) {
   // (results.rs, `owner`), as its claim and account would be a guess.
   const error = line.uo
     ? line.uo
-    : failed
-      ? failed.e
-      : line.k && missing
-        ? missing.e || NONE
-        : null;
+    : line.rf
+      ? line.rf
+      : failed
+        ? failed.e
+        : line.k && missing
+          ? missing.e || NONE
+          : null;
   const status = error
     ? "error"
     : !line.k
@@ -207,11 +209,13 @@ function groupStageOf(line) {
   const missing = groups.find((g) => !measured(g.cell) && !skipped(g.cell));
   const error = line.uo
     ? line.uo
-    : failed
-      ? failed.name + ": " + failed.cell.e
-      : line.k && missing
-        ? missing.name + ": " + (missing.cell.e || NONE)
-        : null;
+    : line.rf
+      ? line.rf
+      : failed
+        ? failed.name + ": " + failed.cell.e
+        : line.k && missing
+          ? missing.name + ": " + (missing.cell.e || NONE)
+          : null;
   const status = error
     ? "error"
     : !line.k
@@ -590,13 +594,12 @@ export function stageHasError(row, stage) {
   if (!row || !stage) return false;
   const errors =
     (data.results && data.results[stage] && data.results[stage].err) || [];
-  // A group's error, which carries its expectation's label, is of that
-  // expectation's line alone (results.rs, `line_errors`).
-  const own = (row.c || row.o || { line: {} }).line.e || null;
+  // An error that carries a label, a group's or a label's that the run
+  // refused, is its own line's, which its group's cell or its line holds,
+  // and no other's (results.rs, `line_errors`).
   return errors.some(
     ([test, , , label]) =>
-      (test === row.test || test === "test_" + row.test) &&
-      (!label || label === own),
+      (test === row.test || test === "test_" + row.test) && !label,
   );
 }
 

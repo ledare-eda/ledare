@@ -1287,8 +1287,38 @@ pub fn print_summary(
             subset_full.get(summary.test.as_str()),
         ) {
             (Some(group), _) => {
-                let said = describe_group(group, summary.evaluations);
-                format!("{}: {}", said[0], said[1..].join("; "))
+                // Of each expectation that the label's measurements are of,
+                // as their records name it (`Group.expectation`), its own
+                // grouping, by its own count: a label is no expectation's
+                // identity, and two that share one may group apart.
+                let mut owners: Vec<(i32, &measurement_rust_proto::ledare::Group, i32)> =
+                    Vec::new();
+                for m in report.measurements.iter().filter(|m| {
+                    m.test == summary.test && m.label == summary.label && m.group.is_set()
+                }) {
+                    match owners
+                        .iter_mut()
+                        .find(|(o, _, _)| *o == m.group.expectation)
+                    {
+                        Some((_, _, count)) => *count += 1,
+                        None => owners.push((m.group.expectation, &m.group, 1)),
+                    }
+                }
+                let said = |group: &measurement_rust_proto::ledare::Group, count: i32| {
+                    let words = describe_group(group, count);
+                    format!("{}: {}", words[0], words[1..].join("; "))
+                };
+                let mut each: Vec<String> = Vec::new();
+                for (_, record, count) in &owners {
+                    let words = said(record, *count);
+                    if !each.contains(&words) {
+                        each.push(words);
+                    }
+                }
+                match each.as_slice() {
+                    [_, _, ..] => format!("several groupings: {}", each.join("; ")),
+                    _ => said(group, summary.evaluations),
+                }
             }
             (None, Some(&full)) => format!("over {}/{full} conditions", summary.evaluations),
             (None, None) => format!("over {} conditions", summary.evaluations),

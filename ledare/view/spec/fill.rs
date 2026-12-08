@@ -171,6 +171,7 @@ fn validate_unsimulated(entries: Vec<(String, String)>) -> Result<Vec<proto::Rea
 /// precedence.
 pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> bool {
     !line.unowned.is_empty()
+        || !line.refused.is_empty()
         || !erred.is_empty()
         || crate::results::line_cells(line).iter().any(|c| {
             !c.measured

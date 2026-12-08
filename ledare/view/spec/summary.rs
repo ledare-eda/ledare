@@ -613,7 +613,9 @@ pub(crate) fn line_words(line: &proto::Line, erred: &[&proto::Problem]) -> (Stri
         n => format!("; and {n} more errors"),
     };
     let groups_erred = crate::results::erred_groups(line);
-    let verdict = if let Some((name, why)) = groups_erred.first() {
+    let verdict = if !line.refused.is_empty() {
+        format!("ERROR: {}", line.refused)
+    } else if let Some((name, why)) = groups_erred.first() {
         format!("ERROR at {name}: {why}{}", more(groups_erred.len() - 1))
     } else if !line.checked {
         "not checked".to_string()

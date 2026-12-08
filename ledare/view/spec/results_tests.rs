@@ -1132,6 +1132,7 @@ mod join {
             message: "the type raised".into(),
             label: "gain".into(),
             group_conditions: vec![6, 7],
+            expectation: Some(0),
             ..Default::default()
         }];
         let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
@@ -5070,7 +5071,13 @@ mod groups {
 
     /// The error of `label`'s group of `conditions`, at `corner`, as the
     /// runner records it.
-    fn erred(label: &str, corner: &str, conditions: &[i32], message: &str) -> TestError {
+    fn erred(
+        label: &str,
+        expectation: i32,
+        corner: &str,
+        conditions: &[i32],
+        message: &str,
+    ) -> TestError {
         TestError {
             test: "test_response".into(),
             condition: MessageField::some(measurement_rust_proto::ledare::Condition {
@@ -5081,8 +5088,16 @@ mod groups {
             message: message.into(),
             label: label.into(),
             group_conditions: conditions.to_vec(),
+            expectation: Some(expectation),
             ..Default::default()
         }
+    }
+
+    /// `m`, of the expectation at `expectation` among its test's, as its
+    /// group's record names it.
+    fn of(mut m: Measurement, expectation: i32) -> Measurement {
+        m.group.as_option_mut().expect("a group").expectation = expectation;
+        m
     }
 
     /// The view of `spec` of a check before layout whose report holds
@@ -5147,6 +5162,7 @@ mod groups {
             Vec::new(),
             vec![erred(
                 "spread",
+                0,
                 "tt",
                 &[0, 1, 2, 3],
                 "its member gives no value",
@@ -5240,7 +5256,7 @@ mod groups {
             "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"gain_spread\"),\n                at_most(peak_to_peak(gain.high, over = \"temperature\", per = \"corner\"), q(\"0.3 V\"), label = \"high_spread\"),\n",
         );
         let gain = spread("gain_spread", "tt", 1.8, &[0, 1], 1.0, 3.0);
-        let mut high = spread("high_spread", "tt", 1.8, &[0, 1], 0.2, 0.3);
+        let mut high = of(spread("high_spread", "tt", 1.8, &[0, 1], 0.2, 0.3), 1);
         high.unit = "V".into();
         let found = view(
             spec,
@@ -5252,8 +5268,14 @@ mod groups {
             // The high level's first, which a reader of the condition alone
             // would take for the gain's too.
             vec![
-                erred("high_spread", "ss", &[2, 3], "the high level's call raised"),
-                erred("gain_spread", "ss", &[2, 3], "the gain's call raised"),
+                erred(
+                    "high_spread",
+                    1,
+                    "ss",
+                    &[2, 3],
+                    "the high level's call raised",
+                ),
+                erred("gain_spread", 0, "ss", &[2, 3], "the gain's call raised"),
             ],
             Vec::new(),
         );
@@ -5373,21 +5395,30 @@ mod groups {
             .into_iter()
             .map(|(corner, t)| measured("response", "gain", corner, t, 34.0, 30.0))
             .collect();
-        let spread = spread("spread", "tt", 1.8, &[0, 1], 1.0, 3.0);
+        let spread = of(spread("spread", "tt", 1.8, &[0, 1], 1.0, 3.0), 1);
         let mut measurements = gains.clone();
         measurements.push(spread.clone());
         let found = view(
             spec,
             measurements,
             vec![summary("gain", &gains), summary("spread", &[spread])],
-            vec![erred("spread", "ss", &[2, 3], "its member gives no value")],
+            vec![erred(
+                "spread",
+                1,
+                "ss",
+                &[2, 3],
+                "its member gives no value",
+            )],
             Vec::new(),
         );
         let results = found.schematic.as_option().expect("results");
         let (_, gain) = line(&found, "gain");
         let (_, of) = line(&found, "spread");
+        // Its group's error is its own group's cell's, no test's error of
+        // any line.
         assert!(crate::results::line_errors(results, gain).is_empty());
-        assert_eq!(crate::results::line_errors(results, of).len(), 1);
+        assert!(crate::results::line_errors(results, of).is_empty());
+        assert_eq!(crate::results::erred_groups(of).len(), 1);
         assert!(gain.cells.iter().all(|c| c.measured), "{:?}", gain.cells);
         let words = crate::summary::render(&found);
         assert!(said(&words, "gain").ends_with("; pass"), "{words}");
@@ -5442,8 +5473,8 @@ mod groups {
         let measurements = vec![
             spread("span", "tt", 1.8, &[0, 1], 1.0, 3.0),
             spread("span", "ss", 1.8, &[2, 3], 4.0, 3.0),
-            at_least("tt", &[0, 1], 1.0),
-            at_least("ss", &[2, 3], 4.0),
+            of(at_least("tt", &[0, 1], 1.0), 1),
+            of(at_least("ss", &[2, 3], 4.0), 1),
         ];
         let found = view(
             spec,
@@ -5452,24 +5483,31 @@ mod groups {
             Vec::new(),
             Vec::new(),
         );
-        let (_, of) = line(&found, "span");
-        assert!(!of.unowned.is_empty());
-        let groups: Vec<(&str, bool, usize)> = of
+        let (_, span) = line(&found, "span");
+        // Of each of its expectations, as the records name them, every
+        // group: the line is of both exactly.
+        assert!(span.unowned.is_empty());
+        let groups: Vec<(&str, bool, f64)> = span
             .groups
             .iter()
-            .map(|g| (g.name.as_str(), g.cell.measured, g.cell.evaluations.len()))
+            .map(|g| (g.name.as_str(), g.cell.measured, g.cell.value))
             .collect();
         assert_eq!(
             groups,
             [
-                ("tt, over temperature", true, 2),
-                ("ss, over temperature", true, 2)
+                ("tt, over temperature", true, 1.0),
+                ("ss, over temperature", true, 4.0),
+                ("tt, over temperature", true, 1.0),
+                ("ss, over temperature", true, 4.0),
             ]
         );
-        assert_eq!(of.worst_group, Some(1));
-        assert_eq!((of.evaluations, of.failures, of.passed), (4, 1, false));
+        assert_eq!(span.worst_group, Some(1));
+        assert_eq!(
+            (span.evaluations, span.failures, span.passed),
+            (4, 1, false)
+        );
         // Its worst cell, the failing upper bound's, ranks first.
-        let ss = of.groups[1].cell.as_option().expect("ss's cell");
+        let ss = span.groups[1].cell.as_option().expect("ss's cell");
         assert_eq!((ss.value, ss.passed, ss.rank), (4.0, false, 1));
         let words = crate::summary::render(&found);
         assert!(
@@ -5477,5 +5515,201 @@ mod groups {
                 .ends_with("worst 4 dB at ss, over temperature; margin -1 dB; FAIL at 1 of 4"),
             "{words}"
         );
+    }
+
+    #[test]
+    fn one_expectations_erred_group_beside_anothers_pass_errs_their_shared_line() {
+        // Two bounds of the spread under one label: the upper bound's groups
+        // pass, the lower bound's ss group erred; the line errs in each
+        // reading, though its summary passed.
+        let spec = spec(
+            "",
+            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
+        );
+        let mut lower = of(spread("span", "tt", 1.8, &[0, 1], 1.0, 0.5), 1);
+        lower.limit = MessageField::some(Limit {
+            kind: Some(limit::Kind::AtLeast(0.5)),
+            ..Default::default()
+        });
+        lower.margin = 0.5;
+        lower.passed = true;
+        let measurements = vec![
+            spread("span", "tt", 1.8, &[0, 1], 1.0, 3.0),
+            spread("span", "ss", 1.8, &[2, 3], 2.0, 3.0),
+            lower,
+        ];
+        let found = view(
+            spec,
+            measurements.clone(),
+            vec![summary("span", &measurements)],
+            vec![erred(
+                "span",
+                1,
+                "ss",
+                &[2, 3],
+                "the lower bound's member gives no value",
+            )],
+            Vec::new(),
+        );
+        let (at, span) = line(&found, "span");
+        assert!(span.passed);
+        assert_eq!(
+            crate::results::erred_groups(span),
+            [(
+                "ss, over temperature",
+                "the lower bound's member gives no value"
+            )]
+        );
+        let results = found.schematic.as_option().expect("results");
+        assert_eq!(crate::results::tightest_first(results)[at].1, 0);
+        let words = crate::summary::render(&found);
+        assert!(
+            said(&words, "span").ends_with(
+                "; ERROR at ss, over temperature: the lower bound's member gives no value"
+            ),
+            "{words}"
+        );
+        assert!(words.contains("): 0 of 1 expectations pass"), "{words}");
+        assert!(row(&found, "span").contains(">✕ error<"));
+    }
+
+    #[test]
+    fn an_each_members_groups_and_a_literal_labels_share_their_line_by_their_records() {
+        // A grouped each({"span": ...}) labelled "{}" and a spread labelled
+        // span: one line of both expectations, as the records name them.
+        let spec: &'static str = Box::leak(
+            spec(
+                "",
+                "                at_most(each({\"span\": spread}), q(\"3 dB\"), label = \"{}\"),\n                at_most(spread, q(\"2 dB\"), label = \"span\"),\n",
+            )
+            .replace(
+                "            measures = [gain := bench().gain],\n",
+                "            measures = [gain := bench().gain],\n            derived = [spread := peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\")],\n",
+            )
+            .into_boxed_str(),
+        );
+        let keyed = |corner: &str, conditions: &[i32], value: f64| {
+            let mut m = spread("span", corner, 1.8, conditions, value, 3.0);
+            m.group.as_option_mut().expect("a group").key = "span".into();
+            m
+        };
+        let measurements = vec![
+            keyed("tt", &[0, 1], 1.0),
+            keyed("ss", &[2, 3], 1.5),
+            of(spread("span", "tt", 1.8, &[0, 1], 1.0, 2.0), 1),
+            of(spread("span", "ss", 1.8, &[2, 3], 1.5, 2.0), 1),
+        ];
+        let found = view(
+            spec,
+            measurements.clone(),
+            vec![summary("span", &measurements)],
+            Vec::new(),
+            Vec::new(),
+        );
+        let (_, span) = line(&found, "span");
+        assert_eq!(span.groups.len(), 4);
+        assert!(span.groups.iter().all(|g| g.cell.measured));
+        assert_eq!(span.evaluations, 4);
+        // The worst, ss's against 2 dB, the second expectation's.
+        assert_eq!(span.worst_group, Some(3));
+        let words = crate::summary::render(&found);
+        assert!(
+            said(&words, "span").contains("worst 1.5 dB at ss, over temperature"),
+            "{words}"
+        );
+    }
+
+    #[test]
+    fn a_label_of_two_groupings_says_each_by_its_own_count() {
+        // The spread over temperature at each corner and over the corner at
+        // each temperature, under one label: each grouping said apart.
+        let spec = spec(
+            "",
+            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_most(peak_to_peak(gain.gain, over = \"corner\", per = \"temperature\"), q(\"3 dB\"), label = \"span\"),\n",
+        );
+        let across = |t: f64, conditions: &[i32], value: f64| {
+            let mut m = of(spread("span", "tt", 1.8, conditions, value, 3.0), 1);
+            let condition = m.condition.as_option_mut().expect("a condition");
+            condition.corner = String::new();
+            condition.temperature = MessageField::some(q(t, "degC"));
+            let group = m.group.as_option_mut().expect("a group");
+            group.kept = vec!["temperature".into()];
+            group.reductions[0].over = vec!["corner".into()];
+            group.reductions[0].per = vec!["temperature".into()];
+            m
+        };
+        let measurements = vec![
+            spread("span", "tt", 1.8, &[0, 1], 1.0, 3.0),
+            spread("span", "ss", 1.8, &[2, 3], 1.5, 3.0),
+            across(-40.0, &[0, 2], 0.5),
+            across(125.0, &[1, 3], 0.7),
+        ];
+        let found = view(
+            spec,
+            measurements.clone(),
+            vec![summary("span", &measurements)],
+            Vec::new(),
+            Vec::new(),
+        );
+        let (_, span) = line(&found, "span");
+        assert_eq!(span.groups.len(), 4);
+        assert_eq!(span.reduced[0], "several groupings");
+        assert_eq!(span.reduced.len(), 3, "{:?}", span.reduced);
+        assert!(
+            span.reduced[1].starts_with("at each corner (2 groups)"),
+            "{:?}",
+            span.reduced
+        );
+        assert!(
+            span.reduced[2].starts_with("at each temperature (2 groups)"),
+            "{:?}",
+            span.reduced
+        );
+    }
+
+    #[test]
+    fn a_label_that_the_run_refused_errs_its_own_line_alone() {
+        // The run refused spread for measurements of two kinds, at a
+        // condition and at a group: its line errs, the gain's doesn't.
+        let spec = spec(
+            "",
+            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"spread\"),\n",
+        );
+        let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
+            .into_iter()
+            .map(|(corner, t)| measured("response", "gain", corner, t, 34.0, 30.0))
+            .collect();
+        let why = "test_response/spread is recorded at the test's conditions and at groups of them";
+        let mut measurements = gains.clone();
+        measurements.push(of(spread("spread", "tt", 1.8, &[0, 1], 1.0, 3.0), 1));
+        measurements.push(measured("response", "spread", "ss", -40.0, 1.0, 0.0));
+        let found = view(
+            spec,
+            measurements,
+            vec![summary("gain", &gains)],
+            vec![TestError {
+                test: "test_response".into(),
+                message: why.into(),
+                label: "spread".into(),
+                ..Default::default()
+            }],
+            Vec::new(),
+        );
+        let results = found.schematic.as_option().expect("results");
+        let (at, spread) = line(&found, "spread");
+        let (_, gain) = line(&found, "gain");
+        assert_eq!(spread.refused, why);
+        assert!(spread.checked);
+        assert!(crate::results::line_errors(results, gain).is_empty());
+        assert_eq!(crate::results::tightest_first(results)[at].1, 0);
+        let words = crate::summary::render(&found);
+        assert!(
+            said(&words, "spread").ends_with(&format!("; ERROR: {why}")),
+            "{words}"
+        );
+        assert!(said(&words, "gain").ends_with("; pass"), "{words}");
+        assert!(words.contains("): 1 of 2 expectations pass"), "{words}");
+        assert!(row(&found, "spread").contains(">✕ error<"));
+        assert!(!row(&found, "gain").contains("error"));
     }
 }

@@ -5679,20 +5679,24 @@ test's conditions and its worst found by a condition, so a group, which no
 condition is, has none of them: the view tells a group's measurement by its mark
 before it joins a condition (results.rs), so that the view's action, which fails
 on a measurement of none of its test's conditions, takes it, and gives the line
-`Line.groups` (`GroupCell`, bench_view.proto), every group that the runner plans
-for its expectation (`spec_runner::report::cases`, the runner's own), or of a
-label that several of the spec's expectations held at groups share, as two
-bounds of one spread may, for each of them, a group of one identity once, its
-measurements' evaluations each listed and its cell its worst's, so that the line
-keeps every grouped evaluation and the report's worst and verdict, of a check
-that runs an `after_layout` subset those that it runs whole, as the runner's
-post-layout cases are, in their order, each its name, as its record says it
+`Line.groups` (`GroupCell`, bench_view.proto), of each expectation that it is
+of, every group that the runner plans for it (`spec_runner::report::cases`, the
+runner's own), its own place, its expectations those that its records name
+(`Group.expectation`), and of the spec the one whose label, or member's, it is,
+which a line of no measurement has alone, never a label's words matched to an
+expectation, as a label is no expectation's identity, several sharing one as two
+bounds of one spread may, so that the line keeps every grouped evaluation of
+each and the report's worst and verdict, its worst group the one that the
+summary's worst's expectation and conditions name, of a check that runs an
+`after_layout` subset those that it runs whole, as the runner's post-layout
+cases are, in their order, each its name, as its record says it
 (`describe_group_condition`), "ss, vdd 1.98 V, over temperature", "over input",
 its cell, ranked among the groups by the report's own order, or of a group that
-no measurement is of why, its expectation's error at the group, told by the
-label and the group that the error records, never another expectation's at the
-same condition, else no measurement, which is missing, as a condition's cell is,
-an error of a checked line alone and of a check that left its test out or of an
+no measurement is of why, its expectation's error at the group, by the
+expectation and the group that the error records (`TestError.expectation`,
+`TestError.group_conditions`), never another expectation's at the same
+condition, else no measurement, which is missing, as a condition's cell is, an
+error of a checked line alone and of a check that left its test out or of an
 unsimulated one none, so that a group whose call failed shows with its
 diagnostic though no group measured, the page's indices of the test's conditions
 whose calls its group and its reductions' members read, directly or through
@@ -5718,28 +5722,32 @@ reads; a group that erred errs its line, with its name and why, in its row, the
 text summary, the page's fallback and the tightness ranking alike, though no
 group measured (results.rs, `erred_groups`), and the summary's headline counts a
 line as passing as its own verdict says, so that a line that a group's error or
-its test's errs is no pass there either; and a group's error, which carries its
-expectation's label through the view (`Problem.label`, the page's data's error's
-fourth field, of a group's error alone), is of its own line alone, in the
-summary's verdict, the fallback and the page (results.rs, `line_errors`), and of
-no condition's cell, as another expectation's group is none of a line's, and a
-group's condition, as of a collapsed passive corner, may read as one of the
-test's. The text summary, the page's fallback and the tightness ranking read a
-line of groups' worst group's cell and name by the same rule as a condition's
-(results.rs, `worst_of`, `line_cells`), the fallback the worst group's name
-beside the line's, a limit that differs by group the worst group's, said to be
-that, "limit by group, ≤ 5.94 uA at the worst", and a line of groups is judged
-by margin where its groups' measurements record no relative margin, as a line of
-conditions is by its conditions'. What it reduces is said back in words
-(reading::words, `describe_group`), by its group's record: the axes that it
-keeps and its groups' count, "at each corner and supply (15 groups)", "of the
-whole test (1 group)", then each reduction that the expectation reads itself,
-those that no member reads, "spread, the peak-to-peak over 3 points of
-temperature", and of a reduction of earlier reductions the earlier one of its
-first member, one level, "widest, the greatest over 2 points of corner, of
-spread, the peak-to-peak over 2 points of supply"; the view counts the groups
-that the runner plans, and the spec test's summary, which reads the report
-alone, those that it measured, each in place of its conditions' count. An
+its test's errs is no pass there either; and an error that records a label
+(`Problem.label`, the page's data's error's fourth field), a group's or a
+label's that the run refused for its measurements of two kinds, is no line's
+test error (results.rs, `line_errors`): a group's stands in its own group's cell
+alone, and in no condition's cell, as a group's condition, as of a collapsed
+passive corner, may read as one of the test's, and a refused label's errs its
+own line alone (`Line.refused`), as its verdict in its row, the summary, the
+fallback, the ranking and the headline. What a line of several expectations
+reduces is said of each grouping by its own count, or of several "several
+groupings: ...", in the view and in the spec test's summary alike, each as its
+expectation's records say it. The text summary, the page's fallback and the
+tightness ranking read a line of groups' worst group's cell and name by the same
+rule as a condition's (results.rs, `worst_of`, `line_cells`), the fallback the
+worst group's name beside the line's, a limit that differs by group the worst
+group's, said to be that, "limit by group, ≤ 5.94 uA at the worst", and a line
+of groups is judged by margin where its groups' measurements record no relative
+margin, as a line of conditions is by its conditions'. What it reduces is said
+back in words (reading::words, `describe_group`), by its group's record: the
+axes that it keeps and its groups' count, "at each corner and supply (15
+groups)", "of the whole test (1 group)", then each reduction that the
+expectation reads itself, those that no member reads, "spread, the peak-to-peak
+over 3 points of temperature", and of a reduction of earlier reductions the
+earlier one of its first member, one level, "widest, the greatest over 2 points
+of corner, of spread, the peak-to-peak over 2 points of supply"; the view counts
+the groups that the runner plans, and the spec test's summary, which reads the
+report alone, those that it measured, each in place of its conditions' count. An
 expectation's value as the view writes it keeps a reduction's `over` and `per`.
 framework_tests' spec_view_blocks_test holds a group's measurement to the place
 of its line's groups of its identity and its summary's worst to the line's worst

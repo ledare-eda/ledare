@@ -505,8 +505,10 @@ test("a group's error is of its own expectation's line alone", async () => {
     },
   };
   try {
+    // A group's error, which carries its label, is its own group's cell's,
+    // and no line's test error, its own line's neither.
     const of = (e) => ({ test: "response", c: { line: { e } }, o: null });
-    assert.equal(stageHasError(of("spread"), "s"), true);
+    assert.equal(stageHasError(of("spread"), "s"), false);
     assert.equal(stageHasError(of("gain"), "s"), false);
     // An error of no group is every line's of its test.
     data.results.s.err.push(["response", "tt, -40 °C", "the solver gave up"]);

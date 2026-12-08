@@ -549,7 +549,9 @@ pub fn fallback(view: &BenchView) -> Markup {
                 };
                 let erred = crate::results::line_errors(results, line);
                 let (worst_text, worst_tip) = match worst {
-                    _ if !groups_erred.is_empty() => ("✕ error".to_string(), None),
+                    _ if !groups_erred.is_empty() || !line.refused.is_empty() => {
+                        ("✕ error".to_string(), None)
+                    }
                     Some(c) => (
                         display::figure(&c.text, if unit.is_empty() { &line.unit } else { "" }),
                         None,
@@ -585,14 +587,19 @@ pub fn fallback(view: &BenchView) -> Markup {
                     },
                     worst: worst_text,
                     margin: worst
-                        .filter(|_| groups_erred.is_empty())
+                        .filter(|_| groups_erred.is_empty() && line.refused.is_empty())
                         .map_or(String::new(), |c| bound(&c.margin_text)),
                     unit: shown_unit,
                     why: worst_tip,
-                    erred: groups_erred
-                        .first()
-                        .map(|(name, why)| format!("{name}: {why}")),
-                    group: worst_group.filter(|_| groups_erred.is_empty()),
+                    erred: (!line.refused.is_empty())
+                        .then(|| line.refused.clone())
+                        .or_else(|| {
+                            groups_erred
+                                .first()
+                                .map(|(name, why)| format!("{name}: {why}"))
+                        }),
+                    group: worst_group
+                        .filter(|_| groups_erred.is_empty() && line.refused.is_empty()),
                 });
             }
         }

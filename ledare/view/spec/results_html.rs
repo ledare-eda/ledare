@@ -1254,8 +1254,9 @@ fn line_json(
         u8::from(line.by_margin),
         line.failures,
         line.evaluations,
-        // Why it is of no expectation of the spec, or of several; and why
-        // it has no worst, of different quantities.
+        // Why it is of no expectation of the spec, or of several; why it
+        // has no worst, of different quantities; and why the run refused
+        // its label, of a line of two kinds alone.
         if line.unowned.is_empty() {
             String::new()
         } else {
@@ -1264,6 +1265,10 @@ fn line_json(
             String::new()
         } else {
             format!("\"mx\":{},", js(&line.mixed))
+        } + &if line.refused.is_empty() {
+            String::new()
+        } else {
+            format!("\"rf\":{},", js(&line.refused))
         }
     );
     // A cell's data, a condition's or a group's.

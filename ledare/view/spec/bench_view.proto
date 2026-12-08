@@ -421,6 +421,10 @@ message Line {
   // "at each corner (2 groups)", "spread, the peak-to-peak over 2 points of
   // supply" (reading::words, `describe_group`).
   repeated string reduced = 21;
+  // Of a label that the run refused for its measurements of two kinds, at
+  // the test's conditions and at groups of them, why, its error's message,
+  // which errs this line alone (`TestError.label`); empty of any other.
+  string refused = 22;
 }
 
 // A group of a test's conditions at which an expectation that reads a
