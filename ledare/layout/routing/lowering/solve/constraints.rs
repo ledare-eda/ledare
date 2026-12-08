@@ -33,6 +33,59 @@
 //! the variables' indices changes neither check's result.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
+
+/// A fast non-cryptographic hasher for internal lookup maps whose iteration
+/// order is never observed.
+#[derive(Default)]
+struct FastHasher(u64);
+
+impl FastHasher {
+    const MIX: u64 = 0x9E37_79B9_7F4A_7C15;
+
+    #[inline]
+    fn fold(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(Self::MIX);
+    }
+}
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn write(&mut self, mut bytes: &[u8]) {
+        while bytes.len() >= 8 {
+            let word = u64::from_ne_bytes([
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            ]);
+            self.fold(word);
+            bytes = &bytes[8..];
+        }
+        if bytes.len() >= 4 {
+            let word = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+            self.fold(u64::from(word));
+            bytes = &bytes[4..];
+        }
+        if bytes.len() >= 2 {
+            let word = u16::from_ne_bytes([bytes[0], bytes[1]]);
+            self.fold(u64::from(word));
+            bytes = &bytes[2..];
+        }
+        if let Some(&last) = bytes.first() {
+            self.fold(u64::from(last));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        self.fold(u64::from(i));
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+}
+
+type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
 
 use differences::{Adjacency, Tied};
 use exact::{Ordered, floor_div, floor_div_wide};
@@ -41,6 +94,64 @@ use metric::{
 };
 use num_bigint::BigInt;
 use placing::Wide;
+
+/// Borrowable `(before, after)` edge key so lookups in `Constraints::edge`
+/// take `(&str, &str)` without allocating temporary `String`s.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct EdgeKey(String, String);
+
+trait PairKey {
+    fn pair(&self) -> (&str, &str);
+}
+
+impl PairKey for EdgeKey {
+    #[inline]
+    fn pair(&self) -> (&str, &str) {
+        (self.0.as_str(), self.1.as_str())
+    }
+}
+
+struct PairRef<'a>(&'a str, &'a str);
+
+impl PairKey for PairRef<'_> {
+    #[inline]
+    fn pair(&self) -> (&str, &str) {
+        (self.0, self.1)
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn PairKey + 'a> for EdgeKey {
+    #[inline]
+    fn borrow(&self) -> &(dyn PairKey + 'a) {
+        self
+    }
+}
+
+impl PartialEq for dyn PairKey + '_ {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.pair() == other.pair()
+    }
+}
+
+impl Eq for dyn PairKey + '_ {}
+
+impl Hash for dyn PairKey + '_ {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let (a, b) = self.pair();
+        a.hash(state);
+        b.hash(state);
+    }
+}
+
+impl Hash for EdgeKey {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.as_str().hash(state);
+        self.1.as_str().hash(state);
+    }
+}
 
 /// `after - before >= distance`, in nm, a multiple of the grid, with its
 /// reason, the routing objects that it names and the graph's object that it
@@ -454,7 +565,7 @@ pub struct Constraints<S: Solver + Clone> {
     pub pinned: BTreeMap<String, i64>,
     added: Vec<Added>,
     pub edges: Vec<Edge>,
-    edge: HashMap<(String, String), usize>,
+    edge: FastMap<EdgeKey, usize>,
     pub variables: BTreeSet<String>,
     paths: HashMap<String, Ordered<String, i128>>,
     tied: Option<Tied<String>>,
@@ -509,7 +620,7 @@ impl<S: Solver + Clone> Constraints<S> {
             pinned: pinned.iter().map(|&(n, v)| (n.to_string(), v)).collect(),
             added: Vec::new(),
             edges: Vec::new(),
-            edge: HashMap::new(),
+            edge: FastMap::default(),
             variables: BTreeSet::from(["$zero".to_string()]),
             paths: HashMap::new(),
             tied: None,
@@ -576,13 +687,13 @@ impl<S: Solver + Clone> Constraints<S> {
             source: source.into(),
         });
         let (given_a, given_b) = (a, b);
-        let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
-        if let Some(&at) = self.pinned.get(&a) {
-            a = "$zero".into();
+        let (mut a, mut b, mut distance) = (a, b, distance);
+        if let Some(&at) = self.pinned.get(a) {
+            a = "$zero";
             distance += i128::from(at);
         }
-        if let Some(&at) = self.pinned.get(&b) {
-            b = "$zero".into();
+        if let Some(&at) = self.pinned.get(b) {
+            b = "$zero";
             distance -= i128::from(at);
         }
         // The distance as the edge holds it, refused past its 64 bits
@@ -594,27 +705,56 @@ impl<S: Solver + Clone> Constraints<S> {
         if a == b && distance <= 0 {
             return Ok(());
         }
-        self.variables.insert(a.clone());
-        self.variables.insert(b.clone());
-        let edge = Edge {
-            before: a.clone(),
-            after: b.clone(),
-            distance: narrow(kept),
-            reason: reason.into(),
-            names: names.to_vec(),
-            source: source.into(),
-        };
-        let held = edge.distance;
-        match self.edge.get(&(a.clone(), b.clone())) {
-            None => {
-                self.edge.insert((a.clone(), b.clone()), self.edges.len());
-                self.edges.push(edge);
+        let held = narrow(kept);
+        match self.edge.get(&PairRef(a, b) as &dyn PairKey) {
+            Some(&i) if held <= self.edges[i].distance => {
+                if !self.variables.contains(a) {
+                    self.variables.insert(a.to_string());
+                }
+                if !self.variables.contains(b) {
+                    self.variables.insert(b.to_string());
+                }
+                return Ok(());
             }
-            Some(&i) if edge.distance > self.edges[i].distance => self.edges[i] = edge,
-            Some(_) => return Ok(()),
+            Some(&i) => {
+                if !self.variables.contains(a) {
+                    self.variables.insert(a.to_string());
+                }
+                if !self.variables.contains(b) {
+                    self.variables.insert(b.to_string());
+                }
+                self.edges[i] = Edge {
+                    before: a.to_string(),
+                    after: b.to_string(),
+                    distance: held,
+                    reason: reason.into(),
+                    names: names.to_vec(),
+                    source: source.into(),
+                };
+            }
+            None => {
+                if !self.variables.contains(a) {
+                    self.variables.insert(a.to_string());
+                }
+                if !self.variables.contains(b) {
+                    self.variables.insert(b.to_string());
+                }
+                let a_owned = a.to_string();
+                let b_owned = b.to_string();
+                self.edge
+                    .insert(EdgeKey(a_owned.clone(), b_owned.clone()), self.edges.len());
+                self.edges.push(Edge {
+                    before: a_owned,
+                    after: b_owned,
+                    distance: held,
+                    reason: reason.into(),
+                    names: names.to_vec(),
+                    source: source.into(),
+                });
+            }
         }
         self.paths.clear();
-        if !self.still_checked(&a, &b, held) {
+        if !self.still_checked(a, b, held) {
             self.tied = None;
             self.differences_checked = false;
         }
@@ -644,7 +784,7 @@ impl<S: Solver + Clone> Constraints<S> {
         }
         let back_edge = self
             .edge
-            .get(&(b.to_string(), a.to_string()))
+            .get(&PairRef(b, a) as &dyn PairKey)
             .map(|&k| i128::from(self.edges[k].distance));
         if back_edge.is_some_and(|back| back + i128::from(distance) >= 0) {
             return false;
@@ -652,14 +792,13 @@ impl<S: Solver + Clone> Constraints<S> {
         let Some(tied) = self.tied.as_mut() else {
             return false;
         };
-        let (a, b) = (a.to_string(), b.to_string());
-        let Some(back) = tied.distance_once(&b, &a, anchored(&a)) else {
+        let Some(back) = tied.distance_once(b, a, anchored(a)) else {
             return false;
         };
         if back.is_some_and(|back| back + i128::from(distance) > 0) {
             return false;
         }
-        tied.grow(&a, &b, distance)
+        tied.grow(a, b, distance)
     }
 
     /// `a = b` (`equal`), two differences, each refused as `add` refuses it.
@@ -986,13 +1125,24 @@ impl<S: Solver + Clone> Constraints<S> {
     /// `b >= a + distance` as the edges state it (`unpinned`), the
     /// distance in grid units, exact.
     pub fn unpinned(&self, a: &str, b: &str, distance: i128) -> (String, String, i128) {
-        let (mut a, mut b, mut distance) = (a.to_string(), b.to_string(), distance);
-        if let Some(&at) = self.pinned.get(&a) {
-            a = "$zero".into();
+        let (a, b, units) = self.unpinned_refs(a, b, distance);
+        (a.to_string(), b.to_string(), units)
+    }
+
+    /// Borrowed variant of [`Self::unpinned`] avoiding `String` allocations.
+    pub fn unpinned_refs<'a>(
+        &self,
+        a: &'a str,
+        b: &'a str,
+        distance: i128,
+    ) -> (&'a str, &'a str, i128) {
+        let (mut a, mut b, mut distance) = (a, b, distance);
+        if let Some(&at) = self.pinned.get(a) {
+            a = "$zero";
             distance += i128::from(at);
         }
-        if let Some(&at) = self.pinned.get(&b) {
-            b = "$zero".into();
+        if let Some(&at) = self.pinned.get(b) {
+            b = "$zero";
             distance -= i128::from(at);
         }
         (a, b, up(distance, self.grid))
@@ -1042,13 +1192,19 @@ impl<S: Solver + Clone> Constraints<S> {
     /// pinned one the origin, and by how much `b - a` is less than the
     /// difference of the two, the pinned values', exact.
     pub fn apart(&self, a: &str, b: &str) -> (String, String, i128) {
-        let (mut a, mut b, mut offset) = (a.to_string(), b.to_string(), 0_i128);
-        if let Some(&at) = self.pinned.get(&a) {
-            a = "$zero".into();
+        let (a, b, offset) = self.apart_refs(a, b);
+        (a.to_string(), b.to_string(), offset)
+    }
+
+    /// Borrowed variant of [`Self::apart`] avoiding `String` allocations.
+    pub fn apart_refs<'a>(&self, a: &'a str, b: &'a str) -> (&'a str, &'a str, i128) {
+        let (mut a, mut b, mut offset) = (a, b, 0_i128);
+        if let Some(&at) = self.pinned.get(a) {
+            a = "$zero";
             offset += i128::from(at);
         }
-        if let Some(&at) = self.pinned.get(&b) {
-            b = "$zero".into();
+        if let Some(&at) = self.pinned.get(b) {
+            b = "$zero";
             offset -= i128::from(at);
         }
         (a, b, offset)
@@ -1057,12 +1213,12 @@ impl<S: Solver + Clone> Constraints<S> {
     /// The least and the greatest that the differences let `b - a` be
     /// (`between`), exact.
     pub fn between(&mut self, a: &str, b: &str) -> Result<(Option<i128>, Option<i128>), Error> {
-        let (a, b, offset) = self.apart(a, b);
+        let (a, b, offset) = self.apart_refs(a, b);
         if a == b {
             return Ok((Some(-offset), Some(-offset)));
         }
-        let low = self.distance(&a, &b)?;
-        let high = self.distance(&b, &a)?;
+        let low = self.distance(a, b)?;
+        let high = self.distance(b, a)?;
         Ok((low.map(|l| l - offset), high.map(|h| -h - offset)))
     }
 
@@ -1070,11 +1226,11 @@ impl<S: Solver + Clone> Constraints<S> {
     /// `between`'s upper bound alone, the longest path from `b` to `a`,
     /// without the path from `a` to `b` that its lower bound would take.
     pub fn most(&mut self, a: &str, b: &str) -> Result<Option<i128>, Error> {
-        let (a, b, offset) = self.apart(a, b);
+        let (a, b, offset) = self.apart_refs(a, b);
         if a == b {
             return Ok(Some(-offset));
         }
-        Ok(self.distance(&b, &a)?.map(|h| -h - offset))
+        Ok(self.distance(b, a)?.map(|h| -h - offset))
     }
 
     /// The choices that the solve made, each replaced by the first of its
@@ -2161,7 +2317,9 @@ impl<S: Solver + Clone> Constraints<S> {
         let rows: Vec<Row> = cycle
             .iter()
             .map(|e| {
-                let back = self.edge.get(&(e.after.clone(), e.before.clone()));
+                let back = self
+                    .edge
+                    .get(&PairRef(e.after.as_str(), e.before.as_str()) as &dyn PairKey);
                 let units = floor_div(e.distance, self.grid);
                 // Exact: a distance of -2^63 has no negation of 64 bits.
                 let equal = back.is_some_and(|&b| {
@@ -2289,17 +2447,50 @@ impl<S: Solver + Clone> Constraints<S> {
     /// The longest path from `before` to `after` by the differences, by the
     /// classes that equalities tie (`distance`), exact.
     pub fn distance(&mut self, before: &str, after: &str) -> Result<Option<i128>, Error> {
-        self.check_differences()?;
-        if self.tied.is_none() {
-            let edges: Vec<(String, String, i64)> = self
+        if before == after {
+            self.check_differences()?;
+            return Ok(Some(0));
+        }
+        if !self.differences_checked {
+            let names: Vec<&String> = self.variables.iter().collect();
+            let index: HashMap<&str, usize> = names
+                .iter()
+                .enumerate()
+                .map(|(i, n)| (n.as_str(), i))
+                .collect();
+            let edges: Vec<(usize, usize, i64)> = self
                 .edges
                 .iter()
-                .map(|e| (e.before.clone(), e.after.clone(), e.distance))
+                .map(|e| {
+                    (
+                        index[e.before.as_str()],
+                        index[e.after.as_str()],
+                        e.distance,
+                    )
+                })
                 .collect();
-            self.tied = Some(Tied::new(&edges));
+            match differences::check_or_potentials(names.len(), &edges, index["$zero"]) {
+                Err((parents, last)) => {
+                    let parents: HashMap<String, usize> = parents
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, k)| k.map(|k| (names[i].clone(), k)))
+                        .collect();
+                    let last = names[last].clone();
+                    return Err(Error::of(self.cycle(&parents, last)));
+                }
+                Ok(potentials) => {
+                    self.differences_checked = true;
+                    self.tied = Some(Tied::from_indexed(&names, &edges, &potentials));
+                }
+            }
+        } else if self.tied.is_none() {
+            self.tied = Some(Tied::from_edge_refs(
+                self.edges.iter().map(|e| (&e.before, &e.after, e.distance)),
+            ));
         }
         let tied = self.tied.as_mut().expect("tied");
-        Ok(tied.distance(&before.to_string(), &after.to_string(), anchored(after)))
+        Ok(tied.distance(before, after, anchored(after)))
     }
 }
 

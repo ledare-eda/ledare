@@ -427,10 +427,10 @@ fn the_least_of_tight_edges_that_dont_hold_together_panics_rather_than_running_o
 #[test]
 fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     // s before each of 4000 variables, v4000 first, by 2i before vi, and
-    // a chain of them by -1: a search from s relaxes the chain again from
-    // each, quadratically, so the path back from s to a variable apart
-    // from them, asked once, runs out of the classes' work, says so, and
-    // leaves the search's scratch empty for the next.
+    // a chain of them by -1: with work capped below the graph's 7999 edges,
+    // a path asked once from s to an unreachable variable runs out of the
+    // classes' work, says so, keeps nothing, and leaves the search's scratch
+    // clean for the next queries.
     let count = 4000;
     let names: Vec<String> = (1..=count).map(|i| format!("v{i}")).collect();
     let mut edges: Vec<(String, String, i64)> = (1..=count)
@@ -440,12 +440,42 @@ fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     edges.extend((0..count - 1).map(|i| (names[i].clone(), names[i + 1].clone(), -1)));
     edges.push(("a".to_string(), "b".to_string(), 1));
     let mut tied = Tied::new(&edges);
+    tied.work = count;
     let (s, a) = ("s".to_string(), "a".to_string());
     assert_eq!(tied.distance_once(&s, &a, false), None);
     assert_eq!(tied.classes.kept(), 0);
     let last = &names[count - 1];
     assert_eq!(tied.distance(&s, last, false), Some(-(count as i128) - 1));
     assert_eq!(tied.distance(&a, &"b".to_string(), false), Some(1));
+}
+
+#[test]
+fn a_search_with_negative_chains_does_not_go_quadratic() {
+    // The 4000-node negative chain that triggers quadratic relaxations in
+    // plain SPFA completes in linear O(E) relaxations with Johnson feasible
+    // potentials and Dijkstra, answering Some(None) well inside default work.
+    let count = 4000;
+    let names: Vec<String> = (1..=count).map(|i| format!("v{i}")).collect();
+    let mut edges: Vec<(String, String, i64)> = (1..=count)
+        .rev()
+        .map(|i| ("s".to_string(), names[i - 1].clone(), -2 * i as i64))
+        .collect();
+    edges.extend((0..count - 1).map(|i| (names[i].clone(), names[i + 1].clone(), -1)));
+    edges.push(("a".to_string(), "b".to_string(), 1));
+    let mut tied = Tied::new(&edges);
+    let before_work = tied.work;
+    assert_eq!(tied.distance_once("s", "a", false), Some(None));
+    let spent = before_work - tied.work;
+    assert!(
+        spent <= edges.len(),
+        "spent {spent} > {} edges",
+        edges.len()
+    );
+    assert_eq!(tied.classes.kept(), 0);
+    assert_eq!(
+        tied.distance("s", names[count - 1].as_str(), false),
+        Some(-(count as i128) - 1)
+    );
 }
 
 #[test]
@@ -1122,4 +1152,107 @@ fn the_tight_edges_hold_the_points_at_the_least_that_every_point_enumerates() {
     }
     // Systems that hold, many of them with several points at the least.
     assert!(held > 850 && several > 150, "{held} {several}");
+}
+
+#[test]
+fn path_map_promotes_narrow_to_wide_on_wide_values_and_growth() {
+    // First populate a Narrow PathMap from "a" with ordinary i64 lengths, then
+    // strengthen an edge so longest paths exceed i64::MAX and drop below
+    // i64::MIN, verifying exact promotion both in `lengthen_dijkstra` and in
+    // fresh `PathMap::from_dijkstra` searches.
+    let initial: Vec<(String, String, i64)> = vec![
+        ("a".into(), "b".into(), 100),
+        ("b".into(), "c".into(), i64::MAX),
+        ("d".into(), "e".into(), i64::MIN),
+    ];
+    let mut tied = Tied::new(&initial);
+    // Warm both `from` and `to` caches while all values fit in i64.
+    assert_eq!(tied.distance("a", "b", false), Some(100));
+    assert_eq!(tied.distance("a", "b", true), Some(100));
+    // Now lengthen a -> b to i64::MAX so a -> c becomes 2 * i64::MAX (> i64::MAX).
+    assert!(tied.grow("a", "b", i64::MAX));
+    let two_max = 2 * i128::from(i64::MAX);
+    assert_eq!(tied.distance("a", "c", false), Some(two_max));
+    assert_eq!(tied.distance("a", "c", true), Some(two_max));
+    // Also exercise negative overflow past i64::MIN in a fresh `from_dijkstra`.
+    assert!(tied.grow("e", "f", i64::MIN));
+    let two_min = 2 * i128::from(i64::MIN);
+    assert_eq!(tied.distance("d", "f", false), Some(two_min));
+    assert_eq!(tied.distance("d", "f", true), Some(two_min));
+}
+
+#[test]
+fn tied_from_indexed_and_incremental_grow_match_longest() {
+    let names_static = ["a", "b", "c", "d", "e", "f"];
+    let names_owned: Vec<String> = names_static.into_iter().map(String::from).collect();
+    let names: Vec<&String> = names_owned.iter().collect();
+    // Tie a == b (+5), connect b -> c (10), c -> d (-3), d -> e (4), e -> c (-1)
+    // (a zero-weight 3-cycle c -> d -> e -> c: -3 + 4 - 1 = 0).
+    let indexed_edges = [
+        (0, 1, 5_i64),
+        (1, 0, -5),
+        (1, 2, 10),
+        (2, 3, -3),
+        (3, 4, 4),
+        (4, 2, -1),
+        (0, 5, 2),
+    ];
+    let potentials = check_or_potentials(names.len(), &indexed_edges, 0).expect("feasible");
+    let mut tied = Tied::from_indexed(&names, &indexed_edges, &potentials);
+    let mut all: Vec<(&'static str, &'static str, i64)> = indexed_edges
+        .iter()
+        .map(|&(u, v, d)| (names_static[u], names_static[v], d))
+        .collect();
+    // Warm caches, then incrementally add edges that update potentials and grow
+    // both `from` and `to` paths, plus a brand-new variable "g".
+    assert_eq!(tied.distance("a", "e", false), Some(16));
+    assert_eq!(tied.distance("a", "e", true), Some(16));
+    for (u, v, d) in [("f", "c", 20_i64), ("e", "g", 7), ("a", "g", 1)] {
+        assert!(tied.grow(u, v, d));
+        all.push((u, v, d));
+    }
+    let out = adjacency(&all);
+    let vars = ["a", "b", "c", "d", "e", "f", "g", "absent"];
+    for before in vars {
+        let paths = longest(&before, &out);
+        for after in vars {
+            for anchor in [false, true] {
+                assert_eq!(
+                    tied.distance(before, after, anchor),
+                    paths.get(&after).copied(),
+                    "{before} -> {after}, anchor {anchor}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn check_or_potentials_matches_positive_cycle_and_produces_feasible_potentials() {
+    let (mut ok_count, mut err_count) = (0, 0);
+    for case in 0..300 {
+        let (variables, edges) = system(case);
+        let cycle = positive_cycle(variables, &edges, 0);
+        let checked = check_or_potentials(variables, &edges, 0);
+        match (cycle, checked) {
+            (Some(expected), Err(got)) => {
+                err_count += 1;
+                assert_eq!(got, expected, "case {case}");
+            }
+            (None, Ok(pot)) => {
+                ok_count += 1;
+                assert_eq!(pot.len(), variables, "case {case}");
+                for &(u, v, d) in &edges {
+                    assert!(
+                        pot[v] - pot[u] >= i128::from(d),
+                        "case {case}: edge ({u}->{v}, {d}) violated by pot"
+                    );
+                }
+            }
+            (c, r) => {
+                panic!("case {case}: mismatch positive_cycle={c:?}, check_or_potentials={r:?}")
+            }
+        }
+    }
+    assert!(ok_count > 50 && err_count > 50, "{ok_count} {err_count}");
 }

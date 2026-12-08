@@ -121,13 +121,35 @@ fn a_pad_under_a_wire_that_continues_a_rail_is_the_rails_while_it_stays_within_i
             ("rail".to_string(), "m1".to_string(), half),
         );
         covered.insert("U".to_string(), ("rail".to_string(), "m1".to_string(), 0));
-        let pad = pad_ways(&tech, &p, &ways, &big, &by_layer, &(held, covered))
-            .expect("a pad")
-            .expect("a larger way");
-        let found: Vec<String> = pad
-            .way_held
+        let holding = (held, covered);
+        let mut layer_cache = LayerCache::new(&tech);
+        let p_layer_id = layer_cache.id(&p.layer);
+        let by_layer_ids: Vec<usize> = by_layer
             .iter()
-            .map(|(way, h)| {
+            .map(|(layer, _)| layer_cache.id(layer))
+            .collect();
+        let mut all_held = holding.0.clone();
+        for (v, (source, layer, _)) in holding.1.iter() {
+            all_held.insert(v.clone(), (source.clone(), layer.clone()));
+        }
+        let pad = pad_ways(
+            &p,
+            p_layer_id,
+            &ways,
+            &big,
+            &by_layer,
+            &by_layer_ids,
+            &mut layer_cache,
+            &holding,
+            &all_held,
+        )
+        .expect("a pad")
+        .expect("a larger way");
+        assert_eq!(pad.same_held, half >= 390, "same_held for half={half}");
+        let found: Vec<String> = pad
+            .ways
+            .iter()
+            .map(|(way, _, h)| {
                 let mut items: Vec<String> =
                     h.iter().map(|(v, (s, l))| format!("{v} {s} {l}")).collect();
                 items.sort();
@@ -402,5 +424,59 @@ fn a_stated_side_holds_each_pad_apart_from_each_shape_by_the_choices_space() {
             reason: "side('v', 'w', 'left of', layer='m1')".into(),
             names: vec!["v".into(), "w".into()],
         }]
+    );
+}
+
+#[test]
+fn near_sides_handles_covered_via_with_way_dependent_holding_and_distance_cache() {
+    // A via V covered by a rail continuation of half-width 300 nm: Way::One
+    // (reach 130) and Way::Y (reach 250 along y) stay inside the rail, while
+    // Way::X (reach 390 along x) extends past it and is no longer held as one
+    // conductor with a same-net wire sourced from that rail.
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let one = Shape::new("m1", Rect::new(-130, -130, 130, 130), "a");
+    let wide_x = Shape::new("m1", Rect::new(-390, -130, 390, 130), "a");
+    let tall_y = Shape::new("m1", Rect::new(-130, -250, 130, 250), "a");
+    let mut of = Ordered::new();
+    of.insert(Way::One, vec![one.clone()]);
+    of.insert(Way::X, vec![wide_x]);
+    of.insert(Way::Y, vec![tall_y]);
+    let mut ways = Ordered::new();
+    ways.insert("V".to_string(), of);
+    let pad = placing::at("V", "V", &one, BTreeSet::from(["V".to_string()]));
+    let rail_wire = placing::fixed("wire", &Shape::new("m1", Rect::new(0, 0, 200, 200), "a"));
+    let mut rail_wire = rail_wire;
+    rail_wire.joins.insert("r".to_string());
+    let other_wire = placing::fixed("other", &Shape::new("m1", Rect::new(0, 0, 200, 200), "b"));
+    let mut sources = Ordered::new();
+    sources.insert("r".to_string(), "rail".to_string());
+    let mut covered = Ordered::new();
+    covered.insert("V".to_string(), ("rail".to_string(), "m1".to_string(), 300));
+    let holding: Holding = (Ordered::new(), covered);
+    let (spaced, clustered) = (Asked::default(), Clusters::default());
+    let given = Near {
+        tech: &tech,
+        ways: &ways,
+        spaced: &spaced,
+        clustered: &clustered,
+        continued: &Ordered::new(),
+        sources: &sources,
+        holding: &holding,
+        pieces: &Ordered::new(),
+        widths: &Default::default(),
+    };
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found = near_sides(&mut c, &[pad, rail_wire, other_wire], &[], &given).expect("near sides");
+    let by_other: HashMap<&str, &BTreeSet<Way>> = found
+        .iter()
+        .map(|n| (n.other.as_ref().expect("other").owner.as_str(), &n.ways))
+        .collect();
+    // Against `wire` (same net, sourced from `rail`): Way::Y stays held
+    // (reach 250 <= 300) so only Way::X needs separation.
+    assert_eq!(by_other.get("wire"), Some(&&BTreeSet::from([Way::X])));
+    // Against `other` (different net): both Way::X and Way::Y need separation.
+    assert_eq!(
+        by_other.get("other"),
+        Some(&&BTreeSet::from([Way::X, Way::Y]))
     );
 }

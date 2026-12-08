@@ -38,7 +38,7 @@ use lowered_rows::Object;
 use metric::Solver;
 use placing::{Expr, Footprint};
 use request::Request;
-use results::{Clusters, Drawn, Way};
+use results::{Clusters, ClustersIndex, Drawn, Way};
 use routing_ir::horizontal;
 use shapes::Shape;
 use spacings::Asked;
@@ -112,13 +112,14 @@ pub fn separated<S: Solver + Clone>(
     space: i128,
     at: Option<(&Rect, &Rect)>,
 ) -> Result<bool, metric::Error> {
-    let mut directions = vec![
+    let all = [
         (&b.x0, &a.x1),
         (&a.x0, &b.x1),
         (&b.y0, &a.y1),
         (&a.y0, &b.y1),
     ];
-    if let Some((r, s)) = at {
+    let mut directions: [(&Expr, &Expr); 4] = all;
+    let count = if let Some((r, s)) = at {
         let gap = |high: i64, low: i64| i128::from(high) - i128::from(low);
         let apart = [
             gap(s.x0, r.x1),
@@ -126,15 +127,20 @@ pub fn separated<S: Solver + Clone>(
             gap(s.y0, r.y1),
             gap(r.y0, s.y1),
         ];
-        directions = directions
-            .into_iter()
-            .zip(apart)
-            .filter(|&(_, by)| by >= space)
-            .map(|(d, _)| d)
-            .collect();
-    }
+        let mut n = 0;
+        for k in 0..4 {
+            if apart[k] >= space {
+                directions[n] = all[k];
+                n += 1;
+            }
+        }
+        n
+    } else {
+        4
+    };
+    let kept = &directions[..count];
     for metric in [false, true] {
-        for &(low, high) in &directions {
+        for &(low, high) in kept {
             if proven(constraints, low, high, space, metric)? {
                 return Ok(true);
             }
@@ -1799,15 +1805,28 @@ pub fn held(
     found
 }
 
-/// The sources of the pins among `joins`.
-fn joined_sources<'a>(
+/// Whether any pin among `joins` has source `target`.
+#[inline]
+fn has_joined_source(
     joins: &BTreeSet<String>,
-    sources: &'a Ordered<String, String>,
-) -> BTreeSet<&'a str> {
-    joins
-        .iter()
-        .filter_map(|j| sources.get(j).map(String::as_str))
-        .collect()
+    sources: &Ordered<String, String>,
+    target: &str,
+) -> bool {
+    !joins.is_empty()
+        && !sources.is_empty()
+        && joins
+            .iter()
+            .any(|j| sources.get(j.as_str()).is_some_and(|s| s == target))
+}
+
+/// Whether `a` and `b` share any join without allocating.
+#[inline]
+fn shares_join(a: &BTreeSet<String>, b: &BTreeSet<String>) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let (small, large) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    small.iter().any(|j| large.contains(j))
 }
 
 /// Whether the separation proof takes `a` and `b` as one conductor, and
@@ -1830,7 +1849,7 @@ pub fn one_conductor(
     held: &Ordered<String, (String, String)>,
     pieces: &Ordered<String, usize>,
 ) -> bool {
-    if a.owner == b.owner || a.joins.intersection(&b.joins).next().is_some() {
+    if a.owner == b.owner || shares_join(&a.joins, &b.joins) {
         return true;
     }
     if a.net != b.net {
@@ -1838,39 +1857,47 @@ pub fn one_conductor(
     }
     // What touches a native terminal is joined, through it, to a wire that
     // continues it.
-    for (f, g) in [(a, b), (b, a)] {
-        if let Some(rail) = continued.get(&f.owner)
-            && joined_sources(&g.joins, sources).contains(rail.as_str())
-        {
-            return true;
+    if !continued.is_empty() {
+        for (f, g) in [(a, b), (b, a)] {
+            if let Some(rail) = continued.get(&f.owner)
+                && has_joined_source(&g.joins, sources, rail)
+            {
+                return true;
+            }
         }
     }
-    if a.layer != b.layer {
+    if a.layer != b.layer || held.is_empty() {
         return false;
     }
     // Two shapes that each meet a pin of a native terminal on its layer
     // stand on its metal, the pin's window holding each end within it: where
     // the pins are of one piece of merged metal, that piece joins them.
-    let on = |f: &Footprint| -> BTreeSet<usize> {
-        f.joins
-            .iter()
-            .filter(|j| sources.contains_key(j.as_str()))
-            .filter(|j| {
-                held.get(j.as_str())
-                    .is_some_and(|(_, layer)| *layer == f.layer)
-            })
-            .filter_map(|j| pieces.get(j.as_str()).copied())
-            .collect()
-    };
-    if !on(a).is_disjoint(&on(b)) {
-        return true;
+    if !a.joins.is_empty() && !b.joins.is_empty() && !sources.is_empty() && !pieces.is_empty() {
+        let piece_of = |j: &str, layer: &str| -> Option<usize> {
+            if !sources.contains_key(j) {
+                return None;
+            }
+            if !held.get(j).is_some_and(|(_, l)| l == layer) {
+                return None;
+            }
+            pieces.get(j).copied()
+        };
+        for ja in &a.joins {
+            if let Some(pa) = piece_of(ja.as_str(), &a.layer)
+                && b.joins
+                    .iter()
+                    .any(|jb| piece_of(jb.as_str(), &b.layer) == Some(pa))
+            {
+                return true;
+            }
+        }
     }
     // A via's pad that a rail holds within it adds no metal to the rail, so
     // it needs no space from what else of its net touches the rail on that
     // layer.
     [(a, b), (b, a)].into_iter().any(|(f, g)| {
         held.get(&f.owner).is_some_and(|(source, layer)| {
-            layer == &f.layer && joined_sources(&g.joins, sources).contains(source.as_str())
+            layer == &f.layer && has_joined_source(&g.joins, sources, source)
         })
     })
 }
@@ -2093,6 +2120,17 @@ pub fn lacks<S: Solver + Clone>(
     // How many pairs lack one: a fill's lack is one for each of its objects.
     let mut pairs = 0;
     let metal = Metal::new(footprints, base_shapes, at);
+    let clustered_idx = clustered.index();
+    let mut layer_spaces = LayerSpaceCache::new(tech);
+    let placed_routed: Vec<OnceCell<Rect>> = vec![OnceCell::new(); footprints.len()];
+    let wide_routed: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); footprints.len()];
+    let placed_rooms: Vec<OnceCell<Rect>> = vec![OnceCell::new(); rooms.len()];
+    let wide_rooms: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); rooms.len()];
+    let routed_layers: Vec<usize> = footprints
+        .iter()
+        .map(|f| layer_spaces.id(&f.layer))
+        .collect();
+    let room_layers: Vec<usize> = rooms.iter().map(|f| layer_spaces.id(&f.layer)).collect();
     for (i, j) in facing(tech, footprints, None)? {
         let (a, b) = (&footprints[i], &footprints[j]);
         let found = if one(a, b) {
@@ -2103,7 +2141,22 @@ pub fn lacks<S: Solver + Clone>(
                 clustered: Some(clustered),
                 ..Separation::default()
             };
-            check_separation(tech, constraints, a, b, at, &given)?
+            check_separation_cached(
+                tech,
+                constraints,
+                a,
+                b,
+                routed_layers[i],
+                routed_layers[j],
+                &placed_routed[i],
+                &placed_routed[j],
+                &wide_routed[i],
+                &wide_routed[j],
+                &mut layer_spaces,
+                Some(&clustered_idx),
+                at,
+                &given,
+            )?
         };
         pairs += usize::from(!found.is_empty());
         lacks.extend(found);
@@ -2147,6 +2200,9 @@ pub fn lacks<S: Solver + Clone>(
         }
         base.push(footprint);
     }
+    let base_layers: Vec<usize> = base.iter().map(|f| layer_spaces.id(&f.layer)).collect();
+    let placed_base: Vec<OnceCell<Rect>> = vec![OnceCell::new(); base.len()];
+    let wide_base: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); base.len()];
     for (i, j) in facing(tech, footprints, Some(&base))? {
         let (a, b) = (&footprints[i], &base[j]);
         let edge = j >= base_shapes.len();
@@ -2185,7 +2241,22 @@ pub fn lacks<S: Solver + Clone>(
             clustered: Some(clustered),
             drawn_before: true,
         };
-        let found = check_separation(tech, constraints, a, b, at, &given)?;
+        let found = check_separation_cached(
+            tech,
+            constraints,
+            a,
+            b,
+            routed_layers[i],
+            base_layers[j],
+            &placed_routed[i],
+            &placed_base[j],
+            &wide_routed[i],
+            &wide_base[j],
+            &mut layer_spaces,
+            Some(&clustered_idx),
+            at,
+            &given,
+        )?;
         pairs += usize::from(!found.is_empty());
         lacks.extend(found);
     }
@@ -2194,6 +2265,8 @@ pub fn lacks<S: Solver + Clone>(
         constraints,
         footprints,
         rooms,
+        &placed_routed,
+        &placed_rooms,
         base_shapes,
         &base[..base_shapes.len()],
         &views,
@@ -2235,7 +2308,28 @@ pub fn lacks<S: Solver + Clone>(
         {
             continue;
         }
-        let found = check_separation(tech, constraints, a, b, at, &given)?;
+        let (b_layer, b_placed, b_wide) = if j < footprints.len() {
+            (routed_layers[j], &placed_routed[j], &wide_routed[j])
+        } else {
+            let k = j - footprints.len();
+            (room_layers[k], &placed_rooms[k], &wide_rooms[k])
+        };
+        let found = check_separation_cached(
+            tech,
+            constraints,
+            a,
+            b,
+            room_layers[i],
+            b_layer,
+            &placed_rooms[i],
+            b_placed,
+            &wide_rooms[i],
+            b_wide,
+            &mut layer_spaces,
+            None,
+            at,
+            &given,
+        )?;
         pairs += usize::from(!found.is_empty());
         lacks.extend(found);
     }
@@ -2252,7 +2346,22 @@ pub fn lacks<S: Solver + Clone>(
             drawn_before: true,
             ..given
         };
-        let found = check_separation(tech, constraints, a, b, at, &given)?;
+        let found = check_separation_cached(
+            tech,
+            constraints,
+            a,
+            b,
+            room_layers[i],
+            base_layers[j],
+            &placed_rooms[i],
+            &placed_base[j],
+            &wide_rooms[i],
+            &wide_base[j],
+            &mut layer_spaces,
+            None,
+            at,
+            &given,
+        )?;
         pairs += usize::from(!found.is_empty());
         lacks.extend(found);
     }
@@ -2295,6 +2404,8 @@ fn deck_plates_lacked<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
     rooms: &[Footprint],
+    placed_routed: &[OnceCell<Rect>],
+    placed_rooms: &[OnceCell<Rect>],
     base_shapes: &[Shape],
     base: &[Footprint],
     views: &[spacing::Shape],
@@ -2326,66 +2437,87 @@ fn deck_plates_lacked<S: Solver + Clone>(
             .iter()
             .map(|(i, part, _)| footprint_of(*i, part))
             .collect();
-        let routed = footprints.iter().map(|f| (f, false));
-        let roomed = rooms.iter().map(|f| (f, true));
-        for (a, room) in routed.chain(roomed).filter(|(f, _)| f.layer == plate.layer) {
-            let r = at(a).map_err(Failed::Layout)?.rect;
+        let routed = footprints
+            .iter()
+            .enumerate()
+            .map(|(idx, f)| (f, &placed_routed[idx], false));
+        let roomed = rooms
+            .iter()
+            .enumerate()
+            .map(|(idx, f)| (f, &placed_rooms[idx], true));
+        for (a, cell, room) in routed
+            .chain(roomed)
+            .filter(|(f, _, _)| f.layer == plate.layer)
+        {
+            let r = rect_once(cell, a, at)?;
             // The reach of the part that the shape continues, if it does:
             // never a room's.
-            let continued = plate
-                .parts
-                .iter()
-                .zip(&parts)
-                .find(|((_, part, reach), p)| {
-                    !room
-                        && !vias.contains(a.owner.as_str())
-                        && one(a, p)
-                        && spacing::continues(&r, part, reach)
-                        && plate.piece.iter().any(|&j| base_shapes[j].rect.touches(&r))
-                })
-                .map(|((_, _, reach), _)| *reach);
+            let continued = if !room && !vias.contains(a.owner.as_str()) {
+                plate
+                    .parts
+                    .iter()
+                    .zip(&parts)
+                    .find(|((_, part, reach), p)| {
+                        spacing::continues(&r, part, reach)
+                            && one(a, p)
+                            && plate.piece.iter().any(|&j| base_shapes[j].rect.touches(&r))
+                    })
+                    .map(|((_, _, reach), _)| *reach)
+            } else {
+                None
+            };
             // Out of the plate's every other reach, or the space from every
             // part.
-            let (gap, against): (i64, Vec<(Footprint, Rect)>) = match continued {
+            match continued {
                 Some(own) => {
                     let owner = &parts[0];
-                    let reaches = plate.reaches.iter().filter(|k| **k != own).map(|reach| {
-                        let held = Footprint {
+                    for reach in plate.reaches.iter().filter(|k| **k != own) {
+                        let b = Footprint {
                             joins: owner.joins.clone(),
                             ..placing::fixed(
                                 &owner.owner,
                                 &Shape::new(&owner.layer, *reach, &owner.net),
                             )
                         };
-                        (held, *reach)
-                    });
-                    (0, reaches.collect())
+                        if separated(constraints, a, &b, 0, Some((&r, reach)))? {
+                            continue;
+                        }
+                        let unseparated = Unseparated {
+                            first: a.owner.clone(),
+                            first_layer: a.layer.clone(),
+                            first_net: a.net.clone(),
+                            second: b.owner.clone(),
+                            second_layer: b.layer.clone(),
+                            second_net: b.net.clone(),
+                            by: By::BottomPlate,
+                            gap: plate.space,
+                            statement: statement.clone(),
+                            one_net: false,
+                        };
+                        lacks.extend(lacked(a, &b, Lacking::Unseparated(unseparated)));
+                    }
                 }
                 None => {
-                    let held = parts
-                        .iter()
-                        .zip(&plate.parts)
-                        .map(|(p, (_, part, _))| (p.clone(), *part));
-                    (plate.space, held.collect())
+                    let gap = i128::from(plate.space);
+                    for (b, (_, part, _)) in parts.iter().zip(&plate.parts) {
+                        if separated(constraints, a, b, gap, Some((&r, part)))? {
+                            continue;
+                        }
+                        let unseparated = Unseparated {
+                            first: a.owner.clone(),
+                            first_layer: a.layer.clone(),
+                            first_net: a.net.clone(),
+                            second: b.owner.clone(),
+                            second_layer: b.layer.clone(),
+                            second_net: b.net.clone(),
+                            by: By::BottomPlate,
+                            gap: plate.space,
+                            statement: statement.clone(),
+                            one_net: false,
+                        };
+                        lacks.extend(lacked(a, b, Lacking::Unseparated(unseparated)));
+                    }
                 }
-            };
-            for (b, s) in against {
-                if separated(constraints, a, &b, gap.into(), Some((&r, &s)))? {
-                    continue;
-                }
-                let unseparated = Unseparated {
-                    first: a.owner.clone(),
-                    first_layer: a.layer.clone(),
-                    first_net: a.net.clone(),
-                    second: b.owner.clone(),
-                    second_layer: b.layer.clone(),
-                    second_net: b.net.clone(),
-                    by: By::BottomPlate,
-                    gap: plate.space,
-                    statement: statement.clone(),
-                    one_net: false,
-                };
-                lacks.extend(lacked(a, &b, Lacking::Unseparated(unseparated)));
             }
         }
     }
@@ -3157,6 +3289,209 @@ pub struct Separation<'a> {
     pub drawn_before: bool,
 }
 
+/// Lazy per-layer cache for `spacing::shapes_space` and `tech.is_conductor`
+/// inside [`lacks`], preserving first-error order by querying `tech` on demand.
+struct LayerSpaceCache<'a> {
+    tech: &'a Tech,
+    ids: HashMap<String, usize>,
+    names: Vec<String>,
+    conductor: Vec<bool>,
+    spaces: HashMap<(usize, usize), i64>,
+}
+
+impl<'a> LayerSpaceCache<'a> {
+    fn new(tech: &'a Tech) -> Self {
+        LayerSpaceCache {
+            tech,
+            ids: HashMap::new(),
+            names: Vec::new(),
+            conductor: Vec::new(),
+            spaces: HashMap::new(),
+        }
+    }
+
+    fn id(&mut self, layer: &str) -> usize {
+        if let Some(&id) = self.ids.get(layer) {
+            return id;
+        }
+        let id = self.names.len();
+        self.names.push(layer.to_string());
+        self.conductor.push(self.tech.is_conductor(layer));
+        self.ids.insert(layer.to_string(), id);
+        id
+    }
+
+    #[inline]
+    fn is_conductor(&self, id: usize) -> bool {
+        self.conductor[id]
+    }
+
+    #[inline]
+    fn shapes_space(&mut self, a: usize, b: usize) -> Result<i64, tech::Error> {
+        let key = if a <= b { (a, b) } else { (b, a) };
+        if let Some(&space) = self.spaces.get(&key) {
+            return Ok(space);
+        }
+        let space = spacing::shapes_space(self.tech, &self.names[a], &self.names[b])?;
+        self.spaces.insert(key, space);
+        Ok(space)
+    }
+}
+
+/// Evaluates `at(f)` once into `cell`, returning its rectangle.
+#[inline]
+fn rect_once(cell: &OnceCell<Rect>, f: &Footprint, at: At) -> Result<Rect, Failed> {
+    if let Some(&rect) = cell.get() {
+        return Ok(rect);
+    }
+    let rect = at(f).map_err(Failed::Layout)?.rect;
+    Ok(*cell.get_or_init(|| rect))
+}
+
+/// Evaluates `tech.wide_space` once into `cell` when `narrowest(rect)` fits in
+/// 64 bits; falls back to `placing::wide_space_of` with the pair's refusal
+/// message when it exceeds 64 bits.
+#[inline]
+fn wide_space_once(
+    cell: &OnceCell<Option<i64>>,
+    tech: &Tech,
+    f: &Footprint,
+    rect: &Rect,
+    what: impl FnOnce() -> String,
+) -> Result<i64, Failed> {
+    if let Some(cached) = cell.get() {
+        return match *cached {
+            Some(space) => Ok(space),
+            None => Ok(placing::wide_space_of(
+                tech,
+                &f.layer,
+                placing::narrowest(rect),
+                what,
+            )?),
+        };
+    }
+    let width = placing::narrowest(rect);
+    let Ok(taken) = i64::try_from(width) else {
+        let _ = cell.set(None);
+        return Ok(placing::wide_space_of(tech, &f.layer, width, what)?);
+    };
+    let space = tech.wide_space(&f.layer, taken)?;
+    let _ = cell.set(Some(space));
+    Ok(space)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_separation_cached<S: Solver + Clone>(
+    tech: &Tech,
+    constraints: &mut Constraints<S>,
+    a: &Footprint,
+    b: &Footprint,
+    la: usize,
+    lb: usize,
+    cell_a: &OnceCell<Rect>,
+    cell_b: &OnceCell<Rect>,
+    wide_a: &OnceCell<Option<i64>>,
+    wide_b: &OnceCell<Option<i64>>,
+    layer_spaces: &mut LayerSpaceCache<'_>,
+    clustered_idx: Option<&ClustersIndex<'_>>,
+    at: At,
+    given: &Separation,
+) -> Result<Vec<Lacked>, Failed> {
+    let mut gap = layer_spaces.shapes_space(la, lb)?;
+    if la != lb && gap == 0 {
+        return Ok(Vec::new());
+    }
+    let (r, s) = (rect_once(cell_a, a, at)?, rect_once(cell_b, b, at)?);
+    let edge = given.edge;
+    if edge && r.contains(&s) {
+        let mut enclosed = true;
+        for (low, high) in [
+            (&b.x0, &a.x0),
+            (&a.x1, &b.x1),
+            (&b.y0, &a.y0),
+            (&a.y1, &b.y1),
+        ] {
+            if !proven(constraints, low, high, 0, true)? {
+                enclosed = false;
+                break;
+            }
+        }
+        if enclosed {
+            return Ok(Vec::new());
+        }
+    }
+    if edge {
+        gap = 0;
+    } else if la == lb && layer_spaces.is_conductor(la) {
+        let what = |f: &Footprint, rect: &Rect| {
+            #[cfg(test)]
+            declared_tests::count(|c| c.labels += 1);
+            format!(
+                "the proof of {} and {}: {}'s {} {rect}",
+                a.owner, b.owner, f.owner, f.layer
+            )
+        };
+        gap = gap
+            .max(wide_space_once(wide_a, tech, a, &r, || what(a, &r))?)
+            .max(wide_space_once(wide_b, tech, b, &s, || what(b, &s))?);
+    }
+    let mut by = By::None;
+    let mut shown = 0;
+    if edge {
+        by = By::TopPlate;
+    }
+    if given.plate > gap {
+        gap = given.plate;
+        (by, shown) = (By::BottomPlate, given.plate);
+    }
+    if !edge && let Some(spaced) = given.spaced {
+        let dist = spacings::least_distance(spaced, a, b);
+        if dist > gap {
+            gap = dist;
+            (by, shown) = (By::Spacing, dist);
+        }
+    }
+    let array = match clustered_idx {
+        Some(idx) if !edge => {
+            if given.drawn_before {
+                idx.before_gap(a, b, None)
+            } else {
+                idx.gap(a, b, None)
+            }
+        }
+        _ => 0,
+    };
+    let array = i64::try_from(array).expect("an arrays' gap held in 64 bits");
+    if array > gap {
+        gap = array;
+        (by, shown) = (By::Array, array);
+    }
+    if separated(constraints, a, b, gap.into(), Some((&r, &s)))? {
+        return Ok(Vec::new());
+    }
+    let statement = match by {
+        By::BottomPlate if a.net == b.net => "whatever the net".to_string(),
+        By::Spacing => given
+            .spaced
+            .and_then(|spaced| spacings::least(spaced, a, b))
+            .map_or_else(String::new, |l| l.by),
+        _ => String::new(),
+    };
+    let unseparated = Unseparated {
+        first: a.owner.clone(),
+        first_layer: a.layer.clone(),
+        first_net: a.net.clone(),
+        second: b.owner.clone(),
+        second_layer: b.layer.clone(),
+        second_net: b.net.clone(),
+        by,
+        gap: shown,
+        statement,
+        one_net: a.net == b.net && !edge,
+    };
+    Ok(lacked(a, b, Lacking::Unseparated(unseparated)))
+}
+
 /// Nothing, if the proof keeps `a` and `b` apart, by the rules or, for two
 /// nets that a spacing keeps apart on their layer, by its distance, or,
 /// for two vias' cuts that the arrays' rule holds apart, by its gap, or a
@@ -3242,18 +3577,12 @@ pub fn check_separation<S: Solver + Clone>(
             statement = "whatever the net".to_string();
         }
     }
-    let least = if edge {
-        None
-    } else {
-        given
-            .spaced
-            .and_then(|spaced| spacings::least(spaced, a, b))
-    };
-    if let Some(least) = least
-        && least.distance > gap
-    {
-        gap = least.distance;
-        (by, shown, statement) = (By::Spacing, least.distance, least.by);
+    if !edge && let Some(spaced) = given.spaced {
+        let dist = spacings::least_distance(spaced, a, b);
+        if dist > gap {
+            gap = dist;
+            (by, shown) = (By::Spacing, dist);
+        }
     }
     let none = BTreeSet::new();
     let array = match given.clustered {
@@ -3272,10 +3601,16 @@ pub fn check_separation<S: Solver + Clone>(
     let array = i64::try_from(array).expect("an arrays' gap held in 64 bits");
     if array > gap {
         gap = array;
-        (by, shown, statement) = (By::Array, array, String::new());
+        (by, shown) = (By::Array, array);
     }
     if separated(constraints, a, b, gap.into(), Some((&r, &s)))? {
         return Ok(Vec::new());
+    }
+    if by == By::Spacing {
+        statement = given
+            .spaced
+            .and_then(|spaced| spacings::least(spaced, a, b))
+            .map_or_else(String::new, |l| l.by);
     }
     let unseparated = Unseparated {
         first: a.owner.clone(),

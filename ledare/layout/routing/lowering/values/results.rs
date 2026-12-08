@@ -29,7 +29,7 @@
 //! are sorted: nothing reads their order. The crate `messages` decodes each
 //! from its message (lowering.proto's `Decision`, `Room` and `Drawn`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use conflicts::Conflict;
 use exact::Ordered;
@@ -99,7 +99,7 @@ impl Clusters {
     /// `tight` held at a room of two here too. Panics where the layer of a
     /// pair that it holds has no gaps, which the decoding refuses.
     pub fn gap(&self, a: &Footprint, b: &Footprint, tight: &BTreeSet<(String, String)>) -> i128 {
-        if a.layer != b.layer || a.owner == b.owner {
+        if self.pairs.is_empty() || a.layer != b.layer || a.owner == b.owner {
             return 0;
         }
         let vias = BTreeSet::from([a.owner.clone(), b.owner.clone()]);
@@ -133,6 +133,9 @@ impl Clusters {
         b: &Footprint,
         tight: &BTreeSet<(String, String)>,
     ) -> i128 {
+        if self.before.is_empty() {
+            return 0;
+        }
         let own = (a.owner.clone(), a.layer.clone());
         let held = match self.before.get(&own) {
             Some(held) => held,
@@ -146,6 +149,44 @@ impl Clusters {
             return past;
         }
         space.into()
+    }
+
+    /// Builds a borrowed, zero-allocation lookup index over this immutable
+    /// [`Clusters`] for tight pair loops (`order_candidates`, `near_sides`,
+    /// `proofs::lacks`).
+    pub fn index(&self) -> ClustersIndex<'_> {
+        let mut pair_layers: Vec<&str> = Vec::new();
+        let mut pairs: HashSet<(&str, &str, &str)> = HashSet::with_capacity(self.pairs.len());
+        for (layer, vias) in &self.pairs {
+            let mut it = vias.iter();
+            if let (Some(first), Some(second), None) = (it.next(), it.next(), it.next()) {
+                if !pair_layers.contains(&layer.as_str()) {
+                    pair_layers.push(layer.as_str());
+                }
+                pairs.insert((layer.as_str(), first.as_str(), second.as_str()));
+            }
+        }
+        let mut before_layers: Vec<&str> = Vec::new();
+        let mut before: HashMap<(&str, &str), &Before> = HashMap::with_capacity(self.before.len());
+        for ((owner, layer), held) in self.before.iter() {
+            if !before_layers.contains(&layer.as_str()) {
+                before_layers.push(layer.as_str());
+            }
+            before.insert((owner.as_str(), layer.as_str()), held);
+        }
+        let tight: HashSet<(&str, &str)> = self
+            .tight
+            .iter()
+            .map(|(o, l)| (o.as_str(), l.as_str()))
+            .collect();
+        ClustersIndex {
+            clusters: self,
+            pair_layers,
+            pairs,
+            before_layers,
+            before,
+            tight,
+        }
     }
 
     /// The rule where each of `choices` with one option takes it (`held`):
@@ -170,8 +211,78 @@ impl Clusters {
         // refuses a supplied pair or before-entry without its layer's gaps.
         *self
             .gaps
-            .get(&layer.to_string())
+            .get(layer)
             .unwrap_or_else(|| panic!("the arrays' rule has no gaps for layer {layer}"))
+    }
+}
+
+/// Borrowed zero-allocation lookup index over an immutable [`Clusters`].
+pub struct ClustersIndex<'a> {
+    clusters: &'a Clusters,
+    pair_layers: Vec<&'a str>,
+    pairs: HashSet<(&'a str, &'a str, &'a str)>,
+    before_layers: Vec<&'a str>,
+    before: HashMap<(&'a str, &'a str), &'a Before>,
+    tight: HashSet<(&'a str, &'a str)>,
+}
+
+impl ClustersIndex<'_> {
+    /// Zero-allocation equivalent of [`Clusters::gap`] with at most one extra
+    /// `(owner, layer)` treated as tight.
+    #[inline]
+    pub fn gap(&self, a: &Footprint, b: &Footprint, extra_tight: Option<(&str, &str)>) -> i128 {
+        if self.pair_layers.is_empty()
+            || a.layer != b.layer
+            || a.owner == b.owner
+            || !self.pair_layers.contains(&a.layer.as_str())
+        {
+            return 0;
+        }
+        let (first, second) = if a.owner < b.owner {
+            (a.owner.as_str(), b.owner.as_str())
+        } else {
+            (b.owner.as_str(), a.owner.as_str())
+        };
+        if !self.pairs.contains(&(a.layer.as_str(), first, second)) {
+            return 0;
+        }
+        let (space, past) = self.clusters.layer_gaps(&a.layer);
+        let pair_a = (a.owner.as_str(), a.layer.as_str());
+        let pair_b = (b.owner.as_str(), b.layer.as_str());
+        if self.tight.contains(&pair_a)
+            || self.tight.contains(&pair_b)
+            || extra_tight == Some(pair_a)
+            || extra_tight == Some(pair_b)
+        {
+            return past;
+        }
+        space.into()
+    }
+
+    /// Zero-allocation equivalent of [`Clusters::before_gap`] with at most one
+    /// extra `(owner, layer)` treated as tight.
+    #[inline]
+    pub fn before_gap(
+        &self,
+        a: &Footprint,
+        b: &Footprint,
+        extra_tight: Option<(&str, &str)>,
+    ) -> i128 {
+        if self.before_layers.is_empty() || !self.before_layers.contains(&a.layer.as_str()) {
+            return 0;
+        }
+        let own = (a.owner.as_str(), a.layer.as_str());
+        let Some(held) = self.before.get(&own) else {
+            return 0;
+        };
+        if (b.layer != a.layer && !b.layer.is_empty()) || !held.holders.contains(&b.owner) {
+            return 0;
+        }
+        let (space, past) = self.clusters.layer_gaps(&a.layer);
+        if held.crowded || self.tight.contains(&own) || extra_tight == Some(own) {
+            return past;
+        }
+        space.into()
     }
 }
 

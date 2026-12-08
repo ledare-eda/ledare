@@ -19,6 +19,8 @@
 //! input (decisions/routing.md, "The lowering's requests and its results
 //! ... are messages ...").
 
+use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 
 use constraints::Constraints;
@@ -26,7 +28,7 @@ use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use metric::Solver;
 use placing::{Expr, Footprint, PieceWidths, Wide};
-use results::{Clusters, Way};
+use results::{Clusters, ClustersIndex, Way};
 use shapes::Shape;
 use spacings::Asked;
 use statements::Relation;
@@ -110,18 +112,27 @@ impl From<placing::Wider> for Error {
 /// The least that `low` can stand above `high` by the differences: how far
 /// apart they are at the nearest, None where nothing bounds it, which is
 /// under every gap (`under`).
-fn nearest<S: Solver + Clone>(
+fn nearest_cached<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     low: &Expr,
     high: &Expr,
+    cache: &mut Option<Option<i128>>,
 ) -> Result<Option<i128>, Error> {
-    let (a, b, _) = constraints.unpinned(&high.variable, &low.variable, 0);
+    let (a, b, _) = constraints.unpinned_refs(&high.variable, &low.variable, 0);
     let pinned = |v: &str| i128::from(constraints.pinned.get(v).copied().unwrap_or(0));
     let shift = pinned(&low.variable) - pinned(&high.variable);
     if a == b {
         return Ok(Some(low.offset - high.offset + shift));
     }
-    let Some(least) = constraints.distance(&a, &b)? else {
+    let dist = match *cache {
+        Some(cached) => cached,
+        None => {
+            let found = constraints.distance(a, b)?;
+            *cache = Some(found);
+            found
+        }
+    };
+    let Some(least) = dist else {
         return Ok(None);
     };
     Ok(Some(least + shift + low.offset - high.offset))
@@ -141,17 +152,19 @@ pub type Holding = (
     Ordered<String, (String, String, i64)>,
 );
 
+/// What rails hold each via pad on a layer, keyed by via name.
+type HeldMap = Ordered<String, (String, String)>;
+
 /// A pad of a via whose cuts the solve chooses, as `near_sides` reads it:
 /// the ways of its cuts that make it larger than its one cut, each with its
-/// box about the via's point; the pad at its largest; the layers that the
-/// rules keep a space from it on; each way's pad about the via's point; and
-/// what the proof takes the rails to hold where that way is taken.
-struct Pad {
-    larger: Ordered<Way, Rect>,
+/// pad about the via's point and what the proof takes the rails to hold where
+/// that way is taken; the pad at its largest; and the layers that the rules
+/// keep a space from it on.
+struct Pad<'a> {
     big: Footprint,
     layers: Vec<String>,
-    way_pads: Ordered<Way, Footprint>,
-    way_held: Ordered<Way, Ordered<String, (String, String)>>,
+    ways: Vec<(Way, Footprint, Cow<'a, HeldMap>)>,
+    same_held: bool,
 }
 
 /// The rectangle that bounds `shapes`' on `layer`; every way of a via's
@@ -169,55 +182,139 @@ enum Of {
     Base(usize),
 }
 
+/// Lazy per-layer cache for `spacing::layer_space` and `tech.is_conductor`
+/// inside [`near_sides`].
+struct LayerCache<'a> {
+    tech: &'a Tech,
+    ids: HashMap<String, usize>,
+    names: Vec<String>,
+    conductor: Vec<bool>,
+    spaces: HashMap<(usize, usize), i64>,
+}
+
+impl<'a> LayerCache<'a> {
+    fn new(tech: &'a Tech) -> Self {
+        LayerCache {
+            tech,
+            ids: HashMap::new(),
+            names: Vec::new(),
+            conductor: Vec::new(),
+            spaces: HashMap::new(),
+        }
+    }
+
+    fn id(&mut self, layer: &str) -> usize {
+        if let Some(&id) = self.ids.get(layer) {
+            return id;
+        }
+        let id = self.names.len();
+        self.names.push(layer.to_string());
+        self.conductor.push(self.tech.is_conductor(layer));
+        self.ids.insert(layer.to_string(), id);
+        id
+    }
+
+    #[inline]
+    fn is_conductor(&self, id: usize) -> bool {
+        self.conductor[id]
+    }
+
+    #[inline]
+    fn layer_space(&mut self, a: usize, b: usize) -> Result<i64, tech::Error> {
+        let key = if a <= b { (a, b) } else { (b, a) };
+        if let Some(&space) = self.spaces.get(&key) {
+            return Ok(space);
+        }
+        let space = spacing::layer_space(self.tech, &self.names[a], &self.names[b])?;
+        self.spaces.insert(key, space);
+        Ok(space)
+    }
+}
+
+/// Evaluates `tech.wide_space(&f.layer, widths.width(f))` once into `cell`
+/// when the width fits in 64 bits; falls back to `placing::wide_space_of` with
+/// the pair's message on overflow.
+#[inline]
+fn wide_space_cached(
+    cell: &OnceCell<Option<i64>>,
+    tech: &Tech,
+    widths: &PieceWidths,
+    f: &Footprint,
+    what: impl FnOnce() -> String,
+) -> Result<i64, Error> {
+    if let Some(cached) = cell.get() {
+        return match *cached {
+            Some(space) => Ok(space),
+            None => Ok(placing::wide_space_of(
+                tech,
+                &f.layer,
+                widths.width(f),
+                what,
+            )?),
+        };
+    }
+    let width = widths.width(f);
+    let Ok(taken) = i64::try_from(width) else {
+        let _ = cell.set(None);
+        return Ok(placing::wide_space_of(tech, &f.layer, width, what)?);
+    };
+    let space = tech.wide_space(&f.layer, taken)?;
+    let _ = cell.set(Some(space));
+    Ok(space)
+}
+
 /// `p`, a pad of a via whose cuts the solve chooses, as `near_sides` reads
 /// it; None where no way makes it larger than its one cut.
-fn pad_ways(
-    tech: &Tech,
+#[allow(clippy::too_many_arguments)]
+fn pad_ways<'a>(
     p: &Footprint,
+    p_layer_id: usize,
     ways: &Ordered<String, Ordered<Way, Vec<Shape>>>,
     largest: &Footprint,
     by_layer: &Ordered<String, Vec<Of>>,
+    by_layer_ids: &[usize],
+    layer_cache: &mut LayerCache<'_>,
     holding: &Holding,
-) -> Result<Option<Pad>, Error> {
+    all_held: &'a HeldMap,
+) -> Result<Option<Pad<'a>>, Error> {
     let of = ways.get(p.owner.as_str()).expect("a choice's via's ways");
     let one = bounding_on(of.get(&Way::One).expect("a via's one cut"), &p.layer);
-    let mut larger: Ordered<Way, Rect> = Ordered::new();
+    let mut larger: Vec<(Way, Rect)> = Vec::new();
     for (way, pads) in of.iter() {
         if *way == Way::One {
             continue;
         }
         let found = bounding_on(pads, &p.layer);
         if found != one {
-            larger.insert(*way, found);
+            larger.push((*way, found));
         }
     }
     if larger.is_empty() {
         return Ok(None);
     }
     let mut layers = vec![p.layer.clone()];
-    for (layer, _) in by_layer.iter() {
-        if *layer != p.layer && spacing::layer_space(tech, &p.layer, layer)? != 0 {
+    for ((layer, _), &other_id) in by_layer.iter().zip(by_layer_ids) {
+        if other_id != p_layer_id && layer_cache.layer_space(p_layer_id, other_id)? != 0 {
             layers.push(layer.clone());
         }
     }
     let (held, covered) = holding;
+    let own_covered = covered
+        .get(p.owner.as_str())
+        .filter(|(_, layer, _)| *layer == p.layer);
     // Each larger way's pad, about the via's point, and what the proof
     // takes the rails to hold as it stands: a pad that a wire continuing a
     // rail covers is the rail's metal while it stays within the wire.
-    let mut way_pads = Ordered::new();
-    let mut way_held = Ordered::new();
-    for (way, b) in larger.iter() {
-        way_pads.insert(
-            *way,
-            placing::at(
-                &p.owner,
-                &p.owner,
-                &Shape::new(&p.layer, *b, &p.net),
-                p.joins.clone(),
-            ),
+    let mut way_entries = Vec::with_capacity(larger.len());
+    let mut same_held = true;
+    for (way, b) in larger {
+        let pad_fp = placing::at(
+            &p.owner,
+            &p.owner,
+            &Shape::new(&p.layer, b, &p.net),
+            p.joins.clone(),
         );
-        let mut found = held.clone();
-        for (v, (source, layer, half)) in covered.iter() {
+        let exceeds_own = own_covered.is_some_and(|(_, _, half)| {
             let reach = [
                 -i128::from(b.x0),
                 i128::from(b.x1),
@@ -227,18 +324,27 @@ fn pad_ways(
             .into_iter()
             .max()
             .expect("four sides");
-            if *v != p.owner || reach <= i128::from(*half) || *layer != p.layer {
-                found.insert(v.clone(), (source.clone(), layer.clone()));
+            reach > i128::from(*half)
+        });
+        let found = if exceeds_own {
+            same_held = false;
+            let mut custom = held.clone();
+            for (v, (source, layer, _)) in covered.iter() {
+                if *v != p.owner || *layer != p.layer {
+                    custom.insert(v.clone(), (source.clone(), layer.clone()));
+                }
             }
-        }
-        way_held.insert(*way, found);
+            Cow::Owned(custom)
+        } else {
+            Cow::Borrowed(all_held)
+        };
+        way_entries.push((way, pad_fp, found));
     }
     Ok(Some(Pad {
-        larger,
         big: largest.clone(),
         layers,
-        way_pads,
-        way_held,
+        ways: way_entries,
+        same_held,
     }))
 }
 
@@ -280,15 +386,37 @@ pub fn near_sides<S: Solver + Clone>(
     given: &Near<'_>,
 ) -> Result<Vec<NearPair>, Error> {
     let mut by_layer: Ordered<String, Vec<Of>> = Ordered::new();
-    for (i, f) in footprints.iter().enumerate() {
-        by_layer
-            .setdefault(f.layer.clone(), Vec::new)
-            .push(Of::Routed(i));
-    }
-    for (j, (f, _)) in base.iter().enumerate() {
-        by_layer
-            .setdefault(f.layer.clone(), Vec::new)
-            .push(Of::Base(j));
+    let mut layer_cache = LayerCache::new(given.tech);
+    let routed_layer_ids: Vec<usize> = footprints
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            by_layer
+                .setdefault(f.layer.clone(), Vec::new)
+                .push(Of::Routed(i));
+            layer_cache.id(&f.layer)
+        })
+        .collect();
+    let base_layer_ids: Vec<usize> = base
+        .iter()
+        .enumerate()
+        .map(|(j, (f, _))| {
+            by_layer
+                .setdefault(f.layer.clone(), Vec::new)
+                .push(Of::Base(j));
+            layer_cache.id(&f.layer)
+        })
+        .collect();
+    let by_layer_ids: Vec<usize> = by_layer
+        .iter()
+        .map(|(layer, _)| layer_cache.id(layer))
+        .collect();
+    let wide_routed: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); footprints.len()];
+    let wide_base: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); base.len()];
+    let clustered_idx = given.clustered.index();
+    let mut all_held = given.holding.0.clone();
+    for (v, (source, layer, _)) in given.holding.1.iter() {
+        all_held.insert(v.clone(), (source.clone(), layer.clone()));
     }
     // Each choice pad's largest, about its point, for its shape near
     // another's.
@@ -315,22 +443,46 @@ pub fn near_sides<S: Solver + Clone>(
             continue;
         }
         let big = largest[i].as_ref().expect("a choice pad's largest");
-        let Some(pad) = pad_ways(given.tech, p, given.ways, big, &by_layer, given.holding)? else {
+        let Some(pad) = pad_ways(
+            p,
+            routed_layer_ids[i],
+            given.ways,
+            big,
+            &by_layer,
+            &by_layer_ids,
+            &mut layer_cache,
+            given.holding,
+            &all_held,
+        )?
+        else {
             continue;
         };
         for layer in &pad.layers {
             for &q in by_layer.get(layer.as_str()).into_iter().flatten() {
-                let other = match q {
-                    Of::Routed(k) => largest[k].as_ref(),
-                    Of::Base(_) => None,
+                let (other, drawn, q_layer_id, q_wide) = match q {
+                    Of::Routed(k) => (
+                        largest[k].as_ref(),
+                        None,
+                        routed_layer_ids[k],
+                        &wide_routed[k],
+                    ),
+                    Of::Base(j) => (None, Some(&base[j].1), base_layer_ids[j], &wide_base[j]),
                 };
-                let drawn = match q {
-                    Of::Base(j) => Some(&base[j].1),
-                    Of::Routed(_) => None,
-                };
-                if let Some(near) =
-                    near_pair(constraints, p, footprint(q), other, drawn, &pad, given)?
-                    && let Some(near) = opened(constraints, near)?
+                if let Some(near) = near_pair(
+                    constraints,
+                    p,
+                    footprint(q),
+                    routed_layer_ids[i],
+                    q_layer_id,
+                    &wide_routed[i],
+                    q_wide,
+                    other,
+                    drawn,
+                    &pad,
+                    given,
+                    &mut layer_cache,
+                    &clustered_idx,
+                )? && let Some(near) = opened(constraints, near)?
                 {
                     found.push(near);
                 }
@@ -348,49 +500,94 @@ pub fn near_sides<S: Solver + Clone>(
 /// rules keep no space between them, a relation proves them apart, or no
 /// way brings the pad near. `q`'s width for its wide metal's space is
 /// refused past the 64 bits in which the rules take it.
+#[allow(clippy::too_many_arguments)]
 fn near_pair<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     p: &Footprint,
     q: &Footprint,
+    p_layer_id: usize,
+    q_layer_id: usize,
+    p_wide: &OnceCell<Option<i64>>,
+    q_wide: &OnceCell<Option<i64>>,
     largest: Option<&Footprint>,
     drawn: Option<&Shape>,
-    pad: &Pad,
+    pad: &Pad<'_>,
     given: &Near<'_>,
+    layer_cache: &mut LayerCache<'_>,
+    clustered_idx: &ClustersIndex<'_>,
 ) -> Result<Option<NearPair>, Error> {
     let tech = given.tech;
-    let mut apart: BTreeSet<Way> = pad.larger.iter().map(|(w, _)| *w).collect();
+    let mut apart_idx: [usize; 3] = [0; 3];
+    let mut apart_len = 0_usize;
     // A shape drawn before the routing of another net is kept from every
     // way; one of the pad's net, as a routed shape, from the ways that the
     // proof doesn't take as one conductor with it.
     if drawn.is_none() || q.net == p.net {
-        apart = pad
-            .larger
-            .iter()
-            .map(|(w, _)| *w)
-            .filter(|w| {
-                !proofs::one_conductor(
-                    pad.way_pads.get(w).expect("a way's pad"),
+        if p.owner == q.owner {
+            return Ok(None);
+        }
+        if pad.same_held {
+            let (_, w_pad, w_held) = &pad.ways[0];
+            if proofs::one_conductor(
+                w_pad,
+                q,
+                given.continued,
+                given.sources,
+                w_held.as_ref(),
+                given.pieces,
+            ) {
+                return Ok(None);
+            }
+            for idx in 0..pad.ways.len() {
+                apart_idx[apart_len] = idx;
+                apart_len += 1;
+            }
+        } else {
+            for (idx, (_, w_pad, w_held)) in pad.ways.iter().enumerate() {
+                if !proofs::one_conductor(
+                    w_pad,
                     q,
                     given.continued,
                     given.sources,
-                    pad.way_held.get(w).expect("a way's rails"),
+                    w_held.as_ref(),
                     given.pieces,
-                )
-            })
-            .collect();
-        if apart.is_empty() {
-            return Ok(None);
+                ) {
+                    apart_idx[apart_len] = idx;
+                    apart_len += 1;
+                }
+            }
+            if apart_len == 0 {
+                return Ok(None);
+            }
+        }
+    } else {
+        for idx in 0..pad.ways.len() {
+            apart_idx[apart_len] = idx;
+            apart_len += 1;
         }
     }
-    let gap = gap(
-        tech,
-        given.spaced,
-        given.clustered,
-        given.widths,
-        p,
-        q,
-        drawn.is_some(),
-    )?;
+    let mut base_gap = layer_cache.layer_space(p_layer_id, q_layer_id)?;
+    if p_layer_id == q_layer_id && layer_cache.is_conductor(p_layer_id) {
+        let what = || {
+            format!(
+                "{}'s pads near {} ({}, {})",
+                p.owner, q.owner, q.layer, q.net
+            )
+        };
+        base_gap = base_gap
+            .max(wide_space_cached(q_wide, tech, given.widths, q, what)?)
+            .max(wide_space_cached(p_wide, tech, given.widths, p, what)?);
+    }
+    let spaced_dist = spacings::least_distance(given.spaced, p, q);
+    if spaced_dist > base_gap {
+        base_gap = spaced_dist;
+    }
+    let own = Some((p.owner.as_str(), p.layer.as_str()));
+    let gap = i128::from(base_gap).max(if drawn.is_some() {
+        clustered_idx.before_gap(p, q, own)
+    } else {
+        clustered_idx.gap(p, q, own)
+    });
     if gap == 0 {
         return Ok(None);
     }
@@ -407,25 +604,27 @@ fn near_pair<S: Solver + Clone>(
     }
     // Near wherever the differences let the two stand, the other at its
     // largest: each of the pad's ways that may come near it wherever the
-    // solve places them, by its own pad.
+    // solve places them, by its own pad. All way pads of one via share the
+    // same coordinate variables, so cache the four variable-pair distances
+    // across ways.
     let other = largest.unwrap_or(q);
     let mut close = BTreeSet::new();
-    for way in &apart {
-        let w = pad.way_pads.get(way).expect("a way's pad");
-        let mut near = true;
-        for (pad_low, pad_high, other_low, other_high) in [
-            (&w.x0, &w.x1, &other.x0, &other.x1),
-            (&w.y0, &w.y1, &other.y0, &other.y1),
-        ] {
-            // Near only where it comes within the gap on both axes, both
-            // ways: the first distance that doesn't settles it.
-            if !under(nearest(constraints, pad_low, other_high)?, gap)
-                || !under(nearest(constraints, other_low, pad_high)?, gap)
-            {
-                near = false;
-                break;
-            }
-        }
+    let mut dist_cache: [Option<Option<i128>>; 4] = [None; 4];
+    for &idx in &apart_idx[..apart_len] {
+        let (way, w, _) = &pad.ways[idx];
+        let near = under(
+            nearest_cached(constraints, &w.x0, &other.x1, &mut dist_cache[0])?,
+            gap,
+        ) && under(
+            nearest_cached(constraints, &other.x0, &w.x1, &mut dist_cache[1])?,
+            gap,
+        ) && under(
+            nearest_cached(constraints, &w.y0, &other.y1, &mut dist_cache[2])?,
+            gap,
+        ) && under(
+            nearest_cached(constraints, &other.y0, &w.y1, &mut dist_cache[3])?,
+            gap,
+        );
         if near {
             close.insert(*way);
         }
@@ -467,26 +666,26 @@ pub fn opened<S: Solver + Clone>(
     let grid = i128::from(constraints.grid);
     let mut open = Vec::new();
     for (j, d) in pair.sides.iter().enumerate() {
-        let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+        let (a, b, units) = constraints.unpinned_refs(&d.before, &d.after, d.distance);
         if a == b {
             if units > 0 {
                 continue; // the differences rule this side out
             }
             return Ok(None);
         }
-        let back = constraints.distance(&b, &a)?;
+        let back = constraints.distance(b, a)?;
         if back.is_some_and(|back| back + units * grid > 0) {
             continue; // the differences rule this side out
         }
-        let least = constraints.distance(&a, &b)?;
+        let least = constraints.distance(a, b)?;
         if least.is_some_and(|low| units - floor_div_wide(low, grid) <= 0) {
             // It stands on this side wherever the differences let it.
             return Ok(None);
         }
         open.push(Open {
             side: j,
-            before: a,
-            after: b,
+            before: a.to_string(),
+            after: b.to_string(),
             units,
             least,
         });
@@ -515,28 +714,47 @@ pub fn gap(
 ) -> Result<i128, Error> {
     let mut gap = spacing::layer_space(tech, &p.layer, &q.layer)?;
     if p.layer == q.layer && tech.is_conductor(&p.layer) {
-        let what = format!(
-            "{}'s pads near {} ({}, {})",
-            p.owner, q.owner, q.layer, q.net
-        );
+        let what = || {
+            format!(
+                "{}'s pads near {} ({}, {})",
+                p.owner, q.owner, q.layer, q.net
+            )
+        };
         // `q` at its width, its piece's where its layer reads pieces, and
         // the pad at its piece's there, as a stub of a wide plate keeps the
         // plate's space; a pad's own width, its one cut's, is narrow.
         gap = gap
-            .max(placing::wide_space(tech, &q.layer, widths.width(q), &what)?)
-            .max(placing::wide_space(tech, &p.layer, widths.width(p), &what)?);
+            .max(placing::wide_space_of(
+                tech,
+                &q.layer,
+                widths.width(q),
+                what,
+            )?)
+            .max(placing::wide_space_of(
+                tech,
+                &p.layer,
+                widths.width(p),
+                what,
+            )?);
     }
-    if let Some(least) = spacings::least(spaced, p, q)
-        && least.distance > gap
-    {
-        gap = least.distance;
+    let spaced_dist = spacings::least_distance(spaced, p, q);
+    if spaced_dist > gap {
+        gap = spaced_dist;
     }
-    let own = BTreeSet::from([(p.owner.clone(), p.layer.clone())]);
-    Ok(i128::from(gap).max(if drawn {
-        clustered.before_gap(p, q, &own)
+    let array = if drawn {
+        if clustered.before.is_empty() {
+            0
+        } else {
+            let own = BTreeSet::from([(p.owner.clone(), p.layer.clone())]);
+            clustered.before_gap(p, q, &own)
+        }
+    } else if clustered.pairs.is_empty() {
+        0
     } else {
+        let own = BTreeSet::from([(p.owner.clone(), p.layer.clone())]);
         clustered.gap(p, q, &own)
-    }))
+    };
+    Ok(i128::from(gap).max(array))
 }
 
 /// `p`'s pad on each side of `q`, `gap` apart, for `why` (`sides_of`): left

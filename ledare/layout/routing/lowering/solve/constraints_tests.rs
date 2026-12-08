@@ -3156,3 +3156,78 @@ fn a_decided_point_is_drawn_where_its_choices_share_budgets_that_no_option_domin
         .collect();
     assert_eq!(taken, expected);
 }
+
+#[test]
+fn self_distance_returns_zero_when_feasible_and_checks_positive_cycle() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "a", 10, "a after origin");
+    add(&mut c, "a", "b", 15, "b after a");
+    assert_eq!(c.distance("a", "a"), Ok(Some(0)));
+    assert_eq!(c.distance("unknown", "unknown"), Ok(Some(0)));
+    // Close a positive cycle (b - a >= 15 and a - b >= -10 -> 0 >= 5).
+    // Even a self-distance query must report the cycle rather than short-circuiting.
+    add(&mut c, "b", "a", -10, "a near b");
+    assert!(matches!(
+        c.distance("a", "a"),
+        Err(Error::Constraint { .. })
+    ));
+}
+
+#[test]
+fn redundant_edge_add_keeps_edges_and_still_detects_later_strengthening() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "a", "b", 20, "first");
+    // Warm `tied` so `still_checked` runs on subsequent `add` calls.
+    assert_eq!(c.distance("a", "b"), Ok(Some(20)));
+    let before_edges = c.edges.len();
+    // Adding weaker or equal edges allocates no new edge and preserves distance.
+    add(&mut c, "a", "b", 10, "weaker");
+    add(&mut c, "a", "b", 20, "equal");
+    assert_eq!(c.edges.len(), before_edges);
+    assert_eq!(c.distance("a", "b"), Ok(Some(20)));
+    // Strengthening updates the distance and closing a back-edge tie or cycle
+    // still takes effect cleanly.
+    add(&mut c, "a", "b", 35, "stronger");
+    assert_eq!(c.edges.len(), before_edges);
+    assert_eq!(c.distance("a", "b"), Ok(Some(35)));
+    add(&mut c, "b", "a", -35, "tied back");
+    assert_eq!(c.distance("b", "a"), Ok(Some(-35)));
+    add(&mut c, "b", "a", -30, "positive cycle");
+    assert!(matches!(
+        c.distance("a", "b"),
+        Err(Error::Constraint { .. })
+    ));
+}
+
+#[test]
+fn borrowed_unpinned_and_apart_refs_match_owned_helpers() {
+    let mut c = constraints(5, &[("p", 100), ("q", 250)]);
+    add(&mut c, "$zero", "x", 50, "x >= 50");
+    add(&mut c, "x", "y", 25, "y >= x + 25");
+    for (a, b, d) in [
+        ("p", "q", 12),
+        ("p", "x", -7),
+        ("x", "q", 33),
+        ("x", "y", 0),
+        ("y", "x", -100),
+    ] {
+        let owned = c.unpinned(a, b, d);
+        let borrowed = c.unpinned_refs(a, b, d);
+        assert_eq!(
+            (borrowed.0, borrowed.1, borrowed.2),
+            (owned.0.as_str(), owned.1.as_str(), owned.2),
+            "unpinned ({a}, {b}, {d})"
+        );
+        let apart_owned = c.apart(a, b);
+        let apart_borrowed = c.apart_refs(a, b);
+        assert_eq!(
+            (apart_borrowed.0, apart_borrowed.1, apart_borrowed.2),
+            (
+                apart_owned.0.as_str(),
+                apart_owned.1.as_str(),
+                apart_owned.2
+            ),
+            "apart ({a}, {b})"
+        );
+    }
+}

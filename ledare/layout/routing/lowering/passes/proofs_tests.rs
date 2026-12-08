@@ -3564,3 +3564,85 @@ fn an_objects_joints_are_its_own_pieces_pins_and_their_accesses_landings() {
         assert!(joints(name).is_empty(), "{name}: {:?}", joints(name));
     }
 }
+
+#[test]
+fn one_conductor_zero_alloc_paths_cover_joins_continued_held_and_pieces() {
+    let mut continued = Ordered::new();
+    continued.insert("cont_wire".to_string(), "rail_src".to_string());
+    let mut sources = Ordered::new();
+    sources.insert("pin_rail".to_string(), "rail_src".to_string());
+    sources.insert("pin_other".to_string(), "other_src".to_string());
+    sources.insert("p1".to_string(), "cell.p1".to_string());
+    sources.insert("p2".to_string(), "cell.p2".to_string());
+    sources.insert("p3".to_string(), "cell.p3".to_string());
+    let mut held = Ordered::new();
+    held.insert(
+        "held_via".to_string(),
+        ("rail_src".to_string(), "m1".to_string()),
+    );
+    held.insert("p1".to_string(), ("cell.p1".to_string(), "m2".to_string()));
+    held.insert("p2".to_string(), ("cell.p2".to_string(), "m2".to_string()));
+    held.insert("p3".to_string(), ("cell.p3".to_string(), "m2".to_string()));
+    let mut pieces: Ordered<String, usize> = Ordered::new();
+    pieces.insert("p1".to_string(), 0);
+    pieces.insert("p2".to_string(), 0);
+    pieces.insert("p3".to_string(), 1);
+    let check =
+        |a: &Footprint, b: &Footprint| one_conductor(a, b, &continued, &sources, &held, &pieces);
+    // Shared join with asymmetric join-set sizes.
+    let small_j = fixed_box("a", "m1", "n", (0, 0, 100, 100), &["j2"]);
+    let big_j = fixed_box("b", "m1", "n", (0, 0, 100, 100), &["j0", "j1", "j2", "j3"]);
+    assert!(check(&small_j, &big_j));
+    assert!(check(&big_j, &small_j));
+    // Continued wire joined to rail pin in both directions, rejected for wrong source.
+    let cont = fixed_box("cont_wire", "m1", "n", (0, 0, 100, 100), &[]);
+    let on_rail = fixed_box("seg", "m1", "n", (0, 0, 100, 100), &["pin_rail"]);
+    let off_rail = fixed_box("seg", "m1", "n", (0, 0, 100, 100), &["pin_other"]);
+    assert!(check(&cont, &on_rail));
+    assert!(check(&on_rail, &cont));
+    assert!(!check(&cont, &off_rail));
+    // Held via matches on m1, not on m2.
+    let hv_m1 = fixed_box("held_via", "m1", "n", (0, 0, 100, 100), &[]);
+    let hv_m2 = fixed_box("held_via", "m2", "n", (0, 0, 100, 100), &[]);
+    let on_rail_m2 = fixed_box("seg", "m2", "n", (0, 0, 100, 100), &["pin_rail"]);
+    assert!(check(&hv_m1, &on_rail));
+    assert!(check(&on_rail, &hv_m1));
+    assert!(!check(&hv_m2, &on_rail_m2));
+    // Piece connectivity on m2 (same piece joins, different piece or layer does not).
+    let p1 = fixed_box("u", "m2", "n", (0, 0, 100, 100), &["p1"]);
+    let p2 = fixed_box("v", "m2", "n", (500, 0, 600, 100), &["p2"]);
+    let p3 = fixed_box("w", "m2", "n", (900, 0, 1000, 100), &["p3"]);
+    let p1_m3 = fixed_box("u", "m3", "n", (0, 0, 100, 100), &["p1"]);
+    let p2_m3 = fixed_box("v", "m3", "n", (500, 0, 600, 100), &["p2"]);
+    assert!(check(&p1, &p2));
+    assert!(check(&p2, &p1));
+    assert!(!check(&p1, &p3));
+    assert!(!check(&p1_m3, &p2_m3));
+    // Different nets never join distinct owners.
+    let net_a = fixed_box("u", "m2", "n1", (0, 0, 100, 100), &["p1"]);
+    let net_b = fixed_box("v", "m2", "n2", (500, 0, 600, 100), &["p2"]);
+    assert!(!check(&net_a, &net_b));
+}
+
+#[test]
+fn separated_with_point_filters_directions_without_false_positives() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    let a = fixed_box("a", "m1", "x", (0, 0, 100, 100), &[]);
+    let b_overlap = fixed_box("b", "m1", "y", (50, 50, 150, 150), &[]);
+    let b_right = fixed_box("b", "m1", "y", (200, 0, 300, 100), &[]);
+    let b_diag = fixed_box("b", "m1", "y", (200, 200, 300, 300), &[]);
+    let r_a = Rect::new(0, 0, 100, 100);
+    let r_overlap = Rect::new(50, 50, 150, 150);
+    let r_right = Rect::new(200, 0, 300, 100);
+    let r_diag = Rect::new(200, 200, 300, 300);
+    // Overlapping boxes are unseparated with or without `at`.
+    assert!(!separated(&mut c, &a, &b_overlap, 100, None).unwrap());
+    assert!(!separated(&mut c, &a, &b_overlap, 100, Some((&r_a, &r_overlap))).unwrap());
+    // Separated along x (and diagonally) holds both with and without `at`.
+    assert!(separated(&mut c, &a, &b_right, 100, None).unwrap());
+    assert!(separated(&mut c, &a, &b_right, 100, Some((&r_a, &r_right))).unwrap());
+    assert!(separated(&mut c, &a, &b_diag, 100, Some((&r_a, &r_diag))).unwrap());
+    // When `at` reports overlapping rectangles, `separated` checks 0 directions
+    // even if footprints would otherwise be separated.
+    assert!(!separated(&mut c, &a, &b_right, 100, Some((&r_a, &r_overlap))).unwrap());
+}
