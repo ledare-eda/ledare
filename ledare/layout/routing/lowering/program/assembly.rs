@@ -1607,6 +1607,13 @@ fn near_pairs<S: Solver + Clone>(
         &read.continued,
     );
     let pieces = proofs::pin_pieces(&read.terminals, &read.base_shapes, &[]).0;
+    let rail_sides = proofs::rail_sides(
+        read.request,
+        &read.graph,
+        &read.runs,
+        &read.terminals,
+        &sources,
+    );
     let widths = assembled.order_spaces.widths.clone();
     let given = sides::Near {
         tech: read.tech,
@@ -1617,6 +1624,7 @@ fn near_pairs<S: Solver + Clone>(
         sources: &sources,
         holding: &holding,
         pieces: &pieces,
+        rail_sides: &rail_sides,
         widths: &widths,
     };
     let mut found = sides::near_sides(

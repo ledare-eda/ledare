@@ -1810,18 +1810,145 @@ fn joined_sources<'a>(
         .collect()
 }
 
+/// Which side of a rail a perpendicular run enters it from (`RailSide`):
+/// `Low` (below a horizontal rail, or left of an upright one, its high end
+/// pinned within the rail) or `High` (above a horizontal rail, or right of
+/// an upright one, its low end pinned within the rail).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RailSide {
+    Low,
+    High,
+}
+
+/// One rail that a perpendicular straight run meets at an end on the rail's
+/// layer (`RailEntry`): the rail's source, its layer, and the side from
+/// which the run enters it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RailEntry {
+    pub source: String,
+    pub layer: String,
+    pub side: RailSide,
+}
+
+/// The rail entries of each straight run that meets a rail's pin at an end
+/// on the rail's layer, perpendicular to the rail (`RailSides`), by the
+/// run's owner (its first segment's name).
+pub type RailSides = Ordered<String, Vec<RailEntry>>;
+
+/// For each straight run of `runs` that meets a rail of `request`
+/// (`Rows::rails`) at its low or high end on the rail's layer and
+/// perpendicular to the rail, the rail's source, layer and entry side
+/// (`rail_sides`).
+///
+/// A rail pin's window holds each end cap at it within the rail's rectangle
+/// (`graph_footprints::window`): a vertical run whose low end is pinned on a
+/// horizontal rail stays above the rail's bottom edge (`RailSide::High`),
+/// while one whose high end is pinned on it stays below its top edge
+/// (`RailSide::Low`), both within the rail's span along `x`; for an upright
+/// rail (`upright == true`) and a horizontal run, the same holds with `x`
+/// and `y` swapped. A run that passes through a rail pin at an interior
+/// point only, or a run parallel to the rail, is not recorded: it may
+/// protrude on both sides or form an unshielded corner at the rail's end. A
+/// run bridging two rails records both ends, one entry per rail.
+pub fn rail_sides(
+    request: &Request,
+    graph: &Graph,
+    runs: &[Vec<Segment>],
+    terminals: &Ordered<String, Shape>,
+    sources: &Ordered<String, String>,
+) -> RailSides {
+    let mut found = Ordered::new();
+    let Some(native) = request.placed.native_rows.as_ref() else {
+        return found;
+    };
+    let rails: HashMap<&str, (&str, bool)> = native
+        .rails()
+        .map(|(rail, upright)| (rail.name.as_str(), (rail.shape.layer.as_str(), upright)))
+        .collect();
+    if rails.is_empty() {
+        return found;
+    }
+    let alias: HashMap<&str, &str> = graph
+        .nodes
+        .iter()
+        .map(|n| match &n.kind {
+            Some(Kind::Via(via)) if via.at.is_some() => {
+                (via.name.as_str(), via.at.as_deref().expect("its pin"))
+            }
+            _ => (name(n), name(n)),
+        })
+        .collect();
+    let rail_of = |endpoint: &str, layer: &str| -> Option<(&str, bool)> {
+        let pin = *alias.get(endpoint).unwrap_or(&endpoint);
+        let source = sources.get(pin)?;
+        let &(rail_layer, upright) = rails.get(source.as_str())?;
+        if rail_layer != layer {
+            return None;
+        }
+        if !terminals.get(pin).is_some_and(|t| t.layer == layer) {
+            return None;
+        }
+        Some((source.as_str(), upright))
+    };
+    for run in runs {
+        let Some(first) = run.first() else {
+            continue;
+        };
+        let last = run.last().expect("non-empty run");
+        let layer = first.layer.as_str();
+        if !run
+            .iter()
+            .all(|s| s.layer == layer && s.direction == first.direction)
+        {
+            continue;
+        }
+        let (low_end, high_end) = match first.direction.as_known() {
+            Some(Direction::RIGHT | Direction::UP) => (&first.start, &last.end),
+            Some(Direction::LEFT | Direction::DOWN) => (&last.end, &first.start),
+            Some(Direction::DIRECTION_UNSPECIFIED) | None => continue,
+        };
+        let horiz = horizontal(first);
+        let mut entries = Vec::new();
+        if let Some((source, upright)) = rail_of(low_end, layer)
+            && horiz == upright
+        {
+            entries.push(RailEntry {
+                source: source.to_string(),
+                layer: layer.to_string(),
+                side: RailSide::High,
+            });
+        }
+        if let Some((source, upright)) = rail_of(high_end, layer)
+            && horiz == upright
+        {
+            entries.push(RailEntry {
+                source: source.to_string(),
+                layer: layer.to_string(),
+                side: RailSide::Low,
+            });
+        }
+        if !entries.is_empty() {
+            found.insert(first.name.clone(), entries);
+        }
+    }
+    found
+}
+
 /// Whether the separation proof takes `a` and `b` as one conductor, and
 /// so doesn't hold them apart (`one_conductor`): shapes of one object, or
 /// that meet at a point of the graph (their joins); and of one net, what
 /// touches a native terminal and a wire that continues it, a via's pad
 /// that a rail holds within it and what else of its net touches the rail
-/// on that layer, and two shapes on a layer that each meet a pin of a
-/// native terminal on it, or a via at one, whose ends the pin's window
-/// holds within the terminal's metal, where the two pins are of one piece
-/// of merged metal (`pieces`, [`pin_pieces`]), which joins them, as two
-/// columns that stand on one cell's pin are. `sources` are the graph's
-/// pins' sources, `held` the vias whose pads a rail holds and the
-/// terminals' pins ([`held`]).
+/// on that layer, two shapes on a layer that each meet a pin of a native
+/// terminal on it, or a via at one, whose ends the pin's window holds
+/// within the terminal's metal, where the two pins are of one piece of
+/// merged metal (`pieces`, [`pin_pieces`]), which joins them, as two
+/// columns that stand on one cell's pin are, and two perpendicular runs on
+/// a rail's layer that end at pins of the same rail from opposite sides
+/// (`rail_sides`, [`rail_sides`]), where the rail's metal joins them and
+/// keeps their external shafts on opposite sides of the rail. `sources` are
+/// the graph's pins' sources, `held` the vias whose pads a rail holds and
+/// the terminals' pins ([`held`]).
 pub fn one_conductor(
     a: &Footprint,
     b: &Footprint,
@@ -1829,6 +1956,7 @@ pub fn one_conductor(
     sources: &Ordered<String, String>,
     held: &Ordered<String, (String, String)>,
     pieces: &Ordered<String, usize>,
+    rail_sides: &RailSides,
 ) -> bool {
     if a.owner == b.owner || a.joins.intersection(&b.joins).next().is_some() {
         return true;
@@ -1863,6 +1991,19 @@ pub fn one_conductor(
             .collect()
     };
     if !on(a).is_disjoint(&on(b)) {
+        return true;
+    }
+    // Two perpendicular runs on a rail's layer that end at pins of the same
+    // rail from opposite sides stay on opposite sides of the rail outside it,
+    // with the rail's metal joining them and covering any gap between them.
+    if let (Some(a_entries), Some(b_entries)) = (rail_sides.get(&a.owner), rail_sides.get(&b.owner))
+        && a_entries.iter().any(|ae| {
+            ae.layer == a.layer
+                && b_entries
+                    .iter()
+                    .any(|be| be.source == ae.source && be.layer == b.layer && be.side != ae.side)
+        })
+    {
         return true;
     }
     // A via's pad that a rail holds within it adds no metal to the rail, so

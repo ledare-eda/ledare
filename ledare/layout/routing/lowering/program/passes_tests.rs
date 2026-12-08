@@ -12568,4 +12568,152 @@ mod over_cells {
             "{x0} {y0} {x1} {y1}"
         );
     }
+
+    #[test]
+    fn opposing_straps_on_a_default_height_rail_lower_while_same_side_stay_spaced() {
+        // A 360 nm tap rail on gf180mcuD (m1 width 230 -> 240 nm, space
+        // 230 nm): opposing vertical straps cannot separate in y inside the
+        // rail (360 < 240 + 240 + 230), and at 0, 100, and 300 nm x offsets
+        // they cannot separate in x either. All three lower cleanly through
+        // the full pipeline (open_orders, solve, realization, proofs::lacks),
+        // with no `$pad_join` fill between them because the rail covers their
+        // region. Two same-side straps from above remain separated by m1
+        // space: refused when pinned 70 nm apart, and spaced >= 230 nm apart
+        // when their pins allow movement.
+        use request_testing::graph::segment::Direction::{self, DOWN, LEFT};
+        use request_testing::{descriptor, rail_rows, request_pin, shape};
+        type ContactSpec<'a> = (&'a str, [i64; 4]);
+        type StrapSpec<'a> = (&'a str, &'a str, &'a str, Direction);
+        let build = |contacts: &[ContactSpec<'_>], straps: &[StrapSpec<'_>]| {
+            let mut m = bare(&["vss"]);
+            m.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+            rail_rows(&mut m, -180, 180);
+            let rail_shape = shape("m1", "vss", rect(-1000, -180, 1000, 180));
+            m.placed.get_or_insert_default().shapes.push(rail_shape);
+            for &(cname, [x0, y0, x1, y1]) in contacts {
+                let s = shape("m1", "vss", rect(x0, y0, x1, y1));
+                m.pins.push(request_pin(cname, s.clone()));
+                m.placed.get_or_insert_default().shapes.push(s);
+                graph(&mut m).nodes.push(pin(cname, cname, NativeArea::OFF));
+            }
+            for &(sname, from, rpin, dir) in straps {
+                graph(&mut m)
+                    .nodes
+                    .push(pin(rpin, "tap.rail", NativeArea::OFF));
+                graph(&mut m)
+                    .segments
+                    .push(segment(sname, "m1", from, rpin, dir, 0, false));
+            }
+            m
+        };
+        // Opposing straps: aligned (0 nm), overlapping (100 nm), and facing
+        // across a 70 nm horizontal gap (300 nm) — all lower cleanly.
+        for dx in [0, 100, 300] {
+            let m = build(
+                &[
+                    ("c_top", [0, 800, 230, 1200]),
+                    ("c_bot", [dx, -1200, dx + 230, -800]),
+                ],
+                &[
+                    ("s_top", "c_top", "r_top", DOWN),
+                    ("s_bot", "c_bot", "r_bot", UP),
+                ],
+            );
+            let d = drawn(&m);
+            let (tx0, ty0, tx1, _) = box_of(&d, "s_top", "m1");
+            let (bx0, _, bx1, by1) = box_of(&d, "s_bot", "m1");
+            assert_eq!((tx0, tx1), (0, 230), "dx={dx}");
+            assert_eq!((bx0, bx1), (dx, dx + 230), "dx={dx}");
+            assert!(ty0 >= -180 && by1 <= 180, "dx={dx}: ty0={ty0} by1={by1}");
+            assert!(
+                !d.shapes.iter().any(|s| s.owner.starts_with("$pad_join")),
+                "dx={dx}: rail covers the junction so no fill is emitted"
+            );
+        }
+        // Same-side straps pinned 70 nm apart in x (300 - 230 < 230 nm):
+        // must fail (not treated as one conductor).
+        let crowded = build(
+            &[
+                ("c_top1", [0, 800, 230, 1200]),
+                ("c_top2", [300, 800, 530, 1200]),
+            ],
+            &[
+                ("s_top1", "c_top1", "r_top1", DOWN),
+                ("s_top2", "c_top2", "r_top2", DOWN),
+            ],
+        );
+        assert!(
+            first_of(&crowded).is_err(),
+            "same-side straps 70 nm apart must fail"
+        );
+        // Same-side straps with room to move in x: must be kept >= 230 nm apart.
+        let movable = build(
+            &[
+                ("c_top1", [0, 800, 800, 1200]),
+                ("c_top2", [0, 800, 800, 1200]),
+            ],
+            &[
+                ("s_top1", "c_top1", "r_top1", DOWN),
+                ("s_top2", "c_top2", "r_top2", DOWN),
+            ],
+        );
+        let d = drawn(&movable);
+        let (ax0, _, ax1, _) = box_of(&d, "s_top1", "m1");
+        let (bx0, _, bx1, _) = box_of(&d, "s_top2", "m1");
+        let x_gap = (bx0 - ax1).max(ax0 - bx1);
+        assert!(
+            x_gap >= 230,
+            "same-side straps must stay spaced: gap={x_gap}"
+        );
+
+        // Upright rail pin (sky130A, 340 nm wide, m1 width 140 nm, space
+        // 140 nm -> 140 + 140 + 140 = 420 > 340): opposing horizontal straps
+        // lower cleanly both aligned (dy = 0) and offset (dy = 100).
+        for dy in [0, 100] {
+            let mut m = bare(&["vss"]);
+            let rail_shape = shape("m1", "vss", rect(-170, -1000, 170, 1000));
+            *m.placed
+                .get_or_insert_default()
+                .native_rows
+                .get_or_insert_default() = placed::Rows {
+                rows: vec![placed::Row {
+                    name: "cells".into(),
+                    envelope: buffa::MessageField::some(rect(-170, -1000, 170, 1000)),
+                    contacts: vec![placed::Contact {
+                        name: "cells.X.vss".into(),
+                        shape: buffa::MessageField::some(rail_shape.clone()),
+                        region: buffa::MessageField::some(rect(-170, -1000, 170, 1000)),
+                        kind: buffa::EnumValue::from(placed::contact::Kind::RAIL),
+                        upright: true,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            m.pins.push(request_pin("cells.X.vss", rail_shape.clone()));
+            m.placed.get_or_insert_default().shapes.push(rail_shape);
+            for (cname, (x0, y0, x1, y1)) in [
+                ("c_l", (-1000, 0, -600, 140)),
+                ("c_r", (600, dy, 1000, dy + 140)),
+            ] {
+                let s = shape("m1", "vss", rect(x0, y0, x1, y1));
+                m.pins.push(request_pin(cname, s.clone()));
+                m.placed.get_or_insert_default().shapes.push(s);
+                graph(&mut m).nodes.push(pin(cname, cname, NativeArea::OFF));
+            }
+            graph(&mut m).nodes.extend([
+                pin("r_l", "cells.X.vss", NativeArea::OFF),
+                pin("r_r", "cells.X.vss", NativeArea::OFF),
+            ]);
+            graph(&mut m).segments.extend([
+                segment("s_l", "m1", "c_l", "r_l", RIGHT, 0, false),
+                segment("s_r", "m1", "c_r", "r_r", LEFT, 0, false),
+            ]);
+            let d = drawn(&m);
+            let (_, _, lx1, _) = box_of(&d, "s_l", "m1");
+            let (rx0, _, _, _) = box_of(&d, "s_r", "m1");
+            assert!(lx1 <= 170 && rx0 >= -170, "dy={dy}: lx1={lx1} rx0={rx0}");
+        }
+    }
 }

@@ -1149,7 +1149,10 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
     let none = Ordered::new();
     let held = Ordered::new();
     let pieces = Ordered::new();
-    let one = |a: &Footprint, b: &Footprint| one_conductor(a, b, &none, &none, &held, &pieces);
+    let rail_sides = Ordered::new();
+    let one = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &none, &none, &held, &pieces, &rail_sides)
+    };
     let relation = |lack: &Lack| {
         Ok(vec![order(
             Direction::LEFT_TO_RIGHT,
@@ -2017,5 +2020,111 @@ fn kept_spaces_reads_each_objects_spaces_once_for_each_layer() {
         answer.is_ok() && offers.len() > 300 * 20,
         "{}",
         offers.len()
+    );
+}
+
+#[test]
+fn opposing_rail_straps_need_no_order_while_same_side_straps_still_do() {
+    // Three vertical m1 straps landing on one default-height (360 nm) tap
+    // rail: top1 and top2 enter from above, bot enters from below.
+    // order_candidates must offer no order between opposing straps (top1/bot
+    // or top2/bot) while still offering an order to keep the two same-side
+    // straps (top1/top2) apart by m1 min_space.
+    use request_testing::graph::segment::Direction::{DOWN, UP};
+    use request_testing::{junction, rail_rows};
+    let mut m = first("gf180mcuD");
+    rail_rows(&mut m, -180, 180);
+    let req = request(&m);
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
+    let rail_rect = Rect::new(-1000, -180, 1000, 180);
+    let graph = Graph {
+        nodes: vec![
+            pin("r_top1", "tap.rail", NativeArea::OFF),
+            pin("r_top2", "tap.rail", NativeArea::OFF),
+            pin("r_bot", "tap.rail", NativeArea::OFF),
+            junction("j_top1", "m1", false),
+            junction("j_top2", "m1", false),
+            junction("j_bot", "m1", false),
+        ],
+        ..Default::default()
+    };
+    let mut terminals = Ordered::new();
+    let mut sources = Ordered::new();
+    for p in ["r_top1", "r_top2", "r_bot"] {
+        terminals.insert(p.into(), Shape::new("m1", rail_rect, "vss"));
+        sources.insert(p.into(), "tap.rail".into());
+    }
+    let runs = vec![
+        vec![segment("top1", "m1", "j_top1", "r_top1", DOWN, 240, false)],
+        vec![segment("top2", "m1", "j_top2", "r_top2", DOWN, 240, false)],
+        vec![segment("bot", "m1", "j_bot", "r_bot", UP, 240, false)],
+    ];
+    let rail_sides = proofs::rail_sides(&req, &graph, &runs, &terminals, &sources);
+    let none = Ordered::new();
+    let held = Ordered::new();
+    let pieces = proofs::pin_pieces(&terminals, &[Shape::new("m1", rail_rect, "vss")], &[]).0;
+    let one = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &none, &sources, &held, &pieces, &rail_sides)
+    };
+    let relation = |lack: &Lack| {
+        Ok(vec![order(
+            Direction::LEFT_TO_RIGHT,
+            [&lack.first, &lack.second],
+            &["m1"],
+        )])
+    };
+    let footprints = [
+        at(
+            "top1",
+            "top1",
+            &Shape::new("m1", Rect::new(0, -60, 240, 800), "vss"),
+            BTreeSet::from(["r_top1".into(), "j_top1".into()]),
+        ),
+        at(
+            "top2",
+            "top2",
+            &Shape::new("m1", Rect::new(100, -60, 340, 800), "vss"),
+            BTreeSet::from(["r_top2".into(), "j_top2".into()]),
+        ),
+        at(
+            "bot",
+            "bot",
+            &Shape::new("m1", Rect::new(0, -800, 240, 60), "vss"),
+            BTreeSet::from(["r_bot".into(), "j_bot".into()]),
+        ),
+    ];
+    let mut cs = Constraints::new(tech.grid(), &[], metric::Native);
+    let (forced, choices) = order_candidates(
+        &mut cs,
+        &footprints,
+        &[],
+        &[],
+        &Candidating {
+            tech: &tech,
+            ways: &Ordered::new(),
+            room_ways: &Ordered::new(),
+            spaced: &Asked::default(),
+            clustered: &Clusters::default(),
+            one: &one,
+            given: &[],
+            relations: &relation,
+            run_ends: &Ordered::new(),
+            places: &places(&[("top1", 0), ("top2", 1), ("bot", 2)]),
+            objects: &Ordered::new(),
+            extents: &Ordered::new(),
+            object_joints: &Ordered::new(),
+            widths: &PieceWidths::default(),
+            deck: &[],
+            vias: &BTreeSet::new(),
+        },
+    )
+    .unwrap();
+    assert!(choices.is_empty());
+    assert_eq!(
+        forced,
+        vec![SpatialOrder {
+            own: true,
+            ..order(Direction::LEFT_TO_RIGHT, ["top1", "top2"], &["m1"])
+        }]
     );
 }
