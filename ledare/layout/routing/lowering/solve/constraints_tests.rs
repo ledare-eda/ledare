@@ -3231,3 +3231,75 @@ fn borrowed_unpinned_and_apart_refs_match_owned_helpers() {
         );
     }
 }
+
+#[test]
+fn self_distance_initializes_tied_so_alternating_adds_stay_incremental() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "a", 10, "a after origin");
+    add(&mut c, "a", "b", 15, "b after a");
+    assert!(c.tied.is_none());
+    assert_eq!(c.distance("a", "a"), Ok(Some(0)));
+    assert!(c.differences_checked);
+    assert!(
+        c.tied.is_some(),
+        "first self-distance query must initialize Tied"
+    );
+    // Alternating `add` with `distance(x, x)` must keep `tied` warm and
+    // `differences_checked` true rather than rechecking from scratch.
+    for i in 0..10 {
+        let from = format!("v{i}");
+        let to = format!("v{}", i + 1);
+        add(&mut c, &from, &to, 5, "chain step");
+        assert!(
+            c.differences_checked && c.tied.is_some(),
+            "step {i} lost incremental tied state"
+        );
+        assert_eq!(c.distance(&to, &to), Ok(Some(0)));
+        assert!(c.differences_checked && c.tied.is_some());
+    }
+    assert_eq!(c.distance("v0", "v10"), Ok(Some(50)));
+}
+
+#[test]
+fn growing_reuses_checked_witness_and_matches_distance() {
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "a", 10, "a >= 10");
+    add(&mut c, "a", "b", 20, "b >= a + 20");
+    add(&mut c, "b", "c", 15, "c >= b + 15");
+    assert!(c.potentials.is_none());
+    c.check_differences().expect("feasible");
+    assert!(
+        c.potentials.is_some(),
+        "check_differences should retain feasible potentials"
+    );
+
+    let mut g = c.growing().expect("growing from checked witness");
+    for (u, v) in [
+        ("$zero", "c"),
+        ("a", "c"),
+        ("c", "a"),
+        ("a", "a"),
+        ("unknown", "unknown"),
+    ] {
+        for anchor in [false, true] {
+            assert_eq!(
+                g.distance(u, v, anchor),
+                c.distance(u, v).expect("distance"),
+                "{u} -> {v} (anchor={anchor})"
+            );
+        }
+    }
+
+    // Adding a reflection introduces a new variable not in any difference edge;
+    // potentials must invalidate cleanly so later `growing()` stays sound.
+    c.reflected_about("a", "b", "mid", "sym", &[], "");
+    assert!(c.potentials.is_none());
+    let mut g2 = c.growing().expect("growing after reflected_about");
+    assert_eq!(g2.distance("$zero", "c", false), Some(45));
+
+    // Cold `growing()` also checks for positive cycles and reports them.
+    let mut bad = constraints(5, &[]);
+    add(&mut bad, "x", "y", 10, "y >= x + 10");
+    add(&mut bad, "y", "x", 5, "x >= y + 5");
+    assert!(matches!(bad.growing(), Err(Error::Constraint { .. })));
+}

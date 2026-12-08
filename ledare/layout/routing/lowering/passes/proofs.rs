@@ -1873,7 +1873,8 @@ pub fn one_conductor(
     // stand on its metal, the pin's window holding each end within it: where
     // the pins are of one piece of merged metal, that piece joins them.
     if !a.joins.is_empty() && !b.joins.is_empty() && !sources.is_empty() && !pieces.is_empty() {
-        let piece_of = |j: &str, layer: &str| -> Option<usize> {
+        let layer = a.layer.as_str();
+        let piece_of = |j: &str| -> Option<usize> {
             if !sources.contains_key(j) {
                 return None;
             }
@@ -1882,11 +1883,36 @@ pub fn one_conductor(
             }
             pieces.get(j).copied()
         };
-        for ja in &a.joins {
-            if let Some(pa) = piece_of(ja.as_str(), &a.layer)
-                && b.joins
+        let (small, large) = if a.joins.len() <= b.joins.len() {
+            (&a.joins, &b.joins)
+        } else {
+            (&b.joins, &a.joins)
+        };
+        if small.len() <= 8 {
+            let mut small_pieces = [0_usize; 8];
+            let mut count = 0_usize;
+            for j in small {
+                if let Some(p) = piece_of(j.as_str())
+                    && !small_pieces[..count].contains(&p)
+                {
+                    small_pieces[count] = p;
+                    count += 1;
+                }
+            }
+            if count > 0
+                && large.iter().any(|j| {
+                    piece_of(j.as_str()).is_some_and(|p| small_pieces[..count].contains(&p))
+                })
+            {
+                return true;
+            }
+        } else {
+            let small_pieces: HashSet<usize> =
+                small.iter().filter_map(|j| piece_of(j.as_str())).collect();
+            if !small_pieces.is_empty()
+                && large
                     .iter()
-                    .any(|jb| piece_of(jb.as_str(), &b.layer) == Some(pa))
+                    .any(|j| piece_of(j.as_str()).is_some_and(|p| small_pieces.contains(&p)))
             {
                 return true;
             }

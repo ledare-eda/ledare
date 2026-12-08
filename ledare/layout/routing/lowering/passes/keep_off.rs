@@ -2030,16 +2030,19 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
     /// `Constraints::distance` refuses it.
     fn most(&mut self, a: &str, b: &str) -> Result<Option<i128>, Error> {
         let count = self.count;
+        let need_paths = self.paths.is_none();
         let closure = self.closure(count)?;
         let (a, b, offset) = closure.apart(a, b);
         if a == b {
             return Ok(Some(-offset));
         }
-        closure.check_differences()?;
-        let edges = &self.closures[&count].edges;
-        let paths = self
-            .paths
-            .get_or_insert_with(|| Growing::new(edges.iter().map(as_difference)));
+        if need_paths {
+            let grown = closure.growing()?;
+            self.paths = Some(grown);
+        } else {
+            closure.check_differences()?;
+        }
+        let paths = self.paths.as_mut().expect("paths");
         Ok(paths
             .distance(&b, &a, constraints::anchored(&a))
             .map(|h| -h - offset))

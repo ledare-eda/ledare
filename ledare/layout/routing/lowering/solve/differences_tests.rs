@@ -452,8 +452,9 @@ fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
 #[test]
 fn a_search_with_negative_chains_does_not_go_quadratic() {
     // The 4000-node negative chain that triggers quadratic relaxations in
-    // plain SPFA completes in linear O(E) relaxations with Johnson feasible
-    // potentials and Dijkstra, answering Some(None) well inside default work.
+    // plain SPFA completes in linear O(E) work with component-local potentials
+    // and Dijkstra, answering Some(None) well inside default work both cold
+    // and with precomputed witness potentials.
     let count = 4000;
     let names: Vec<String> = (1..=count).map(|i| format!("v{i}")).collect();
     let mut edges: Vec<(String, String, i64)> = (1..=count)
@@ -467,14 +468,39 @@ fn a_search_with_negative_chains_does_not_go_quadratic() {
     assert_eq!(tied.distance_once("s", "a", false), Some(None));
     let spent = before_work - tied.work;
     assert!(
-        spent <= edges.len(),
-        "spent {spent} > {} edges",
+        spent <= 5 * edges.len(),
+        "cold spent {spent} > 5 * {} edges",
         edges.len()
     );
     assert_eq!(tied.classes.kept(), 0);
     assert_eq!(
         tied.distance("s", names[count - 1].as_str(), false),
         Some(-(count as i128) - 1)
+    );
+
+    // With precomputed potentials (as `Constraints::distance` builds `Tied`),
+    // a single `distance_once` scans at most E edges.
+    let mut all_names: Vec<String> = vec!["s".into(), "a".into(), "b".into()];
+    all_names.extend(names.iter().cloned());
+    let name_refs: Vec<&String> = all_names.iter().collect();
+    let idx: HashMap<&str, usize> = all_names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.as_str(), i))
+        .collect();
+    let indexed: Vec<(usize, usize, i64)> = edges
+        .iter()
+        .map(|(u, v, d)| (idx[u.as_str()], idx[v.as_str()], *d))
+        .collect();
+    let potentials = check_or_potentials(all_names.len(), &indexed, 0).expect("feasible");
+    let mut warm = Tied::from_indexed(&name_refs, &indexed, &potentials);
+    let before_warm = warm.work;
+    assert_eq!(warm.distance_once("s", "a", false), Some(None));
+    let warm_spent = before_warm - warm.work;
+    assert!(
+        warm_spent <= edges.len(),
+        "warm spent {warm_spent} > {} edges",
+        edges.len()
     );
 }
 
@@ -1157,19 +1183,32 @@ fn the_tight_edges_hold_the_points_at_the_least_that_every_point_enumerates() {
 #[test]
 fn potential_repair_charges_incremental_work_budget() {
     // `$zero -> v0` feeding a 4,000-edge zero-weight chain plus a disconnected
-    // warmed component `a -> b`: strengthening `$zero -> v0` triggers potential
-    // repair along the chain, which must charge against `Tied`'s incremental
-    // work budget rather than scanning 4,000 edges per grow indefinitely.
+    // warmed component `a -> b`: when built with precomputed witness potentials
+    // (as `Constraints::distance` builds `Tied`), strengthening `$zero -> v0`
+    // triggers potential repair along the chain, which must charge against
+    // `Tied`'s incremental work budget rather than scanning 4,000 edges per
+    // grow indefinitely.
     let chain_len = 4_000;
-    let mut edges: Vec<(String, String, i64)> = Vec::with_capacity(chain_len + 2);
-    edges.push(("$zero".into(), "v0".into(), 1));
-    for i in 0..chain_len {
-        edges.push((format!("v{i}"), format!("v{}", i + 1), 0));
+    let mut names: Vec<String> = Vec::with_capacity(chain_len + 4);
+    names.push("$zero".into());
+    for i in 0..=chain_len {
+        names.push(format!("v{i}"));
     }
-    edges.push(("a".into(), "b".into(), 1));
-    let mut tied = Tied::new(&edges);
+    names.push("a".into());
+    names.push("b".into());
+    let name_refs: Vec<&String> = names.iter().collect();
+    let mut indexed: Vec<(usize, usize, i64)> = Vec::with_capacity(chain_len + 2);
+    indexed.push((0, 1, 1));
+    for i in 0..chain_len {
+        indexed.push((1 + i, 2 + i, 0));
+    }
+    let a_idx = chain_len + 2;
+    let b_idx = chain_len + 3;
+    indexed.push((a_idx, b_idx, 1));
+    let potentials = check_or_potentials(names.len(), &indexed, 0).expect("feasible");
+    let mut tied = Tied::from_indexed(&name_refs, &indexed, &potentials);
     assert_eq!(tied.distance("a", "b", false), Some(1));
-    assert!(tied.classes.pot_ready);
+    assert!(tied.classes.pot_valid.iter().all(|&v| v));
 
     let mut exhausted_at = None;
     for step in 2..=chain_len as i64 + 1 {
@@ -1183,7 +1222,7 @@ fn potential_repair_charges_incremental_work_budget() {
         step < 200,
         "expected budget exhaustion well before 4,000 strengthens, got step {step}"
     );
-    assert!(!tied.classes.pot_ready);
+    assert!(tied.classes.pot_valid.iter().all(|&v| !v));
     assert_eq!(tied.classes.kept(), 0);
     // Retained edges still produce exact distances once potentials rebuild.
     let tail = format!("v{chain_len}");
@@ -1191,8 +1230,26 @@ fn potential_repair_charges_incremental_work_budget() {
         tied.distance("$zero", tail.as_str(), false),
         Some(i128::from(step))
     );
-    assert!(tied.classes.pot_ready);
+    assert!(tied.classes.pot_valid[tied.at["$zero"].0]);
+    assert!(!tied.classes.pot_valid[tied.at["a"].0]);
     assert_eq!(tied.distance("a", "b", false), Some(1));
+    assert!(tied.classes.pot_valid[tied.at["a"].0]);
+
+    // Conversely, when constructed cold without witness potentials and only
+    // `a -> b` is queried, the disconnected chain stays uninitialized so
+    // strengthening `$zero -> v0` inspects zero edges.
+    let edges: Vec<(String, String, i64)> = indexed
+        .iter()
+        .map(|&(u, v, d)| (names[u].clone(), names[v].clone(), d))
+        .collect();
+    let mut cold = Tied::new(&edges);
+    assert_eq!(cold.distance("a", "b", false), Some(1));
+    let visits_before = cold.classes.edge_visits;
+    for step in 2..=200 {
+        assert!(cold.grow("$zero", "v0", step));
+    }
+    assert_eq!(cold.classes.edge_visits, visits_before);
+    assert_eq!(cold.distance("$zero", tail.as_str(), false), Some(200));
 }
 
 #[test]
@@ -1494,4 +1551,189 @@ fn check_or_potentials_matches_bellman_ford_and_eager_margin_history_rotation() 
     let got_cycle = got.expect_err("positive 2-cycle must fail");
     assert_eq!(Some(got_cycle.clone()), bf);
     assert_eq!(Some(got_cycle), eager);
+}
+
+#[test]
+fn cold_growing_query_is_component_local_and_linear_on_reverse_chain() {
+    // 4,096-vertex reverse-indexed chain (`v_i -> v_{i-1}` of weight 1) with
+    // zero-weight leaf edges (`v_i -> leaf_i`) plus a disconnected 1-edge
+    // query `q0 -> q1`. Plain global SPFA visits 16,777,217 edges on the first
+    // query; component-local Tarjan SCC + topological relaxation touches only
+    // `q0 -> q1` for the disconnected query and is O(E) even on the chain.
+    let n = 4_096;
+    let mut edges: Vec<(String, String, i64)> = Vec::with_capacity(2 * n);
+    for i in 0..n {
+        edges.push((format!("v{i}"), format!("leaf{i}"), 0));
+    }
+    for i in 1..n {
+        edges.push((format!("v{i}"), format!("v{}", i - 1), 1));
+    }
+    edges.push(("q0".into(), "q1".into(), 7));
+
+    let mut growing = Growing::new(edges.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(growing.inner.edge_visits, 0);
+
+    // Querying the disconnected 1-edge component must NOT touch the chain.
+    assert_eq!(growing.distance("q0", "q1", false), Some(7));
+    assert!(
+        growing.inner.edge_visits <= 16,
+        "disconnected 1-edge query visited {} edges",
+        growing.inner.edge_visits
+    );
+    assert!(!growing.inner.pot_valid[growing.index["v0"]]);
+
+    // Querying the reverse-indexed 4,096-vertex chain itself stays strictly
+    // linear O(E) (Tarjan SCC + topological relaxation), not quadratic.
+    let visits_before_chain = growing.inner.edge_visits;
+    let start = format!("v{}", n - 1);
+    assert_eq!(
+        growing.distance(start.as_str(), "v0", false),
+        Some((n - 1) as i128)
+    );
+    let chain_visits = growing.inner.edge_visits - visits_before_chain;
+    assert!(
+        chain_visits <= 6 * edges.len(),
+        "reverse chain query visited {chain_visits} > 6 * {} edges",
+        edges.len()
+    );
+    assert_eq!(
+        growing.distance(start.as_str(), "leaf0", false),
+        Some((n - 1) as i128)
+    );
+}
+
+#[test]
+fn warm_growing_batch_tail_first_chain_is_linear_and_bounded() {
+    let chain_len = 4_000;
+    let tail_first: Vec<(String, String, i64)> = (0..chain_len)
+        .rev()
+        .map(|i| (format!("c{i}"), format!("c{}", i + 1), 1))
+        .collect();
+
+    // Case 1: disconnected brand-new tail-first chain added to a warmed
+    // `Growing` does zero potential or path-lengthening work.
+    let init = [("a".to_string(), "b".to_string(), 5_i64)];
+    let mut growing = Growing::new(init.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(growing.distance("a", "b", false), Some(5));
+    let before = growing.inner.edge_visits;
+    growing.grow(tail_first.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(
+        growing.inner.edge_visits, before,
+        "new disconnected chain should do zero repair work"
+    );
+    assert_eq!(growing.distance("a", "b", false), Some(5));
+    let tail = format!("c{chain_len}");
+    assert_eq!(
+        growing.distance("c0", tail.as_str(), false),
+        Some(chain_len as i128)
+    );
+
+    // Case 2: disconnected pre-validated nodes (as from `from_indexed` witness
+    // potentials) receiving a 4,000-edge tail-first positive chain in one batch
+    // while `a -> b` is cached must stay linear (not O(chain_len^2) = 8M).
+    let mut names: Vec<String> = vec!["a".into(), "b".into()];
+    for i in 0..=chain_len {
+        names.push(format!("c{i}"));
+    }
+    let name_refs: Vec<&String> = names.iter().collect();
+    let mut seed_edges: Vec<(usize, usize, i64)> = vec![(0, 1, 5)];
+    for i in 0..chain_len {
+        // Give c0..c4000 initial zero-weight edges so all nodes are present
+        // and pre-validated with pot == 0 before the tail-first batch arrives.
+        seed_edges.push((2 + i, 3 + i, 0));
+    }
+    let mut pots = vec![0_i128; names.len()];
+    pots[1] = 5;
+    let mut prevalid = Growing::from_indexed(&name_refs, &seed_edges, &pots);
+    assert_eq!(prevalid.distance("a", "b", false), Some(5));
+    prevalid.inner.edge_visits = 0;
+    prevalid.grow(tail_first.iter().map(|(b, a, d)| (b, a, *d)));
+    assert!(
+        prevalid.inner.edge_visits < 20_000,
+        "uncached pre-validated tail-first batch visited {} edges",
+        prevalid.inner.edge_visits
+    );
+    // `a -> b` cache stays valid; `c0 -> c4000` computes exact length on query.
+    assert!(prevalid.inner.from.get(prevalid.index["a"]).is_some());
+    assert_eq!(prevalid.distance("a", "b", false), Some(5));
+    assert_eq!(
+        prevalid.distance("c0", tail.as_str(), false),
+        Some(chain_len as i128)
+    );
+
+    // Case 3: cached component receiving a 4,000-edge tail-first positive
+    // chain in one batch repairs the component once in linear time.
+    let mut connected = Growing::from_indexed(&name_refs, &seed_edges, &pots);
+    assert_eq!(connected.distance("c0", tail.as_str(), false), Some(0));
+    connected.inner.edge_visits = 0;
+    connected.grow(tail_first.iter().map(|(b, a, d)| (b, a, *d)));
+    assert!(
+        connected.inner.edge_visits < 40_000,
+        "cached tail-first batch visited {} edges",
+        connected.inner.edge_visits
+    );
+    assert_eq!(
+        connected.distance("c0", tail.as_str(), false),
+        Some(chain_len as i128)
+    );
+
+    // Case 4: repeated single-edge strengthens on `Growing` are bounded by
+    // `Growing`'s incremental work budget (not `usize::MAX`).
+    let mut repeated_names: Vec<String> = vec!["$zero".into()];
+    for i in 0..=chain_len {
+        repeated_names.push(format!("v{i}"));
+    }
+    let repeated_refs: Vec<&String> = repeated_names.iter().collect();
+    let mut repeated_edges: Vec<(usize, usize, i64)> = Vec::with_capacity(chain_len + 1);
+    repeated_edges.push((0, 1, 1));
+    for i in 0..chain_len {
+        repeated_edges.push((1 + i, 2 + i, 0));
+    }
+    let repeated_pots = check_or_potentials(repeated_names.len(), &repeated_edges, 0).unwrap();
+    let mut bounded = Growing::from_indexed(&repeated_refs, &repeated_edges, &repeated_pots);
+    let v_tail = format!("v{chain_len}");
+    assert_eq!(bounded.distance("$zero", v_tail.as_str(), false), Some(1));
+    bounded.inner.edge_visits = 0;
+    let z = "$zero".to_string();
+    let v0 = "v0".to_string();
+    for step in 2..=chain_len as i64 + 1 {
+        bounded.grow([(&z, &v0, step)]);
+    }
+    assert!(
+        bounded.inner.edge_visits < 500_000,
+        "repeated single-edge strengthens visited {} edges (expected bounded)",
+        bounded.inner.edge_visits
+    );
+    assert_eq!(
+        bounded.distance("$zero", v_tail.as_str(), false),
+        Some(chain_len as i128 + 1)
+    );
+}
+
+#[test]
+fn path_map_randomized_hash_avoids_deterministic_probe_clusters() {
+    // Collect 512 keys in `0..525_312` that all mapped to home slot 0 at
+    // capacity 1,024 under the old fixed multiplier `0x9E37_79B9_7F4A_7C15`
+    // (which caused >= 512 * 513 / 2 = 131,328 probes).
+    let cap = 1_024_usize;
+    let shift = 64 - cap.trailing_zeros();
+    let colliding: Vec<usize> = (0..525_312_usize)
+        .filter(|&k| ((k as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> shift) == 0)
+        .take(512)
+        .collect();
+    assert_eq!(colliding.len(), 512);
+
+    let mut map = PathMap::new_narrow(cap, PathHash::random());
+    for (i, &k) in colliding.iter().enumerate() {
+        map.insert(k, i as i128 * 3 - 7);
+    }
+    assert_eq!(map.len(), 512);
+    for (i, &k) in colliding.iter().enumerate() {
+        assert_eq!(map.get(k), Some(i as i128 * 3 - 7));
+    }
+    let probes = map.total_probe_count();
+    assert!(
+        probes < 20_000,
+        "randomized PathMap probe count {probes} suggests deterministic clustering"
+    );
 }

@@ -3711,3 +3711,80 @@ fn check_separation_clears_bottom_plate_statement_when_array_wins() {
         other => panic!("expected Unseparated, got {other:?}"),
     }
 }
+
+#[test]
+fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
+    let continued = Ordered::new();
+    let mut sources = Ordered::new();
+    let mut held = Ordered::new();
+    let mut pieces: Ordered<String, usize> = Ordered::new();
+    let mut joins_a: Vec<String> = Vec::new();
+    let mut joins_b: Vec<String> = Vec::new();
+    for i in 0..20_usize {
+        let ja = format!("ja_{i}");
+        let jb = format!("jb_{i}");
+        sources.insert(ja.clone(), format!("src_{i}"));
+        sources.insert(jb.clone(), format!("src_b_{i}"));
+        held.insert(ja.clone(), (format!("src_{i}"), "m2".to_string()));
+        held.insert(jb.clone(), (format!("src_b_{i}"), "m2".to_string()));
+        pieces.insert(ja.clone(), i);
+        pieces.insert(jb.clone(), 100 + i);
+        joins_a.push(ja);
+        joins_b.push(jb);
+    }
+    let refs_a: Vec<&str> = joins_a.iter().map(String::as_str).collect();
+    let refs_b: Vec<&str> = joins_b.iter().map(String::as_str).collect();
+    let fa = fixed_box("u", "m2", "n", (0, 0, 100, 100), &refs_a);
+    let fb = fixed_box("v", "m2", "n", (500, 0, 600, 100), &refs_b);
+    // 20 disjoint eligible joins on both sides (> 8 threshold -> HashSet path).
+    assert!(!one_conductor(
+        &fa, &fb, &continued, &sources, &held, &pieces
+    ));
+    assert!(!one_conductor(
+        &fb, &fa, &continued, &sources, &held, &pieces
+    ));
+
+    // Share one piece across the two large join sets.
+    pieces.insert("jb_19".to_string(), 7);
+    assert!(one_conductor(
+        &fa, &fb, &continued, &sources, &held, &pieces
+    ));
+    assert!(one_conductor(
+        &fb, &fa, &continued, &sources, &held, &pieces
+    ));
+
+    // Wrong layer does not match even with a shared piece id.
+    let fa_m3 = fixed_box("u", "m3", "n", (0, 0, 100, 100), &refs_a);
+    let fb_m3 = fixed_box("v", "m3", "n", (500, 0, 600, 100), &refs_b);
+    assert!(!one_conductor(
+        &fa_m3, &fb_m3, &continued, &sources, &held, &pieces
+    ));
+
+    // Asymmetric small (<= 8) vs large (> 8) join sets.
+    let small_match = fixed_box("s", "m2", "n", (0, 0, 100, 100), &["ja_0", "ja_7", "ja_1"]);
+    let small_disjoint = fixed_box("s", "m2", "n", (0, 0, 100, 100), &["ja_0", "ja_1", "ja_2"]);
+    assert!(one_conductor(
+        &small_match,
+        &fb,
+        &continued,
+        &sources,
+        &held,
+        &pieces
+    ));
+    assert!(one_conductor(
+        &fb,
+        &small_match,
+        &continued,
+        &sources,
+        &held,
+        &pieces
+    ));
+    assert!(!one_conductor(
+        &small_disjoint,
+        &fb,
+        &continued,
+        &sources,
+        &held,
+        &pieces
+    ));
+}
