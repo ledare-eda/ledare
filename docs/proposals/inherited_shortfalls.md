@@ -203,7 +203,11 @@ finding, or the part of one that remains, is the parent's, as today.**
   runs (decisions.md, "Every use of a block depends on a declared target, whose
   whole suite runs at that use's parameters and requirements"), judges the
   finding against the child's own listing and its own children. That is what
-  makes the rule transitive without reading further down.
+  makes the rule transitive without reading further down. It is no new trust: a
+  parent's tests already rerun none of a child's DRC, LVS, specs or matching,
+  and a child whose own test fails is a failing suite whatever its parents find.
+  Restating made the parent's test a second judge of the child's listing, and
+  only that goes.
 
 So a parent that adds no device, cut or well over its children, as the
 downstream probe adds wires alone, has none of their findings to list. A parent
@@ -319,11 +323,6 @@ not a step of this proposal.
 
 ## Risks
 
-- **A child's sign-off that isn't run.** The parent trusts the child's own test
-  to judge what it inherits, as matching does. Someone who runs only the
-  parent's tests doesn't see a child's failing sign-off. The children's suites
-  run in `bazel test //...`, and a use declares the child's target, but the
-  parent's test doesn't depend on the child's test passing.
 - **A trade-off recorded only in the child.** The unfinished decision objects to
   that for rules a foundry rejects; for guidelines and the trade-offs that a
   finished block may accept, the parent's table names each child that accepts
