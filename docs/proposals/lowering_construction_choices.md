@@ -338,11 +338,13 @@ specified declaratively by four parts:
     empty `contexts: []` with `GUARD_DECIDE_REACHES(4)` evaluates to
     `g_dec_reaches(4)`, honoring both empty-list truth AND pass/reach gating!);
     when **`negated == true`**—restricted strictly by codec and `room_of`
-    validation to **`mode in {GUARD_NON_BYPASSED, GUARD_DECIDE_ACTIVE}` with
-    `reach_step == 0`** (the only two modes used for Stage B2 inactive-proxy
-    zero pins `$binary.proxy_off.<k> = 1 - g_proxy`, rejecting `negated = true`
-    on every other `GuardMode` or whenever `reach_step != 0`)—applying De
-    Morgan's Law (`1 - ctx_active(K)` equals `0` when `K.is_empty()` and
+    validation to **`ConflictRow.guard` ONLY** with
+    **`mode in {GUARD_NON_BYPASSED, GUARD_DECIDE_ACTIVE}` and
+    `reach_step == 0`** (the sole place used for Stage B2 inactive-proxy zero
+    pins `$binary.proxy_off.<k> = 1 - g_proxy`; rejecting `negated = true` on
+    `StagedContext.guard`, `GuardedOrder.guard`, and `GuardedConflict.guard`, as
+    well as on every other `GuardMode` or whenever `reach_step != 0`)—applying
+    De Morgan's Law (`1 - ctx_active(K)` equals `0` when `K.is_empty()` and
     `AND_{C in K} (1 - g(C))` when `K` is non-empty): `GUARD_NON_BYPASSED`
     (`negated = true`) evaluates `1 - ((1 - g_sc_bypass) AND ctx_active(K))`
     (`= g_sc_bypass` when `K.is_empty()`, else
@@ -378,17 +380,26 @@ specified declaratively by four parts:
     collapsing directly to `sum_C g(C)` when pairwise mutually exclusive!),
     `RoundVarCount { uint32 round = 1; uint32 base_vars = 2; repeated VarCountTerm terms = 3; }`
     (exact `closure(r + 1).variables.len()` formula
-    `N_r(A) = base_vars + sum_t t.count * p_t(A)` for round `r`, populated ONLY
-    for rounds `r` where a `CycleWinPredicate` varies with `N_r(A)`),
-    `CycleWinPredicate { SiteContext relevant_state = 1; uint32 period = 2; uint32 settled_at = 3; repeated uint32 winning_exact = 4; repeated uint32 winning_residues = 5; }`
+    `N_r(A) = base_vars + sum_t t.count * p_t(A)` for round `r`, required and
+    validated whenever ANY `CycleWinPredicate` at `prop_round == r` has
+    `always_wins == false`, and omitted for rounds where every predicate has
+    `always_wins == true`),
+    `CycleWinPredicate { SiteContext relevant_state = 1; bool always_wins = 2; uint32 period = 3; uint32 settled_at = 4; repeated uint32 winning_exact = 5; repeated uint32 winning_residues = 6; }`
     (exact assignment-dependent same-round cycle-winner predicate derived by
     running Bellman-Ford with `differences::period` on the exact ordered edges
     of the directed cycle-relevant subgraph `Anc(R)` for each mixed-cycle
-    assignment `relevant_state` of the cycle-relevant sites `V_cyc(r)` across
-    `[N_min, N_max]`, matching `differences.rs:1106-1225` and `keep_off.rs:1971`
-    even when an optional edge in `Anc(R)` or `$zero`-reachable outgoing edge or
-    an unrelated alternative's variable count shifts `positive_cycle`'s final
-    Bellman-Ford pass onto a downstream slack edge of an `x` cycle!),
+    assignment `relevant_state` of the combined Bellman-Ford AND
+    `Rounds::explained` provenance site set `V_cyc(r)` across `[N_min, N_max]`,
+    matching `differences.rs:1106-1225` and `keep_off.rs:1971, 2130-2206` even
+    when an optional edge in `Anc(R)`, an untaken option or earlier ruling-out
+    path in `Rounds::explained`, a `$zero`-reachable outgoing edge, or an
+    unrelated alternative's variable count shifts either the selected cycle or
+    its `across_rows` explanation; when **`always_wins == true`** the witness
+    wins at every attainable `N_r(A)` for `relevant_state`—requiring `period`,
+    `settled_at`, `winning_exact`, and `winning_residues` all zero/empty and
+    needing no `RoundVarCount`—whereas **`always_wins == false`** requires
+    `winning_exact` and/or `(period > 0, non-empty winning_residues)` PLUS a
+    validated `RoundVarCount` for `round == w.prop_round`!),
     `StagedContext { ActivationGuard guard = 1; uint32 step = 2; StageB2Submode b2_mode = 3; uint32 prop_round = 4; }`
     (pass-mode guard + monotone pass-order ordinal: `0` = Stage B2 `kept_off`
     with optional `b2_mode`/`prop_round`—`B2_ALL` default, `B2_PROP_TAKE` at
@@ -557,21 +568,22 @@ specified declaratively by four parts:
   Python (`graph.py`, `graph_messages.py`, `lowering/messages.py:1375-1420`,
   `metric.py:249-256, 872`, `results.py`) graph, decision, `ConflictRow`,
   `ConstraintFailure`, and `RoomRequest` codecs and formatters to round-trip,
-  validate, and render `sites`, `site_choices`, `ActivationGuard` (including
-  disjunctive `contexts` and `negated` on `ConflictRow.guard`,
-  `GuardedOrder.guard`, `GuardedConflict.guard`, and single-conjunction
-  `StagedContext.guard`), `ConflictRow.enforcement` (rendered with its
-  `when <enforcement> = 1:` antecedent in `metric.py`), `guarded_orders`,
-  `guarded_crossings` (preserving `HasField("guarded_crossings")` /
-  `MessageField` presence, `excluded`, `single_cut_bypassed`,
-  `bypassable_excluded` (with `guard`, `step`, `b2_mode`, and `prop_round`),
-  `single_cut_stopped` (with `guard` and `step`), `decide_excluded`,
-  `decide_bypassed`, `decide_bypassable_excluded` (with `guard`, `step`,
-  `b2_mode`, and `prop_round`), `decide_stopped` (with `guard` and `step`),
-  `single_cut_prop_stops` and `decide_prop_stops` (with `round`, `stuck`, and
-  `non_room`), `*_var_counts` (`RoundVarCount` / `VarCountTerm`), and
-  `GuardedCrossing.scope`), and `witnesses` (with `prop_kind`, `prop_round`, and
-  `cycle_wins`).
+  validate, and render `sites`, `site_choices`, `ActivationGuard` (disjunctive
+  `contexts` on `ConflictRow.guard`, `GuardedOrder.guard`, and
+  `GuardedConflict.guard`, `negated` permitted strictly on `ConflictRow.guard`
+  with `GUARD_NON_BYPASSED`/`GUARD_DECIDE_ACTIVE` and `reach_step == 0`, and
+  single-conjunction `negated = false` on `StagedContext.guard`),
+  `ConflictRow.enforcement` (rendered with its `when <enforcement> = 1:`
+  antecedent in `metric.py`), `guarded_orders`, `guarded_crossings` (preserving
+  `HasField("guarded_crossings")` / `MessageField` presence, `excluded`,
+  `single_cut_bypassed`, `bypassable_excluded` (with `guard`, `step`, `b2_mode`,
+  and `prop_round`), `single_cut_stopped` (with `guard` and `step`),
+  `decide_excluded`, `decide_bypassed`, `decide_bypassable_excluded` (with
+  `guard`, `step`, `b2_mode`, and `prop_round`), `decide_stopped` (with `guard`
+  and `step`), `single_cut_prop_stops` and `decide_prop_stops` (with `round`,
+  `stuck`, and `non_room`), `*_var_counts` (`RoundVarCount` / `VarCountTerm`),
+  and `GuardedCrossing.scope`), and `witnesses` (with `prop_kind`, `prop_round`,
+  and `cycle_wins`).
 - **Stable naming:** every internal node, segment, via, access, and
   `CopperGroup` of `(site, alt)` carries a deterministic, collision-free name
   scoped by `(site.name, alt.name, local_name)` and validated against
@@ -1832,32 +1844,68 @@ access envelope or crossing in one alternative can change a non-site target's
       On every `K_stuck(r)` and `K_cycle(r)` record set
       `non_room = !least_gaps::across_rows(&conflict, framed)` (matching
       `keep_off.rs:1953`'s strict preference for non-room stuck conflicts within
-      round `r`). **Exact assignment-dependent same-round cycle winner
-      (`constraints.rs:2119`, `differences.rs:1106-1225`, `keep_off.rs:1971`):**
-      whenever round `r` has BOTH at least one `non_room = true` (`x`-only)
-      cycle AND at least one `non_room = false` (`y`-axis) cycle across the
-      union graph of round-`r` `closure(r + 1)` edges (never using a fixed
-      component-local rank, because `differences::positive_cycle` runs
-      `passes = variables` where `variables` is the **total** materialized
-      variable count `N_r(A)` and returns the cycle reached from the last
-      variable relaxed on pass `N_r(A) - 1`, so an initially slack edge
-      downstream of an `x` cycle—or an outgoing `$zero -> z` edge when `$zero`
-      is reachable from a positive cycle!—can become the last relaxation only
-      when an unrelated alternative adds enough variables!):
+      round `r`). **Exact `Rounds::explained` provenance closure `V_exp`
+      (`keep_off.rs:2106-2206`, `constraints.rs:1003-1039`):** because
+      `Rounds::explained(last, cycle)` emits EVERY option `i` (both taken AND
+      untaken!) of every implicated choice `k` (`2138-2158`) and recursively
+      follows the longest ruling-out path `closure(r_prev).path(&b, &a)`
+      (`2159-2205`, SPFA over `closure(r_prev)` at `constraints.rs:1003-1039`),
+      a site can change an untaken option (or an earlier ruling-out path) from
+      an `x`-only constraint to a `y`-axis constraint while leaving the taken
+      edge, ordered `closure(r + 1)` edges, and `N_r(A)` 100% identical—changing
+      `across_rows(&explained.shown(), framed)`! Therefore define the recursive
+      fixed-point **explanation-provenance site set `V_exp`** starting from a
+      stuck choice `last` or cycle `cycle`: for every taken-option edge matched
+      in `self.by_edge` (`2124, 2187`—including any site whose choice can write
+      a matching `(a, b, dist, reason)` key into `self.by_edge`!) and every
+      implicated choice `k` pushed onto `todo`, include (a) **option
+      provenance**: every site whose alternatives alter ANY option `i` of
+      `pending[k]` (both taken AND untaken options, their coordinates,
+      differences, or reasons, or add/remove choice `k`), and (b) **proof-path
+      provenance**: for every ruled-out option `(k, i)` ruled out at round
+      `r_prev`, every site whose alternatives alter ANY edge `(u, v, d)` in
+      `closure(r_prev)` inside the directed interval
+      `I(b, a, r_prev) = Reach_{r_prev}(b) ∩ Anc_{r_prev}(a)` (for any
+      ruling-out difference `d = (a, b, dist)` of `option[i]`, since SPFA
+      `path(b, a)` is invariant to edges outside `Reach(b) ∩ Anc(a)`!), and
+      recursively include option + proof-path provenance of every choice `j`
+      whose taken option contributes any edge in `I(b, a, r_prev)`. Bind **all
+      sites in `V_exp`** onto EVERY `kept.ruled_out` `GuardedConflict.guard` AND
+      `RoundConflict.context` (both `WITNESS_PROP_STUCK` and
+      `WITNESS_PROP_CYCLE`, mixed or unmixed!), so an untaken-option or
+      ruling-out-path flip produces distinct `non_room = true` vs. `y`-axis
+      witness contexts even when the taken cycle and `N_r(A)` never change.
+      **Exact assignment-dependent same-round cycle winner
+      (`constraints.rs:2119`, `differences.rs:1106-1225`,
+      `keep_off.rs:1971, 2106-2206`):** whenever round `r` has BOTH at least one
+      `non_room = true` (`x`-only) cycle AND at least one `non_room = false`
+      (`y`-axis) cycle across the union graph of round-`r` `closure(r + 1)`
+      edges (never using a fixed component-local rank, because
+      `differences::positive_cycle` runs `passes = variables` where `variables`
+      is the **total** materialized variable count `N_r(A)` and returns the
+      cycle reached from the last variable relaxed on pass `N_r(A) - 1`, so an
+      initially slack edge downstream of an `x` cycle—or an outgoing
+      `$zero -> z` edge when `$zero` is reachable from a positive cycle!—can
+      become the last relaxation only when an unrelated alternative adds enough
+      variables!):
       1. let `R` be the set of all vertices forward-reachable (in the round-`r`
          union graph of `closure(r + 1)` edges, treating `$zero` as an ordinary
          vertex) from any vertex lying on any round-`r` positive cycle, and let
          `Anc(R) ⊇ R` be the set of all vertices that can reach `R` via directed
-         edges. Every site whose alternatives alter any edge `(u, v, d)` with
+         edges. Define the **cycle-relevant site set `V_cyc(r)`** as the union
+         of (a) every site whose alternatives alter any edge `(u, v, d)` with
          `v in Anc(R)` (including co-active cycles, absent cycles, optional
          upstream/downstream acyclic edges touching `Anc(R)`, and any outgoing
-         `$zero -> z` edge whenever `$zero in R`) belongs to the
-         **cycle-relevant site set `V_cyc(r)`**. Every remaining vertex lies in
-         `Out = V \ Anc(R) ⊆ V \ R`: no edge enters `Anc(R)` from `Out`, and
-         `V \ R` has `<= N_r(A) - 1` vertices, zero incoming edges from `R`, and
-         zero positive cycles, so `Out` never affects `values`/`parents` in
-         `Anc(R)` and finishes all relaxations by pass
-         `<= N_r(A) - 2 < N_r(A) - 1`! Thus sites outside `V_cyc(r)` affect
+         `$zero -> z` edge whenever `$zero in R`, preserving Bellman-Ford
+         selection) **PLUS** (b) **`V_exp` of every round-`r` cycle reachable in
+         `Anc(R)`** (preserving exact `Rounds::explained` option + proof-path
+         provenance and `across_rows` for every selectable cycle!). Every
+         remaining vertex lies in `Out = V \ Anc(R) ⊆ V \ R`: no edge enters
+         `Anc(R)` from `Out`, and `V \ R` has `<= N_r(A) - 1` vertices, zero
+         incoming edges from `R`, and zero positive cycles, so `Out` never
+         affects `values`/`parents` in `Anc(R)` and finishes all relaxations by
+         pass `<= N_r(A) - 2 < N_r(A) - 1`! Thus sites outside `V_cyc(r)` affect
+         neither `Rounds::explained` nor Bellman-Ford edges—they affect
          `positive_cycle(N_r(A), E(A), zero)` **solely** by shifting
          `N_r(A) = base_vars + sum_t t.count * p_t(A)` (exact
          `closure(r + 1).variables.len()` including private coordinates,
@@ -1872,28 +1920,36 @@ access envelope or crossing in one alternative can change a non-site target's
          `differences::period(&history, N_max, p_settle, ...)` certifies period
          `P > 0`, matching `differences.rs:1146` with
          `settled_at = p_settle + 1`), tracing `(parents, last)` +
-         `rounds.explained(None, Some(&cycle))` at each pass `p` to record each
-         winning pass (`p + 1 in [N_min, N_max]` in `winning_exact`, or
-         `(N - settled_at) % P` in `winning_residues`) onto the winning `y`-axis
-         witness `w.cycle_wins` (and populating `RoundVarCount` for round `r` on
-         `GuardedCrossings.{single_cut,decide}_var_counts` ONLY when a
-         `CycleWinPredicate` actually varies with `N_r(A)`!). Thus if component
-         `S` gets `stuck` in round `r` while unrelated component `T` has a sole
-         option whose `found.add` would overflow in `closure(r + 1)`,
-         `g_prop_reaches_take(r) == 0` suppresses `T`'s closure-time refusal on
-         `(S, T)` both in-process and across serialized `GuardedCrossings` so
-         `propagated` returns `Ok((alive, Some(explained)))` and
-         `stated_choices` proceeds to `one_of(left = None)`
-         (`g_ko_conflict == 1`), whereas an earlier-round `E_closure_refused(0)`
-         (before `S` gets `stuck` in round `1`) has
-         `g_prop_reaches_take(0) == 1` and refuses at `assembly.rs:434`. Collect
-         `K_conflict = Union_r (K_stuck(r) U K_cycle(r))` (on non-refused
-         assignments), recording each context's `Explained` conflict in
-         `KeptOff.ruled_out` tagged with `C` together with its propagation round
-         and kind (`WITNESS_PROP_STUCK` at `round = r` or `WITNESS_PROP_CYCLE`
-         at `round = r` with any mixed-cycle `cycle_wins`). Then match base
-         Ledare's exact whole-assignment `left = None` rule (`keep_off.rs:1812`)
-         and exact three-way `assembly.rs:443` / `2662` / `2674` boundary:
+         `rounds.explained(None, Some(&cycle))` at each pass `p`:
+         - if witness `w` wins at **every** attainable
+           `N_r(A) in [N_min, N_max]` for `relevant_state`, serialize
+           `CycleWinPredicate { relevant_state, always_wins: true, period: 0, settled_at: 0, winning_exact: [], winning_residues: [] }`
+           onto `w.cycle_wins` (count-independent: needs no `RoundVarCount`!);
+         - otherwise, if `w` wins on a non-empty proper subset of
+           `[N_min, N_max]`, serialize
+           `CycleWinPredicate { relevant_state, always_wins: false, period, settled_at, winning_exact, winning_residues }`
+           onto `w.cycle_wins` AND **always** populate the matching
+           `RoundVarCount` for `round = r` on
+           `GuardedCrossings.{single_cut,decide}_var_counts`! (Omit
+           `RoundVarCount` for round `r` strictly when every `CycleWinPredicate`
+           in round `r` has `always_wins == true`!). Thus if component `S` gets
+           `stuck` in round `r` while unrelated component `T` has a sole option
+           whose `found.add` would overflow in `closure(r + 1)`,
+           `g_prop_reaches_take(r) == 0` suppresses `T`'s closure-time refusal
+           on `(S, T)` both in-process and across serialized `GuardedCrossings`
+           so `propagated` returns `Ok((alive, Some(explained)))` and
+           `stated_choices` proceeds to `one_of(left = None)`
+           (`g_ko_conflict == 1`), whereas an earlier-round
+           `E_closure_refused(0)` (before `S` gets `stuck` in round `1`) has
+           `g_prop_reaches_take(0) == 1` and refuses at `assembly.rs:434`.
+           Collect `K_conflict = Union_r (K_stuck(r) U K_cycle(r))` (on
+           non-refused assignments), recording each context's `Explained`
+           conflict in `KeptOff.ruled_out` tagged with `C` together with its
+           propagation round and kind (`WITNESS_PROP_STUCK` at `round = r` or
+           `WITNESS_PROP_CYCLE` at `round = r` with any mixed-cycle
+           `cycle_wins`). Then match base Ledare's exact whole-assignment
+           `left = None` rule (`keep_off.rs:1812`) and exact three-way
+           `assembly.rs:443` / `2662` / `2674` boundary:
       - **during `build_only && !finding`** (`needed_room`'s `build`,
         `single_room` Pass 2, and side-by-side-frames `built`): `discovery`
         returns `Built` *before* checking `kept.ruled_out` (`assembly.rs:443`)—
@@ -1944,18 +2000,19 @@ access envelope or crossing in one alternative can change a non-site target's
         exact propagation witness metadata `prop_kind` (`WITNESS_PROP_STUCK` /
         `WITNESS_PROP_CYCLE`), `prop_round = r`, and any mixed-cycle
         `cycle_wins`, and ensuring `single_cut_prop_stops` / `decide_prop_stops`
-        carries all `RoundConflict` records (plus `*_var_counts` when
-        `cycle_wins` varies with `N_r(A)`) so `least_gaps::room` never lets a
-        round-1 `y` witness—or a same-round `y` stuck witness or `y` cycle
-        preempted by a non-room stuck conflict or co-active `positive_cycle`
-        winner—open room search on an assignment that actually stopped on an
-        earlier or non-room round conflict!, skipping excluded contexts in
-        `orders_opened` so a `kept.ruled_out` post-discovery conflict in one
-        component preempts an `orders_opened` refusal in another component, and
-        returning `Error::Constraint` only when every surviving assignment is
-        excluded). In `stated_choices` (`keep_off.rs:1805-1837`), emit guarded
-        multi-option choices with `sum_i opt[i] == g` (or guard a sole remaining
-        option directly by `g`); any `constraints.one_of(...)?` refusal (option
+        carries all `RoundConflict` records (plus a matching `RoundVarCount` in
+        `*_var_counts` whenever any `CycleWinPredicate` has
+        `always_wins == false`) so `least_gaps::room` never lets a round-1 `y`
+        witness—or a same-round `y` stuck witness or `y` cycle preempted by a
+        non-room stuck conflict or co-active `positive_cycle` winner—open room
+        search on an assignment that actually stopped on an earlier or non-room
+        round conflict!, skipping excluded contexts in `orders_opened` so a
+        `kept.ruled_out` post-discovery conflict in one component preempts an
+        `orders_opened` refusal in another component, and returning
+        `Error::Constraint` only when every surviving assignment is excluded).
+        In `stated_choices` (`keep_off.rs:1805-1837`), emit guarded multi-option
+        choices with `sum_i opt[i] == g` (or guard a sole remaining option
+        directly by `g`); any `constraints.one_of(...)?` refusal (option
         distance overflow at `constraints.rs:859`, sole-option `add` overflow at
         `891`, or emitted `row` overflow at `921`, evaluated under
         `g_ko_conflict == 0` vs. `1` whenever `left = Some(pruned[k])` vs.
@@ -2486,10 +2543,12 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
            (`true` when `contexts` is empty; `contexts.iter().any(|C| ...)` when
            non-empty—linear in `|K|`, zero Cartesian blowup, losslessly handling
            merged native guards like `{S=a} OR {S=b}` out of `{a, b, c}`!);
-         - **negated (`guard.negated == true`):** permitted **strictly** on
-           **`mode in {GUARD_NON_BYPASSED, GUARD_DECIDE_ACTIVE}` with
+         - **negated (`guard.negated == true`):** permitted **strictly on
+           `ConflictRow.guard`** with
+           **`mode in {GUARD_NON_BYPASSED, GUARD_DECIDE_ACTIVE}` and
            `reach_step == 0`** (rejected by codecs and `room_of` on
-           `GUARD_DECIDE_REACHES` and every other mode!), evaluating
+           `StagedContext.guard`, `GuardedOrder.guard`, `GuardedConflict.guard`,
+           `GUARD_DECIDE_REACHES`, and every other mode!), evaluating
            `1 - ((1 - g_bypass) AND ctx_active(K))` inside its pass:
            - `GUARD_NON_BYPASSED` (`negated = true`) tests
              `(S ∩ Allowed_SC_Bypass)` OR (when `K` is non-empty)
@@ -2520,30 +2579,34 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
            returning at `keep_off.rs:1943` before `closure(r + 1)` at `1964`!),
            AND **EITHER** (i) NO same-round `(C, r, stuck=false, non_room=true)`
            in `P` holds, **OR** (ii) some `CycleWinPredicate p in w.cycle_wins`
-           matches `A`'s exact `Anc(R)` cycle-relevant site state
-           (`g(p.relevant_state)(A) == 1`) AND the exact round-`r` materialized
-           variable count `N_r(A) = base_vars + sum_t t.count * p_t(A)`
-           satisfies `N_r(A) in p.winning_exact` or
+           matches `A`'s exact `Anc(R) U V_exp` cycle-relevant site state
+           (`g(p.relevant_state)(A) == 1`) AND **EITHER**
+           **`p.always_wins == true`** (matched directly without reading
+           `RoundVarCount`!) **OR** (`p.always_wins == false`, reading the
+           validated `RoundVarCount` for round `r`!) the exact round-`r`
+           materialized variable count
+           `N_r(A) = base_vars + sum_t t.count * p_t(A)` satisfies
+           `N_r(A) in p.winning_exact` or
            `p.period > 0 && N_r(A) > p.settled_at && (N_r(A) - p.settled_at) % p.period in p.winning_residues`
            (expressed directly as linear/integer constraints over `b[s, alt]`
            via OR-presence binaries `p_t` and
            `N_r(A) = p.settled_at + q * p.period + res`!). Every check
            decomposes by connected components of the symmetry-quotiented
-           exclusion hypergraph of `Eligible(graph)` (plus `N(A)` coupling only
-           when `cycle_wins` varies with `N(A)`)—avoiding Cartesian expansion
-           **across independent components** (`k` independent components are
-           solved independently rather than multiplied as `2^k`). Because a
-           single connected component with `>= 3` alternatives per site and pair
-           exclusions can encode graph 3-coloring (NP-complete), satisfiability
-           within a connected component is **not** claimed polynomial in
-           general: isolated/single-super-node components check in `O(|alts|)`,
-           and multi-site connected components run an **exact, budgeted
-           Boolean/finite-domain satisfiability check** (backtracking with unit
-           propagation or CP-SAT under an explicit `Limits` budget slice,
-           returning a three-valued result: `Surviving::Some(witness)`,
-           `Surviving::Empty` only when a component is proved unsatisfiable, or
-           **`Surviving::BudgetExhausted`**, which propagates directly as
-           **`Err(metric::Error::WorkLimit(limited))` /
+           exclusion hypergraph of `Eligible(graph)` (plus `N_r(A)` coupling
+           only when a `CycleWinPredicate` has `always_wins == false`)—avoiding
+           Cartesian expansion **across independent components** (`k`
+           independent components are solved independently rather than
+           multiplied as `2^k`). Because a single connected component with
+           `>= 3` alternatives per site and pair exclusions can encode graph
+           3-coloring (NP-complete), satisfiability within a connected component
+           is **not** claimed polynomial in general: isolated/single-super-node
+           components check in `O(|alts|)`, and multi-site connected components
+           run an **exact, budgeted Boolean/finite-domain satisfiability check**
+           (backtracking with unit propagation or CP-SAT under an explicit
+           `Limits` budget slice, returning a three-valued result:
+           `Surviving::Some(witness)`, `Surviving::Empty` only when a component
+           is proved unsatisfiable, or **`Surviving::BudgetExhausted`**, which
+           propagates directly as **`Err(metric::Error::WorkLimit(limited))` /
            `Err(metric::Error::OutOfBudget(limited))`** ->
            `Err(Failed::Metric(error))` (`least_gaps.rs:232`) ->
            **`Stopped::Failed(Failure::WorkLimit { pass, limited, open: None })`**
@@ -2946,51 +3009,84 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
                 optimal row offsets (confirming on fixed `A_K` before recording
                 in `E_post_solve_refused` if site binaries tied with
                 `row_ties`);
-              - **Build an assignment-filtered view with rebuilt derived run &
-                alias state before `realized`, `first_pass`, and `via_choices`
-                (`reading.rs:101-131`, `realization.rs:157-201, 528-585`,
-                `assembly.rs:2238-2251, 2325-2344`, `passes.rs:1292-1346`):**
+              - **Build an assignment-filtered view with shared native-shape /
+                joint / `held_rows` projection and rebuilt derived run & alias
+                state before `realized`, `first_pass`, and `via_choices`
+                (`reading.rs:101-131, 204`,
+                `realization.rs:157-201, 528-585, 753-785`,
+                `assembly.rs:2150-2207, 2238-2251, 2325-2344`,
+                `graph_footprints.rs:375, 3384`, `passes.rs:1292-1346`):**
                 before invoking `realized` (`assembly.rs:2702`), `first_pass`
                 (`assembly.rs:2325`), and
                 `via_choices::{room_targets, stated_vias, mirror_groups, coupled_groups, cut_choices, free_axis}`
                 (`passes.rs:1292-1339`) on `A_K`'s locked solve-2 point,
                 construct
-                **`filter_for_assignment(request, read, assembled, A_K)`**
+                **`filter_for_assignment(request, read, held_rows, assembled, A_K)`**
                 (sharing the same projection logic as `materialize`):
                 1. project `graph` (`nodes`, `segments`, `accesses`,
                    `correspondences`, `copper_groups`, `head_pairs`) and
-                   `request` (`stated`, `cuts`, `no_end_pads`) to ONLY the
-                   elements owned by `(s, A_K[s])` for `s in V_K` PLUS the
-                   unconditional elements belonging to `K`'s connected partition
-                   (omitting unrelated components `K' != K` and unconditional
-                   elements attached strictly to `K'`, which are guaranteed
-                   disjoint in coordinates, nets, `$native` conductor roots,
-                   realization fills, and `via_choices` groups by construction
-                   of the full covering partition, while checking site-free
-                   unconditional partitions once unconditionally!);
-                2. **rebuild derived `Read` state from that selected `graph_A`**
-                   (specifically `read_A.nodes`, `read_A.nets`,
-                   **`read_A.runs`**, **`read_A.alias`**,
-                   **`read_A.continued`**, `incident`, `joined`, `landings`,
-                   `boundaries`, `reaching`, `joints`, and `tracks` via
-                   `reading::read` / the exact `reading` run-alias-continued
-                   builders, `reading.rs:101-131`, `assembly.rs:2240-2248`)—
-                   never passing stale joint `read.runs`, `read.alias`, or
-                   `read.continued` into `filled_and_proven`, because
-                   `native_ends` (`realization.rs:528-585`) iterates
+                   `request` (`stated`, `cuts`, `no_end_pads`, **AND
+                   `request.placed.shapes` via one shared native-shape index
+                   selection `kept_shape_indices`** selecting every native shape
+                   whose net, layer, access, pin, or `$native` conductor root
+                   belongs to `K`'s connected partition!) to ONLY the elements
+                   owned by `(s, A_K[s])` for `s in V_K` PLUS the unconditional
+                   elements belonging to `K`'s connected partition (omitting
+                   unrelated components `K' != K` and unconditional elements
+                   attached strictly to `K'`, which are guaranteed disjoint in
+                   coordinates, nets, `$native` conductor roots, realization
+                   fills, and `via_choices` groups by construction of the full
+                   covering partition, while checking site-free unconditional
+                   partitions once unconditionally!);
+                2. **rebuild derived `Read` state from that projected
+                   `(request_A, graph_A)`** (specifically `read_A.base_shapes`
+                   from projected `request_A.placed.shapes` at `reading.rs:204`,
+                   `read_A.nodes`, `read_A.nets`, **`read_A.runs`**,
+                   **`read_A.alias`**, **`read_A.continued`**, `terminals`,
+                   `objects`, `incident`, `joined`, `landings`, `boundaries`,
+                   `reaching`, `joints`, and `tracks` via `reading::read` / the
+                   exact `reading` run-alias-continued builders,
+                   `reading.rs:101-131, 204`, `assembly.rs:2240-2248`)—never
+                   passing stale joint `read.runs`, `read.alias`, or
+                   `read.continued` into `filled_and_proven` (because
+                   `native_ends` at `realization.rs:528-585` iterates
                    `given.runs` and `given.alias_of` while `proofs::held` /
-                   `one.is_one` (`realization.rs:184, 198`) read
-                   `given.continued`, so boundary-changing alternatives with
-                   stale run/alias membership would omit a required fill or emit
-                   one for the wrong endpoint!;
-                3. filter `assembled` (`footprints`—remapping any
+                   `one.is_one` at `realization.rs:184, 198` read
+                   `given.continued`), and never leaving `request.placed.shapes`
+                   unprojected while filtering `assembled.joints` (because
+                   `joined_gaps` at `realization.rs:754-759` asserts
+                   `given.base_shapes.len() == given.joints.len()` and zips them
+                   by index!);
+                3. filter `assembled.footprints` (remapping any
                    boundary-changing run footprint's `owner` / `joins` to
-                   `read_A.runs`'s canonical `run[0].name`—`pad_sets`, `joints`,
-                   `native_joints`, `object_joints`) and strip inactive private
-                   variables from `coordinates`—so `realization::filled`
-                   (`native_notches` over `graph.accesses` at
-                   `realization.rs:164` and `native_ends` at
-                   `realization.rs:528`), `first_pass` (`FirstPass.drawn` at
+                   `read_A.runs`'s canonical `run[0].name`) and
+                   `assembled.pad_sets`, **recompute
+                   `assembled_A.joints = proofs::native_joints(tech, &graph_A, &read_A.terminals, &assembled_A.footprints, &read_A.base_shapes)?`
+                   and
+                   `assembled_A.object_joints = proofs::object_joints(&graph_A, &read_A.terminals, &read_A.base_shapes, &read_A.objects)`**
+                   on that exact projected `read_A.base_shapes` and
+                   `assembled_A.footprints` (`graph_footprints.rs:375, 3384`,
+                   guaranteeing
+                   `read_A.base_shapes.len() == assembled_A.joints.len()` with
+                   exact 1-to-1 positional index alignment and zero stale joint
+                   tokens from inactive alternatives or other components!),
+                   **project `held_rows_A`** alongside `read_A` (retaining
+                   `shape_frames`, `shape_rows`, `shape_tops` for projected
+                   `read_A.base_shapes`, `pin_frames`/`pin_rows` for
+                   `read_A.terminals`, `object_frames`/`object_rows` for
+                   `read_A.objects`, and restricting `free_rows`/`rows_at` to
+                   the moving row/frame variables referenced by those projected
+                   maps or `assembled_A.footprints`), and strip ONLY inactive
+                   private variables from `coordinates` while **explicitly
+                   retaining every row and frame coordinate in
+                   `held_rows_A.free_rows`** (plus every coordinate referenced
+                   by `assembled_A.footprints`) so `moved_with_rows`
+                   (`assembly.rs:2150-2207`) never panics on a missing row/frame
+                   coordinate at `2158` and moves every projected native shape,
+                   terminal, and object identically to the full graph—ensuring
+                   `realization::filled` (`native_notches` over `graph.accesses`
+                   at `realization.rs:164`, `native_ends` at `528`, and
+                   `joined_gaps` at `753`), `first_pass` (`FirstPass.drawn` at
                    `assembly.rs:2330`), and `via_choices` (`graph.nodes` at
                    `passes.rs:1293`, with validated `CopperGroup` connectivity
                    unioned in `room_targets` below!) see ONLY `A_K`'s exact
@@ -3884,10 +3980,11 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
        `kept.ruled_out` exclusions, its exact `WitnessPropKind`, `prop_round`,
        and any mixed-cycle `cycle_wins` matching `keep_off.rs:1943-1971` and
        `differences.rs:1106-1150`, ensuring `single_cut_prop_stops` /
-       `decide_prop_stops` carries the pass's `RoundConflict` list plus
-       `*_var_counts` when `cycle_wins` varies with `N_r(A)`!); whenever the
-       narrowed joint `Conflict` includes any such plain or scoped exclusion
-       row, `Error::Constraint` attaches the
+       `decide_prop_stops` carries the pass's `RoundConflict` list plus a
+       matching `RoundVarCount` in `*_var_counts` whenever any
+       `CycleWinPredicate` has `always_wins == false`!); whenever the narrowed
+       joint `Conflict` includes any such plain or scoped exclusion row,
+       `Error::Constraint` attaches the
        `GuardedConflict { guard, conflict, prop_kind, prop_round, cycle_wins }`
        witness of each exclusion row present in the narrowed core. Inside
        `needed_room`/`room_of`/`lowest_room` (strictly in-process, never
@@ -3971,23 +4068,34 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
        `DECIDE_ENTRY`, guaranteed by the producer's final scoped filter), every
        `GuardedConflict` witness (`prop_round == 0` when
        `prop_kind == WITNESS_NONE`; `cycle_wins` empty unless
-       `prop_kind == WITNESS_PROP_CYCLE`; valid `relevant_state` and
-       `winning_residues < period` when `period > 0`; and
-       `prop_kind != WITNESS_NONE` requiring
+       `prop_kind == WITNESS_PROP_CYCLE`; for every `CycleWinPredicate p` in
+       `cycle_wins`: valid `relevant_state`, when `p.always_wins == true`
+       requiring
+       `period == 0 && settled_at == 0 && winning_exact.is_empty() && winning_residues.is_empty()`,
+       and when `p.always_wins == false` requiring
+       `!winning_exact.is_empty() || (period > 0 && !winning_residues.is_empty())`,
+       `(period == 0 => settled_at == 0 && winning_residues.is_empty())`,
+       `(period > 0 => all r in winning_residues satisfy r < period)`, **AND** a
+       matching `RoundVarCount` for `round == w.prop_round` in the pass's
+       `*_var_counts`!; and `prop_kind != WITNESS_NONE` requiring
        `guard.mode in {GUARD_NON_BYPASSED, GUARD_DECIDE_ACTIVE}`,
        `guard.reach_step == 0`, and `guard.negated == false`), and every
        **`ActivationGuard`** (`contexts`—every element non-empty, and when
        `contexts.len() >= 2` pairwise mutually exclusive!—`mode`, `reach_step`,
        `negated`, requiring `reach_step >= 1` iff
-       `mode in {GUARD_SC_REACHES, GUARD_DECIDE_REACHES}`, requiring
-       `negated == false` on `StagedContext.guard`, and permitting
-       `negated == true` **strictly** on
-       `mode in {GUARD_NON_BYPASSED, GUARD_DECIDE_ACTIVE}` with
+       `mode in {GUARD_SC_REACHES, GUARD_DECIDE_REACHES}`, **rejecting
+       `negated == true` on `StagedContext.guard`, `GuardedOrder.guard`, and
+       `GuardedConflict.guard`**, and permitting `negated == true` **strictly on
+       `ConflictRow.guard`** with
+       `mode in {GUARD_NON_BYPASSED, GUARD_DECIDE_ACTIVE}` and
        `reach_step == 0`) on `guarded_orders`, `ConflictRow.guard`, and
        `witnesses` against `room.request.graph.sites`, applies each
-       `GuardedOrder` under its **full unified activation predicate
-       `act(o.guard) = pass_cond(o.guard.mode, o.guard.reach_step) AND ctx_active(o.guard.contexts)`**
-       (honoring BOTH empty `contexts: [] => 1` AND `mode`/`reach_step`!) and
+       `GuardedOrder` under the **canonical unified activation predicate
+       `act(o.guard)`** (identical for both availability and application—since
+       `o.guard.negated == false` is strictly validated at the boundary,
+       evaluating
+       `pass_cond(o.guard.mode, o.guard.reach_step) AND ctx_active(o.guard.contexts)`,
+       honoring BOTH empty `contexts: [] => 1` AND `mode`/`reach_step`!) and
        each scoped `GuardedCrossing` directly under its carried guard alongside
        the recorded factored bypass and exclusion rows, rejects legacy untagged
        `orders`/`crossings` when `Graph.sites` is non-empty, and passes
@@ -4500,6 +4608,57 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
    `draw_pass` on top of PR #312, without editing `stick/expansion/`. Verify
    **architectural correctness first, then performance**:
 
+   - **Step 0 expectation matrix by `## Open` sign-off choice:** because
+     [Open](#open) leaves architectural scope choices for user sign-off before
+     Step 0 begins, each sign-off choice fixes an unambiguous executable Step 0
+     expectation for every affected fixture below (so no fixture silently passes
+     by miscompiling an unsupported case):
+     - **`## Open` #1 — Option A (checked invariance restriction) vs. Option B
+       (full contextual `g(C)` joint modeling):**
+       - *Invariant / non-interacting fixtures (all single-site, symmetry,
+         independent-component, room/replay, `CycleWinPredicate`, `S_qual`,
+         `filter_for_assignment` multi-component native-metal, Phase 2,
+         `CopperGroup`, `$len.<seg>`, `enforcement_column`, `RoomGuard`, and 5
+         nm `settle` regressions, plus Option A single-site fixed-edge
+         actual-query cycles):* **MUST pass by joint modeling and match the
+         materialized reference oracle under BOTH Option A and Option B.**
+       - *Cross-site interaction fixtures that change another site's or non-site
+         via's `room_targets`, `coupled_groups`, cut options, preferred axes,
+         `Clusters.pairs`/`Clusters.before` (including guarded difference-edge
+         proximity), pad sides, `lane_metal` `separated` / multi-group joint
+         `Pick`, `open_orders` filtering/pruning/per-shape exclusion, or
+         `keep_off` classification/propagation* (specifically: the
+         fixed-`$native` parallel-via `room_targets` fixture, the pre-existing
+         upper-terminal parallel-via fixture, the contextual `CutChoice`
+         group-switch fixture, the third-site `Clusters.pairs`/`Clusters.before`
+         & pad-side fixtures, the third-site `lane_metal` `separated` &
+         multi-group `Pick` fixtures, and the multi-site
+         `open_orders`/`keep_off` interaction fixtures): **under Option B, MUST
+         pass by joint contextual `g(C)` modeling and match the materialized
+         oracle; under Option A, MUST pass by explicit checked-invariance
+         rejection of the violating interacting component (naming the violated
+         invariant and never silently miscompiling stale targets, groups,
+         clusters, or orders!).**
+     - **`## Open` #2 (bullet 1) — Canonical run key + guarded endpoints +
+       replay remap vs. Fixed external run boundaries (v1):**
+       - *2-join-only wires owned entirely by the site (boundary/existence
+         varying across alternatives, including `native_ends` rebuilt
+         `runs`/`alias`/`continued`):* **MUST pass by guarded-endpoint modeling
+         and match the materialized oracle under BOTH choices.**
+       - *External boundary-changing straight runs (where a site alters an
+         external multi-stop run's `run[0].name` or outer endpoint—including
+         3-stop end-of-track `Export.run`/`Width`/`Within`, external
+         `native_ends`, and external `CopperGroup` run-owner remapping):*
+         **under Canonical Run Key, MUST pass by guarded-endpoint modeling +
+         `materialize` run-owner remap; under Fixed External Run Boundaries,
+         MUST pass by explicit validation rejection of the boundary-changing
+         site (never silently miscompiling with stale `run[0].name`!).**
+     - **`## Open` #2 (bullets 2–3) — One-sided `cuts` & `brackets`:** one-sided
+       `cuts` on a shared via passes by inheritance onto the shared via
+       (`reach.rs:268-274`) if inheritance is selected or by omitting single-via
+       sharing if excluded; bracketed joins pass by explicit
+       exclusion/unconditional fallback in v1 unless per-alternative bracketed
+       modeling is selected.
    - **Independent reference oracle (concrete Step 0 fixture values):** run on
      `gf180mcuD` and `sky130A` (5 nm grid), enumerating **joint site
      assignments** on interacting fixtures, scoring every branch with the full
@@ -4517,9 +4676,11 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `0, 100, 400, 800, 1400, 1700 nm` on `sky130A` (spanning a `1500 nm`
        envelope) covering all four alternatives, `1-cut` / `2-cut x/y`, matched
        enclosures, and `no_end_pads(at=...)`;
-     - 2-join-only and 3-stop end-of-track `Export` / `Export.run` / `Width` /
-       `Within` fixtures verifying stable run ownership and replay, plus an
-       explicit `SpatialOrder` naming both `upper_via` and `lower_via`
+     - 2-join-only (modeled under both [Open](#open) #2 choices) and 3-stop
+       end-of-track `Export` / `Export.run` / `Width` / `Within` fixtures
+       (modeled under Canonical Run Key vs. explicitly rejected under Fixed
+       External Run Boundaries) verifying stable run ownership and replay, plus
+       an explicit `SpatialOrder` naming both `upper_via` and `lower_via`
        (`graph_rows.rs:1427`) verifying that shared-via alternatives are
        disqualified before `SingleCut`/`decide` while `two_vias` stays eligible;
      - a branch-local `open_orders` pruning fixture where an active alternative
@@ -4672,10 +4833,11 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        and activates `$binary.proxy_off.<k>` strictly on bypass, while an
        unconditional carried order (`contexts: []`, `GUARD_DECIDE_REACHES(4)`)
        applies under `g_dec_reaches(4)` rather than `0` or bare `1`, and
-       rejecting `negated: true` on `GUARD_DECIDE_REACHES` and every other
-       mode!) through Rust and Python codecs, rendering
-       `when <enforcement> = 1:` in `metric.py:249-256` / `_relation` (never
-       printing unconditional `0 >= 1`), and checking
+       rejecting `negated: true` on `GuardedOrder.guard`,
+       `GuardedConflict.guard`, `StagedContext.guard`, `GUARD_DECIDE_REACHES`,
+       and every other disallowed mode!) through Rust and Python codecs,
+       rendering `when <enforcement> = 1:` in `metric.py:249-256` / `_relation`
+       (never printing unconditional `0 >= 1`), and checking
        `compatible_with_surviving` with `negated: true` in `room_of`; and
        `conflict_of` setting `chooses = true` to skip unconditional Farkas
        `certificates` whenever any core row carries `enforcement: Some(_)`, and
@@ -4767,15 +4929,30 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        carries a round-1 `y`-axis stuck witness
        (`WITNESS_PROP_STUCK, prop_round: 1`), a same-round `r = 0` `y`-axis
        stuck witness (`keep_off.rs:1953`), or a round-0 `y`-axis cycle witness
-       (`WITNESS_PROP_CYCLE, prop_round: 0`)—PLUS a **same-round mixed `x`/`y`
-       cycle variable-count-switching regression (`differences.rs:1106-1150`)**
-       where an initially slack edge downstream of the `x` cycle becomes the
-       final pass's last relaxation only when an unrelated alternative adds
-       enough variables to `N(A)`, verifying `CycleWinPredicate` admits the
-       small-`N(A)` `y`-winning assignment and excludes the large-`N(A)`
-       `x`-winning assignment!—verifying `witness_compatible_with_surviving`
-       returns `false` on `S_room = {(S=a, T=b)}` so non-framed `room_of`
-       returns `Lowered::NoRoom`, while admitting `(S=b, T=b)` when `S=b` has no
+       (`WITNESS_PROP_CYCLE, prop_round: 0`)—PLUS (1) a **same-round mixed
+       `x`/`y` cycle variable-count-switching regression
+       (`differences.rs:1106-1225`)** where an initially slack edge downstream
+       of the `x` cycle becomes the final pass's last relaxation only when an
+       unrelated alternative adds enough variables to `N_r(A)`, verifying
+       `CycleWinPredicate` (`always_wins: false` + validated `RoundVarCount`)
+       admits the small-`N_r(A)` `y`-winning assignment and excludes the
+       large-`N_r(A)` `x`-winning assignment, (2) a **constant mixed-cycle full
+       wire round-trip regression** where a `y` witness wins at EVERY attainable
+       `N_r(A)` in a mixed-cycle state (`always_wins: true`, NO `RoundVarCount`
+       emitted, round-tripped through `ConstraintFailure` -> `RoomRequest` ->
+       `room_of` and admitted cleanly—plus validator rejection of malformed
+       predicates missing `RoundVarCount` when `always_wins == false` or
+       carrying non-empty count fields when `always_wins == true`), AND (3) an
+       **equal-`N_r(A)` `Rounds::explained` provenance-only regression
+       (`keep_off.rs:2130-2206`)** where a site changes ONLY an untaken option
+       (or an earlier ruling-out path in `I(b, a, r_prev)`) of an implicated
+       choice from an `x`-only constraint to a `y`-axis constraint while keeping
+       the taken edge, ordered `closure(r + 1)` edges, and `N_r(A)` identical—
+       verifying `V_exp` produces distinct `non_room = true` (`NoRoom`) vs.
+       `y`-axis (opens room search) witness contexts!—verifying
+       `witness_compatible_with_surviving` returns `false` on
+       `S_room = {(S=a, T=b)}` so non-framed `room_of` returns
+       `Lowered::NoRoom`, while admitting `(S=b, T=b)` when `S=b` has no
        preempting round stop, AND (c) **`S_qual` held-gap and free-gap solve
        restriction regression (`least_gaps.rs:157-193`)**: `{S=a}` has a
        qualifying `y` witness requiring a wider gap while `{S=b}` has an
@@ -4971,27 +5148,41 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `Decide` while `A_K` is excluded via `decide_excluded`; and sibling
        hitting recoverable `ConstraintError` proceeding into `room_of` while
        `A_K` is excluded via `decide_excluded`, (c) **`filter_for_assignment`
-       isolation, rebuilt `runs`/`alias`/`continued`, & post-solve `$native`
-       conductor-root covering-partition regression**: winning assignment `A_K`
-       paired with (1) an inactive alternative `(s, alt')` carrying an access
-       that would fail `native_notches` (`realization.rs:165, 281`) at `$zero`
-       and a footprint overlapping a live via's room target, (2) a
-       boundary-changing alternative where `native_ends`
-       (`realization.rs:528-585`) depends on `read.runs`, `read.alias`, and
-       `read.continued`, AND (3) two sites `S` and `T` with **zero** shared
-       `SingleCut` solve rows whose optional vias connect the same pair of fixed
-       `$native` metal pieces (`via_choices.rs:395, 459`)—verifying the full
+       isolation, shared native-shape / `joints` / `held_rows` projection,
+       rebuilt `runs`/`alias`/`continued`, & post-solve `$native` conductor-root
+       covering-partition regression**: winning assignment `A_K` paired with (1)
+       an inactive alternative `(s, alt')` carrying an access that would fail
+       `native_notches` (`realization.rs:165, 281`) at `$zero` and a footprint
+       overlapping a live via's room target, (2) a boundary-changing alternative
+       where `native_ends` (`realization.rs:528-585`) depends on `read.runs`,
+       `read.alias`, and `read.continued` (2-join-only wire modeled under both
+       [Open](#open) #2 choices; external multi-stop run modeled under Canonical
+       Run Key vs. explicitly rejected under Fixed External Run Boundaries), (3)
+       **two independent covering components `K_1, K_2` that BOTH contain native
+       metal (`request.placed.shapes`) on moving rows/frames**
+       (`reading.rs:204`, `realization.rs:753`, `assembly.rs:2150`—verifying
+       `filter_for_assignment` projects `request.placed.shapes` ->
+       `read_A.base_shapes`, `assembled_A.joints` (`proofs::native_joints`),
+       `held_rows_A`, and retained row/frame coordinates together so
+       `moved_with_rows` never panics at `2158`, `joined_gaps`'s `assert_eq!` at
+       `754` passes with exact 1-to-1 shape-joint correspondence, and zero
+       cross-component joint metadata leaks!), AND (4) two sites `S` and `T`
+       with **zero** shared `SingleCut` solve rows whose optional vias connect
+       the same pair of fixed `$native` metal pieces
+       (`via_choices.rs:395, 459`)—verifying under Option B that the full
        `choices_of` covering partition merges `S` and `T` into ONE component `K`
        (so `room_targets` sees `vias.len() == 2` and marks neither a target on
        `(S=via, T=via)` while marking one target on `(S=via, T=no_via)`!), and
-       verifying `filter_for_assignment` rebuilds `runs`/`alias`/`continued`
-       from `graph_A` and strips inactive accesses, footprints, nodes, and
-       segments before `realized`, `first_pass`, and `via_choices` so `A_K`
-       suffers no false `Error::Layout` refusal, gets the exact required
-       `native_ends` fill with zero stale-endpoint fill, and has zero cut-census
-       contamination, and (d) post-solve `choices_of` non-recoverable failures
-       from either filtered `realized` (`realization.rs:281` moved native metal
-       no longer covering an access window) OR post-`Realized::Dried` filtered
+       under Option A that checked invariance explicitly rejects that
+       interacting component rather than silently miscompiling it!—and verifying
+       `filter_for_assignment` rebuilds `runs`/`alias`/`continued` from
+       `graph_A` and strips inactive accesses, footprints, nodes, and segments
+       before `realized`, `first_pass`, and `via_choices` so `A_K` suffers no
+       false `Error::Layout` refusal, gets the exact required `native_ends` fill
+       with zero stale-endpoint fill, and has zero cut-census contamination, and
+       (d) post-solve `choices_of` non-recoverable failures from either filtered
+       `realized` (`realization.rs:281` moved native metal no longer covering an
+       access window) OR post-`Realized::Dried` filtered
        **`via_choices::room_targets`, `stated_vias`, or `cut_choices`
        (`passes.rs:1297, 1299, 1322`)** kept out of `W_K` and `F_sc` and routed
        into `decide_excluded` (leaving `Allowed_SC_Bypass` and `Allowed_SC`
@@ -5089,12 +5280,13 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        refuse), fixed-edge `freed.add` overflow (`338-342`) wins ahead of a
        fixed-edge merge cycle (`343`, propagating `Failed::Metric`), and an
        earlier access `a_1` cycle or `Error::Geometry` obstruction preempts a
-       later access `a_2` refusal, an Option B contextual `CutChoice`
-       group-switch fixture where an active via changes `coupled_groups` across
-       two contexts of a second site (verifying `sum_k c[G, C, k] == g(C)`
+       later access `a_2` refusal, a contextual `CutChoice` group-switch fixture
+       where an active via changes `coupled_groups` across two contexts of a
+       second site (modeled under Option B verifying `sum_k c[G, C, k] == g(C)`
        across `Within`, pad sides, `access_bounds`, objective, and replay, and
        verifying that `Settled` does not prematurely fix shared pad edges when
-       an inactive contextual group settles to zero, `cpsat.cc:647, 900`), and a
+       an inactive contextual group settles to zero, `cpsat.cc:647, 900`;
+       explicitly rejected by checked invariance under Option A!), and a
        single-site infeasible fixture testing substitution-held per-alternative
        narrowing (shared equal-coverage equality modified by substitution,
        0-term constant contradiction, and branch-independent background
