@@ -213,10 +213,28 @@ specified declaratively by four parts:
        per-cut-option `option_rows` under `c[v, w]`—with
        `sum_w c[v, w] == b[s, alt]`—in `decide` for optional vias, or directly
        under `b[s, alt]` for fixed-pad vias).
-     - Explicit `SpatialOrder` targeting a site's public slot is bound under
-       `b[s, alt]` (or co-activation across two sites) in `discovery` and
-       `decide`; likewise `cuts` and `no_end_pads(at=...)` bind via `upper_via`
-       / `lower_via` before `SingleCut` and `decide`.
+     - **Pre-solve validation and branch disqualification of explicit orders and
+       `Within` (`graph_rows.rs:1427`):** `graph_orders` rejects repeated
+       objects (`distinct.len() != order.items.len()`), missing/empty objects,
+       and missing `order.layers` shapes *before* generating differences (so
+       `first_ruled_out` never runs on them). For example, an explicit
+       `SpatialOrder` naming both `upper_via` and `lower_via` collapses both
+       items to the same shared via in `aligned`, `reach_upper`, and
+       `reach_lower`. After binding public slots, run full `graph_orders` and
+       `Within` structural validation per alternative (and across site pairs for
+       multi-site orders) *before* `Pass::SingleCut` and `decide`: disqualify
+       any alternative (or forbid co-activation for a multi-site pair) that
+       produces a repeated item, missing object/slot, or missing required layer
+       (pruning it from eligible alternatives / setting `b[s, alt] == 0` with
+       its validation reason recorded for diagnostics) while keeping valid
+       alternatives (such as `two_vias`) eligible. Return `LayoutError`
+       immediately only when every alternative of a site is disqualified or an
+       unconditional statement fails.
+     - Explicit `SpatialOrder` targeting a site's public slot is then bound
+       under `b[s, alt]` (or co-activation across two sites) in `discovery`,
+       `SingleCut`, and `decide` for all remaining valid alternatives; likewise
+       `cuts` and `no_end_pads(at=...)` bind via `upper_via` / `lower_via`
+       before `SingleCut` and `decide`.
      - During `materialize(graph, decision)`, those same public-slot statements
        resolve onto the chosen alternative's concrete objects for unconditional
        replay in `draw`.
@@ -329,43 +347,57 @@ access envelope or crossing in one alternative can change a non-site target's
    sites). Two v1 options are open for user decision ([Open](#open), 1):
    - **Option A (checked v1 invariance restriction, recommended first):** group
      sites into interacting components that share a net/cut-layer, a
-     `Correspondence`, a `crossing_groups` structure, or an `access.envelope`,
-     and check across every supported combination of site alternatives in each
-     component that all four `via_choices` invariants stay identical for every
-     non-site via (and that each site's own optional vias have invariant target
-     and group properties independent of other sites' choices):
+     `Correspondence`, a `crossing_groups` structure, an `access.envelope`, or
+     transitive `arrays_near` reach (`reach + grid` on the same cut layer), and
+     check across every supported combination of site alternatives in each
+     component that all five `via_choices` / `array_rule` invariants stay
+     identical for every non-site via (and that each site's own optional vias
+     have invariant target, group, and third-via-independent cluster properties
+     across other sites' choices):
 
      1. `room_targets` membership and target cut-layer sets (catching parallel
         vias between the same terminal and track),
      2. `coupled_groups` (`mirror_groups`, `crossing_groups`, `access.envelope`)
         and `free` group membership (`via_choices.rs:852`),
-     3. `cut_choices` available cut options (ways/modes), and
-     4. preferred axes (`free_axis`/`wire_axis`, `line_axis`) and `stated_vias`.
+     3. `cut_choices` available cut options (ways/modes),
+     4. preferred axes (`free_axis`/`wire_axis`, `line_axis`) and `stated_vias`,
+        and
+     5. `arrays_near` cluster selection (`array_rule.rs:613`): because
+        `arrays_near` sums cut counts across transitively connected blocks
+        before emitting pairs (`count[&r] >= n * n`), a site-owned block can
+        push a component over the threshold and create a cluster pair between
+        two *unconditional* vias; under Option A, cluster pairs among non-site
+        vias must be identical across all supported combinations, and any
+        cluster pair touching a site via must depend only on its two endpoints'
+        activations (never on a third via's activation).
 
      Reject (or keep unconditional in expansion) any site or interacting
      component that violates these invariants. For each site's *own* passing
      optional vias, every alternative's target vias enter `CutChoice` guarded by
      `b[s, alt]`: `sum_way c[v, w] == b[s, alt]`.
 
-   - **Option B (full joint target and group eligibility):** index target sets,
-     `coupled_groups`, cut options, preferred axes, and array clusters by the
-     **joint activation** of the interacting site component that determines
-     them, guarding each cut choice and cluster by its joint activation and
-     projecting the active records into `Decision.targets`, `Decision.choices`,
-     `Decision.chosen`, and `Decision.stated` for `draw_pass` and
-     `drew_checked`.
+   - **Option B (full joint target, group, and cluster eligibility):** index
+     target sets, `coupled_groups`, cut options, preferred axes, and transitive
+     `arrays_near` cluster membership (`array_rule.rs:613`) by the **joint
+     activation** of the interacting site component that determines them—so a
+     cluster pair (including one between two unconditional vias whose component
+     crosses `n * n` only under certain site alternatives) is guarded by the
+     activating joint assignment(s) and projected into `Decision.clusters` (with
+     `Decision.targets`, `Decision.choices`, `Decision.chosen`, and
+     `Decision.stated`) only when the chosen assignment selects it.
 
    - **Pad-side and cluster activation under both Option A and Option B
-     (`via_rows.rs:968`):** even under Option A, a *non-site* via whose targets,
-     groups, cut modes, and preferred axes are invariant can still have a larger
-     pad come near a neighboring footprint `f` that exists only in one
-     alternative `(s2, a2)` of a site. Guarding a pad-side choice by the via's
-     own site binary alone would let an inactive `f` constrain the via or rule
-     out its cut mode. Therefore, let `act_cut` be the cut-mode activation (`1`
-     for an unconditional `single` via, `b[s1, a1]` for an optional `single` via
-     on `(s1, a1)`, or `sum_{k in taking} c[v, k]`, which already satisfies
-     `<= b[s1, a1]` for an optional via) and let `act_nbr` be `f`'s activation
-     (`1` if unconditional, `b[s2, a2]` if owned by `(s2, a2)`):
+     (`via_rows.rs:968`, `array_rule.rs:613`):** even under Option A, a
+     *non-site* via whose targets, groups, cut modes, preferred axes, and
+     clusters are invariant can still have a larger pad come near a neighboring
+     footprint `f` that exists only in one alternative `(s2, a2)` of a site.
+     Guarding a pad-side choice by the via's own site binary alone would let an
+     inactive `f` constrain the via or rule out its cut mode. Therefore, let
+     `act_cut` be the cut-mode activation (`1` for an unconditional `single`
+     via, `b[s1, a1]` for an optional `single` via on `(s1, a1)`, or
+     `sum_{k in taking} c[v, k]`, which already satisfies `<= b[s1, a1]` for an
+     optional via) and let `act_nbr` be `f`'s activation (`1` if unconditional,
+     `b[s2, a2]` if owned by `(s2, a2)`):
 
      - skip any pair where `v` and `f` belong to different alternatives of the
        same site;
@@ -376,9 +408,13 @@ access envelope or crossing in one alternative can change a non-site target's
        (`sum_side s >= act_cut + b[s2, a2] - 1`, `sum_side s <= act_cut`,
        `sum_side s <= b[s2, a2]`, or `act_cut + b[s2, a2] <= 1` when
        `sides.is_empty()`).
-     - Apply the same two-object co-activation guard to cut-array `Clusters`
-       between pairs of vias (and drop inactive pairs when projecting
-       `Decision.sides` and `Decision.clusters`).
+     - For `Clusters`: under Option A (where third-via cluster dependence is
+       excluded by invariant 5), guard each site-touching cluster pair by its
+       two endpoints' co-activation and drop inactive pairs when projecting
+       `Decision.clusters`; under Option B, guard and project each cluster pair
+       by the full joint activation of every alternative in its transitive
+       component that determines membership. Drop inactive pad-side pairs when
+       projecting `Decision.sides`.
 
 #### Inside `decide`
 
@@ -407,6 +443,26 @@ access envelope or crossing in one alternative can change a non-site target's
   ([decisions/routing.md](../internal/decisions/routing.md)):
   - **Intra-site mutual exclusion:** skip pairs of shapes belonging to different
     alternatives of the same site `s`.
+  - **Branch-local / co-active difference pruning before requiring a direction
+    (`open_orders.rs:931`):** if an active alternative fixes a column between
+    two boxes of another object via its own guarded differences, ordinary
+    materialized lowering rules out every whole-object order and lets the
+    per-shape proof succeed; checking `first_ruled_out` only against shared
+    unconditional differences would let impossible whole-object directions
+    survive pruning and emit a co-activation row requiring an impossible order.
+    Therefore, evaluate `first_ruled_out` and `holds` for every generated
+    candidate (`forced` and `choices`) in the **co-active difference view**
+    (shared unconditional differences plus the active differences of the pair's
+    owning site(s) and any other site whose guarded differences transitively
+    reach either object's coordinate variables):
+    - under v1's checked invariance restriction (Option A), check that no
+      non-owning site's guarded differences alter the surviving directions or
+      `holds` status of any unconditional or other-site candidate (rejecting or
+      keeping unconditional the site if it does), so each guarded pair's pruning
+      depends strictly on its own owning site(s)' active differences;
+    - under full context-guarded pruning (Option B), prune and emit the
+      resulting `stated`, `choices`, or proof-fallback `ruled_out` guarded by
+      the full co-active context of the reachable site component.
   - **Explicit required orders vs. generated `forced` candidates
     (`open_orders.rs:1458`):** `order_candidates` places generated completion
     pairs that have only one offered direction (`options.len() == 1`,
@@ -414,16 +470,17 @@ access envelope or crossing in one alternative can change a non-site target's
     generated `forced` candidate to the proof fallback rather than failing.
     Therefore:
     - for **genuinely required IR/author orders** (`graph.orders`, including
-      public-slot orders) involving `(s, a)`, guard the order by activation
-      (`b[s, a]`, or co-activation across two sites); if `first_ruled_out`
-      rejects it, emit hard exclusion (`b[s, a] == 0` or
+      validated public-slot orders that passed pre-solve structural validation)
+      involving `(s, a)`, guard the order by activation (`b[s, a]`, or
+      co-activation across two sites); if `first_ruled_out` rejects it in its
+      co-active difference view, emit hard exclusion (`b[s, a] == 0` or
       `b[s1, a1] + b[s2, a2] <= 1`);
     - for **generated completion candidates** (both 1-direction entries in
-      `forced` and multi-direction entries in `choices`), guard any viable
-      single direction by co-activation, and apply the per-shape exclusion vs.
-      proof-fallback rule below whenever all offered directions are ruled out
-      (`first_ruled_out` on a generated `forced` entry, or `taken.is_empty()` in
-      `choices`).
+      `forced` and multi-direction entries in `choices`), prune in the co-active
+      difference view above, guard any viable single direction by co-activation,
+      and apply the per-shape exclusion vs. proof-fallback rule below whenever
+      all offered directions are ruled out (`first_ruled_out` on a generated
+      `forced` entry, or `taken.is_empty()` in `choices`).
   - **Sole remaining relation (`holds.is_some() || taken.len() == 1`):** when
     guarded, emit the sole relation under its co-activation guard (`b[s, a]`, or
     `b[s1, a1] + b[s2, a2] - 1` for two sites) rather than calling `add`
@@ -440,7 +497,7 @@ access envelope or crossing in one alternative can change a non-site target's
       `b[s1, a1] + b[s2, a2] <= 1`) *only* when a specific non-`one_conductor`
       same-layer shape pair `(f1, f2)` (a single rectangle on each side whose
       dimensions cannot shrink under an open cut choice) has all four per-shape
-      separation directions ruled out by unconditional differences;
+      separation directions ruled out in the pair's co-active difference view;
     - for all other ruled-out generated candidates (multi-box or multi-layer
       whole-object pairs where per-shape clearance may still hold, whether they
       entered through `forced` or `choices`), **preserve the proof fallback**:
@@ -464,17 +521,30 @@ access envelope or crossing in one alternative can change a non-site target's
   equal-coverage crossings, and regular keep-off row generation (including
   `$crossing.*` penetration variables and shared MP.10 1% gate-area budgets)
   must all be guarded:
-  - **Branch-local classification (`crossing_shape`, `keep_off.rs:2312`):**
-    because `clamped` (`keep_off.rs:2374`) relies on `constraints.between` to
-    prove fixed overlap with a gate band, evaluating a guarded footprint
-    `(s, alt)` against only the shared unconditional closure would miss fixed
-    overlaps established by `(s, alt)`'s own guarded differences and misclassify
-    equal-coverage crossings as regular keep-off footprints. Classify every
-    footprint owned by `(s, alt)` (`apart`, `across_y`, `across_x`,
-    `crossing_shape`, and `crossing_points`) against a **branch-local difference
-    view** (shared unconditional differences plus `(s, alt)`'s active
-    differences when `b[s, alt] == 1`) so guarded lowering classifies `(s, alt)`
-    identically to materialized lowering.
+  - **Co-active classification (`keep_off.rs:1542`, `crossing_shape` at
+    `keep_off.rs:2312`):** because `holds` (`keep_off.rs:1551, 1560-1562`) and
+    `clamped` (`keep_off.rs:2374`) rely on `constraints.between` to prove
+    clearance or fixed overlap with a gate band, classification depends on *all*
+    active differences that reach `(f, band)`—not only `f`'s own alternative
+    (for example, a second site can fix a shared track relative to a gate band
+    and change whether another site's footprint or an unconditional run is
+    classified as an equal-coverage crossing vs. regular keep-off). Identify all
+    sites whose guarded differences transitively reach the coordinate variables
+    of `(f, band)`:
+    - **v1 checked classification invariance (Option A, recommended first):**
+      check across supported combinations of sites in that reachable context
+      that no non-owning site's alternative changes `keep_off` classification
+      (`apart`, `across_y`, `across_x`, `crossing_shape`, or `crossing_points`
+      spans) of any unconditional footprint or of any other site's footprint;
+      reject (or keep unconditional) any site that violates this. Every guarded
+      footprint then classifies identically to materialized lowering using its
+      own `(s, alt)` branch-local difference view (shared unconditional
+      differences plus `(s, alt)`'s active differences), and every unconditional
+      footprint's classification is invariant.
+    - **Full context-guarded classification (Option B):** classify `(f, band)`
+      under each co-active joint assignment of the reachable site context and
+      guard the emitted equal-coverage or regular keep-off rows (and
+      `Decision.crossings` projection) by that joint context.
   - **Equal-coverage crossing path (`keep_off.rs:2590-2715`):** for a guarded
     footprint `(s, alt)` classified as an equal-coverage crossing:
     - move the baseline coverage `covered(first, member)` from constant
@@ -900,16 +970,28 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        envelope) covering all four alternatives, `1-cut` / `2-cut x/y`, matched
        enclosures, and `no_end_pads(at=...)`;
      - 2-join-only and 3-stop end-of-track `Export` / `Export.run` / `Width` /
-       `Within` fixtures verifying stable run ownership and replay;
+       `Within` fixtures verifying stable run ownership and replay, plus an
+       explicit `SpatialOrder` naming both `upper_via` and `lower_via`
+       (`graph_rows.rs:1427`) verifying that shared-via alternatives are
+       disqualified before `SingleCut`/`decide` while `two_vias` stays eligible;
+     - a branch-local `open_orders` pruning fixture where an active alternative
+       fixes a column between two boxes of another object (`open_orders.rs:931`)
+       so all whole-object orders are ruled out under branch differences while
+       per-shape clearance succeeds;
      - `SameMetal` equal-coverage crossing (including a crossing whose fixed
-       overlap holds only under branch-local differences) and regular `keep_off`
-       (including MP.10 1% gate-area budget with an inactive branch), plus a
-       branch-specific off-grid crossing test;
+       overlap holds under branch-local differences and a 2-site / shared-track
+       classification interaction test, `keep_off.rs:1542`) and regular
+       `keep_off` (including MP.10 1% gate-area budget with an inactive branch),
+       plus a branch-specific off-grid crossing test;
      - 2-site symmetry (`mirror_x`, `mirror_y`, `half_turn`), 2-site unmirrored
        interacting neighbor fixtures (enumerating all up to 16 joint
-       assignments), and a site-plus-non-site-via fixture where an Option-A
+       assignments), a site-plus-non-site-via fixture where an Option-A
        invariant non-site via's larger pad approaches a footprint present in
-       only one alternative of a site (`via_rows.rs:968`);
+       only one alternative of a site (`via_rows.rs:968`), and a transitive
+       `arrays_near` fixture where a site-owned cut block pushes two
+       unconditional vias across the `n * n` array threshold
+       (`array_rule.rs:613`, testing Option A invariance rejection vs. Option B
+       joint guarding);
      - a freed-domain room-rebuild fixture (`needed_room` and `room_of`,
        covering resolvable site switch, unresolvable
        `Room { gaps: None, conflict }`, access obstruction
@@ -940,15 +1022,18 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
 2. **`Graph.sites`, `Decision.site_choices`, single-cut integration, replay, and
    `Parts`-focused disjunctive diagnostics.** Update Rust and Python codecs for
    `Graph.sites` (field 13) and `Decision.site_choices` (field 19); implement
-   the decided single-cut contract (with per-alternative cut census and
-   two-shape pad-side/cluster co-activation), guarded pre-solve public-slot
-   bindings (`Within`, `SpatialOrder`, `cuts`, `no_end_pads(at=...)`), guarded
-   `open_orders` (distinguishing required IR orders from generated `forced` and
-   `choices` completion candidates, per-shape co-activation exclusions vs.
-   proof-fallback `Discovery` projection, and guarded `Opened::chosen`), guarded
-   `keep_off` (branch-local classification, equal-coverage position equalities
-   and branch grid checks, and regular keep-off gated penetration variables /
-   MP.10 budget / propagation / `one_of`), full `Correspondence` projection,
+   the decided single-cut and cluster contract (with per-alternative cut census,
+   transitive `arrays_near` invariance or joint guarding, and two-shape pad-side
+   co-activation), pre-solve public-slot statement validation and guarded
+   bindings (`Within`, `SpatialOrder` including repeated-item disqualification,
+   `cuts`, `no_end_pads(at=...)`), guarded `open_orders` (co-active difference
+   pruning before requiring a direction, distinguishing required IR orders from
+   generated `forced` and `choices` completion candidates, per-shape
+   co-activation exclusions vs. proof-fallback `Discovery` projection, and
+   guarded `Opened::chosen`), guarded `keep_off` (co-active classification
+   invariance or joint context guarding, equal-coverage position equalities and
+   branch grid checks, and regular keep-off gated penetration variables / MP.10
+   budget / propagation / `one_of`), full `Correspondence` projection,
    `materialize` (including `Decision.stated` projection) for in-process and
    serialized `draw` plus freed-domain `room_of`/`needed_room` rebuilds, and
    substitution-provenance per-alternative narrowing (with 0-term constant-row
@@ -978,12 +1063,15 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
 Decisions for the user before Step 0 begins (highest-impact architectural
 contracts first):
 
-1. **Single-cut target and group contract for v1:** start with Option A
-   (per-alternative `CutChoice` on site-owned vias plus a checked restriction
-   refusing/keeping unconditional any interacting site component that changes a
-   non-site via's targets, `coupled_groups`, cut options, or preferred axes), or
-   build Option B (joint-activation-indexed targets, groups, cut options, and
-   axes for both site and affected neighbor vias) from the start?
+1. **Single-cut, cluster, and co-active invariance contract for v1:** start with
+   Option A (per-alternative `CutChoice` on site-owned vias plus checked
+   invariance refusing/keeping unconditional any interacting site component that
+   changes a non-site via's targets, `coupled_groups`, cut options, preferred
+   axes, or transitive `arrays_near` cluster selection, or changes another
+   footprint's `open_orders` pruning or `keep_off` classification), or build
+   Option B (joint-activation-indexed targets, groups, cut options, axes,
+   transitive clusters, and co-active context-guarded `open_orders`/`keep_off`
+   classification) from the start?
 2. **External-reference, via-statement, and run-ownership contract (`Export`,
    `Width`, `Within`, `cuts`, `no_end_pads(at=...)`, `brackets`):**
    - use the canonical stable run key + guarded endpoints + replay remap for
