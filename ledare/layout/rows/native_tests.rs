@@ -6032,3 +6032,149 @@ fn flared_row_in_guard_ring_near_tap_distance_limit_uses_flared_active_height() 
         "expected conservative tap-distance refusal from flared active.y1: {err:?}"
     );
 }
+
+#[test]
+fn native_place_reads_mos_classes_with_no_hardcoded_core_name() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+    use pdk_rust_proto::ledare::{MosClassLayout, tap_distance};
+
+    use crate::declarations::Transistors;
+    use crate::fixtures::varied;
+
+    let make_row_and_devices = |device_class: &str| {
+        let mut devices = BTreeMap::new();
+        devices.insert(
+            "MN1".to_string(),
+            Mosfet {
+                d: "out".into(),
+                g: "in".into(),
+                s: "vss".into(),
+                b: "vss".into(),
+                cell: "nfet_03v3".into(),
+                device_class: device_class.into(),
+                polarity: Polarity::NMOS.into(),
+                finger_width_nm: 1000,
+                length_nm: 280,
+                fingers: 1,
+                multiplier: 1,
+                ..Default::default()
+            },
+        );
+        let rows = [
+            Native::Cell(CellRow::Transistors(Transistors {
+                name: "nmos".into(),
+                left: vec!["MN1".into()],
+                right: None,
+                marks: Vec::new(),
+                sd: Value::from("up"),
+                dummies: Value::Int(0),
+                butted: Value::Bool(false),
+                source: Some("cls.stk:1".into()),
+            })),
+            Native::Cell(CellRow::Taps(Taps {
+                name: "tie".into(),
+                source: Some("cls.stk:2".into()),
+                ..Taps::on("vss")
+            })),
+        ];
+        (devices, rows)
+    };
+
+    // 1. Descriptor whose unmarked class is named "thin" (no "core" in mos_classes)
+    //    draws "thin" end-to-end and refuses "core" naming "thin".
+    let renamed = varied("gf180mcuD", |pdk| {
+        pdk.device_classes[0].name = "thin".into();
+        pdk.layout.get_or_insert_default().mos_classes = vec![MosClassLayout {
+            device_class: "thin".into(),
+            ..Default::default()
+        }];
+        if let Some(tap_distance::Answer::Limits(limits)) = &mut pdk
+            .signoff
+            .get_or_insert_default()
+            .tap_distance
+            .get_or_insert_default()
+            .answer
+        {
+            for rule in &mut limits.rules {
+                if rule.device_class == "core" {
+                    rule.device_class = "thin".into();
+                }
+            }
+        }
+    });
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let grounds: BTreeSet<String> = ["vss".to_string()].into();
+
+    let (thin_devices, rows) = make_row_and_devices("thin");
+    let given = Given {
+        tech: &renamed,
+        least: LeastRows::default(),
+        devices: &thin_devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        grounds: &grounds,
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+    let placed = place(&given, &rows, &[StatedGap::AtLeast(0)], None, &[], &[], &[])
+        .expect("descriptor with unmarked class 'thin' draws it");
+    assert_eq!(placed.rows.len(), 2);
+
+    // 2. Descriptor with no mos_classes entry draws none (even "core").
+    let none = varied("gf180mcuD", |pdk| {
+        pdk.layout.get_or_insert_default().mos_classes.clear();
+    });
+    let (core_devices, core_rows) = make_row_and_devices("core");
+    let none_given = Given {
+        tech: &none,
+        devices: &core_devices,
+        ..given
+    };
+    let err = place(
+        &none_given,
+        &core_rows,
+        &[StatedGap::AtLeast(0)],
+        None,
+        &[],
+        &[],
+        &[],
+    )
+    .unwrap_err();
+    match err {
+        Failure::Problems { problems, .. } => {
+            assert_eq!(problems.len(), 1);
+            assert_eq!(
+                problems[0].wrong,
+                "MN1 is a core device, which gf180mcuD's layout rules give no layout"
+            );
+            assert_eq!(problems[0].valid, "its rows draw no MOSFET class");
+        }
+        other => panic!("expected Problems, got {other:?}"),
+    }
+}

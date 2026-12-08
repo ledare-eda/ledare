@@ -31,15 +31,16 @@
 //! messages, as `layer` and `cut` did, this returns its index, by which
 //! tech.py returns the message.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::sync::Arc;
 
 pub use ledare_literals::quoted;
 pub use python_format::format_g;
 
 use pdk_rust_proto::ledare::{
-    CurrentLimit, Cut, ElectromigrationRules, Layer, LayerResistance, LayoutRules, Pdk, Rule,
-    electromigration, layer, matched_cuts, tap_distance,
+    CurrentLimit, Cut, ElectromigrationRules, GdsLayer, Layer, LayerResistance, LayoutRules,
+    MosClassLayout, MosMarker, Pdk, Rule, electromigration, layer, matched_cuts, tap_distance,
 };
 use quantity_rust_proto::ledare::Quantity;
 
@@ -456,20 +457,630 @@ fn conductors_of(name: &str, layout: &LayoutRules) -> Result<Vec<String>> {
     Ok(chain.into_iter().map(str::to_string).collect())
 }
 
-/// The layout rules of a PDK.
-pub struct Tech {
+/// The layers that a MOSFET marker band stands over (contributors), which a
+/// marker may adjust under its view and must space from shapes outside it.
+const CONTRIBUTOR_LAYERS: [&str; 4] = ["diff", "tap", "poly", "nwell"];
+
+/// Layers drawn directly by the rows or device primitives, which no MOSFET
+/// marker may share a name with.
+const ROW_DRAWN_LAYERS: [&str; 7] = ["diff", "tap", "poly", "nwell", "nplus", "pplus", "npc"];
+
+fn emitted_gds(gds: &GdsLayer) -> (u16, u16) {
+    (gds.layer as u16, gds.datatype as u16)
+}
+
+fn layer_gds(
+    layout: &LayoutRules,
+    layers: &HashMap<String, usize>,
+    name: &str,
+) -> Option<(i32, i32)> {
+    let &index = layers.get(name)?;
+    let gds = layout.layers[index].gds.as_option()?;
+    Some((gds.layer, gds.datatype))
+}
+
+fn same_gds_or_name(
+    layout: &LayoutRules,
+    layers: &HashMap<String, usize>,
+    a: &str,
+    b: &str,
+) -> bool {
+    if a == b {
+        return true;
+    }
+    match (layer_gds(layout, layers, a), layer_gds(layout, layers, b)) {
+        (Some(ga), Some(gb)) => ga == gb,
+        _ => false,
+    }
+}
+
+fn unordered<'a>(a: &'a str, b: &'a str) -> (&'a str, &'a str) {
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// Whether a marker may change `space_nm` between `layer` and `other`.
+fn admitted_marker_space_pair(layer: &str, other: &str) -> bool {
+    matches!(
+        unordered(layer, other),
+        ("diff", "tap") | ("diff", "poly") | ("poly", "tap") | ("diff", "nwell") | ("nwell", "tap")
+    )
+}
+
+/// Whether a marker may change `enclosure_nm` of `other` by `layer` (directed).
+fn admitted_marker_enclosure_pair(layer: &str, other: &str) -> bool {
+    layer == "nwell" && matches!(other, "diff" | "tap")
+}
+
+/// Whether a marker may change `extension_nm` of `layer` past `other` (directed).
+fn admitted_marker_extension_pair(layer: &str, other: &str) -> bool {
+    layer == "poly" && other == "diff"
+}
+
+/// Validates `LayoutRules.mos_markers` and `LayoutRules.mos_classes` on `pdk`
+/// and returns their name indexes.
+fn mos_markers_and_classes(
+    pdk: &Pdk,
+    layers: &HashMap<String, usize>,
+) -> Result<(HashMap<String, usize>, HashMap<String, usize>)> {
+    let name = &pdk.name;
+    let layout = &pdk.layout;
+
+    // 1. Collect and check each marker's own layer, GDS uniqueness, and
+    //    non-negative scalar fields.
+    let mut marker_index: HashMap<String, usize> = HashMap::new();
+    let mut marker_gds: HashMap<&str, (u16, u16)> = HashMap::new();
+
+    for (i, marker) in layout.mos_markers.iter().enumerate() {
+        if marker.layer.is_empty() {
+            return Err(Error::Rules(format!(
+                "{name}'s mos_markers[{i}] names no layer"
+            )));
+        }
+        let Some(&layer_i) = layers.get(&marker.layer) else {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} is not in layout.layers",
+                quoted(&marker.layer)
+            )));
+        };
+        if marker_index.insert(marker.layer.clone(), i).is_some() {
+            return Err(Error::Rules(format!(
+                "{name}'s layout rules list MOSFET marker {} more than once",
+                quoted(&marker.layer)
+            )));
+        }
+        if marker.diffusion_enclosure_nm < 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has a negative diffusion_enclosure_nm",
+                quoted(&marker.layer)
+            )));
+        }
+        if marker.poly_enclosure_nm < 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has a negative poly_enclosure_nm",
+                quoted(&marker.layer)
+            )));
+        }
+        if marker.uncontacted_nm < 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has a negative uncontacted_nm",
+                quoted(&marker.layer)
+            )));
+        }
+        if marker.cites.iter().any(|c| c.trim().is_empty()) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has a blank entry in cites",
+                quoted(&marker.layer)
+            )));
+        }
+
+        let layer_def = &layout.layers[layer_i];
+        if layer_def.min_space_nm <= 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} must have min_space_nm above 0",
+                quoted(&marker.layer)
+            )));
+        }
+        let Some(gds) = layer_def.gds.as_option() else {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has no GDS mapping",
+                quoted(&marker.layer)
+            )));
+        };
+        let (Ok(gds_layer), Ok(gds_datatype)) =
+            (u16::try_from(gds.layer), u16::try_from(gds.datatype))
+        else {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has an out-of-range GDS mapping {}/{}",
+                quoted(&marker.layer),
+                gds.layer,
+                gds.datatype
+            )));
+        };
+        let pair = (gds_layer, gds_datatype);
+
+        // No other layer's emitted drawing, pin, or label GDS pair may collide.
+        for other in &layout.layers {
+            if other.name == marker.layer {
+                continue;
+            }
+            let other_drawing = other.gds.as_option().map_or((0u16, 0u16), emitted_gds);
+            if other_drawing == pair {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}",
+                    quoted(&marker.layer),
+                    pair.0,
+                    pair.1,
+                    quoted(&other.name)
+                )));
+            }
+            if let Some(pin) = other.pin.as_option()
+                && emitted_gds(pin) == pair
+            {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}'s pin mapping",
+                    quoted(&marker.layer),
+                    pair.0,
+                    pair.1,
+                    quoted(&other.name)
+                )));
+            }
+            if let Some(label) = other.label.as_option()
+                && emitted_gds(label) == pair
+            {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}'s label mapping",
+                    quoted(&marker.layer),
+                    pair.0,
+                    pair.1,
+                    quoted(&other.name)
+                )));
+            }
+        }
+        marker_gds.insert(marker.layer.as_str(), pair);
+    }
+
+    // 2. Nothing else in the descriptor may draw a marker's layer (by name or
+    //    emitted GDS pair). Fill boundaries keep fill away from a layer rather
+    //    than drawing it, so they are allowed.
+    if !marker_index.is_empty() {
+        let mut drawn_names: HashMap<String, String> = HashMap::new();
+        let mut record_name = |layer_name: &str, what: String| {
+            if !layer_name.is_empty() {
+                drawn_names.entry(layer_name.to_string()).or_insert(what);
+            }
+        };
+        for l in ROW_DRAWN_LAYERS {
+            record_name(l, "the rows".to_string());
+        }
+        for m in &layout.metals {
+            record_name(m, "layout.metals".to_string());
+        }
+        for c in &layout.cuts {
+            record_name(&c.name, format!("cut {}", quoted(&c.name)));
+            for b in &c.below {
+                record_name(b, format!("cut {}", quoted(&c.name)));
+            }
+            record_name(&c.above, format!("cut {}", quoted(&c.name)));
+            for e in &c.end_pad_layers {
+                record_name(e, format!("cut {}", quoted(&c.name)));
+            }
+        }
+        for r in &layout.resistors {
+            let what = format!("resistor {}", quoted(&r.cell));
+            record_name(&r.head, what.clone());
+            record_name(&r.body, what.clone());
+            for m in &r.markers {
+                record_name(&m.layer, what.clone());
+            }
+        }
+        for c in &layout.capacitors {
+            let what = format!("capacitor {}", quoted(&c.cell));
+            record_name(&c.plate, what.clone());
+            record_name(&c.bottom, what.clone());
+            record_name(&c.plate_cut, what.clone());
+            for m in &c.markers {
+                record_name(&m.layer, what.clone());
+            }
+            if !c.length_marker.layer.is_empty() {
+                record_name(&c.length_marker.layer, what);
+            }
+        }
+        for d in &layout.diodes {
+            let what = format!("diode {}", quoted(&d.cell));
+            record_name(&d.implant, what.clone());
+            record_name(&d.well, what.clone());
+            for m in &d.markers {
+                record_name(&m.layer, what.clone());
+            }
+        }
+        record_name(&layout.fill_exclusion, "layout.fill_exclusion".to_string());
+        for s in &layout.stated_fill_exclusions {
+            record_name(s, "layout.stated_fill_exclusions".to_string());
+        }
+        record_name(&layout.latchup_mark, "layout.latchup_mark".to_string());
+        for m in &layout.intervening_rows.markers {
+            record_name(&m.layer, "layout.intervening_rows".to_string());
+        }
+
+        let mut drawn_gds: HashMap<(u16, u16), String> = HashMap::new();
+        let fill = &pdk.verification.fill;
+        for fl in &fill.layers {
+            let what = format!("fill layer {}", quoted(&fl.layer));
+            record_name(&fl.layer, what.clone());
+            record_name(&fl.extracted_as, what.clone());
+            if let Some(g) = fl.gds.as_option() {
+                drawn_gds
+                    .entry(emitted_gds(g))
+                    .or_insert_with(|| what.clone());
+            }
+            if let Some(b) = fl.block.as_option() {
+                drawn_gds
+                    .entry(emitted_gds(b))
+                    .or_insert_with(|| format!("fill block of {}", quoted(&fl.layer)));
+            }
+        }
+        for fm in &fill.marks {
+            let what = format!("fill mark {}", quoted(&fm.name));
+            for k in &fm.keeps {
+                record_name(k, what.clone());
+            }
+            if let Some(g) = fm.gds.as_option() {
+                drawn_gds.entry(emitted_gds(g)).or_insert(what);
+            }
+        }
+
+        for marker in &layout.mos_markers {
+            if let Some(what) = drawn_names.get(marker.layer.as_str()) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} is already drawn by {what}",
+                    quoted(&marker.layer)
+                )));
+            }
+            let pair = marker_gds[marker.layer.as_str()];
+            if let Some(what) = drawn_gds.get(&pair) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} (GDS {}/{}) is already drawn by {what}",
+                    quoted(&marker.layer),
+                    pair.0,
+                    pair.1
+                )));
+            }
+        }
+    }
+
+    // 3. Check each marker's admitted fields, outside coverage, and symmetry.
+    let mut marker_pair_outside: HashMap<(&str, &str), i64> = HashMap::new();
+    for marker in &layout.mos_markers {
+        let m = marker.layer.as_str();
+
+        // MarkerLayer overrides.
+        let mut seen_override_layers: HashSet<&str> = HashSet::new();
+        for ml in &marker.layers {
+            if !layers.contains_key(&ml.name) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} overrides unknown layer {}",
+                    quoted(m),
+                    quoted(&ml.name)
+                )));
+            }
+            if !seen_override_layers.insert(ml.name.as_str()) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} lists layer {} more than once",
+                    quoted(m),
+                    quoted(&ml.name)
+                )));
+            }
+            if !CONTRIBUTOR_LAYERS.contains(&ml.name.as_str()) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} may not change figures of layer {}",
+                    quoted(m),
+                    quoted(&ml.name)
+                )));
+            }
+            if ml.min_width_nm < 0 || ml.min_space_nm < 0 {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} has a negative figure for layer {}",
+                    quoted(m),
+                    quoted(&ml.name)
+                )));
+            }
+            if ml.name == "nwell" && ml.min_width_nm > 0 {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} may not change nwell min_width_nm",
+                    quoted(m)
+                )));
+            }
+            if ml.min_width_nm == 0 && ml.min_space_nm == 0 {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {}'s entry for layer {} sets neither width nor space",
+                    quoted(m),
+                    quoted(&ml.name)
+                )));
+            }
+        }
+
+        // Pair Rule overrides.
+        let mut seen_rule_pairs: HashSet<(&str, &str)> = HashSet::new();
+        let mut seen_spaces: HashMap<(&str, &str), i64> = HashMap::new();
+        for r in &marker.rules {
+            if !layers.contains_key(&r.layer) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} rule names unknown layer {}",
+                    quoted(m),
+                    quoted(&r.layer)
+                )));
+            }
+            if !layers.contains_key(&r.other) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} rule names unknown layer {}",
+                    quoted(m),
+                    quoted(&r.other)
+                )));
+            }
+            if !seen_rule_pairs.insert((r.layer.as_str(), r.other.as_str())) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} lists pair rule ({}, {}) more than once",
+                    quoted(m),
+                    quoted(&r.layer),
+                    quoted(&r.other)
+                )));
+            }
+            if r.end_enclosure_nm.is_some() {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} may not change end_enclosure_nm for ({}, {})",
+                    quoted(m),
+                    quoted(&r.layer),
+                    quoted(&r.other)
+                )));
+            }
+            if r.space_nm.is_none() && r.enclosure_nm.is_none() && r.extension_nm.is_none() {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} rule ({}, {}) sets no field",
+                    quoted(m),
+                    quoted(&r.layer),
+                    quoted(&r.other)
+                )));
+            }
+            if let Some(space) = r.space_nm {
+                if space < 0 {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET marker {} has a negative space_nm for ({}, {})",
+                        quoted(m),
+                        quoted(&r.layer),
+                        quoted(&r.other)
+                    )));
+                }
+                if !admitted_marker_space_pair(&r.layer, &r.other) {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET marker {} may not change space_nm for ({}, {})",
+                        quoted(m),
+                        quoted(&r.layer),
+                        quoted(&r.other)
+                    )));
+                }
+                let pair = unordered(&r.layer, &r.other);
+                if let Some(&prev) = seen_spaces.get(&pair)
+                    && prev != space
+                {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET marker {} gives conflicting spaces ({prev} and {space}) \
+                         between {} and {}",
+                        quoted(m),
+                        quoted(pair.0),
+                        quoted(pair.1)
+                    )));
+                }
+                seen_spaces.insert(pair, space);
+            }
+            if let Some(enclosure) = r.enclosure_nm {
+                if enclosure < 0 {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET marker {} has a negative enclosure_nm for ({}, {})",
+                        quoted(m),
+                        quoted(&r.layer),
+                        quoted(&r.other)
+                    )));
+                }
+                if !admitted_marker_enclosure_pair(&r.layer, &r.other) {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET marker {} may not change enclosure_nm for ({}, {})",
+                        quoted(m),
+                        quoted(&r.layer),
+                        quoted(&r.other)
+                    )));
+                }
+            }
+            if let Some(extension) = r.extension_nm {
+                if extension < 0 {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET marker {} has a negative extension_nm for ({}, {})",
+                        quoted(m),
+                        quoted(&r.layer),
+                        quoted(&r.other)
+                    )));
+                }
+                if !admitted_marker_extension_pair(&r.layer, &r.other) {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET marker {} may not change extension_nm for ({}, {})",
+                        quoted(m),
+                        quoted(&r.layer),
+                        quoted(&r.other)
+                    )));
+                }
+            }
+        }
+
+        // Outside spaces: admitted layers, positivity, no duplicates, marker-pair
+        // symmetry, and coverage of all contributor GDS layers.
+        let mut seen_outside: HashSet<&str> = HashSet::new();
+        for o in &marker.outside {
+            if !layers.contains_key(&o.layer) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} outside space names unknown layer {}",
+                    quoted(m),
+                    quoted(&o.layer)
+                )));
+            }
+            if !seen_outside.insert(o.layer.as_str()) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} lists outside space to {} more than once",
+                    quoted(m),
+                    quoted(&o.layer)
+                )));
+            }
+            if o.space_nm <= 0 {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} outside space to {} must be above 0",
+                    quoted(m),
+                    quoted(&o.layer)
+                )));
+            }
+            let is_other_marker = o.layer != m && marker_index.contains_key(&o.layer);
+            if !CONTRIBUTOR_LAYERS.contains(&o.layer.as_str()) && !is_other_marker {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} may not give an outside space to layer {}",
+                    quoted(m),
+                    quoted(&o.layer)
+                )));
+            }
+            if is_other_marker {
+                let pair = unordered(m, &o.layer);
+                if let Some(&prev) = marker_pair_outside.get(&pair)
+                    && prev != o.space_nm
+                {
+                    return Err(Error::Rules(format!(
+                        "{name}'s MOSFET markers {} and {} give conflicting outside spaces \
+                         ({prev} and {}) to each other",
+                        quoted(pair.0),
+                        quoted(pair.1),
+                        o.space_nm
+                    )));
+                }
+                marker_pair_outside.insert(pair, o.space_nm);
+            }
+        }
+
+        for req in CONTRIBUTOR_LAYERS {
+            let covered = marker
+                .outside
+                .iter()
+                .any(|o| same_gds_or_name(layout, layers, &o.layer, req));
+            if !covered {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} must give a positive outside space for {req}",
+                    quoted(m)
+                )));
+            }
+        }
+    }
+
+    // 4. Check mos_classes: valid MOSFET class, at most once, known unique
+    //    markers, and no two classes with the same marker set.
+    let device_classes: HashSet<&str> = pdk
+        .device_classes
+        .iter()
+        .map(|dc| dc.name.as_str())
+        .collect();
+    let mut class_index: HashMap<String, usize> = HashMap::new();
+    let mut seen_sets: HashMap<BTreeSet<&str>, &str> = HashMap::new();
+    for (i, entry) in layout.mos_classes.iter().enumerate() {
+        if !device_classes.contains(entry.device_class.as_str()) {
+            return Err(Error::Rules(format!(
+                "{name}'s layout.mos_classes[{i}] names unknown MOSFET class {}",
+                quoted(&entry.device_class)
+            )));
+        }
+        if class_index.insert(entry.device_class.clone(), i).is_some() {
+            return Err(Error::Rules(format!(
+                "{name}'s layout rules list MOSFET class {} more than once",
+                quoted(&entry.device_class)
+            )));
+        }
+        let mut set: BTreeSet<&str> = BTreeSet::new();
+        for m in &entry.markers {
+            if !marker_index.contains_key(m) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET class {} names unknown marker {}",
+                    quoted(&entry.device_class),
+                    quoted(m)
+                )));
+            }
+            if !set.insert(m.as_str()) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET class {} names marker {} more than once",
+                    quoted(&entry.device_class),
+                    quoted(m)
+                )));
+            }
+        }
+        if let Some(&other) = seen_sets.get(&set) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET classes {} and {} name the same set of markers",
+                quoted(other),
+                quoted(&entry.device_class)
+            )));
+        }
+        seen_sets.insert(set, entry.device_class.as_str());
+    }
+
+    Ok((marker_index, class_index))
+}
+
+/// Whether the rows draw a MOSFET class whose `LayoutRules.mos_classes` entry
+/// is `entry`: the single predicate shared by the rows' refusal
+/// (`Tech::draws_mos_class`) and the rules ledger
+/// (`ledare/pdk/rules_index.py`'s `drawable_classes`).
+///
+/// Step 1 of `docs/proposals/mosfet_classes.md`: only entries that name no
+/// marker are drawn until step 3 adds marker bands.
+pub fn draws_mos_class_entry(entry: &MosClassLayout) -> bool {
+    entry.markers.is_empty()
+}
+
+type RuleIndex = HashMap<String, HashMap<String, usize>>;
+
+#[derive(Clone)]
+struct RulesView {
+    rules: Vec<Rule>,
+    index: RuleIndex,
+}
+
+struct Base {
     pdk: Pdk,
     layers: HashMap<String, usize>,
     cuts: HashMap<String, usize>,
     /// By layer, then by the other layer, so that a pair is found without
     /// copying its names.
-    rules: HashMap<String, HashMap<String, usize>>,
+    rules: RuleIndex,
     conducting: HashSet<String>,
     /// `conductors_of`'s, bottom up.
     conductors: Vec<String>,
     electromigration: ElectromigrationRules,
     /// The temperature of each column of `electromigration`, in °C.
     celsius: Vec<f64>,
+    /// By marker layer name -> index in `pdk.layout.mos_markers`.
+    mos_markers: HashMap<String, usize>,
+    /// By MOSFET class name -> index in `pdk.layout.mos_classes`.
+    mos_classes: HashMap<String, usize>,
+}
+
+/// The layout rules of a PDK, or a view of them under a set of MOSFET
+/// markers (`Tech::under`, `Tech::of_class`).
+#[derive(Clone)]
+pub struct Tech {
+    base: Arc<Base>,
+    /// Sorted, deduplicated marker layer names active in this view; empty
+    /// for the base rules.
+    markers: Vec<String>,
+    /// View-overridden layers aligned with `pdk.layout.layers`; `None` for
+    /// the base rules.
+    layers_view: Option<Vec<Layer>>,
+    /// View-overridden pair rules and index; `None` for the base rules.
+    rules_view: Option<RulesView>,
+    /// Length of an uncontacted region between two gates under this view:
+    /// the largest positive `MosMarker.uncontacted_nm` among active markers,
+    /// else `Pdk.source_drain.uncontacted_nm`.
+    uncontacted_nm: i64,
 }
 
 impl Tech {
@@ -511,29 +1122,302 @@ impl Tech {
         };
         let celsius = temperatures(&pdk.name, &electromigration, &cuts)?;
         let conductors = conductors_of(&pdk.name, layout)?;
+        let (mos_markers, mos_classes) = mos_markers_and_classes(&pdk, &layers)?;
+        let uncontacted_nm = pdk.source_drain.uncontacted_nm;
         Ok(Tech {
-            pdk,
-            layers,
-            cuts,
-            rules,
-            conducting,
-            conductors,
-            electromigration,
-            celsius,
+            base: Arc::new(Base {
+                pdk,
+                layers,
+                cuts,
+                rules,
+                conducting,
+                conductors,
+                electromigration,
+                celsius,
+                mos_markers,
+                mos_classes,
+            }),
+            markers: Vec::new(),
+            layers_view: None,
+            rules_view: None,
+            uncontacted_nm,
         })
+    }
+
+    /// A view of this PDK's layout rules under `markers`: where one or more
+    /// markers change a figure, the view takes the largest among them in place
+    /// of the base figure; every other figure stays the base's. An empty set
+    /// returns the base rules.
+    pub fn under<'a>(&self, markers: impl IntoIterator<Item = &'a str>) -> Result<Tech> {
+        let mut active: BTreeSet<&str> = BTreeSet::new();
+        for name in markers {
+            if !self.base.mos_markers.contains_key(name) {
+                return Err(Error::Rules(format!(
+                    "{} has no MOSFET marker {}",
+                    self.name(),
+                    quoted(name)
+                )));
+            }
+            active.insert(name);
+        }
+        if active.is_empty() {
+            return Ok(Tech {
+                base: Arc::clone(&self.base),
+                markers: Vec::new(),
+                layers_view: None,
+                rules_view: None,
+                uncontacted_nm: self.pdk().source_drain.uncontacted_nm,
+            });
+        }
+
+        let layout = self.layout();
+        let active_markers: Vec<&MosMarker> = active
+            .iter()
+            .map(|name| &layout.mos_markers[self.base.mos_markers[*name]])
+            .collect();
+
+        // Layer overrides: largest figure among active markers that set it.
+        let mut max_width: HashMap<&str, i64> = HashMap::new();
+        let mut max_space: HashMap<&str, i64> = HashMap::new();
+        for marker in &active_markers {
+            for ml in &marker.layers {
+                if ml.min_width_nm > 0 {
+                    max_width
+                        .entry(ml.name.as_str())
+                        .and_modify(|v| *v = (*v).max(ml.min_width_nm))
+                        .or_insert(ml.min_width_nm);
+                }
+                if ml.min_space_nm > 0 {
+                    max_space
+                        .entry(ml.name.as_str())
+                        .and_modify(|v| *v = (*v).max(ml.min_space_nm))
+                        .or_insert(ml.min_space_nm);
+                }
+            }
+        }
+        let mut layers_view = layout.layers.clone();
+        for (name, width) in max_width {
+            layers_view[self.base.layers[name]].min_width_nm = width;
+        }
+        for (name, space) in max_space {
+            layers_view[self.base.layers[name]].min_space_nm = space;
+        }
+
+        // Pair rule overrides: space_nm is symmetric across unordered pairs;
+        // enclosure_nm and extension_nm keep direction.
+        let mut space_overrides: HashMap<(&str, &str), i64> = HashMap::new();
+        let mut written_space_dirs: Vec<(&str, &str)> = Vec::new();
+        let mut enclosure_overrides: HashMap<(&str, &str), i64> = HashMap::new();
+        let mut extension_overrides: HashMap<(&str, &str), i64> = HashMap::new();
+        for marker in &active_markers {
+            for r in &marker.rules {
+                if let Some(space) = r.space_nm {
+                    let pair = unordered(&r.layer, &r.other);
+                    space_overrides
+                        .entry(pair)
+                        .and_modify(|v| *v = (*v).max(space))
+                        .or_insert(space);
+                    written_space_dirs.push((r.layer.as_str(), r.other.as_str()));
+                }
+                if let Some(enclosure) = r.enclosure_nm {
+                    enclosure_overrides
+                        .entry((r.layer.as_str(), r.other.as_str()))
+                        .and_modify(|v| *v = (*v).max(enclosure))
+                        .or_insert(enclosure);
+                }
+                if let Some(extension) = r.extension_nm {
+                    extension_overrides
+                        .entry((r.layer.as_str(), r.other.as_str()))
+                        .and_modify(|v| *v = (*v).max(extension))
+                        .or_insert(extension);
+                }
+            }
+        }
+
+        let mut rules_vec = layout.rules.clone();
+        let mut rules_idx = self.base.rules.clone();
+        let ensure_rule = |rules_vec: &mut Vec<Rule>,
+                           rules_idx: &mut HashMap<String, HashMap<String, usize>>,
+                           layer: &str,
+                           other: &str|
+         -> usize {
+            if let Some(&i) = rules_idx.get(layer).and_then(|m| m.get(other)) {
+                return i;
+            }
+            let i = rules_vec.len();
+            rules_vec.push(Rule {
+                layer: layer.to_string(),
+                other: other.to_string(),
+                ..Default::default()
+            });
+            rules_idx
+                .entry(layer.to_string())
+                .or_default()
+                .insert(other.to_string(), i);
+            i
+        };
+
+        // Update every existing base rule whose unordered pair has a space override.
+        for r in &mut rules_vec {
+            if let Some(&space) = space_overrides.get(&unordered(&r.layer, &r.other)) {
+                r.space_nm = Some(space);
+            }
+        }
+        // Also ensure every directed pair explicitly written by an active marker
+        // exists with the combined space override.
+        for (layer, other) in written_space_dirs {
+            let space = space_overrides[&unordered(layer, other)];
+            let i = ensure_rule(&mut rules_vec, &mut rules_idx, layer, other);
+            rules_vec[i].space_nm = Some(space);
+        }
+        for ((layer, other), enclosure) in enclosure_overrides {
+            let i = ensure_rule(&mut rules_vec, &mut rules_idx, layer, other);
+            rules_vec[i].enclosure_nm = Some(enclosure);
+        }
+        for ((layer, other), extension) in extension_overrides {
+            let i = ensure_rule(&mut rules_vec, &mut rules_idx, layer, other);
+            rules_vec[i].extension_nm = Some(extension);
+        }
+
+        let uncontacted_nm = active_markers
+            .iter()
+            .filter_map(|m| (m.uncontacted_nm > 0).then_some(m.uncontacted_nm))
+            .max()
+            .unwrap_or(self.pdk().source_drain.uncontacted_nm);
+
+        Ok(Tech {
+            base: Arc::clone(&self.base),
+            markers: active.into_iter().map(str::to_string).collect(),
+            layers_view: Some(layers_view),
+            rules_view: Some(RulesView {
+                rules: rules_vec,
+                index: rules_idx,
+            }),
+            uncontacted_nm,
+        })
+    }
+
+    /// A view of this PDK's layout rules for MOSFET class `device_class`,
+    /// under the markers of its `LayoutRules.mos_classes` entry.
+    pub fn of_class(&self, device_class: &str) -> Result<Tech> {
+        let Some(entry) = self.mos_class_layout(device_class) else {
+            return Err(Error::Rules(format!(
+                "{}'s layout rules give no layout for device class {}",
+                self.name(),
+                quoted(device_class)
+            )));
+        };
+        self.under(entry.markers.iter().map(String::as_str))
+    }
+
+    /// The least space from MOSFET marker `marker` to shapes on `layer` that
+    /// stand outside it:
+    ///
+    /// - for `layer == marker`, the marker layer's own `min_space_nm`;
+    /// - for another MOSFET marker, the `outside` figure if either marker
+    ///   specifies the other, else the larger of their two `min_space_nm`
+    ///   values;
+    /// - for any other layer, the largest `outside` space given for `layer` or
+    ///   any layer sharing its GDS layer, or 0 where none applies.
+    pub fn marker_space(&self, marker: &str, layer: &str) -> Result<i64> {
+        let Some(&marker_i) = self.base.mos_markers.get(marker) else {
+            return Err(Error::Rules(format!(
+                "{} has no MOSFET marker {}",
+                self.name(),
+                quoted(marker)
+            )));
+        };
+        if layer == marker {
+            return Ok(self.layer(marker)?.min_space_nm);
+        }
+        let layout = self.layout();
+        let marker_def = &layout.mos_markers[marker_i];
+        if let Some(&other_i) = self.base.mos_markers.get(layer) {
+            if let Some(o) = marker_def.outside.iter().find(|o| o.layer == layer) {
+                return Ok(o.space_nm);
+            }
+            let other_def = &layout.mos_markers[other_i];
+            if let Some(o) = other_def.outside.iter().find(|o| o.layer == marker) {
+                return Ok(o.space_nm);
+            }
+            return Ok(self
+                .layer(marker)?
+                .min_space_nm
+                .max(self.layer(layer)?.min_space_nm));
+        }
+        let found = marker_def
+            .outside
+            .iter()
+            .filter(|o| same_gds_or_name(layout, &self.base.layers, &o.layer, layer))
+            .map(|o| o.space_nm)
+            .max()
+            .unwrap_or(0);
+        Ok(found)
+    }
+
+    /// The MOSFET marker layers active in this view, sorted by name; empty for
+    /// the base rules.
+    pub fn markers(&self) -> &[String] {
+        &self.markers
+    }
+
+    /// The length of a region between two gates that the rows draw without a
+    /// contact under this view: the largest positive `MosMarker.uncontacted_nm`
+    /// among active markers, else `Pdk.source_drain.uncontacted_nm`.
+    pub fn uncontacted_nm(&self) -> i64 {
+        self.uncontacted_nm
+    }
+
+    /// Whether `layer` is declared in `LayoutRules.mos_markers`.
+    pub fn is_mos_marker(&self, layer: &str) -> bool {
+        self.base.mos_markers.contains_key(layer)
+    }
+
+    /// The `MosMarker` entry for `layer`, if any.
+    pub fn mos_marker(&self, layer: &str) -> Option<&MosMarker> {
+        self.base
+            .mos_markers
+            .get(layer)
+            .map(|&i| &self.layout().mos_markers[i])
+    }
+
+    /// The `MosClassLayout` entry for `device_class`, if any.
+    pub fn mos_class_layout(&self, device_class: &str) -> Option<&MosClassLayout> {
+        self.base
+            .mos_classes
+            .get(device_class)
+            .map(|&i| &self.layout().mos_classes[i])
+    }
+
+    /// Whether the rows draw MOSFETs of `device_class`: the single predicate
+    /// shared by the rows' refusal and the rules ledger
+    /// ([`draws_mos_class_entry`]).
+    pub fn draws_mos_class(&self, device_class: &str) -> bool {
+        self.mos_class_layout(device_class)
+            .is_some_and(draws_mos_class_entry)
+    }
+
+    /// The MOSFET classes that the rows draw, in descriptor order.
+    pub fn drawable_mos_classes(&self) -> Vec<&str> {
+        self.layout()
+            .mos_classes
+            .iter()
+            .filter(|entry| self.draws_mos_class(&entry.device_class))
+            .map(|entry| entry.device_class.as_str())
+            .collect()
     }
 
     /// The descriptor that the rules read.
     pub fn pdk(&self) -> &Pdk {
-        &self.pdk
+        &self.base.pdk
     }
 
     pub fn name(&self) -> &str {
-        &self.pdk.name
+        &self.base.pdk.name
     }
 
     fn layout(&self) -> &LayoutRules {
-        &self.pdk.layout
+        &self.base.pdk.layout
     }
 
     fn rules_error(&self, what: String) -> Error {
@@ -545,7 +1429,7 @@ impl Tech {
 
     /// The manufacturing grid, in nm.
     pub fn grid(&self) -> i64 {
-        self.pdk.grid_nm
+        self.base.pdk.grid_nm
     }
 
     /// `value` rounded up to the grid.
@@ -561,19 +1445,24 @@ impl Tech {
     }
 
     pub fn has(&self, layer: &str) -> bool {
-        self.layers.contains_key(layer)
+        self.base.layers.contains_key(layer)
     }
 
     /// The index of layer `name` in the descriptor's `layers`.
     pub fn layer_index(&self, name: &str) -> Result<usize> {
-        self.layers
+        self.base
+            .layers
             .get(name)
             .copied()
             .ok_or_else(|| Error::Rules(format!("{} has no layer {}", self.name(), quoted(name))))
     }
 
     pub fn layer(&self, name: &str) -> Result<&Layer> {
-        Ok(&self.layout().layers[self.layer_index(name)?])
+        let index = self.layer_index(name)?;
+        Ok(match &self.layers_view {
+            Some(layers) => &layers[index],
+            None => &self.layout().layers[index],
+        })
     }
 
     /// The minimum width of `layer`'s shapes.
@@ -790,7 +1679,7 @@ impl Tech {
 
     /// The index of cut layer `name` in the descriptor's `cuts`.
     pub fn cut_index(&self, name: &str) -> Result<usize> {
-        self.cuts.get(name).copied().ok_or_else(|| {
+        self.base.cuts.get(name).copied().ok_or_else(|| {
             Error::Rules(format!("{} has no cut layer {}", self.name(), quoted(name)))
         })
     }
@@ -826,7 +1715,7 @@ impl Tech {
     /// chain, or whose metals aren't conductors one after another
     /// (`conductors_of`).
     pub fn conductors(&self) -> Vec<&str> {
-        self.conductors.iter().map(String::as_str).collect()
+        self.base.conductors.iter().map(String::as_str).collect()
     }
 
     /// The indices of the cuts from conductor `bottom` up to `top`, in
@@ -899,17 +1788,17 @@ impl Tech {
     }
 
     pub fn is_cut(&self, layer: &str) -> bool {
-        self.cuts.contains_key(layer)
+        self.base.cuts.contains_key(layer)
     }
 
     /// Whether shapes on `layer` carry nets (cuts excluded).
     pub fn is_conductor(&self, layer: &str) -> bool {
-        self.conducting.contains(layer)
+        self.base.conducting.contains(layer)
     }
 
     /// Every layer that carries nets: those that cuts join.
     pub fn conducting(&self) -> impl Iterator<Item = &str> {
-        self.conducting.iter().map(String::as_str)
+        self.base.conducting.iter().map(String::as_str)
     }
 
     /// The conductors that the electromigration check's network makes
@@ -963,7 +1852,7 @@ impl Tech {
         device_class: &str,
         well_space: &mut dyn FnMut(i64) -> std::result::Result<Space, E>,
     ) -> std::result::Result<i64, TapError<E>> {
-        let hazard = &self.pdk.signoff.tap_distance;
+        let hazard = &self.base.pdk.signoff.tap_distance;
         let (kind, empty) = match &hazard.answer {
             None => (None, false),
             Some(tap_distance::Answer::Limits(limits)) => (Some("limits"), limits.rules.is_empty()),
@@ -1039,7 +1928,7 @@ impl Tech {
         // Each rule's ways: at its step already, or at each wider space at
         // which one of its steps starts, by its reach.
         let mut ways: Vec<Vec<Option<(i64, i64)>>> = Vec::new();
-        let rules = match &self.pdk.signoff.tap_distance.answer {
+        let rules = match &self.base.pdk.signoff.tap_distance.answer {
             Some(tap_distance::Answer::Limits(limits)) => limits.rules.as_slice(),
             _ => &[],
         };
@@ -1119,7 +2008,7 @@ impl Tech {
     pub fn holds_matched_cuts(&self) -> Result<bool> {
         self.matched_enclosure("", "")?;
         Ok(matches!(
-            self.pdk.signoff.matched_cuts.answer,
+            self.base.pdk.signoff.matched_cuts.answer,
             Some(matched_cuts::Answer::Limits(_))
         ))
     }
@@ -1132,9 +2021,9 @@ impl Tech {
     /// enclosure (`enclosure`). An error where it leaves the hazard
     /// unanswered, or answers it by a deck, which gives the rows no figure.
     pub fn matched_enclosure(&self, layer: &str, cut: &str) -> Result<i64> {
-        let limits = match &self.pdk.signoff.matched_cuts.answer {
+        let limits = match &self.base.pdk.signoff.matched_cuts.answer {
             None | Some(matched_cuts::Answer::Deck(_)) => {
-                let how = if self.pdk.signoff.matched_cuts.answer.is_none() {
+                let how = if self.base.pdk.signoff.matched_cuts.answer.is_none() {
                     "doesn't answer"
                 } else {
                     "answers by a deck"
@@ -1168,13 +2057,13 @@ impl Tech {
     /// Whether the descriptor gives electromigration limits: where it
     /// answers the hazard by a deck or as unchecked, it gives none.
     pub fn current_limits(&self) -> bool {
-        !self.electromigration.columns.is_empty()
+        !self.base.electromigration.columns.is_empty()
     }
 
     /// The wires and cuts that no source limits, which the electromigration
     /// check reports as unchecked.
     pub fn unlimited(&self) -> &[String] {
-        &self.electromigration.unlimited
+        &self.base.electromigration.unlimited
     }
 
     /// The index of the limits, in the descriptor's `columns`, that hold at
@@ -1184,9 +2073,9 @@ impl Tech {
     /// no limits, or none at so hot a junction: a limit is never
     /// extrapolated.
     pub fn limit_column(&self, temperature_c: f64) -> Result<usize> {
-        let celsius = |i: usize| self.celsius[i];
+        let celsius = |i: usize| self.base.celsius[i];
         // Coolest first, in a stable order, as Python's sorted.
-        let mut order: Vec<usize> = (0..self.celsius.len()).collect();
+        let mut order: Vec<usize> = (0..self.base.celsius.len()).collect();
         order.sort_by(|&a, &b| {
             celsius(a)
                 .partial_cmp(&celsius(b))
@@ -1225,7 +2114,7 @@ impl Tech {
     /// The unit in which `layer`'s current limits are read: per cut of a
     /// cut layer, else per um of a wire's width.
     fn current_unit(&self, layer: &str) -> &'static str {
-        if self.cuts.contains_key(layer) {
+        if self.base.cuts.contains_key(layer) {
             PER_CUT
         } else {
             PER_WIDTH
@@ -1283,7 +2172,7 @@ impl Tech {
             return Err(Error::Rules(format!(
                 "{}'s electromigration limits at {} °C give no {} figure of {layer}{on}",
                 self.name(),
-                format_g(self.celsius[index]),
+                format_g(self.base.celsius[index]),
                 figure.name()
             )));
         }
@@ -1294,7 +2183,7 @@ impl Tech {
     /// `temperature_c`.
     fn limit(&self, layer: &str, temperature_c: f64, below: &str) -> Result<&CurrentLimit> {
         let index = self.limit_column(temperature_c)?;
-        let column = &self.electromigration.columns[index];
+        let column = &self.base.electromigration.columns[index];
         if self.unlimited().iter().any(|l| l == layer) {
             return Err(Error::Rules(format!(
                 "{} limits no current of {layer}: it is unlimited",
@@ -1311,7 +2200,7 @@ impl Tech {
             Error::Rules(format!(
                 "{}'s electromigration limits at {} °C give no one limit of {layer}{on}",
                 self.name(),
-                format_g(self.celsius[index])
+                format_g(self.base.celsius[index])
             ))
         })
     }
@@ -1328,6 +2217,7 @@ impl Tech {
         implant: &str,
     ) -> Result<f64> {
         let entries = self
+            .base
             .electromigration
             .resistances
             .iter()
@@ -1352,8 +2242,13 @@ impl Tech {
     }
 
     fn rule(&self, layer: &str, other: &str) -> Option<&Rule> {
-        let i = self.rules.get(layer)?.get(other)?;
-        Some(&self.layout().rules[*i])
+        match &self.rules_view {
+            Some(view) => Some(&view.rules[*view.index.get(layer)?.get(other)?]),
+            None => {
+                let i = self.base.rules.get(layer)?.get(other)?;
+                Some(&self.layout().rules[*i])
+            }
+        }
     }
 
     fn field(

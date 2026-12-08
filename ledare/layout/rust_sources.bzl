@@ -26,7 +26,7 @@ def _aspect_impl(_target, ctx):
     ]
     deps = [
         dep[_RustSourcesInfo].files
-        for attr in ("deps", "crate")
+        for attr in ("deps", "crate", "program", "binary")
         for dep in _listed(getattr(ctx.rule.attr, attr, None))
         if _RustSourcesInfo in dep
     ]
@@ -34,7 +34,7 @@ def _aspect_impl(_target, ctx):
 
 _rust_sources_aspect = aspect(
     implementation = _aspect_impl,
-    attr_aspects = ["deps", "crate"],
+    attr_aspects = ["deps", "crate", "program", "binary"],
 )
 
 def _rust_sources_impl(ctx):

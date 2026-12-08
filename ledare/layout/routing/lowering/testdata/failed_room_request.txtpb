@@ -745,6 +745,7 @@ request {
       }
       latchup_mark_source: "GF180MCU\'s 14.3"
       fill_exclusion_limit { rule: "DE.3" area_nm2: 15000000000 }
+      mos_classes { device_class: "core" }
     }
     signoff {
       tap_distance {

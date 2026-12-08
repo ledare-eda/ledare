@@ -68,6 +68,22 @@ mod _core {
         figures::required(pdk, hazard, answer, empty_limits).err()
     }
 
+    /// The MOSFET device classes of `descriptor` (serialized `Pdk`) that rows
+    /// draw, using `tech::draws_mos_class_entry` — the single predicate shared
+    /// by the rows' refusal and the rules ledger.
+    #[pyfunction]
+    fn drawable_mos_classes(descriptor: &[u8]) -> PyResult<Vec<String>> {
+        let pdk = build_decode::decode::<Pdk>(descriptor)
+            .map_err(|e| PyValueError::new_err(format!("the descriptor doesn't decode: {e}")))?;
+        Ok(pdk
+            .layout
+            .mos_classes
+            .iter()
+            .filter(|entry| tech::draws_mos_class_entry(entry))
+            .map(|entry| entry.device_class.clone())
+            .collect())
+    }
+
     /// Python's error for one of the rules': `error`, the caller's
     /// `TechError`, with the rules' words.
     fn raised(error: &Bound<'_, PyType>, failure: Error) -> PyErr {
@@ -154,6 +170,51 @@ mod _core {
 
         fn layer(&self, py: Python<'_>, name: &str) -> PyResult<usize> {
             self.check(py, self.tech.layer_index(name))
+        }
+
+        fn layer_dims(&self, py: Python<'_>, name: &str) -> PyResult<(i64, i64)> {
+            let layer = self.check(py, self.tech.layer(name))?;
+            Ok((layer.min_width_nm, layer.min_space_nm))
+        }
+
+        fn under(&self, py: Python<'_>, markers: &Bound<'_, PyAny>) -> PyResult<Self> {
+            let names = markers
+                .try_iter()?
+                .map(|name| name?.extract::<PyBackedStr>())
+                .collect::<PyResult<Vec<_>>>()?;
+            let view = self.check(py, self.tech.under(names.iter().map(|s| &**s)))?;
+            Ok(Tech {
+                tech: view,
+                error: self.error.clone_ref(py),
+            })
+        }
+
+        fn of_class(&self, py: Python<'_>, device_class: &str) -> PyResult<Self> {
+            let view = self.check(py, self.tech.of_class(device_class))?;
+            Ok(Tech {
+                tech: view,
+                error: self.error.clone_ref(py),
+            })
+        }
+
+        fn marker_space(&self, py: Python<'_>, marker: &str, layer: &str) -> PyResult<i64> {
+            self.check(py, self.tech.marker_space(marker, layer))
+        }
+
+        fn uncontacted_nm(&self) -> i64 {
+            self.tech.uncontacted_nm()
+        }
+
+        fn markers(&self) -> Vec<&str> {
+            self.tech.markers().iter().map(String::as_str).collect()
+        }
+
+        fn draws_mos_class(&self, device_class: &str) -> bool {
+            self.tech.draws_mos_class(device_class)
+        }
+
+        fn drawable_mos_classes(&self) -> Vec<&str> {
+            self.tech.drawable_mos_classes()
         }
 
         fn width(&self, py: Python<'_>, layer: &str) -> PyResult<i64> {

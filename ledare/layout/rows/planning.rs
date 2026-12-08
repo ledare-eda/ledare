@@ -30,8 +30,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::Mosfet;
 use devices::mos::{self, Group, MARKS, NMOS, SHARE, sharing};
+use tech::Tech;
 
-use crate::checking::{Devices, Grounds, in_well, substrate_tie};
+use crate::checking::{Devices, Grounds, in_well, substrate_tie, undrawable_class};
 use crate::declarations::{CellRow, InOrder, Source, Transistors, located, tap_item};
 use crate::text::Value;
 
@@ -845,6 +846,8 @@ fn parallel(planned: &mut [Row], ways: &BTreeMap<usize, Vec<Way>>, current: &[Ve
 
 /// What a planning is given beside the rows.
 pub struct Given<'a> {
+    /// The PDK's layout rules, which say which MOSFET classes rows draw.
+    pub tech: &'a Tech,
     /// The schematic's MOSFETs, by name.
     pub devices: &'a Devices,
     /// Each net's mirror image.
@@ -898,11 +901,8 @@ pub fn plan(rows: &[CellRow], given: &Given<'_>) -> Result<Vec<Row>> {
             )));
         }
         fingers.insert(name.to_string(), total.div_euclid(count));
-        if m.device_class != "core" {
-            return Err(Error::Rows(format!(
-                "{name} is a {} device; rows only draw core devices",
-                m.device_class
-            )));
+        if let Some((wrong, valid)) = undrawable_class(given.tech, name, &m.device_class) {
+            return Err(Error::Rows(format!("{wrong}; {valid}")));
         }
     }
     let of = Images {

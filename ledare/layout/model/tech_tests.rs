@@ -10,7 +10,8 @@ use std::convert::Infallible;
 
 use buffa::Message;
 use pdk_rust_proto::ledare::{
-    CurrentLimit, LayerResistance, Pdk, TapDistances, TapRule, TapStep, tap_distance,
+    CurrentLimit, DeviceClass, GdsLayer, Layer, LayerResistance, MarkerLayer, MarkerSpace,
+    MosClassLayout, MosMarker, Pdk, Rule, TapDistances, TapRule, TapStep, tap_distance,
 };
 
 use super::*;
@@ -1191,4 +1192,895 @@ fn the_node_layers_are_diffusion_taps_and_poly() {
     // the value that tech.py's `NODE_LAYERS` read through that binding
     // until F-2 deleted both, the conductors below every contact, in order.
     assert_eq!(NODE_LAYERS, ["diff", "tap", "poly"]);
+}
+
+fn marker_layer(name: &str, gds_layer: i32, gds_datatype: i32, min_space_nm: i64) -> Layer {
+    Layer {
+        name: name.to_string(),
+        gds: Some(GdsLayer {
+            layer: gds_layer,
+            datatype: gds_datatype,
+            ..Default::default()
+        })
+        .into(),
+        min_width_nm: 700,
+        min_space_nm,
+        ..Default::default()
+    }
+}
+
+fn outside(layer: &str, space_nm: i64, rule: &str) -> MarkerSpace {
+    MarkerSpace {
+        layer: layer.to_string(),
+        space_nm,
+        rule: rule.to_string(),
+        ..Default::default()
+    }
+}
+
+fn dualgate_marker() -> MosMarker {
+    MosMarker {
+        layer: "dualgate".to_string(),
+        diffusion_enclosure_nm: 240,
+        poly_enclosure_nm: 400,
+        outside: vec![
+            outside("diff", 240, "DV.3"),
+            outside("tap", 240, "DV.3"),
+            outside("poly", 240, ""),
+            outside("nwell", 240, ""),
+        ],
+        layers: vec![
+            MarkerLayer {
+                name: "diff".to_string(),
+                min_width_nm: 300,
+                min_space_nm: 360,
+                ..Default::default()
+            },
+            MarkerLayer {
+                name: "tap".to_string(),
+                min_width_nm: 300,
+                min_space_nm: 360,
+                ..Default::default()
+            },
+            MarkerLayer {
+                name: "poly".to_string(),
+                min_width_nm: 200,
+                ..Default::default()
+            },
+            MarkerLayer {
+                name: "nwell".to_string(),
+                min_space_nm: 1700,
+                ..Default::default()
+            },
+        ],
+        rules: vec![
+            Rule {
+                layer: "poly".to_string(),
+                other: "diff".to_string(),
+                space_nm: Some(300),
+                ..Default::default()
+            },
+            Rule {
+                layer: "poly".to_string(),
+                other: "tap".to_string(),
+                space_nm: Some(300),
+                ..Default::default()
+            },
+            Rule {
+                layer: "tap".to_string(),
+                other: "diff".to_string(),
+                space_nm: Some(360),
+                ..Default::default()
+            },
+            Rule {
+                layer: "diff".to_string(),
+                other: "tap".to_string(),
+                space_nm: Some(360),
+                ..Default::default()
+            },
+            Rule {
+                layer: "nwell".to_string(),
+                other: "diff".to_string(),
+                enclosure_nm: Some(600),
+                space_nm: Some(600),
+                ..Default::default()
+            },
+            Rule {
+                layer: "nwell".to_string(),
+                other: "tap".to_string(),
+                enclosure_nm: Some(160),
+                space_nm: Some(160),
+                ..Default::default()
+            },
+        ],
+        uncontacted_nm: 400,
+        own_wells: true,
+        cites: vec![
+            "DV.6".to_string(),
+            "DV.7".to_string(),
+            "DV.8".to_string(),
+            "PL.9".to_string(),
+        ],
+        ..Default::default()
+    }
+}
+
+/// gf180mcuD's descriptor extended in memory with `dualgate` (55/0) and
+/// `thick_oxide` pointing at it.
+fn gf180_with_dualgate() -> Pdk {
+    let mut pdk = descriptor("gf180mcuD");
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(marker_layer("dualgate", 55, 0, 440));
+    layout.mos_markers.push(dualgate_marker());
+    layout.mos_classes.push(MosClassLayout {
+        device_class: "thick_oxide".to_string(),
+        markers: vec!["dualgate".to_string()],
+        ..Default::default()
+    });
+    pdk
+}
+
+#[test]
+fn gf180_dualgate_55_0_is_accepted_and_views_follow_markers() {
+    // 55/0 appears in gf180mcuD's fill boundaries (DCF.6d / DPF.6d), which
+    // keep fill away rather than drawing it, so it must be accepted.
+    let base = Tech::new(gf180_with_dualgate()).expect("dualgate 55/0 is valid");
+    assert!(base.markers().is_empty());
+    assert!(base.is_mos_marker("dualgate"));
+    assert!(!base.is_mos_marker("poly"));
+    assert_eq!(base.uncontacted_nm(), 260);
+    assert_eq!(base.drawable_mos_classes(), ["core"]);
+    assert!(base.draws_mos_class("core"));
+    assert!(!base.draws_mos_class("thick_oxide"));
+
+    // core's view is the base rules.
+    let core = base.of_class("core").expect("core view");
+    assert!(core.markers().is_empty());
+    assert_eq!(core.width("diff"), Ok(220));
+    assert_eq!(core.space("diff", None), Ok(280));
+    assert_eq!(core.space("poly", Some("diff")), Ok(100));
+    assert_eq!(
+        core.drawn_space("poly", Some("diff"), LeastRows::default()),
+        Ok(110)
+    );
+    assert_eq!(core.extension("poly", "diff"), Ok(220));
+    assert_eq!(core.space("nwell", None), Ok(1400));
+    assert_eq!(core.uncontacted_nm(), 260);
+
+    // thick_oxide's view (and under(["dualgate"])) reflects Dualgate's 6 V figures.
+    for view in [
+        base.of_class("thick_oxide").expect("thick_oxide view"),
+        base.under(["dualgate"]).expect("dualgate view"),
+    ] {
+        assert_eq!(view.markers(), ["dualgate"]);
+        assert_eq!(view.width("diff"), Ok(300));
+        assert_eq!(view.space("diff", None), Ok(360));
+        assert_eq!(view.width("tap"), Ok(300));
+        assert_eq!(view.space("tap", None), Ok(360));
+        assert_eq!(view.width("poly"), Ok(200));
+        assert_eq!(view.space("poly", None), Ok(240));
+        assert_eq!(view.width("nwell"), Ok(860));
+        assert_eq!(view.space("nwell", None), Ok(1700));
+        assert_eq!(view.space("poly", Some("diff")), Ok(300));
+        assert_eq!(view.space("poly", Some("tap")), Ok(300));
+        // Relaxed spaces apply the PDK's percentage to the view's figures.
+        assert_eq!(
+            view.drawn_space("poly", Some("diff"), LeastRows::default()),
+            Ok(330)
+        );
+        assert_eq!(
+            view.drawn_space("poly", Some("diff"), LeastRows::of(["poly"])),
+            Ok(300)
+        );
+        assert_eq!(view.extension("poly", "diff"), Ok(220));
+        assert_eq!(view.relaxed_end_cap(), Ok(Some(245)));
+        assert_eq!(view.space("tap", Some("diff")), Ok(360));
+        assert_eq!(view.space("diff", Some("tap")), Ok(360));
+        assert_eq!(view.enclosure("nwell", "diff").map(|e| e.sides), Ok(600));
+        assert_eq!(view.space("nwell", Some("diff")), Ok(600));
+        assert_eq!(view.enclosure("nwell", "tap").map(|e| e.sides), Ok(160));
+        assert_eq!(view.space("nwell", Some("tap")), Ok(160));
+        assert_eq!(view.uncontacted_nm(), 400);
+        // Base descriptor stays untouched behind the view.
+        assert_eq!(view.pdk().source_drain.uncontacted_nm, 260);
+        // under([]) returns the base view even when called on a marker view.
+        let back = view.under([]).expect("empty marker view");
+        assert!(back.markers().is_empty());
+        assert_eq!(back.space("poly", Some("diff")), Ok(100));
+        assert_eq!(back.uncontacted_nm(), 260);
+    }
+
+    // Unknown class and unknown marker are refused.
+    assert!(base.of_class("unknown").is_err());
+    assert!(base.under(["unknown"]).is_err());
+}
+
+#[test]
+fn marker_space_resolves_gds_aliases_self_and_marker_pairs() {
+    let mut pdk = gf180_with_dualgate();
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(marker_layer("mark_b", 56, 0, 600));
+    layout.layers.push(marker_layer("mark_c", 57, 0, 500));
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_b".to_string(),
+        outside: vec![
+            outside("diff", 200, ""),
+            outside("poly", 200, ""),
+            outside("nwell", 200, ""),
+        ],
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_c".to_string(),
+        outside: vec![
+            outside("diff", 200, ""),
+            outside("poly", 200, ""),
+            outside("nwell", 200, ""),
+            // Explicit marker-to-marker space below max(440, 500) = 500.
+            outside("dualgate", 380, "LV.9"),
+        ],
+        ..Default::default()
+    });
+    let tech = Tech::new(pdk).expect("three valid markers");
+
+    // Own min_space_nm for same marker.
+    assert_eq!(tech.marker_space("dualgate", "dualgate"), Ok(440));
+    assert_eq!(tech.marker_space("mark_b", "mark_b"), Ok(600));
+
+    // Another marker with no explicit outside space: max(min_space_nm).
+    assert_eq!(tech.marker_space("dualgate", "mark_b"), Ok(600));
+    assert_eq!(tech.marker_space("mark_b", "dualgate"), Ok(600));
+
+    // Another marker with explicit outside space on either side: that figure.
+    assert_eq!(tech.marker_space("dualgate", "mark_c"), Ok(380));
+    assert_eq!(tech.marker_space("mark_c", "dualgate"), Ok(380));
+
+    // GDS aliases: resistor shares 30/0 with poly; tap shares 22/0 with diff.
+    assert_eq!(tech.marker_space("dualgate", "poly"), Ok(240));
+    assert_eq!(tech.marker_space("dualgate", "resistor"), Ok(240));
+    assert_eq!(tech.marker_space("mark_b", "diff"), Ok(200));
+    assert_eq!(tech.marker_space("mark_b", "tap"), Ok(200));
+
+    // Layer without outside space returns 0; unknown marker returns Err.
+    assert_eq!(tech.marker_space("dualgate", "m1"), Ok(0));
+    assert_eq!(tech.marker_space("dualgate", "nplus"), Ok(0));
+    assert!(tech.marker_space("no_such_marker", "diff").is_err());
+}
+
+#[test]
+fn combining_markers_takes_the_larger_and_normalizes_symmetric_spaces() {
+    let mut pdk = gf180_with_dualgate();
+    pdk.device_classes.push(DeviceClass {
+        name: "combo".to_string(),
+        ..Default::default()
+    });
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(marker_layer("extra", 56, 0, 500));
+    layout.mos_markers.push(MosMarker {
+        layer: "extra".to_string(),
+        outside: vec![
+            outside("diff", 240, ""),
+            outside("poly", 240, ""),
+            outside("nwell", 240, ""),
+        ],
+        layers: vec![MarkerLayer {
+            name: "diff".to_string(),
+            min_width_nm: 350,
+            ..Default::default()
+        }],
+        rules: vec![
+            // Larger extension_nm on poly-diff, smaller space_nm than dualgate's 300.
+            Rule {
+                layer: "poly".to_string(),
+                other: "diff".to_string(),
+                space_nm: Some(250),
+                extension_nm: Some(260),
+                ..Default::default()
+            },
+            // Only one direction given for diff-tap: both directions must reflect 420.
+            Rule {
+                layer: "diff".to_string(),
+                other: "tap".to_string(),
+                space_nm: Some(420),
+                ..Default::default()
+            },
+        ],
+        // Smaller than dualgate's 400: dualgate's 400 must win.
+        uncontacted_nm: 320,
+        ..Default::default()
+    });
+    layout.mos_classes.push(MosClassLayout {
+        device_class: "combo".to_string(),
+        markers: vec!["extra".to_string(), "dualgate".to_string()],
+        ..Default::default()
+    });
+
+    let tech = Tech::new(pdk).expect("valid combined markers");
+    let view = tech.of_class("combo").expect("combo view");
+    assert_eq!(view.markers(), ["dualgate", "extra"]);
+    assert_eq!(view.width("diff"), Ok(350));
+    assert_eq!(view.space("diff", None), Ok(360));
+    assert_eq!(view.space("poly", Some("diff")), Ok(300));
+    assert_eq!(view.extension("poly", "diff"), Ok(260));
+    assert_eq!(view.relaxed_end_cap(), Ok(Some(290)));
+    assert_eq!(view.space("diff", Some("tap")), Ok(420));
+    assert_eq!(view.space("tap", Some("diff")), Ok(420));
+    assert_eq!(view.uncontacted_nm(), 400);
+
+    // One-direction marker space override on a pair whose base rule is in the
+    // reverse direction updates the base rule as well.
+    let mut single_dir = gf180_with_dualgate();
+    let dm = &mut single_dir.layout.get_or_insert_default().mos_markers[0];
+    dm.rules = vec![Rule {
+        layer: "diff".to_string(),
+        other: "poly".to_string(),
+        space_nm: Some(320),
+        ..Default::default()
+    }];
+    let view = Tech::new(single_dir)
+        .expect("reverse space direction")
+        .under(["dualgate"])
+        .expect("view");
+    assert_eq!(view.space("poly", Some("diff")), Ok(320));
+    assert_eq!(view.space("diff", Some("poly")), Ok(320));
+    // Base extension_nm on ("poly", "diff") is preserved.
+    assert_eq!(view.extension("poly", "diff"), Ok(220));
+}
+
+#[test]
+fn drawable_mos_classes_reads_only_mos_classes_with_no_hardcoded_name() {
+    for pdk_name in ["gf180mcuD", "sky130A"] {
+        let t = tech(pdk_name);
+        assert_eq!(t.drawable_mos_classes(), ["core"], "{pdk_name}");
+        assert!(t.draws_mos_class("core"), "{pdk_name}");
+        assert!(!t.draws_mos_class("thick_oxide"), "{pdk_name}");
+    }
+
+    // Descriptor whose unmarked class is named something other than "core".
+    let mut renamed = descriptor("gf180mcuD");
+    renamed.device_classes[0].name = "thin".to_string();
+    renamed.layout.get_or_insert_default().mos_classes = vec![MosClassLayout {
+        device_class: "thin".to_string(),
+        ..Default::default()
+    }];
+    let t = Tech::new(renamed).expect("renamed unmarked class");
+    assert_eq!(t.drawable_mos_classes(), ["thin"]);
+    assert!(t.draws_mos_class("thin"));
+    assert!(!t.draws_mos_class("core"));
+
+    // Descriptor with no mos_classes entry draws none.
+    let mut empty = descriptor("gf180mcuD");
+    empty.layout.get_or_insert_default().mos_classes.clear();
+    let t = Tech::new(empty).expect("no mos_classes");
+    assert!(t.drawable_mos_classes().is_empty());
+    assert!(!t.draws_mos_class("core"));
+}
+
+#[test]
+fn mos_markers_and_classes_structural_checks_refuse_every_invalid_case() {
+    let refused = |vary: &dyn Fn(&mut Pdk)| -> String {
+        let mut pdk = gf180_with_dualgate();
+        vary(&mut pdk);
+        Tech::new(pdk)
+            .err()
+            .expect("expected Tech::new to refuse descriptor")
+            .to_string()
+    };
+
+    // 1. mos_classes naming a class not in pdk.device_classes.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout
+                .get_or_insert_default()
+                .mos_classes
+                .push(MosClassLayout {
+                    device_class: "no_such_class".to_string(),
+                    ..Default::default()
+                });
+        })
+        .contains("unknown MOSFET class")
+    );
+
+    // 2. Duplicate mos_classes entry for the same class.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout
+                .get_or_insert_default()
+                .mos_classes
+                .push(MosClassLayout {
+                    device_class: "core".to_string(),
+                    markers: vec!["dualgate".to_string()],
+                    ..Default::default()
+                });
+        })
+        .contains("more than once")
+    );
+
+    // 3. Two mos_classes entries with empty marker sets.
+    assert!(
+        refused(&|pdk| {
+            pdk.device_classes.push(DeviceClass {
+                name: "other_lv".to_string(),
+                ..Default::default()
+            });
+            pdk.layout
+                .get_or_insert_default()
+                .mos_classes
+                .push(MosClassLayout {
+                    device_class: "other_lv".to_string(),
+                    ..Default::default()
+                });
+        })
+        .contains("same set of markers")
+    );
+
+    // 4. Two mos_classes entries with the same non-empty marker set in different orders.
+    assert!(
+        refused(&|pdk| {
+            pdk.device_classes.push(DeviceClass {
+                name: "c1".to_string(),
+                ..Default::default()
+            });
+            pdk.device_classes.push(DeviceClass {
+                name: "c2".to_string(),
+                ..Default::default()
+            });
+            let layout = pdk.layout.get_or_insert_default();
+            layout.layers.push(marker_layer("m2_mark", 56, 0, 400));
+            layout.mos_markers.push(MosMarker {
+                layer: "m2_mark".to_string(),
+                outside: vec![
+                    outside("diff", 240, ""),
+                    outside("poly", 240, ""),
+                    outside("nwell", 240, ""),
+                ],
+                ..Default::default()
+            });
+            layout.mos_classes.push(MosClassLayout {
+                device_class: "c1".to_string(),
+                markers: vec!["dualgate".to_string(), "m2_mark".to_string()],
+                ..Default::default()
+            });
+            layout.mos_classes.push(MosClassLayout {
+                device_class: "c2".to_string(),
+                markers: vec!["m2_mark".to_string(), "dualgate".to_string()],
+                ..Default::default()
+            });
+        })
+        .contains("same set of markers")
+    );
+
+    // 5. mos_classes entry naming unknown marker, or duplicate marker within entry.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_classes[1]
+                .markers
+                .push("missing_marker".to_string());
+        })
+        .contains("unknown marker")
+    );
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_classes[1]
+                .markers
+                .push("dualgate".to_string());
+        })
+        .contains("more than once")
+    );
+
+    // 6. Duplicate mos_markers entry or marker layer not in layout.layers.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout
+                .get_or_insert_default()
+                .mos_markers
+                .push(dualgate_marker());
+        })
+        .contains("more than once")
+    );
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_markers[0].layer = "no_layer".to_string();
+        })
+        .contains("not in layout.layers")
+    );
+
+    // 7. Missing GDS mapping, out-of-range GDS, colliding drawing / pin / label GDS.
+    assert!(
+        refused(&|pdk| {
+            let l = pdk
+                .layout
+                .get_or_insert_default()
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            l.gds = Default::default();
+        })
+        .contains("no GDS mapping")
+    );
+    assert!(
+        refused(&|pdk| {
+            let l = pdk
+                .layout
+                .get_or_insert_default()
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            l.gds = Some(GdsLayer {
+                layer: 70_000,
+                datatype: 0,
+                ..Default::default()
+            })
+            .into();
+        })
+        .contains("out-of-range GDS mapping")
+    );
+    // Collides with another layer's drawing GDS (nwell 21/0).
+    assert!(
+        refused(&|pdk| {
+            let l = pdk
+                .layout
+                .get_or_insert_default()
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            l.gds = Some(GdsLayer {
+                layer: 21,
+                datatype: 0,
+                ..Default::default()
+            })
+            .into();
+        })
+        .contains("shares GDS 21/0")
+    );
+    // Collides with an unmapped layer emitting 0/0.
+    assert!(
+        refused(&|pdk| {
+            let layout = pdk.layout.get_or_insert_default();
+            layout.layers.push(Layer {
+                name: "unmapped".to_string(),
+                ..Default::default()
+            });
+            let l = layout
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            l.gds = Some(GdsLayer {
+                layer: 0,
+                datatype: 0,
+                ..Default::default()
+            })
+            .into();
+        })
+        .contains("shares GDS 0/0")
+    );
+    // Collides with another layer's pin GDS (m1 pin 34/10).
+    assert!(
+        refused(&|pdk| {
+            let l = pdk
+                .layout
+                .get_or_insert_default()
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            l.gds = Some(GdsLayer {
+                layer: 34,
+                datatype: 10,
+                ..Default::default()
+            })
+            .into();
+        })
+        .contains("pin mapping")
+    );
+    // Collides with another layer's distinct label GDS (sky130A m1 label 68/5).
+    {
+        let mut sky = descriptor("sky130A");
+        let layout = sky.layout.get_or_insert_default();
+        layout.layers.push(marker_layer("hvi_test", 68, 5, 700));
+        layout.mos_markers.push(MosMarker {
+            layer: "hvi_test".to_string(),
+            outside: vec![
+                outside("diff", 100, ""),
+                outside("tap", 100, ""),
+                outside("poly", 100, ""),
+                outside("nwell", 100, ""),
+            ],
+            ..Default::default()
+        });
+        assert!(
+            Tech::new(sky)
+                .err()
+                .expect("label collision refused")
+                .to_string()
+                .contains("label mapping")
+        );
+    }
+
+    // 8. Marker drawn by something else in the descriptor (passive marker, fill, etc.).
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().resistors[0]
+                .markers
+                .push(pdk_rust_proto::ledare::Marker {
+                    layer: "dualgate".to_string(),
+                    ..Default::default()
+                });
+        })
+        .contains("already drawn by resistor")
+    );
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().capacitors[0]
+                .markers
+                .push(pdk_rust_proto::ledare::Marker {
+                    layer: "dualgate".to_string(),
+                    ..Default::default()
+                });
+        })
+        .contains("already drawn by capacitor")
+    );
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().diodes[0].markers.push(
+                pdk_rust_proto::ledare::Marker {
+                    layer: "dualgate".to_string(),
+                    ..Default::default()
+                },
+            );
+        })
+        .contains("already drawn by diode")
+    );
+    assert!(
+        refused(&|pdk| {
+            let l = pdk
+                .layout
+                .get_or_insert_default()
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            // COMP_Dummy fill layer GDS 22/4.
+            l.gds = Some(GdsLayer {
+                layer: 22,
+                datatype: 4,
+                ..Default::default()
+            })
+            .into();
+        })
+        .contains("already drawn by fill layer")
+    );
+    assert!(
+        refused(&|pdk| {
+            let l = pdk
+                .layout
+                .get_or_insert_default()
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            // Metal1_BLK fill mark GDS 34/5.
+            l.gds = Some(GdsLayer {
+                layer: 34,
+                datatype: 5,
+                ..Default::default()
+            })
+            .into();
+        })
+        .contains("already drawn by fill")
+    );
+
+    // 9. Marker layer min_space_nm <= 0.
+    assert!(
+        refused(&|pdk| {
+            let l = pdk
+                .layout
+                .get_or_insert_default()
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "dualgate")
+                .unwrap();
+            l.min_space_nm = 0;
+        })
+        .contains("min_space_nm above 0")
+    );
+
+    // 10. Outside space coverage (checked by GDS layer).
+    // On gf180mcuD, diff and tap share 22/0: dropping tap alone still succeeds!
+    {
+        let mut pdk = gf180_with_dualgate();
+        pdk.layout.get_or_insert_default().mos_markers[0]
+            .outside
+            .retain(|o| o.layer != "tap");
+        assert!(Tech::new(pdk).is_ok());
+    }
+    // Dropping both diff and tap on gf180mcuD fails.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_markers[0]
+                .outside
+                .retain(|o| o.layer != "diff" && o.layer != "tap");
+        })
+        .contains("outside space for diff")
+    );
+    // Dropping poly or nwell fails.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_markers[0]
+                .outside
+                .retain(|o| o.layer != "poly");
+        })
+        .contains("outside space for poly")
+    );
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_markers[0]
+                .outside
+                .retain(|o| o.layer != "nwell");
+        })
+        .contains("outside space for nwell")
+    );
+    // On sky130A, diff (65/20) and tap (65/44) are distinct GDS layers, so
+    // omitting tap MUST fail.
+    {
+        let mut sky = descriptor("sky130A");
+        let layout = sky.layout.get_or_insert_default();
+        layout.layers.push(marker_layer("hvi_test", 75, 20, 700));
+        layout.mos_markers.push(MosMarker {
+            layer: "hvi_test".to_string(),
+            outside: vec![
+                outside("diff", 100, ""),
+                outside("poly", 100, ""),
+                outside("nwell", 100, ""),
+            ],
+            ..Default::default()
+        });
+        assert!(
+            Tech::new(sky)
+                .err()
+                .expect("sky130A missing tap outside space refused")
+                .to_string()
+                .contains("outside space for tap")
+        );
+    }
+
+    // 11. Admitted fields allowlist rejections.
+    // nwell min_width_nm is NOT admitted.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_markers[0]
+                .layers
+                .iter_mut()
+                .find(|l| l.name == "nwell")
+                .unwrap()
+                .min_width_nm = 1000;
+        })
+        .contains("nwell min_width_nm")
+    );
+    // Metals, cuts, and implants are NOT admitted in MarkerLayer.
+    for unadmitted in ["m1", "contact", "nplus"] {
+        assert!(
+            refused(&|pdk| {
+                pdk.layout.get_or_insert_default().mos_markers[0]
+                    .layers
+                    .push(MarkerLayer {
+                        name: unadmitted.to_string(),
+                        min_width_nm: 300,
+                        ..Default::default()
+                    });
+            })
+            .contains(&format!("layer '{unadmitted}'"))
+        );
+    }
+    // end_enclosure_nm is NOT admitted.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_markers[0]
+                .rules
+                .iter_mut()
+                .find(|r| r.layer == "nwell" && r.other == "diff")
+                .unwrap()
+                .end_enclosure_nm = Some(700);
+        })
+        .contains("end_enclosure_nm")
+    );
+    // Unadmitted rule pairs / reversed directions.
+    for bad_rule in [
+        Rule {
+            layer: "m1".to_string(),
+            other: "m2".to_string(),
+            space_nm: Some(300),
+            ..Default::default()
+        },
+        Rule {
+            layer: "poly".to_string(),
+            other: "nwell".to_string(),
+            space_nm: Some(300),
+            ..Default::default()
+        },
+        Rule {
+            layer: "diff".to_string(),
+            other: "nwell".to_string(),
+            enclosure_nm: Some(600),
+            ..Default::default()
+        },
+        Rule {
+            layer: "nplus".to_string(),
+            other: "diff".to_string(),
+            enclosure_nm: Some(300),
+            ..Default::default()
+        },
+        Rule {
+            layer: "diff".to_string(),
+            other: "poly".to_string(),
+            extension_nm: Some(250),
+            ..Default::default()
+        },
+        Rule {
+            layer: "poly".to_string(),
+            other: "tap".to_string(),
+            extension_nm: Some(250),
+            ..Default::default()
+        },
+    ] {
+        assert!(
+            refused(&|pdk| {
+                let rules = &mut pdk.layout.get_or_insert_default().mos_markers[0].rules;
+                rules.clear();
+                rules.push(bad_rule.clone());
+            })
+            .contains("may not change"),
+            "expected allowlist rejection for {bad_rule:?}"
+        );
+    }
+    // Outside space to unadmitted layers (metal, cut, implant, self).
+    for unadmitted in ["m1", "contact", "nplus", "dualgate"] {
+        assert!(
+            refused(&|pdk| {
+                pdk.layout.get_or_insert_default().mos_markers[0]
+                    .outside
+                    .push(outside(unadmitted, 240, ""));
+            })
+            .contains("may not give an outside space")
+        );
+    }
+
+    // 12. Symmetric pair spaces that disagree must be refused.
+    assert!(
+        refused(&|pdk| {
+            pdk.layout.get_or_insert_default().mos_markers[0]
+                .rules
+                .iter_mut()
+                .find(|r| r.layer == "diff" && r.other == "tap")
+                .unwrap()
+                .space_nm = Some(380);
+        })
+        .contains("conflicting spaces")
+    );
+
+    // 13. Conflicting marker-to-marker outside spaces must be refused.
+    assert!(
+        refused(&|pdk| {
+            let layout = pdk.layout.get_or_insert_default();
+            layout.layers.push(marker_layer("mark_x", 56, 0, 440));
+            layout.mos_markers[0]
+                .outside
+                .push(outside("mark_x", 380, ""));
+            layout.mos_markers.push(MosMarker {
+                layer: "mark_x".to_string(),
+                outside: vec![
+                    outside("diff", 240, ""),
+                    outside("poly", 240, ""),
+                    outside("nwell", 240, ""),
+                    outside("dualgate", 400, ""),
+                ],
+                ..Default::default()
+            });
+        })
+        .contains("conflicting outside spaces")
+    );
 }

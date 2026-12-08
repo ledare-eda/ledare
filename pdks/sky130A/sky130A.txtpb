@@ -743,6 +743,8 @@ layout {
       tap_length_nm: 290
     }
   }
+  # The layout rules above are for the core (1.8 V) MOSFETs, with no marker.
+  mos_classes { device_class: "core" }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
   # Over the areas that a block states fill-sensitive, the waffle drops,
   # each a layer of its own: no SKY130 rule asks for an exclusion, so this

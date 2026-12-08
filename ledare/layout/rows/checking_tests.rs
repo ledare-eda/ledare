@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, Polarity, module};
+use pdk_rust_proto::ledare::{GdsLayer, Layer, MarkerSpace, MosClassLayout, MosMarker};
 
 use super::*;
+use crate::fixtures as fx;
 use crate::text::Value;
 
 fn row(left: &[&str], right: Option<&[&str]>) -> CellRow {
@@ -48,10 +50,18 @@ fn devices(items: &[(&str, Mosfet)]) -> Devices {
 }
 
 fn problems(rows: &[CellRow], devices: &Devices) -> Vec<(String, String, String)> {
-    native_problems(rows, devices, &BTreeSet::new(), &BTreeSet::new(), false)
-        .into_iter()
-        .map(|p| (p.path, p.wrong, p.valid))
-        .collect()
+    let tech = fx::tech("sky130A");
+    native_problems(
+        &tech,
+        rows,
+        devices,
+        &BTreeSet::new(),
+        &BTreeSet::new(),
+        false,
+    )
+    .into_iter()
+    .map(|p| (p.path, p.wrong, p.valid))
+    .collect()
 }
 
 /// A module named `name` whose netlist lists `nets`, as a schematic's does.
@@ -127,11 +137,19 @@ fn rows_without_transistors_are_one_problem_of_them_all() {
 #[test]
 fn beside_cells_a_tap_row_of_no_transistors_is_a_substrate_tie() {
     let beside = |rows: &[CellRow], grounds: &[&str]| -> Vec<(String, String, String)> {
+        let tech = fx::tech("sky130A");
         let grounds: Grounds = grounds.iter().map(|g| g.to_string()).collect();
-        native_problems(rows, &Devices::new(), &grounds, &BTreeSet::new(), true)
-            .into_iter()
-            .map(|p| (p.path, p.wrong, p.valid))
-            .collect()
+        native_problems(
+            &tech,
+            rows,
+            &Devices::new(),
+            &grounds,
+            &BTreeSet::new(),
+            true,
+        )
+        .into_iter()
+        .map(|p| (p.path, p.wrong, p.valid))
+        .collect()
     };
     // On a ground port, a tie; none at all is no problem either.
     assert_eq!(beside(&[taps("vss")], &["vss"]), []);
@@ -261,8 +279,9 @@ fn grounded(
     devices: &Devices,
     grounds: &[&str],
 ) -> Vec<(String, String, String)> {
+    let tech = fx::tech("sky130A");
     let grounds: Grounds = grounds.iter().map(|g| g.to_string()).collect();
-    native_problems(rows, devices, &grounds, &BTreeSet::new(), false)
+    native_problems(&tech, rows, devices, &grounds, &BTreeSet::new(), false)
         .into_iter()
         .map(|p| (p.path, p.wrong, p.valid))
         .collect()
@@ -364,4 +383,109 @@ fn prose_lists() {
     assert_eq!(or(&["1", "2"]), "1 or 2");
     assert_eq!(um(-1500), "-1.5");
     assert_eq!(um(1_000_000_000), "1e+06");
+}
+
+#[test]
+fn device_class_refusals_read_mos_classes_with_no_hardcoded_name() {
+    let on = |tech: &Tech, device_class: &str| -> Vec<(String, String, String)> {
+        let mut m1 = nmos("vss", 1);
+        m1.device_class = device_class.to_string();
+        native_problems(
+            tech,
+            &[row(&["M1"], None), taps("vss")],
+            &devices(&[("M1", m1)]),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            false,
+        )
+        .into_iter()
+        .map(|p| (p.path, p.wrong, p.valid))
+        .collect()
+    };
+
+    // sky130A gives thick_oxide no layout entry.
+    let sky = fx::tech("sky130A");
+    assert_eq!(
+        on(&sky, "thick_oxide"),
+        [(
+            "rows[0]".to_string(),
+            "M1 is a thick_oxide device, which sky130A's layout rules give no layout".to_string(),
+            "its rows draw core".to_string(),
+        )]
+    );
+
+    // A fixture descriptor whose class entry names a marker is still refused in step 1.
+    let marked = fx::varied("gf180mcuD", |pdk| {
+        let layout = pdk.layout.get_or_insert_default();
+        layout.layers.push(Layer {
+            name: "dualgate".to_string(),
+            gds: Some(GdsLayer {
+                layer: 55,
+                datatype: 0,
+                ..Default::default()
+            })
+            .into(),
+            min_width_nm: 700,
+            min_space_nm: 440,
+            ..Default::default()
+        });
+        layout.mos_markers.push(MosMarker {
+            layer: "dualgate".to_string(),
+            outside: ["diff", "tap", "poly", "nwell"]
+                .into_iter()
+                .map(|l| MarkerSpace {
+                    layer: l.to_string(),
+                    space_nm: 240,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        layout.mos_classes.push(MosClassLayout {
+            device_class: "thick_oxide".to_string(),
+            markers: vec!["dualgate".to_string()],
+            ..Default::default()
+        });
+    });
+    assert_eq!(
+        on(&marked, "thick_oxide"),
+        [(
+            "rows[0]".to_string(),
+            "M1 is a thick_oxide device, whose layout on gf180mcuD needs marker dualgate, which \
+             rows do not draw yet"
+                .to_string(),
+            "its rows draw core".to_string(),
+        )]
+    );
+
+    // A descriptor whose unmarked class is named "thin" accepts "thin" and refuses "core".
+    let renamed = fx::varied("gf180mcuD", |pdk| {
+        pdk.device_classes[0].name = "thin".to_string();
+        pdk.layout.get_or_insert_default().mos_classes = vec![MosClassLayout {
+            device_class: "thin".to_string(),
+            ..Default::default()
+        }];
+    });
+    assert_eq!(on(&renamed, "thin"), []);
+    assert_eq!(
+        on(&renamed, "core"),
+        [(
+            "rows[0]".to_string(),
+            "M1 is a core device, which gf180mcuD's layout rules give no layout".to_string(),
+            "its rows draw thin".to_string(),
+        )]
+    );
+
+    // A descriptor with no mos_classes entry draws none.
+    let none = fx::varied("gf180mcuD", |pdk| {
+        pdk.layout.get_or_insert_default().mos_classes.clear();
+    });
+    assert_eq!(
+        on(&none, "core"),
+        [(
+            "rows[0]".to_string(),
+            "M1 is a core device, which gf180mcuD's layout rules give no layout".to_string(),
+            "its rows draw no MOSFET class".to_string(),
+        )]
+    );
 }

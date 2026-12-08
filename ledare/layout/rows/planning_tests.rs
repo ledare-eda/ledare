@@ -471,10 +471,12 @@ fn mosfets(given: &[(&str, &str, &str, i32)]) -> Devices {
 }
 
 fn planned(rows: &[CellRow], devices: &Devices, current: &[Vec<String>]) -> Result<Vec<Row>> {
+    let sky = fx::tech("sky130A");
     let none = BTreeMap::new();
     plan(
         rows,
         &Given {
+            tech: &sky,
             devices,
             net_image: &none,
             device_image: &none,
@@ -643,9 +645,11 @@ fn a_substrate_tie_of_pmos_rows_is_the_substrates_taps() {
     p.b = "vdd".to_string();
     let devices: Devices = [("P1".to_string(), p)].into();
     let rows = [taps("vss"), taps("vdd"), transistors(&["P1"], None, &[])];
+    let sky = fx::tech("sky130A");
     let none = BTreeMap::new();
     let matched = BTreeSet::new();
     let given = |grounds| Given {
+        tech: &sky,
         devices: &devices,
         net_image: &none,
         device_image: &none,
@@ -1551,11 +1555,13 @@ fn random_pictures_turn_for_the_same_current_direction() {
         }
         let device_image = fx::images_of(device_image);
         let net_image = fx::images_of(net_image);
+        let sky = fx::tech("sky130A");
         let none = BTreeSet::new();
         let plan_for = |current: &[Vec<String>]| {
             plan(
                 &rows,
                 &Given {
+                    tech: &sky,
                     devices: &devices,
                     net_image: &net_image,
                     device_image: &device_image,
@@ -1644,9 +1650,11 @@ fn plan_with(
     net_image: &BTreeMap<String, String>,
     device_image: &BTreeMap<String, String>,
 ) -> Result<Vec<Row>> {
+    let sky = fx::tech("sky130A");
     plan(
         rows,
         &Given {
+            tech: &sky,
             devices,
             net_image,
             device_image,
@@ -1871,9 +1879,10 @@ fn names_must_be_core_mosfets() {
         multiplier: 1,
         ..Default::default()
     };
-    assert!(
-        refused(plan_picture("M1\ntap s", &fx::devices([("M1", m1)])))
-            .contains("M1 is a thick_oxide device; rows only draw core devices")
+    assert_eq!(
+        refused(plan_picture("M1\ntap s", &fx::devices([("M1", m1)]))),
+        "M1 is a thick_oxide device, which sky130A's layout rules give no layout; its rows draw \
+         core"
     );
 }
 
