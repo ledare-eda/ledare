@@ -1234,6 +1234,10 @@ pub struct Unpaired {
     pub statements: Vec<Span>,
     /// Why it is listed.
     pub kind: Listed,
+    /// Optional suggestion when a `mirror_y` leaves a column point unpaired
+    /// despite an unpaired column of the partner net matching at the image
+    /// line.
+    pub hint: Option<String>,
 }
 
 /// Why a point is listed among a variant's points that the

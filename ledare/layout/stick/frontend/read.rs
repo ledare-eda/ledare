@@ -2821,11 +2821,17 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &[],
                     None,
-                    &[("nets", false), ("within", false), ("about", false)],
+                    &[
+                        ("nets", false),
+                        ("columns", false),
+                        ("within", false),
+                        ("about", false),
+                    ],
                     true,
                 );
                 let args = self.bind(call, word, &SIG)?;
                 let nets = self.nets(args.keyword("nets"), word);
+                let columns = self.column_pairs(args.keyword("columns"), word);
                 let within = self.within(given(args.keyword("within")), word)?;
                 let about = match given(args.keyword("about")) {
                     Some(about) => Some(self.reference(about, "`mirror_y`'s `about`")?),
@@ -2834,6 +2840,7 @@ impl<'t> Reader<'t> {
                 (
                     SymmetryKind::MirrorY {
                         nets,
+                        columns,
                         within,
                         about,
                     },

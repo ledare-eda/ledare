@@ -2609,9 +2609,12 @@ impl<'a> Builder<'a> {
                 columns,
                 within,
             } => (SymmetryKind::MirrorX, nets, Some(columns), within),
-            doc::SymmetryKind::MirrorY { nets, within, .. } => {
-                (SymmetryKind::MirrorY, nets, None, within)
-            }
+            doc::SymmetryKind::MirrorY {
+                nets,
+                columns,
+                within,
+                ..
+            } => (SymmetryKind::MirrorY, nets, Some(columns), within),
             doc::SymmetryKind::HalfTurn {
                 nets,
                 columns,
@@ -2647,6 +2650,18 @@ impl<'a> Builder<'a> {
                         ),
                     );
                 }
+            }
+            if kind == SymmetryKind::MirrorY && x == y {
+                self.fail(
+                    a.range,
+                    format!(
+                        "`{}` is paired with itself in this `mirror_y`'s `columns`: under \
+                         `mirror_y` every unwritten column is already its own image, and holding \
+                         a column on the frame's vertical axis is `mirror_x(columns = {{{}: {}}})`",
+                        a.name, a.name, a.name
+                    ),
+                );
+                continue;
             }
             pairs.push((x, y));
         }

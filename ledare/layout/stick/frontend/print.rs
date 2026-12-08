@@ -810,12 +810,14 @@ fn symmetry(symmetry: &Symmetry) -> P {
         ),
         SymmetryKind::MirrorY {
             nets,
+            columns,
             within,
             about,
         } => (
             "mirror_y",
             Keywords::new()
                 .p("nets", self::nets(nets))
+                .p("columns", self::columns(columns))
                 .p("within", self::within(within))
                 .p("about", about.as_ref().map(name)),
         ),

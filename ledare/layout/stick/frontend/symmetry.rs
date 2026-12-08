@@ -1579,35 +1579,42 @@ fn widths_alike(v: &Variant, facts: &Facts, s: &Symmetry, a: Id, b: Id) -> Optio
     })
 }
 
-/// Of two columns that `s`, a `mirror_x` or a `half_turn`, makes each
-/// other's images, or a column that is its own, whose lines' images are
-/// `lines`, a diagnostic where one is
-/// unordered against a band of the statement's lines whose image the other
-/// isn't unordered against (stick_format.md, "Symmetry"): the
-/// correspondence carries the bound one's order against the band's image
-/// to its image, so the text would say less than the lowering holds. Under
-/// a statement that turns about the frame's axis alone, `mirror_x`, each
-/// band is its own image, a row of cells that spans the axis too; under a
-/// `half_turn` the bands pair off in reverse order, a row of cells with its
-/// image row of cells, or with itself where it is the middle one. A band
-/// outside the statement's lines has no image, and isn't compared. A
-/// `mirror_y` isn't asked: its correspondence holds a column's points and
-/// its image's at one x, and leaves the bands' widths apart, so a column may
-/// stand within a wide band and beside its narrow image, ordered against
-/// one and unordered against the other.
+/// Of two columns that `s` makes each other's images (`mirror_x`, `half_turn`,
+/// or two distinct columns paired by `mirror_y`'s `columns`), or a column that
+/// is its own image under `mirror_x` or `half_turn`, whose lines' images are
+/// `lines`, a diagnostic where one is unordered against a band of the
+/// statement's lines whose image the other isn't unordered against
+/// (stick_format.md, "Symmetry"): the correspondence carries the bound one's
+/// order against the band's image to its image, so the text would say less
+/// than the lowering holds. Under `mirror_x`, each band is its own image, a
+/// row of cells that spans the axis too; under `half_turn` and `mirror_y` the
+/// bands pair off in reverse order, a row of cells with its image row of
+/// cells, or with itself where it is the middle one. A band outside the
+/// statement's lines has no image, and isn't compared. Under `mirror_y`,
+/// single self-image columns stay exempt (the caller skips `a == b`), and a
+/// band's image is compared only where the partner column reaches it, as it
+/// has no bound order against a band it doesn't reach.
 fn unordered_alike(
-    v: &Variant,
+    ix: &Index,
     s: &Symmetry,
     lines: &BTreeMap<Line, Option<Line>>,
     a: Id,
     b: Id,
 ) -> Option<Diagnostic> {
+    let v = ix.variant;
     for (x, y) in [(a, b), (b, a)] {
         let theirs = &v.column(y).unordered;
         for &band in &v.column(x).unordered {
             let Some(Some(Line::Line(image))) = lines.get(&Line::Line(band)) else {
                 continue;
             };
+            if s.kind == SymmetryKind::MirrorY
+                && !ix
+                    .height(*image)
+                    .is_some_and(|(_, at)| ix.reaches(y, at as isize))
+            {
+                continue;
+            }
             if theirs.contains(image) {
                 continue;
             }
@@ -1640,7 +1647,7 @@ fn unordered_alike(
 
 /// Why a statement of kind `kind` that compares `compares` points and
 /// pairs none is refused: none has an image, so it would hold nothing.
-fn pairs_none(kind: SymmetryKind, compares: usize) -> String {
+fn pairs_none(kind: SymmetryKind, compares: usize, hint: Option<&str>) -> String {
     let word = kind.word();
     let turn = if kind == SymmetryKind::MirrorX {
         String::new()
@@ -1650,13 +1657,260 @@ fn pairs_none(kind: SymmetryKind, compares: usize) -> String {
              upward)"
         )
     };
-    format!(
+    let mut message = format!(
         "this {word} pairs none of the {compares} point{} that it compares, so it would hold \
          nothing: none has an image, a point of the partner net at its mirror place, on the same \
          layers, with metal leaving it in the mirrored directions{turn}; state it over points \
          that are each other's images, or drop it",
         if compares == 1 { "" } else { "s" },
-    )
+    );
+    if let Some(hint) = hint {
+        message.push_str("; ");
+        message.push_str(hint);
+    }
+    message
+}
+
+fn col_label(v: &Variant, id: Id) -> &str {
+    v.thing(id).label.as_deref().unwrap_or("")
+}
+
+/// Formats the suggestion for an unpaired column point under `mirror_y`,
+/// ordering candidates by their places in `columns`.
+fn column_hint(ix: &Index, key: &Key, hints: &BTreeMap<Key, BTreeSet<Id>>) -> Option<String> {
+    let Place::Column(c) = &key.1 else {
+        return None;
+    };
+    let c = *c;
+    let ds = hints.get(key)?;
+    if ds.is_empty() {
+        return None;
+    }
+    let v = ix.variant;
+    let mut ordered: Vec<Id> = ds.iter().copied().collect();
+    ordered.sort_by_key(|d| (ix.column.get(d).copied(), *d));
+    if ordered.len() == 1 {
+        let d = ordered[0];
+        let (cn, dn) = (col_label(v, c), col_label(v, d));
+        Some(format!(
+            "pair {} and {} in `mirror_y`'s `columns = {{{cn}: {dn}}}`",
+            v.name(c),
+            v.name(d)
+        ))
+    } else {
+        let names: Vec<String> = ordered.iter().map(|&d| v.name(d)).collect();
+        Some(format!(
+            "pair {} with its image column ({}) in `mirror_y`'s `columns`",
+            v.name(c),
+            names.join(" or ")
+        ))
+    }
+}
+
+/// Formats the suggestion appended to `pairs_none` when a `mirror_y` leaves
+/// column points unpaired despite matching partner-net columns at the image
+/// lines.
+fn pairs_none_hint(ix: &Index, candidates: &BTreeSet<(Id, Id)>) -> Option<String> {
+    if candidates.is_empty() {
+        return None;
+    }
+    let v = ix.variant;
+    let mut ordered: Vec<(Id, Id)> = candidates.iter().copied().collect();
+    ordered.sort_by_key(|&(a, b)| (ix.column.get(&a).copied(), ix.column.get(&b).copied(), a, b));
+    let mut seen: BTreeSet<Id> = BTreeSet::new();
+    let disjoint = ordered
+        .iter()
+        .all(|&(a, b)| seen.insert(a) && seen.insert(b));
+    if !disjoint {
+        return Some("pair its mirror columns in `columns`".to_string());
+    }
+    if ordered.len() == 1 {
+        let (a, b) = ordered[0];
+        let (an, bn) = (col_label(v, a), col_label(v, b));
+        Some(format!(
+            "pair {} and {} in `columns = {{{an}: {bn}}}`",
+            v.name(a),
+            v.name(b)
+        ))
+    } else {
+        let dict: Vec<String> = ordered
+            .iter()
+            .map(|&(a, b)| format!("{}: {}", col_label(v, a), col_label(v, b)))
+            .collect();
+        Some(format!(
+            "pair its mirror columns in `columns = {{{}}}`",
+            dict.join(", ")
+        ))
+    }
+}
+
+/// Context for validating a candidate `columns` proposal on a `mirror_y`
+/// statement before suggesting it as a hint.
+struct MirrorYProposalCtx<'a> {
+    facts: &'a Facts,
+    p: &'a Points<'a>,
+    frame: usize,
+    s: &'a Symmetry,
+    images: &'a BTreeMap<Line, Option<Line>>,
+    orig_pairs: &'a BTreeSet<(Key, Key)>,
+    orig_imaged_ends: &'a BTreeSet<Key>,
+    other_equalities: &'a [(Id, Id, Span)],
+    straps: &'a [&'a Strap],
+}
+
+/// Whether adding `proposed_pairs` to `ctx.s`'s `columns` would pass every
+/// front-end check of `ctx.s` without breaking any free end's image, introducing
+/// a point-pair, strap-width, `over` parts, width, `unordered`, or order /
+/// transitive conflict, or turning a working statement into `pairs_none`.
+fn mirror_y_columns_proposal_valid(
+    ctx: &MirrorYProposalCtx<'_>,
+    proposed_pairs: &[(Id, Id)],
+) -> bool {
+    let ix = ctx.p.ix;
+    let v = ix.variant;
+    let mut proposed = ctx.s.clone();
+    for &(c, d) in proposed_pairs {
+        if c == d || proposed.column(c).is_some() || proposed.column(d).is_some() {
+            return false;
+        }
+        proposed.columns.push((c, d));
+    }
+    for &(c, d) in proposed_pairs {
+        if ix.columns_forced_apart(c, d).is_some()
+            || widths_alike(v, ctx.facts, &proposed, c, d).is_some()
+            || unordered_alike(ix, &proposed, ctx.images, c, d).is_some()
+        {
+            return false;
+        }
+        if proposed.about.is_none() {
+            let parts = |id: Id| -> Vec<(PartEnd, i64)> {
+                v.column(id)
+                    .over
+                    .iter()
+                    .flat_map(|over| over.parts.iter().map(|part| (part.end, part.n)))
+                    .collect()
+            };
+            if parts(c) != parts(d) {
+                return false;
+            }
+        }
+    }
+    let say = |c: Option<Cuts>| match c {
+        Some(c) => format!("cuts = {:?}", c.as_str()),
+        None => "no `cuts`".to_string(),
+    };
+    let mut new_pairs: BTreeSet<(Key, Key)> = BTreeSet::new();
+    let mut new_imaged: BTreeSet<&Key> = BTreeSet::new();
+    let mut new_matched_cols: BTreeSet<(Id, Id)> = BTreeSet::new();
+    for (key, point) in &ctx.p.points {
+        if point.frame != ctx.frame || !ctx.images.contains_key(&key.0) {
+            continue;
+        }
+        let Some(image_key) = image(ix, ctx.p, &proposed, ctx.images, key, point) else {
+            continue;
+        };
+        new_imaged.insert(key);
+        let pair_key = if *key <= image_key {
+            (key.clone(), image_key.clone())
+        } else {
+            (image_key.clone(), key.clone())
+        };
+        new_pairs.insert(pair_key.clone());
+        if let (Place::Column(ca), Place::Column(cb)) = (&key.1, &image_key.1)
+            && ca != cb
+        {
+            new_matched_cols.insert((*ca.min(cb), *ca.max(cb)));
+        }
+        if !ctx.orig_pairs.contains(&pair_key) {
+            let other = &ctx.p.points[&image_key];
+            if !part_cuts(&proposed, point, other, say).is_empty()
+                || !heads_alike(&proposed, point, other).is_empty()
+                || !released_alike(&proposed, point, other, &ctx.p.metals).is_empty()
+            {
+                return false;
+            }
+            if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
+                && mine.is_some()
+                && mine != theirs
+            {
+                return false;
+            }
+            if let (Place::Column(a), Place::Column(b)) = (&key.1, &image_key.1)
+                && a != b
+                && (widths_alike(v, ctx.facts, &proposed, *a, *b).is_some()
+                    || unordered_alike(ix, &proposed, ctx.images, *a, *b).is_some())
+            {
+                return false;
+            }
+        }
+    }
+    // Never take away the image of a free end that this statement previously
+    // imaged (e.g., via an unlisted column fallback).
+    if ctx
+        .orig_imaged_ends
+        .iter()
+        .any(|end_key| !new_imaged.contains(end_key))
+    {
+        return false;
+    }
+    if !ctx.orig_pairs.is_empty() && new_pairs.is_empty() {
+        return false;
+    }
+    // Every proposed pair must actually match at least one point pair.
+    if proposed_pairs
+        .iter()
+        .any(|&(c, d)| !new_matched_cols.contains(&(c.min(d), c.max(d))))
+    {
+        return false;
+    }
+    // Check newly formed strap pairs for matching widths.
+    let mut orig_image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
+    for (a, b) in ctx.orig_pairs {
+        orig_image_of.insert(a, b);
+        orig_image_of.insert(b, a);
+    }
+    let mut new_image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
+    for (a, b) in &new_pairs {
+        new_image_of.insert(a, b);
+        new_image_of.insert(b, a);
+    }
+    for (i, keys) in ctx.p.straps.iter().enumerate() {
+        if keys.is_empty() {
+            continue;
+        }
+        let Some(imaged) = keys
+            .iter()
+            .map(|k| new_image_of.get(k).map(|&k| k.clone()))
+            .collect::<Option<BTreeSet<Key>>>()
+        else {
+            continue;
+        };
+        let Some(j) = ctx.p.straps.iter().position(|other| *other == imaged) else {
+            continue;
+        };
+        if i <= j {
+            let was_same = keys
+                .iter()
+                .map(|k| orig_image_of.get(k).map(|&k| k.clone()))
+                .collect::<Option<BTreeSet<Key>>>()
+                .is_some_and(|prev| ctx.p.straps[j] == prev);
+            if !was_same
+                && strap_widths_alike(v, ctx.facts, &proposed, ctx.straps[i], ctx.straps[j])
+                    .is_some()
+            {
+                return false;
+            }
+        }
+    }
+    // Check transitive / multi-class x-equalities across the whole frame using
+    // the exact effective pairs under `proposed`.
+    let mut candidate_eqs = Vec::with_capacity(ctx.other_equalities.len() + new_matched_cols.len());
+    candidate_eqs.extend_from_slice(ctx.other_equalities);
+    for (ca, cb) in new_matched_cols {
+        candidate_eqs.push((ca, cb, ctx.s.range));
+    }
+    ix.mirror_y_transitive_conflicts(ctx.frame, &candidate_eqs)
+        .is_empty()
 }
 
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
@@ -1678,8 +1932,21 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
     // The pairs of straps, by their places in `all_straps`, whose widths
     // have been compared, the lesser first.
     let mut straps_compared: BTreeSet<(usize, usize)> = BTreeSet::new();
+    // For unpaired column points under `mirror_y`, candidate partner columns
+    // on the image line that could be listed in `columns`.
+    let mut column_hints: BTreeMap<Key, BTreeSet<Id>> = BTreeMap::new();
+    let straps: Vec<&Strap> = all_straps(v).collect();
+    struct FrameStmt<'a> {
+        s: &'a Symmetry,
+        images: BTreeMap<Line, Option<Line>>,
+        pairs: BTreeSet<(Key, Key)>,
+        imaged_ends: BTreeSet<Key>,
+        equalities: Vec<(Id, Id, Span)>,
+        compares: usize,
+    }
     for (f, &frame) in v.frames.iter().enumerate() {
         let mut frame_judged = Vec::new();
+        let mut frame_stmts: Vec<FrameStmt<'_>> = Vec::new();
         for s in &v.frame(frame).symmetry {
             let images = line_images(ix, f, s);
             // The pairs of columns whose `unordered` have been compared
@@ -1690,6 +1957,8 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
             // is found from either side, and a pin piece's end has as image
             // only another, which isn't asked the other way.
             let mut pairs: BTreeSet<(Key, Key)> = BTreeSet::new();
+            // Free ends that this statement gives an image to.
+            let mut imaged_ends: BTreeSet<Key> = BTreeSet::new();
             // How many points it compares.
             let mut compares = 0;
             for (key, point) in &p.points {
@@ -1703,8 +1972,11 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                 if let Some(image_key) = image {
                     entry.1 = true;
                     imaged_by.entry(key.clone()).or_default().push(s.range);
-                    if matches!(key.1, Place::End(..)) && matches!(image_key.1, Place::Column(_)) {
-                        placed.insert(key.clone());
+                    if matches!(key.1, Place::End(..)) {
+                        imaged_ends.insert(key.clone());
+                        if matches!(image_key.1, Place::Column(_)) {
+                            placed.insert(key.clone());
+                        }
                     }
                     let pair = if *key <= image_key {
                         (key.clone(), image_key.clone())
@@ -1727,10 +1999,10 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                         diagnostics.extend(widths_alike(v, facts, s, *a, *b));
                     }
                     if let (Place::Column(a), Place::Column(b)) = (&key.1, &image_key.1)
-                        && s.kind.swaps_x()
+                        && (s.kind.swaps_x() || a != b)
                         && unordered_compared.insert((*a.min(b), *a.max(b)))
                     {
-                        diagnostics.extend(unordered_alike(v, s, &images, *a, *b));
+                        diagnostics.extend(unordered_alike(ix, s, &images, *a, *b));
                     }
                     if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
                         && mine.is_some()
@@ -1750,20 +2022,26 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     }
                 }
             }
-            // A statement that compares points but pairs none would hold
-            // nothing: refused, as no block relies on one; one that
-            // compares none, as a variant's `when` may leave it, is not.
-            if compares > 0 && pairs.is_empty() {
-                diagnostics.push(Diagnostic::new(s.range, pairs_none(s.kind, compares)));
+            let mut stmt_equalities: Vec<(Id, Id, Span)> = Vec::new();
+            if s.kind == SymmetryKind::MirrorY {
+                let mut seen: BTreeSet<(Id, Id)> = BTreeSet::new();
+                for (a, b) in &pairs {
+                    if let (Place::Column(ca), Place::Column(cb)) = (&a.1, &b.1)
+                        && ca != cb
+                        && seen.insert((*ca.min(cb), *ca.max(cb)))
+                    {
+                        stmt_equalities.push((*ca, *cb, s.range));
+                    }
+                }
             }
-            // Each strap whose every point has an image, and the strap
-            // whose points those images are, its image: as wide as it.
+            // Each point's image under this statement.
             let mut image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
             for (a, b) in &pairs {
                 image_of.insert(a, b);
                 image_of.insert(b, a);
             }
-            let straps: Vec<&Strap> = all_straps(v).collect();
+            // Each strap whose every point has an image, and the strap
+            // whose points those images are, its image: as wide as it.
             for (i, keys) in p.straps.iter().enumerate() {
                 if keys.is_empty() {
                     continue;
@@ -1783,6 +2061,160 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                 }
             }
             frame_judged.push(judge(ix, &p, f, s, &images, &pairs));
+            frame_stmts.push(FrameStmt {
+                s,
+                images,
+                pairs,
+                imaged_ends,
+                equalities: stmt_equalities,
+                compares,
+            });
+        }
+        // Second pass over frame `f`'s statements once every effective
+        // `mirror_y` equality in the frame is known: recompute images under
+        // each proposed mapping (individually and jointly when several pairs
+        // are suggested together) so hints never suggest a pair that breaks a
+        // free end or triggers a front-end refusal.
+        for (stmt_idx, stmt) in frame_stmts.iter().enumerate() {
+            let s = stmt.s;
+            let images = &stmt.images;
+            let pairs = &stmt.pairs;
+            let mut image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
+            for (a, b) in pairs {
+                image_of.insert(a, b);
+                image_of.insert(b, a);
+            }
+            let mut other_equalities: Vec<(Id, Id, Span)> = Vec::new();
+            for (idx, other_stmt) in frame_stmts.iter().enumerate() {
+                if idx != stmt_idx {
+                    other_equalities.extend_from_slice(&other_stmt.equalities);
+                }
+            }
+            let ctx = MirrorYProposalCtx {
+                facts,
+                p: &p,
+                frame: f,
+                s,
+                images,
+                orig_pairs: pairs,
+                orig_imaged_ends: &stmt.imaged_ends,
+                other_equalities: &other_equalities,
+                straps: &straps,
+            };
+            let mut stmt_key_candidates: BTreeMap<Key, BTreeSet<Id>> = BTreeMap::new();
+            let mut valid_pairs: BTreeSet<(Id, Id)> = BTreeSet::new();
+            if s.kind == SymmetryKind::MirrorY {
+                for (key, point) in &p.points {
+                    if point.frame != f
+                        || !images.contains_key(&key.0)
+                        || image_of.contains_key(key)
+                    {
+                        continue;
+                    }
+                    let Place::Column(c) = &key.1 else {
+                        continue;
+                    };
+                    let c = *c;
+                    if s.column(c).is_some() {
+                        continue;
+                    }
+                    let Some(Some(image_line)) = images.get(&key.0) else {
+                        continue;
+                    };
+                    let partner = s.partner(&point.net);
+                    let dirs: BTreeSet<Dir> = point.dirs.iter().map(|d| d.image(s)).collect();
+                    for (other_key, other) in &p.points {
+                        if other.frame != f
+                            || other_key.0 != *image_line
+                            || image_of.contains_key(other_key)
+                        {
+                            continue;
+                        }
+                        let Place::Column(d) = &other_key.1 else {
+                            continue;
+                        };
+                        let d = *d;
+                        if d == c
+                            || s.column(d).is_some()
+                            || other.net != partner
+                            || other.layers != point.layers
+                            || other.dirs != dirs
+                            || (point.pin_end && !other.pin_end)
+                            || !mirror_y_columns_proposal_valid(&ctx, &[(c, d)])
+                        {
+                            continue;
+                        }
+                        stmt_key_candidates
+                            .entry(key.clone())
+                            .or_default()
+                            .insert(d);
+                        let pair = if (ix.column.get(&c), c) <= (ix.column.get(&d), d) {
+                            (c, d)
+                        } else {
+                            (d, c)
+                        };
+                        valid_pairs.insert(pair);
+                    }
+                }
+            }
+            // Validate unambiguous 1-to-1 pairs jointly so that concrete
+            // multi-pair dicts (and simultaneous single-pair hints on one
+            // statement) remain valid when applied together.
+            let mut col_degree: BTreeMap<Id, usize> = BTreeMap::new();
+            for &(a, b) in &valid_pairs {
+                *col_degree.entry(a).or_default() += 1;
+                *col_degree.entry(b).or_default() += 1;
+            }
+            let mut unambiguous: Vec<(Id, Id)> = valid_pairs
+                .iter()
+                .copied()
+                .filter(|&(a, b)| col_degree[&a] == 1 && col_degree[&b] == 1)
+                .collect();
+            unambiguous.sort_by_key(|&(a, b)| {
+                (ix.column.get(&a).copied(), ix.column.get(&b).copied(), a, b)
+            });
+            let mut joint_pairs: Vec<(Id, Id)> = Vec::new();
+            for pair in &unambiguous {
+                let mut combined = Vec::with_capacity(joint_pairs.len() + 1);
+                combined.extend_from_slice(&joint_pairs);
+                combined.push(*pair);
+                if mirror_y_columns_proposal_valid(&ctx, &combined) {
+                    joint_pairs.push(*pair);
+                }
+            }
+            let joint_set: BTreeSet<(Id, Id)> = joint_pairs.iter().copied().collect();
+            for (key, ds) in stmt_key_candidates {
+                let Place::Column(c) = &key.1 else {
+                    continue;
+                };
+                if ds.len() == 1 {
+                    let d = *ds.iter().next().expect("single candidate");
+                    let pair = if (ix.column.get(c), *c) <= (ix.column.get(&d), d) {
+                        (*c, d)
+                    } else {
+                        (d, *c)
+                    };
+                    if col_degree[c] == 1 && col_degree[&d] == 1 && !joint_set.contains(&pair) {
+                        continue;
+                    }
+                }
+                column_hints.entry(key).or_default().extend(ds);
+            }
+            let stmt_hint_pairs = if valid_pairs.len() == unambiguous.len() {
+                joint_set
+            } else {
+                valid_pairs
+            };
+            // A statement that compares points but pairs none would hold
+            // nothing: refused, as no block relies on one; one that
+            // compares none, as a variant's `when` may leave it, is not.
+            if stmt.compares > 0 && pairs.is_empty() {
+                let hint = pairs_none_hint(ix, &stmt_hint_pairs);
+                diagnostics.push(Diagnostic::new(
+                    s.range,
+                    pairs_none(s.kind, stmt.compares, hint.as_deref()),
+                ));
+            }
         }
         judged.push(frame_judged);
     }
@@ -1808,6 +2240,7 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     point: point.what.clone(),
                     statements: imaged_by.get(key).cloned().unwrap_or_default(),
                     kind: Listed::Unplaced,
+                    hint: None,
                 });
             }
             continue;
@@ -1818,6 +2251,7 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                 point: point.what.clone(),
                 statements,
                 kind: Listed::NoImage,
+                hint: column_hint(ix, key, &column_hints),
             });
         }
     }
@@ -1985,7 +2419,7 @@ fn image(
     };
     let place = match &key.1 {
         Place::Column(c) => match s.kind {
-            SymmetryKind::MirrorY => Place::Column(*c),
+            SymmetryKind::MirrorY => Place::Column(s.column(*c).unwrap_or(*c)),
             _ => match s.column(*c) {
                 Some(image) => Place::Column(image),
                 // A column join at a wire's end may have a free end as its
@@ -2039,10 +2473,12 @@ fn image(
     if found {
         return Some(image_key);
     }
-    // Under `mirror_y`, which pairs no columns, a join with a column at a
-    // wire's end may have a free end as its image, as under the others one
-    // with a column that they don't pair.
-    if s.kind == SymmetryKind::MirrorY && matches!(key.1, Place::Column(_)) {
+    // Under `mirror_y`, a join with a column that the statement doesn't pair
+    // at a wire's end may have a free end as its image, as under the others
+    // one with a column that they don't pair.
+    if s.kind == SymmetryKind::MirrorY
+        && matches!(&key.1, Place::Column(c) if s.column(*c).is_none())
+    {
         return end_image(ix, p, s, lines, key);
     }
     None
@@ -2103,7 +2539,7 @@ fn end_image(
             Join::Via(via) => {
                 let c = v.via(*via).column;
                 match s.kind {
-                    SymmetryKind::MirrorY => Some(Place::Column(c)),
+                    SymmetryKind::MirrorY => Some(Place::Column(s.column(c).unwrap_or(c))),
                     _ => s.column(c).map(Place::Column),
                 }
             }
@@ -2155,7 +2591,7 @@ fn end_image(
         // only: two of them are no images of each other.
         Join::Via(via) if matches!(key.1, Place::End(..)) => {
             let c = v.via(*via).column;
-            if s.kind.swaps_x() && s.column(c).is_some() {
+            if s.column(c).is_some() {
                 return None;
             }
             (Line::Line(*image_track), Place::Column(c))

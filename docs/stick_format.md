@@ -2500,6 +2500,7 @@ mirror_x(
 mirror_y(
     *,
     nets: {Net: Net} | schematic() = {},
+    columns: {Ref<Column>: Ref<Column>} = {},
     within: [Ref<Line>, Ref<Line>]? = None,
     about: Ref<Track>? = None,
 ) -> Symmetry
@@ -2572,15 +2573,22 @@ along the line:
     track is its own image.
   - `about` on `mirror_y` names a track of the middle channel: the axis lies on
     that track. It is its own image, the tracks above it pair with the tracks
-    below it, counted from it outward, and those left over have no image.
+    below it, counted from it outward, and those left over have no image. When
+    `within` spans tracks alone and no point on `about` pairs, the expansion
+    anchors the axis height to `about`'s drawn wire, and refuses where `about`
+    draws no wire or draws several separate horizontal runs that Stick does not
+    hold at one height.
   - Where two lists of tracks that pair differ in length, the tracks left over
     have no image.
   - Where `first` and `last` are two tracks of one channel, or of one row's
     `above` or `below`, the tracks from one to the other pair as those of a
     channel that is its own image.
 
-- Places. Under `mirror_y` every column is its own image, and `columns` is not
-  written. Under `mirror_x` and `half_turn`: `columns` pairs columns,
+- Places. Under `mirror_y`, `columns` pairs two distinct columns of the frame,
+  `{op_c: on_c}`, holding them at one x, one above the horizontal axis and one
+  below, as each other's images; a column not written stays its own image (as
+  `mirror_y` preserves x), and pairing a column with itself (`{c: c}`) is
+  refused. Under `mirror_x` and `half_turn`: `columns` pairs columns,
   `{vss_left: vss_right}` (a column paired with itself stands on the axis; a
   column not written has no image under this statement). A net's contacts or
   gate straps in a row or a half have as image the partner net's in the image
@@ -2614,10 +2622,10 @@ along the line:
   doesn't pair (the end then stands at that column's mirror place), and the
   other way round. A free end has no place of its own, so the image of a wire's
   end that is an `end()`, or a join with a column that the statement doesn't
-  pair, is found through the wire's image. Under `mirror_y`, which pairs no
-  columns, a join at a wire's end has first its ordinary image, the same column
-  joined on the image track by the partner net's wire; only where that isn't
-  there is its image found so:
+  pair, is found through the wire's image. Under `mirror_y`, a join with a
+  column that the statement doesn't pair at a wire's end has first its ordinary
+  image, the same column joined on the image track by the partner net's wire;
+  only where that isn't there is its image found so:
 
   1. The image track is the statement's image of the wire's track. Without one,
      the end has no image.
@@ -2644,32 +2652,34 @@ along the line:
   between their first contacts.
 
 - A part of a set (see [Halves](#halves)) is counted from the frame's axis, so
-  under a statement that turns about the axis, a `mirror_x` or a `half_turn`
-  without `about`, its image is the image set's part of the same word and count:
-  two columns that such a statement pairs stand over parts alike, or neither
-  over a part, which `resolve` checks. So are two sets that it pairs joined in
-  parts: each part's join and the image set's part of the same words and counts
-  state the same `cuts`, and a set joined whole with `cuts` has its image joined
-  whole, which `resolve` checks too, under `mirror_y` as well, which turns no
-  part about the axis. A `half_turn` with `about` may turn about a point off the
-  axis, which the text can't see, so the expansion checks on the placed rows
-  that two columns that it pairs, one of them over a part, stand over contacts
-  at each other's mirror places, as many as each other; of two sets that it
-  pairs joined in parts, it pairs the contacts at mirror places, whatever their
-  parts, and `resolve` compares no part's `cuts`.
+  under a statement without an off-axis `about` (`mirror_x`, `mirror_y`, or a
+  `half_turn` without `about`), its image is the image set's part of the same
+  word and count: two columns that such a statement pairs stand over parts
+  alike, or neither over a part, which `resolve` checks. So are two sets that it
+  pairs joined in parts: each part's join and the image set's part of the same
+  words and counts state the same `cuts`, and a set joined whole with `cuts` has
+  its image joined whole, which `resolve` checks too. A `half_turn` with `about`
+  may turn about a point off the axis, which the text can't see, so the
+  expansion checks on the placed rows that two columns that it pairs, one of
+  them over a part, stand over contacts at each other's mirror places, as many
+  as each other; of two sets that it pairs joined in parts, it pairs the
+  contacts at mirror places, whatever their parts, and `resolve` compares no
+  part's `cuts`.
 
 - Two columns that a `mirror_x` or a `half_turn` makes each other's images are
   unordered against each other's bands' images (see [Row ends](#row-ends)), and
   a column that is its own image against the images of its own, which `resolve`
   checks: the correspondence carries the bound one's order to its image, so the
-  text would say less than the lowering holds. A `mirror_y` holds a column and
-  its image at one x and leaves the bands' widths apart, so it asks nothing of
-  them: a column may stand within a wide band and beside its narrow image. Under
-  `mirror_x` every band is its own image, a row of cells that spans the axis
-  too, whose mirrored halves are each other's; under a `half_turn` the bands
-  pair off in reverse order, a row of cells with its image row of cells, or with
-  itself where it is the middle one. A band beyond the statement's `first` and
-  `last` has no image, and isn't compared.
+  text would say less than the lowering holds. Under `mirror_y`, two distinct
+  columns paired by `columns` follow the same rule for every image band within
+  `first` and `last` that the partner column reaches; a single column that is
+  its own image asks nothing of `unordered`, so it may stand within a wide band
+  and beside its narrow image, ordered against one and unordered against the
+  other. Under `mirror_x` every band is its own image, a row of cells that spans
+  the axis too, whose mirrored halves are each other's; under `half_turn` and
+  `mirror_y` the bands pair off in reverse order, a row of cells with its image
+  row of cells, or with itself where it is the middle one. A band beyond the
+  statement's `first` and `last` has no image, and isn't compared.
 
 Only points between `first` and `last` are compared. A column that passes
 through takes part with the joins and ends that it has there and with nothing
@@ -3426,12 +3436,16 @@ and lists, in the `Variant`:
   neither (see [Free ends](#free-ends)), by their places and the statements that
   pair them.
 
-`stick_check` prints the list and the routing view shows it. A listed point
-isn't refused, as a point without an image is the construction's, not an
-intent's shortfall; nor is a listed free end. A row of cells' pin that a
-statement gives no image as the rows place it, which the front end can't see, is
-listed so by the expansion, by the pin and the statement, at the join or
-`pass_through` that takes it (`Expanded.unpaired`).
+`stick_check` prints the list and the routing view shows it. Where a `mirror_y`
+leaves an unlisted column's point without an image and another unlisted column
+of the partner net matches it at the image line without a bound-order conflict,
+`stick_check` adds a hint suggesting `columns = {a: b}` (and appends the same
+hint if the statement is refused for pairing no point). A listed point isn't
+refused, as a point without an image is the construction's, not an intent's
+shortfall; nor is a listed free end. A row of cells' pin that a statement gives
+no image as the rows place it, which the front end can't see, is listed so by
+the expansion, by the pin and the statement, at the join or `pass_through` that
+takes it (`Expanded.unpaired`).
 
 A statement that compares points but pairs none, which would hold nothing, is
 refused at its place, with why:
@@ -3710,41 +3724,55 @@ schematic; a row of cells that calls a subcell places no instance, and its
   its ends, as only there is a piece of its metal between them. What needs the
   placed rows is the expansion's to refuse: a column written between two bands'
   ends that the rows place the other way, of the bands that it isn't unordered
-  against, contacts between two columns that the rows place against the written
-  order, a contact of a strap between rows that faces none or two, a landing
-  among terminals on a run's own metal, a wire's pin that is no piece of its
-  run, a row of cells' pins of a join's net that the rows place none of, a pin
-  above its route's layer, which a via up from it can't reach, a wire that takes
-  a cell's rail pin alone on its own layer, which continues it nowhere, a column
-  in brackets with sets whose first and last contacts a continued rail pin
-  stands between, and a column on its run's own layer with two pins or more in
-  its brackets and no part of its `over` to choose one, a second column over a
-  contact below their layer, as a via at the contact rises to one alone, and a
-  column `over` a transistor's contacts that a strap takes where they are odd in
-  number as placed, as it would rise from a via on the middle one, which its
-  window can't hold; over an even number, it rises from a via of the strap
-  between the middle two. And of the parts of sets, a part that takes more
-  contacts than its set has as placed, or with `n` negative as many, and two
-  columns that a `half_turn` with `about` pairs, one of them over a part, whose
-  `over`s don't name contacts at each other's mirror places; a part's join that
-  takes more contacts or gate straps than its set has as placed, or with `n`
-  negative as many; and an `over` of a part that names contacts that the joins
-  in the column's brackets don't take as placed. Two of these a script writes: a
-  column that rises from a contact on its run's own layer, which a diagram draws
-  a layer higher, at two vias more, is a `segment` on that layer from the
-  contact's `access` landing; and a strap of columns alone is a `segment`
-  between two junctions on them, at a height that an order holds
-  ([procedural_layouts.md](procedural_layouts.md#the-routing)).
+  against, columns held at equal x by `mirror_y` (directly or across statements)
+  whose emitted left-to-right orders or placed band ends leave no valid x, a
+  track-only `mirror_y(..., about = track)` whose `about` track holds no matched
+  point and draws no wire or several separate horizontal runs that Stick does
+  not hold at one height, contacts between two columns that the rows place
+  against the written order, a contact of a strap between rows that faces none
+  or two, a landing among terminals on a run's own metal, a wire's pin that is
+  no piece of its run, a row of cells' pins of a join's net that the rows place
+  none of, a pin above its route's layer, which a via up from it can't reach, a
+  wire that takes a cell's rail pin alone on its own layer, which continues it
+  nowhere, a column in brackets with sets whose first and last contacts a
+  continued rail pin stands between, and a column on its run's own layer with
+  two pins or more in its brackets and no part of its `over` to choose one, a
+  second column over a contact below their layer, as a via at the contact rises
+  to one alone, and a column `over` a transistor's contacts that a strap takes
+  where they are odd in number as placed, as it would rise from a via on the
+  middle one, which its window can't hold; over an even number, it rises from a
+  via of the strap between the middle two. And of the parts of sets, a part that
+  takes more contacts than its set has as placed, or with `n` negative as many,
+  and two columns that a `half_turn` with `about` pairs, one of them over a
+  part, whose `over`s don't name contacts at each other's mirror places; a
+  part's join that takes more contacts or gate straps than its set has as
+  placed, or with `n` negative as many; and an `over` of a part that names
+  contacts that the joins in the column's brackets don't take as placed. Two of
+  these a script writes: a column that rises from a contact on its run's own
+  layer, which a diagram draws a layer higher, at two vias more, is a `segment`
+  on that layer from the contact's `access` landing; and a strap of columns
+  alone is a `segment` between two junctions on them, at a height that an order
+  holds ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).
-- **Symmetry:** a free end has an image; two columns that a `mirror_x`, or a
-  `half_turn` without `about`, pairs stand over parts alike, of the same words
-  and counts, or neither over a part; two columns that a `mirror_x` or a
-  `half_turn` makes each other's images, or a column that is its own, are
-  unordered against each other's bands' images, of the bands between its `first`
-  and `last` (see [Symmetry](#symmetry)); the points that no statement gives an
-  image are listed (see
+- **Symmetry:** a free end has an image; each column in `columns` belongs to the
+  statement's frame and appears in at most one pair; `mirror_y`'s `columns`
+  pairs two distinct columns (no `{c: c}`), and effective pairs (those that
+  actually match a point, including top/bottom edges) cannot contradict the
+  bound order (apart from two single-station columns landing only on one row of
+  cells) or an effective `left_of` statement (one whose items are guaranteed to
+  emit orderable metal on a selected layer), either directly or transitively
+  across `mirror_y` statements (leaving flush cell pins and columns that a
+  continued upright cell rail pin may split into separate runs to the
+  expansion); two columns that a `mirror_x`, a `mirror_y`, or a `half_turn`
+  without `about`, pairs stand over parts alike, of the same words and counts,
+  or neither over a part; two columns that a `mirror_x` or a `half_turn` makes
+  each other's images, or a column that is its own, are unordered against each
+  other's bands' images, of the bands between its `first` and `last`, and two
+  distinct columns paired by `mirror_y` follow the same rule for each image band
+  that the partner column reaches (see [Symmetry](#symmetry)); the points that
+  no statement gives an image are listed (see
   [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).
 - **Shields:** a `shield`'s `by` is a supply or ground port of the schematic,
   not `net`; one net shields `net`; `net` has a column on m3 or above; at every

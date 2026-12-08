@@ -84,6 +84,17 @@ and of the reports cited. Built so far across these pull requests:
   pass DRC, LVS, matching, symmetry and `strips_test` on both PDKs (plus
   `half_turn_odd_width` at 1,005 nm on `gf180mcuD`).
 
+<!-- step 9 lands from its own branch. -->
+
+- **#310 (step 10):** `mirror_y(columns = {a: b})` in Stick's front end and
+  expansion to pair two distinct columns at one x while unwritten columns stay
+  their own images, with `{c: c}` refusal, effective bound/order/transitive
+  checks, `unordered_alike` for distinct pairs, `over_parts`, unpaired-column
+  hints, matched top/bottom boundary pairs for distinct paired columns, free-`y`
+  `about = track` anchoring, and emitted-graph x-equality checking
+  (`check_x_equalities`). Fixtures in ledare/tests/mirror_y_columns_test pass
+  DRC, LVS, matching, symmetry, and `columns_test` on both PDKs.
+
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
 right where its rows have an axis and top to bottom where its symmetry
@@ -713,299 +724,584 @@ it, but the diagram's rows and tracks are fixed in its text.
 
 <!-- Step 7 (frames side by side placing rows of cells, PR #302) lands from its own branch. -->
 
-8. **Resistor rows as top-to-bottom images.** A row of resistors draws its
-   substrate tap on the side named by required `tap = "down" | "up"` (with no
-   default), and a frame's `mirror_y` (or `half_turn` without `about`), or a
-   script's `images`, pairs two resistor rows top to bottom as each other's
-   images with opposite `tap` sides — just as it pairs rows of a capacitor or of
-   capacitor units — without turning on the left-to-right `|` pairs check for
-   transistor rows or left-to-right frame fill.
-   - **Syntax in diagrams, scripts, and Python: required
-     `tap = "down" | "up"`.** In Stick, `resistors` requires a `Side` keyword
-     with no default: `resistors(pattern, body, *, tap: F<Side>, turned = [])`.
-     In a procedural script, `resistors` requires the same keyword:
-     `resistors(name, pattern, *, tap, turned = [])`. In Python,
-     `passives.resistors` and `rows.resistors` require `tap` (`"down"` or
-     `"up"`). `tap` names the physical feature whose side moves (matching
-     `row`'s `sd`, `capacitors`' `contacts`, and `capacitor_units`' `legs`) and
-     shares one word across diagrams, scripts, and Python. Missing `tap` is
-     refused in Stick (`read.rs`), scripts (`procedural/rows.rs`), and the rows
-     crate (`declarations.rs`, `from_message.rs`) with a message that says what
-     to write (`tap = "down"` for a tap below or `tap = "up"` for a tap above).
-     `tap` moves the tap alone and leaves `turned`'s terminal meaning unchanged,
-     as `capacitor_units`' `legs` leaves its `turned` unchanged: unturned (`0`)
-     puts `a` at the top and `b` at the bottom, `180` (`flipped`) puts `b` at
-     the top and `a` at the bottom, `90` puts `a` at the left and `b` at the
-     right, and `270` puts `a` at the right and `b` at the left.
-   - **Mechanical migration to `tap = "down"`.** Existing resistor rows add
-     `tap = "down"` across `.stk`, `.stk.star`, `.py`, `.rs`, goldens, and
-     living docs examples (`docs/proposals/done/` stays historical).
-   - **Device drawing and PDK rules.** `passives::resistors`
-     (ledare/layout/devices/passives.rs; Python bridge in
-     ledare/layout/core_extension.rs and ledare/layout/devices/passives.py)
-     takes `tap: &str` (`"down"` or `"up"`, required, refusing anything else).
-     For `"up"`, it inverts `flipped` on upright units (those not in `turned`),
-     calls `draw_resistors`, and reflects every `Shape`, `Terminal`, and `Sized`
-     cut across `y = 0` (`Rect::new(r.x0, -r.y1, r.x1, -r.y0)`), just as
-     `passives::capacitor` reflects across `x = 0` for `contacts == "left"`. For
-     two resistor rows paired in `DeclaredFrame.images`,
-     `passives::resistors_as_image` draws the paired row from its partner's
-     canonical strip order and quarter-turn bias before reflecting across `x`
-     (`half_turn`) and/or `y` (`tap == "up"`), keeping the row's own terminal
-     names, nets, and `Sized` cut ownership so off-midpoint contact arrays (such
-     as 1,005 nm wide `gf180mcuD` resistors turned 90/270 under `half_turn`)
-     mirror onto the grid without an odd-grid shift.
-     `passives::with_matched_heads` grows symmetrically on all four sides and
-     commutes with reflection. No new PDK rule is needed on either PDK: on
-     `sky130A` (`sky130_fd_pr__res_high_po_0p35`), `poly.9`
-     (`tap_space_nm: 480`), `polyres`, `rpm`, `pplus`, `npc`, and the `pplus`
-     bridges are vertically symmetric; on `gf180mcuD` (`ppolyf_u_1k` and
-     `ppolyf_u`), a tap above faces the top head's `pplus` just as a tap below
-     faces the bottom head's (never the body's `sab`, which is why
-     layout_library.md rejected side taps under HRES.10), so HRES.4/6/7/9/10 and
-     PRES.3/5/6/7 hold identically; and quarter-turned units already pass DRC
-     and LVS with a tap below and reflect by an exact isometry.
-     `rows/stacking.rs` reads each passive row's `bbox`, `shapes`, and
-     `clearance` symmetrically above and below.
-   - **Rows declarations, placement, and pairs check.**
-     - *Declarations and messages:* `Resistors` gains `Value tap = 8` in
-       ledare/layout/rows/declarations.proto (and `DeclaredFrame.images` notes
-       resistor rows beside capacitor rows); `declarations.rs` (`Resistors`,
-       `check_resistors`, `resistors_repr`, `resistors_call`), `messages.rs`
-       (`row_from_message`, `row_message`), `from_message.rs` (`native`,
-       validating `r.tap` via `one_of(&["down", "up"])` with no default, as
-       `contacts` and `legs` are validated), `native.py` (`Resistors`,
-       `resistors` with required keyword `tap`), and `placement_extension.rs`
-       (`read_resistors`, `resistors`) carry and validate it. `resistors_repr`
-       and `resistors_call` always write `tap=...`, matching `capacitors_repr`
-       and `capacitor_units_repr`.
-     - *Placement (`ledare/layout/rows/native.rs`):* `resistor_row` draws paired
-       resistor rows via `passives::resistors_as_image` (with mirrored
-       horizontal centering under `half_turn`) and unpaired rows via
-       `passives::resistors`. `check_mirrored` excludes the tap's own shapes on
-       the tap side (`s.rect.y1 < rail.y0` when `tap == "up"`,
-       `s.rect.y0 > rail.y1` when `tap == "down"`), even when a resistor
-       terminal shares the body net. `check_images` accepts two
-       `Native::Resistors(_)`, refuses mismatched row kinds (such as a resistor
-       row paired with a capacitor row) and a resistor row paired with itself
-       (`image.a == image.b`), compares their netted shapes together with their
-       resistor `body` layer and cell, and names which row's `tap` to flip when
-       both stand on the same side or says how counts, sizes, multipliers, or
-       turns differ.
-     - *Pairs check (`ledare/layout/rows/inputs.rs`):* `check_pairs_for` adds a
-       resistor-image pass (analogous to `capacitor_images`) over
-       `DeclaredFrame.images` where both rows are `Native::Resistors(_)`: place
-       `i` pairs with place `i` under `mirror_y` (`!across`) and with
-       `n - 1 - i` under `half_turn` (`across`), refusing different row lengths,
-       self-imaged resistor rows, and a resistor row with `|` paired top to
-       bottom (each resistor is drawn once and can't have two distinct
-       partners). These statement-pictured pairs join `pictured` *after*
-       `let axis = ...` (beside `capacitor_images`'s `stated`), so they never
-       turn on the `|` pairs check for transistor rows. Missing-pair hints for
-       `Native::Resistors(_)` suggest either one row with `|` or two rows in one
-       frame with opposite `tap` sides paired top to bottom. `turned` checks
-       both `|` pairs and `DeclaredFrame.images` pairs: it refuses a pair where
-       one resistor is quarter-turned and the other is upright; checks mirrored
-       ends by axis swap (left-right `|`: upright top with top and
-       quarter-turned left with right; `mirror_y`: upright top with bottom and
-       quarter-turned left with left; `half_turn`: upright top with bottom and
-       quarter-turned left with right); checks that the two rows' `body` nets
-       are mirror images where `symmetry::partial` maps them; and keeps exact
-       fix hints (`flipped`/`turned`, or `90` and `270`).
-       `frames_mirroring_pairs` keeps reading `resistor_images` (`|` only) so
-       top-to-bottom resistor pairs don't mirror a frame's fill left to right.
-   - **Stick front end and expansion.**
-     - *Front end (`ledare/layout/stick/frontend/`):* `document.rs`
-       (`Resistors.tap: Formula<types::Side>`), `read.rs` (`resistors` requires
-       `("tap", true)`, refusing a missing `tap` with what to write), `print.rs`
-       (`resistors` writes `.required("tap", &row.tap)`), `evaluate.rs`
-       (`self.formula(&row.tap)`), and `variant.rs` (`Resistors.tap: Side`)
-       carry the option (`edit.rs` preserves it through `print.rs`). In
-       `resolve.rs`, a resistor row pushes `[body, id]` into `frame.rows` when
-       `tap == Side::Up` and `[id, body]` when `tap == Side::Down`. Because
-       `checks.rs`'s `Index::new` builds `lines` and `bands` straight from
-       `frame.rows`, `nameable`, column spans, vertical rail-point directions,
-       and `symmetry.rs::line_images` all see `body` on its physical side:
-       `[rza, rza_body, mid, rzb_body, rzb]` reverses to pair `rza` with `rzb`
-       and `rza_body` with `rzb_body`. In `symmetry.rs::line_images`, under a
-       `mirror_y`, or a `half_turn` without `about`, `within = [first, last]`
-       carries an outer `body` rail with its resistor row (`above = 1` if
-       `first` is `Resistors` with `tap == Up`; `below = 1` if `last` is
-       `Resistors` with `tap == Down`), matching `above`/`below` tracks while
-       leaving `mirror_x`, `half_turn` with `about`, and `Diodes` with their
-       existing scope. `symmetry.rs::resistor_images` (called from
-       `resolve.rs::checked` beside `unit_images`) holds any `mirror_y` (or
-       `half_turn` without `about`) pairing resistor rows to valid images,
-       refusing a resistor row paired with itself, two resistor rows with the
-       same `tap` side (naming which row's `tap` to flip, including when the
-       shared `tap` shifts `body` bands so a resistor row pairs with its
-       partner's `body` rail), a `|` resistor row paired top to bottom, and a
-       resistor row paired with a row of another kind.
-     - *Expansion (`ledare/layout/stick/expansion/`):* `lines.rs` records each
-       body rail's side and updates `Lines::height` to return `(f, at, 0)` for
-       an upper body rail, `(f, at, 1)` for a non-body line, and `(f, at, 2)`
-       for a lower body rail (keeping `lines.at[body] == lines.at[row]` so
-       `orders.rs::place_in` still treats a resistor row and its body rail as
-       overlapping in height). `joins.rs::rail` compares `lines.height` rather
-       than `lines.at` so a strap between a resistor row and its own `body` rail
-       gets the right direction either way. `declarations.rs::resistors` writes
-       `tap`, and `declarations.rs::images` includes `Native::Resistors(_)` in
-       `DeclaredFrame.images`. `symmetry.rs::imaged_row` includes
-       `Def::Resistors(_)` (and `Def::CapacitorUnits(_)`) so `AxisHeight.images`
-       carries paired resistor rows for multi-frame strips and step 7's
-       `top_to_bottom_axes`.
-   - **Procedural scripts and drawing.** `procedural/rows.rs::resistors`
-     requires `tap = "down" | "up"` with no default, refusing a missing `tap`
-     with what to write (matching `capacitors`' `contacts` and
-     `capacitor_units`' `legs`). `procedural/frames.rs::images_in` accepts two
-     `Native::Resistors(_)` and refuses mismatched kinds, a resistor row paired
-     with itself, two resistor rows with the same `tap` side (naming which row's
-     `tap` to flip), and a resistor row with `|`.
-     `procedural/frames.rs::axis_in` accepts `images` as the axis source for
-     `top_to_bottom = True` (naming resistor rows beside capacitor rows in its
-     error). In `draw/strips.rs`, `sources` and `netted` compute
-     `upper.y0 + lower.y1` from each row's netted shapes, which equals
-     `2 * axis_y` for both inward and outward resistor taps, and `height`'s
-     unsettled-axis wording names rows of resistors beside rows of a capacitor.
-     `draw/finishing_records.rs` needs no change because `tap` leaves each
-     resistor's `turned`/`flipped` angle unchanged.
-   - **Diodes stay as they are for now.** `diodes(...)` draws one diode with no
-     `|` and no `turned` (`rows/inputs.rs` refuses paired diodes), no block
-     pairs diodes, and diodes have polarized junctions (needing a `plates`-like
-     polarity check and both-PDK ring-tap and well-tap fixtures). Leaving
-     `diodes` for later keeps the scope tight while reserving the exact same
-     `tap = "down" | "up"` keyword for when a block needs paired diodes.
-   - **Refusals and fixtures.** Refusal unit tests cover: missing or invalid
-     `tap` in Stick (`read.rs`), scripts (`procedural/rows.rs`), Python
-     (`passives_test.py`), and the rows crate (`declarations.rs`,
-     `from_message.rs`); resistor row paired with itself, two resistor rows with
-     the same `tap` side (including the shifted `body`-rail hint), a `|`
-     resistor row paired top to bottom, and a resistor row paired with a
-     capacitor row (in both Stick front end and script `images`); and differing
-     resistor counts, sizes, strip counts, quarter-turn parity, wrong
-     `turned`/flipped ends, and mismatched body nets (in `rows/native.rs` and
-     `rows/inputs.rs`). End-to-end fixtures in
-     `ledare/tests/resistor_images_test`, each checked through DRC, LVS,
-     matching, the symmetry test, and the fill strips' check on both `sky130A`
-     and `gf180mcuD`:
-     - single-frame `mirror_y` diagrams of two resistor pairs above and below a
-       `vss` rail (`mirror_y_inward`, `mirror_y_outward`, `mirror_y_quarter`);
-     - single-frame `half_turn` diagrams of upright (`0`/`180`) and
-       quarter-turned (`90`/`270`) resistor rows (`half_turn_pairs` on both
-       PDKs, and `half_turn_odd_width` at 1,005 nm wide on `gf180mcuD`);
-     - multi-frame diagrams (`framed_images`, `framed_rail`) and a matching
-       `.stk.star` script (`framed_images_script`) with a `mirror_y` resistor
-       frame (establishing its strip axis from its resistor row images alone,
-       and with a middle rail) beside an unmirrored frame, verifying
-       `Cell.strips` and fill symmetry (`strips_test`).
-9. **Subcells mirrored top to bottom.** Lands after steps 7 and 8. Step 7 lets
-   frames side by side place subcells and records a subcell's own top-to-bottom
-   axis height in its drawn cell (`Geometry.twice_axis_y` and `axis_unsettled`
-   in `cell.proto`, populated from `Expanded.top_to_bottom_axes` by
-   `draw/strips.rs::own_axis`, and relied on by a parent frame's
-   `mirror_y(..., axis = row)` or a script's `frame(..., axis = row)` /
-   `top_to_bottom(axis = row)` via `draw/strips.rs::subcells`). Step 7's fixture
-   `ledare/tests/frame_fill_test/cells_axis.stk` sidestepped the cuts refusal
-   because its subcell `quad` has `M1 | M2` and `M3 | M4`, so it is mirrored
-   both ways and carries vertical `Part.axis`. `fd_ota`'s top-to-bottom layout
-   puts each stage in a `mirror_y` subcell with no `|` axis (transistor stages,
-   capacitors, and step 8's resistors), which three checks refuse today because
-   they assume every paired subcell carries vertical `Part.axis`:
-   `cuts::Tree::rules` (ledare/layout/model/cuts.rs),
-   `stick/frontend/symmetry.rs::subcell_capacitor_pairs` and
-   `procedural/frames.rs::images_in`, and the parent's
-   `rows/inputs.rs::check_pairs_for`.
-   - **How `Part.top_to_bottom` relates to step 7's recorded axis.** They are
-     complementary records at two build phases, using the same qualifying
-     condition with no duplication:
-     - Step 7's `Expanded.top_to_bottom_axes` and `Geometry.twice_axis_y` live
-       in the drawn cell (computed after placement and lowering in
-       `draw/strips.rs::own_axis`) and carry the exact y coordinate for the
-       parent frame's fill strip. They don't exist yet when `stick_declarations`
-       or `procedural::plan` checks the cut tree or when `rows/inputs.rs` checks
-       pairs before lowering.
-     - This step's `Part.top_to_bottom` (and `Cut.top_to_bottom`) lives in the
-       subcell's part (`part.binpb`, computed before drawing in
-       `stick/frontend/parts.rs` and `procedural/plan.rs::cut_of`) and tells cut
-       validation and the parent's pairs check that the subcell's one frame is
-       mirrored top to bottom, distinct from vertical `Part.axis` (`|` at
-       `x = 0`).
-     - Both share one qualifying condition in Stick: a single-frame subcell with
-       a whole-frame `mirror_y` (`marks_fill`: `MirrorY` without `within`), or
-       calling a `top_to_bottom` callee turned 0 or 180 (composing across
-       subcell levels as `Part.axis` does).
-     - In scripts, `Mode::Plan` stops at `place_rows(...)`
-       (`procedural/rows.rs`), whereas `holds.rs::top_to_bottom` can be called
-       before `place_rows(...)` and `frames::placing` parses
-       `place_rows(..., images = ...)` before `Mode::Plan` stops. Storing
-       single-frame `images` on `Recorder` before the `Mode::Plan` return lets
-       `plan.rs::cut_of` read both `recorder.top_to_bottom` (when
-       `top_to_bottom(...)` is called before `place_rows`) and single-frame
-       `images`; if a paired script subcell calls `top_to_bottom(...)` after
-       `place_rows`, `cuts.rs` tells the author to place it before `place_rows`.
-       In addition, `procedural/recorder.rs::top_to_bottom_axes` (added in step
-       7\) populates `AxisHeight.images` from the single frame's `images` when
-       `top_to_bottom()` omits `axis`, matching multi-frame `FrameAxis::Images`
-       so a script subcell of paired resistor or capacitor rows with no middle
-       rail records `Geometry.twice_axis_y` too.
-   - **Covering transistor, capacitor, and resistor pairs without conflating
-     axes.**
-     - `ledare/layout/model/part.proto` (`Part`) adds `bool top_to_bottom = 11`
-       and `repeated string top_to_bottom_devices = 12` (owned devices pictured
-       top to bottom by `DeclaredFrame.images`, sorted), keeping `Part.axis`
-       strictly the vertical axis at `x = 0`.
-       `ledare/layout/stick/frontend/parts.rs` (`Part::of`, `summary`) and
-       `ledare/layout/procedural/plan.rs` (`cut_of`) populate them.
-     - `ledare/layout/model/cuts.rs` adds `Cut.top_to_bottom` and accepts a
-       subcell owning a pair (transistors, capacitors, capacitor units, or
-       resistors) where `cut.axis || cut.top_to_bottom`, updating the refusal
-       message to mention both `|` and top-to-bottom symmetry while keeping
-       `PAIRED_TURN` (a quarter turn lays a horizontal axis vertical just as it
-       lays a vertical axis horizontal; update its wording accordingly).
-     - `stick/frontend/symmetry.rs::subcell_capacitor_pairs` and
-       `procedural/frames.rs::images_in` lift their subcell refusal for passive
-       rows (`capacitors`, `capacitor_units`, and step 8's `resistors`) paired
-       under a whole-frame `mirror_y` (or a script subcell with
-       `top_to_bottom`), while still refusing passive pairs scoped only to
-       `within` or `half_turn` without whole-frame `mirror_y` (which neither
-       mirror the subcell's fill top to bottom nor record
-       `Geometry.twice_axis_y`). Partial-unit capacitor pairs split across
-       subcells keep step 6's `Part.pictured` / `|` rules; this step covers
-       pairs whose members the subcell owns whole.
-     - `rows/inputs.rs::check_pairs_for` credits pairs owned by a subcell with
-       `part.top_to_bottom && !part.axis` in `pictured` *after* `let axis = ...`
-       (so a `mirror_y` subcell never turns on the parent's `|` transistor
-       check; inside the subcell itself, its own placement checks its passive
-       pairs and its `mirror_y` checks its transistor wiring).
-       `frames_mirroring_pairs` reads `part.axis` alone and skips pairs in
-       `part.top_to_bottom_devices`, so neither a `mirror_y`-only subcell nor a
-       subcell combining a self-image `M0 | M0` with a top-to-bottom passive
-       pair falsely triggers left-to-right fill in the parent frame (leaving
-       top-to-bottom fill to step 7's `mirror_y(axis = row)` /
-       `frame(..., axis = row)`). `rows/instances.rs` keeps `Subcell.axis`
-       strictly vertical while `Subcell.member` already holds any paired subcell
-       alone in its row.
-   - **Refusals and fixtures.** Refusal unit tests cover: a paired subcell with
-     neither `|` nor whole-frame `mirror_y` / `top_to_bottom` (including a
-     script subcell calling `top_to_bottom()` after `place_rows`, and a Stick
-     subcell pairing passive rows only under `mirror_y(within = ...)` or
-     `half_turn`); a paired `mirror_y`-only subcell turned 90 or 270; and a
-     subcell with `M0 | M0` plus a top-to-bottom passive pair (verifying
-     `frames_mirroring_pairs` doesn't mirror the parent strip left to right).
-     End-to-end fixtures (in `ledare/tests/frame_fill_test`), each through DRC,
-     LVS, the symmetry test, and the fill strips' check on both `sky130A` and
-     `gf180mcuD`, verifying each mirrored frame's strip records `twice_axis_y`
-     and no `axis_x`:
-     - a multi-frame diagram with a `mirror_y`-only transistor-pair subcell (no
-       `|`) beside an unmirrored bias frame, using step 7's
-       `mirror_y(axis = ...)`;
-     - a multi-frame diagram and a matching `.stk.star` script with a
-       `mirror_y`-only capacitor-pair subcell (two `capacitors` rows, no `|`;
-       the script calling `top_to_bottom()` before `place_rows` with `images`
-       and no middle rail) beside an unmirrored frame;
-     - a multi-frame diagram with a `mirror_y`-only resistor-pair subcell (step
-       8's `tap = "down"` and `tap = "up"` rows, no `|`) beside an unmirrored
-       frame, exercising the exact `fd_ota` resistor structure.
+08. **Resistor rows as top-to-bottom images.** A row of resistors draws its
+    substrate tap on the side named by required `tap = "down" | "up"` (with no
+    default), and a frame's `mirror_y` (or `half_turn` without `about`), or a
+    script's `images`, pairs two resistor rows top to bottom as each other's
+    images with opposite `tap` sides — just as it pairs rows of a capacitor or
+    of capacitor units — without turning on the left-to-right `|` pairs check
+    for transistor rows or left-to-right frame fill.
+
+    - **Syntax in diagrams, scripts, and Python: required
+      `tap = "down" | "up"`.** In Stick, `resistors` requires a `Side` keyword
+      with no default: `resistors(pattern, body, *, tap: F<Side>, turned = [])`.
+      In a procedural script, `resistors` requires the same keyword:
+      `resistors(name, pattern, *, tap, turned = [])`. In Python,
+      `passives.resistors` and `rows.resistors` require `tap` (`"down"` or
+      `"up"`). `tap` names the physical feature whose side moves (matching
+      `row`'s `sd`, `capacitors`' `contacts`, and `capacitor_units`' `legs`) and
+      shares one word across diagrams, scripts, and Python. Missing `tap` is
+      refused in Stick (`read.rs`), scripts (`procedural/rows.rs`), and the rows
+      crate (`declarations.rs`, `from_message.rs`) with a message that says what
+      to write (`tap = "down"` for a tap below or `tap = "up"` for a tap above).
+      `tap` moves the tap alone and leaves `turned`'s terminal meaning
+      unchanged, as `capacitor_units`' `legs` leaves its `turned` unchanged:
+      unturned (`0`) puts `a` at the top and `b` at the bottom, `180`
+      (`flipped`) puts `b` at the top and `a` at the bottom, `90` puts `a` at
+      the left and `b` at the right, and `270` puts `a` at the right and `b` at
+      the left.
+    - **Mechanical migration to `tap = "down"`.** Existing resistor rows add
+      `tap = "down"` across `.stk`, `.stk.star`, `.py`, `.rs`, goldens, and
+      living docs examples (`docs/proposals/done/` stays historical).
+    - **Device drawing and PDK rules.** `passives::resistors`
+      (ledare/layout/devices/passives.rs; Python bridge in
+      ledare/layout/core_extension.rs and ledare/layout/devices/passives.py)
+      takes `tap: &str` (`"down"` or `"up"`, required, refusing anything else).
+      For `"up"`, it inverts `flipped` on upright units (those not in `turned`),
+      calls `draw_resistors`, and reflects every `Shape`, `Terminal`, and
+      `Sized` cut across `y = 0` (`Rect::new(r.x0, -r.y1, r.x1, -r.y0)`), just
+      as `passives::capacitor` reflects across `x = 0` for `contacts == "left"`.
+      For two resistor rows paired in `DeclaredFrame.images`,
+      `passives::resistors_as_image` draws the paired row from its partner's
+      canonical strip order and quarter-turn bias before reflecting across `x`
+      (`half_turn`) and/or `y` (`tap == "up"`), keeping the row's own terminal
+      names, nets, and `Sized` cut ownership so off-midpoint contact arrays
+      (such as 1,005 nm wide `gf180mcuD` resistors turned 90/270 under
+      `half_turn`) mirror onto the grid without an odd-grid shift.
+      `passives::with_matched_heads` grows symmetrically on all four sides and
+      commutes with reflection. No new PDK rule is needed on either PDK: on
+      `sky130A` (`sky130_fd_pr__res_high_po_0p35`), `poly.9`
+      (`tap_space_nm: 480`), `polyres`, `rpm`, `pplus`, `npc`, and the `pplus`
+      bridges are vertically symmetric; on `gf180mcuD` (`ppolyf_u_1k` and
+      `ppolyf_u`), a tap above faces the top head's `pplus` just as a tap below
+      faces the bottom head's (never the body's `sab`, which is why
+      layout_library.md rejected side taps under HRES.10), so HRES.4/6/7/9/10
+      and PRES.3/5/6/7 hold identically; and quarter-turned units already pass
+      DRC and LVS with a tap below and reflect by an exact isometry.
+      `rows/stacking.rs` reads each passive row's `bbox`, `shapes`, and
+      `clearance` symmetrically above and below.
+    - **Rows declarations, placement, and pairs check.**
+      - *Declarations and messages:* `Resistors` gains `Value tap = 8` in
+        ledare/layout/rows/declarations.proto (and `DeclaredFrame.images` notes
+        resistor rows beside capacitor rows); `declarations.rs` (`Resistors`,
+        `check_resistors`, `resistors_repr`, `resistors_call`), `messages.rs`
+        (`row_from_message`, `row_message`), `from_message.rs` (`native`,
+        validating `r.tap` via `one_of(&["down", "up"])` with no default, as
+        `contacts` and `legs` are validated), `native.py` (`Resistors`,
+        `resistors` with required keyword `tap`), and `placement_extension.rs`
+        (`read_resistors`, `resistors`) carry and validate it. `resistors_repr`
+        and `resistors_call` always write `tap=...`, matching `capacitors_repr`
+        and `capacitor_units_repr`.
+      - *Placement (`ledare/layout/rows/native.rs`):* `resistor_row` draws
+        paired resistor rows via `passives::resistors_as_image` (with mirrored
+        horizontal centering under `half_turn`) and unpaired rows via
+        `passives::resistors`. `check_mirrored` excludes the tap's own shapes on
+        the tap side (`s.rect.y1 < rail.y0` when `tap == "up"`,
+        `s.rect.y0 > rail.y1` when `tap == "down"`), even when a resistor
+        terminal shares the body net. `check_images` accepts two
+        `Native::Resistors(_)`, refuses mismatched row kinds (such as a resistor
+        row paired with a capacitor row) and a resistor row paired with itself
+        (`image.a == image.b`), compares their netted shapes together with their
+        resistor `body` layer and cell, and names which row's `tap` to flip when
+        both stand on the same side or says how counts, sizes, multipliers, or
+        turns differ.
+      - *Pairs check (`ledare/layout/rows/inputs.rs`):* `check_pairs_for` adds a
+        resistor-image pass (analogous to `capacitor_images`) over
+        `DeclaredFrame.images` where both rows are `Native::Resistors(_)`: place
+        `i` pairs with place `i` under `mirror_y` (`!across`) and with
+        `n - 1 - i` under `half_turn` (`across`), refusing different row
+        lengths, self-imaged resistor rows, and a resistor row with `|` paired
+        top to bottom (each resistor is drawn once and can't have two distinct
+        partners). These statement-pictured pairs join `pictured` *after*
+        `let axis = ...` (beside `capacitor_images`'s `stated`), so they never
+        turn on the `|` pairs check for transistor rows. Missing-pair hints for
+        `Native::Resistors(_)` suggest either one row with `|` or two rows in
+        one frame with opposite `tap` sides paired top to bottom. `turned`
+        checks both `|` pairs and `DeclaredFrame.images` pairs: it refuses a
+        pair where one resistor is quarter-turned and the other is upright;
+        checks mirrored ends by axis swap (left-right `|`: upright top with top
+        and quarter-turned left with right; `mirror_y`: upright top with bottom
+        and quarter-turned left with left; `half_turn`: upright top with bottom
+        and quarter-turned left with right); checks that the two rows' `body`
+        nets are mirror images where `symmetry::partial` maps them; and keeps
+        exact fix hints (`flipped`/`turned`, or `90` and `270`).
+        `frames_mirroring_pairs` keeps reading `resistor_images` (`|` only) so
+        top-to-bottom resistor pairs don't mirror a frame's fill left to right.
+    - **Stick front end and expansion.**
+      - *Front end (`ledare/layout/stick/frontend/`):* `document.rs`
+        (`Resistors.tap: Formula<types::Side>`), `read.rs` (`resistors` requires
+        `("tap", true)`, refusing a missing `tap` with what to write),
+        `print.rs` (`resistors` writes `.required("tap", &row.tap)`),
+        `evaluate.rs` (`self.formula(&row.tap)`), and `variant.rs`
+        (`Resistors.tap: Side`) carry the option (`edit.rs` preserves it through
+        `print.rs`). In `resolve.rs`, a resistor row pushes `[body, id]` into
+        `frame.rows` when `tap == Side::Up` and `[id, body]` when
+        `tap == Side::Down`. Because `checks.rs`'s `Index::new` builds `lines`
+        and `bands` straight from `frame.rows`, `nameable`, column spans,
+        vertical rail-point directions, and `symmetry.rs::line_images` all see
+        `body` on its physical side: `[rza, rza_body, mid, rzb_body, rzb]`
+        reverses to pair `rza` with `rzb` and `rza_body` with `rzb_body`. In
+        `symmetry.rs::line_images`, under a `mirror_y`, or a `half_turn` without
+        `about`, `within = [first, last]` carries an outer `body` rail with its
+        resistor row (`above = 1` if `first` is `Resistors` with `tap == Up`;
+        `below = 1` if `last` is `Resistors` with `tap == Down`), matching
+        `above`/`below` tracks while leaving `mirror_x`, `half_turn` with
+        `about`, and `Diodes` with their existing scope.
+        `symmetry.rs::resistor_images` (called from `resolve.rs::checked` beside
+        `unit_images`) holds any `mirror_y` (or `half_turn` without `about`)
+        pairing resistor rows to valid images, refusing a resistor row paired
+        with itself, two resistor rows with the same `tap` side (naming which
+        row's `tap` to flip, including when the shared `tap` shifts `body` bands
+        so a resistor row pairs with its partner's `body` rail), a `|` resistor
+        row paired top to bottom, and a resistor row paired with a row of
+        another kind.
+      - *Expansion (`ledare/layout/stick/expansion/`):* `lines.rs` records each
+        body rail's side and updates `Lines::height` to return `(f, at, 0)` for
+        an upper body rail, `(f, at, 1)` for a non-body line, and `(f, at, 2)`
+        for a lower body rail (keeping `lines.at[body] == lines.at[row]` so
+        `orders.rs::place_in` still treats a resistor row and its body rail as
+        overlapping in height). `joins.rs::rail` compares `lines.height` rather
+        than `lines.at` so a strap between a resistor row and its own `body`
+        rail gets the right direction either way. `declarations.rs::resistors`
+        writes `tap`, and `declarations.rs::images` includes
+        `Native::Resistors(_)` in `DeclaredFrame.images`.
+        `symmetry.rs::imaged_row` includes `Def::Resistors(_)` (and
+        `Def::CapacitorUnits(_)`) so `AxisHeight.images` carries paired resistor
+        rows for multi-frame strips and step 7's `top_to_bottom_axes`.
+    - **Procedural scripts and drawing.** `procedural/rows.rs::resistors`
+      requires `tap = "down" | "up"` with no default, refusing a missing `tap`
+      with what to write (matching `capacitors`' `contacts` and
+      `capacitor_units`' `legs`). `procedural/frames.rs::images_in` accepts two
+      `Native::Resistors(_)` and refuses mismatched kinds, a resistor row paired
+      with itself, two resistor rows with the same `tap` side (naming which
+      row's `tap` to flip), and a resistor row with `|`.
+      `procedural/frames.rs::axis_in` accepts `images` as the axis source for
+      `top_to_bottom = True` (naming resistor rows beside capacitor rows in its
+      error). In `draw/strips.rs`, `sources` and `netted` compute
+      `upper.y0 + lower.y1` from each row's netted shapes, which equals
+      `2 * axis_y` for both inward and outward resistor taps, and `height`'s
+      unsettled-axis wording names rows of resistors beside rows of a capacitor.
+      `draw/finishing_records.rs` needs no change because `tap` leaves each
+      resistor's `turned`/`flipped` angle unchanged.
+    - **Diodes stay as they are for now.** `diodes(...)` draws one diode with no
+      `|` and no `turned` (`rows/inputs.rs` refuses paired diodes), no block
+      pairs diodes, and diodes have polarized junctions (needing a `plates`-like
+      polarity check and both-PDK ring-tap and well-tap fixtures). Leaving
+      `diodes` for later keeps the scope tight while reserving the exact same
+      `tap = "down" | "up"` keyword for when a block needs paired diodes.
+    - **Refusals and fixtures.** Refusal unit tests cover: missing or invalid
+      `tap` in Stick (`read.rs`), scripts (`procedural/rows.rs`), Python
+      (`passives_test.py`), and the rows crate (`declarations.rs`,
+      `from_message.rs`); resistor row paired with itself, two resistor rows
+      with the same `tap` side (including the shifted `body`-rail hint), a `|`
+      resistor row paired top to bottom, and a resistor row paired with a
+      capacitor row (in both Stick front end and script `images`); and differing
+      resistor counts, sizes, strip counts, quarter-turn parity, wrong
+      `turned`/flipped ends, and mismatched body nets (in `rows/native.rs` and
+      `rows/inputs.rs`). End-to-end fixtures in
+      `ledare/tests/resistor_images_test`, each checked through DRC, LVS,
+      matching, the symmetry test, and the fill strips' check on both `sky130A`
+      and `gf180mcuD`:
+      - single-frame `mirror_y` diagrams of two resistor pairs above and below a
+        `vss` rail (`mirror_y_inward`, `mirror_y_outward`, `mirror_y_quarter`);
+      - single-frame `half_turn` diagrams of upright (`0`/`180`) and
+        quarter-turned (`90`/`270`) resistor rows (`half_turn_pairs` on both
+        PDKs, and `half_turn_odd_width` at 1,005 nm wide on `gf180mcuD`);
+      - multi-frame diagrams (`framed_images`, `framed_rail`) and a matching
+        `.stk.star` script (`framed_images_script`) with a `mirror_y` resistor
+        frame (establishing its strip axis from its resistor row images alone,
+        and with a middle rail) beside an unmirrored frame, verifying
+        `Cell.strips` and fill symmetry (`strips_test`).
+
+09. **Subcells mirrored top to bottom.** Lands after steps 7 and 8. Step 7 lets
+    frames side by side place subcells and records a subcell's own top-to-bottom
+    axis height in its drawn cell (`Geometry.twice_axis_y` and `axis_unsettled`
+    in `cell.proto`, populated from `Expanded.top_to_bottom_axes` by
+    `draw/strips.rs::own_axis`, and relied on by a parent frame's
+    `mirror_y(..., axis = row)` or a script's `frame(..., axis = row)` /
+    `top_to_bottom(axis = row)` via `draw/strips.rs::subcells`). Step 7's
+    fixture `ledare/tests/frame_fill_test/cells_axis.stk` sidestepped the cuts
+    refusal because its subcell `quad` has `M1 | M2` and `M3 | M4`, so it is
+    mirrored both ways and carries vertical `Part.axis`. `fd_ota`'s
+    top-to-bottom layout puts each stage in a `mirror_y` subcell with no `|`
+    axis (transistor stages, capacitors, and step 8's resistors), which three
+    checks refuse today because they assume every paired subcell carries
+    vertical `Part.axis`: `cuts::Tree::rules` (ledare/layout/model/cuts.rs),
+    `stick/frontend/symmetry.rs::subcell_capacitor_pairs` and
+    `procedural/frames.rs::images_in`, and the parent's
+    `rows/inputs.rs::check_pairs_for`.
+
+    - **How `Part.top_to_bottom` relates to step 7's recorded axis.** They are
+      complementary records at two build phases, using the same qualifying
+      condition with no duplication:
+      - Step 7's `Expanded.top_to_bottom_axes` and `Geometry.twice_axis_y` live
+        in the drawn cell (computed after placement and lowering in
+        `draw/strips.rs::own_axis`) and carry the exact y coordinate for the
+        parent frame's fill strip. They don't exist yet when
+        `stick_declarations` or `procedural::plan` checks the cut tree or when
+        `rows/inputs.rs` checks pairs before lowering.
+      - This step's `Part.top_to_bottom` (and `Cut.top_to_bottom`) lives in the
+        subcell's part (`part.binpb`, computed before drawing in
+        `stick/frontend/parts.rs` and `procedural/plan.rs::cut_of`) and tells
+        cut validation and the parent's pairs check that the subcell's one frame
+        is mirrored top to bottom, distinct from vertical `Part.axis` (`|` at
+        `x = 0`).
+      - Both share one qualifying condition in Stick: a single-frame subcell
+        with a whole-frame `mirror_y` (`marks_fill`: `MirrorY` without
+        `within`), or calling a `top_to_bottom` callee turned 0 or 180
+        (composing across subcell levels as `Part.axis` does).
+      - In scripts, `Mode::Plan` stops at `place_rows(...)`
+        (`procedural/rows.rs`), whereas `holds.rs::top_to_bottom` can be called
+        before `place_rows(...)` and `frames::placing` parses
+        `place_rows(..., images = ...)` before `Mode::Plan` stops. Storing
+        single-frame `images` on `Recorder` before the `Mode::Plan` return lets
+        `plan.rs::cut_of` read both `recorder.top_to_bottom` (when
+        `top_to_bottom(...)` is called before `place_rows`) and single-frame
+        `images`; if a paired script subcell calls `top_to_bottom(...)` after
+        `place_rows`, `cuts.rs` tells the author to place it before
+        `place_rows`. In addition, `procedural/recorder.rs::top_to_bottom_axes`
+        (added in step 7) populates `AxisHeight.images` from the single frame's
+        `images` when `top_to_bottom()` omits `axis`, matching multi-frame
+        `FrameAxis::Images` so a script subcell of paired resistor or capacitor
+        rows with no middle rail records `Geometry.twice_axis_y` too.
+    - **Covering transistor, capacitor, and resistor pairs without conflating
+      axes.**
+      - `ledare/layout/model/part.proto` (`Part`) adds `bool top_to_bottom = 11`
+        and `repeated string top_to_bottom_devices = 12` (owned devices pictured
+        top to bottom by `DeclaredFrame.images`, sorted), keeping `Part.axis`
+        strictly the vertical axis at `x = 0`.
+        `ledare/layout/stick/frontend/parts.rs` (`Part::of`, `summary`) and
+        `ledare/layout/procedural/plan.rs` (`cut_of`) populate them.
+      - `ledare/layout/model/cuts.rs` adds `Cut.top_to_bottom` and accepts a
+        subcell owning a pair (transistors, capacitors, capacitor units, or
+        resistors) where `cut.axis || cut.top_to_bottom`, updating the refusal
+        message to mention both `|` and top-to-bottom symmetry while keeping
+        `PAIRED_TURN` (a quarter turn lays a horizontal axis vertical just as it
+        lays a vertical axis horizontal; update its wording accordingly).
+      - `stick/frontend/symmetry.rs::subcell_capacitor_pairs` and
+        `procedural/frames.rs::images_in` lift their subcell refusal for passive
+        rows (`capacitors`, `capacitor_units`, and step 8's `resistors`) paired
+        under a whole-frame `mirror_y` (or a script subcell with
+        `top_to_bottom`), while still refusing passive pairs scoped only to
+        `within` or `half_turn` without whole-frame `mirror_y` (which neither
+        mirror the subcell's fill top to bottom nor record
+        `Geometry.twice_axis_y`). Partial-unit capacitor pairs split across
+        subcells keep step 6's `Part.pictured` / `|` rules; this step covers
+        pairs whose members the subcell owns whole.
+      - `rows/inputs.rs::check_pairs_for` credits pairs owned by a subcell with
+        `part.top_to_bottom && !part.axis` in `pictured` *after*
+        `let axis = ...` (so a `mirror_y` subcell never turns on the parent's
+        `|` transistor check; inside the subcell itself, its own placement
+        checks its passive pairs and its `mirror_y` checks its transistor
+        wiring). `frames_mirroring_pairs` reads `part.axis` alone and skips
+        pairs in `part.top_to_bottom_devices`, so neither a `mirror_y`-only
+        subcell nor a subcell combining a self-image `M0 | M0` with a
+        top-to-bottom passive pair falsely triggers left-to-right fill in the
+        parent frame (leaving top-to-bottom fill to step 7's
+        `mirror_y(axis = row)` / `frame(..., axis = row)`). `rows/instances.rs`
+        keeps `Subcell.axis` strictly vertical while `Subcell.member` already
+        holds any paired subcell alone in its row.
+    - **Refusals and fixtures.** Refusal unit tests cover: a paired subcell with
+      neither `|` nor whole-frame `mirror_y` / `top_to_bottom` (including a
+      script subcell calling `top_to_bottom()` after `place_rows`, and a Stick
+      subcell pairing passive rows only under `mirror_y(within = ...)` or
+      `half_turn`); a paired `mirror_y`-only subcell turned 90 or 270; and a
+      subcell with `M0 | M0` plus a top-to-bottom passive pair (verifying
+      `frames_mirroring_pairs` doesn't mirror the parent strip left to right).
+      End-to-end fixtures (in `ledare/tests/frame_fill_test`), each through DRC,
+      LVS, the symmetry test, and the fill strips' check on both `sky130A` and
+      `gf180mcuD`, verifying each mirrored frame's strip records `twice_axis_y`
+      and no `axis_x`:
+      - a multi-frame diagram with a `mirror_y`-only transistor-pair subcell (no
+        `|`) beside an unmirrored bias frame, using step 7's
+        `mirror_y(axis = ...)`;
+      - a multi-frame diagram and a matching `.stk.star` script with a
+        `mirror_y`-only capacitor-pair subcell (two `capacitors` rows, no `|`;
+        the script calling `top_to_bottom()` before `place_rows` with `images`
+        and no middle rail) beside an unmirrored frame;
+      - a multi-frame diagram with a `mirror_y`-only resistor-pair subcell (step
+        8's `tap = "down"` and `tap = "up"` rows, no `|`) beside an unmirrored
+        frame, exercising the exact `fd_ota` resistor structure.
+
+10. **`mirror_y(columns = {a: b})`.** Today `mirror_y` takes no `columns`: every
+    column is its own image. In a top-to-bottom stage (`fd_ota` in step 4a, and
+    the downstream report), each half has its own columns on its own nets above
+    and below the horizontal axis (`op_c` on `op` above, `on_c` on `on` below,
+    edge pins `fp` and `fn`). A column bracketed on a single contact
+    (`[contacts(n_p, "op"), op_c]`) happened to pair through that contact's via
+    (`expansion/run.rs` makes the contact's via the column's station), while a
+    column beside or between contacts (`wire("op", contacts(n_p, "op"), op_c)`)
+    had no image: the front end looked for `op_c` on `on`, listed it unpaired,
+    and left the lowering free to place `op_c` and `on_c` at different x,
+    breaking capacitance symmetry. Authors fell back on one
+    `most_gap(op_c, on_c, 0)` per pair (five in one downstream block, seven in
+    another). This step adds `columns` to `mirror_y` so a diagram states the
+    pair directly.
+
+    - **Syntax and meaning.** `mirror_y`'s signature becomes
+      `mirror_y(*, nets = {}, columns = {}, within = None, about = None) -> Symmetry`,
+      with `columns` right after `nets`, as `mirror_x` and `half_turn` take
+      (`stick/frontend/document.rs`, `read.rs`, `resolve.rs`, `print.rs`;
+      `variant::Symmetry` already carries `columns` and `Symmetry::column`).
+      Empty `columns` prints nothing, so existing diagrams format unchanged. A
+      pair `{a: b}` makes two distinct columns of the statement's frame each
+      other's images (`b` for `a`, `a` for `b`); a column appears in at most one
+      pair of a statement's `columns`, as `resolve.rs` already enforces. Two
+      distinct columns of a self-partner net (such as `vss_top` above the axis
+      and `vss_bot` below) are accepted too, since the net is its own partner.
+      - *Unwritten columns stay their own image.* Under `mirror_y`, a column not
+        named in `columns` maps to itself (`s.column(c).unwrap_or(c)`), as
+        today. This differs from `mirror_x` and `half_turn`, where an unwritten
+        column has no image, and the difference is right: `mirror_y` preserves
+        x, so a vertical column spanning the axis (a supply or bias trunk) is
+        naturally its own image, just as unwritten nets are their own partners
+        and lines under `mirror_x` are their own images. Under `mirror_x` and
+        `half_turn`, x is reflected, so defaulting an unwritten column to its
+        own image would pin every unlisted column to x = 0; conversely,
+        defaulting an unwritten column under `mirror_y` to no image would break
+        every existing `mirror_y` diagram and force every spanning trunk to be
+        listed with itself.
+      - *Self-pairs `{c: c}` are refused.* Under `mirror_y`, an unwritten column
+        is already its own image, and `mirror_y` has no vertical axis to hold
+        `c` on. Accepting `{c: c}` would be a silent no-op and a hazard for
+        authors expecting `mirror_x(columns = {c: c})` (which holds `c` on the
+        frame's vertical axis). `resolve` refuses `{c: c}` on `mirror_y`,
+        telling the author that unwritten columns are already their own images
+        and that holding a column on the frame's vertical axis is
+        `mirror_x(columns = {c: c})`.
+      - *Interaction with `within`, `about`, `nets`, `end()` and `over`.* With
+        `within`, only points on lines between `first` and `last` are compared,
+        and cell edges are compared only when `within` is omitted; `marks_fill`
+        remains `MirrorY && within.is_none()`. With `about = track`, tracks pair
+        outward from `about`, so `{a: b}` pairs `a`'s joins above `about` with
+        `b`'s joins on the image tracks below; `a` and `b` cannot both join
+        `about` itself, which the bound-order check below refuses. `nets` pairs
+        nets independently of `columns` (as under `mirror_x` and `half_turn`),
+        so mirror-net columns need both `nets` (explicit or `schematic()`) and
+        `columns`. In `frontend/symmetry.rs`'s `end_image`, a column paired in
+        `mirror_y`'s `columns` does not fall back to `end_image` (only an
+        unlisted column keeps that fallback, preserving `mirror_y_ends.stk`),
+        `end()` never pairs with a column paired in `mirror_y`'s `columns`
+        (`s.column(c).is_some()` regardless of `swaps_x`), and `images_of` maps
+        `Place::Column(c)` through `s.column(c).unwrap_or(c)` so a wire holding
+        `a` finds its image wire holding `b`. Once two distinct columns pair,
+        `widths_alike`, via `cuts`, `released_alike` (`no_end_pads`) and
+        `strap_widths_alike` engage automatically; `checks.rs`'s `over_parts` is
+        enabled for `mirror_y` too (keeping only `half_turn` with off-axis
+        `about` exempt, since `mirror_y` preserves x and `inner`/`outer` count
+        from the frame's vertical axis, as `part_cuts` already checks).
+    - **Which points pair.** For `{a: b}` in `mirror_y`'s `columns`, every join
+      of `a` on a track, rail or side-by-side strap pairs with `b`'s join on the
+      image line when partner net, layers, mirrored directions (`Left` and
+      `Right` kept, `Up` and `Down` swapped) and `pin_end`
+      (`!point.pin_end || other.pin_end`) match. When `within` is omitted, a
+      column end at a cell edge (`to = "top"` with `to = "bottom"`) pairs in the
+      front end, and `column_pin_ends` matches `pin = True`, `pin = "top"`
+      against `pin = "bottom"`, and `pin = [l1, l2]` against
+      `[image(l1), image(l2)]`. In expansion, `node_at` emits matched top and
+      bottom column boundary nodes (`col.top` / `col.bottom`) in
+      `Correspondence.pairs` for explicit, distinct pairs of
+      `mirror_y(columns = {a: b})` (leaving `mirror_x`, `half_turn`, and
+      unlisted `mirror_y` columns unchanged); `lowering/passes/graph_rows.rs`
+      skips `y` across top/bottom edges while equating `x`, so paired columns
+      matched only at their cell edges still stand at one `x`. A join on `a`
+      whose image line has no matching join on `b` (an extra join, different
+      layer or direction, or missing pin end) is listed as unpaired, not
+      refused, unless the statement compares points and pairs none at all
+      (`pairs_none`); all other matching joins on `a` and `b` still pair and
+      hold the two at one x. Where `a` and `b` stand in brackets on single
+      contacts, both the `Column` point and the `Set` point now pair cleanly (no
+      longer listing the column point as unpaired), and expansion deduplicates
+      their shared station node.
+    - **Orders against bands and columns.** Three rules govern `a` and `b` held
+      at one x:
+      - *`unordered_alike` for distinct paired columns.* Today `mirror_y` asks
+        nothing of `unordered` (routing.md, "A column's `unordered` names the
+        bands..."), so that a single column spanning a wide band and a narrow
+        image band may be ordered against one and unordered against the other.
+        Single unlisted columns (`a == b`) keep that exemption. For two distinct
+        paired columns (`a != b`), `resolve` enforces `unordered_alike` across
+        bands within the statement's lines whose image the partner column
+        reaches (`ix.reaches(y, image)`), matching `mirror_x` and `half_turn`:
+        equating `a.x == b.x` carries `b`'s bound order against the image band
+        onto `a`, so leaving `b` bound silently defeats `a`'s `unordered` on
+        equal-width image bands. Guarding by `ix.reaches` avoids demanding an
+        illegal `unordered` on a band the partner column does not reach (and
+        against which it has no bound order).
+      - *Bound-order conflicts in `resolve`.* `resolve` checks only effective
+        pairs of a `mirror_y`'s `columns` — pairs that actually match at least
+        one point pair (interior join or top/bottom edge) in `s.judged.images` —
+        and refuses when the bound partial order (`ix.order.forced`) or an
+        effective `left_of` statement (one whose two items are guaranteed to
+        emit orderable metal on a selected layer) forces `a` left of `b` or `b`
+        left of `a`: direct metal overlap in height on one layer (including both
+        joining an `about` track or middle rail), an intervening column whose
+        metal overlaps both, incompatible sides of a shared band, or an explicit
+        `left_of`. It also contracts all effective `mirror_y` x-equality pairs
+        across statements in a frame into equivalence classes and refuses any
+        strict-order cycle within or across classes (such as `a == mid`,
+        `mid == c`, and `left_of(a, c)`). Two single-station columns that each
+        stand only on a row of cells' pins on the same row are excluded from the
+        direct overlap check (`expansion/orders.rs`, `columns_order`), and flush
+        cell-pin landings or columns that a continued upright cell rail pin may
+        split into separate runs are left to the expansion's emitted-graph
+        check.
+      - *Emitted x-equalities and placed band ends in expansion.* Because
+        `resolve` knows neither band widths nor placed pins' layers and
+        `mirror_y` permits image bands of different widths,
+        `expansion/orders.rs`'s `check_x_equalities` runs after `correspond()`
+        over the actual emitted graph: it unions single-`x` nodes and vertical
+        runs linked by vertical segments, `Via.at`, and emitted `MIRROR_Y`
+        correspondence pairs (keeping separate runs of a continued-rail-split
+        column distinct), then checks emitted `LEFT_TO_RIGHT` orders and placed
+        band-end bounds (`Bound::End` via `end_items`) across those equivalence
+        classes. That refuses effective direct or transitive strict-order cycles
+        and placed band-end conflicts (`Left(upper)` with `Right(lower)` or
+        equal-width `Left(upper)` with `Within(lower)`) while accepting
+        ineffective declared column pairs, absent-metal flush-pin `left_of`
+        statements, and valid unequal-width cases (`Within(wide_upper)` with
+        `Right(narrow_lower)`).
+    - **What the expansion emits and the lowering holds.** Expansion
+      (`stick/expansion/symmetry.rs`) emits `(a@line, b@image(line))` and
+      matched top/bottom column boundaries for explicit, distinct
+      `mirror_y(columns = {a: b})` pairs inside the statement's existing
+      `Correspondence` (`transform = MIRROR_Y`), alongside row-contact and
+      unlisted-column pairs. Lowering needs no change:
+      `lowering/passes/graph_rows.rs` already equates `a.x == b.x` and reflects
+      `y` about the axis for `Transform::MIRROR_Y` (skipping `y` across
+      top/bottom boundaries), and `rules/via_choices.rs` (`mirror_groups`),
+      `rules/cuts.rs` (`contact_cuts`) and `passes/open_orders.rs`
+      (`order_terms`) automatically mirror both columns' vias, cuts and open
+      orders, which `most_gap(a, b, 0)` never did. Two track-only expansion
+      cases are handled cleanly: for a track-only
+      `mirror_y(columns = {a: b}, within = [t_p, t_n])` (or `about = t_mid`,
+      where `free == true`) in a frame whose rows have no `|`, `graph_rows.rs`
+      still expects `Correspondence.about` to name two native pins even though
+      `MIRROR_Y` with `free = [Y]` reads `about` for neither axis, so expansion
+      falls back to any taken native pin of the frame paired with itself
+      `(pin, pin)` (as `edge_axis.stk.star` does); and when a free-`y`
+      `mirror_y` names `about = t_mid` whose track holds no matched point in
+      `pairs`, expansion anchors the free centre `$centre.<name>.y` to `t_mid`'s
+      drawn height when all wire nodes on `t_mid` belong to one y-connected
+      component in the graph (horizontal segments, `Via.at`/`Via.on`, and
+      same-source rail pins), and refuses when `t_mid` draws no wire or several
+      separate horizontal runs that Stick does not hold at one height. Column
+      pairs add no new axis-height source for step 2's fill: they join the
+      statement's `Correspondence`, which is already step 2's first source
+      (`AxisHeight.correspondence`). If a whole-frame `mirror_y` previously
+      paired no nodes and now pairs columns while its frame's rows supply a
+      mirrored contact centre, `self.paired` becomes true, supplying
+      `AxisHeight.correspondence` and activating `Alike` gap equalities for
+      mirrored bands (a whole-frame `mirror_y` with no mirrored contacts at all
+      is still refused as having no centre, matching `no_centre.stk`). It agrees
+      with the other sources (self-image rail, capacitor row images, and any
+      later subcell axis source) because the lowering reflects every pair of the
+      correspondence about one axis height and `Alike` keeps mirrored gaps
+      equal; any real geometric disagreement is caught by the lowering or
+      `draw/strips.rs`'s `height`, as step 2 requires.
+    - **Refusals and messages.**
+      - Reading (`read.rs`): `columns` on `mirror_y` is a literal dict of column
+        labels, matching `mirror_x` and `half_turn`.
+      - Resolve (`resolve.rs`): a column in two pairs of one statement's
+        `columns` (existing); a self-pair `{c: c}` on `mirror_y`, explaining
+        that unwritten columns are already their own images and that holding a
+        column on the vertical axis is `mirror_x(columns = {c: c})`.
+      - Checks (`checks.rs`, `symmetry.rs`): a column in `symmetry.columns`
+        belonging to another frame (checked for all three symmetry statements
+        alongside `within` and `about_track`); a bound-order or `left_of`
+        conflict between paired columns of a `mirror_y`; `unordered_alike` for
+        two distinct paired columns of a `mirror_y` where the partner reaches
+        the image band; `over_parts` mismatch on paired columns of a `mirror_y`;
+        and the existing paired-column checks (`widths_alike`, via `cuts`,
+        `released_alike`, `strap_widths_alike`, `pairs_none`).
+      - Expansion (`expansion/orders.rs`, `expansion/symmetry.rs`):
+        `check_x_equalities` refusing effective `mirror_y` x-equality groups
+        whose emitted `LEFT_TO_RIGHT` orders or placed band ends contradict each
+        other (directly or transitively); and `anchor_about_track` refusing a
+        free-`y` `mirror_y(..., about = track)` whose unmatched `about` track
+        draws zero or multiple separate horizontal runs.
+      - *Hint on unpaired column points.* When a `mirror_y` leaves a point
+        `(line, Column(c))` unpaired, `c` is not in `s.columns`, and on
+        `image(line)` there is an unpaired column point
+        `(image(line), Column(d))` with `d != c`, `d` not in `s.columns`, on
+        `s.partner(net(c))`, matching layers, mirrored directions and `pin_end`,
+        and compatible under all pair checks (`columns_forced_apart`, transitive
+        and multi-class order checks against the frame's effective `mirror_y`
+        equalities, `widths_alike`, `unordered_alike`, `over_parts`, via `cuts`,
+        and `no_end_pads`), `variant::Unpaired` carries an optional `hint`
+        (printed by `report.rs` in `stick_check`) suggesting `columns = {c: d}`
+        in that `mirror_y`. When a `mirror_y` triggers `pairs_none` solely over
+        such column points, the refusal appends the same suggestion. Scoping the
+        hint to `mirror_y` and applying the full compatibility checks keeps all
+        existing `mirror_x` and `half_turn` unpaired goldens (`miller_ota`,
+        `mirror_bank`, `current_dac`), overlapping columns, and incompatible
+        column pairs free of false hints.
+    - **Docs and decisions.** Update `docs/stick_format.md` in: Symmetry
+      (signature, "Places", `end()`, `over` parts, and `unordered` bullets),
+      "The symmetry statements and their listed points" (the `stick_check`
+      hint), and "Each variant checks" (`Symmetry` and `Drawing`). Record the
+      decision in `docs/internal/decisions/routing.md` beside "A point that is
+      its own image is held on the axis" (with the rejected alternatives from
+      [Not chosen](#not-chosen)) and update the "Symmetry" bullet of "A column's
+      `unordered` names the bands..." to distinguish single self-image columns
+      from distinct columns paired by `mirror_y`.
+    - **Fixtures.**
+      - *Front-end check fixtures* (`stick/frontend/check_fixtures/`): a passing
+        diagram exercising
+        `mirror_y(nets = schematic(), columns = {op_c: on_c})` with columns
+        beside contacts, edge pins (`to = "top", pin = "top"` /
+        `to = "bottom", pin = "bottom"`), `pin = [l1, l2]`, an unlisted
+        self-image `vss_col`, `about`, `within`, and an extra unmatched join
+        listed unpaired while matching joins still pair; an unpaired-column hint
+        fixture (both `stick_check` list and `pairs_none`) verifying existing
+        goldens stay unchanged; and refusal fixtures for `{c: c}`, duplicate
+        column, cross-frame column, bound-order conflicts (direct overlap,
+        shared `about` track, intervening column, shared band, `left_of`),
+        `unordered_alike` (plus passing partner-does-not-reach and single-column
+        cases), `over_parts`, `widths_alike`/`cuts`/`no_end_pads`, and `end()`
+        not pairing with a column in `mirror_y`'s `columns`.
+      - *Expansion and formatter tests:* `stick_fmt` round-trip with non-empty
+        and empty `columns`; emitted `MIRROR_Y` correspondence pairs and
+        deduplication of bracketed-contact stations; track-only `within` in a
+        frame without `|` via the free-`y` `about` fallback; whole-frame
+        `mirror_y(columns = {a: b})` supplying `AxisHeight.correspondence` when
+        columns are the only paired nodes; and `ends_as_placed` refusing
+        conflicting sides of separate equal-width bands while accepting valid
+        unequal-width bands.
+      - *Drawn two-PDK fixture* (on both `sky130A` and `gf180mcuD`, in
+        `ledare/tests/mirror_y_columns_test`, leaving
+        `capacitor_pairs_test/one_frame.stk` and its golden untouched): a
+        single-frame top-to-bottom differential stage (`M1` over a `vss` tie
+        over `M2`, `symmetric("M1", "M2")`, `parasitic_symmetry()`), with an
+        unlisted self-image `vss_col` right of the rows, paired columns
+        `op_c := column("outp", to = "top", pin = "top")` and
+        `on_c := column("outn", to = "bottom", pin = "bottom")` standing beside
+        their drain contacts (`wire("outp", contacts(upper, "outp"), op_c)`)
+        right of `vss_col`, and a one-sided
+        `spacing(["outp"], ["vss"], times = 30)` (which scales with each PDK's
+        design rules without PDK-specific coordinates). With
+        `mirror_y(nets = schematic(), columns = {op_c: on_c})` and no
+        `most_gap`, `on_c` follows `op_c` to 30× spacing right of `vss_col`: the
+        cell passes DRC, LVS, extraction and the symmetry test on both PDKs with
+        zero known violations, and a test reading the drawn pin boxes asserts
+        `outp`'s and `outn`'s pins stand at one x. Without
+        `columns = {op_c: on_c}`, `on_c` drops to 1× spacing right of `vss_col`:
+        a companion test on both PDKs asserts `outp`'s pin stands strictly right
+        of `outn`'s and the symmetry check reports mismatches
+        (`capacitance between outn and vss` and
+        `resistance on outn between M2.d and the pin`).
+    - **Scripts.** Procedural layouts (`.stk.star`) need nothing: they already
+      pair columns of mirror-image nets under `mirror_y` with
+      `image(..., kind = "mirror_y")` (as in `frame_fill_test/axis.stk.star` and
+      `capacitor_units_test/imaged_units.stk.star`) or
+      `correspondence(..., kind = "mirror_y")`, emitting the same
+      `Transform::MIRROR_Y` correspondence in the IR.
+    - **Orchestrator's choices.** Three design points were settled by the
+      orchestrator before implementation: refuse `{c: c}` on `mirror_y`; enforce
+      `unordered_alike` for distinct pairs (`a != b`), guarded by `ix.reaches`,
+      while keeping unlisted columns exempt; and leave
+      `capacitor_pairs_test/one_frame.stk` unchanged, placing the drawn two-PDK
+      fixture in its own target (`ledare/tests/mirror_y_columns_test`).
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
@@ -1097,6 +1393,16 @@ moves its Ledare pin. That is unverified until it does.
   whole-frame `mirror_y` subcell. stick_format.md ("Passive rows", "Subcells"),
   procedural_layouts.md ("Rows", "Subcells"), and layout.md document required
   `tap`, top-to-bottom resistor rows, and `mirror_y`-only subcells.
+- routing.md, Stick symmetry and `unordered`: a new decision adds
+  `mirror_y(columns = {a: b})` to pair two distinct columns at one x while
+  unwritten columns stay their own images, refusing `{c: c}` and bound-order
+  conflicts, enabling `over_parts` and an unpaired-column hint for `mirror_y`,
+  and extending `ends_as_placed` for paired columns' band ends; "A column's
+  `unordered` names the bands..." updates its Symmetry bullet so distinct paired
+  columns of `mirror_y` follow `unordered_alike` when the partner column reaches
+  the image band, while single self-image columns keep today's exemption.
+  stick_format.md updates Symmetry, its listed-points section and "Each variant
+  checks".
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -1277,6 +1583,32 @@ Of 2026-12-07:
   polarized junctions requiring a `plates`-like polarity check and fixtures for
   both ring-tap (`sky130A`) and well-tap (`gf180mcuD`) diodes. Reserving the
   same `tap = "down" | "up"` keyword leaves it clean to add when needed.
+- **Status quo for `mirror_y`, using `most_gap(a, b, 0)` per column pair.** It
+  costs one statement per pair (five in one downstream block, seven in another),
+  states an x-proximity bound rather than mirror symmetry, does not mirror y or
+  join the columns' vias into one mirror group or shared open-order symmetry,
+  and leaves every column point listed as unpaired in `stick_check`.
+- **Documenting the bracket form (`[contacts(...), col]`) alone.** That only
+  pairs a column standing directly on a single contact; it fails where a column
+  stands beside contacts, between two contacts, on a rail or strap, or at an
+  edge without a single contact, and still leaves the column point listed as
+  unpaired by the front end.
+- **Requiring every column under `mirror_y` to be listed in `columns`**, as
+  `mirror_x` and `half_turn` do. `mirror_y` preserves x, so a vertical column
+  spanning the axis is naturally its own image; requiring it to be listed would
+  break every existing `mirror_y` diagram and force every spanning trunk to be
+  written `{vss: vss}`.
+- **Accepting `{c: c}` on `mirror_y` as a no-op.** Every unwritten column under
+  `mirror_y` is already its own image, and `mirror_y` has no vertical axis;
+  accepting `{c: c}` would silently do nothing where an author expected
+  `mirror_x(columns = {c: c})` to pin `c` to x = 0.
+- **Keeping distinct `mirror_y(columns = {a: b})` pairs exempt from
+  `unordered_alike`, or refusing differing band sides in `resolve`.** Keeping
+  distinct pairs exempt lets the partner column's bound order against the image
+  band silently defeat `a`'s `unordered` on equal-width image bands; refusing
+  differing sides of distinct bands in `resolve` would falsely reject legal
+  unequal-width bands because `resolve` knows no band widths, so expansion's
+  `ends_as_placed` judges them on the placed rows instead.
 
 ## Left for later
 

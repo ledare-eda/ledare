@@ -729,6 +729,8 @@ pub enum SymmetryKind {
     MirrorY {
         /// Partner nets.
         nets: Nets,
+        /// Partner columns.
+        columns: Vec<(Ref<kinds::Column>, Ref<kinds::Column>)>,
         /// The lines between which it speaks.
         within: Option<Within>,
         /// The track that the axis lies on.

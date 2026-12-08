@@ -362,6 +362,7 @@ fn expand_once(
     if !expander.undone.is_empty() {
         return Once::Again(expander.undone);
     }
+    expander.check_x_equalities();
     expander.check_pinned(rows);
     expander.check_centroids(rows, facts);
     // The statements that pair no node are refused once the pins that

@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Regression fixture for PR #310 re-review finding 3 (`legacy_about_one`): a track-only
+    `mirror_y(..., within = [ta, tc], about = t_inp)` without `columns` whose named axis track
+    `t_inp` holds one straight wire with no matched point (`inp` paired with `inn`). One-sided
+    `spacing(["outp"], ["inp"], times = 10)` pushes `t_inp` far below `ta`; anchoring the free
+    centre to `t_inp`'s drawn height centres the mirrored `vss` wires on `m4` (`ta` and `tc`)
+    exactly about `t_inp` (`y(vss_ta) + y(vss_tc) == 2 * y(inp)`) on both PDKs.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_col := column("vss"),
+                op_c := column("outp"),
+                on_c := column("outn"),
+            ],
+            rows = [
+                rail_u := rail("vss", contacts(upper, "vss"), vss_col),
+                t_outp := track(wire("outp", contacts(upper, "outp"), op_c)),
+                upper := row("M1", sd = "up"),
+                ta := track(
+                    wire("outp", op_c, to = "right", pin = "right"),
+                    wire("vss", vss_col, layer = "m4", to = "right"),
+                ),
+                t_inp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                tc := track(
+                    wire("outn", on_c, to = "right", pin = "right"),
+                    wire("vss", vss_col, layer = "m4", to = "right"),
+                ),
+                ground := rail("vss", vss_col, pin = True),
+                t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_outn := track(wire("outn", contacts(lower, "outn"), on_c)),
+                rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+            ],
+            symmetry = [
+                mirror_y(nets = {"outp": "outn", "inp": "inn"}, within = [ta, tc], about = t_inp),
+            ],
+        ),
+    ],
+    statements = [
+        spacing(["outp"], ["inp"], times = 10),
+        spacing(["outp"], ["vss"], times = 30),
+    ],
+)
