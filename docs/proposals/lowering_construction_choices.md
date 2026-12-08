@@ -206,13 +206,16 @@ specified declaratively by four parts:
      bound **before the solve**—not deferred until replay—so `discovery`,
      `Pass::SingleCut`, `decide`, and `draw` enforce the same constraints:
      - `Within` targeting a site's public slot (`graph_footprints.rs:2621`) is
-       expanded per allowed alternative `(s, alt)` under `b[s, alt]` in
-       `discovery`, `SingleCut`, and `decide` (point-based for `Within.points`
-       or `dry`; exact segment footprint for `wire_run_segment`;
-       `via_rows::edge_bounds` across cut options in `discovery` and exact
-       per-cut-option `option_rows` under `c[v, w]`—with
-       `sum_w c[v, w] == b[s, alt]`—in `decide` for optional vias, or directly
-       under `b[s, alt]` for fixed-pad vias).
+       expanded per allowed alternative `(s, alt)` (and, under Option B, per
+       mutually exclusive `CutChoice` context `C`) in `discovery`, `SingleCut`,
+       and `decide`: point-based for `Within.points` or `dry`; exact segment
+       footprint for `wire_run_segment`; `via_rows::edge_bounds` across cut
+       options in `discovery`; and in `decide`, for any via belonging to a
+       `CutChoice` group `(G, C)`, exact per-cut-option `option_rows` guarded by
+       that group's contextual option binaries `c[G, C, k]` (defined below, with
+       `sum_{k in keep(G, C)} c[G, C, k] == g(C)`—reducing to `c[G, k]` with
+       `sum_k c[G, k] == g(G)` under Option A, or directly `g(C)` when
+       `|keep(G, C)| == 1` or the via has fixed pads in `C`).
      - **Pre-solve validation and branch disqualification of explicit orders and
        `Within` (`graph_rows.rs:1427`):** `graph_orders` rejects repeated
        objects (`distinct.len() != order.items.len()`), missing/empty objects,
@@ -386,23 +389,45 @@ access envelope or crossing in one alternative can change a non-site target's
         site via must depend only on its own endpoint site activation(s).
 
      Reject (or keep unconditional in expansion) any site or interacting
-     component that violates these invariants. For each site's *own* passing
-     optional vias, every alternative's target vias enter `CutChoice` guarded by
-     `b[s, alt]`: `sum_way c[v, w] == b[s, alt]`.
+     component that violates these invariants, and reject any coupling that
+     mixes distinct un-equated activation guards in one `coupled_groups` group
+     (`via_choices.rs:852`). Every non-site `CutChoice` group `G` uses ordinary
+     group-option binaries `sum_{k in keep(G)} c[G, k] == 1`
+     (`via_rows.rs:855`). Each site-owned `CutChoice` group `G` (including a
+     symmetry-coupled mirror pair of optional vias whose site binaries satisfy
+     `b[s1, alt] == b[s2, T(alt)]`) shares one guard `g(G) = b[s, alt]` and one
+     set of group-option binaries `sum_{k in keep(G)} c[G, k] == g(G)` (or, when
+     `|keep(G)| == 1`, guards its sole option's rows and cut cost directly by
+     `g(G)`).
 
    - **Option B (full joint target, group, and cluster eligibility):** index
-     target sets, `coupled_groups`, cut options, preferred axes, and full
-     `array_rule` outputs—both **`Clusters.pairs`** and **`Clusters.before`**
-     (`holders` and `crowded`, `array_rule.rs:724`), plus restated explicit
-     orders in `array_rule::selected` and `clustered.gap` /
+     target sets, `coupled_groups` (`via_choices.rs:852`), cut options,
+     preferred axes, and full `array_rule` outputs—both **`Clusters.pairs`** and
+     **`Clusters.before`** (`holders` and `crowded`, `array_rule.rs:724`), plus
+     restated explicit orders in `array_rule::selected` and `clustered.gap` /
      `clustered.before_gap` in `open_orders`—by the **joint activation** of the
      full interacting site component (including sites affecting full-metric
-     proximity at `proofs.rs:136`). Guard every resulting cluster pair, `before`
-     spacing, and restated order by its effective context guard `g(C)` (defined
-     below), and project both `Decision.clusters.pairs` and
-     `Decision.clusters.before` (alongside `Decision.targets`,
-     `Decision.choices`, `Decision.chosen`, and `Decision.stated`) for the
-     chosen joint assignment.
+     proximity at `proofs.rs:136`). For each mutually exclusive co-active
+     context `C` and each `CutChoice` group `G` present in `C`, define **one set
+     of contextual group-option binaries `c[G, C, k]`** (`k in keep(G, C)`) with
+     **one activation equation** (`via_rows.rs:855`):
+     **`sum_{k in keep(G, C)} c[G, C, k] == g(C)`** (with `c[G, C, k] <= g(C)`
+     so inactive contexts fix every binary to `0`, `Constraints.determined`
+     linking `c[G, C, 0]` to `{g(C), c[G, C, 1..]}` and each member via's
+     pad-edge variables to `{v.x, v.y}` plus its active contextual
+     `{g(C), c[G, C, ..]}`, and a 1-option contextual group `(G, C)` guarded
+     directly by `g(C)` with its constant cut cost multiplied by `g(C)`). Every
+     member via `v in G` in context `C` uses those **same** group binaries
+     `c[G, C, k]` across option rows, pad edges, `Within`, pad-side `act_cut`,
+     `access_bounds`, objective/tie-break terms (`option_terms`,
+     `via_rows.rs:894`), and `Decision.chosen` replay—never emitting a separate
+     per-via `sum_w c[v, w] == b[s, alt]` equation on contextual copies (which
+     would simultaneously activate mutually exclusive group copies of an active
+     via). Guard every resulting cluster pair, `before` spacing, and restated
+     order by its effective context guard `g(C)` (defined below), and project
+     both `Decision.clusters.pairs` and `Decision.clusters.before` (alongside
+     `Decision.targets`, `Decision.choices`, `Decision.chosen`, and
+     `Decision.stated`) by `g(C) == 1` for the chosen joint assignment.
 
    - **Pad-side and cluster activation under both Option A and Option B
      (`via_rows.rs:968`, `sides.rs:203, 293, 371, 385, 463, 516`,
@@ -457,33 +482,41 @@ access envelope or crossing in one alternative can change a non-site target's
        `native_joints`, `continued`/`way_held`, `given.ways`, `PieceWidths`,
        `Clusters` gaps, and differences), skipping ways where `one_conductor`
        holds in `C`.
-     - **Gating formula (both options):** skip any pair where `v` and `f` belong
-       to different alternatives of the same site. Let `act_cut` be the cut-mode
-       activation (`1` for an unconditional `single` via, `b[s1, a1]` for an
-       optional `single` via on `(s1, a1)`, or `sum_{k in taking} c[v, k]`,
-       which already satisfies `<= b[s1, a1]` for an optional via), and define
-       `g(C)` cleanly for every case:
+     - **Gating formula (both options) and stated sides
+       (`assembly.rs:1408, 1770`):** skip any pair where `v` and `f` belong to
+       different alternatives of the same site. Let `(G, C_cut)` be `v`'s
+       `CutChoice` group and cut-choice context within pad-side context `C` (so
+       `C_cut ⊆ C` and `g(C) <= g(C_cut)`; under Option A, `C_cut = empty` for a
+       non-site via or `{(s1, a1)}` for an optional via). Define `act_cut` from
+       that group's single set of contextual option binaries:
+       `act_cut = sum_{k in taking} c[G, C_cut, k]` (or `g(C_cut)` when
+       `|keep(G, C_cut)| == 1` and its sole way is in `taking`, `0` otherwise),
+       which automatically satisfies `act_cut <= g(C_cut)`. Define `g(C)`
+       cleanly for every case:
        - under Option A: `g(C) = 1` when both `v` and `f` are unconditional;
          `g(C) = b[s1, a1]` when `v` is on `(s1, a1)` and `f` is unconditional
          or on the same `(s1, a1)`; `g(C) = b[s2, a2]` when `v` is unconditional
          and `f` is on `(s2, a2)`; and `C = {(s1, a1), (s2, a2)}` with
          `g(C) = b[s1, a1] AND b[s2, a2]` when `v` is on `(s1, a1)` and `f` is
-         on `(s2, a2)` (`s1 != s2`, where `act_cut <= b[s1, a1]` makes the
-         pad-side conjunction `act_cut AND g(C)` equivalent to
-         `act_cut AND b[s2, a2]`);
+         on `(s2, a2)` (`s1 != s2`, where `act_cut <= b[s1, a1]` makes
+         `act_cut AND g(C)` equivalent to `act_cut AND b[s2, a2]`);
        - under Option B: `g(C)` is the full context guard of `C` (which already
-         contains both endpoints' sites, `one_conductor` contexts, cut-choice
-         and `PieceWidths` contexts, and all cluster/difference dependencies).
-       - when `g(C) = 1` or `C = {(s1, a1)}` (so `act_cut <= g(C)` already
-         holds): `sum_side s == act_cut` (or `act_cut == 0` when `open` is
-         empty);
-       - otherwise (whenever `C` includes a neighbor site or third site beyond
-         `v`): gate by the conjunction **`act_cut AND g(C)`**—emitting
+         contains `C_cut`, both endpoints' sites, `one_conductor` contexts,
+         cut-choice and `PieceWidths` contexts, and all cluster/difference
+         dependencies).
+       - when `C == C_cut` (including `C = C_cut = empty` or
+         `C = C_cut = {(s1, a1)}`, so `act_cut <= g(C)` already holds):
+         `sum_side s == act_cut` (or `act_cut == 0` when `open` is empty);
+       - otherwise (whenever `C` strictly refines `C_cut` with a neighbor site
+         or third site): gate by the conjunction **`act_cut AND g(C)`**—emitting
          `sum_side s >= act_cut + g(C) - 1`, `sum_side s <= act_cut`,
          `sum_side s <= g(C)` when `open` is non-empty, and
-         **`act_cut + g(C) <= 1`** when `open` is empty (disqualifying that cut
-         mode only in context `C`, never across unrelated assignments)—and
+         **`act_cut + g(C) <= 1`** when `open` is empty (disqualifying those cut
+         modes only in context `C`, never across unrelated assignments)—and
          project into `Decision.sides` iff `act_cut == 1` and `g(C) == 1`.
+       - For any `Stated::Sided` (`held_sides`, `assembly.rs:1408, 1770`),
+         evaluate `sides::stated` per context `C` using `C`'s active `clustered`
+         and `widths` under `g(C)`, and mark `pair.stated` per `(C, side_key)`.
      - **For `Clusters`:** under Option A (where third-site cluster and
        proximity dependence is excluded by invariant 5), guard each
        site-touching `Clusters.pairs` or `Clusters.before` entry by its endpoint
@@ -497,9 +530,10 @@ access envelope or crossing in one alternative can change a non-site target's
 
 - **One-hot site binaries and effective context guards `g(C)`:** each site `s`
   gets binaries `$site.<s>.<alt>` with `sum_alt b[s, alt] == 1`. Whenever a
-  lowering pass (`array_rule`, `open_orders`, or `keep_off`) depends on a
-  co-active context `C = {(s_1, a_1), ..., (s_k, a_k)}` (a conjunction of site
-  alternatives), define its **effective context guard `g(C)`**:
+  lowering pass (`via_choices`/`via_rows`, `array_rule`, `sides`, `open_orders`,
+  `keep_off`, or `access_bounds`) depends on a co-active context
+  `C = {(s_1, a_1), ..., (s_k, a_k)}` (a conjunction of site alternatives),
+  define its **effective context guard `g(C)`**:
   - `g(empty) = 1` (unconditional),
   - `g({(s, a)}) = b[s, a]` (single-site context),
   - for `k >= 2` (two-site pairs under Option A or multi-site joint contexts
@@ -659,13 +693,39 @@ access envelope or crossing in one alternative can change a non-site target's
     choice/stated records across mutually exclusive contexts `C`, indexing by
     object pair alone would overwrite contexts or equate an active binary with
     an inactive zero. Therefore:
-    - in **`holding_orders`**, index `found`, `stated`, and `choices` by
-      **`(context C, object pair)`**: for each stated order `own` in `held`
-      (active under `C_own`) and each compatible context `C` (no conflicting
-      site assignments; let `C_eff = C U C_own`), bar non-matching direction
-      binaries `z` of `(C, pair)` under `g(C_eff)` (`z == 0` when `C_own ⊆ C`,
-      or `z + g(C_eff) <= 1` when `C_own` adds literals beyond `C`), guard any
-      fallthrough `late` order by `g(C_eff)`, and tag `holding` with `C_eff`;
+    - in **`holding_orders` (`open_orders.rs:455-523`)**, index `found`,
+      `stated`, and `choices` by **`(context C, object pair)`**. For each stated
+      order `own` in `held` (active under `C_own`) and **every** context `C` in
+      the full mutually exclusive partition of `pair = items_of(own)`'s
+      component compatible with `C_own`—**including contexts `C` where `pair`
+      produced no candidate record at all** (for example because `one_conductor`
+      or `offer` filtered it out in `C`)—let `C_eff = C U C_own` and apply the
+      exact three branches of `open_orders.rs:486-521`:
+      1. *Matching choice option exists (`barred.len() < options.len()`,
+         matching both side and `layers` via `side(o) == side(own)`):* bar each
+         non-matching direction binary `z` of `(C, pair)` under `g(C_eff)`
+         (`z == 0` when `C_own ⊆ C`, or `z + g(C_eff) <= 1` when `C_own` adds
+         literals beyond `C`) and tag `holding` as `Some(kept)` with `C_eff`;
+      2. *Late-order fallthrough (`open_orders.rs:511-517`):* whenever (a)
+         `(C, pair)` has a choice record (`!options.is_empty()`) in which no
+         option matches `own`'s side **and** `layers` together
+         (`barred.len() == options.len()`, for example when `graph_rows::joined`
+         changed `layers` in `C`—do **not** bar every binary of `(C, pair)`,
+         which would contradict `sum_dir z_dir == g(C)`), (b) `(C, pair)` is
+         absent from `found` (filtered out by `one_conductor` or `offer`, or no
+         candidate generated in `C`), (c) `stated` holds a different side or
+         `layers` for `(C, pair)`, or (d)
+         `choose && stated.get(&(C, pair)).is_none()` (every candidate direction
+         was ruled out in `C`): emit `own` as a **`late`** order
+         (`order_differences` evaluated in `C_eff`, guarded by `g(C_eff)`),
+         record `own` in `opened.stated` and `holding = Some(own)` tagged with
+         `C_eff`, and include its guarded differences in `C_eff`'s view for
+         downstream `access_bounds`;
+      3. *Already held / dry open (`open_orders.rs:518-520`):* emit no extra
+         `late` row and tag `holding = stated.get(&(C, pair)).cloned()` with
+         `C_eff`. Project `opened.stated` and `opened.held` (`held_as_drawn`,
+         `open_orders.rs:413`) by `g(C_eff) == 1` under the chosen site
+         assignment;
     - in **`order_terms`**, map each object pair in `at` to its **list of
       context-tagged choice records** `[(C_1, opts_1), ...]` (rather than one
       entry per pair). For every choice record `(C, opts)` of pair `P` and every
@@ -818,6 +878,57 @@ access envelope or crossing in one alternative can change a non-site target's
   - Note: excluding reaches on matched source/drain contacts does not remove
     `keep_off` interaction, because gate straps and other nets' routes still
     cross matched devices' gates.
+- **Guarded `access_bounds` (`graph_rows.rs:676, 693`,
+  `assembly.rs:594, 645, 1397, 2674`):** in `decide`, `bounds_by_option` runs
+  *after* `open_orders` (including `holding_orders` / `state_held`), `keep_off`,
+  and `row_places::later` (`assembly.rs:1387-1403, 2674`). Inside `lane_metal`
+  (`graph_rows.rs:676`), `separated(proofs, foot, &theirs, gap, None)` tests
+  whether the active constraints already prove the landing clear of native
+  metal; if not, `lane_metal` either tightens `below`/`above` bounds or reports
+  lane obstruction (`graph_rows.rs:693`). Thus a third site's constraints or
+  accepted orders can change an access's bounds—or clear an obstruction in one
+  assignment while leaving the lane obstructed in another—even when the access
+  itself (including an **unconditional** access) and its cut mode stay fixed.
+  Define each access `a`'s proof context `C_access` from `a`'s owning site (if
+  optional), `a`'s cut-choice context `C_cut`, and every site whose active
+  constraints (site-internal rows, `keep_off` rows, and accepted `open_orders`
+  `forced`/sole/`late` orders) are reachable through unconditional and
+  site-guarded differences to `a`'s landing (`foot`) or the native metal's
+  row/frame (`theirs`) at `graph_rows.rs:676`:
+  - **Under Option A (checked invariance):** extend Option A's invariance check
+    to `access_bounds` (`lane_metal` `separated` outcomes, resulting
+    `below`/`above` bounds, and lane obstruction errors) across all supported
+    assignments in `C_access` (both in `decide` and in freed-domain
+    `lowest_room`): for every unconditional access (and each of its cut picks),
+    `access_bounds` must stay invariant across all site choices; for every
+    site-owned access (and each of its cut picks), `access_bounds` must depend
+    only on its own owning site alternative and cut pick (never on a third
+    site). Reject (or keep unconditional) any violating site/component. An
+    obstructed site-owned fixed-pad access emits `b[s, alt] == 0`; an obstructed
+    cut pick drops that pick in `option_rows` (`assembly.rs:621`).
+  - **Under Option B (full proof-context-guarded `access_bounds`):** evaluate
+    `graph_rows::access_bounds` per co-active proof context `C_access` (using
+    `C_access`'s active constraint view and contextual cut pick `(G, C_cut, k)`
+    with `C_cut ⊆ C_access`):
+    - for a fixed-pad access in `C_access`: guard each bound edge by
+      `g(C_access)`, and on obstruction (`graph_rows.rs:693`) emit
+      **`g(C_access) == 0`** (disqualifying only that proof context, never
+      aborting other unobstructed contexts or blaming only the access's owning
+      site);
+    - for a cut-choice access in `C_access` with contextual group-option binary
+      `c[G, C_cut, k]`: when `C_access == C_cut` (so
+      `c[G, C_cut, k] <= g(C_access)` already holds), guard bound edges by
+      `c[G, C_cut, k]` and drop option `k` / emit `c[G, C_cut, k] == 0` on
+      obstruction; when `C_access` strictly refines `C_cut`, guard bound edges
+      by the conjunction **`c[G, C_cut, k] AND g(C_access)`** (registered in
+      `Constraints.determined`) and emit **`c[G, C_cut, k] + g(C_access) <= 1`**
+      on obstruction (emitting `g(C_access) == 0` if every option of
+      `(G, C_cut)` is obstructed in `C_access`);
+    - tag `ReadBounds` / `LandingBound` (`assembly.rs:585`) with
+      `(C_access, pick)` and project into `Decision.bounds` (`DecidedBounds`)
+      iff `g(C_access) == 1` and `pick` is chosen under the solved assignment,
+      so `draw`'s `held_bounds` (`assembly.rs:645, 1398`) replays the exact
+      `decide`-time bounds of the materialized graph.
 - **Tie-break order and objective priority:** `$site.*` binaries sit in the
   binary-tie phase before conditional neighbor-order and cut binaries. Once
   `$site.<s>.<alt>` fixes to `0`, PR #312's exact 128-bit propagation in
@@ -850,9 +961,12 @@ deterministic projection `materialize(graph, decision)`:
    run key to the materialized graph's `run[0].name` (asserting exact endpoint
    agreement). Project `Decision` fields identically:
    - `choices`, `chosen`, `targets`, `stated` (`passes.rs:695, 706, 736`): keep
-     unconditional and chosen-alternative vias/targets/stated single-cut vias
-     (dropping unchosen alternatives' via names so both `draw_pass` and
-     `drew_checked` see the exact materialized sets);
+     entries whose effective context guard `g(C)` evaluates to `1` under the
+     chosen site assignment (for Option B, mapping each active contextual group
+     `(G, C)`'s chosen binary `c[G, C, k] == 1` onto materialized
+     `Decision.chosen[G] = k`, and dropping unchosen contexts' targets, choices,
+     and stated vias so both `draw_pass` and `drew_checked` see the exact
+     materialized sets);
    - `clusters` (both `pairs` and `before`), `sides`, `bounds`, `orders`,
      `crossings`, `discovery` (`ruled_out`): keep entries whose effective
      context guard `g(C)` evaluates to `1` under the chosen site assignment—not
@@ -894,11 +1008,19 @@ deterministic projection `materialize(graph, decision)`:
      `held_alike` (either via a dedicated guarded-site builder invoked inside
      `lowest_room` or replayable `Added` records whose big-M slacks are
      recomputed from freed-domain bounds).
-   - **Freed-domain guarded `access_bounds`:** recompute access bounds in the
-     freed domain per active site alternative (mirroring `bounds_by_option`),
-     constraining an alternative with `b[s, alt] == 0` when freed-domain native
-     metal obstructs its lane rather than immediately returning an empty room
-     while other alternatives remain viable.
+   - **Freed-domain guarded `access_bounds` (`least_gaps.rs:334`,
+     `graph_rows.rs:676, 693`):** recompute access bounds in the freed domain
+     under the same Option A invariance / Option B proof-context `C_access` and
+     contextual cut-pick `(G, C_cut, k)` contract as `decide` (covering both
+     site-owned and unconditional accesses whose `lane_metal` `separated` proof
+     depends on freed-domain constraints or accepted orders from a third site).
+     Under Option A, reject any site/component whose freed-domain access bounds
+     or obstruction violate invariance, and emit `b[s, alt] == 0` (or drop the
+     cut pick) when freed-domain native metal obstructs a site-owned access;
+     under Option B, emit `g(C_access) == 0` (or
+     `c[G, C_cut, k] + g(C_access) <= 1` for a cut-choice pick) on obstruction
+     in `C_access` rather than immediately returning an empty room while another
+     joint assignment remains viable.
    - **Preserve all existing `NoRoom` and `Room` outcomes (`passes.rs:1029`,
      `least_gaps.rs:179-271`):**
      - keep `Lowered::NoRoom` for every existing case: non-native rows; in
@@ -917,9 +1039,9 @@ deterministic projection `materialize(graph, decision)`:
        (`Room { gaps: None, conflict: None, undetermined: Some(...) }`); and
        freed-domain access-lane obstruction
        (`Room { gaps: None, conflict: None, undetermined: None }`, `unbounded`,
-       `least_gaps.rs:241-250`) when an unconditional access is obstructed or
-       every site alternative is ruled out by freed-domain access obstruction
-       with no other conflict.
+       `least_gaps.rs:241-250`) when every satisfiable joint assignment is ruled
+       out by freed-domain access obstruction (unconditional or across all
+       contexts `C_access`) with no other conflict.
 
 ### 3. Generalizing the three lowering primitives
 
@@ -1018,7 +1140,7 @@ The diagnostic contract therefore specifies:
        before calling `Narrow` (`cpsat.cc:990`), either substitute
        `b[S, alt] = 1`, `b[S, alt'] = 0`, every auxiliary context guard `g(C)`
        containing `(S, alt')` to `0`, and `0` for every private variable and
-       auxiliary (`inside`, `past`, `z`, `c[v, w]`, `depth_k`, private
+       auxiliary (`inside`, `past`, `z`, `c[G, C, k]`, `depth_k`, private
        coordinates) guarded by `(S, alt')` or such a `g(C)` into every retained
        row—tagging every retained row whose terms or bounds were altered by that
        substitution as **branch-modified** (recording which fixed literals
@@ -1221,11 +1343,16 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        so all whole-object orders are ruled out under branch differences while
        per-shape clearance succeeds, plus a multi-context interaction exercising
        `one_conductor` (`CopperGroup`/join-token toggling on already-active
-       footprints in both `sides.rs:371` and `open_orders.rs:1598`),
-       `graph_rows::joined` layer changes (`open_orders.rs:1780`), `offer`
-       filtering, sequential closure updates, per-shape exclusion vs.
-       `proofs::lacks`, context-indexed `holding_orders` (`open_orders.rs:455`),
-       and symmetry linking (`order_terms`, `open_orders.rs:697`);
+       footprints in both `sides.rs:371` and `open_orders.rs:1598`, including a
+       stated order in `held` whose candidate is filtered out by `one_conductor`
+       and must still be enforced via guarded `late`, `open_orders.rs:512`),
+       `graph_rows::joined` layer changes (`open_orders.rs:1780`, including a
+       stated order in `held` whose choice exists with mismatched `layers` and
+       must fall through to guarded `late` without barring all choice binaries,
+       `open_orders.rs:511`), `offer` filtering, sequential closure updates,
+       per-shape exclusion vs. `proofs::lacks`, context-indexed `holding_orders`
+       (`open_orders.rs:455`), and symmetry linking (`order_terms`,
+       `open_orders.rs:697`);
      - `SameMetal` equal-coverage crossing (including a crossing whose fixed
        overlap holds under branch-local differences and a 2-site / shared-track
        classification switch where an unconditional or site-owned footprint
@@ -1250,11 +1377,19 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
      - a freed-domain room-rebuild fixture (`needed_room` and `room_of`,
        covering resolvable site switch, unresolvable
        `Room { gaps: None, conflict }`, access obstruction
-       `Room { gaps: None, conflict: None, undetermined: None }`, and `NoRoom`)
-       and a single-site infeasible fixture testing substitution-held
-       per-alternative narrowing (shared equal-coverage equality modified by
-       substitution, 0-term constant contradiction, and branch-independent
-       background contradiction).
+       `Room { gaps: None, conflict: None, undetermined: None }`, and `NoRoom`),
+       an unconditional-access `access_bounds` fixture where a third site's
+       accepted order proves native metal clear via `lane_metal` `separated`
+       (`graph_rows.rs:676`) in one assignment and leaves the lane obstructed or
+       tightly bounded in another (verified in both `decide` + `held_bounds`
+       replay and freed-domain `room_of`/`needed_room`), an Option B contextual
+       `CutChoice` group-switch fixture where an active via changes
+       `coupled_groups` across two contexts of a second site (verifying
+       `sum_k c[G, C, k] == g(C)` across `Within`, pad sides, `access_bounds`,
+       objective, and replay), and a single-site infeasible fixture testing
+       substitution-held per-alternative narrowing (shared equal-coverage
+       equality modified by substitution, 0-term constant contradiction, and
+       branch-independent background contradiction).
    - **Single-cut & replay tests:** include an active optional via with a
      `CutChoice` / pad-side choice, a site whose upper terminal already has
      another via to the same track (testing Option A's target/group invariance
