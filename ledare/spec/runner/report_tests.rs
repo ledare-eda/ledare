@@ -3552,10 +3552,11 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     )
     .expect("runner test schema");
 
-    let run_with = |formulas: &str,
-                    tests: &str,
-                    req_fields: Vec<(&str, Field)>,
-                    responses: &protocol::Responses|
+    let run_with_block = |formulas: &str,
+                          tests: &str,
+                          req_fields: Vec<(&str, Field)>,
+                          block: &BlockUnderTest,
+                          responses: &protocol::Responses|
      -> (Vec<String>, SpecReport) {
         let bench_model = bench();
         let text = format!("{formulas}{}", crate::tests::spec_text(tests));
@@ -3596,7 +3597,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
                 spec: &spec_model,
                 spec_file: "test.spec",
                 messages: &custom_messages,
-                block: &reported(),
+                block,
                 plan: &Preparation::default(),
                 extracted: &extracted,
                 unsimulated: &[],
@@ -3607,6 +3608,14 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
         )
         .expect("report runs");
         (static_diags, found)
+    };
+    let default_block = reported();
+    let run_with = |formulas: &str,
+                    tests: &str,
+                    req_fields: Vec<(&str, Field)>,
+                    responses: &protocol::Responses|
+     -> (Vec<String>, SpecReport) {
+        run_with_block(formulas, tests, req_fields, &default_block, responses)
     };
 
     let mut mc_responses = protocol::Responses::default();
@@ -3807,4 +3816,128 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert!(diags.is_empty(), "{diags:?}");
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);
     assert_eq!(rep.measurements.len(), 1);
+
+    // Round 3 finding 1: five tables each alternating `p().length` and
+    // `q("1 m")` check (staying under the 16-choice cap because lengths stay
+    // typed in `m`) and record all 32 passes.
+    let five_tables_formulas = r#"
+x0 = {0: p().length, 1: q("1 m")}[condition()["a0"]]
+x1 = {0: p().length, 1: q("1 m")}[condition()["a1"]]
+x2 = {0: p().length, 1: q("1 m")}[condition()["a2"]]
+x3 = {0: p().length, 1: q("1 m")}[condition()["a3"]]
+x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
+
+"#;
+    let five_tables_tests = r#"
+        "tables": test(
+            conditions = sweep("a0", q("0 1"), q("1 1")) * sweep("a1", q("0 1"), q("1 1")) * sweep("a2", q("0 1"), q("1 1")) * sweep("a3", q("0 1"), q("1 1")) * sweep("a4", q("0 1"), q("1 1")),
+            expect = [at_most(x0 + x1 + x2 + x3 + x4, q("6 m"), label = "case")],
+        ),
+    "#;
+    let (diags, rep) = run_with(five_tables_formulas, five_tables_tests, vec![], &empty);
+    assert!(diags.is_empty(), "five_tables: {diags:?}");
+    assert!(rep.errors.is_empty(), "five_tables: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 32);
+    assert!(rep.measurements.iter().all(|m| m.passed));
+
+    // Round 3 finding 2: `current_factor_sensitivity` over a length-based
+    // 46-factor sample expression checks (using `m`, within the 100-char
+    // grammar bound) and records cleanly.
+    let mut grad_responses = protocol::Responses::default();
+    for case in 0..16 {
+        grad_responses.responses.push(result(
+            &pool,
+            &format!("grad/0/cases/{case}"),
+            Some(100.0 + case as f64),
+        ));
+    }
+    let sens_grammar_spec = r#"
+        "grad": test(
+            measures = [cases := gradients(bench().gain)],
+            expect = [at_most(current_factor_sensitivity(p().length * q("1 1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1") * cases.fraction), q("1e-2 m^2"), label = "case")],
+        ),
+    "#;
+    let (diags, rep) = run_with("", sens_grammar_spec, vec![], &grad_responses);
+    assert!(diags.is_empty(), "sens_grammar: {diags:?}");
+    assert!(rep.errors.is_empty(), "sens_grammar: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Round 3 finding 3: `layout().width` is file-backed (`BlockUnderTest`
+    // stating `0.5 um`); checker accepts and runner records in `um`.
+    let layout_um_block = BlockUnderTest {
+        width: MessageField::some(q(0.5, "um")),
+        ..reported()
+    };
+    let layout_um_spec = r#"
+        "layout": test(
+            expect = [between(layout().width, layout().width, q("1 um"), label = "case")],
+        ),
+    "#;
+    let (diags, rep) = run_with_block("", layout_um_spec, vec![], &layout_um_block, &empty);
+    assert!(diags.is_empty(), "layout_um: {diags:?}");
+    assert!(rep.errors.is_empty(), "layout_um: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+    assert_eq!(rep.measurements[0].unit, "um");
+    assert!(rep.measurements[0].passed);
+
+    // Round 3 finding 4: non-exact `within` fallback names exact lengths in
+    // `m` (matching `origin/main`).
+    let unfixed_diag_spec = r#"
+        "check": test(
+            expect = [within(q("1 V"), r().max_offset, p().length, label = "case")],
+        ),
+    "#;
+    let (diags, _) = run_with(
+        "",
+        unfixed_diag_spec,
+        vec![("max_offset", quantity(&pool, 1.0, "V"))],
+        &empty,
+    );
+    assert_eq!(
+        diags,
+        ["case's tolerance is a difference of its value's, in V, and this is in m"]
+    );
+
+    // Round 3 note 5: `-to(..., "dBV")` is refused at check time as on
+    // `origin/main` (the `to(...)` node keeps its level kind).
+    let negated_conv_spec = r#"
+        "check": test(
+            expect = [at_most(-to(r().max_offset + to(p().length * q("1 V/m"), "V"), "dBV"), q("1 dBV"), label = "case")],
+        ),
+    "#;
+    let (diags, _) = run_with(
+        "",
+        negated_conv_spec,
+        vec![("max_offset", quantity(&pool, 1.0, "V"))],
+        &empty,
+    );
+    assert_eq!(diags.len(), 1, "negated_conv: {diags:?}");
+    assert!(
+        diags[0].contains("can't negate dBV"),
+        "negated_conv: {diags:?}"
+    );
+
+    // Exact `within` bounds (`0 dBV` / `1 dB`) with an unfixed value (`V`
+    // declared, supplied `dBV` or `V`) check statically and record in `dBV`.
+    let unfixed_val_spec = r#"
+        "check": test(
+            expect = [within(r().max_offset, q("0 dBV"), q("1 dB"), label = "case")],
+        ),
+    "#;
+    for unit in ["V", "dBV"] {
+        let (diags, rep) = run_with(
+            "",
+            unfixed_val_spec,
+            vec![("max_offset", quantity(&pool, 1.0, unit))],
+            &empty,
+        );
+        assert!(diags.is_empty(), "unfixed_val {unit}: {diags:?}");
+        assert!(
+            rep.errors.is_empty(),
+            "unfixed_val {unit}: {:?}",
+            rep.errors
+        );
+        assert_eq!(rep.measurements.len(), 1, "unfixed_val {unit}");
+        assert_eq!(rep.measurements[0].unit, "dBV", "unfixed_val {unit}");
+    }
 }

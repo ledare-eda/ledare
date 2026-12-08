@@ -873,15 +873,13 @@ spec(
   `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
   measure's quantity figure is in the exact unit string stated by its result
   field's `(ledare.dimension)`
-  ([measurement_types.md](measurement_types.md#a-type)), exact lengths
-  (`ledare.Length` and PDK `*_nm` integers) are in `nm`, `layout().area`,
-  `layout().width` and `layout().coupling[...]` are in `m^2`, `m` and `F`,
-  numeric fields (including `schematic().mosfets[...].multiplier`) are in `1`,
-  and constants, numbers, `condition()`'s own figures, tables whose cases are
-  all fixed in one unit, and `to(..., "<unit>")` have fixed units. An expression
-  has a statically exact unit only when every leaf outside `to(..., "<unit>")`
-  is one of those (for example `to(r().x, "dB") + q("0 dB")` or
-  `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
+  ([measurement_types.md](measurement_types.md#a-type)), and literals,
+  constants, numbers (including numeric fields, `condition().supply_scale`, and
+  `schematic().mosfets[...].multiplier`), `condition()`'s own figures, tables
+  whose cases are all fixed in one unit, and `to(..., "<unit>")` have fixed
+  units. An expression has a statically exact unit only when every leaf outside
+  `to(..., "<unit>")` is one of those (for example `to(r().x, "dB") + q("0 dB")`
+  or `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
   refuses mismatched units before anything simulates — a range's bounds in two
   units (`between`), a tolerance not in its target's differences' unit
   (`within`, including `mW` about `dBm` or `dBV` about `dBV`, while accepting
@@ -896,11 +894,11 @@ spec(
   `to(..., "(W/W)/Hz^(1/2)")`), and for a unit whose normative spelling exceeds
   the unit grammar's bounds (such as `g^34`) it states that without suggesting a
   respelling. Where an expression or limit bound reads any unfixed operand
-  outside `to(...)` (a requirement, parameter or PDK quantity, a `process()`
-  gradient, a swept axis, a multi-unit or unfixed table, or a statistic), the
-  checker applies only dimension checks and types exact lengths in `m` rather
-  than `nm`, leaving exact-unit checks to run time. A requirement, parameter or
-  PDK quantity read alone keeps its file's unit.
+  outside `to(...)` (a requirement, parameter or PDK quantity, an exact length,
+  a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
+  unfixed table, or a statistic), the checker applies only dimension checks,
+  leaving exact-unit checks to run time. A requirement, parameter or PDK
+  quantity read alone keeps its file's unit.
 
 ## Axes of the block's own
 

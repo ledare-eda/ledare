@@ -1820,37 +1820,17 @@ fn a_measures_figures_are_exact_in_their_fields_stated_units() {
 }
 
 #[test]
-fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_statically() {
+fn fixed_numbers_reference_level_tolerances_and_tables_check_statically() {
     let level =
         "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
     let area = "at_most(layout().area, r().max_area, label = \"area\")";
-    // Exact lengths (`ledare.Length` and PDK `*_nm`) are always given in `nm`.
-    assert_eq!(
-        spec_with(
-            level,
-            "between(p().unit_length, p().unit_length, q(\"1 um\"), label = \"l\")"
-        ),
-        ["spec:23:59: l: a range's bounds are in one unit, not in nm and um"]
-    );
-    assert_eq!(
-        spec_with(
-            level,
-            "within(p().unit_length, pdk().grid_nm, q(\"1 um\"), label = \"l\")"
-        ),
-        [
-            "spec:23:56: l: a tolerance about a target in nm is in nm, the unit of its differences, not in um"
-        ]
-    );
-    assert_eq!(
-        spec_with(
-            level,
-            "between(p().unit_length, pdk().resistor_classes[\"poly_high\"].min_width_nm, q(\"1 um\"), label = \"l\")"
-        ),
-        ["spec:23:92: l: a range's bounds are in one unit, not in nm and um"]
-    );
+    // Exact lengths (`ledare.Length` and PDK `*_nm`) and `layout()` figures
+    // stay unfixed statically (lengths typed in `m`, `layout()` file-backed in
+    // `BlockUnderTest`), matching `origin/main`.
     for accepted in [
-        "between(p().unit_length, p().unit_length, q(\"1000 nm\"), label = \"l\")",
-        "within(p().unit_length, pdk().grid_nm, q(\"10 nm\"), label = \"l\")",
+        "between(p().unit_length, p().unit_length, q(\"1 um\"), label = \"l\")",
+        "within(p().unit_length, pdk().grid_nm, q(\"1 um\"), label = \"l\")",
+        "between(p().unit_length, pdk().resistor_classes[\"poly_high\"].min_width_nm, q(\"1 um\"), label = \"l\")",
     ] {
         assert_eq!(
             spec_with(level, accepted),
@@ -1858,36 +1838,11 @@ fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_stat
             "{accepted}"
         );
     }
-    // `layout()` figures are always produced in m^2, m and F.
-    assert_eq!(
-        spec_with(
-            area,
-            "between(layout().area, layout().area, q(\"100 um^2\"), label = \"area\")"
-        ),
-        ["spec:41:70: area: a range's bounds are in one unit, not in m^2 and um^2"]
-    );
-    assert_eq!(
-        spec_with(
-            area,
-            "within(layout().width, layout().width, q(\"10 um\"), label = \"width\")"
-        ),
-        [
-            "spec:41:71: width: a tolerance about a target in m is in m, the unit of its differences, not in um"
-        ]
-    );
-    assert_eq!(
-        spec_with(
-            area,
-            "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"c\")"
-        ),
-        [
-            "spec:41:111: c: a tolerance about a target in F is in F, the unit of its differences, not in fF"
-        ]
-    );
     for accepted in [
-        "between(layout().area, layout().area, q(\"1e-10 m^2\"), label = \"area\")",
-        "within(layout().width, layout().width, q(\"1e-6 m\"), label = \"width\")",
-        "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1e-15 F\"), label = \"c\")",
+        "between(layout().area, layout().area, q(\"100 um^2\"), label = \"area\")",
+        "within(layout().width, layout().width, q(\"10 um\"), label = \"width\")",
+        "between(layout().width, layout().width, q(\"1 um\"), label = \"width\")",
+        "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"c\")",
     ] {
         assert_eq!(
             spec_with(area, accepted),
@@ -1895,7 +1850,8 @@ fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_stat
             "{accepted}"
         );
     }
-    // `schematic().mosfets[...].multiplier` is fixed in `1`.
+    // `schematic().mosfets[...].multiplier` and `condition().supply_scale` are
+    // always numbers in `1`.
     assert_eq!(
         spec_with(
             level,
@@ -1903,6 +1859,15 @@ fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_stat
         ),
         [
             "spec:23:97: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], condition().supply_scale * q(\"1 V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:85: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
         ]
     );
     // `process()` gradients come from the target's `BlockUnderTest` file, so
@@ -2339,6 +2304,7 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
     // `origin/main`'s generic value-based message.
     for accepted in [
         "within(q(\"1 V\"), q(\"0 dBV\"), q(\"1 dB\"), label = \"v\"),",
+        "within(r().max_offset, q(\"0 dBV\"), q(\"1 dB\"), label = \"v\"),",
         "within(q(\"1 dBV\"), q(\"2 V\"), q(\"1 V\"), label = \"v\"),",
         "within(q(\"1 (V/V)/Hz\"), q(\"0 dB/Hz\"), q(\"1 dB\"), label = \"d\"),",
         "within(q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), q(\"1 (V/V)/Hz\"), label = \"d\"),",
@@ -2536,6 +2502,31 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
                 "s's value is in ym^16*m*m and its limit in V, two dimensions: hold a figure to a limit of its own dimension",
             ),
         ),
+        // Round 3 finding 2: `current_factor_sensitivity` over a length-based
+        // 46-factor sample expression stays within the 100-char grammar bound
+        // because exact lengths remain typed in `m` (not `nm`).
+        (
+            "",
+            "at_most(current_factor_sensitivity(p().unit_length * q(\"1 1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1\") * cases.fraction), q(\"1e-2 m^2\"), label = \"s\"),",
+            None,
+        ),
+        // Round 3 finding 4: non-exact `within` fallback names exact lengths
+        // in `m`, identical to `origin/main`.
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, p().unit_length, label = \"v\"),",
+            Some("v's tolerance is a difference of its value's, in V, and this is in m"),
+        ),
+        // Round 3 note 5: negating a `to(..., "dBV")` conversion is still
+        // refused at check time as on `origin/main` (never replaced with a
+        // literal).
+        (
+            "",
+            "at_most(-to(r().max_offset + to(p().unit_length * q(\"1 V/m\"), \"V\"), \"dBV\"), q(\"1 dBV\"), label = \"v\"),",
+            Some(
+                "a level takes no scale, as 2 times 10 dBm isn't 20 dBm: shift it by a difference in dB, or scale its value in V",
+            ),
+        ),
     ];
     for &(formulas, expect, want_suffix) in main_parity_cases {
         let found = unit_probe_diagnostics(formulas, expect);
@@ -2552,40 +2543,37 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
             }
         }
     }
-}
+    // Round 3 finding 1: five tables each alternating `p().unit_length` and
+    // `q("1 m")` do not split into 2^5 = 32 unit combinations because lengths
+    // stay typed in `m` as on `origin/main`.
+    let five_tables = r#"
+x0 = {0: p().unit_length, 1: q("1 m")}[condition()["a0"]]
+x1 = {0: p().unit_length, 1: q("1 m")}[condition()["a1"]]
+x2 = {0: p().unit_length, 1: q("1 m")}[condition()["a2"]]
+x3 = {0: p().unit_length, 1: q("1 m")}[condition()["a3"]]
+x4 = {0: p().unit_length, 1: q("1 m")}[condition()["a4"]]
 
-#[test]
-fn nm_keeps_scale_and_grammar_bounds_on_exact_expressions() {
-    // Exact expressions with no unfixed operand outside `to(...)` still type
-    // exact lengths in `nm` and refuse concrete scale or exponent overflows.
-    for (refused, want) in [
-        (
-            "at_most(q(\"1 ym^16\") * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
-            "an exponent or a power of ten past range",
+spec(
+    dc_states = {"nominal": dc_state(bench().buffer, typical = True)},
+    no_activity = "biased at DC",
+    no_steering = "a buffer of a DC level",
+    tests = {
+        "probe": test(
+            conditions = sweep("a0", q("0 1"), q("1 1")) * sweep("a1", q("0 1"), q("1 1")) * sweep("a2", q("0 1"), q("1 1")) * sweep("a3", q("0 1"), q("1 1")) * sweep("a4", q("0 1"), q("1 1")),
+            expect = [at_most(x0 + x1 + x2 + x3 + x4, q("6 m"), label = "case")],
         ),
-        (
-            "at_most(to(r().span_power, \"ym^16\") * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
-            "an exponent or a power of ten past range",
-        ),
-        (
-            "at_most(r().span ** 100, q(\"1 m\"), label = \"s\"),",
-            "an exponent is an integer from 1 to 99",
-        ),
-    ] {
-        let found = unit_probe_diagnostics("", refused);
-        assert!(
-            found.iter().any(|d| d.contains(want)),
-            "{refused}: expected {want:?}, got {found:?}"
-        );
-    }
-    // `p().unit_length` combined with `to(r().span, "m")` has only exact
-    // operands outside `to(...)`, so it evaluates in `nm` and refuses `um`.
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "between(p().unit_length + to(r().span, \"m\"), p().unit_length + to(r().span, \"m\"), q(\"1 um\"), label = \"l\"),"
-        ),
-        ["spec:12:99: l: a range's bounds are in one unit, not in nm and um"]
+    },
+)
+"#;
+    assert_eq!(diagnostics(BENCH, five_tables), Vec::<String>::new());
+    // Dimensional exponent overflow stays refused statically.
+    let overflow =
+        unit_probe_diagnostics("", "at_most(r().span ** 100, q(\"1 m\"), label = \"s\"),");
+    assert!(
+        overflow
+            .iter()
+            .any(|d| d.contains("an exponent is an integer from 1 to 99")),
+        "{overflow:?}"
     );
 }
 
@@ -4077,7 +4065,7 @@ fn a_list_of_numbers_is_read_of_the_block_alone_and_in_nm_where_integers_say() {
     let lists = "ledare.format_test.PdkLists";
     assert_eq!(
         read(lists, crate::expression::PDK, &["widths_nm", "#0"]),
-        Ok(("nm".to_string(), false))
+        Ok(("m".to_string(), false))
     );
     assert_eq!(
         read(lists, crate::expression::PDK, &["offsets_nm", "#-1"]),
@@ -5449,7 +5437,7 @@ fn a_spec_reads_the_pdks_descriptor() {
                 at_least(pdk().resistor_classes["poly_high"].min_width_nm, q("1 V"), label = "width")"#,
         ),
         [
-            "spec:33:76: width's value is in nm and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+            "spec:33:76: width's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     // A formula of the spec reads it, which an expectation reads.
@@ -5558,7 +5546,7 @@ fn an_exact_length_reads_as_a_quantity_of_length() {
                 at_least(p().unit_length, q("1 V"), label = "length")"#
         ),
         [
-            "spec:33:43: length's value is in nm and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+            "spec:33:43: length's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     // Whole, not by its fields.
