@@ -1416,7 +1416,10 @@ fn levels_come_before_the_objective_and_a_preference_after_it() {
         )
         .expect("solved");
     assert_eq!(values, terms(&[("a", 0), ("b", 10), ("c", 0)]));
-    assert_eq!(m.solves, 3);
+    // Lead 0 (-b) locks b = 10, which settles a = 0 and c >= 0; with Lead 0's
+    // point already at c = 0, cross-lead Settled skips both the objective and
+    // preference CP-SAT calls (1 solve total).
+    assert_eq!(m.solves, 1);
     // A preference alone, a as high as it can be, after an empty objective.
     let mut m = metric(&["a", "b", "c"], added_up());
     let values = m
@@ -1609,9 +1612,13 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
     // A narrowing stopped by its work limit, conflict limit, or budget names
     // the stop reason carried in `cpsat::Outcome` directly, independent of
     // the raw cumulative conflict count.
+    // 2a + 4b == 1 (as two opposite-sign inequalities) has no integer solution
+    // (GCD 2 does not divide 1) and is not a 2-variable unit equality, so the
+    // initial native `Solve` invokes CP-SAT (1 solve, positive work) before
+    // handing off to the stubbed narrowing.
     let rows = vec![
-        Row::new(&[("a", 1)], 5, None, "a past 5"),
-        Row::new(&[("a", -1)], -2, None, "a at most 2"),
+        Row::new(&[("a", 2), ("b", 4)], 1, None, "2a + 4b past 1"),
+        Row::new(&[("a", -2), ("b", -4)], -1, None, "2a + 4b at most 1"),
     ];
     for (outcome, conflicts, stopped) in [
         (
@@ -1642,7 +1649,7 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
             })),
             ..Answering::default()
         };
-        let mut m = answered(&["a"], rows.clone(), solver);
+        let mut m = answered(&["a", "b"], rows.clone(), solver);
         m.limits.conflicts = 5_000;
         let conflict = conflict_of(solved(&mut m, &[("a", 1)]));
         assert_eq!(
@@ -1669,7 +1676,7 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
     };
     assert_eq!(
         message(solved(
-            &mut answered(&["a"], rows.clone(), failing),
+            &mut answered(&["a", "b"], rows.clone(), failing),
             &[("a", 1)]
         )),
         "the metric solver failed: a narrowing fault: a fault of the solver, not \
@@ -1688,7 +1695,10 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
         ..Answering::default()
     };
     assert_eq!(
-        message(solved(&mut answered(&["a"], rows, holding), &[("a", 1)])),
+        message(solved(
+            &mut answered(&["a", "b"], rows, holding),
+            &[("a", 1)]
+        )),
         "the metric solver called the rows infeasible, but each group of them that shares \
          variables holds when asked again: a fault of the solver, not contradictory \
          geometry"
