@@ -388,17 +388,32 @@ fn past(d: &Dimensions, layer: &str) -> Result<i64> {
 /// it, whose end regions' straps are `left`'s and `right`'s: `d`'s, or as
 /// far apart as keeps those straps their layers' space, where they reach
 /// further.
+#[allow(clippy::too_many_arguments)]
 fn apart(
     tech: &Tech,
     least: LeastRows,
     d: &Dimensions,
     left: &Dimensions,
+    left_group: &Group,
     right: &Dimensions,
+    right_group: &Group,
 ) -> Result<i64> {
     let mut gap = d.gap;
     for layer in &d.straps {
         gap = gap
             .max(tech.drawn_space(layer, None, least)? + past(left, layer)? + past(right, layer)?);
+    }
+    let head_need = head_spacing(
+        tech,
+        least,
+        d,
+        left,
+        left_group,
+        Some((right, right_group)),
+        0,
+    )?;
+    if head_need > 0 {
+        gap = gap.max(minus(minus(head_need, left.end)?, right.end)?);
     }
     let even = 2 * tech.grid();
     Ok(ceil(gap, even)? * even)
@@ -1726,7 +1741,15 @@ fn drawn(
                 }
                 x = plus(
                     x,
-                    apart(tech, least, &d, &eff_dims[index - 1], &eff_dims[index])?,
+                    apart(
+                        tech,
+                        least,
+                        &d,
+                        &eff_dims[index - 1],
+                        previous,
+                        &eff_dims[index],
+                        group,
+                    )?,
                 )?;
             }
             let outer = match butt_found {

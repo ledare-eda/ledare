@@ -4049,4 +4049,75 @@ fn gate_head_enforces_marker_min_poly_width_and_keeps_diff_clearance() {
             odd_heads[1].x0 - odd_heads[0].x1
         );
     }
+
+    // Diffusion break (`/`) keeps class-specific gate-head poly spacing across
+    // the break (700 nm gates, 825 nm poly width, 1100 nm poly space).
+    {
+        let mut pdk_brk = descriptor("gf180mcuD");
+        let layout = pdk_brk.layout.get_or_insert_default();
+        layout.layers.push(Layer {
+            name: "mark_break_poly".into(),
+            gds: MessageField::some(GdsLayer {
+                layer: 218,
+                datatype: 0,
+                ..Default::default()
+            }),
+            min_width_nm: 500,
+            min_space_nm: 500,
+            ..Default::default()
+        });
+        layout.mos_markers.push(MosMarker {
+            layer: "mark_break_poly".into(),
+            diffusion_enclosure_nm: 200,
+            poly_enclosure_nm: 200,
+            layers: vec![MarkerLayer {
+                name: "poly".into(),
+                min_width_nm: 825,
+                min_space_nm: 1100,
+                ..Default::default()
+            }],
+            outside: ["diff", "poly", "nwell"]
+                .into_iter()
+                .map(|l| MarkerSpace {
+                    layer: l.into(),
+                    space_nm: 240,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let view = Tech::new(pdk_brk)
+            .expect("valid break-poly tech")
+            .under(["mark_break_poly"])
+            .unwrap();
+        let brk_pair = [
+            mk("M1", "d1", "g1", "s1", 700, 1),
+            mk("M2", "d2", "g2", "s2", 700, 1),
+        ];
+        let row_brk = mos::mos_row(
+            &view,
+            least_rows(),
+            &brk_pair,
+            &RowOptions {
+                marks: vec![mos::BREAK.into()],
+                widths: vec![1000],
+                single: vec!["g1".into(), "g2".into()],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        let mut brk_heads: Vec<Rect> = row_brk
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "poly" && s.rect.y1 <= 0)
+            .map(|s| s.rect)
+            .collect();
+        brk_heads.sort_by_key(|r| r.x0);
+        assert_eq!(brk_heads.len(), 2);
+        assert!(
+            brk_heads[1].x0 - brk_heads[0].x1 >= 1100,
+            "widened heads across `/` {brk_heads:?} must keep >= 1100 nm poly space, got {}",
+            brk_heads[1].x0 - brk_heads[0].x1
+        );
+    }
 }
