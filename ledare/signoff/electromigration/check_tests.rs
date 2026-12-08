@@ -1187,7 +1187,7 @@ fn unsafe_placement_names_conservatively_clear_child_holders() {
 
     for (label, placements) in [
         (
-            "slashed",
+            "slashed_with_prefix_sibling",
             vec![
                 Placement {
                     name: "A".to_string(),
@@ -1204,6 +1204,16 @@ fn unsafe_placement_names_conservatively_clear_child_holders() {
                     ..Default::default()
                 },
             ],
+        ),
+        (
+            "slashed_without_prefix_sibling",
+            vec![Placement {
+                name: "A/B".to_string(),
+                cell: "leaf".to_string(),
+                x: 0,
+                y: 0,
+                ..Default::default()
+            }],
         ),
         (
             "unnamed",

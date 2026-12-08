@@ -357,13 +357,20 @@ impl Flat {
             )));
         }
         let nets = Nets::with_modules(tree, 0, modules);
+        // Conservatively clear child attribution if any placement in the tree
+        // uses an empty name or contains '/' (forbidden by real circuits),
+        // skipping `inner` construction and lookup so synthetic slashed names
+        // without a matching prefix sibling do not fail with a KeyError.
+        let clear_held = has_unsafe_placement_name(tree);
         // Each instance of the top's nets, by its name, the last of a name.
         let mut inner: HashMap<&str, Nets> = HashMap::new();
-        for instance in &tree.cells()[0].instances {
-            inner.insert(
-                &instance.name,
-                Nets::with_modules(tree, instance.cell, modules),
-            );
+        if !clear_held {
+            for instance in &tree.cells()[0].instances {
+                inner.insert(
+                    &instance.name,
+                    Nets::with_modules(tree, instance.cell, modules),
+                );
+            }
         }
         let mut names: HashSet<Name> = HashSet::new();
         let mut name = |of: &str| -> Name {
@@ -387,7 +394,7 @@ impl Flat {
             });
             paths.push(path.to_string());
             local_nets.push(name(&message.net));
-            held.push(if path.is_empty() {
+            held.push(if clear_held || path.is_empty() {
                 (String::new(), String::new())
             } else {
                 let (instance, below) = path.split_once('/').unwrap_or((path, ""));
@@ -397,13 +404,6 @@ impl Flat {
                     .net(below, &message.net);
                 (instance.to_string(), net)
             });
-        }
-        // Conservatively clear child attribution if any placement in the tree
-        // uses an empty name or contains '/' (forbidden by real circuits).
-        if has_unsafe_placement_name(tree) {
-            for holder in &mut held {
-                *holder = (String::new(), String::new());
-            }
         }
         let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
         for placed in tree.placed(0, "") {

@@ -6475,7 +6475,10 @@ coordinate conversion overflows): `electromigration` records `child`, `field`,
 `local_shapes`, and `local_span` (for wire cross-sections, preserving
 `Section::exact_at` in exact integer inverse arithmetic as
 `at_floor_nm + at_rem / at_den` alongside `at_nm`) on `LayerCurrent.over` only
-(keeping `LayerCurrent.worst` compact), records `judged_figure` when the judged
+(keeping `LayerCurrent.worst` compact; when a tighter estimate override promotes
+a previously passing `LayerCurrent.worst` into `over` in
+`electromigration_reading.rs`, it carries no provenance atoms and therefore
+stays parent-owned conservatively), records `judged_figure` when the judged
 figure name differs from the named place's `figure`, uses the judged section/cut
 (and whole over-limit straight run) for provenance while keeping display fields
 on the named place, and records `shapes` on cut arrays too; `poly_currents` and
