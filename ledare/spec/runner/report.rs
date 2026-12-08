@@ -364,6 +364,11 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
                             kept,
                         )),
                         message,
+                        label: expectation.label.clone(),
+                        group_conditions: members
+                            .iter()
+                            .map(|&member| i32::try_from(member).unwrap_or(i32::MAX))
+                            .collect(),
                         ..Default::default()
                     });
                 }

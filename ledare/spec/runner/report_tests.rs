@@ -7167,6 +7167,17 @@ fn a_member_that_gives_no_value_fails_its_group_naming_its_point() {
     let condition = error.condition.as_option().expect("the group's");
     assert_eq!(condition.corner, "ss");
     assert!(!condition.vdd.is_set());
+    // Its expectation's label and its group's own conditions, by which a
+    // reader tells it from another expectation's error at the group.
+    assert_eq!(error.label, "spread");
+    let measured = &labelled(&found, "spread")[0].group.conditions;
+    assert_eq!(error.group_conditions.len(), measured.len());
+    assert!(
+        error.group_conditions.contains(&3),
+        "{:?}",
+        error.group_conditions
+    );
+    assert!(!measured.contains(&3), "{measured:?}");
 }
 
 #[test]

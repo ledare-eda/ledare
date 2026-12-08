@@ -344,4 +344,12 @@ message TestError {
   string test = 1;
   Condition condition = 2;
   string message = 3;
+  // Of the error of a group of the test's conditions, of an expectation that
+  // reads a reduction over them (`Measurement.group`): the label of the
+  // expectation held at the group, as the spec writes it, and the group's own
+  // conditions by the runner's indices (`Group.conditions`), by which a reader
+  // tells it from another expectation's error at the same group, whose
+  // condition is the same; empty of any other error.
+  string label = 4;
+  repeated int32 group_conditions = 5;
 }
