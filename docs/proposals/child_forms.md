@@ -10,8 +10,10 @@ with the user that day ([The user's direction](#the-users-direction)), and
 revised the same day after five reviews of #288, which read the simulator's side
 ([Where the code stands](#where-the-code-stands)). On 2026-12-08, Step 1's
 repository experiments ran on real blocks (downstream SAR ADC timing remains
-pending) and Step 2 was implemented in `ledare/toolbox/ngspice/compile`; Steps 3
-to 7 remain unbuilt ([Steps](#steps); [Open](#open), 1). It does not wait on
+pending), Step 2 was implemented in `ledare/toolbox/ngspice/compile`, and Step 3
+added `<name>_block_under_test_files` and `LedareBlockUnderTestFilesInfo` in
+`ledare/block_info.bzl` and `ledare/ledare.bzl`; Steps 4 to 7 remain unbuilt
+([Steps](#steps); [Open](#open), 1). It does not wait on
 [done/block_under_test_in_rust.md](done/block_under_test_in_rust.md), written
 the same day ([The splice](#the-splice)). The figures of this repository are of
 main `8d3e1dd98`; those of the downstream repository were read there on
@@ -596,8 +598,26 @@ network, good for gain and power and approximate for 12-bit settling.
    and
    [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator).
 
-3. **A block's files reach its parents.** The target of files by process, and
-   its provider. No check changes.
+3. **A block's files reach its parents** *(done on 2026-12-08)*. Added
+   `LedareBlockUnderTestFilesInfo` (`ledare/block_info.bzl`) and the `testonly`,
+   `manual` `<name>_block_under_test_files` target (`ledare/ledare.bzl`, listed
+   in `_VARIANT_TARGETS` of `ledare/sweep/sweep_parts.bzl`) on every
+   `ledare_block` and `ledare_variant` (plus the matching
+   `<name>_library_block_under_test_files` alias for unfinished and spec-less
+   blocks), with the block's visibility. Each target gathers
+   `RunnerPoolInfo.block_under_test` per process for schematic (`schematic`) and
+   post-layout (`extracted`) pools so building it executes only layout,
+   extraction, LVS, and `LedareBlockUnderTest` (zero `LedareSimulate`,
+   `LedareCompile`, or `LedareRunnerPlan` actions), and propagates effective
+   children's `LedareBlockUnderTestFilesInfo` (merging a variant's `children`
+   overrides over its base block's). Verified by analysis tests across
+   `ledare/tests/{known_failure_test,variant_test,estimates_test}` (covering
+   laid-out blocks, layoutless blocks/variants, spec-less blocks, cross-package
+   visibility, `testonly`, aliased children, and analysis refusals), real-block
+   analysis and decoded-proto tests in `framework_tests/private`, and
+   `bazel aquery` artifact-closure checks on `//blocks/inverter` and
+   `//blocks/buffer`. No existing check changes. Durable decision recorded in
+   [specs.md](../internal/decisions/specs.md#the-runner).
 
 4. **The attribute, the splice and the report.** `child_forms` on a variant
    without a layout, for extracted children, with its refusals; a child that

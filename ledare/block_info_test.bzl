@@ -5,7 +5,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_python//python:py_info.bzl", "PyInfo")
-load(":block_info.bzl", "LedareBlockInfo")
+load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo")
 load(":internal.bzl", "INTERNAL")
 load(":listing.bzl", "ESTIMATE_KINDS")
 
@@ -256,6 +256,87 @@ block_info_test = analysistest.make(
         # Dict from a kind of simulation that its spec checks leave out to
         # why.
         "unsimulated": attr.string_dict(),
+        # Short paths expected in OutputGroupInfo._validation when set.
+        "validations": attr.string_list(),
+    },
+)
+
+def _block_under_test_files_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[LedareBlockUnderTestFilesInfo]
+    asserts.equals(env, ctx.attr.block, info.block)
+    asserts.equals(env, ctx.attr.processes, info.processes)
+    asserts.equals(env, ctx.attr.has_spec, info.has_spec)
+    asserts.equals(env, ctx.attr.has_layout, info.has_layout)
+    asserts.equals(env, ctx.attr.carries_forms, info.carries_forms)
+    asserts.equals(env, ctx.attr.schematic, _short_paths(info.schematic))
+    asserts.equals(env, ctx.attr.extracted, _short_paths(info.extracted))
+    asserts.equals(
+        env,
+        ctx.attr.children,
+        {field: child.block for field, child in info.children.items()},
+    )
+    for field, child_target in ctx.attr.child_targets.items():
+        asserts.true(env, field in info.children, "%s has child `%s`" % (info.block, field))
+        if field in info.children:
+            asserts.equals(
+                env,
+                child_target[LedareBlockUnderTestFilesInfo],
+                info.children[field],
+                "%s's child `%s` carries its target's LedareBlockUnderTestFilesInfo" % (info.block, field),
+            )
+    expected_schematic = [info.schematic[pdk].short_path for pdk in info.processes if pdk in info.schematic]
+    expected_extracted = [info.extracted[pdk].short_path for pdk in info.processes if pdk in info.extracted]
+    asserts.equals(
+        env,
+        expected_schematic + expected_extracted,
+        [file.short_path for file in target[DefaultInfo].files.to_list()],
+        "%s's default files are its own block_under_test files alone" % target.label,
+    )
+    groups = target[OutputGroupInfo]
+    asserts.equals(
+        env,
+        expected_schematic,
+        [file.short_path for file in groups.schematic.to_list()],
+        "%s's schematic output group" % target.label,
+    )
+    asserts.equals(
+        env,
+        expected_extracted,
+        [file.short_path for file in groups.extracted.to_list()],
+        "%s's extracted output group" % target.label,
+    )
+    if ctx.attr.validations:
+        has_validation = hasattr(groups, "_validation")
+        asserts.true(env, has_validation, "%s has _validation output group" % target.label)
+        if has_validation:
+            actual = [file.short_path for file in groups._validation.to_list()]
+            for expected in ctx.attr.validations:
+                asserts.true(env, expected in actual, "%s's _validation contains %s (got %s)" % (target.label, expected, actual))
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a block's or variant's
+# `name_block_under_test_files`, returns the expected
+# `LedareBlockUnderTestFilesInfo` and exposes only its own `block_under_test`
+# files in `DefaultInfo` and its `schematic`/`extracted` output groups.
+block_under_test_files_test = analysistest.make(
+    _block_under_test_files_test_impl,
+    attrs = {
+        "block": attr.string(mandatory = True),
+        "carries_forms": attr.bool(default = False),
+        # Optional dict from child field to child's `<child>_block_under_test_files`
+        # target, verifying provider equality.
+        "child_targets": attr.string_keyed_label_dict(providers = [LedareBlockUnderTestFilesInfo]),
+        # Expected dict from effective child field to child's `block` label.
+        "children": attr.string_dict(),
+        # Expected dict from process to extracted `block_under_test.binpb` short path.
+        "extracted": attr.string_dict(),
+        "has_layout": attr.bool(mandatory = True),
+        "has_spec": attr.bool(mandatory = True),
+        "processes": attr.string_list(mandatory = True),
+        # Expected dict from process to schematic `block_under_test.binpb` short path.
+        "schematic": attr.string_dict(),
         # Short paths expected in OutputGroupInfo._validation when set.
         "validations": attr.string_list(),
     },

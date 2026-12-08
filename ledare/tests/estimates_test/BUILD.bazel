@@ -5,7 +5,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
@@ -866,6 +866,64 @@ block_info_test(
     spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/parent_verification_hooks_spec.binpb",
     symmetry_stages = 3,
     target_under_test = ":parent_plain_child",
+)
+
+# `parent_plain_child` overrides `resistor` to `:resistor`, so its
+# `block_under_test_files` carries `:resistor`'s provider in place of its
+# base block's `:resistor_overridden`, and no extracted files (`layout = False`).
+block_under_test_files_test(
+    name = "parent_plain_child_block_under_test_files_test",
+    block = "//ledare/tests/estimates_test:parent_plain_child",
+    child_targets = {"resistor": ":resistor_block_under_test_files"},
+    children = {"resistor": "//ledare/tests/estimates_test:resistor"},
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/estimates_test/parent_plain_child_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":parent_plain_child_block_under_test_files",
+)
+
+# Aliased child: declaring `<alias>_block_under_test_files` beside an aliased
+# child (with visibility to `//ledare:__pkg__`) lets a parent variant resolve
+# that child's `LedareBlockUnderTestFilesInfo` through the alias.
+alias(
+    name = "resistor_alias",
+    actual = ":resistor",
+)
+
+[
+    alias(
+        name = "resistor_alias" + suffix,
+        actual = ":resistor" + suffix,
+        tags = ["manual"] if suffix == "_block_under_test_files" else [],
+        visibility = ["//ledare:__pkg__"],
+    )
+    for suffix in [
+        "_block_under_test_files",
+        "_schematic",
+        "_schematic_circuits",
+        "_schematic_views",
+    ]
+]
+
+ledare_variant(
+    name = "parent_aliased_child",
+    block = ":parent",
+    children = {"resistor": ":resistor_alias"},
+    layout = False,
+    processes = ["gf180mcuD"],
+)
+
+block_under_test_files_test(
+    name = "parent_aliased_child_block_under_test_files_test",
+    block = "//ledare/tests/estimates_test:parent_aliased_child",
+    child_targets = {"resistor": ":resistor_block_under_test_files"},
+    children = {"resistor": "//ledare/tests/estimates_test:resistor"},
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/estimates_test/parent_aliased_child_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":parent_aliased_child_block_under_test_files",
 )
 
 # What a variant's child must be, each refused by the rule of a variant's

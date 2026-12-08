@@ -3,7 +3,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests")
@@ -662,6 +662,32 @@ fails_to_build_test(
     name = "unspecified_library_test",
     message = "target '//ledare/tests/variant_test:unspecified_library' is not visible from",
     target_under_test = ":unspecified_library_user",
+)
+
+# `name_block_under_test_files` carries the block's own visibility: `sized`'s
+# is visible here, while `sized_undrawn`'s (visible only to known_failure_test)
+# is refused.
+block_under_test_files_test(
+    name = "sized_wide_block_under_test_files_test",
+    block = "//ledare/tests/variant_test/elsewhere:sized_wide",
+    extracted = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_postlayout_simulations/block_under_test.binpb"},
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":sized_wide_block_under_test_files",
+)
+
+filegroup(
+    name = "sized_undrawn_but_files_user",
+    srcs = ["//ledare/tests/variant_test:sized_undrawn_block_under_test_files"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sized_undrawn_but_files_visibility_test",
+    message = "target '//ledare/tests/variant_test:sized_undrawn_block_under_test_files' is not visible from",
+    target_under_test = ":sized_undrawn_but_files_user",
 )
 
 # The lines of its targets' tables that each case is about, as the

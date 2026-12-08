@@ -25,6 +25,7 @@ visibility(["//ledare/..."])
 _VARIANT_TARGETS = [
     "",
     "bench_scenes_test",
+    "block_under_test_files",
     "cells",
     "check_imports_test",
     "children_libraries",
