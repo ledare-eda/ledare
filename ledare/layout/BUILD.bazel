@@ -1330,6 +1330,17 @@ py_test(
     ],
 )
 
+py_library(
+    name = "mos_markers_fixture",
+    testonly = True,
+    srcs = ["mos_markers_fixture.py"],
+    deps = [
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    ],
+)
+
 py_test(
     name = "mos_markers_ledger_test",
     size = "small",
@@ -1338,6 +1349,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":cells",
+        ":mos_markers_fixture",
         "//ledare:runfiles",
         "//ledare/layout/devices",
         "//ledare/pdk",
@@ -1375,6 +1387,9 @@ py_test(
     data = [":layout_rust_sources"],
     python_version = PYTHON_VERSION,
     deps = [
+        ":cells",
+        ":mos_markers_fixture",
+        "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",

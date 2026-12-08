@@ -22,6 +22,11 @@ import unittest
 from pathlib import Path
 from typing import NamedTuple
 
+from ledare.layout.mos_markers_fixture import (
+    gf180_dualgate_fixture as _gf180_dualgate_fixture,
+)
+from ledare.layout.tech import Tech
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 
@@ -232,6 +237,8 @@ INVENTORY: dict[str, InventoryEntry] = {
         reads=frozenset(
             {
                 ("dynamic_enclosure", "*", "*"),
+                ("dynamic_layer_dim",),
+                ("dynamic_pair_space", "*"),
                 ("dynamic_space",),
                 ("dynamic_width",),
             }
@@ -363,6 +370,10 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="base view (metal statements only)",
         reads=frozenset({("dynamic_space",), ("dynamic_width",)}),
     ),
+    "ledare/layout/stick/frontend/facts.rs": InventoryEntry(
+        view="base view (stick frontend layer/cut facts for routing & statements)",
+        reads=frozenset({("dynamic_layer_dim",)}),
+    ),
 }
 
 _TECH_METHODS = (
@@ -479,9 +490,20 @@ def _string_literal(expr: str) -> str | None:
 def scan_rust_reads(source: str) -> set[ReadKind]:
     """Scan Rust `source` for every read of a marker-changeable figure."""
     text = _strip_rust_comments(source)
-    has_min_width = bool(re.search(r"\.\s*min_width_nm\b", text))
-    has_min_space = bool(re.search(r"\.\s*min_space_nm\b", text))
+    has_min_width = bool(re.search(r"\bmin_width_nm\b", text))
+    has_min_space = bool(re.search(r"\bmin_space_nm\b", text))
     reads: set[ReadKind] = set()
+    if re.search(r"(?<!\.)\.\s*rules\b(?!\s*\()", text):
+        if re.search(r"\bspace_nm\b", text):
+            reads.add(("dynamic_pair_space", "*"))
+        if re.search(r"\benclosure_nm\b", text):
+            reads.add(("dynamic_enclosure", "*", "*"))
+        if re.search(r"\bextension_nm\b", text):
+            reads.add(("dynamic_extension", "*", "*"))
+    if re.search(r"(?<!\.)\.\s*layers\b(?!\s*\()", text) and (
+        has_min_width or has_min_space
+    ):
+        reads.add(("dynamic_layer_dim",))
     for match in _CALL_RE.finditer(text):
         if match.group(4) == "uncontacted_nm":
             reads.add(("uncontacted_nm",))
@@ -687,39 +709,6 @@ def _all_admitted_figures() -> set[Figure]:
     return figures
 
 
-def _gf180_dualgate_fixture() -> pdk_pb2.Pdk:
-    descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(pdk_testing.load("gf180mcuD").descriptor)
-    marker = descriptor.layout.mos_markers.add()
-    marker.layer = "dualgate"
-    for name, width, space in (
-        ("diff", 300, 360),
-        ("tap", 300, 360),
-        ("poly", 200, 0),
-        ("nwell", 0, 1700),
-    ):
-        ml = marker.layers.add()
-        ml.name = name
-        ml.min_width_nm = width
-        ml.min_space_nm = space
-    for a, b, space, enc in (
-        ("poly", "diff", 300, None),
-        ("poly", "tap", 300, None),
-        ("tap", "diff", 360, None),
-        ("diff", "tap", 360, None),
-        ("nwell", "diff", 600, 600),
-        ("nwell", "tap", 160, 160),
-    ):
-        r = marker.rules.add()
-        r.layer = a
-        r.other = b
-        r.space_nm = space
-        if enc is not None:
-            r.enclosure_nm = enc
-    marker.uncontacted_nm = 400
-    return descriptor
-
-
 class MarkerFiguresInventoryTest(unittest.TestCase):
     """Holds the inventory of layout modules reading marker-changeable figures."""
 
@@ -735,8 +724,10 @@ class MarkerFiguresInventoryTest(unittest.TestCase):
                     check_inventory(sources, changed, check_stale=False), []
                 )
 
-        # Dualgate fixture changed figures.
-        dualgate_changed = marker_changed_figures(_gf180_dualgate_fixture())
+        # Dualgate fixture builds a valid Tech view and matches the ledger fixture.
+        dualgate_descriptor = _gf180_dualgate_fixture()
+        Tech(pdk_lib.Pdk(dualgate_descriptor)).of_class("thick_oxide")
+        dualgate_changed = marker_changed_figures(dualgate_descriptor)
         self.assertIn(("pair_space", "diff", "poly"), dualgate_changed)
         self.assertIn(("layer_space", "nwell"), dualgate_changed)
         self.assertIn(("uncontacted_nm",), dualgate_changed)
@@ -809,6 +800,27 @@ class MarkerFiguresInventoryTest(unittest.TestCase):
                     "}"
                 ),
                 "('layer_width', 'poly')",
+            ),
+            (
+                "destructured_layer_binding",
+                (
+                    "fn f(tech: &Tech) -> Result<i64, Error> {\n"
+                    '    let Layer { min_width_nm, .. } = tech.layer("poly")?;\n'
+                    "    Ok(*min_width_nm)\n"
+                    "}"
+                ),
+                "('layer_width', 'poly')",
+            ),
+            (
+                "raw_layout_rules_space",
+                (
+                    "fn f(tech: &Tech) -> Option<i64> {\n"
+                    "    tech.pdk().layout.rules.iter()\n"
+                    '        .find(|r| r.layer == "poly" && r.other == "diff")\n'
+                    "        .and_then(|r| r.space_nm)\n"
+                    "}"
+                ),
+                "('dynamic_pair_space', '*')",
             ),
         ):
             with self.subTest(case=label):
