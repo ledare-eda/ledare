@@ -4793,37 +4793,43 @@ base block in another package).
 `//ledare/spec/dut:splice`) after `LedareBlockUnderTest`, keeping targets
 without `child_forms` byte-for-byte unchanged.** In
 `ledare/spec/simulation.bzl`, when `LedareBlockInfo.carries_forms` is false the
-pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` as before;
-when true, `LedareBlockUnderTest` writes `block_under_test_schematic.binpb` and
+pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` as before
+(with no `splice` executable dependency on plain or post-layout pools); when
+true, `LedareBlockUnderTest` writes `block_under_test_schematic.binpb` and
 `LedareSplice` combines it with the parent's `<name>_<pdk>_declarations.binpb`
 (carried on `LedareCircuitInfo.declarations`) and each stated child's
-`LedareBlockUnderTestFilesInfo.extracted[pdk]` into `block_under_test.binpb`
-(exposed as `RunnerPoolInfo.block_under_test` and fed to `spec_runner`).
-`LedareSplice` swaps only top-module instances whose `Declarations` field
-(`Instance.child`) matches a stated field (recording unplaced fields as
-`unplaced: true`), verifies each swapped instance's module matches the child's
-`schematic.top` and port set, adds the child's `dut.modules` and `annotated`
-(including `places` so `bench_view::op::snapshot` joins extracted cards to
-schematic devices), drops unreachable modules and annotations, enforces
-one-name-one-module equality on both `Module` and `Annotated` across retained
-parent sub-modules and placed children, clears the spliced top's `intents` (so
-axis-mounted extracted children and mixed-form pairs pass `validate`, while
-floating-gate checks remain on the source schematic), checks cycles and ASCII
-case clashes, re-hashes and renames only the spliced top (`<base>_<12-hex>`),
-and canonicalizes the package. For stress estimates on PDKs such as `gf180mcuD`,
-it checks that every MOSFET-bearing placed child (`chosen.fingers > 0`, ignoring
-passive-only children) agrees on the same estimate choice, aggregates
-placement-weighted `fingers` and sorted unique `ChosenStress.children`, and
-merges `StressCoefficients`. The spliced `SpecReport` keeps
-`netlist == SCHEMATIC` (no own LVS), records each stated field in
-`SpecReport.child_forms` (`ChildForm`: field, target, form, module, passing LVS
-cell and GDS SHA-256, child resting lines, and unplaced status) and populates
-`SpecReport.resting` with the child-forms headline and `<field>: ...` child
-lines (retaining the parent's schematic `"without ..."` resting lines only when
-schematic MOSFETs remain in the spliced netlist). Shard merges refuse differing
-`child_forms` (`ledare/spec/merges.rs`); `ledare/spec/words.rs` attributes
-child-owned `ChosenStress` entries to the children's exceptions files (skipping
-parent-exception zero-finger and `own_scale == 1.0` checks in
+`LedareBlockUnderTestFilesInfo.extracted[pdk]` (carrying its
+repository-qualified label when outside the main repository) into
+`block_under_test.binpb` (exposed as `RunnerPoolInfo.block_under_test` and fed
+to `spec_runner`). `LedareSplice` swaps only top-module instances whose
+`Declarations` field (`Instance.child`) matches a stated field (recording
+unplaced fields as `unplaced: true`), verifies each swapped instance's module
+matches the child's `schematic.top` and port set, adds the child's `dut.modules`
+and `annotated` (including `places` so `bench_view::op::snapshot` joins
+extracted cards to schematic devices), drops unreachable modules and
+annotations, enforces one-name-one-module equality on both `Module` and
+`Annotated` across retained parent sub-modules and placed children, clears the
+spliced top's `intents` (so axis-mounted extracted children and mixed-form pairs
+pass `validate`, while floating-gate checks remain on the source schematic),
+checks cycles and ASCII case clashes, re-hashes and renames only the spliced top
+(`<base>_<12-hex>`), and canonicalizes the package. For stress estimates on PDKs
+such as `gf180mcuD`, it checks the `Annotated.stress_scale` actually emitted
+onto reachable `Cards` modules containing PDK device-class MOSFET `X` cards
+(matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child with zero
+eligible fingers still enforces scale agreement while passive-only children are
+ignored), compares `ChosenStress` by effective numeric scale (so default 1 and
+explicit 1 match, normalizing merged `own_scale` to `0.0` when default 1 is
+present), aggregates placement-weighted `fingers` and sorted unique
+`ChosenStress.children`, and merges `StressCoefficients`. The spliced
+`SpecReport` keeps `netlist == SCHEMATIC` (no own LVS), records each stated
+field in `SpecReport.child_forms` (`ChildForm`: field, target, form, module,
+passing LVS cell and GDS SHA-256, child resting lines, and unplaced status) and
+populates `SpecReport.resting` with the child-forms headline and `<field>: ...`
+child lines (retaining the parent's schematic `"without ..."` resting lines only
+when schematic MOSFETs remain in the spliced netlist). Shard merges refuse
+differing `child_forms` (`ledare/spec/merges.rs`); `ledare/spec/words.rs`
+attributes child-owned `ChosenStress` entries to the children's exceptions files
+(skipping parent-exception zero-finger and `own_scale == 1.0` checks in
 `estimate_problems` while keeping every netlisted and read-back check), prints
 indented `resting` lines in `print_summary` when
 `!report.child_forms.is_empty()` (leaving plain targets unchanged), and

@@ -1534,12 +1534,13 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             if field not in child_files:
                 fail("%s: child_forms names unknown child field `%s` of %s" % (ctx.label, field, info.block))
             found_child = child_files[field]
+            child_target = str(found_child.label) if found_child.label.repo_name else "//%s:%s" % (found_child.label.package, found_child.label.name)
             if pdk not in found_child.processes:
                 fail("%s: child_forms states %r for child `%s` (%s), which is not on %s (only on %s)" % (
                     ctx.label,
                     form,
                     field,
-                    found_child.block,
+                    child_target,
                     pdk,
                     ", ".join(found_child.processes),
                 ))
@@ -1548,7 +1549,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
                     fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but it has no extracted block under test there" % (
                         ctx.label,
                         field,
-                        found_child.block,
+                        child_target,
                         pdk,
                     ))
                 child_but = found_child.extracted[pdk]
@@ -1557,9 +1558,9 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
                     ctx.label,
                     form,
                     field,
-                    found_child.block,
+                    child_target,
                 ))
-            splice_args.append("--child=%s|%s|%s|%s" % (field, form, found_child.block, child_but.path))
+            splice_args.append("--child=%s|%s|%s|%s" % (field, form, child_target, child_but.path))
             splice_inputs.append(child_but)
         splice_args.append("--out=" + block.path)
         if not ctx.attr.splice:

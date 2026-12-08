@@ -6101,18 +6101,19 @@ def _ledare_variant_impl(
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int, or 0, the default, for its block's" % (name, simulation_stages))
 
     # `_sweep_variant` and `_manual_variant`, which inherit these, have None
-    # for each omitted attribute.
+    # for each omitted attribute. Default only `None` so explicit invalid
+    # values such as `shard_count = 0` are still rejected downstream.
     layout = True if layout == None else layout
-    parameters_files = parameters_files or {}
-    requirements_files = requirements_files or {}
-    processes = processes or []
-    unfinished = unfinished or []
-    unsimulated = unsimulated or {}
-    size = size or "small"
-    shard_count = shard_count or 1
-    inherit_estimates = bool(inherit_estimates)
-    children = children or {}
-    clear = clear or []
+    parameters_files = {} if parameters_files == None else parameters_files
+    requirements_files = {} if requirements_files == None else requirements_files
+    processes = [] if processes == None else processes
+    unfinished = [] if unfinished == None else unfinished
+    unsimulated = {} if unsimulated == None else unsimulated
+    size = "small" if size == None else size
+    shard_count = 1 if shard_count == None else shard_count
+    inherit_estimates = False if inherit_estimates == None else inherit_estimates
+    children = {} if children == None else children
+    clear = [] if clear == None else clear
     for path in clear:
         if not path or [found for found in path.split(".") if not found]:
             fail("clear: %s clears %s, which isn't a path of field names joined by `.`, as \"tail.w\"" % (name, json.encode(path)))

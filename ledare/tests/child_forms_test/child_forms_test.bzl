@@ -4,7 +4,7 @@
 """Analysis tests for `child_forms` pool splice actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//ledare:block_info.bzl", "LedareBlockInfo")
+load("//ledare:block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:spec_check_test.bzl", "all_actions", "pool_actions")
 
@@ -27,6 +27,39 @@ without_spec = rule(
     implementation = _without_spec_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    },
+)
+
+def _with_external_child_label_impl(ctx):
+    """Clones a parent's providers with one child's label rewritten to an external repo."""
+    ext_label = Label(ctx.attr.child_label)
+    block_fields = _fields(ctx.attr.block[LedareBlockInfo])
+    children = dict(block_fields["children"])
+    child = _fields(children[ctx.attr.field])
+    child_info = _fields(child["info"])
+    child_info["label"] = ext_label
+    child["info"] = LedareBlockInfo(**child_info)
+    children[ctx.attr.field] = struct(**child)
+    block_fields["children"] = children
+
+    files_fields = _fields(ctx.attr.files[LedareBlockUnderTestFilesInfo])
+    child_files = dict(files_fields["children"])
+    entry = _fields(child_files[ctx.attr.field])
+    entry["label"] = ext_label
+    child_files[ctx.attr.field] = LedareBlockUnderTestFilesInfo(**entry)
+    files_fields["children"] = child_files
+    return [
+        LedareBlockInfo(**block_fields),
+        LedareBlockUnderTestFilesInfo(**files_fields),
+    ]
+
+with_external_child_label = rule(
+    implementation = _with_external_child_label_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "child_label": attr.string(mandatory = True),
+        "field": attr.string(mandatory = True),
+        "files": attr.label(mandatory = True, providers = [LedareBlockUnderTestFilesInfo]),
     },
 )
 
