@@ -5,12 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: declarative construction catalogues chosen by the lowering
 
-Status: proposed on 2026-12-07 (revised on 2026-12-08) against `main`, following
+Status: proposed on 2026-12-07 (decided on 2026-12-08) against `main`, following
 [shared_via_any_offset.md](shared_via_any_offset.md) (moved to `done/` by PR
 #320), [frame_fill.md](frame_fill.md), and the exact 128-bit bound propagation
-landed in PR #312 (`bfad44e52`). Implementation waits for the in-flight lowering
-speedup work (`cpsat.cc` exact simplification) and PR #320 to land; the
-remaining [open decisions](#open) are for the user before Step 0 starts.
+landed in PR #312 (`bfad44e52`). Design choices are recorded in
+[Decided](#decided); Step 0 starts once the in-flight lowering speedup work
+(`cpsat.cc` exact simplification) and PR #320 land on `main`.
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -179,12 +179,13 @@ specified declaratively by four parts:
      unconstrained end of `W`, minimizing wirelength pulls `W.left`/`W.right`
      tight to the active outermost via while still allowing bounded free-end
      overhang when min-area requires it.
-   - **2-join-only wires without a `wire_layer` export:** the entire connection
-     lives inside the site. Where no external stop or `wire_layer` export needs
-     `m2`, single-layer `m1` direct/reach alternatives avoid going up through
-     two vias and remove the short-wire `m2` min-area failure mode altogether
-     ([Open](#open), 1), while `two_vias` carries its `m2` bridge with bounded
-     overhang.
+   - **2-join-only wires without a `wire_layer` export or `width`:** the entire
+     connection lives inside the site. When no other stop, `wire_layer` export,
+     or `wire_layer` `width` requires `m2`, `aligned` and `reach` connect
+     directly on `m1` (zero vias, avoiding short-wire `m2` min-area altogether),
+     while `two_vias` carries its `m2` bridge with bounded overhang as a
+     fallback whenever an `m1` crossing blocks the direct bridge
+     ([Decided](#decided)).
    - **Via-naming statements (`cuts`, `no_end_pads(at=...)`, `Within`,
      `SpatialOrder`):** in `two_vias`, `upper_via` and `lower_via` bind to
      distinct vias; in single-via alternatives, both bind to the shared via.
@@ -249,11 +250,12 @@ specified declaratively by four parts:
 
 The catalogue is **100 % framework-owned and PDK-independent**, living in
 `ledare/layout/routing/` beside `graph.proto` (`constructions.proto`,
-`constructions.txtpb` or checked Rust `const`s per [Open](#open), 3, and
-`constructions.rs` for instantiation and structural tests). Expansion
-instantiates a symbolic family into a concrete `Graph.Site` by substituting
-names and filtering design-intent preconditions; the lowering reads **only**
-`Graph.sites` and never depends on Stick family names.
+`constructions.txtpb` parsed from that proto, and `constructions.rs` for
+instantiation and structural validation of slot/node IDs and symmetry
+involutions). Expansion instantiates a symbolic family into a concrete
+`Graph.Site` by substituting names and filtering design-intent preconditions;
+the lowering reads **only** `Graph.sites` and never depends on Stick family
+names.
 
 Sketch of `opposing_joins_on_track` (zero PDK numbers):
 
@@ -522,15 +524,15 @@ lowering:
      `Export` (included in exported pin geometry when it supplies required
      landing area).
 
-3. **Interval `access_lane` (optional / staged, lifting `one_place`):**
+3. **Interval `access_lane` (deferred to Step 5, lifting `one_place`):**
 
    - Extend `graph_rows::access_lane` from `low_x == high_x` to an on-grid
      interval `[low_x, high_x]` (reserving
      `[low_x + landing.x0, high_x + landing.x1]` in `lane_metal`, bounding the
      escape's `x` within `[low_x, high_x]`, and checking `envelope` via x-reach
      honestly). Reserving the full strip is conservative when an obstacle clips
-     only one side of a wide window; Step 1 vs. Step 5 staging is in
-     [Open](#open), 2.
+     only one side of a wide window; deferred to Step 5 to keep the initial
+     vertical slice smaller ([Decided](#decided)).
 
 ### 4. Failure explanation across disjunctions
 
@@ -714,8 +716,8 @@ baseline). Nothing touches `stick/expansion/` until Steps 0–3 pass.
 
 1. **Generalize lowering primitives.** Introduce validated `CopperGroup`
    (whole-group connectivity, `room_targets` unioning, connected-union min-area)
-   and bounded free-end overhang; optionally include interval `access_lane`
-   ([Open](#open), 2). All existing block goldens stay unchanged.
+   and bounded free-end overhang (deferring interval `access_lane` to Step 5).
+   All existing block goldens stay unchanged.
 
 2. **`Graph.sites`, `Decision.site_choices`, joint `decide`, open-site rooms,
    and disjunctive failure explanation.** Land optional per-row enforcement in
@@ -749,26 +751,31 @@ baseline). Nothing touches `stick/expansion/` until Steps 0–3 pass.
    (`m2 -> m3`+), rail-end/strap joins (`frame_fill.md` Step 5b), and local m1
    jogs.
 
-## Open
+## Decided
 
-Remaining decisions for the user before Step 0 begins (objective tie-break is
-settled as `aligned` > `two_vias` > `reach` with electrical/matching intent
-gating eligibility, and Step 0 waits for the in-flight lowering speedup work and
-PR #320):
+Design choices settled on 2026-12-08:
 
-1. **2-join-only wires without a `wire_layer` export.** Should `aligned` and
-   `reach` on a 2-join-only wire with no other stops or `m2` export connect
-   directly on `m1` (zero vias, avoiding short `m2` min-area altogether) beside
-   the `two_vias` alternative, or keep an `m2` track with bounded free-end
-   overhang in every alternative?
-2. **Scope of Step 1 lowering primitives.** Include interval `access_lane`
-   (lifting `one_place` for wider windows) in Step 1 alongside `CopperGroup` and
-   bounded free-end overhang, or defer interval `access_lane` to Step 5 to keep
-   the first vertical slice smaller?
-3. **Catalogue storage.** Store construction family specs as `.txtpb` data files
-   parsed from `constructions.proto` (consistent with Ledare's protobuf
-   convention) or as Rust `const` definitions checked against the same proto
-   schema?
+1. **Objective tie-break:** after single cuts, line ends, `rows_between`,
+   `lengths`, wirelength, and bounded reach, prefer `aligned` > `two_vias` >
+   `reach` (using `reach` whenever it wins on feasibility, cuts, height, or
+   wirelength, and preferring `two_vias` on an exact tie for clean `m1` and
+   lower per-via current), with electrical/matching intent gating eligibility
+   directly.
+2. **2-join-only wires without an `m2` export or `width`:** allow `aligned` and
+   `reach` to connect directly on `m1` (zero vias, avoiding short `m2` min-area
+   altogether), alongside `two_vias` + bounded overhang whenever an `m1`
+   crossing blocks the direct bridge.
+3. **Scope of Step 1 lowering primitives:** keep Step 1 focused on `CopperGroup`
+   and bounded free-end overhang; defer interval `access_lane` to Step 5 so the
+   first vertical slice stays smaller.
+4. **Catalogue storage:** store family specs as `.txtpb` files parsed from
+   `constructions.proto` (matching Ledare's protobuf data convention), with unit
+   tests checking slot/node IDs and symmetry involutions.
+5. **Sequencing and `stick_pin`:** wait for the in-flight lowering speedup work
+   (`cpsat.cc` exact simplification) and PR #320 before starting Step 0, and
+   re-evaluate retiring `stick_pin` (plus solver-steering `cuts = "two_x"` /
+   `"two_y"` and `cut_choices("heuristic")`) once Step 4 and the lowering
+   speedups land.
 
 ## Rejected
 
