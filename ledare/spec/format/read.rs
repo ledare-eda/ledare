@@ -18,6 +18,8 @@
 //! reason are prose, a `"..."` string or a `"""` block read as its words
 //! (prose.rs); any other string is a `"..."` string.
 
+use std::collections::BTreeSet;
+
 use buffa::{EnumValue, MessageField};
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{
@@ -34,9 +36,10 @@ use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
     DcState, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
     FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
-    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
-    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
-    argument, axis, element, expectation, formula, label, measure, source, wire_step,
+    MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points, Pulse, Pwl, PwlPoint,
+    Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance,
+    Wire, WireStep, argument, axis, element, expectation, formula, label, measure, source,
+    wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -2384,6 +2387,14 @@ impl<'t> Reader<'t> {
             },
             other => return self.fail(other.range(), is),
         };
+        if word == "points" {
+            let points = self.points(call)?;
+            return Some(Axis {
+                place: self.place(call.range()).into(),
+                kind: Some(axis::Kind::Points(Box::new(points))),
+                ..Default::default()
+            });
+        }
         let bound = self.bind(call, &signature(0, usize::MAX, &[]))?;
         let kind = match word {
             "corners" | "passive_corners" => {
@@ -2471,6 +2482,132 @@ impl<'t> Reader<'t> {
             }
             .into(),
             values: read,
+            ..Default::default()
+        })
+    }
+
+    /// An axis of the block's own whose points assign several values at once,
+    /// `points("transition", columns = ["before", "after"], rows = [[q("0 1"),
+    /// q("7 1")], ...])`: its name, a string, as a sweep's; `columns`, a
+    /// non-empty list of distinct column names; and `rows`, a non-empty list
+    /// of rows, each a list of one quantity written in place per column.
+    fn points(&mut self, call: &ExprCall) -> Option<Points> {
+        const POINTS: Signature = signature(1, 1, &[("columns", true), ("rows", true)]);
+        let bound = self.bind(call, &POINTS)?;
+        let (name, name_range) = self.string(bound.positional[0], "an axis's name")?;
+        let mut ok = true;
+        if let Some(why) = names::axis_refusal(&name) {
+            self.error(name_range, why);
+            ok = false;
+        }
+        let columns_expr = bound.keyword("columns").expect("required keyword");
+        let rows_expr = bound.keyword("rows").expect("required keyword");
+        let mut columns = Vec::new();
+        let mut columns_ok = true;
+        match columns_expr {
+            Py::List(list) if list.elts.is_empty() => {
+                self.error(list.range, names::POINTS_COLUMNS_EMPTY);
+                ok = false;
+                columns_ok = false;
+            }
+            Py::List(list) => {
+                let mut seen = BTreeSet::new();
+                for item in &list.elts {
+                    let Some((col, range)) = self.string(item, "a column's name") else {
+                        ok = false;
+                        columns_ok = false;
+                        continue;
+                    };
+                    if let Some(why) = names::column_refusal(&col) {
+                        self.error(range, why);
+                        ok = false;
+                    }
+                    if !seen.insert(col.clone()) {
+                        self.error(range, names::points_column_twice(&col));
+                        ok = false;
+                    }
+                    columns.push(Reference {
+                        name: col,
+                        place: self.place(range).into(),
+                        ..Default::default()
+                    });
+                }
+            }
+            other => {
+                self.error(
+                    other.range(),
+                    "points' columns is a list of strings, as columns = [\"before\", \"after\"]",
+                );
+                ok = false;
+                columns_ok = false;
+            }
+        }
+        let col_names: Vec<&str> = columns.iter().map(|c| c.name.as_str()).collect();
+        let mut rows = Vec::new();
+        match rows_expr {
+            Py::List(list) if list.elts.is_empty() => {
+                self.error(list.range, names::POINTS_ROWS_EMPTY);
+                ok = false;
+            }
+            Py::List(list) => {
+                for (row_index, item) in list.elts.iter().enumerate() {
+                    let Py::List(row_list) = item else {
+                        self.error(
+                            item.range(),
+                            "each row of points is a list of quantities written in place, as [q(\"0 1\"), q(\"7 1\")]",
+                        );
+                        ok = false;
+                        continue;
+                    };
+                    if columns_ok && row_list.elts.len() != columns.len() {
+                        self.error(
+                            row_list.range,
+                            names::points_row_len(
+                                &name,
+                                row_index + 1,
+                                row_list.elts.len(),
+                                &col_names,
+                            ),
+                        );
+                        ok = false;
+                    }
+                    let mut values = Vec::new();
+                    for value in &row_list.elts {
+                        let Some(expression) = self.expression(value, false) else {
+                            ok = false;
+                            continue;
+                        };
+                        if let Err((at, why)) = expression::written_quantity(&expression) {
+                            self.diagnostics.push(Diagnostic::new(self.file, at, why));
+                            ok = false;
+                            continue;
+                        }
+                        values.push(expression);
+                    }
+                    rows.push(PointRow {
+                        values,
+                        place: self.place(row_list.range).into(),
+                        ..Default::default()
+                    });
+                }
+            }
+            other => {
+                self.error(
+                    other.range(),
+                    "points' rows is a list of rows, each a list of quantities written in place, as rows = [[q(\"0 1\"), q(\"7 1\")]]",
+                );
+                ok = false;
+            }
+        }
+        ok.then(|| Points {
+            name: Reference {
+                name,
+                place: self.place(name_range).into(),
+                ..Default::default()
+            }
+            .into(),
+            columns,
+            rows,
             ..Default::default()
         })
     }
@@ -2903,8 +3040,8 @@ fn is_fixture(value: &Py) -> bool {
 
 /// Whether `value`, a formula's, is conditions: a sum, of `+`, of products,
 /// of `*`, of which a factor calls an axis, `corners(...)`,
-/// `passive_corners(...)`, `temperatures(...)`, `supplies(...)` or
-/// `sweep(...)`, or names one of `conditions`, the formulas of conditions
+/// `passive_corners(...)`, `temperatures(...)`, `supplies(...)`,
+/// `sweep(...)` or `points(...)`, or names one of `conditions`, the formulas of conditions
 /// above it, so that a formula's kind is what the bindings that it reads
 /// make it: an alias of conditions, `other = pvt`, is conditions. Read
 /// without recursing along it.

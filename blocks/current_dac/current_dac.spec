@@ -157,7 +157,17 @@ spec(
             """,
         ),
         "code_transition": test(
-            conditions = pvt * sweep("transition", q("0 1"), q("1 1"), q("2 1"), q("3 1")),
+            conditions = pvt
+            * points(
+                "transition",
+                columns = ["before", "after"],
+                rows = [
+                    [q("0 1"), q("7 1")],
+                    [q("7 1"), q("0 1")],
+                    [q("3 1"), q("4 1")],
+                    [q("4 1"), q("3 1")],
+                ],
+            ),
             measures = [response := bench().transition],
             expect = [
                 at_most(response.absolute_error[0], r().max_sampled_error, label = "sampled_error"),

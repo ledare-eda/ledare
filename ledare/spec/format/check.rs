@@ -540,6 +540,9 @@ fn checked_at(
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
+        sweep_axes: BTreeSet::new(),
+        points_axes: BTreeMap::new(),
+        points_columns: BTreeMap::new(),
         choice,
         tables: Vec::new(),
         keyed: Vec::new(),
@@ -579,6 +582,9 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
+        sweep_axes: BTreeSet::new(),
+        points_axes: BTreeMap::new(),
+        points_columns: BTreeMap::new(),
         choice: Choice::default(),
         tables: Vec::new(),
         keyed: Vec::new(),
@@ -695,6 +701,44 @@ fn unit_fault(name: &str, other: &str, place: Option<At>, unit: &str) -> Option<
             format!(
                 "the axis {name} is swept in {other}{where_other}, {a}, and in {unit}, {b}: each read of condition()[{q_name}] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as {other} and {unit} are of one dimension and not one kind: state every value in {unit}, or every one in {other}",
                 q_name = crate::print::quote(name)
+            ),
+        )),
+    }
+}
+
+/// Why `unit`, a value's of column `column` of `points(axis, ...)`, can't
+/// stand beside `other`, another unit of `column` stated at `place`, or in
+/// the same table where `place` is none, if it can't (`unlike`): as the
+/// first of the pair, whether the fault is of dimension, not of kind.
+fn column_unit_fault(
+    axis: &str,
+    column: &str,
+    other: &str,
+    place: Option<At>,
+    unit: &str,
+) -> Option<(bool, String)> {
+    let where_other = match place {
+        Some(place) => format!(" at {}:{}", place.line, place.column),
+        None => String::new(),
+    };
+    let q_axis = crate::print::quote(axis);
+    let q_col = crate::print::quote(column);
+    match unlike(other, unit)? {
+        Unlike::Dimension => Some((
+            true,
+            match place {
+                None => format!(
+                    "column {column} of points({q_axis}, ...) has values in {other} and in {unit}, of two dimensions: a column's values are of one dimension"
+                ),
+                Some(_) => format!(
+                    "column {column} of points({q_axis}, ...) is in {other}{where_other} and here in {unit}, two dimensions: condition()[{q_col}] reads one quantity across the spec, the bench's reads too, so every value of it is of one dimension"
+                ),
+            },
+        )),
+        Unlike::Kind(a, b) => Some((
+            false,
+            format!(
+                "column {column} of points({q_axis}, ...) is in {other}{where_other}, {a}, and in {unit}, {b}: each read of condition()[{q_col}] is typed in one unit, which every value of it must be read as, and a level's arithmetic isn't a linear value's, as {other} and {unit} are of one dimension and not one kind: state every value in {unit}, or every one in {other}"
             ),
         )),
     }
@@ -902,10 +946,17 @@ struct Checker<'s> {
     diagnostics: Vec<Diagnostic>,
     /// Each file's formulas, as far as they are typed.
     formulas: BTreeMap<File, FormulaFacts>,
-    /// The axes of the block's own that the spec sweeps, by name, and what
-    /// an expression that reads one, `condition()["iin"]`, is typed in
-    /// (`sweeps`).
+    /// The axes and `points` columns of the block's own that the spec
+    /// assigns, by name, and what an expression that reads one,
+    /// `condition()["iin"]`, is typed in (`sweeps`).
     axes: BTreeMap<String, Swept>,
+    /// The names of `sweep(...)` axes in the spec (`sweeps`).
+    sweep_axes: BTreeSet<String>,
+    /// Each `points(...)` axis's name and its columns (`sweeps`).
+    points_axes: BTreeMap<String, Vec<String>>,
+    /// Each column name assigned by a `points(...)` axis, mapped to the first
+    /// `points` axis name that defines it (`sweeps`).
+    points_columns: BTreeMap<String, String>,
     /// The unit that each axis that it names is read in, another than the
     /// first that a sweep of it states, and the case that each table that
     /// it names is read at, another than its first (`check`).
@@ -1652,6 +1703,12 @@ impl Checker<'_> {
             }
             Some(Swept::Faulty) => return Err(None),
             None => {}
+        }
+        if let Some(cols) = self.points_axes.get(name) {
+            return Err(Some(format!(
+                "{read} reads the points axis {name}, not one of its columns: read one of its columns, {}",
+                listed(cols)
+            )));
         }
         if crate::names::CONDITION_OWN.contains(&name) {
             return Err(Some(format!(
@@ -2419,6 +2476,21 @@ impl Checker<'_> {
                 Node::Name(path) if path.len() == 2 && axis_of(path).is_some() => {
                     let axis = axis_of(path).expect("an axis").to_string();
                     match self.swept(&axis, &[]) {
+                        Ok(_) if !self.sweep_axes.contains(&axis) => {
+                            let from = self
+                                .points_columns
+                                .get(&axis)
+                                .map(|p| format!(" of points({}, ...)", crate::print::quote(p)))
+                                .unwrap_or_default();
+                            self.error(
+                                file,
+                                at(&table.key.place),
+                                format!(
+                                    "a table's key is an axis swept with sweep(...), and {axis} is a column{from}: a column of points doesn't choose a table of cases"
+                                ),
+                            );
+                            None
+                        }
                         Ok(named) if quantity::of_dimension(&named.unit, "1").is_ok() => Some(axis),
                         Ok(named) => {
                             self.error(
@@ -3691,78 +3763,254 @@ impl Checker<'_> {
         }
     }
 
-    /// The axes of the block's own that `spec` sweeps, in its tests'
-    /// conditions and its formulas of conditions, each sweep checked once
-    /// where it is written: its values expressions that convert, which the
-    /// structure holds to quantities written in place
-    /// (`expression::written_quantity`); and every unit of every sweep of a
-    /// name, across the spec, of one dimension and of one kind with every
-    /// other, pairwise (`unit_fault`), each fault at the sweep that brings
-    /// it, so that a read of the axis, typed in the first unit (`swept`),
-    /// types in each that a condition states it in.
+    /// The axes and `points` columns of the block's own that `spec` assigns,
+    /// in its tests' conditions and its formulas of conditions, each checked
+    /// once where it is written: its values expressions that convert, which
+    /// the structure holds to quantities written in place
+    /// (`expression::written_quantity`); each axis's name is a sweep's or a
+    /// table of points', never both; every table of one `points` axis's name
+    /// has the same columns; no column has a `points` axis's name; and every
+    /// unit of every sweep or column of a name, across the spec, is of one
+    /// dimension and of one kind with every other, pairwise (`unit_fault`,
+    /// `column_unit_fault`), so that a read of it, typed in the first unit
+    /// (`swept`), types in each that a condition states it in.
     fn sweeps(&mut self, spec: &Spec) {
         let file = File::Spec;
         let products = crate::formulas::products(spec);
-        // Each name's units, in the order that its sweeps state them, each
-        // with where its sweep names the axis; and the names of a fault.
+        let where_at = |place: Option<At>| match place {
+            Some(place) => format!(" at {}:{}", place.line, place.column),
+            None => String::new(),
+        };
+        // Each readable name's units, in the order that its sweeps and
+        // `points` columns state them, each with where it was stated; and
+        // the names of a fault.
         let mut found: BTreeMap<String, Vec<(String, Option<At>)>> = BTreeMap::new();
         let mut faulty: BTreeSet<String> = BTreeSet::new();
+        let mut sweep_first: BTreeMap<String, Option<At>> = BTreeMap::new();
+        let mut points_first: BTreeMap<String, (Option<Vec<String>>, Option<At>)> = BTreeMap::new();
+        let mut points_columns: BTreeMap<String, String> = BTreeMap::new();
+        for axis in products.iter().flat_map(|p| p.iter()) {
+            match &axis.kind {
+                Some(axis::Kind::Sweep(sweep)) => {
+                    let name = &sweep.name.name;
+                    let here = at(&sweep.name.place);
+                    sweep_first.entry(name.clone()).or_insert(here);
+                    if let Some((_, p_place)) = points_first.get(name) {
+                        self.error(
+                            file,
+                            here,
+                            format!(
+                                "the axis {name} is a points axis{} and here a sweep: an axis's name is a sweep's or a table of points', never both in a spec",
+                                where_at(*p_place)
+                            ),
+                        );
+                    }
+                    // A value that isn't a quantity written in place the
+                    // structure refuses, or, where it doesn't convert, the
+                    // checker as it checks the expression.
+                    let mut units: Vec<String> = Vec::new();
+                    for value in &sweep.values {
+                        match expression::written_quantity(value) {
+                            Ok((_, unit)) => units.push(unit),
+                            Err((at, why)) if expression::tree(value, false).is_err() => {
+                                self.error(file, at, why);
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                    if units.len() != sweep.values.len() || units.is_empty() {
+                        continue;
+                    }
+                    let earlier = found.entry(name.clone()).or_default();
+                    // Each two units, not each against the first: a level, as
+                    // dB, is of the dimension of both V/V and W/W, which
+                    // aren't of one. A fault of dimension before one of kind,
+                    // which says more.
+                    let mut faults: Vec<(bool, String)> = Vec::new();
+                    for (index, unit) in units.iter().enumerate() {
+                        for (other, place) in earlier.iter() {
+                            if let Some(fault) = unit_fault(name, other, *place, unit) {
+                                faults.push(fault);
+                            }
+                        }
+                        for other in &units[..index] {
+                            if let Some(fault) = unit_fault(name, other, None, unit) {
+                                faults.push(fault);
+                            }
+                        }
+                    }
+                    faults.sort_by_key(|(dimension, _)| !dimension);
+                    if let Some((_, message)) = faults.into_iter().next() {
+                        self.error(file, here, message);
+                        faulty.insert(name.clone());
+                    }
+                    for unit in units {
+                        if !earlier.iter().any(|(known, _)| *known == unit) {
+                            earlier.push((unit, here));
+                        }
+                    }
+                }
+                Some(axis::Kind::Points(points)) => {
+                    let axis_name = &points.name.name;
+                    let axis_at = at(&points.name.place);
+                    if let Some(&s_place) = sweep_first.get(axis_name) {
+                        self.error(
+                            file,
+                            axis_at,
+                            format!(
+                                "the axis {axis_name} is a sweep{} and here a points axis: an axis's name is a sweep's or a table of points', never both in a spec",
+                                where_at(s_place)
+                            ),
+                        );
+                    }
+                    let cols: Vec<String> = points.columns.iter().map(|c| c.name.clone()).collect();
+                    let unique_cols = {
+                        let mut seen = BTreeSet::new();
+                        cols.iter().all(|c| seen.insert(c.as_str()))
+                    };
+                    let valid_cols = !cols.is_empty() && unique_cols;
+                    match points_first.get_mut(axis_name) {
+                        Some((Some(first_cols), first_place)) if valid_cols => {
+                            if *first_cols != cols {
+                                let show = |names: &[String]| {
+                                    names
+                                        .iter()
+                                        .map(|n| crate::print::quote(n))
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                };
+                                self.error(
+                                    file,
+                                    axis_at,
+                                    format!(
+                                        "the points axis {axis_name} has columns [{}]{} and here [{}]: every table of one axis's name has the same columns",
+                                        show(first_cols),
+                                        where_at(*first_place),
+                                        show(&cols)
+                                    ),
+                                );
+                            }
+                        }
+                        Some((slot @ None, _)) if valid_cols => {
+                            *slot = Some(cols.clone());
+                        }
+                        Some(_) => {}
+                        None => {
+                            points_first.insert(
+                                axis_name.clone(),
+                                (valid_cols.then_some(cols.clone()), axis_at),
+                            );
+                        }
+                    }
+                    // Parse-error check on every row's values, matching Sweep.
+                    for row in &points.rows {
+                        for value in &row.values {
+                            if expression::tree(value, false).is_err()
+                                && let Err((at, why)) = expression::written_quantity(value)
+                            {
+                                self.error(file, at, why);
+                            }
+                        }
+                    }
+                    let mut seen_cols = BTreeSet::new();
+                    for (col_idx, col) in points.columns.iter().enumerate() {
+                        if !seen_cols.insert(col.name.as_str()) {
+                            continue;
+                        }
+                        points_columns
+                            .entry(col.name.clone())
+                            .or_insert_with(|| axis_name.clone());
+                        let col_at = at(&col.place);
+                        let mut units: Vec<(String, Option<At>)> = Vec::new();
+                        let mut valid_rows = 0usize;
+                        for row in &points.rows {
+                            if row.values.len() != points.columns.len() {
+                                continue;
+                            }
+                            valid_rows += 1;
+                            if let Ok((_, unit)) =
+                                expression::written_quantity(&row.values[col_idx])
+                            {
+                                units.push((unit, at(&row.values[col_idx].place)));
+                            }
+                        }
+                        if units.len() != valid_rows || units.is_empty() {
+                            continue;
+                        }
+                        let earlier = found.entry(col.name.clone()).or_default();
+                        let mut faults: Vec<(bool, Option<At>, String)> = Vec::new();
+                        for (index, (unit, value_at)) in units.iter().enumerate() {
+                            let place = value_at.or(col_at);
+                            for (other, other_place) in earlier.iter() {
+                                if let Some((dim, msg)) = column_unit_fault(
+                                    axis_name,
+                                    &col.name,
+                                    other,
+                                    *other_place,
+                                    unit,
+                                ) {
+                                    faults.push((dim, place, msg));
+                                }
+                            }
+                            for (other, _) in &units[..index] {
+                                if let Some((dim, msg)) =
+                                    column_unit_fault(axis_name, &col.name, other, None, unit)
+                                {
+                                    faults.push((dim, place, msg));
+                                }
+                            }
+                        }
+                        faults.sort_by_key(|(dimension, _, _)| !dimension);
+                        if let Some((_, place, message)) = faults.into_iter().next() {
+                            self.error(file, place, message);
+                            faulty.insert(col.name.clone());
+                        }
+                        for (unit, value_at) in units {
+                            if !earlier.iter().any(|(known, _)| *known == unit) {
+                                earlier.push((unit, value_at.or(col_at)));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        // No column of `points` may share a `points` axis's name.
         for axis in products.into_iter().flatten() {
-            let Some(axis::Kind::Sweep(sweep)) = &axis.kind else {
+            let Some(axis::Kind::Points(points)) = &axis.kind else {
                 continue;
             };
-            // A value that isn't a quantity written in place the structure
-            // refuses, or, where it doesn't convert, the checker as it
-            // checks the expression.
-            let mut units: Vec<String> = Vec::new();
-            for value in &sweep.values {
-                match expression::written_quantity(value) {
-                    Ok((_, unit)) => units.push(unit),
-                    Err((at, why)) if expression::tree(value, false).is_err() => {
-                        self.error(file, at, why);
-                    }
-                    Err(_) => {}
-                }
-            }
-            if units.len() != sweep.values.len() || units.is_empty() {
-                continue;
-            }
-            let name = &sweep.name.name;
-            let here = at(&sweep.name.place);
-            let earlier = found.entry(name.clone()).or_default();
-            // Each two units, not each against the first: a level, as dB,
-            // is of the dimension of both V/V and W/W, which aren't of one.
-            // A fault of dimension before one of kind, which says more.
-            let mut faults: Vec<(bool, String)> = Vec::new();
-            for (index, unit) in units.iter().enumerate() {
-                for (other, place) in earlier.iter() {
-                    if let Some(fault) = unit_fault(name, other, *place, unit) {
-                        faults.push(fault);
-                    }
-                }
-                for other in &units[..index] {
-                    if let Some(fault) = unit_fault(name, other, None, unit) {
-                        faults.push(fault);
-                    }
-                }
-            }
-            faults.sort_by_key(|(dimension, _)| !dimension);
-            if let Some((_, message)) = faults.into_iter().next() {
-                self.error(file, here, message);
-                faulty.insert(name.clone());
-            }
-            for unit in units {
-                if !earlier.iter().any(|(known, _)| *known == unit) {
-                    earlier.push((unit, here));
+            let q_axis = crate::print::quote(&points.name.name);
+            for col in &points.columns {
+                if let Some((_, p_place)) = points_first.get(&col.name) {
+                    let q_col = crate::print::quote(&col.name);
+                    let message = if col.name == points.name.name {
+                        format!(
+                            "column {q_col} of points({q_axis}, ...) has the same name as its axis: a column is read and is no axis, so name them apart"
+                        )
+                    } else {
+                        format!(
+                            "column {q_col} of points({q_axis}, ...) has the same name as the points axis {}{}: a column is read and is no axis, so name them apart",
+                            col.name,
+                            where_at(*p_place)
+                        )
+                    };
+                    self.error(file, at(&col.place), message);
                 }
             }
         }
+        self.sweep_axes = sweep_first.into_keys().collect();
+        self.points_axes = points_first
+            .into_iter()
+            .filter_map(|(name, (cols, _))| cols.map(|cols| (name, cols)))
+            .collect();
+        self.points_columns = points_columns;
         self.axes = found
             .into_iter()
             .map(|(name, units)| {
                 let typed = if faulty.contains(&name) {
-                    // Its sweep's diagnostic says why, so that no read of it
-                    // is refused besides.
+                    // Its sweep's or column's diagnostic says why, so that no
+                    // read of it is refused besides.
                     Swept::Faulty
                 } else if quantity::unspecified_ratio_level(&units[0].0).unwrap_or(false) {
                     Swept::Ambiguous(units.into_iter().map(|(unit, _)| unit).collect())
@@ -3832,14 +4080,19 @@ impl Checker<'_> {
         if let Some(Err(Some((at, why)))) = &expanded {
             self.error(file, *at, why.clone());
         }
-        // The axes of the block's own that its conditions sweep, each once,
-        // where they expand; else none known, as a diagnostic says why.
-        let (swept, values) = match expanded {
-            Some(Ok(expanded)) => (
-                Some(self.swept_once(&test.name, &expanded)),
-                swept_values(&expanded.axes()),
-            ),
-            _ => (None, BTreeMap::new()),
+        // The axes and `points` columns of the block's own that its
+        // conditions assign, each once, where they expand; else none known,
+        // as a diagnostic says why.
+        let (swept, values, from_points) = match expanded {
+            Some(Ok(expanded)) => {
+                let all = expanded.axes();
+                (
+                    Some(self.swept_once(&test.name, &expanded)),
+                    swept_values(&all),
+                    points_assigned(&all),
+                )
+            }
+            _ => (None, BTreeMap::new(), BTreeMap::new()),
         };
         let mut measures = BTreeMap::new();
         for measure in &test.measures {
@@ -3847,7 +4100,7 @@ impl Checker<'_> {
             if let (Some(instance), Some(swept)) = (instance, &swept) {
                 self.unswept_measure(test, measure, instance, swept);
                 for read in &instance.axes {
-                    self.table_keys(test, read, &values, Some(&*measure.instance));
+                    self.table_keys(test, read, &values, &from_points, Some(&*measure.instance));
                 }
             }
             if instance.is_none() {
@@ -4076,7 +4329,7 @@ impl Checker<'_> {
             }
             if let Some(swept) = &swept {
                 for read in self.take_reads() {
-                    self.table_keys(test, &read, &values, None);
+                    self.table_keys(test, &read, &values, &from_points, None);
                     if !swept.contains(&read.axis) {
                         let message = format!(
                             "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
@@ -4109,23 +4362,42 @@ impl Checker<'_> {
 
     /// That `read`, of `test`, by a table's key, reads it at keys that are
     /// exactly the values that the test's conditions sweep its axis to,
-    /// `values`, each in `1`: a value that it has no case of, or a case of
-    /// a value that it isn't swept to, refused where it is read, or at the
-    /// measure `measured`, whose instance reads it.
+    /// `values`, each in `1`, and never a column assigned by `points(...)`,
+    /// `from_points`: a value that it has no case of, or a case of a value
+    /// that it isn't swept to, refused where it is read, or at the measure
+    /// `measured`, whose instance reads it.
     fn table_keys(
         &mut self,
         test: &Test,
         read: &AxisRead,
         values: &BTreeMap<String, Vec<f64>>,
+        from_points: &BTreeMap<String, String>,
         measured: Option<&crate::model::Reference>,
     ) {
-        let (Some(keys), Some(swept)) = (&read.keys, values.get(&read.axis)) else {
+        let Some(keys) = &read.keys else {
             return;
         };
         let table = read.via.as_deref().unwrap_or("the table");
         let (file, place) = match measured {
             Some(measure) => (File::Spec, at(&measure.place)),
             None => (read.file, read.at),
+        };
+        if let Some(points_name) = from_points.get(&read.axis) {
+            self.error(
+                file,
+                place,
+                format!(
+                    "{table}, a table of {}, is read by test {}, whose conditions assign {} as a column of points({}, ...): a table's key is an axis swept with sweep(...), not a column of points",
+                    read.axis,
+                    test.name,
+                    read.axis,
+                    crate::print::quote(points_name)
+                ),
+            );
+            return;
+        }
+        let Some(swept) = values.get(&read.axis) else {
+            return;
         };
         let shown = |values: &[f64]| {
             listed(
@@ -4172,45 +4444,64 @@ impl Checker<'_> {
         }
     }
 
-    /// The axes of the block's own that every condition of `expanded`, test
-    /// `test`'s conditions, sweeps, of a sum those that each of its
-    /// products sweeps; each that a condition would sweep twice, in two
-    /// factors of a product, refused at its second sweep, as a condition
-    /// has one value of it, which conditions.py's `resolve` would take the
-    /// second's of.
+    /// The axes and `points` columns of the block's own that every condition
+    /// of `expanded`, test `test`'s conditions, assigns, of a sum those that
+    /// each of its products assigns; each that a condition would assign
+    /// twice, in two factors of a product, refused at its second assignment,
+    /// as a condition has one value of it, which conditions.py's `resolve`
+    /// would take the second's of.
     fn swept_once(&mut self, test: &str, expanded: &Expanded) -> BTreeSet<String> {
         let mut everywhere: Option<BTreeSet<String>> = None;
         for product in &expanded.products {
-            // What every condition of the product sweeps, and what one may,
-            // whose second sweep in another factor is refused.
+            // What every condition of the product assigns, and what one may
+            // (mapped to whether any assignment came from `points`), whose
+            // second assignment in another factor is refused.
             let mut swept = BTreeSet::new();
-            let mut any: BTreeSet<String> = BTreeSet::new();
+            let mut any: BTreeMap<String, bool> = BTreeMap::new();
             for factor in product {
-                let (every, sweeps) = match factor {
+                let (every, axes) = match factor {
                     Factor::Axis(found) => (BTreeSet::new(), vec![found]),
                     Factor::Sum(sum) => (self.swept_once(test, sum), sum.axes()),
                 };
-                let mut here = BTreeSet::new();
-                for found in sweeps {
-                    let Some(axis::Kind::Sweep(sweep)) = &found.kind else {
-                        continue;
+                let mut here: BTreeMap<String, bool> = BTreeMap::new();
+                for found in axes {
+                    let entries: Vec<(&str, Option<At>, bool)> = match &found.kind {
+                        Some(axis::Kind::Sweep(sweep)) => {
+                            vec![(sweep.name.name.as_str(), at(&sweep.name.place), false)]
+                        }
+                        Some(axis::Kind::Points(points)) => points
+                            .columns
+                            .iter()
+                            .map(|col| (col.name.as_str(), at(&col.place), true))
+                            .collect(),
+                        _ => continue,
                     };
-                    let name = &sweep.name.name;
-                    if any.contains(name) {
-                        self.error(
-                            File::Spec,
-                            at(&sweep.name.place),
-                            format!(
-                                "test {test}'s conditions sweep {name} twice, and a condition has one value of it: sweep it once"
-                            ),
-                        );
+                    for (name, place, from_points) in entries {
+                        if let Some(&earlier_points) = any.get(name) {
+                            let message = if earlier_points || from_points {
+                                format!(
+                                    "test {test}'s conditions assign {name} twice, and a condition has one value of it: assign it once"
+                                )
+                            } else {
+                                format!(
+                                    "test {test}'s conditions sweep {name} twice, and a condition has one value of it: sweep it once"
+                                )
+                            };
+                            self.error(File::Spec, place, message);
+                        }
+                        if matches!(factor, Factor::Axis(_)) {
+                            swept.insert(name.to_string());
+                        }
+                        here.entry(name.to_string())
+                            .and_modify(|p| *p |= from_points)
+                            .or_insert(from_points);
                     }
-                    if matches!(factor, Factor::Axis(_)) {
-                        swept.insert(name.clone());
-                    }
-                    here.insert(name.clone());
                 }
-                any.extend(here);
+                for (name, from_points) in here {
+                    any.entry(name)
+                        .and_modify(|p| *p |= from_points)
+                        .or_insert(from_points);
+                }
                 swept.extend(every);
             }
             everywhere = Some(match everywhere {
@@ -4346,6 +4637,7 @@ impl Checker<'_> {
             }
             // Checked once where it is written, by `sweeps`.
             Some(axis::Kind::Sweep(_))
+            | Some(axis::Kind::Points(_))
             | Some(axis::Kind::Temperatures(_))
             | Some(axis::Kind::Formula(_))
             | None => {}
@@ -4424,6 +4716,22 @@ fn swept_values(axes: &[&crate::model::Axis]) -> BTreeMap<String, Vec<f64>> {
         }
     }
     values
+}
+
+/// The column names assigned by any `points(...)` axis in `axes`, mapped
+/// to the first `points` axis name that assigns each.
+fn points_assigned(axes: &[&crate::model::Axis]) -> BTreeMap<String, String> {
+    let mut assigned = BTreeMap::new();
+    for found in axes {
+        if let Some(axis::Kind::Points(points)) = &found.kind {
+            for col in &points.columns {
+                assigned
+                    .entry(col.name.clone())
+                    .or_insert_with(|| points.name.name.clone());
+            }
+        }
+    }
+    assigned
 }
 
 fn kind(element: &Element) -> Option<ElementKind> {

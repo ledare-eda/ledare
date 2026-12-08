@@ -2891,6 +2891,60 @@ fn a_report_records_each_condition_s_axes_of_the_block_s_own() {
 }
 
 #[test]
+fn a_report_records_each_points_row_columns_in_condition_swept() {
+    let pool = pool();
+    let tests = r#"
+        "pts": test(
+            conditions = points(
+                "pair",
+                columns = ["scale", "level"],
+                rows = [
+                    [q("2 1"), q("0.5 V")],
+                    [q("3 1"), q("900 mV")],
+                ],
+            ),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.fraction * condition()["level"] * condition()["scale"], q("1 mV"), label = "level")],
+        ),
+"#;
+    let gains = BTreeMap::from([
+        ("pts/0/gain/0".to_string(), 4.0),
+        ("pts/1/gain/0".to_string(), 2.0),
+    ]);
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let recorded: Vec<_> = found
+        .measurements
+        .iter()
+        .map(|m| {
+            let condition = m.condition.as_option().expect("a condition");
+            let cols: Vec<_> = condition
+                .swept
+                .iter()
+                .map(|s| (s.name.as_str(), s.quantity.as_option()))
+                .collect();
+            (cols, m.value)
+        })
+        .collect();
+    assert_eq!(
+        recorded,
+        [
+            (
+                vec![("level", Some(&q(0.5, "V"))), ("scale", Some(&q(2.0, "1"))),],
+                quantity::convert(4.0 / 10.0 * 0.5 * 2.0, "V", "mV").expect("converts")
+            ),
+            (
+                vec![
+                    ("level", Some(&q(900.0, "mV"))),
+                    ("scale", Some(&q(3.0, "1"))),
+                ],
+                2.0 / 10.0 * 900.0 * 3.0
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard() {
     let spec = spec(
         r#""area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area"), at_most(layout().width, q("1 m"), label = "width")]),

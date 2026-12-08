@@ -8,8 +8,9 @@
 //! port holds is refused where it would fail: a table of output cases
 //! without a case of a value that its test sweeps, the codes' currents
 //! every one held as one measurement, its label naming no key, the
-//! linearity's spread read across each sample's map, not outside one, and
-//! the transition's sample times of another dimension.
+//! linearity's spread read across each sample's map, not outside one,
+//! the transition's `points(...)` rows matching their columns and integer
+//! dimensions, and the transition's sample times of another dimension.
 
 use std::path::PathBuf;
 
@@ -195,5 +196,23 @@ fn the_transitions_samples_are_times() {
     assert!(
         refused[0].contains("samples is of dimension s, and this is in LSB"),
         "{refused:?}"
+    );
+}
+
+#[test]
+fn the_transitions_points_rows_match_their_columns() {
+    let ragged = spec_with("[q(\"4 1\"), q(\"3 1\")]", "[q(\"4 1\")]");
+    assert_eq!(
+        ragged,
+        [
+            "current_dac.spec:168:21: row 4 of points(\"transition\", ...) has 1 value, and it has 2 columns (before and after): give one value per column"
+        ]
+    );
+    let wrong_dim = spec_with("[q(\"4 1\"), q(\"3 1\")]", "[q(\"4 1\"), q(\"3 V\")]");
+    assert_eq!(
+        wrong_dim,
+        [
+            "current_dac.spec:168:32: column after of points(\"transition\", ...) has values in 1 and in V, of two dimensions: a column's values are of one dimension"
+        ]
     );
 }
