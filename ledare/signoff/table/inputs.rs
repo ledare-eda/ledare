@@ -218,13 +218,22 @@ pub fn unfinishing_keys(list: &PdkList) -> BTreeSet<String> {
 }
 
 /// One direct laid-out child's decoded baseline on a process: its declared
-/// field, Bazel target, reason-free `EffectiveInputs`, and sign-off report.
+/// field, Bazel target, reason-free `EffectiveInputs`, sign-off report, and
+/// pool-check reports.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChildBaselineInputs {
     pub field: String,
     pub target: String,
     pub inputs: EffectiveInputs,
     pub signoff: Option<SignoffReport>,
+    pub electromigration: Option<ElectromigrationReport>,
+    pub voltages: Option<VoltagesReport>,
+    pub hot_carriers: Option<HotCarriersReport>,
+    pub resistor_currents: Option<ResistorCurrentsReport>,
+    pub preferred_resistor_currents: Option<ResistorCurrentsReport>,
+    pub poly_currents: Option<PolyCurrentsReport>,
+    pub narrow_poly: Option<PolyCurrentsReport>,
+    pub high_voltage_wells: Option<HighVoltageWellsReport>,
 }
 
 /// What the table reads of one process.
@@ -695,31 +704,117 @@ pub fn read_process(
     for (field, target, inputs_rloc) in &process.child_inputs {
         let inputs: EffectiveInputs = decoded(&bytes_of(&located(inputs_rloc, find))?)
             .map_err(|error| format!("{inputs_rloc} is no EffectiveInputs: {error}"))?;
-        let signoff_rlocs: Vec<String> = process
-            .child_reports
-            .iter()
-            .filter(|(f, family, _)| f == field && family == "signoff")
-            .map(|(_, _, path)| path.clone())
-            .collect();
+        let child_paths = |family: &str| -> Vec<String> {
+            process
+                .child_reports
+                .iter()
+                .filter(|(f, fam, _)| f == field && fam == family)
+                .map(|(_, _, path)| path.clone())
+                .collect()
+        };
+        let check_child_pdk = |label: &str, rep_pdk: &str| -> Result<(), String> {
+            if rep_pdk != process.pdk {
+                return Err(format!(
+                    "child {label} report for {field} ({target}) is for {rep_pdk}, not {}",
+                    process.pdk
+                ));
+            }
+            Ok(())
+        };
         let signoff: Option<SignoffReport> = binary(
             "SignoffReport",
-            &signoff_rlocs,
+            &child_paths("signoff"),
             |r: &SignoffReport| &r.cell,
             find,
         )?;
-        if let Some(ref rep) = signoff
-            && rep.pdk != process.pdk
-        {
-            return Err(format!(
-                "child sign-off report for {field} ({target}) is for {}, not {}",
-                rep.pdk, process.pdk
-            ));
+        if let Some(ref rep) = signoff {
+            check_child_pdk("sign-off", &rep.pdk)?;
+        }
+        let electromigration: Option<ElectromigrationReport> = binary(
+            "ElectromigrationReport",
+            &child_paths("electromigration"),
+            |r: &ElectromigrationReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = electromigration {
+            check_child_pdk("electromigration", &rep.pdk)?;
+        }
+        let voltages: Option<VoltagesReport> = binary(
+            "VoltagesReport",
+            &child_paths("voltages"),
+            |r: &VoltagesReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = voltages {
+            check_child_pdk("voltages", &rep.pdk)?;
+        }
+        let hot_carriers: Option<HotCarriersReport> = binary(
+            "HotCarriersReport",
+            &child_paths("hot_carriers"),
+            |r: &HotCarriersReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = hot_carriers {
+            check_child_pdk("hot_carriers", &rep.pdk)?;
+        }
+        let resistor_currents: Option<ResistorCurrentsReport> = binary(
+            "ResistorCurrentsReport",
+            &child_paths("resistor_currents"),
+            |r: &ResistorCurrentsReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = resistor_currents {
+            check_child_pdk("resistor_currents", &rep.pdk)?;
+        }
+        let preferred_resistor_currents: Option<ResistorCurrentsReport> = binary(
+            "ResistorCurrentsReport",
+            &child_paths("preferred_resistor_currents"),
+            |r: &ResistorCurrentsReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = preferred_resistor_currents {
+            check_child_pdk("preferred_resistor_currents", &rep.pdk)?;
+        }
+        let poly_currents: Option<PolyCurrentsReport> = binary(
+            "PolyCurrentsReport",
+            &child_paths("poly_currents"),
+            |r: &PolyCurrentsReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = poly_currents {
+            check_child_pdk("poly_currents", &rep.pdk)?;
+        }
+        let narrow_poly: Option<PolyCurrentsReport> = binary(
+            "PolyCurrentsReport",
+            &child_paths("narrow_poly"),
+            |r: &PolyCurrentsReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = narrow_poly {
+            check_child_pdk("narrow_poly", &rep.pdk)?;
+        }
+        let high_voltage_wells: Option<HighVoltageWellsReport> = binary(
+            "HighVoltageWellsReport",
+            &child_paths("high_voltage_wells"),
+            |r: &HighVoltageWellsReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = high_voltage_wells {
+            check_child_pdk("high_voltage_wells", &rep.pdk)?;
         }
         child_baselines.push(ChildBaselineInputs {
             field: field.clone(),
             target: target.clone(),
             inputs,
             signoff,
+            electromigration,
+            voltages,
+            hot_carriers,
+            resistor_currents,
+            preferred_resistor_currents,
+            poly_currents,
+            narrow_poly,
+            high_voltage_wells,
         });
     }
     Ok(ProcessInputs {

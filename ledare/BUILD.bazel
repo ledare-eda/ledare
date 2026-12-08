@@ -534,6 +534,7 @@ judging_libraries(
         "//ledare/signoff:argument_files_rust",
         "//ledare/signoff:configs_rust",
         "//ledare/signoff:layout_reading_rust",
+        "//ledare/signoff:pool_inheritance_rust",
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff:report_goldens",

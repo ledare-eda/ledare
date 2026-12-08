@@ -1400,14 +1400,14 @@ fn accepted_voltage_guideline_shortfall_is_consistent() {
     };
     assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
 
-    // Mutating the guideline shortfall to `Not OK` or `OK` is rejected.
+    // Mutating the guideline shortfall to `OK` or `Unchecked` is rejected.
     let mut wrong_rating = supply.clone();
-    wrong_rating.rating = Rating::NOT_OK.into();
-    assert!(!crate::voltages::inconsistent(&wrong_rating).is_empty());
     wrong_rating.rating = Rating::OK.into();
     assert!(!crate::voltages::inconsistent(&wrong_rating).is_empty());
+    wrong_rating.rating = Rating::UNCHECKED.into();
+    assert!(!crate::voltages::inconsistent(&wrong_rating).is_empty());
 
-    // Rule basis: the same fixture renders `Not OK`, passes consistency, and rejects `Not followed`.
+    // Rule basis: the same fixture renders `Not OK`, passes consistency, and rejects `OK`.
     let rule_inputs = make(CheckBasis::CHECK_BASIS_RULE);
     let rule_slots = slots(&block(true, true), &rule_inputs).expect("rule slots");
     let rule_supply = rule_slots
@@ -1427,7 +1427,7 @@ fn accepted_voltage_guideline_shortfall_is_consistent() {
     };
     assert_eq!(crate::gate::consistent(&rule_table), Vec::<String>::new());
     let mut wrong_rule = rule_supply.clone();
-    wrong_rule.rating = Rating::NOT_FOLLOWED.into();
+    wrong_rule.rating = Rating::OK.into();
     assert!(!crate::voltages::inconsistent(&wrong_rule).is_empty());
 }
 
@@ -1617,6 +1617,7 @@ fn mixed_failing_signoff_line_keeps_inheritance_sentence_and_links() {
         target: "//blocks/leaf:leaf".into(),
         inputs: EffectiveInputs::default(),
         signoff: Some(child_report),
+        ..Default::default()
     }];
     // Over-pin `d: contact` to 2 instead of parent's residual 1.
     let mut rc = Dict::new();
@@ -1773,6 +1774,7 @@ fn signoff_item_basis_applies_symmetrically_through_slots() {
             target: "//blocks/child:child".into(),
             inputs: EffectiveInputs::default(),
             signoff: Some(child_report),
+            ..Default::default()
         }];
         let found = slots(&block(true, false), &on).expect("slots");
         let processes = vec![crate::table::process_table("gf180mcuD", &found)];
@@ -2100,6 +2102,7 @@ fn step_3_inherited_tap_contacts_with_pruned_fill_is_consistent_in_full_table() 
         target: "//blocks/child:child".into(),
         inputs: EffectiveInputs::default(),
         signoff: Some(child_report),
+        ..Default::default()
     }];
     let found = slots(&block(true, false), &on).expect("slots");
     let processes = vec![crate::table::process_table("gf180mcuD", &found)];
@@ -2118,4 +2121,1987 @@ fn step_3_inherited_tap_contacts_with_pruned_fill_is_consistent_in_full_table() 
         .expect("tap_contacts line");
     assert_eq!(tap.rating.as_known(), Some(Rating::NOT_FOLLOWED));
     assert!(tap.result.contains("Inherits from"), "{}", tap.result);
+}
+
+#[test]
+fn step_4_all_eight_pool_checks_and_mixed_failing_lines_are_consistent_in_table() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use electromigration_report_rust_proto::ledare::{
+        CrossSectionSpan, ElectromigrationReport, LayerCurrent, NetCurrent, WireCurrent,
+    };
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
+    use high_voltage_wells_report_rust_proto::ledare::{
+        HighVoltageWellsReport, WellFinding, WellPart,
+    };
+    use hot_carriers_report_rust_proto::ledare::{
+        HotCarrierDevice, HotCarrierFinding, HotCarriersReport,
+    };
+    use listing::{Dict, Entry};
+    use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet, PolyRun};
+    use quantity_rust_proto::ledare::Quantity;
+    use report_rust_proto::ledare::{SignoffReport, TestedChild};
+    use resistor_currents_report_rust_proto::ledare::{
+        ResistorCurrentFinding, ResistorCurrentsReport,
+    };
+    use signoff_table_rust_proto::ledare::signoff::table::{SignoffTable, sentence::Of as Says};
+    use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
+
+    let rect = |x0: i64, y0: i64, x1: i64, y1: i64| Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Rect::default()
+    };
+    let span = |floor: i64| CrossSectionSpan {
+        axis: "x".into(),
+        at_nm: floor as f64,
+        at_floor_nm: floor,
+        at_rem: 0,
+        at_den: 1,
+        low_nm: 0,
+        high_nm: 1000,
+        ..Default::default()
+    };
+    let em_wire = |val: f64,
+                   inst: &str,
+                   field: &str,
+                   child: &str,
+                   inner: &str,
+                   x_um: f64,
+                   r: Rect,
+                   sp: CrossSectionSpan| WireCurrent {
+        figure: "rms".into(),
+        value_ma: val,
+        limit_ma: 1.0,
+        ratio: val,
+        state: "dc".into(),
+        condition: "tt, 125 C".into(),
+        x_um,
+        y_um: 0.5,
+        instance: inst.into(),
+        field: field.into(),
+        child: child.into(),
+        instance_net: inner.into(),
+        local_shapes: vec![r],
+        local_span: MessageField::some(sp),
+        ..Default::default()
+    };
+
+    // Child reports on gf180mcuD for all 8 participating pool checks.
+    let child_em_w = em_wire(1.6, "", "", "", "", 0.1, rect(0, 0, 200, 1000), span(100));
+    let child_em_tied_w = em_wire(1.4, "", "", "", "", 0.2, rect(500, 0, 700, 1000), span(600));
+    let child_em = ElectromigrationReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        temperature_c: 125.0,
+        limits_c: 125.0,
+        nets: vec![
+            NetCurrent {
+                net: "in".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(child_em_w.clone()),
+                    over: vec![child_em_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            NetCurrent {
+                net: "tied".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m2".into(),
+                    worst: MessageField::some(child_em_tied_w.clone()),
+                    over: vec![child_em_tied_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let child_v = VoltagesReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        device_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        terminals: vec![VoltageFinding {
+            item: "MN: V_DS".into(),
+            device: "MN".into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_DS".into(),
+            volts: 4.0,
+            limit_v: 3.63,
+            ratio: 4.0 / 3.63,
+            beyond_v: 3.998,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_hc = HotCarriersReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU design manual".into(),
+        guideline: true,
+        mosfets: 1,
+        fraction: 0.5,
+        na_per_square: 100.0,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        devices: vec![HotCarrierDevice {
+            device: "MN".into(),
+            device_class: "core".into(),
+            kind: "nmos".into(),
+            drain: MessageField::some(HotCarrierFinding {
+                item: "MN: V_DS".into(),
+                value: 3.7,
+                limit: 1.815,
+                ratio: 3.7 / 1.815,
+                beyond_v: 3.7 - 1.815,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_rc = ResistorCurrentsReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        resistor_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        resistors: vec![ResistorCurrentFinding {
+            item: "R1".into(),
+            device_class: "poly".into(),
+            width_um: 1.0,
+            ma_per_um: 0.7,
+            limit_ma_per_um: 0.5,
+            ratio: 1.4,
+            beyond_ma_per_um: 0.2,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_poly = PolyCurrentsReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        poly_shapes: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        least_um: 0.18,
+        drop_limit_mv: 50.0,
+        nets: vec![PolyNet {
+            item: "g".into(),
+            limit: 0.5,
+            ratio: 1.6,
+            over: true,
+            runs: vec![PolyRun {
+                ma_per_um: 0.8,
+                narrowest_um: 0.2,
+                drop_mv: 60.0,
+                critical: true,
+                ratio: 1.6,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                x_um: 1.0,
+                y_um: 2.0,
+                local_shapes: vec![rect(0, 0, 200, 1000)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let hv_rule = HighVoltageWellRule {
+        well: "nwell".into(),
+        marker: "hv".into(),
+        above: MessageField::some(Quantity {
+            value: Some(1.8),
+            unit: Some("V".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let child_hvw = HighVoltageWellsReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        well_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        rule: MessageField::some(hv_rule.clone()),
+        wells: vec![WellFinding {
+            item: "vdd".into(),
+            volts: 3.3,
+            above_v: 1.8,
+            beyond_v: 1.5,
+            high: true,
+            wells: 1,
+            marked: 0,
+            falls_short: true,
+            x_um: 0.0,
+            y_um: 0.0,
+            parts: vec![WellPart {
+                local_net: "vdd".into(),
+                rects: vec![rect(0, 0, 1000, 1000)],
+                marked: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Parent reports: mixed electromigration layer (WORST inherited + OVER own accepted)
+    // plus tied-place worst (`own == None`) whose only OVER wire is inherited;
+    // mixed poly net (1 inherited run + 1 parent-owned run accepted);
+    // mixed high_voltage_wells net (1 inherited WellPart + 1 own WellPart accepted);
+    // inherited hot_carriers, voltages, resistor_currents, preferred_resistor_currents.
+    let parent_em_inh = em_wire(
+        1.5,
+        "X1",
+        "c",
+        "//blocks/child:child",
+        "in",
+        10.1,
+        rect(0, 0, 200, 1000),
+        span(100),
+    );
+    let parent_em_own = em_wire(
+        1.2,
+        "",
+        "",
+        "",
+        "",
+        20.0,
+        rect(2000, 0, 2200, 1000),
+        span(2100),
+    );
+    let parent_em_tied_worst =
+        em_wire(1.3, "X1 and X2", "", "", "", 0.0, rect(0, 0, 0, 0), span(0));
+    let parent_em_tied_over = em_wire(
+        1.3,
+        "X1",
+        "c",
+        "//blocks/child:child",
+        "tied",
+        10.2,
+        rect(500, 0, 700, 1000),
+        span(600),
+    );
+    let parent_em = ElectromigrationReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        temperature_c: 125.0,
+        limits_c: 125.0,
+        nets: vec![
+            NetCurrent {
+                net: "sig".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(parent_em_inh.clone()),
+                    over: vec![parent_em_inh, parent_em_own],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            NetCurrent {
+                net: "tied_top".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m2".into(),
+                    worst: MessageField::some(parent_em_tied_worst),
+                    over: vec![parent_em_tied_over],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_v = VoltagesReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        device_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        terminals: vec![VoltageFinding {
+            item: "X1:MN: V_DS".into(),
+            device: "X1:MN".into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_DS".into(),
+            volts: 3.9,
+            limit_v: 3.63,
+            ratio: 3.9 / 3.63,
+            beyond_v: 3.898,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_device: "MN".into(),
+            local_item: "MN: V_DS".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_hc = HotCarriersReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU design manual".into(),
+        guideline: true,
+        mosfets: 1,
+        fraction: 0.5,
+        na_per_square: 100.0,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        devices: vec![HotCarrierDevice {
+            device: "X1:MN".into(),
+            device_class: "core".into(),
+            kind: "nmos".into(),
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_device: "MN".into(),
+            drain: MessageField::some(HotCarrierFinding {
+                item: "X1:MN: V_DS".into(),
+                value: 3.65,
+                limit: 1.815,
+                ratio: 3.65 / 1.815,
+                beyond_v: 3.65 - 1.815,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_rc = ResistorCurrentsReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        resistor_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        resistors: vec![ResistorCurrentFinding {
+            item: "X1:R1".into(),
+            device_class: "poly".into(),
+            width_um: 1.0,
+            ma_per_um: 0.65,
+            limit_ma_per_um: 0.5,
+            ratio: 1.3,
+            beyond_ma_per_um: 0.15,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_item: "R1".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_poly = PolyCurrentsReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        poly_shapes: 2,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        least_um: 0.18,
+        drop_limit_mv: 50.0,
+        nets: vec![PolyNet {
+            item: "sig".into(),
+            limit: 0.5,
+            ratio: 1.5,
+            over: true,
+            runs: vec![
+                PolyRun {
+                    ma_per_um: 0.75,
+                    narrowest_um: 0.22,
+                    drop_mv: 58.0,
+                    critical: true,
+                    ratio: 1.5,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt, 125 C".into(),
+                    x_um: 11.0,
+                    y_um: 2.0,
+                    instance: "X1".into(),
+                    field: "c".into(),
+                    child: "//blocks/child:child".into(),
+                    instance_net: "g".into(),
+                    local_shapes: vec![rect(0, 0, 200, 1000)],
+                    ..Default::default()
+                },
+                PolyRun {
+                    ma_per_um: 0.6,
+                    narrowest_um: 0.25,
+                    drop_mv: 52.0,
+                    critical: true,
+                    ratio: 1.2,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt, 125 C".into(),
+                    x_um: 20.0,
+                    y_um: 2.0,
+                    local_shapes: vec![rect(20000, 0, 20250, 1000)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_hvw = HighVoltageWellsReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        well_count: 2,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        rule: MessageField::some(hv_rule),
+        wells: vec![WellFinding {
+            item: "vdd_top".into(),
+            volts: 3.2,
+            above_v: 1.8,
+            beyond_v: 1.4,
+            high: true,
+            wells: 2,
+            marked: 0,
+            falls_short: true,
+            x_um: 0.0,
+            y_um: 0.0,
+            parts: vec![
+                WellPart {
+                    instance: "X1".into(),
+                    field: "c".into(),
+                    child: "//blocks/child:child".into(),
+                    local_net: "vdd".into(),
+                    rects: vec![rect(0, 0, 1000, 1000)],
+                    marked: false,
+                    ..Default::default()
+                },
+                WellPart {
+                    local_net: "vdd_top".into(),
+                    rects: vec![rect(5000, 5000, 6000, 6000)],
+                    marked: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let make_inputs = |list_own_mixed: bool| {
+        let mut on = inputs("gf180mcuD");
+        for entry in &mut on.list.checks {
+            if matches!(
+                entry.key.as_str(),
+                "preferred_resistor_currents" | "high_voltage_wells"
+            ) {
+                entry.kind = Some(CheckKind::Tool(Box::new(
+                    list_rust_proto::ledare::CheckTool {
+                        shape: CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK.into(),
+                        ..Default::default()
+                    },
+                )));
+            }
+        }
+        on.reports.signoff = Some(SignoffReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            tested_children: vec![TestedChild {
+                instance: "X1".into(),
+                field: "c".into(),
+                target: "//blocks/child:child".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        on.reports.electromigration = Some(parent_em.clone());
+        on.reports.voltages = Some(parent_v.clone());
+        on.reports.hot_carriers = Some(parent_hc.clone());
+        on.reports.resistor_currents = Some(parent_rc.clone());
+        on.reports.preferred_resistor_currents = Some(parent_rc.clone());
+        on.reports.poly_currents = Some(parent_poly.clone());
+        on.reports.narrow_poly = Some(parent_poly.clone());
+        on.reports.high_voltage_wells = Some(parent_hvw.clone());
+        on.self_inputs = Some(EffectiveInputs::default());
+        on.child_baselines = vec![crate::inputs::ChildBaselineInputs {
+            field: "c".into(),
+            target: "//blocks/child:child".into(),
+            inputs: EffectiveInputs::default(),
+            electromigration: Some(child_em.clone()),
+            voltages: Some(child_v.clone()),
+            hot_carriers: Some(child_hc.clone()),
+            resistor_currents: Some(child_rc.clone()),
+            preferred_resistor_currents: Some(child_rc.clone()),
+            poly_currents: Some(child_poly.clone()),
+            narrow_poly: Some(child_poly.clone()),
+            high_voltage_wells: Some(child_hvw.clone()),
+            ..Default::default()
+        }];
+        if list_own_mixed {
+            let mut em_e = Dict::new();
+            em_e.set(
+                "sig: m1",
+                Entry {
+                    why: "top-level feeder".into(),
+                    at_most: Some(1.3),
+                },
+            );
+            on.listed.listed_entries.set("electromigration", em_e);
+            for key in ["poly_currents", "narrow_poly"] {
+                let mut pe = Dict::new();
+                pe.set(
+                    "sig",
+                    Entry {
+                        why: "top-level poly run".into(),
+                        at_most: Some(1.3),
+                    },
+                );
+                on.listed.listed_entries.set(key, pe);
+            }
+            let mut hvw_e = Dict::new();
+            hvw_e.set(
+                "vdd_top",
+                Entry {
+                    why: "top-level unmarked well".into(),
+                    at_most: None,
+                },
+            );
+            on.listed.listed_entries.set("high_voltage_wells", hvw_e);
+        }
+        on
+    };
+
+    // Passing case: all 8 pool checks pass (mixed own items accepted, child items inherited).
+    let on_pass = make_inputs(true);
+    let found_pass = slots(&block(true, false), &on_pass).expect("passing slots");
+    let processes_pass = vec![crate::table::process_table("gf180mcuD", &found_pass)];
+    let table_pass = SignoffTable {
+        target: "//blocks/parent:parent_signoff_table".into(),
+        block: "//blocks/parent:parent".into(),
+        introduction: crate::render::introduction(&processes_pass),
+        processes: processes_pass,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table_pass), Vec::<String>::new());
+    assert!(
+        table_pass
+            .introduction
+            .iter()
+            .any(|s| s == crate::render::INHERITED_INTRO),
+        "expected INHERITED_INTRO"
+    );
+    for key in [
+        "electromigration",
+        "voltages",
+        "hot_carriers",
+        "resistor_currents",
+        "preferred_resistor_currents",
+        "poly_currents",
+        "narrow_poly",
+        "high_voltage_wells",
+    ] {
+        let matching: Vec<&Line> = found_pass
+            .iter()
+            .filter_map(Slot::listed)
+            .filter(|l| l.key == key && l.result.contains("Inherits from"))
+            .collect();
+        assert_eq!(
+            matching.len(),
+            1,
+            "expected exactly one inheriting row for {key}, got {matching:?}"
+        );
+        let line = matching[0];
+        assert!(
+            matches!(
+                line.rating.as_known(),
+                Some(Rating::NOT_OK | Rating::NOT_FOLLOWED)
+            ),
+            "{key}: expected Not OK / Not followed, got {:?}",
+            line.rating
+        );
+        assert!(
+            line.items
+                .iter()
+                .any(|i| i.accepted_by == crate::accepts::INHERITED && i.acceptance.is_some()),
+            "{key}: expected linked inherited item"
+        );
+    }
+
+    // Mixed failing case: omitting parent-owned entries fails electromigration, poly_currents,
+    // narrow_poly, and high_voltage_wells while keeping Says::Inherited linked and passing gate::consistent!
+    let on_fail = make_inputs(false);
+    let found_fail = slots(&block(true, false), &on_fail).expect("mixed failing slots");
+    let processes_fail = vec![crate::table::process_table("gf180mcuD", &found_fail)];
+    let table_fail = SignoffTable {
+        target: "//blocks/parent:parent_signoff_table".into(),
+        block: "//blocks/parent:parent".into(),
+        introduction: crate::render::introduction(&processes_fail),
+        processes: processes_fail,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table_fail), Vec::<String>::new());
+    for key in [
+        "electromigration",
+        "poly_currents",
+        "narrow_poly",
+        "high_voltage_wells",
+    ] {
+        let line = found_fail
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == key)
+            .unwrap_or_else(|| panic!("missing failing {key} line"));
+        assert!(
+            line.sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+            "{key}: expected Failure sentence"
+        );
+        assert!(
+            line.sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "{key}: expected Inherited sentence alongside Failure"
+        );
+    }
+
+    // Gate mutation checks: corrupting an inherited pool item's acceptance or
+    // place must be rejected by `gate::consistent` on every pool family.
+    for key in [
+        "electromigration",
+        "voltages",
+        "hot_carriers",
+        "resistor_currents",
+        "poly_currents",
+        "high_voltage_wells",
+    ] {
+        let mut bad_table = table_pass.clone();
+        let target_line = bad_table.processes[0]
+            .parts
+            .iter_mut()
+            .flat_map(|p| &mut p.lines)
+            .find(|l| {
+                l.key == key
+                    && l.items
+                        .iter()
+                        .any(|i| i.accepted_by == crate::accepts::INHERITED)
+            })
+            .unwrap_or_else(|| panic!("expected inheriting line for {key}"));
+        let inh_item = target_line
+            .items
+            .iter_mut()
+            .find(|i| i.accepted_by == crate::accepts::INHERITED)
+            .expect("inherited item");
+        inh_item.accepted = "bogus own reason".into();
+        let probs = crate::gate::consistent(&bad_table);
+        assert!(
+            !probs.is_empty(),
+            "{key}: gate must reject inherited item carrying own accepted reason"
+        );
+
+        let mut no_cell = table_pass.clone();
+        let target_line = no_cell.processes[0]
+            .parts
+            .iter_mut()
+            .flat_map(|p| &mut p.lines)
+            .find(|l| {
+                l.key == key
+                    && l.items
+                        .iter()
+                        .any(|i| i.accepted_by == crate::accepts::INHERITED)
+            })
+            .expect("inheriting line");
+        let inh_item = target_line
+            .items
+            .iter_mut()
+            .find(|i| i.accepted_by == crate::accepts::INHERITED)
+            .expect("inherited item");
+        inh_item.places[0].cell.clear();
+        let probs = crate::gate::consistent(&no_cell);
+        assert!(
+            !probs.is_empty(),
+            "{key}: gate must reject inherited item without place.cell"
+        );
+    }
+}
+
+/// Round-1 review regressions for table composition and gate consistency:
+/// - Finding 3: `high_voltage_wells` emits parent-frame `(x_um, y_um)` on both
+///   inherited items and mixed residual non-inherited child items.
+/// - Finding 4: `PdkList.item_basis` applies symmetrically in both directions
+///   across pool checks (including `voltages` rows and `accepted_as` aliases)
+///   and passes `gate::consistent`.
+/// - Finding 5: a stale `voltages` node-cause entry (`"out: overshoot"`) that
+///   covered only an inherited `transients` finding routes to the `transients`
+///   row (alongside `Says::Inherited`), not `gate and channel`.
+#[test]
+fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_routing() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
+    use high_voltage_wells_report_rust_proto::ledare::{
+        HighVoltageWellsReport, WellFinding, WellPart,
+    };
+    use hot_carriers_report_rust_proto::ledare::{
+        HotCarrierDevice, HotCarrierFinding, HotCarriersReport,
+    };
+    use listing::{Dict, Entry};
+    use placement_transform_rust_proto::ledare::PlacementTransform;
+    use quantity_rust_proto::ledare::Quantity;
+    use report_rust_proto::ledare::{SignoffReport, TestedChild};
+    use resistor_currents_report_rust_proto::ledare::{
+        ResistorCurrentFinding, ResistorCurrentsReport,
+    };
+    use signoff_table_rust_proto::ledare::signoff::table::{SignoffTable, sentence::Of as Says};
+    use voltages_report_rust_proto::ledare::{
+        LocalVoltageCause, VoltageCause, VoltageFinding, VoltagesReport,
+    };
+
+    let check_table = |found: &[Slot]| {
+        let processes = vec![crate::table::process_table("gf180mcuD", found)];
+        let table = SignoffTable {
+            target: "//blocks/parent:parent_signoff_table".into(),
+            block: "//blocks/parent:parent".into(),
+            introduction: crate::render::introduction(&processes),
+            processes,
+            ..Default::default()
+        };
+        assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+    };
+
+    // --- Finding 3: parent-frame (x_um, y_um) for inherited & mixed residual high_voltage_wells ---
+    {
+        let rule = HighVoltageWellRule {
+            well: "nwell".into(),
+            marker: "dualgate".into(),
+            above: MessageField::some(Quantity {
+                value: Some(3.63),
+                unit: Some("V".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let child_rect = Rect {
+            x0: 0,
+            y0: 0,
+            x1: 2000,
+            y1: 1000,
+            ..Default::default()
+        };
+        // X1 placed at (20_000, 10_000) rotated 90°: (0,0)-(2000,1000) -> (19_000, 10_000)-(20_000, 12_000)
+        // Parent-frame origin = (19.0, 10.0) um!
+        let part_x1 = WellPart {
+            instance: "X1".into(),
+            field: "c1".into(),
+            child: "//blocks/child:child".into(),
+            local_net: "vdd".into(),
+            marked: false,
+            rects: vec![child_rect.clone()],
+            transform: MessageField::some(PlacementTransform {
+                x: 20_000,
+                y: 10_000,
+                rotation: 90,
+                mirror: false,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        // X2 non-inherited child placed at (50_000, 60_000): (1000, 2000) -> (51.0, 62.0) um!
+        let part_x2 = WellPart {
+            instance: "X2".into(),
+            field: "c2".into(),
+            child: "//blocks/other:other".into(),
+            local_net: "vdd".into(),
+            marked: false,
+            rects: vec![Rect {
+                x0: 1000,
+                y0: 2000,
+                x1: 3000,
+                y1: 4000,
+                ..Default::default()
+            }],
+            transform: MessageField::some(PlacementTransform {
+                x: 50_000,
+                y: 60_000,
+                rotation: 0,
+                mirror: false,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut on = inputs("gf180mcuD");
+        if let Some(hvw_entry) = on
+            .list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "high_voltage_wells")
+        {
+            hvw_entry.kind = Some(CheckKind::Tool(Box::new(
+                list_rust_proto::ledare::CheckTool {
+                    shape: CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK.into(),
+                    ..Default::default()
+                },
+            )));
+        }
+        on.self_inputs = Some(EffectiveInputs::default());
+        on.reports.signoff = Some(SignoffReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            tested_children: vec![
+                TestedChild {
+                    instance: "X1".into(),
+                    field: "c1".into(),
+                    target: "//blocks/child:child".into(),
+                    ..Default::default()
+                },
+                TestedChild {
+                    instance: "X2".into(),
+                    field: "c2".into(),
+                    target: "//blocks/other:other".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        on.reports.high_voltage_wells = Some(HighVoltageWellsReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            declared: vec!["the DC state dc".into()],
+            source: "GF180MCU manual".into(),
+            conditions: "tt, 125 C".into(),
+            states: vec!["dc".into()],
+            rule: MessageField::some(rule.clone()),
+            well_count: 2,
+            wells: vec![WellFinding {
+                item: "vdd_hv".into(),
+                wells: 2,
+                marked: 0,
+                volts: 4.9,
+                beyond_v: 4.899,
+                above_v: 3.63,
+                high: true,
+                falls_short: true,
+                x_um: 19.0,
+                y_um: 10.0,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                parts: vec![part_x1, part_x2],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        on.child_baselines = vec![crate::inputs::ChildBaselineInputs {
+            field: "c1".into(),
+            target: "//blocks/child:child".into(),
+            inputs: EffectiveInputs::default(),
+            high_voltage_wells: Some(HighVoltageWellsReport {
+                cell: "child".into(),
+                pdk: "gf180mcuD".into(),
+                declared: vec!["the DC state dc".into()],
+                source: "GF180MCU manual".into(),
+                conditions: "tt, 125 C".into(),
+                states: vec!["dc".into()],
+                rule: MessageField::some(rule),
+                well_count: 1,
+                wells: vec![WellFinding {
+                    item: "vdd".into(),
+                    wells: 1,
+                    marked: 0,
+                    volts: 5.0,
+                    beyond_v: 4.999,
+                    above_v: 3.63,
+                    high: true,
+                    falls_short: true,
+                    x_um: 0.0,
+                    y_um: 0.0,
+                    state: "dc".into(),
+                    condition: "tt, 125 C".into(),
+                    parts: vec![WellPart {
+                        marked: false,
+                        rects: vec![child_rect],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        let mut hvw_e = Dict::new();
+        hvw_e.set(
+            "vdd_hv",
+            Entry {
+                why: "remaining child well".into(),
+                at_most: None,
+            },
+        );
+        on.listed.listed_entries.set("high_voltage_wells", hvw_e);
+
+        let found = slots(&block(true, false), &on).expect("hvw slots");
+        check_table(&found);
+        let hvw_line = found
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "high_voltage_wells")
+            .expect("hvw line");
+        let own_item = hvw_line
+            .items
+            .iter()
+            .find(|i| i.accepted_by == crate::accepts::KNOWN_VIOLATION)
+            .expect("residual item");
+        assert_eq!(own_item.places[0].x_um, Some(51.0));
+        assert_eq!(own_item.places[0].y_um, Some(62.0));
+        let inh_item = hvw_line
+            .items
+            .iter()
+            .find(|i| i.accepted_by == crate::accepts::INHERITED)
+            .expect("inherited item");
+        assert_eq!(inh_item.places[0].x_um, Some(19.0));
+        assert_eq!(inh_item.places[0].y_um, Some(10.0));
+    }
+
+    // --- Finding 4: symmetric `PdkList.item_basis` on pool checks + voltages rows ---
+    {
+        // Case A: Guideline check (`preferred_resistor_currents`, `voltages`) with a
+        // rule-basis `item_basis` override -> keeps `Rating::NOT_OK` (and passes gate).
+        let mut on = inputs("gf180mcuD");
+        let prc = on
+            .list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "preferred_resistor_currents")
+            .expect("preferred_resistor_currents");
+        prc.kind = Some(CheckKind::Tool(Box::new(
+            list_rust_proto::ledare::CheckTool {
+                shape: CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK.into(),
+                ..Default::default()
+            },
+        )));
+        prc.basis = CheckBasis::CHECK_BASIS_GUIDELINE.into();
+        prc.item_basis
+            .insert("R_RULE".into(), CheckBasis::CHECK_BASIS_RULE.into());
+        let volt = on
+            .list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "voltages")
+            .expect("voltages");
+        volt.basis = CheckBasis::CHECK_BASIS_GUIDELINE.into();
+        volt.item_basis
+            .insert("core: supply".into(), CheckBasis::CHECK_BASIS_RULE.into());
+
+        on.reports.preferred_resistor_currents = Some(ResistorCurrentsReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            declared: vec!["the DC state dc".into()],
+            source: "GF180MCU manual".into(),
+            guideline: true,
+            resistor_count: 1,
+            states: vec!["dc".into()],
+            conditions: "tt, 125 C".into(),
+            resistors: vec![ResistorCurrentFinding {
+                item: "R_RULE".into(),
+                device_class: "poly".into(),
+                width_um: 1.0,
+                ma_per_um: 0.2,
+                limit_ma_per_um: 0.1,
+                ratio: 2.0,
+                beyond_ma_per_um: 0.199,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        on.reports.voltages = Some(VoltagesReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            device_count: 1,
+            declared: vec!["dc".into()],
+            no_activity: "DC only".into(),
+            source: "GF180MCU limits".into(),
+            conditions: "tt, 90 °C".into(),
+            supply_v: 3.3,
+            states: vec!["dc".into()],
+            supplies: vec![VoltageFinding {
+                item: "core: supply".into(),
+                sources: vec!["GF180MCU limits".into()],
+                volts: 3.3,
+                limit_v: 3.0,
+                ratio: 3.3 / 3.0,
+                over: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let mut prc_e = Dict::new();
+        prc_e.set(
+            "R_RULE",
+            Entry {
+                why: "accepted rule item on guideline check".into(),
+                at_most: Some(2.5),
+            },
+        );
+        on.listed
+            .listed_entries
+            .set("preferred_resistor_currents", prc_e);
+        let mut volt_e = Dict::new();
+        volt_e.set(
+            "core: supply",
+            Entry {
+                why: "accepted rule supply on guideline voltages".into(),
+                at_most: Some(1.2),
+            },
+        );
+        on.listed.listed_entries.set("voltages", volt_e);
+
+        let found_a = slots(&block(true, false), &on).expect("guideline+rule item slots");
+        check_table(&found_a);
+        let prc_line = found_a
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "preferred_resistor_currents")
+            .expect("prc line");
+        assert_eq!(prc_line.basis.as_known(), Some(Basis::GUIDELINE));
+        assert_eq!(prc_line.rating.as_known(), Some(Rating::NOT_OK));
+        let v_supply = found_a
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "supply")
+            .expect("voltage supply line");
+        assert_eq!(v_supply.basis.as_known(), Some(Basis::GUIDELINE));
+        assert_eq!(v_supply.rating.as_known(), Some(Rating::NOT_OK));
+
+        // Even when the rule item fails (`Says::Failure`), guideline check + rule item_basis
+        // stays `Rating::NOT_OK` and passes `gate::consistent`!
+        let mut on_failing = on.clone();
+        on_failing
+            .listed
+            .listed_entries
+            .set("preferred_resistor_currents", Dict::new());
+        let found_fail = slots(&block(true, false), &on_failing).expect("failing slots");
+        check_table(&found_fail);
+        let prc_fail = found_fail
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "preferred_resistor_currents")
+            .expect("failing prc line");
+        assert_eq!(prc_fail.basis.as_known(), Some(Basis::GUIDELINE));
+        assert_eq!(prc_fail.rating.as_known(), Some(Rating::NOT_OK));
+
+        // Case B: Rule check (`hot_carriers`, `voltages` via node-cause alias `accepted_as`)
+        // where EVERY over item has guideline basis -> becomes `Rating::NOT_FOLLOWED`!
+        let mut on_b = inputs("gf180mcuD");
+        let hc = on_b
+            .list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "hot_carriers")
+            .expect("hot_carriers");
+        hc.basis = CheckBasis::CHECK_BASIS_RULE.into();
+        hc.item_basis
+            .insert("MN: V_DS".into(), CheckBasis::CHECK_BASIS_GUIDELINE.into());
+        let vb = on_b
+            .list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "voltages")
+            .expect("voltages");
+        vb.basis = CheckBasis::CHECK_BASIS_RULE.into();
+        vb.item_basis.insert(
+            "out: overshoot".into(),
+            CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+        );
+        on_b.reports.hot_carriers = Some(HotCarriersReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            declared: vec!["the DC state dc".into()],
+            source: "GF180MCU design manual".into(),
+            guideline: true,
+            mosfets: 1,
+            fraction: 0.5,
+            na_per_square: 100.0,
+            states: vec!["dc".into()],
+            conditions: "tt, 125 C".into(),
+            devices: vec![HotCarrierDevice {
+                device: "MN".into(),
+                device_class: "core".into(),
+                kind: "nmos".into(),
+                drain: MessageField::some(HotCarrierFinding {
+                    item: "MN: V_DS".into(),
+                    value: 3.65,
+                    limit: 1.815,
+                    ratio: 3.65 / 1.815,
+                    beyond_v: 3.65 - 1.815,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt, 125 C".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        on_b.reports.voltages = Some(VoltagesReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            device_count: 1,
+            declared: vec!["the DC state dc".into()],
+            no_activity: "DC only".into(),
+            source: "GF180MCU limits".into(),
+            conditions: "tt, 90 °C".into(),
+            supply_v: 3.3,
+            states: vec!["dc".into()],
+            terminals: vec![VoltageFinding {
+                item: "MN: V_GS".into(),
+                device: "MN".into(),
+                kind: "nmos".into(),
+                device_class: "core".into(),
+                quantity: "V_GS".into(),
+                volts: 3.8,
+                limit_v: 3.63,
+                ratio: 3.8 / 3.63,
+                beyond_v: 3.799,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 90 °C".into(),
+                sources: vec!["GF180MCU limits".into()],
+                causes: vec![VoltageCause {
+                    node: "out".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let mut hc_e = Dict::new();
+        hc_e.set(
+            "MN: V_DS",
+            Entry {
+                why: "guideline item on rule check".into(),
+                at_most: Some(2.5),
+            },
+        );
+        on_b.listed.listed_entries.set("hot_carriers", hc_e);
+        let mut vb_e = Dict::new();
+        vb_e.set(
+            "out: overshoot",
+            Entry {
+                why: "guideline node alias on rule voltages".into(),
+                at_most: Some(1.2),
+            },
+        );
+        on_b.listed.listed_entries.set("voltages", vb_e);
+
+        let found_b = slots(&block(true, false), &on_b).expect("rule+guideline item slots");
+        check_table(&found_b);
+        let hc_line = found_b
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "hot_carriers")
+            .expect("hc line");
+        assert_eq!(hc_line.basis.as_known(), Some(Basis::RULE));
+        assert_eq!(hc_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+        let v_gate = found_b
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "gate and channel")
+            .expect("voltage gate line");
+        assert_eq!(v_gate.basis.as_known(), Some(Basis::RULE));
+        assert_eq!(v_gate.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    }
+
+    // --- Finding 5: stale inherited `out: overshoot` routes to `transients`, NOT `gate and channel` ---
+    {
+        use exceptions_rust_proto::ledare::EffectiveTransientFigure;
+        use voltages_report_rust_proto::ledare::TimePast;
+
+        let eff_tf = EffectiveInputs {
+            transient_figures: vec![EffectiveTransientFigure {
+                device_class: "core".into(),
+                peak: 3.8,
+                duty: 0.01,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut on = inputs("gf180mcuD");
+        on.self_inputs = Some(eff_tf.clone());
+        on.listed.transient_figures.set(
+            "core",
+            listing::TransientFigure {
+                peak: 3.8,
+                duty: 0.01,
+                why: "brief switching spike".into(),
+            },
+        );
+        on.reports.signoff = Some(SignoffReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            tested_children: vec![TestedChild {
+                instance: "X1".into(),
+                field: "c".into(),
+                target: "//blocks/child:child".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let make_tr = |item: &str,
+                       inst: &str,
+                       local_item: &str,
+                       volts: f64,
+                       past_frac: f64,
+                       node: &str,
+                       local_node: &str| VoltageFinding {
+            item: item.into(),
+            device: if inst.is_empty() {
+                "MN".into()
+            } else {
+                format!("{inst}:MN")
+            },
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_GS".into(),
+            volts,
+            limit_v: 3.63,
+            ratio: volts / 3.63,
+            beyond_v: volts - 0.001,
+            over: true,
+            past: MessageField::some(TimePast {
+                fraction: past_frac,
+                seconds: past_frac * 1e-7,
+                ..Default::default()
+            }),
+            state: "cycling".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            causes: vec![VoltageCause {
+                node: node.into(),
+                local_causes: if local_node.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![LocalVoltageCause {
+                        node: local_node.into(),
+                        ..Default::default()
+                    }]
+                },
+                ..Default::default()
+            }],
+            instance: inst.into(),
+            field: if inst.is_empty() {
+                String::new()
+            } else {
+                "c".into()
+            },
+            child: if inst.is_empty() {
+                String::new()
+            } else {
+                "//blocks/child:child".into()
+            },
+            local_device: if inst.is_empty() {
+                String::new()
+            } else {
+                "MN".into()
+            },
+            local_item: local_item.into(),
+            ..Default::default()
+        };
+        on.reports.voltages = Some(VoltagesReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            device_count: 1,
+            declared: vec!["the activity cycling".into()],
+            no_operating_point: "activity only".into(),
+            source: "GF180MCU manual".into(),
+            conditions: "tt, 125 C".into(),
+            activities: vec!["cycling".into()],
+            transients: vec![make_tr(
+                "X1:MN: V_GS",
+                "X1",
+                "MN: V_GS",
+                3.9,
+                0.02,
+                "out",
+                "mid",
+            )],
+            ..Default::default()
+        });
+        on.child_baselines = vec![crate::inputs::ChildBaselineInputs {
+            field: "c".into(),
+            target: "//blocks/child:child".into(),
+            inputs: eff_tf,
+            voltages: Some(VoltagesReport {
+                cell: "child".into(),
+                pdk: "gf180mcuD".into(),
+                device_count: 1,
+                declared: vec!["the activity cycling".into()],
+                no_operating_point: "activity only".into(),
+                source: "GF180MCU manual".into(),
+                conditions: "tt, 125 C".into(),
+                activities: vec!["cycling".into()],
+                transients: vec![make_tr("MN: V_GS", "", "", 4.0, 0.03, "mid", "")],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        // Parent still has a stale listing `"out: overshoot"` covering only the inherited
+        // transient finding.
+        let mut volt_e = Dict::new();
+        volt_e.set(
+            "out: overshoot",
+            Entry {
+                why: "stale parent listing of inherited transient".into(),
+                at_most: Some(1.2),
+            },
+        );
+        on.listed.listed_entries.set("voltages", volt_e);
+
+        let found = slots(&block(true, false), &on).expect("stale transient node slots");
+        check_table(&found);
+        let transients = found
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "transients")
+            .expect("transients row");
+        assert!(
+            transients
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))
+                    && s.words.contains("out: overshoot")),
+            "expected stale out: overshoot failure on transients row: {}",
+            transients.result
+        );
+        assert!(
+            transients
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "expected Says::Inherited alongside Failure on transients row: {}",
+            transients.result
+        );
+        // Gate and channel row must NOT receive the stale transient listing!
+        let gate_row = found
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "gate and channel");
+        if let Some(row) = gate_row {
+            assert!(
+                !row.sentences
+                    .iter()
+                    .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+                "gate and channel row must not fail for inherited transient node: {}",
+                row.result
+            );
+        }
+
+        // Round-2: add a residual over-limit DC `V_GS` finding on the SAME item
+        // (`X1:MN: V_GS`, 3.7 V, caused by `dc_node`) alongside the higher
+        // inherited transient `V_GS` (3.9 V, caused by `out`).
+        let dc_finding = VoltageFinding {
+            item: "X1:MN: V_GS".into(),
+            device: "X1:MN".into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_GS".into(),
+            volts: 3.7,
+            limit_v: 3.63,
+            ratio: 3.7 / 3.63,
+            beyond_v: 3.699,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            causes: vec![VoltageCause {
+                node: "dc_node".into(),
+                ..Default::default()
+            }],
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_device: "MN".into(),
+            local_item: "MN: V_GS".into(),
+            ..Default::default()
+        };
+        let parent_v = on.reports.voltages.as_mut().expect("parent voltages");
+        parent_v.declared.push("the DC state dc".into());
+        parent_v.no_operating_point.clear();
+        parent_v.states = vec!["dc".into()];
+        parent_v.terminals = vec![dc_finding];
+
+        // Case 1: live `"dc_node: overshoot"` accepts DC `Gate and channel`;
+        // stale `"out: overshoot"` fails ONLY `Transients` (never `Gate and channel`).
+        let mut both_e = Dict::new();
+        both_e.set(
+            "dc_node: overshoot",
+            Entry {
+                why: "live DC acceptance".into(),
+                at_most: Some(1.1),
+            },
+        );
+        both_e.set(
+            "out: overshoot",
+            Entry {
+                why: "stale parent listing of inherited transient".into(),
+                at_most: Some(1.2),
+            },
+        );
+        on.listed.listed_entries.set("voltages", both_e);
+        let found_both = slots(&block(true, false), &on).expect("dc + inherited transient slots");
+        check_table(&found_both);
+        let gate_both = found_both
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "gate and channel")
+            .expect("gate and channel row");
+        assert!(
+            !gate_both
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+            "gate and channel must be accepted by dc_node: overshoot with no failure: {}",
+            gate_both.result
+        );
+        assert!(
+            gate_both
+                .items
+                .iter()
+                .any(|i| i.accepted_as == "dc_node: overshoot"),
+            "expected dc_node: overshoot acceptance on gate and channel: {:?}",
+            gate_both.items
+        );
+        let tr_both = found_both
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "transients")
+            .expect("transients row");
+        assert!(
+            tr_both
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))
+                    && s.words.contains("out: overshoot")),
+            "expected stale out: overshoot failure on transients row: {}",
+            tr_both.result
+        );
+        assert!(
+            tr_both
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "expected Says::Inherited on transients row: {}",
+            tr_both.result
+        );
+
+        // Case 2: omitting `"dc_node: overshoot"` leaves DC unaccepted on `Gate and channel`
+        // (without spilling `"out: overshoot"` there), while `Transients` fails ONLY for
+        // stale `"out: overshoot"` (without spilling DC's unaccepted `"X1:MN: V_GS"` failure).
+        let mut only_stale = Dict::new();
+        only_stale.set(
+            "out: overshoot",
+            Entry {
+                why: "stale parent listing of inherited transient".into(),
+                at_most: Some(1.2),
+            },
+        );
+        on.listed.listed_entries.set("voltages", only_stale);
+        let found_split = slots(&block(true, false), &on).expect("split failure slots");
+        check_table(&found_split);
+        let gate_split = found_split
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "gate and channel")
+            .expect("gate and channel row");
+        assert!(
+            gate_split
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_))) && s.words.contains("X1:MN: V_GS")),
+            "expected unaccepted DC failure on gate and channel: {}",
+            gate_split.result
+        );
+        assert!(
+            !gate_split.result.contains("out: overshoot"),
+            "gate and channel must not mention stale transient node out: overshoot: {}",
+            gate_split.result
+        );
+        let tr_split = found_split
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "transients")
+            .expect("transients row");
+        assert!(
+            tr_split
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))
+                    && s.words.contains("out: overshoot")),
+            "expected stale out: overshoot failure on transients: {}",
+            tr_split.result
+        );
+        assert!(
+            !tr_split
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_))) && s.words.contains("X1:MN: V_GS")),
+            "transients row must not receive DC's unaccepted X1:MN: V_GS failure: {}",
+            tr_split.result
+        );
+
+        // Round-3: passing DC `X1:MN: V_GS` (3.629 V < 3.63 V, `over == false`)
+        // with a larger cause excursion on `dc_node` alongside an inherited
+        // over-limit transient (3.635 V failing duty, cause `out`): `coverage(&held)`
+        // selects `dc_node` to cover the inherited transient, so stale
+        // `"dc_node: overshoot"` MUST route to `Transients` (not `Gate and channel`).
+        let mut on_pass_dc = on.clone();
+        let pv = on_pass_dc
+            .reports
+            .voltages
+            .as_mut()
+            .expect("parent voltages");
+        pv.supply_v = 3.3;
+        pv.terminals = vec![VoltageFinding {
+            item: "X1:MN: V_GS".into(),
+            device: "X1:MN".into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_GS".into(),
+            volts: 3.629,
+            limit_v: 3.63,
+            ratio: 3.629 / 3.63,
+            beyond_v: 3.628,
+            over: false,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            causes: vec![VoltageCause {
+                node: "dc_node".into(),
+                volts: 3.629,
+                beyond_v: 0.9,
+                ..Default::default()
+            }],
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_device: "MN".into(),
+            local_item: "MN: V_GS".into(),
+            ..Default::default()
+        }];
+        let mut tr_duty = make_tr("X1:MN: V_GS", "X1", "MN: V_GS", 3.635, 0.02, "out", "mid");
+        tr_duty.time_s = Some(5e-9);
+        tr_duty.causes[0].volts = 3.635;
+        tr_duty.causes[0].beyond_v = 0.2;
+        pv.transients = vec![tr_duty];
+        let mut child_tr = make_tr("MN: V_GS", "", "", 3.65, 0.03, "mid", "");
+        child_tr.time_s = Some(5e-9);
+        child_tr.causes[0].volts = 3.65;
+        child_tr.causes[0].beyond_v = 0.2;
+        on_pass_dc.child_baselines[0]
+            .voltages
+            .as_mut()
+            .expect("child voltages")
+            .transients = vec![child_tr];
+        let mut stale_dc_node = Dict::new();
+        stale_dc_node.set(
+            "dc_node: overshoot",
+            Entry {
+                why: "stale listing whose node came from passing DC on same item".into(),
+                at_most: Some(1.2),
+            },
+        );
+        on_pass_dc
+            .listed
+            .listed_entries
+            .set("voltages", stale_dc_node);
+
+        let found_pass_dc =
+            slots(&block(true, false), &on_pass_dc).expect("passing DC + inherited transient");
+        check_table(&found_pass_dc);
+        let tr_pass_dc = found_pass_dc
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "transients")
+            .expect("transients row");
+        assert!(
+            tr_pass_dc
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))
+                    && s.words.contains("dc_node: overshoot")
+                    && s.words.contains("//blocks/child:child")),
+            "expected stale dc_node: overshoot failure on transients row: {}",
+            tr_pass_dc.result
+        );
+        assert!(
+            tr_pass_dc
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "expected Says::Inherited on transients row: {}",
+            tr_pass_dc.result
+        );
+        let gate_pass_dc = found_pass_dc
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "gate and channel")
+            .expect("gate and channel row");
+        assert_eq!(gate_pass_dc.rating.as_known(), Some(Rating::OK));
+        assert!(
+            !gate_pass_dc
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+            "passing gate and channel row must not receive stale dc_node: overshoot: {}",
+            gate_pass_dc.result
+        );
+    }
+}
+
+/// Round-2 review regression: `pool_shared::rating_matches` only allows
+/// cross-basis ratings (`Basis::RULE + Rating::NOT_FOLLOWED` or
+/// `Basis::GUIDELINE + Rating::NOT_OK`) when `finish_listed_slot` can actually
+/// justify them via `PdkList.item_basis` on an `over` item. Mutating a
+/// report-error, `Failure`, or `STALE_FORWARD_BIAS` line across bases without
+/// justification is rejected by `gate::consistent`.
+#[test]
+fn pool_rating_gate_rejects_unjustified_cross_basis_mutations() {
+    use buffa::MessageField;
+    use electromigration_report_rust_proto::ledare::ElectromigrationReport;
+    use hot_carriers_report_rust_proto::ledare::{
+        HotCarrierDevice, HotCarrierFinding, HotCarriersReport,
+    };
+    use listing::{Dict, Entry};
+    use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
+    use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+    use voltages_report_rust_proto::ledare::{
+        ForwardBiasStatement, VoltageFinding, VoltagesReport,
+    };
+
+    let build_table = |found: &[Slot]| {
+        let processes = vec![crate::table::process_table("gf180mcuD", found)];
+        SignoffTable {
+            target: "//blocks/toy:toy_signoff_table".into(),
+            block: "//blocks/toy:toy".into(),
+            introduction: crate::render::introduction(&processes),
+            processes,
+            ..Default::default()
+        }
+    };
+    let assert_mutation_rejected =
+        |found: &[Slot], key: &str, part: Option<&str>, mutated_rating: Rating, label: &str| {
+            let clean = build_table(found);
+            assert_eq!(
+                crate::gate::consistent(&clean),
+                Vec::<String>::new(),
+                "{label}: clean table must pass gate"
+            );
+            let mut mutated_slots = found.to_vec();
+            let mut touched = false;
+            for slot in &mut mutated_slots {
+                if let Composed::Listed(line) = &mut slot.composed
+                    && line.key == key
+                    && part.is_none_or(|p| line.part == p)
+                {
+                    line.rating = mutated_rating.into();
+                    touched = true;
+                }
+            }
+            assert!(touched, "{label}: did not find target slot {key}/{part:?}");
+            let bad = build_table(&mutated_slots);
+            let problems = crate::gate::consistent(&bad);
+            assert!(
+                !problems.is_empty(),
+                "{label}: gate must reject mutating {key} ({part:?}) to {mutated_rating:?}"
+            );
+        };
+
+    // 1. Rule `hot_carriers`, `electromigration`, `poly_currents`, and `voltages`
+    //    report errors (no `over` items, `Says::Failure`): mutating `NOT_OK` ->
+    //    `NOT_FOLLOWED` must be rejected!
+    {
+        let mut on = inputs("gf180mcuD");
+        for key in [
+            "hot_carriers",
+            "electromigration",
+            "poly_currents",
+            "voltages",
+        ] {
+            on.list
+                .checks
+                .iter_mut()
+                .find(|e| e.key == key)
+                .expect("entry")
+                .basis = CheckBasis::CHECK_BASIS_RULE.into();
+        }
+        on.reports.hot_carriers = Some(HotCarriersReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            source: "GF180MCU design manual".into(),
+            error: "synthetic hot-carriers report error".into(),
+            ..Default::default()
+        });
+        on.reports.electromigration = Some(ElectromigrationReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            error: "synthetic EM report error".into(),
+            ..Default::default()
+        });
+        on.reports.poly_currents = Some(PolyCurrentsReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            source: "GF180MCU manual".into(),
+            poly_shapes: 1,
+            error: "synthetic poly report error".into(),
+            ..Default::default()
+        });
+        on.reports.voltages = Some(VoltagesReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            device_count: 1,
+            source: "GF180MCU limits".into(),
+            error: "synthetic voltage report error".into(),
+            ..Default::default()
+        });
+        let found = slots(&block(true, false), &on).expect("report-error slots");
+        assert_mutation_rejected(
+            &found,
+            "hot_carriers",
+            None,
+            Rating::NOT_FOLLOWED,
+            "rule hot_carriers report error",
+        );
+        assert_mutation_rejected(
+            &found,
+            "electromigration",
+            None,
+            Rating::NOT_FOLLOWED,
+            "rule electromigration report error",
+        );
+        assert_mutation_rejected(
+            &found,
+            "poly_currents",
+            None,
+            Rating::NOT_FOLLOWED,
+            "rule poly_currents report error",
+        );
+        assert_mutation_rejected(
+            &found,
+            "voltages",
+            Some("supply"),
+            Rating::NOT_FOLLOWED,
+            "rule voltages report error",
+        );
+    }
+
+    // 2. Guideline `hot_carriers` report error (no `over` items, `Says::Failure`):
+    //    mutating `NOT_FOLLOWED` -> `NOT_OK` must be rejected!
+    {
+        let mut on = inputs("gf180mcuD");
+        on.list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "hot_carriers")
+            .expect("hot_carriers")
+            .basis = CheckBasis::CHECK_BASIS_GUIDELINE.into();
+        on.reports.hot_carriers = Some(HotCarriersReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            source: "GF180MCU design manual".into(),
+            error: "synthetic guideline report error".into(),
+            ..Default::default()
+        });
+        let found = slots(&block(true, false), &on).expect("guideline error slots");
+        assert_mutation_rejected(
+            &found,
+            "hot_carriers",
+            None,
+            Rating::NOT_OK,
+            "guideline hot_carriers report error",
+        );
+    }
+
+    // 3. Rule `hot_carriers` with an unaccepted over item (`Says::Failure` + `over` item):
+    //    mutating `NOT_OK` -> `NOT_FOLLOWED` must be rejected because `Failure` is present!
+    {
+        let mut on = inputs("gf180mcuD");
+        on.list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "hot_carriers")
+            .expect("hot_carriers")
+            .basis = CheckBasis::CHECK_BASIS_RULE.into();
+        on.reports.hot_carriers = Some(HotCarriersReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            declared: vec!["the DC state dc".into()],
+            source: "GF180MCU design manual".into(),
+            guideline: true,
+            mosfets: 1,
+            fraction: 0.5,
+            na_per_square: 100.0,
+            states: vec!["dc".into()],
+            conditions: "tt, 125 C".into(),
+            devices: vec![HotCarrierDevice {
+                device: "MN".into(),
+                device_class: "core".into(),
+                kind: "nmos".into(),
+                drain: MessageField::some(HotCarrierFinding {
+                    item: "MN: V_DS".into(),
+                    value: 3.65,
+                    limit: 1.815,
+                    ratio: 3.65 / 1.815,
+                    beyond_v: 3.65 - 1.815,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt, 125 C".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let found = slots(&block(true, false), &on).expect("failing rule hc slots");
+        assert_mutation_rejected(
+            &found,
+            "hot_carriers",
+            None,
+            Rating::NOT_FOLLOWED,
+            "rule hot_carriers failing over item",
+        );
+    }
+
+    // 4. `voltages` `STALE_FORWARD_BIAS` (accepted in `known_violations`, so no `Failure`):
+    //    - Rule basis (alone OR alongside an accepted over item): mutating `NOT_OK` -> `NOT_FOLLOWED` rejected!
+    //    - Guideline basis (alone, no `over` item): mutating `NOT_FOLLOWED` -> `NOT_OK` rejected!
+    for (basis, with_over, mutated, label) in [
+        (
+            CheckBasis::CHECK_BASIS_RULE,
+            false,
+            Rating::NOT_FOLLOWED,
+            "rule voltages stale forward bias alone",
+        ),
+        (
+            CheckBasis::CHECK_BASIS_RULE,
+            true,
+            Rating::NOT_FOLLOWED,
+            "rule voltages stale forward bias with over item",
+        ),
+        (
+            CheckBasis::CHECK_BASIS_GUIDELINE,
+            false,
+            Rating::NOT_OK,
+            "guideline voltages stale forward bias alone",
+        ),
+    ] {
+        let mut on = inputs("gf180mcuD");
+        on.list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "voltages")
+            .expect("voltages")
+            .basis = basis.into();
+        let terminals = if with_over {
+            vec![VoltageFinding {
+                item: "M1: forward V_DB".into(),
+                device: "M1".into(),
+                kind: "nmos".into(),
+                device_class: "core".into(),
+                quantity: "forward V_DB".into(),
+                volts: 0.7,
+                limit_v: 0.5,
+                ratio: 1.4,
+                beyond_v: 0.699,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                sources: vec!["GF180MCU limits".into()],
+                ..Default::default()
+            }]
+        } else {
+            Vec::new()
+        };
+        on.reports.voltages = Some(VoltagesReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            device_count: 1,
+            declared: vec!["the DC state dc".into()],
+            no_activity: "DC only".into(),
+            source: "GF180MCU limits".into(),
+            conditions: "tt, 125 C".into(),
+            states: vec!["dc".into()],
+            terminals,
+            stale_forward_bias: vec![ForwardBiasStatement {
+                item: "M2: forward V_DB".into(),
+                why: "bench lacks corner".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let mut ve = Dict::new();
+        ve.set(
+            "M2: forward V_DB",
+            Entry {
+                why: "bench lacks worst forward-bias corner".into(),
+                at_most: None,
+            },
+        );
+        if with_over {
+            ve.set(
+                "M1: forward V_DB",
+                Entry {
+                    why: "accepted junction overshoot".into(),
+                    at_most: Some(1.5),
+                },
+            );
+        }
+        on.listed.listed_entries.set("voltages", ve);
+        let found = slots(&block(true, false), &on).expect("stale forward bias slots");
+        assert_mutation_rejected(&found, "voltages", Some("junctions"), mutated, label);
+    }
 }

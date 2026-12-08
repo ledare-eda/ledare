@@ -27,6 +27,7 @@ use geometry::{Rect, Transform};
 use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
 use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport, WellFinding, WellPart};
 use pdk_rust_proto::ledare::Pdk;
+use placement_transform_rust_proto::ledare::PlacementTransform;
 use signoff_devices::series;
 use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, Terminals, VNTOL};
 use signoff_readings::pool_measuring;
@@ -786,19 +787,43 @@ pub fn findings_with_parts<S: std::hash::BuildHasher>(
                     String::new()
                 };
                 // Transform rectangles into `instance`'s top-cell frame via
-                // `checked_inverse()`. If `instance` has no transform entry or
-                // inverse / rectangle transform fails, fall back to parent
-                // ownership so `rects` never mismatch `instance`'s frame.
-                let mut local_rects: Option<Vec<Rect>> = if instance.is_empty() {
-                    Some(well.rects.clone())
+                // `checked_inverse()`, recording `instance`'s forward placement
+                // transform so downstream multi-level inheritance and table
+                // rendering can lift back to the parent frame. If `instance`
+                // has no transform entry or inverse / rectangle transform
+                // fails, fall back to parent ownership so `rects` never
+                // mismatch `instance`'s frame.
+                let (mut local_rects, mut transform): (
+                    Option<Vec<Rect>>,
+                    Option<PlacementTransform>,
+                ) = if instance.is_empty() {
+                    (Some(well.rects.clone()), None)
                 } else {
-                    transforms
-                        .get(&instance)
-                        .and_then(Transform::checked_inverse)
-                        .and_then(|inv| well.rects.iter().map(|r| inv.checked_rect(r)).collect())
+                    match transforms.get(&instance).and_then(|t| {
+                        let inv = t.checked_inverse()?;
+                        let rects = well
+                            .rects
+                            .iter()
+                            .map(|r| inv.checked_rect(r))
+                            .collect::<Option<Vec<Rect>>>()?;
+                        Some((
+                            rects,
+                            PlacementTransform {
+                                x: t.x,
+                                y: t.y,
+                                rotation: t.rotation,
+                                mirror: t.mirror,
+                                ..Default::default()
+                            },
+                        ))
+                    }) {
+                        Some((rects, pt)) => (Some(rects), Some(pt)),
+                        None => (None, None),
+                    }
                 };
                 if local_rects.is_none() {
                     instance.clear();
+                    transform = None;
                     local_rects = Some(well.rects.clone());
                 }
                 let mut rects = local_rects.expect("well rects");
@@ -830,6 +855,7 @@ pub fn findings_with_parts<S: std::hash::BuildHasher>(
                     local_net,
                     marked: is_marked,
                     rects: proto_rects,
+                    transform: transform.into(),
                     ..Default::default()
                 }
             })

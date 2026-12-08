@@ -29,13 +29,14 @@
 use std::collections::HashSet;
 
 use list_rust_proto::ledare::{
-    CheckBasis, CheckOmission, CheckToolShape, PdkList, SpecHeldPurposeKind, SpecHeldPurposeSource,
-    check_entry::Kind as CheckKind,
+    CheckBasis, CheckEntry, CheckOmission, CheckToolShape, PdkList, SpecHeldPurposeKind,
+    SpecHeldPurposeSource, check_entry::Kind as CheckKind,
 };
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
 use signoff_rust_proto::ledare::{Omission, SpecHeldGuideline};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Family, Item, Line, Purpose, Rating, UnimplementedEntry,
+    Basis, Family, Item, Line, Purpose, Rating, UnimplementedEntry, note::Kind as NoteKind,
+    sentence::Of as Says,
 };
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
@@ -45,21 +46,21 @@ use crate::deck_guidelines::{
 };
 use crate::diode_bias::diode_bias_line;
 use crate::drc::{deck_line, drc_line_with_omissions, drc_verdict};
-use crate::electromigration::electromigration_line;
+use crate::electromigration::electromigration_line_with_inheritance;
 use crate::fill::{fill_mirrored_line, fill_removed_line};
 use crate::heading::marked;
-use crate::high_voltage_wells::high_voltage_wells_line;
-use crate::hot_carriers::hot_carriers_line;
+use crate::high_voltage_wells::high_voltage_wells_line_with_inheritance;
+use crate::hot_carriers::hot_carriers_line_with_inheritance;
 use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines_with_list;
-use crate::poly::poly_currents_line;
+use crate::poly::poly_currents_line_with_inheritance;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
-use crate::resistor_currents::resistor_currents_line;
+use crate::resistor_currents::resistor_currents_line_with_inheritance;
 use crate::signoff::{Section, signoff_line_with_inheritance_and_problems};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::{coupling_placement_line, symmetry_lines};
-use crate::voltages::voltages_lines;
+use crate::voltages::voltages_lines_with_inheritance;
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
 #[cfg(test)]
@@ -297,6 +298,36 @@ fn need<'a, T>(found: &'a Option<T>, check: &str) -> Result<&'a T, String> {
         .ok_or_else(|| format!("no report of {check}"))
 }
 
+/// Builds `PoolInheritanceInputs` for one pool report type `R` from the
+/// parent's `SignoffReport.tested_children`, `self_inputs`, and loaded child
+/// baselines on this process.
+fn pool_inheritance_for<'a, R>(
+    inputs: &'a ProcessInputs,
+    pick: impl Fn(&'a crate::inputs::ChildBaselineInputs) -> Option<&'a R>,
+) -> pool_inheritance::PoolInheritanceInputs<'a, R> {
+    let tested_children = inputs
+        .reports
+        .signoff
+        .as_ref()
+        .map_or(&[][..], |r| r.tested_children.as_slice());
+    pool_inheritance::PoolInheritanceInputs {
+        tested_children,
+        self_inputs: inputs.self_inputs.as_ref(),
+        children: inputs
+            .child_baselines
+            .iter()
+            .filter_map(|cb| {
+                Some(pool_inheritance::PoolChildBaseline {
+                    field: cb.field.as_str(),
+                    target: cb.target.as_str(),
+                    inputs: &cb.inputs,
+                    report: pick(cb)?,
+                })
+            })
+            .collect(),
+    }
+}
+
 /// The line of a check of the electromigration check's pool, `hazard`, as
 /// table.py's `own[hazard]()` makes it where `lines` calls it: its report
 /// refused where the block lacks it (`need`), then its family's line (MR
@@ -309,21 +340,25 @@ fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Lin
         "electromigration" => {
             let report = need(&reports.electromigration, "electromigration")?;
             let limits = &inputs.electromigration;
-            electromigration_line(
+            let inh = pool_inheritance_for(inputs, |cb| cb.electromigration.as_ref());
+            electromigration_line_with_inheritance(
                 report,
                 &limits.source,
                 limits.guideline,
                 &inputs.listed,
                 block,
+                &inh,
             )?
         }
         "resistor_currents" => {
             let report = need(&reports.resistor_currents, "resistor_currents")?;
-            resistor_currents_line(
+            let inh = pool_inheritance_for(inputs, |cb| cb.resistor_currents.as_ref());
+            resistor_currents_line_with_inheritance(
                 report,
                 block,
                 &inputs.listed,
                 resistor_currents_reading::CHECK,
+                &inh,
             )?
         }
         "preferred_resistor_currents" => {
@@ -331,28 +366,40 @@ fn own(hazard: &str, block: &Block, inputs: &ProcessInputs) -> Result<Option<Lin
                 &reports.preferred_resistor_currents,
                 "preferred_resistor_currents",
             )?;
-            resistor_currents_line(
+            let inh = pool_inheritance_for(inputs, |cb| cb.preferred_resistor_currents.as_ref());
+            resistor_currents_line_with_inheritance(
                 report,
                 block,
                 &inputs.listed,
                 resistor_currents_reading::PREFERRED,
+                &inh,
             )?
         }
         "high_voltage_wells" => {
             let report = need(&reports.high_voltage_wells, "high_voltage_wells")?;
-            high_voltage_wells_line(report, block, &inputs.listed)?
+            let inh = pool_inheritance_for(inputs, |cb| cb.high_voltage_wells.as_ref());
+            high_voltage_wells_line_with_inheritance(report, block, &inputs.listed, &inh)?
         }
         "poly_currents" => {
             let report = need(&reports.poly_currents, "poly_currents")?;
-            poly_currents_line(report, &inputs.listed, block, "poly_currents")?
+            let inh = pool_inheritance_for(inputs, |cb| cb.poly_currents.as_ref());
+            poly_currents_line_with_inheritance(
+                report,
+                &inputs.listed,
+                block,
+                "poly_currents",
+                &inh,
+            )?
         }
         "narrow_poly" => {
             let report = need(&reports.narrow_poly, "narrow_poly")?;
-            poly_currents_line(report, &inputs.listed, block, "narrow_poly")?
+            let inh = pool_inheritance_for(inputs, |cb| cb.narrow_poly.as_ref());
+            poly_currents_line_with_inheritance(report, &inputs.listed, block, "narrow_poly", &inh)?
         }
         "hot_carriers" => {
             let report = need(&reports.hot_carriers, "hot_carriers")?;
-            hot_carriers_line(report, block, &inputs.listed)?
+            let inh = pool_inheritance_for(inputs, |cb| cb.hot_carriers.as_ref());
+            hot_carriers_line_with_inheritance(report, block, &inputs.listed, &inh)?
         }
         "diode_bias" => {
             let report = need(&reports.diode_bias, "diode_bias")?;
@@ -445,6 +492,94 @@ fn titled_voltage_line(mut line: Line, check_title: &str) -> Line {
         line.check = format!("{check_title}: {}", line.part);
     }
     line
+}
+
+/// Families whose per-item basis overrides (`PdkList.item_basis`) determine
+/// whether a shortfall line keeps `Rating::NOT_OK` on a guideline check or
+/// becomes `Rating::NOT_FOLLOWED` on a rule check.
+fn supports_item_basis_rating(family: Option<Family>) -> bool {
+    matches!(
+        family,
+        Some(
+            Family::SIGNOFF
+                | Family::ELECTROMIGRATION
+                | Family::VOLTAGES
+                | Family::RESISTOR_CURRENTS
+                | Family::POLY_CURRENTS
+                | Family::HOT_CARRIERS
+                | Family::DIODE_BIAS
+                | Family::HIGH_VOLTAGE_WELLS
+        )
+    )
+}
+
+/// The exceptions section for `item` under `entry`, consulting `item_basis`
+/// on `item.item` first and falling back to `item.accepted_as` (for example a
+/// voltage node-cause entry `"out: overshoot"`).
+fn item_section(entry: &CheckEntry, item: &Item) -> Section {
+    if !item.accepted_as.is_empty() && !entry.item_basis.contains_key(&item.item) {
+        Section::listed(entry, &item.accepted_as)
+    } else {
+        Section::listed(entry, &item.item)
+    }
+}
+
+/// Finalizes a listed check's `Line` into a `Slot`, applying check basis and
+/// symmetric `PdkList.item_basis` rating rules for both `Family::SIGNOFF` and
+/// pool-check lines:
+/// - On a guideline check, any rated over item with rule basis keeps
+///   `Rating::NOT_OK` (`Slot::line_keeping_rating`).
+/// - On a rule check with no `Failure` or `STALE_FORWARD_BIAS` sentence and
+///   at least one rated over item, if every rated over item has guideline
+///   basis, the rating becomes `Rating::NOT_FOLLOWED`.
+fn finish_listed_slot(
+    entry: &CheckEntry,
+    signoff_tool: &SignoffToolConfig,
+    mut line: Line,
+) -> Result<Slot, String> {
+    let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
+    let family = line.family.as_known();
+    let rated_over =
+        |i: &Item| i.over && (family != Some(Family::VOLTAGES) || crate::voltages::rated(i));
+    let mut preserve_not_ok = false;
+    if is_guideline {
+        line = as_guideline(&entry.key, signoff_tool, line)?;
+        if supports_item_basis_rating(family)
+            && line.rating.as_known() == Some(Rating::NOT_OK)
+            && line
+                .items
+                .iter()
+                .filter(|i| rated_over(i))
+                .any(|i| item_section(entry, i) == Section::KnownViolations)
+        {
+            preserve_not_ok = true;
+        }
+    } else if supports_item_basis_rating(family)
+        && line.rating.as_known() == Some(Rating::NOT_OK)
+        && !line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Failure(_))))
+        && !(family == Some(Family::VOLTAGES) && line.sentences.iter().any(|s| {
+            matches!(
+                &s.of,
+                Some(Says::Note(note)) if note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS)
+            )
+        }))
+        && line.items.iter().any(rated_over)
+        && line
+            .items
+            .iter()
+            .filter(|i| rated_over(i))
+            .all(|i| item_section(entry, i) == Section::GuidelineDeclines)
+    {
+        line.rating = Rating::NOT_FOLLOWED.into();
+    }
+    Ok(if preserve_not_ok {
+        Slot::line_keeping_rating(line)
+    } else {
+        Slot::line(line)
+    })
 }
 
 /// Every place of the table's lines on a process, in the PDK list's order.
@@ -600,12 +735,16 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 } else if hazard == "voltages" {
                     let report = need(&reports.voltages, "voltages")?;
                     let circuit = reports.circuit.as_ref();
-                    for line in voltages_lines(report, block, &inputs.listed, circuit)? {
-                        let mut line = titled_voltage_line(line, &entry.title);
-                        if is_guideline {
-                            line = as_guideline(hazard, &inputs.signoff_tool, line)?;
-                        }
-                        found.push(Slot::line(line));
+                    let inh = pool_inheritance_for(inputs, |cb| cb.voltages.as_ref());
+                    for line in voltages_lines_with_inheritance(
+                        report,
+                        block,
+                        &inputs.listed,
+                        circuit,
+                        &inh,
+                    )? {
+                        let line = titled_voltage_line(line, &entry.title);
+                        found.push(finish_listed_slot(entry, &inputs.signoff_tool, line)?);
                     }
                     continue;
                 } else {
@@ -673,43 +812,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         if !entry.title.is_empty() {
             line.check = entry.title.clone();
         }
-        let mut preserve_not_ok = false;
-        if is_guideline {
-            line = as_guideline(hazard, &inputs.signoff_tool, line)?;
-            if line.family.as_known() == Some(Family::SIGNOFF)
-                && line.rating.as_known() == Some(Rating::NOT_OK)
-                && line
-                    .items
-                    .iter()
-                    .filter(|i| i.over)
-                    .any(|i| Section::listed(entry, &i.item) == Section::KnownViolations)
-            {
-                preserve_not_ok = true;
-            }
-        } else if line.family.as_known() == Some(Family::SIGNOFF)
-            && line.rating.as_known() == Some(Rating::NOT_OK)
-            && !line.sentences.iter().any(|s| {
-                matches!(
-                    s.of,
-                    Some(
-                        signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Failure(_)
-                    )
-                )
-            })
-            && line.items.iter().any(|i| i.over)
-            && line
-                .items
-                .iter()
-                .filter(|i| i.over)
-                .all(|i| Section::listed(entry, &i.item) == Section::GuidelineDeclines)
-        {
-            line.rating = Rating::NOT_FOLLOWED.into();
-        }
-        found.push(if preserve_not_ok {
-            Slot::line_keeping_rating(line)
-        } else {
-            Slot::line(line)
-        });
+        found.push(finish_listed_slot(entry, &inputs.signoff_tool, line)?);
     }
 
     if block.spec {

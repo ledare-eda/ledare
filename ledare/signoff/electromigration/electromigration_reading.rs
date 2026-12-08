@@ -473,6 +473,24 @@ fn sorted(known: &Wires) -> Vec<&((String, String), Known)> {
 /// falls short, that the report doesn't have, or that no source limits. It
 /// marks each listed layer with its entry, the marks in `events`.
 pub fn known_problems(report: &mut Report, known: &Wires, events: &mut Vec<Event>) -> Vec<String> {
+    known_problems_with_notes(
+        report,
+        known,
+        &pool_reading::InheritanceNotes::default(),
+        events,
+    )
+}
+
+/// Like [`known_problems`], given `notes` from `pool_inheritance` so stale
+/// listings of wholly-inherited layers name the child target(s) and
+/// unlisted/beyond layers that worsened a child's baseline quote the child's
+/// own figure.
+pub fn known_problems_with_notes(
+    report: &mut Report,
+    known: &Wires,
+    notes: &pool_reading::InheritanceNotes,
+    events: &mut Vec<Event>,
+) -> Vec<String> {
     let mut problems = Vec::new();
     // The last net of each name, as a dict of them keeps it.
     let mut nets: HashMap<String, usize> = HashMap::new();
@@ -516,14 +534,27 @@ pub fn known_problems(report: &mut Report, known: &Wires, events: &mut Vec<Event
                 "known_violations lists {listed}, but no source limits {layer}"
             ));
         } else if measured.over.is_empty() {
-            problems.push(format!(
-                "known_violations lists {listed}, whose worst wire is {} of its limit: remove it \
-                 from the list",
-                format_general(ratio, 3)
-            ));
+            if let Some(children) = notes.inherited_items.get(&listed) {
+                problems.push(format!(
+                    "known_violations lists {listed}, {}",
+                    pool_reading::stale_inherited_clause(children)
+                ));
+            } else {
+                problems.push(format!(
+                    "known_violations lists {listed}, whose worst wire is {} of its limit: remove \
+                     it from the list",
+                    format_general(ratio, 3)
+                ));
+            }
         } else if ratio > entry.at_most {
+            let worse = notes
+                .worse_than_child
+                .get(&listed)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
-                "{listed} is {} of its limit, more than the {} that known_violations accepts: {}",
+                "{listed} is {} of its limit, more than the {} that known_violations accepts: \
+                 {}{worse}",
                 format_general(ratio, 3),
                 format_g(entry.at_most),
                 describe(&measured.worst, &measured.layer)
@@ -539,9 +570,14 @@ pub fn known_problems(report: &mut Report, known: &Wires, events: &mut Vec<Event
             if !measured.over.is_empty()
                 && !listed.contains(&(net.net.as_str(), measured.layer.as_str()))
             {
+                let key = item(&net.net, &measured.layer);
+                let worse = notes
+                    .worse_than_child
+                    .get(&key)
+                    .map(String::as_str)
+                    .unwrap_or_default();
                 problems.push(format!(
-                    "{} is over its limit, which known_violations doesn't list on {}: {}",
-                    item(&net.net, &measured.layer),
+                    "{key} is over its limit, which known_violations doesn't list on {}: {}{worse}",
                     report.pdk,
                     describe(&measured.worst, &measured.layer)
                 ));
@@ -790,23 +826,16 @@ fn declared(report: &Report) -> Declared {
     }
 }
 
-/// What fails `report`, which `target`'s check action wrote, from the
-/// report alone (`judge`), each problem's words, its marks in `events`: its
-/// target's opt-out, `no_check`, which must say what the spec declares, a
-/// listed layer stale where the check measures nothing
-/// (`pool_reading::opt_out_verdict`); unless the target opts out, the
-/// spec's steered states (`steering`); what kept the check from measuring;
-/// and current with no way out (`error`), then each shortfall against what
-/// `known` lists, a child's cell's marked where the child's own target
-/// lists it (`children`, `mark_inner`).
-pub fn judge(
+/// Opt-out, steering, and empty-measurement preflight for [`judge`]: returns
+/// `Some(verdict)` when the opt-out, steered-state failure, or absence of any
+/// measured state/activity decides the check without judging individual layers.
+pub fn preflight(
     report: &mut Report,
     target: &str,
     no_check: &str,
     known: &Wires,
-    children: &Children,
     events: &mut Vec<Event>,
-) -> Vec<String> {
+) -> Option<Vec<String>> {
     let listed: Vec<String> = sorted(known)
         .iter()
         .map(|((net, layer), _)| item(net, layer))
@@ -825,10 +854,10 @@ pub fn judge(
         report.unchecked = why;
     }
     if let Some(verdict) = verdict {
-        return verdict;
+        return Some(verdict);
     }
     if !report.steering.is_empty() {
-        return vec![report.steering.clone()];
+        return Some(vec![report.steering.clone()]);
     }
     if report.states.is_empty() && report.activities.is_empty() {
         let said = if report.error.is_empty() {
@@ -836,7 +865,30 @@ pub fn judge(
         } else {
             report.error.clone()
         };
-        return vec![said];
+        return Some(vec![said]);
+    }
+    None
+}
+
+/// What fails `report`, which `target`'s check action wrote, from the
+/// report alone (`judge`), each problem's words, its marks in `events`: its
+/// target's opt-out, `no_check`, which must say what the spec declares, a
+/// listed layer stale where the check measures nothing
+/// (`pool_reading::opt_out_verdict`); unless the target opts out, the
+/// spec's steered states (`steering`); what kept the check from measuring;
+/// and current with no way out (`error`), then each shortfall against what
+/// `known` lists, a child's cell's marked where the child's own target
+/// lists it (`children`, `mark_inner`).
+pub fn judge(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Wires,
+    children: &Children,
+    events: &mut Vec<Event>,
+) -> Vec<String> {
+    if let Some(verdict) = preflight(report, target, no_check, known, events) {
+        return verdict;
     }
     mark_inner(report, children, events);
     let mut problems: Vec<String> = splitlines(&report.error)

@@ -15,7 +15,54 @@
 //! Every str that a caller gives, the target among them, is UTF-8, as
 //! listing.rs takes an argument, and so are the words that hold one.
 
+use std::collections::BTreeMap;
+
 use listing::{Dict, Entry, Failure, Reader};
+
+/// Shared inheritance context passed by `pool_inheritance` into each pool
+/// check's `known_problems_with_notes` / `known_issues_with_notes` so a stale
+/// listing of a wholly-inherited item names the child target(s) whose own
+/// sign-off finds it, and an unlisted or beyond-pin finding that worsened a
+/// child's finding quotes the child's own figure beside the parent's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InheritanceNotes {
+    /// Map `item -> sorted unique child targets` for items (and, for
+    /// `voltages`, node-cause entries like `"mid: overshoot"`) whose shortfalls
+    /// were inherited from verified direct children.
+    pub inherited_items: BTreeMap<String, Vec<String>>,
+    /// Map `item -> formatted suffix` (e.g.
+    /// `" (worse than \`//b:child\`'s own sign-off, which measures ...)"`)
+    /// appended to unlisted or beyond-pin failure messages.
+    pub worse_than_child: BTreeMap<String, String>,
+}
+
+/// Joins strings with commas and `" and "` before the final element (matching
+/// `answers_reading::and_joined`).
+fn and_joined(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [only] => only.clone(),
+        [first, second] => format!("{first} and {second}"),
+        [head @ .., last] => format!("{}, and {last}", head.join(", ")),
+    }
+}
+
+/// Formats the stale-listing clause for an item whose shortfalls belong to
+/// verified direct child target(s) `children` (matching
+/// `answers_reading::typed_signoff_problems_with_inheritance`).
+pub fn stale_inherited_clause(children: &[String]) -> String {
+    match children {
+        [child] => format!("which is `{child}`'s, as its own sign-off finds it; remove it"),
+        many if !many.is_empty() => {
+            let quoted: Vec<String> = many.iter().map(|c| format!("`{c}`")).collect();
+            format!(
+                "which is {}'s, as their own sign-offs find it; remove it",
+                and_joined(&quoted)
+            )
+        }
+        _ => "which no longer falls short: remove it from the list".to_string(),
+    }
+}
 
 /// The check whose `unchecked` entry is the opt-out of every check that
 /// reads its pool (`OPT_OUT`).

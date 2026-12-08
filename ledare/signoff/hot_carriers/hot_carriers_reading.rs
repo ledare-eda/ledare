@@ -466,6 +466,21 @@ fn at_most_or_zero(at_most: Option<f64>) -> f64 {
 /// What fails `report` by what `known` lists, by item (`known_problems`),
 /// each listed finding marked with its entry, an event.
 pub fn known_problems(report: &mut Report, known: &Known, events: &mut Vec<Event>) -> Vec<String> {
+    known_problems_with_notes(
+        report,
+        known,
+        &pool_reading::InheritanceNotes::default(),
+        events,
+    )
+}
+
+/// Like [`known_problems`], given `notes` from `pool_inheritance`.
+pub fn known_problems_with_notes(
+    report: &mut Report,
+    known: &Known,
+    notes: &pool_reading::InheritanceNotes,
+    events: &mut Vec<Event>,
+) -> Vec<String> {
     let mut problems = Vec::new();
     // The last finding of an item, as a dict of them keeps it.
     let found: HashMap<String, (usize, Which)> = findings(report)
@@ -503,15 +518,27 @@ pub fn known_problems(report: &mut Report, known: &Known, events: &mut Vec<Event
                 it.unchecked
             ));
         } else if !it.over {
-            problems.push(format!(
-                "the exceptions file lists {listed}, which is {} of its figure: remove it from \
-                 the list",
-                format_general(it.ratio, 3)
-            ));
+            if let Some(children) = notes.inherited_items.get(listed) {
+                problems.push(format!(
+                    "the exceptions file lists {listed}, {}",
+                    pool_reading::stale_inherited_clause(children)
+                ));
+            } else {
+                problems.push(format!(
+                    "the exceptions file lists {listed}, which is {} of its figure: remove it from \
+                     the list",
+                    format_general(it.ratio, 3)
+                ));
+            }
         } else if entry.at_most.is_none_or(|most| it.ratio > most) {
+            let worse = notes
+                .worse_than_child
+                .get(listed)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
                 "{listed} is {} of its figure, more than the {} that the exceptions file accepts: \
-                 {}",
+                 {}{worse}",
                 format_general(it.ratio, 3),
                 format_g(pin),
                 describe(device, it)
@@ -523,8 +550,13 @@ pub fn known_problems(report: &mut Report, known: &Known, events: &mut Vec<Event
         let device = &report.devices[d];
         let it = finding(device, which);
         if it.over && !names.contains(it.item.as_str()) {
+            let worse = notes
+                .worse_than_child
+                .get(&it.item)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
-                "{} is over its figure, which the exceptions file doesn't list on {}: {}",
+                "{} is over its figure, which the exceptions file doesn't list on {}: {}{worse}",
                 it.item,
                 report.pdk,
                 describe(device, it)
@@ -546,17 +578,18 @@ fn declared(report: &Report) -> Declared {
     }
 }
 
-/// What fails `report`, which `target`'s action wrote (`judge`), each
-/// problem's words, its marks in `events`; `DivisionByZero` where a
-/// division raised, after the marks before it.
-pub fn judge(
+/// Opt-out, report-error, and estimate preflight for [`judge`]: returns
+/// `Ok(Some(verdict))` when opt-out, absent devices, or `report.error` decides
+/// the check without judging findings; otherwise applies `as_taken` and
+/// returns `Ok(None)` together with any estimate problems.
+pub fn preflight(
     report: &mut Report,
     target: &str,
     no_check: &str,
     known: &Known,
     taken: &Taken,
     events: &mut Vec<Event>,
-) -> Result<Vec<String>, DivisionByZero> {
+) -> Result<Result<Vec<String>, Vec<String>>, DivisionByZero> {
     let listed: Vec<&str> = sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -578,14 +611,32 @@ pub fn judge(
         if report.mosfets == 0 {
             verdict.extend(as_taken(report, taken, events)?);
         }
-        return Ok(verdict);
+        return Ok(Err(verdict));
     }
     if !report.error.is_empty() {
-        return Ok(vec![report.error.clone()]);
+        return Ok(Err(vec![report.error.clone()]));
     }
-    let mut problems = as_taken(report, taken, events)?;
-    problems.extend(known_problems(report, known, events));
-    Ok(problems)
+    Ok(Ok(as_taken(report, taken, events)?))
+}
+
+/// What fails `report`, which `target`'s action wrote (`judge`), each
+/// problem's words, its marks in `events`; `DivisionByZero` where a
+/// division raised, after the marks before it.
+pub fn judge(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    taken: &Taken,
+    events: &mut Vec<Event>,
+) -> Result<Vec<String>, DivisionByZero> {
+    match preflight(report, target, no_check, known, taken, events)? {
+        Err(verdict) => Ok(verdict),
+        Ok(mut problems) => {
+            problems.extend(known_problems(report, known, events));
+            Ok(problems)
+        }
+    }
 }
 
 /// What `at_most` refuses of a finding, as Python raised it: its class and

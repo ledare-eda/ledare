@@ -40,6 +40,7 @@ use electromigration_report_rust_proto::ledare::{
     CrossSectionSpan, LayerCurrent, NetCurrent, WireCurrent,
 };
 use geometry::{Rect, Transform};
+use placement_transform_rust_proto::ledare::PlacementTransform;
 use signoff_numpy::{sum, sum_sparse};
 use tech::{Resistances, Reversing, Tech};
 
@@ -749,10 +750,12 @@ impl<'a> Drawn<'a> {
 
     /// Converts top-frame `rects` into `instance`'s own top-cell frame via
     /// `Transform::checked_inverse()` when `instance` is non-empty, canonically
-    /// sorted by `(x0, y0, x1, y1)` and deduplicated. When `self.transforms` is
-    /// `Some` and `instance` has no transform entry or `checked_inverse()` /
-    /// `checked_rect()` fails, clears `instance` and `instance_net` (reverting
-    /// to parent ownership) and returns the top-frame rectangles. When
+    /// sorted by `(x0, y0, x1, y1)` and deduplicated, returning both the local
+    /// rectangles and `instance`'s forward [`PlacementTransform`] (unset when
+    /// `instance` is empty). When `self.transforms` is `Some` and `instance`
+    /// has no transform entry or `checked_inverse()` / `checked_rect()` fails,
+    /// clears `instance` and `instance_net` (reverting to parent ownership) and
+    /// returns the top-frame rectangles with `None` transform. When
     /// `self.transforms` is `None`, returns empty for child-held items rather
     /// than emitting top-frame rectangles under a child holder.
     pub fn resolve_rects(
@@ -760,33 +763,40 @@ impl<'a> Drawn<'a> {
         rects: &[Rect],
         instance: &mut String,
         instance_net: &mut String,
-    ) -> Vec<ProtoRect> {
+    ) -> (Vec<ProtoRect>, Option<PlacementTransform>) {
         if instance.is_empty() {
-            return canonical_proto_rects(rects);
+            return (canonical_proto_rects(rects), None);
         }
         let Some(transforms) = self.transforms else {
-            return Vec::new();
+            return (Vec::new(), None);
         };
-        let transformed: Option<Vec<Rect>> = transforms
-            .get(instance.as_str())
-            .and_then(Transform::checked_inverse)
-            .and_then(|inv| rects.iter().map(|r| inv.checked_rect(r)).collect());
+        let transformed: Option<(Vec<Rect>, PlacementTransform)> =
+            transforms.get(instance.as_str()).and_then(|t| {
+                let inv = t.checked_inverse()?;
+                let local = rects
+                    .iter()
+                    .map(|r| inv.checked_rect(r))
+                    .collect::<Option<Vec<Rect>>>()?;
+                Some((local, proto_transform(t)))
+            });
         match transformed {
-            Some(local) => canonical_proto_rects(&local),
+            Some((local, pt)) => (canonical_proto_rects(&local), Some(pt)),
             None => {
                 instance.clear();
                 instance_net.clear();
-                canonical_proto_rects(rects)
+                (canonical_proto_rects(rects), None)
             }
         }
     }
 
     /// Like [`Drawn::resolve_rects`], transforming both `rects` and a wire
     /// cross-section's `span` (preserving exact rational `exact_at` when
-    /// present) into `instance`'s top-cell frame together. If `self.transforms`
-    /// is `Some` and `instance` has no entry or any inverse transform or exact
-    /// coordinate conversion overflows/fails, clears `instance` and
-    /// `instance_net` and returns both atoms in the top-cell frame.
+    /// present) into `instance`'s top-cell frame together and returning
+    /// `instance`'s forward [`PlacementTransform`] when `instance` is non-empty.
+    /// If `self.transforms` is `Some` and `instance` has no entry or any
+    /// inverse transform or exact coordinate conversion overflows/fails, clears
+    /// `instance` and `instance_net` and returns both atoms in the top-cell
+    /// frame with `None` transform.
     pub(crate) fn resolve_section_atoms(
         &self,
         rects: &[Rect],
@@ -794,37 +804,44 @@ impl<'a> Drawn<'a> {
         exact_at: Option<crate::mesh::ExactWorldCoord>,
         instance: &mut String,
         instance_net: &mut String,
-    ) -> (Vec<ProtoRect>, Option<CrossSectionSpan>) {
+    ) -> (
+        Vec<ProtoRect>,
+        Option<CrossSectionSpan>,
+        Option<PlacementTransform>,
+    ) {
         if instance.is_empty() {
             return (
                 canonical_proto_rects(rects),
                 Some(span_proto_exact(span, exact_at)),
+                None,
             );
         }
         let Some(transforms) = self.transforms else {
-            return (Vec::new(), None);
+            return (Vec::new(), None, None);
         };
-        let transformed: Option<(Vec<Rect>, CrossSectionSpan)> = transforms
-            .get(instance.as_str())
-            .and_then(Transform::checked_inverse)
-            .and_then(|inv| {
+        let transformed: Option<(Vec<Rect>, CrossSectionSpan, PlacementTransform)> =
+            transforms.get(instance.as_str()).and_then(|t| {
+                let inv = t.checked_inverse()?;
                 let local_rects: Vec<Rect> = rects
                     .iter()
                     .map(|r| inv.checked_rect(r))
                     .collect::<Option<_>>()?;
                 let local_span = transform_span_exact(span, exact_at, &inv)?;
-                Some((local_rects, local_span))
+                Some((local_rects, local_span, proto_transform(t)))
             });
         match transformed {
-            Some((local_rects, local_span)) => {
-                (canonical_proto_rects(&local_rects), Some(local_span))
-            }
+            Some((local_rects, local_span, pt)) => (
+                canonical_proto_rects(&local_rects),
+                Some(local_span),
+                Some(pt),
+            ),
             None => {
                 instance.clear();
                 instance_net.clear();
                 (
                     canonical_proto_rects(rects),
                     Some(span_proto_exact(span, exact_at)),
+                    None,
                 )
             }
         }
@@ -5568,7 +5585,7 @@ impl Report<'_> {
             self.drawn.crossed(judged_section)
         };
         let (mut instance, mut instance_net) = self.run_holder(run);
-        let (local_shapes, local_span) = if record_atoms {
+        let (local_shapes, local_span, transform) = if record_atoms {
             self.drawn.resolve_section_atoms(
                 &judged_crossed,
                 judged_section.span(),
@@ -5586,7 +5603,7 @@ impl Report<'_> {
                     &mut instance_net,
                 );
             }
-            (Vec::new(), None)
+            (Vec::new(), None, None)
         };
         let mut wire = WireCurrent {
             value_ma: value,
@@ -5603,6 +5620,7 @@ impl Report<'_> {
             shapes: named_crossed.iter().map(|r| r.to_string()).collect(),
             local_shapes,
             local_span: local_span.into(),
+            transform: transform.into(),
             instance,
             instance_net,
             judged_figure: (judged_figure != figure).then(|| judged_figure.to_string()),
@@ -5638,7 +5656,7 @@ impl Report<'_> {
                 .collect()
         };
         let (mut instance, mut instance_net) = self.drawn.cut_holder(judged_cut.shapes.as_slice());
-        let local_shapes = if record_atoms {
+        let (local_shapes, transform) = if record_atoms {
             self.drawn
                 .resolve_rects(&judged_rects, &mut instance, &mut instance_net)
         } else {
@@ -5647,7 +5665,7 @@ impl Report<'_> {
                     .drawn
                     .resolve_rects(&judged_rects, &mut instance, &mut instance_net);
             }
-            Vec::new()
+            (Vec::new(), None)
         };
         let mut wire = WireCurrent {
             value_ma: value,
@@ -5664,6 +5682,7 @@ impl Report<'_> {
             exit: exit.to_string(),
             shapes: named_rects.iter().map(|r| r.to_string()).collect(),
             local_shapes,
+            transform: transform.into(),
             instance,
             instance_net,
             judged_figure: (judged_figure != figure).then(|| judged_figure.to_string()),
@@ -5671,6 +5690,16 @@ impl Report<'_> {
         };
         judge(&mut wire, store.value[judged], store.limit[judged]);
         wire
+    }
+}
+
+fn proto_transform(t: &Transform) -> PlacementTransform {
+    PlacementTransform {
+        x: t.x,
+        y: t.y,
+        rotation: t.rotation,
+        mirror: t.mirror,
+        ..Default::default()
     }
 }
 

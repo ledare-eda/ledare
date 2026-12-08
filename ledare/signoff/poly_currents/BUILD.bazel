@@ -23,6 +23,7 @@ proto_library(
     deps = [
         "//ledare/layout:cell_proto",
         "//ledare/pdk:estimated_figure_proto",
+        "//ledare/signoff:placement_transform_proto",
     ],
 )
 
@@ -39,6 +40,7 @@ buffa_rust_library(
     deps = [
         "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/signoff:placement_transform_rust_proto",
     ],
 )
 

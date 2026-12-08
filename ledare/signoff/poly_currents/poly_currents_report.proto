@@ -18,6 +18,7 @@ package ledare;
 
 import "ledare/layout/cell.proto";
 import "ledare/pdk/estimated_figure.proto";
+import "ledare/signoff/placement_transform.proto";
 
 // What the check measured, at the use's supplies: each net's runs of poly
 // that carry 1 pA or more at a DC state that the block's spec declares, as
@@ -163,4 +164,8 @@ message PolyRun {
   // `instance`'s top-cell frame (or the cell's own top frame when `instance`
   // is empty), canonically sorted by (x0, y0, x1, y1) and deduplicated.
   repeated Rect local_shapes = 26;
+  // When `instance` is non-empty and `local_shapes` was transformed into
+  // `instance`'s frame: `instance`'s rigid placement transform in the
+  // reporting cell's top-cell frame. Unset when `instance` is empty.
+  PlacementTransform transform = 27;
 }

@@ -308,20 +308,29 @@ class CountFailureTest(unittest.TestCase):
                 )
                 orig_suffix = f"one_frame_{pdk}_signoff_report.binpb"
                 replaced_signoff: list[str] = []
+                current_entry: str | None = None
                 replaced_drc_secondary = 0
+                replaced_pool_secondary = 0
                 replaced_signoff_reports = 0
                 for line in signoff_lines:
-                    if line.startswith("--signoff-report=") and line.endswith(
+                    if line.startswith("--entry="):
+                        current_entry = line.removeprefix("--entry=")
+                        replaced_signoff.append(line)
+                    elif line.startswith("--signoff-report=") and line.endswith(
                         orig_suffix
                     ):
                         replaced_signoff.append(f"--signoff-report={signoff_out}")
-                        replaced_drc_secondary += 1
+                        if current_entry == "drc":
+                            replaced_drc_secondary += 1
+                        else:
+                            replaced_pool_secondary += 1
                     elif line.startswith("--report=") and line.endswith(orig_suffix):
                         replaced_signoff.append(f"--report={signoff_out}")
                         replaced_signoff_reports += 1
                     else:
                         replaced_signoff.append(line)
                 self.assertEqual(replaced_drc_secondary, 1, pdk)
+                self.assertGreater(replaced_pool_secondary, 0, pdk)
                 self.assertGreater(replaced_signoff_reports, 0, pdk)
                 signoff_args_file = work / f"{pdk}_signoff.args"
                 signoff_args_file.write_text(

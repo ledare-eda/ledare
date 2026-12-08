@@ -79,26 +79,16 @@ known_violation {
 }
 
 # The MOSFETs at their classes' least lengths that the hot carrier check finds
-# conducting at a V_DS above Ledare's rough figure, a guideline's, by PDK, its
-# stages' devices among them, flat (proposals/done/pdk_rules.md, G21).
-guideline_decline {
-  check: "hot_carriers"
-  pdk: "gf180mcuD"
-  why: "least length as drawn, not yet weighed against hot-carrier aging "
-       "(G21's estimate, 2026-11-05)"
-  item { name: "X1:MN: V_DS" at_most: 2.07 }
-  item { name: "X1:MP: V_DS" at_most: 2.05 }
-  item { name: "X2:MN: V_DS" at_most: 2.03 }
-  item { name: "X2:MP: V_DS" at_most: 2.03 }
-}
-
+# conducting at a V_DS above Ledare's rough figure, a guideline's, by PDK
+# (proposals/done/pdk_rules.md, G21). On gf180mcuD all four devices (`X1:MN`,
+# `X1:MP`, `X2:MN`, `X2:MP`), and on sky130A `X1:MP`, `X2:MN` and `X2:MP`, stay
+# at or below `inverter` and `inverter_x3`'s own sign-off figures and inherit
+# from them. On sky130A `X1:MN: V_DS` reaches 2.0593 V (2.1121 of the figure)
+# versus 2.0510 V (2.1036) in `inverter`, so the buffer owns that item.
 guideline_decline {
   check: "hot_carriers"
   pdk: "sky130A"
   why: "least length as drawn, not yet weighed against hot-carrier aging "
        "(G21's estimate, 2026-11-05)"
   item { name: "X1:MN: V_DS" at_most: 2.12 }
-  item { name: "X1:MP: V_DS" at_most: 2.07 }
-  item { name: "X2:MN: V_DS" at_most: 2.04 }
-  item { name: "X2:MP: V_DS" at_most: 2.03 }
 }

@@ -2622,7 +2622,8 @@ fn pool_checks_dispatch_opt_outs_missing_report_and_children() {
     assert_eq!((c2[1].0.as_str(), c2[1].1), ("voltages", "failure"));
     assert!(c2[1].2.as_deref().unwrap().contains("the DC state nominal"));
 
-    // 3. electromigration --listed-child + unanswered Tool failure.
+    // 3. electromigration + unanswered Tool failure (legacy --listed-child is
+    //    retired from signoff_judge).
     let em_rep = ws.write_proto(
         "_main/em.binpb",
         &ElectromigrationReport {
@@ -2661,14 +2662,6 @@ fn pool_checks_dispatch_opt_outs_missing_report_and_children() {
             None,
         ),
     );
-    let child_listed = ws.write_proto(
-        "_main/child_listed.binpb",
-        &check_exceptions(
-            "electromigration",
-            &[("vdd: m1", "child owns it", Some(2.5))],
-            None,
-        ),
-    );
     let unanswered_diode = ws.write_proto(
         "_main/d.binpb",
         &DiodeBiasReport {
@@ -2701,7 +2694,6 @@ fn pool_checks_dispatch_opt_outs_missing_report_and_children() {
             "--entry=electromigration".into(),
             format!("--report={em_rep}"),
             format!("--listed=electromigration|{em_listed}"),
-            format!("--listed-child=//b:child|electromigration|{child_listed}"),
             "--entry=diode_bias".into(),
             format!("--report={unanswered_diode}"),
         ],
@@ -4102,4 +4094,1228 @@ fn judge_step_3_tap_contacts_inherited_with_pruned_fill_stale_and_worse() {
         stdout.contains("worse than `//b:child`'s own sign-off, which measures 2.5 %"),
         "stdout={stdout}"
     );
+}
+
+#[test]
+fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use diode_bias_report_rust_proto::ledare::{DiodeBiasReport, DiodeFinding};
+    use electromigration_report_rust_proto::ledare::{
+        CrossSectionSpan, ElectromigrationReport, LayerCurrent, NetCurrent, WireCurrent,
+    };
+    use estimated_figure_rust_proto::ledare::EstimatedFigure;
+    use exceptions_rust_proto::ledare::{
+        CheckExceptions, EffectiveEstimateOverride, EffectiveInputs, EffectiveTransientFigure,
+        EstimateReasons, ExtractedEstimateFigure, ExtractedEstimateOverride, ExtractedItem,
+    };
+    use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
+    use high_voltage_wells_report_rust_proto::ledare::{
+        HighVoltageWellsReport, WellFinding, WellPart,
+    };
+    use hot_carriers_report_rust_proto::ledare::{
+        HotCarrierDevice, HotCarrierFinding, HotCarriersReport,
+    };
+    use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet, PolyRun};
+    use quantity_rust_proto::ledare::Quantity;
+    use report_rust_proto::ledare::{SignoffReport, TestedChild};
+    use resistor_currents_report_rust_proto::ledare::{
+        ResistorCurrentFinding, ResistorCurrentsReport,
+    };
+    use voltages_report_rust_proto::ledare::{TimePast, VoltageFinding, VoltagesReport};
+
+    let mut ws = Workspace::new("judge_step_4_pool_checks");
+    let pool_entry = |key: &str| CheckEntry {
+        key: key.into(),
+        basis: CheckBasis::CHECK_BASIS_RULE.into(),
+        shortfall_uses_figure: key != "high_voltage_wells" && key != "diode_bias",
+        kind: Some(CheckKind::Tool(Box::new(CheckTool {
+            shape: CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let single_list = |ws: &mut Workspace, key: &str| {
+        ws.write_proto(
+            &format!("_main/list_{key}.binpb"),
+            &PdkList {
+                name: "toy".into(),
+                checks: vec![pool_entry(key)],
+                ..Default::default()
+            },
+        )
+    };
+    let list_em = single_list(&mut ws, "electromigration");
+    let list_v = single_list(&mut ws, "voltages");
+    let list_hc = single_list(&mut ws, "hot_carriers");
+    let list_rc = single_list(&mut ws, "resistor_currents");
+    let list_prc = single_list(&mut ws, "preferred_resistor_currents");
+    let list_poly = single_list(&mut ws, "poly_currents");
+    let list_np = single_list(&mut ws, "narrow_poly");
+    let list_hvw = single_list(&mut ws, "high_voltage_wells");
+    let list_db = single_list(&mut ws, "diode_bias");
+    let empty_inputs = ws.write_proto("_main/empty_inputs.binpb", &EffectiveInputs::default());
+    let parent_signoff = ws.write_proto(
+        "_main/parent_signoff.binpb",
+        &SignoffReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            tested_children: vec![
+                TestedChild {
+                    instance: "X1".into(),
+                    field: "c1".into(),
+                    target: "//b:child".into(),
+                    ..Default::default()
+                },
+                TestedChild {
+                    instance: "X2".into(),
+                    field: "c2".into(),
+                    target: "//b:child_var".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let bad_pdk_signoff = ws.write_proto(
+        "_main/bad_pdk_signoff.binpb",
+        &SignoffReport {
+            cell: "parent".into(),
+            pdk: "other".into(),
+            ..Default::default()
+        },
+    );
+
+    let span = |floor: i64| CrossSectionSpan {
+        axis: "x".into(),
+        at_nm: floor as f64,
+        at_floor_nm: floor,
+        at_rem: 0,
+        at_den: 1,
+        low_nm: 0,
+        high_nm: 1000,
+        ..Default::default()
+    };
+    let rect = |x0: i64, y0: i64, x1: i64, y1: i64| Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    let wire = |val: f64,
+                inst: &str,
+                field: &str,
+                child: &str,
+                inst_net: &str,
+                r: Rect,
+                sp: CrossSectionSpan| {
+        WireCurrent {
+            figure: "rms".into(),
+            value_ma: val,
+            limit_ma: 1.0,
+            ratio: val,
+            state: "dc".into(),
+            condition: "tt".into(),
+            instance: inst.into(),
+            field: field.into(),
+            child: child.into(),
+            instance_net: inst_net.into(),
+            local_shapes: vec![r],
+            local_span: MessageField::some(sp),
+            ..Default::default()
+        }
+    };
+    let child_em_w = wire(1.5, "", "", "", "", rect(0, 0, 200, 1000), span(100));
+    let child_em = ws.write_proto(
+        "_main/child_em.binpb",
+        &ElectromigrationReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            states: vec!["dc".into()],
+            nets: vec![NetCurrent {
+                net: "in".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(child_em_w.clone()),
+                    over: vec![child_em_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let child_var_em_w = wire(1.2, "", "", "", "", rect(0, 0, 200, 1000), span(100));
+    let child_var_em = ws.write_proto(
+        "_main/child_var_em.binpb",
+        &ElectromigrationReport {
+            cell: "child_var".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            states: vec!["dc".into()],
+            nets: vec![NetCurrent {
+                net: "in".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(child_var_em_w.clone()),
+                    over: vec![child_var_em_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+
+    // 1. Electromigration: inherited passes, prints `takes`, and tree fails when child is unlisted.
+    let parent_em_ok_w = wire(
+        1.4,
+        "X1",
+        "c1",
+        "//b:child",
+        "in",
+        rect(0, 0, 200, 1000),
+        span(100),
+    );
+    let parent_em_ok = ws.write_proto(
+        "_main/parent_em_ok.binpb",
+        &ElectromigrationReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            states: vec!["dc".into()],
+            nets: vec![NetCurrent {
+                net: "n1".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(parent_em_ok_w.clone()),
+                    over: vec![parent_em_ok_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_em}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=electromigration".into(),
+            format!("--report={parent_em_ok}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_em}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains("electromigration: takes `//b:child` (X1) as its own sign-off judges it (1 finding inherited)"),
+        "stdout={stdout}"
+    );
+
+    // Unlisted child passes parent above, but fails in --tree mode.
+    let child_args = ws.write_bytes(
+        "_main/child_em.args",
+        format!(
+            "--pdk-list={list_em}\n--block=//b:child\n--entry=electromigration\n--report={child_em}\n"
+        )
+        .as_bytes(),
+    );
+    let parent_args = ws.write_bytes(
+        "_main/parent_em.args",
+        format!(
+            "--pdk-list={list_em}\n--block=//b:parent\n--self-inputs={empty_inputs}\n\
+             --child-inputs=c1|//b:child|{empty_inputs}\n--entry=electromigration\n\
+             --report={parent_em_ok}\n--signoff-report={parent_signoff}\n--child-report=c1|{child_em}\n"
+        )
+        .as_bytes(),
+    );
+    let tree_args = ws.write_bytes(
+        "_main/tree_em.args",
+        format!(
+            "--tree\n--target-args=@@//b:child|{child_args}\n--target-args=@@//b:parent|{parent_args}\n"
+        )
+        .as_bytes(),
+    );
+    let (status, stdout, _) = ws.run_judge(&[format!("@{tree_args}")], None, None);
+    assert_eq!(status, 1, "unlisted child must fail tree:\n{stdout}");
+    assert!(stdout.contains("FAIL //b:child"), "stdout={stdout}");
+    assert!(stdout.contains("PASS //b:parent"), "stdout={stdout}");
+
+    // 2. Electromigration stale listing naming //b:child, worse current, moved cut, variant mismatch, child opt-out, PDK mismatch.
+    let stale_em = ws.write_proto(
+        "_main/stale_em.binpb",
+        &CheckExceptions {
+            check: "electromigration".into(),
+            items: vec![ExtractedItem {
+                name: "n1: m1".into(),
+                at_most: Some(1.6),
+                why: "restated".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_em}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=electromigration".into(),
+            format!("--report={parent_em_ok}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--listed=electromigration|{stale_em}"),
+            format!("--child-report=c1|{child_em}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "stdout={stdout}");
+    assert!(
+        stdout.contains("is `//b:child`'s, as its own sign-off finds it; remove it"),
+        "stdout={stdout}"
+    );
+
+    // Harder current on X2 variant (1.3 > child_var's 1.2) fails quoting child_var, even though child (1.5) is higher!
+    let parent_em_var_worse_w = wire(
+        1.3,
+        "X2",
+        "c2",
+        "//b:child_var",
+        "in",
+        rect(0, 0, 200, 1000),
+        span(100),
+    );
+    let parent_em_var_worse = ws.write_proto(
+        "_main/parent_em_var_worse.binpb",
+        &ElectromigrationReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            states: vec!["dc".into()],
+            nets: vec![NetCurrent {
+                net: "n2".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(parent_em_var_worse_w.clone()),
+                    over: vec![parent_em_var_worse_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_em}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            format!("--child-inputs=c2|//b:child_var|{empty_inputs}"),
+            "--entry=electromigration".into(),
+            format!("--report={parent_em_var_worse}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_em}"),
+            format!("--child-report=c2|{child_var_em}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "stdout={stdout}");
+    assert!(
+        stdout.contains("worse than `//b:child_var`'s own sign-off"),
+        "stdout={stdout}"
+    );
+
+    // Moved cut (different local_shapes) fails.
+    let moved_w = wire(
+        1.4,
+        "X1",
+        "c1",
+        "//b:child",
+        "in",
+        rect(500, 0, 700, 1000),
+        span(100),
+    );
+    let moved_em = ws.write_proto(
+        "_main/moved_em.binpb",
+        &ElectromigrationReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            states: vec!["dc".into()],
+            nets: vec![NetCurrent {
+                net: "n1".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(moved_w.clone()),
+                    over: vec![moved_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_em}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=electromigration".into(),
+            format!("--report={moved_em}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_em}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "moved cut must fail:\n{stdout}");
+
+    // Child opted out of pool gives no baseline -> parent fails.
+    let child_opt_out_inputs = ws.write_proto(
+        "_main/child_opt_out_inputs.binpb",
+        &EffectiveInputs {
+            unchecked: vec!["electromigration".into()],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_em}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{child_opt_out_inputs}"),
+            "--entry=electromigration".into(),
+            format!("--report={parent_em_ok}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_em}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "child opt-out must fail parent:\n{stdout}");
+
+    // PDK mismatch on --signoff-report or --child-report errors cleanly.
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_em}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=electromigration".into(),
+            format!("--report={parent_em_ok}"),
+            format!("--signoff-report={bad_pdk_signoff}"),
+            format!("--child-report=c1|{child_em}"),
+        ],
+        None,
+        None,
+    );
+    assert_ne!(status, 0, "bad signoff-report PDK must fail");
+    assert!(
+        stdout.contains("PDK mismatch") || stderr.contains("PDK mismatch"),
+        "stdout={stdout}\nstderr={stderr}"
+    );
+    let bad_child_em = ws.write_proto(
+        "_main/bad_child_em.binpb",
+        &ElectromigrationReport {
+            cell: "child".into(),
+            pdk: "other".into(),
+            ..Default::default()
+        },
+    );
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_em}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=electromigration".into(),
+            format!("--report={parent_em_ok}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{bad_child_em}"),
+        ],
+        None,
+        None,
+    );
+    assert_ne!(status, 0, "bad child-report PDK must fail");
+    assert!(
+        stdout.contains("PDK mismatch") || stderr.contains("PDK mismatch"),
+        "stdout={stdout}\nstderr={stderr}"
+    );
+
+    // 3. Voltages: peak+duty, transient_figure mismatch, estimate decline, named override pass vs fail, unstated forward bias.
+    let vf = |item: &str,
+              dev: &str,
+              qty: &str,
+              est: &str,
+              volts: f64,
+              lim: f64,
+              frac: Option<f64>,
+              inst: &str| {
+        VoltageFinding {
+            item: item.into(),
+            device: dev.into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: qty.into(),
+            estimate: est.into(),
+            volts,
+            limit_v: lim,
+            ratio: volts / lim,
+            beyond_v: volts - 0.002,
+            over: volts > lim,
+            state: "act".into(),
+            condition: "tt".into(),
+            past: match frac {
+                Some(f) => MessageField::some(TimePast {
+                    fraction: f,
+                    seconds: f * 1e-9,
+                    ..Default::default()
+                }),
+                None => MessageField::none(),
+            },
+            instance: inst.into(),
+            field: if inst.is_empty() { "" } else { "c1" }.into(),
+            child: if inst.is_empty() { "" } else { "//b:child" }.into(),
+            local_device: if inst.is_empty() { "" } else { "MN" }.into(),
+            local_item: if inst.is_empty() { "" } else { "MN: V_DS" }.into(),
+            ..Default::default()
+        }
+    };
+    let child_v_trans = ws.write_proto(
+        "_main/child_v_trans.binpb",
+        &VoltagesReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the activity act".into()],
+            device_count: 1,
+            activities: vec!["act".into()],
+            transients: vec![vf("MN: V_DS", "MN", "V_DS", "", 2.2, 1.95, Some(0.05), "")],
+            ..Default::default()
+        },
+    );
+    // Lower peak (2.1 <= 2.2) but longer duty (0.08 > 0.05) -> must FAIL quoting child.
+    let parent_v_longer = ws.write_proto(
+        "_main/parent_v_longer.binpb",
+        &VoltagesReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the activity act".into()],
+            device_count: 1,
+            activities: vec!["act".into()],
+            transients: vec![vf(
+                "X1:MN: V_DS",
+                "X1:MN",
+                "V_DS",
+                "",
+                2.1,
+                1.95,
+                Some(0.08),
+                "X1",
+            )],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_v}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=voltages".into(),
+            format!("--report={parent_v_longer}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_v_trans}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "longer duration past DC must fail:\n{stdout}");
+    assert!(
+        stdout.contains("worse than `//b:child`'s own sign-off"),
+        "stdout={stdout}"
+    );
+
+    // Child with transient_figure, parent without -> fails.
+    let child_tf_inputs = ws.write_proto(
+        "_main/child_tf_inputs.binpb",
+        &EffectiveInputs {
+            transient_figures: vec![EffectiveTransientFigure {
+                device_class: "core".into(),
+                peak: 1.05,
+                duty: 0.05,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_v_ok = ws.write_proto(
+        "_main/parent_v_ok.binpb",
+        &VoltagesReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the activity act".into()],
+            device_count: 1,
+            activities: vec!["act".into()],
+            transients: vec![vf(
+                "X1:MN: V_DS",
+                "X1:MN",
+                "V_DS",
+                "",
+                2.1,
+                1.95,
+                Some(0.04),
+                "X1",
+            )],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_v}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{child_tf_inputs}"),
+            "--entry=voltages".into(),
+            format!("--report={parent_v_ok}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_v_trans}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(
+        status, 1,
+        "mismatched transient_figure must fail:\n{stdout}"
+    );
+
+    // Named override: child passes under 2.5 V -> no baseline; both fail under 2.0 V -> inherits!
+    let est_meta = EstimatedFigure {
+        estimate: "est_v".into(),
+        field: "V_GB".into(),
+        figure: "core: nmos".into(),
+        held: 1,
+        ..Default::default()
+    };
+    let child_v_est = ws.write_proto(
+        "_main/child_v_est.binpb",
+        &VoltagesReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            device_count: 1,
+            states: vec!["dc".into()],
+            estimated: vec![est_meta.clone()],
+            terminals: vec![VoltageFinding {
+                local_item: String::new(),
+                ..vf("MN: V_GB", "MN", "V_GB", "est_v", 2.3, 1.95, None, "")
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_v_est = ws.write_proto(
+        "_main/parent_v_est.binpb",
+        &VoltagesReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            device_count: 1,
+            states: vec!["dc".into()],
+            estimated: vec![est_meta],
+            terminals: vec![VoltageFinding {
+                local_item: "MN: V_GB".into(),
+                ..vf(
+                    "X1:MN: V_GB",
+                    "X1:MN",
+                    "V_GB",
+                    "est_v",
+                    2.2,
+                    1.95,
+                    None,
+                    "X1",
+                )
+            }],
+            ..Default::default()
+        },
+    );
+    let ovr_inputs = |val: f64| EffectiveInputs {
+        overridden: vec![EffectiveEstimateOverride {
+            estimate: "est_v".into(),
+            figures: vec![ExtractedEstimateFigure {
+                name: "core: nmos".into(),
+                value: val,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_pass_ovr = ws.write_proto("_main/child_pass_ovr.binpb", &ovr_inputs(2.5));
+    let both_fail_ovr = ws.write_proto("_main/both_fail_ovr.binpb", &ovr_inputs(2.0));
+    let parent_est_ovr_file = ws.write_proto(
+        "_main/parent_est_ovr.binpb",
+        &EstimateReasons {
+            overridden: vec![ExtractedEstimateOverride {
+                estimate: "est_v".into(),
+                why: "same".into(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: "core: nmos".into(),
+                    value: 2.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    // Child declines est_v -> fails parent.
+    let child_decl_inputs = ws.write_proto(
+        "_main/child_decl_inputs.binpb",
+        &EffectiveInputs {
+            declined: vec!["est_v".into()],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_v}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{child_decl_inputs}"),
+            "--entry=voltages".into(),
+            format!("--report={parent_v_est}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_v_est}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(
+        status, 1,
+        "child declining estimate must fail parent:\n{stdout}"
+    );
+
+    // Child passes under override 2.5 -> no baseline, parent fails.
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_v}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={both_fail_ovr}"),
+            format!("--child-inputs=c1|//b:child|{child_pass_ovr}"),
+            "--entry=voltages".into(),
+            format!("--report={parent_v_est}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_v_est}"),
+            format!("--estimates=toy|{parent_est_ovr_file}"),
+            "--owns-estimate=est_v".into(),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(
+        status, 1,
+        "passing child override gives no baseline:\n{stdout}"
+    );
+
+    // Parent & child share override 2.0 where both still fail -> inherits!
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_v}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={both_fail_ovr}"),
+            format!("--child-inputs=c1|//b:child|{both_fail_ovr}"),
+            "--entry=voltages".into(),
+            format!("--report={parent_v_est}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_v_est}"),
+            format!("--estimates=toy|{parent_est_ovr_file}"),
+            "--owns-estimate=est_v".into(),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(
+        status, 0,
+        "shared failing override must inherit:\nstdout={stdout}\nstderr={stderr}"
+    );
+    assert!(
+        stdout.contains("voltages: takes `//b:child` (X1) as its own sign-off judges it"),
+        "stdout={stdout}"
+    );
+
+    // Unstated forward-biased junction (`needs_statement`, when `latchup_marked`) NEVER inherits.
+    let child_fb = ws.write_proto(
+        "_main/child_fb.binpb",
+        &VoltagesReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            device_count: 1,
+            latchup_marked: true,
+            states: vec!["dc".into()],
+            terminals: vec![VoltageFinding {
+                local_item: String::new(),
+                ..vf(
+                    "MN: forward V_DB",
+                    "MN",
+                    "forward V_DB",
+                    "",
+                    0.4,
+                    0.1,
+                    None,
+                    "",
+                )
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_fb = ws.write_proto(
+        "_main/parent_fb.binpb",
+        &VoltagesReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            device_count: 1,
+            latchup_marked: true,
+            states: vec!["dc".into()],
+            terminals: vec![VoltageFinding {
+                local_item: "MN: forward V_DB".into(),
+                ..vf(
+                    "X1:MN: forward V_DB",
+                    "X1:MN",
+                    "forward V_DB",
+                    "",
+                    0.35,
+                    0.1,
+                    None,
+                    "X1",
+                )
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_v}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=voltages".into(),
+            format!("--report={parent_fb}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_fb}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(
+        status, 1,
+        "unstated forward-biased junction must fail parent:\n{stdout}"
+    );
+
+    // 4. Hot carriers: aging_critical_from_child true inherits, false fails.
+    let hc_f = |item: &str, val: f64| HotCarrierFinding {
+        item: item.into(),
+        value: val,
+        limit: 1.0,
+        ratio: val,
+        beyond_v: (val - 1.0).max(0.0),
+        over: val > 1.0,
+        state: "act".into(),
+        condition: "tt".into(),
+        ..Default::default()
+    };
+    let child_hc = ws.write_proto(
+        "_main/child_hc.binpb",
+        &HotCarriersReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the activity act".into()],
+            mosfets: 1,
+            fraction: 0.5,
+            na_per_square: 100.0,
+            aging_critical: vec!["MN".into()],
+            devices: vec![HotCarrierDevice {
+                device: "MN".into(),
+                device_class: "core".into(),
+                kind: "nmos".into(),
+                aging_critical: MessageField::some(hc_f("MN: aging-critical", 1.5)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_hc = |from_child: bool| HotCarriersReport {
+        cell: "parent".into(),
+        pdk: "toy".into(),
+        declared: vec!["the activity act".into()],
+        mosfets: 1,
+        fraction: 0.5,
+        na_per_square: 100.0,
+        aging_critical: vec!["X1:MN".into()],
+        devices: vec![HotCarrierDevice {
+            device: "X1:MN".into(),
+            device_class: "core".into(),
+            kind: "nmos".into(),
+            instance: "X1".into(),
+            field: "c1".into(),
+            child: "//b:child".into(),
+            local_device: "MN".into(),
+            aging_critical_from_child: from_child,
+            aging_critical: MessageField::some(hc_f("X1:MN: aging-critical", 1.4)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_hc_ok = ws.write_proto("_main/parent_hc_ok.binpb", &parent_hc(true));
+    let parent_hc_own = ws.write_proto("_main/parent_hc_own.binpb", &parent_hc(false));
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_hc}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=hot_carriers".into(),
+            format!("--report={parent_hc_ok}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_hc}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains("hot_carriers: takes `//b:child` (X1) as its own sign-off judges it"),
+        "stdout={stdout}"
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_hc}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=hot_carriers".into(),
+            format!("--report={parent_hc_own}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_hc}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(
+        status, 1,
+        "parent-stated aging_critical must not inherit:\n{stdout}"
+    );
+
+    // 5. Remaining participating pool checks: resistor_currents, preferred_resistor_currents, poly_currents, narrow_poly, high_voltage_wells.
+    let child_rc = ws.write_proto(
+        "_main/child_rc.binpb",
+        &ResistorCurrentsReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            resistor_count: 1,
+            states: vec!["dc".into()],
+            resistors: vec![ResistorCurrentFinding {
+                item: "R1".into(),
+                device_class: "poly".into(),
+                width_um: 1.0,
+                ma_per_um: 0.6,
+                limit_ma_per_um: 0.5,
+                ratio: 1.2,
+                beyond_ma_per_um: 0.1,
+                over: true,
+                state: "dc".into(),
+                condition: "tt".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_rc = ws.write_proto(
+        "_main/parent_rc.binpb",
+        &ResistorCurrentsReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            resistor_count: 1,
+            states: vec!["dc".into()],
+            resistors: vec![ResistorCurrentFinding {
+                item: "X1:R1".into(),
+                device_class: "poly".into(),
+                width_um: 1.0,
+                ma_per_um: 0.55,
+                limit_ma_per_um: 0.5,
+                ratio: 1.1,
+                beyond_ma_per_um: 0.05,
+                over: true,
+                state: "dc".into(),
+                condition: "tt".into(),
+                instance: "X1".into(),
+                field: "c1".into(),
+                child: "//b:child".into(),
+                local_item: "R1".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    for (check, list) in [
+        ("resistor_currents", &list_rc),
+        ("preferred_resistor_currents", &list_prc),
+    ] {
+        let (status, stdout, stderr) = ws.run_judge(
+            &[
+                format!("--pdk-list={list}"),
+                "--block=//b:parent".into(),
+                format!("--self-inputs={empty_inputs}"),
+                format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+                format!("--entry={check}"),
+                format!("--report={parent_rc}"),
+                format!("--signoff-report={parent_signoff}"),
+                format!("--child-report=c1|{child_rc}"),
+            ],
+            None,
+            None,
+        );
+        assert_eq!(status, 0, "{check}: stdout={stdout}\nstderr={stderr}");
+        assert!(
+            stdout.contains(&format!(
+                "{check}: takes `//b:child` (X1) as its own sign-off judges it"
+            )),
+            "{check}: stdout={stdout}"
+        );
+    }
+
+    let child_poly = ws.write_proto(
+        "_main/child_poly.binpb",
+        &PolyCurrentsReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            poly_shapes: 1,
+            states: vec!["dc".into()],
+            least_um: 0.15,
+            drop_limit_mv: 50.0,
+            nets: vec![PolyNet {
+                item: "g".into(),
+                limit: 0.5,
+                ratio: 1.4,
+                over: true,
+                runs: vec![PolyRun {
+                    ma_per_um: 0.7,
+                    narrowest_um: 0.18,
+                    drop_mv: 60.0,
+                    critical: true,
+                    ratio: 1.4,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt".into(),
+                    local_shapes: vec![rect(0, 0, 180, 1000)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_poly = ws.write_proto(
+        "_main/parent_poly.binpb",
+        &PolyCurrentsReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            poly_shapes: 1,
+            states: vec!["dc".into()],
+            least_um: 0.15,
+            drop_limit_mv: 50.0,
+            nets: vec![PolyNet {
+                item: "sig".into(),
+                limit: 0.5,
+                ratio: 1.3,
+                over: true,
+                runs: vec![PolyRun {
+                    ma_per_um: 0.65,
+                    narrowest_um: 0.20,
+                    drop_mv: 55.0,
+                    critical: true,
+                    ratio: 1.3,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt".into(),
+                    instance: "X1".into(),
+                    field: "c1".into(),
+                    child: "//b:child".into(),
+                    instance_net: "g".into(),
+                    local_shapes: vec![rect(0, 0, 180, 1000)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    for (check, list) in [("poly_currents", &list_poly), ("narrow_poly", &list_np)] {
+        let (status, stdout, stderr) = ws.run_judge(
+            &[
+                format!("--pdk-list={list}"),
+                "--block=//b:parent".into(),
+                format!("--self-inputs={empty_inputs}"),
+                format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+                format!("--entry={check}"),
+                format!("--report={parent_poly}"),
+                format!("--signoff-report={parent_signoff}"),
+                format!("--child-report=c1|{child_poly}"),
+            ],
+            None,
+            None,
+        );
+        assert_eq!(status, 0, "{check}: stdout={stdout}\nstderr={stderr}");
+        assert!(
+            stdout.contains(&format!(
+                "{check}: takes `//b:child` (X1) as its own sign-off judges it"
+            )),
+            "{check}: stdout={stdout}"
+        );
+    }
+
+    let hv_rule = HighVoltageWellRule {
+        well: "nwell".into(),
+        marker: "hv".into(),
+        above: MessageField::some(Quantity {
+            value: Some(1.8),
+            unit: Some("V".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let child_hvw = ws.write_proto(
+        "_main/child_hvw.binpb",
+        &HighVoltageWellsReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            well_count: 1,
+            states: vec!["dc".into()],
+            rule: MessageField::some(hv_rule.clone()),
+            wells: vec![WellFinding {
+                item: "vdd".into(),
+                volts: 3.3,
+                above_v: 1.8,
+                beyond_v: 1.5,
+                high: true,
+                wells: 1,
+                marked: 0,
+                falls_short: true,
+                parts: vec![WellPart {
+                    local_net: "vdd".into(),
+                    rects: vec![rect(0, 0, 1000, 1000)],
+                    marked: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_hvw = ws.write_proto(
+        "_main/parent_hvw.binpb",
+        &HighVoltageWellsReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            well_count: 1,
+            states: vec!["dc".into()],
+            rule: MessageField::some(hv_rule),
+            wells: vec![WellFinding {
+                item: "vdd_top".into(),
+                volts: 3.2,
+                above_v: 1.8,
+                beyond_v: 1.4,
+                high: true,
+                wells: 1,
+                marked: 0,
+                falls_short: true,
+                parts: vec![WellPart {
+                    instance: "X1".into(),
+                    field: "c1".into(),
+                    child: "//b:child".into(),
+                    local_net: "vdd".into(),
+                    rects: vec![rect(0, 0, 1000, 1000)],
+                    marked: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_hvw}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=high_voltage_wells".into(),
+            format!("--report={parent_hvw}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_hvw}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains("high_voltage_wells: takes `//b:child` (X1) as its own sign-off judges it"),
+        "stdout={stdout}"
+    );
+
+    // 6. Diode bias NEVER inherits: a child's forward-biased diode fails parent too.
+    let parent_diode = ws.write_proto(
+        "_main/parent_diode.binpb",
+        &DiodeBiasReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state dc".into()],
+            diodes: 1,
+            states: vec!["dc".into()],
+            findings: vec![DiodeFinding {
+                item: "X1:D1".into(),
+                volts: 0.7,
+                limit_v: 0.5,
+                ratio: 1.4,
+                beyond_v: 0.2,
+                over: true,
+                state: "dc".into(),
+                condition: "tt".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_db}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=diode_bias".into(),
+            format!("--report={parent_diode}"),
+            format!("--signoff-report={parent_signoff}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "diode_bias must never inherit:\n{stdout}");
+    assert!(!stdout.contains("diode_bias: takes"), "stdout={stdout}");
 }

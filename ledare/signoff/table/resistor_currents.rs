@@ -17,24 +17,29 @@
 use std::collections::HashMap;
 
 use ledare_literals::quoted;
+use pool_inheritance::{
+    InheritedResistor, PoolInheritanceInputs, PoolOutcome, inherit_resistor_currents,
+};
 use python_format::format_g;
-use resistor_currents_reading::{apply_marks, judge, kind};
+use resistor_currents_reading::{Marks, apply_marks, kind, known_problems_with_notes, preflight};
 use resistor_currents_report_rust_proto::ledare::{
     ResistorCurrentFinding as Finding, ResistorCurrentsReport as Report,
 };
 use signoff_table_rust_proto::ledare::signoff::table::{
-    CheckedBy, Family, Item, LeftOut, Line, Rating, Sentence, left_out::Whose, sentence::Of as Says,
+    CheckedBy, Family, Item, LeftOut, Line, Place, Rating, Sentence, left_out::Whose,
+    sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
+use crate::accepts::{INHERITED, KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::inputs::Listed;
 use crate::pool_shared::{
-    Shape, acceptance_problems, activities_words, alike, by_is, checked_by, device, known,
-    limits_at, rated, rating_of, shape, unchecked_groups, unchecked_words,
+    Shape, acceptance_problems, activities_words, alike, by_is, checked_by, device,
+    inherited_sentences, known, limits_at, rated, rating_of, shape, unchecked_groups,
+    unchecked_words,
 };
 use crate::words::{
-    UNLISTED, failing, hooks, line, note, qualified, refusals, sentence, single, title,
+    UNLISTED, failing, fails, hooks, line, note, qualified, refusals, sentence, single, title,
 };
 use crate::worst::{Of, at_worst, figure_holds, worst};
 
@@ -80,31 +85,66 @@ fn wide(finding: &Finding) -> String {
 /// its name, as the test matches an entry; then each one's peak over the
 /// activities, which no figure holds, for the report's reason where the
 /// finding gives none.
-fn items(report: &Report, listed: &Listed, check: &str) -> Vec<Item> {
+fn items(
+    report: &Report,
+    listed: &Listed,
+    check: &str,
+    inherited: &[InheritedResistor],
+) -> Vec<Item> {
     let entries = listed.entries(check);
+    let inh_map: HashMap<usize, &InheritedResistor> =
+        inherited.iter().map(|inh| (inh.index, inh)).collect();
     let mut found: Vec<Item> = report
         .resistors
         .iter()
-        .map(|f| {
-            let entry = entries.get(&f.item);
-            Item {
-                item: f.item.clone(),
-                role: STATE.to_string(),
-                held: is_held(f),
-                value: f.ma_per_um,
-                limit: f.limit_ma_per_um,
-                ratio: f.ratio,
-                unit: ITEM_UNIT.to_string(),
-                over: f.over,
-                state: f.state.clone(),
-                condition: f.condition.clone(),
-                accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
-                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
-                at_most: entry.and_then(|e| e.at_most),
-                unchecked: f.unchecked.clone(),
-                places: device(&f.item),
-                detail: wide(f),
-                ..Item::default()
+        .enumerate()
+        .map(|(idx, f)| {
+            if let Some(inh) = inh_map.get(&idx) {
+                Item {
+                    item: f.item.clone(),
+                    role: STATE.to_string(),
+                    held: is_held(f),
+                    value: f.ma_per_um,
+                    limit: f.limit_ma_per_um,
+                    ratio: f.ratio,
+                    unit: ITEM_UNIT.to_string(),
+                    over: f.over,
+                    state: f.state.clone(),
+                    condition: f.condition.clone(),
+                    accepted: String::new(),
+                    accepted_by: INHERITED.to_string(),
+                    at_most: None,
+                    unchecked: f.unchecked.clone(),
+                    places: vec![Place {
+                        devices: vec![f.item.clone()],
+                        cell: inh.instance.clone(),
+                        child: inh.child.clone(),
+                        ..Place::default()
+                    }],
+                    detail: wide(f),
+                    ..Item::default()
+                }
+            } else {
+                let entry = entries.get(&f.item);
+                Item {
+                    item: f.item.clone(),
+                    role: STATE.to_string(),
+                    held: is_held(f),
+                    value: f.ma_per_um,
+                    limit: f.limit_ma_per_um,
+                    ratio: f.ratio,
+                    unit: ITEM_UNIT.to_string(),
+                    over: f.over,
+                    state: f.state.clone(),
+                    condition: f.condition.clone(),
+                    accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+                    accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
+                    at_most: entry.and_then(|e| e.at_most),
+                    unchecked: f.unchecked.clone(),
+                    places: device(&f.item),
+                    detail: wide(f),
+                    ..Item::default()
+                }
             }
         })
         .collect();
@@ -156,18 +196,50 @@ pub fn resistor_currents_line(
     listed: &Listed,
     check: &str,
 ) -> Result<Line, String> {
+    resistor_currents_line_with_inheritance(
+        report,
+        block,
+        listed,
+        check,
+        &PoolInheritanceInputs::default(),
+    )
+}
+
+/// Like [`resistor_currents_line`], applying verified direct-child inheritance
+/// via `pool_inheritance::inherit_resistor_currents`.
+pub fn resistor_currents_line_with_inheritance(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    check: &str,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+) -> Result<Line, String> {
     let name = title(check)?;
     let mut report = report.clone();
     let entries = known(listed, check);
-    let (problems, marks) = judge(
+    let (verdict, unchecked) = preflight(
         &report,
         &block.label,
         listed.why_unchecked(check),
         &entries,
         check,
-    )
-    // `NAMES[check]`'s KeyError, of the check.
-    .map_err(|_| quoted(check))?;
+    );
+    let mut marks = Marks {
+        unchecked,
+        ..Marks::default()
+    };
+    let (problems, outcome) = if let Some(verdict) = verdict {
+        (verdict, PoolOutcome::default())
+    } else {
+        let out = inherit_resistor_currents(&report, check, inheritance);
+        let notes = out.notes();
+        let (problems, known_marks) =
+            known_problems_with_notes(&out.residual, &entries, check, &notes)
+                // `NAMES[check]`'s KeyError, of the check.
+                .map_err(|_| quoted(check))?;
+        marks.known = known_marks;
+        (problems, out)
+    };
     apply_marks(&mut report, &marks).map_err(|raised| raised.python().1)?;
     let mut by = String::new();
     let mut checked = CheckedBy::default();
@@ -184,7 +256,8 @@ pub fn resistor_currents_line(
             checked.conditions = report.conditions.clone();
         }
     }
-    let found = items(&report, listed, check);
+    let found = items(&report, listed, check, &outcome.inherited);
+    let inh_sentences = inherited_sentences(block, &outcome.inherited_children);
     let made = |line: Line| Line {
         family: Family::RESISTOR_CURRENTS.into(),
         key: check.to_string(),
@@ -197,7 +270,14 @@ pub fn resistor_currents_line(
         ..line
     };
     if !problems.is_empty() {
-        return Ok(made(failing(&name, &by, &problems)));
+        let built = if inh_sentences.is_empty() {
+            failing(&name, &by, &problems)
+        } else {
+            let mut parts = vec![fails(&problems)];
+            parts.extend(inh_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
+        return Ok(made(built));
     }
     if !report.unchecked.is_empty() {
         return Ok(made(opted_out(&name, check, listed, &report.unchecked)));
@@ -222,6 +302,7 @@ pub fn resistor_currents_line(
         parts.push(at_worst(&at, &figure_of(&limits)));
     }
     parts.extend(listing(check, listed, &HashMap::new(), false)?);
+    parts.extend(inh_sentences);
     for (why, what) in unchecked_groups(found.iter().filter(|i| i.role == STATE)) {
         parts.push(sentence(
             unchecked_words(&what, &why),
@@ -293,7 +374,24 @@ pub fn problems(line: &Line) -> Vec<String> {
     let shape = shape(line);
     let states: Vec<&Item> = line.items.iter().filter(|i| i.role == STATE).collect();
     for item in &line.items {
-        let places = item.places == device(&item.item);
+        let places = if item.role == STATE && item.accepted_by == INHERITED {
+            matches!(
+                item.places.as_slice(),
+                [place]
+                    if place.devices == [item.item.clone()]
+                        && place.nets.is_empty()
+                        && place.layer.is_empty()
+                        && !place.cell.is_empty()
+                        && !place.child.is_empty()
+                        && place.role.is_empty()
+                        && place.drawing.is_empty()
+                        && place.x_um.is_none()
+                        && place.y_um.is_none()
+                        && place.box_nm.is_unset()
+            )
+        } else {
+            item.places == device(&item.item)
+        };
         let fine = item.quantity.is_empty()
             && match item.role.as_str() {
                 STATE => item.held == figure_holds(&item.unchecked, item.limit),
@@ -392,7 +490,6 @@ pub fn problems(line: &Line) -> Vec<String> {
     if !by.estimates.is_empty() {
         say("it names an estimate, which the check holds none of");
     }
-    let rating = line.rating.as_known();
     let expected = rating_of(line, shape).unwrap_or_else(|| {
         if held.iter().any(|i| i.over) {
             rated(line, Rating::NOT_OK)
@@ -404,7 +501,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             Rating::UNCHECKED
         }
     });
-    if rating != Some(expected) {
+    if !crate::pool_shared::rating_matches(line, expected) {
         say("its rating isn't its items'");
     }
     // What checked it.

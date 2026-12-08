@@ -501,6 +501,23 @@ pub fn known_problems(
     check: &str,
     events: &mut Vec<Event>,
 ) -> Result<Vec<String>, Raised> {
+    known_problems_with_notes(
+        report,
+        known,
+        check,
+        &pool_reading::InheritanceNotes::default(),
+        events,
+    )
+}
+
+/// Like [`known_problems`], given `notes` from `pool_inheritance`.
+pub fn known_problems_with_notes(
+    report: &mut Report,
+    known: &Known,
+    check: &str,
+    notes: &pool_reading::InheritanceNotes,
+    events: &mut Vec<Event>,
+) -> Result<Vec<String>, Raised> {
     let mut problems = Vec::new();
     // The last net of each item, as a dict of them keeps it.
     let mut found: HashMap<String, usize> = HashMap::new();
@@ -535,14 +552,27 @@ pub fn known_problems(
         net.at_most = at_most;
         let net = &report.nets[n];
         if !net.over {
-            problems.push(format!(
-                "{} lists {listed}, which is {} of its figure: remove it from the list",
-                statement(check),
-                format_general(net.ratio, 3)
-            ));
+            if let Some(children) = notes.inherited_items.get(listed) {
+                problems.push(format!(
+                    "{} lists {listed}, {}",
+                    statement(check),
+                    pool_reading::stale_inherited_clause(children)
+                ));
+            } else {
+                problems.push(format!(
+                    "{} lists {listed}, which is {} of its figure: remove it from the list",
+                    statement(check),
+                    format_general(net.ratio, 3)
+                ));
+            }
         } else if entry.at_most.is_none_or(|pin| net.ratio > pin) {
+            let worse = notes
+                .worse_than_child
+                .get(listed)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
-                "{listed} is {} of its figure, more than the {} that {} accepts: {}",
+                "{listed} is {} of its figure, more than the {} that {} accepts: {}{worse}",
                 format_general(net.ratio, 3),
                 format_g(at_most),
                 statement(check),
@@ -553,8 +583,13 @@ pub fn known_problems(
     let listed: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     for net in &report.nets {
         if net.over && !listed.contains(net.item.as_str()) {
+            let worse = notes
+                .worse_than_child
+                .get(&net.item)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
-                "{}'s poly is over its figure, which {} doesn't list on {}: {}",
+                "{}'s poly is over its figure, which {} doesn't list on {}: {}{worse}",
                 net.item,
                 statement(check),
                 report.pdk,
@@ -577,14 +612,11 @@ fn declared(report: &Report) -> Declared {
     }
 }
 
-/// What fails `report`, which `target`'s action of `check` wrote, from the
-/// report alone (`judge`), each problem's words, its marks in `events`: its
-/// target's opt-out, `no_check`, through `pool_reading::opt_out_verdict`,
-/// no concern of its own where the cell has no poly; what kept the check
-/// from measuring (`error`); what the target takes of Ledare's estimate of
-/// the figure (`as_taken`), where nothing rests on it without poly; and
-/// each shortfall against what `known` lists (`known_problems`).
-pub fn judge(
+/// Opt-out, report-error, and estimate preflight for [`judge`]: returns
+/// `Ok(Err(verdict))` when opt-out, absent poly, or `report.error` decides the
+/// check without judging findings; otherwise applies `as_taken` and returns
+/// `Ok(Ok(estimate_problems))`.
+pub fn preflight(
     report: &mut Report,
     target: &str,
     no_check: &str,
@@ -592,7 +624,7 @@ pub fn judge(
     check: &str,
     taken: &Taken,
     events: &mut Vec<Event>,
-) -> Result<Vec<String>, Raised> {
+) -> Result<Result<Vec<String>, Vec<String>>, Raised> {
     let listed: Vec<&str> = pool_reading::sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -614,14 +646,37 @@ pub fn judge(
         if report.poly_shapes == 0 {
             verdict.extend(as_taken(report, taken, check, events)?);
         }
-        return Ok(verdict);
+        return Ok(Err(verdict));
     }
     if !report.error.is_empty() {
-        return Ok(vec![report.error.clone()]);
+        return Ok(Err(vec![report.error.clone()]));
     }
-    let mut problems = as_taken(report, taken, check, events)?;
-    problems.extend(known_problems(report, known, check, events)?);
-    Ok(problems)
+    Ok(Ok(as_taken(report, taken, check, events)?))
+}
+
+/// What fails `report`, which `target`'s action of `check` wrote, from the
+/// report alone (`judge`), each problem's words, its marks in `events`: its
+/// target's opt-out, `no_check`, through `pool_reading::opt_out_verdict`,
+/// no concern of its own where the cell has no poly; what kept the check
+/// from measuring (`error`); what the target takes of Ledare's estimate of
+/// the figure (`as_taken`), where nothing rests on it without poly; and
+/// each shortfall against what `known` lists (`known_problems`).
+pub fn judge(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    check: &str,
+    taken: &Taken,
+    events: &mut Vec<Event>,
+) -> Result<Vec<String>, Raised> {
+    match preflight(report, target, no_check, known, check, taken, events)? {
+        Err(verdict) => Ok(verdict),
+        Ok(mut problems) => {
+            problems.extend(known_problems(report, known, check, events)?);
+            Ok(problems)
+        }
+    }
 }
 
 /// `text` with its first character upper-cased and the rest lowered, as

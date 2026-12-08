@@ -5910,3 +5910,141 @@ fn step_3_inherited_cell_geometry_rows_map_places_focus_and_labels() {
     assert_eq!(cc_row.items[1].accepted_label, "declined");
     assert_eq!(cc_row.share.as_ref().unwrap().over_unaccepted_count, 0);
 }
+
+#[test]
+fn step_4_inherited_pool_rows_map_places_focus_and_labels() {
+    use signoff_table_rust_proto::ledare::signoff::table::{Family, Inherited, Place};
+
+    let mut hc_line = make_line(
+        "hot_carriers",
+        "Hot carriers",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![
+            Item {
+                item: "X1:MN: V_DS".to_owned(),
+                role: "V_DS".to_owned(),
+                held: true,
+                value: 2.06,
+                limit: 0.975,
+                ratio: 2.11,
+                unit: "V".to_owned(),
+                over: true,
+                accepted_by: "known_violation".to_owned(),
+                accepted: "worse in parent".to_owned(),
+                at_most: Some(2.12),
+                bound_words: "at most 2.12".to_owned(),
+                places: vec![Place {
+                    devices: vec!["X1:MN".to_owned()],
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+            Item {
+                item: "X1:MP: V_DS".to_owned(),
+                role: "V_DS".to_owned(),
+                held: true,
+                value: 2.01,
+                limit: 0.975,
+                ratio: 2.06,
+                unit: "V".to_owned(),
+                over: true,
+                accepted_by: "inherited".to_owned(),
+                acceptance: Some(0),
+                places: vec![Place {
+                    devices: vec!["X1:MP".to_owned()],
+                    cell: "X1".to_owned(),
+                    child: "//blocks/inverter:inverter".to_owned(),
+                    ..Place::default()
+                }],
+                ..Item::default()
+            },
+        ],
+        vec![Sentence {
+            words: "Inherits from [`//blocks/inverter:inverter`](../inverter/inverter_signoff.md) (X1), as its own sign-off judges it: 1 finding".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/inverter:inverter".to_owned(),
+                instances: vec!["X1".to_owned()],
+                count: 1,
+                table: "../inverter/inverter_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+    hc_line.family = Family::HOT_CARRIERS.into();
+
+    let mut em_line = make_line(
+        "electromigration",
+        "Electromigration",
+        Basis::RULE,
+        Rating::NOT_OK,
+        vec![Item {
+            item: "sig: m1".to_owned(),
+            role: "worst".to_owned(),
+            held: true,
+            value: 1.5,
+            limit: 1.0,
+            ratio: 1.5,
+            unit: "mA per um".to_owned(),
+            over: true,
+            accepted_by: "inherited".to_owned(),
+            acceptance: Some(0),
+            places: vec![Place {
+                nets: vec!["sig".to_owned()],
+                layer: "m1".to_owned(),
+                cell: "X1".to_owned(),
+                child: "//blocks/child:child".to_owned(),
+                x_um: Some(1.0),
+                y_um: Some(2.0),
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![Sentence {
+            words: "Inherits from [`//blocks/child:child`](../child/child_signoff.md) (X1), as its own sign-off judges it: 1 finding".to_owned(),
+            of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                target: "//blocks/child:child".to_owned(),
+                instances: vec!["X1".to_owned()],
+                count: 1,
+                table: "../child/child_signoff.md".to_owned(),
+                ..Inherited::default()
+            }))),
+            ..Sentence::default()
+        }],
+    );
+    em_line.family = Family::ELECTROMIGRATION.into();
+
+    let table = SignoffTable {
+        block: "//blocks/buffer:buffer".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![
+                Part {
+                    basis: Basis::RULE.into(),
+                    lines: vec![em_line],
+                    ..Part::default()
+                },
+                Part {
+                    basis: Basis::GUIDELINE.into(),
+                    lines: vec![hc_line],
+                    ..Part::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build_with_layout(&table, &table.processes[0], None, true).unwrap();
+    assert!(model.has_inherited);
+    let em_row = &model.parts[0].rows[0];
+    assert_eq!(em_row.items[0].accepted_label, "inherited");
+    assert_eq!(em_row.share.as_ref().unwrap().over_unaccepted_count, 0);
+
+    let hc_row = &model.parts[1].rows[0];
+    assert_eq!(hc_row.items.len(), 2);
+    assert_eq!(hc_row.items[0].accepted_label, "known violation");
+    assert_eq!(hc_row.items[1].accepted_label, "inherited");
+    assert_eq!(hc_row.share.as_ref().unwrap().over_unaccepted_count, 0);
+}

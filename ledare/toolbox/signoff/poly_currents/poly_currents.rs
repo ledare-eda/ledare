@@ -210,6 +210,7 @@ fn run_of(found: &Run, ats: &Ats, ratio: f64, over: bool, critical: bool) -> Pol
         exit: found.exit.clone(),
         shapes: found.shapes.clone(),
         local_shapes: found.local_shapes.clone(),
+        transform: found.transform.clone().into(),
         instance: found.instance.clone(),
         instance_net: found.instance_net.clone(),
         ratio,

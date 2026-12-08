@@ -3445,6 +3445,7 @@ check_arguments_test(
         "--entry=supply_voltage",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_voltages_report.binpb"),
         "--pool-check=voltages",
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_report.binpb"),
         ("--estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/estimates_signoff.binpb"),
         "--owns-estimate=estimated_gate_body_voltage",
         ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/transient_figures.binpb"),

@@ -360,147 +360,31 @@ fn the_electromigration_test_reads_the_listed_wires() {
     );
 }
 
-/// `--listed-child` gives what each child's own target lists, by the
-/// child's target: a wire of a child's cell is marked where its own
-/// target lists the net, as the child names it, and the layer, and not
-/// where another child's does.
+/// `reading electromigration` reads no `--listed-child` argument: child
+/// exception files are retired from sign-off judging in favour of baseline
+/// report comparison (`pool_inheritance`).
 #[test]
-fn the_electromigration_test_reads_what_each_child_lists() {
-    let at = directory("electromigration_children");
-    let inverter = listing(
+fn the_electromigration_test_refuses_legacy_listed_child_flag() {
+    let at = directory("electromigration_no_listed_child");
+    let child = listing(
         &at,
-        "inverter",
+        "child",
         "electromigration",
-        &[
-            ("vdd: m1", Some(1.5), "why, with | in it"),
-            ("vss: via1", Some(2.0), "why"),
-        ],
+        &[("vdd: m1", Some(1.5), "why")],
     );
-    let buffer = listing(
-        &at,
-        "buffer",
-        "electromigration",
-        &[("y: m2", Some(3.0), "its own")],
-    );
-    let own = listing(
-        &at,
-        "own",
-        "electromigration",
-        &[
-            ("top_vdd: m1", Some(3.0), "the parent's"),
-            ("top_vss: via1", Some(3.0), "the parent's"),
-            ("out: m2", Some(3.0), "the parent's"),
-            ("other: m1", Some(3.0), "the parent's"),
-        ],
-    );
-    let nets = vec![
-        over("top_vdd", "m1", 2.0, "//t:inverter", "vdd"),
-        over("top_vss", "via1", 2.0, "//t:inverter", "vss"),
-        over("out", "m2", 2.0, "//t:buffer", "y"),
-        over("other", "m1", 2.0, "//t:buffer", "vdd"),
+    let mut argv = vec![
+        "electromigration".to_string(),
+        "--report=r".to_string(),
+        "--block=//t:top".to_string(),
+        format!("--listed-child=//t:inverter|electromigration|{child}"),
     ];
-    let (passed, said) = electromigration_of(
-        "electromigration_children_run",
-        nets,
-        &[
-            format!("--listed=electromigration|{own}"),
-            format!("--listed-child=//t:inverter|electromigration|{inverter}"),
-            format!("--listed-child=//t:buffer|electromigration|{buffer}"),
-        ],
-    )
-    .expect("judged");
-    assert!(passed, "{said}");
-    // What each child's target lists, exactly, read as the test reads it
-    // (`listing::listed_children`, `wires_of`), which marks by its keys.
-    let args = parsed(&[
-        format!("--listed-child=//t:inverter|electromigration|{inverter}"),
-        format!("--listed-child=//t:buffer|electromigration|{buffer}"),
-    ]);
-    let (by_target, _) = listing::listed_children(
-        &args.all("--listed-child"),
-        &[electromigration_reading::CHECK],
-        &mut reader(),
-    )
-    .map_err(listing_failure)
-    .expect("read");
-    let found: Vec<_> = (by_target.items.iter())
-        .map(|(target, checks)| {
-            let listed = checks
-                .get(electromigration_reading::CHECK)
-                .expect("the check");
-            (target.clone(), wires_of(listed).expect("entries"))
-        })
-        .collect();
-    assert_eq!(
-        found,
-        vec![
-            (
-                "//t:inverter".to_string(),
-                vec![
-                    entry("vdd", "m1", 1.5, "why, with | in it"),
-                    entry("vss", "via1", 2.0, "why"),
-                ]
-            ),
-            (
-                "//t:buffer".to_string(),
-                vec![entry("y", "m2", 3.0, "its own")]
-            ),
-        ]
-    );
-    let line = |net: &str| -> String {
-        let start = said.find(&format!("  {net}: ")).expect("the net's line");
-        said[start..]
-            .lines()
-            .nth(1)
-            .expect("its layer's line")
-            .to_string()
-    };
-    let marked = "some in children's cells whose targets list them too: ";
+    let refused = tests_program::command::parse("reading", tests_program::command::READING, &argv)
+        .expect_err("legacy --listed-child must be refused");
+    assert!(refused.printed().contains("--listed-child"), "{refused:?}");
+    argv.pop();
     assert!(
-        line("top_vdd").contains(&format!("{marked}//t:inverter")),
-        "{said}"
+        tests_program::command::parse("reading", tests_program::command::READING, &argv).is_ok()
     );
-    assert!(
-        line("top_vss").contains(&format!("{marked}//t:inverter")),
-        "{said}"
-    );
-    assert!(
-        line("out").contains(&format!("{marked}//t:buffer")),
-        "{said}"
-    );
-    assert!(!line("other").contains(marked), "{said}");
-}
-
-/// A child's listing of an entry that isn't a net and a layer with a pin
-/// is refused, as base's `known_children` raised it, through the
-/// electromigration test, whatever the wires: the ValueError of its words.
-#[test]
-fn a_childs_entry_that_isnt_a_net_and_a_layer_is_refused() {
-    let at = directory("electromigration_child_refused");
-    let nets = || vec![over("top_vdd", "m1", 2.0, "//t:inverter", "vdd")];
-    for (name, item, at_most) in [
-        ("child_no_layer", "vss", Some(2.0)),
-        ("child_no_at_most", "vss: via1", None),
-    ] {
-        let child = listing(&at, name, "electromigration", &[(item, at_most, "why")]);
-        assert_eq!(
-            electromigration_of(
-                name,
-                nets(),
-                &[format!(
-                    "--listed-child=//t:inverter|electromigration|{child}"
-                )],
-            ),
-            Err(Raised::new(
-                "ValueError",
-                format!(
-                    "electromigration lists {item}, which isn't a net and a layer with the worst \
-                     ratio to its limit that it accepts"
-                )
-            )),
-            "{name}"
-        );
-    }
 }
 
 /// A file of what a target lists for `check`, its items each with why, and
@@ -2130,12 +2014,12 @@ fn circuit_request(circuit_only: bool) -> PoolRequest<'static> {
         report: "",
         block: "//t:block",
         listed: &[],
-        listed_child: &[],
         transient_figures: &[],
         output_filename: "voltages_report.txtpb",
         fail_unanswered: true,
         expected_pdk: None,
         circuit_only,
+        inheritance: None,
     }
 }
 

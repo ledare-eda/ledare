@@ -19,14 +19,16 @@
 
 use buffa::Message;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, CheckedBy, Family, HeldEstimate, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
-    estimate_note, held_estimate, left_out::Whose, resting, sentence::Of as Says,
+    Basis, CheckedBy, Family, HeldEstimate, Inherited, Item, LeftOut, Line, Place, Rating, Resting,
+    Sentence, estimate_note, held_estimate, left_out::Whose, note::Kind as NoteKind, resting,
+    sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, same_bound};
+use crate::accepts::{INHERITED, KNOWN_VIOLATION, same_bound};
+use crate::arguments::Block;
 use crate::estimates::{declined, figure_of, given};
 use crate::inputs::Listed;
-use crate::words::{UNLISTED, and, capitalize, code, hooks, strip, unit};
+use crate::words::{UNLISTED, and, capitalize, code, hooks, sentence, strip, unit};
 use crate::worst::distinct;
 
 /// The block's entries of `check`, as a judge of the pool takes them
@@ -125,6 +127,51 @@ pub fn rated(line: &Line, rating: Rating) -> Rating {
     }
 }
 
+/// Whether `line.rating` matches `expected`, allowing `PdkList.item_basis`
+/// cross-basis ratings only when `lines::finish_listed_slot` can produce them:
+/// - `Basis::RULE` with expected `Rating::NOT_OK`: accepts
+///   `Rating::NOT_FOLLOWED` only when there is no `Failure` or
+///   `STALE_FORWARD_BIAS` sentence and at least one rated `over` item can carry
+///   a guideline override.
+/// - `Basis::GUIDELINE` with expected `Rating::NOT_FOLLOWED`: accepts
+///   `Rating::NOT_OK` only when at least one rated `over` item can carry a rule
+///   override.
+/// - Every other expected rating (`OK`, `UNCHECKED`, `UNLISTED`, ...) must
+///   match `expected` exactly.
+pub fn rating_matches(line: &Line, expected: Rating) -> bool {
+    let actual = line.rating.as_known();
+    if actual == Some(expected) {
+        return true;
+    }
+    let family = line.family.as_known();
+    let has_rated_over = line
+        .items
+        .iter()
+        .any(|i| i.over && (family != Some(Family::VOLTAGES) || crate::voltages::rated(i)));
+    if !has_rated_over {
+        return false;
+    }
+    match (line.basis.as_known(), expected, actual) {
+        (Some(Basis::GUIDELINE), Rating::NOT_FOLLOWED, Some(Rating::NOT_OK)) => true,
+        (Some(Basis::RULE), Rating::NOT_OK, Some(Rating::NOT_FOLLOWED)) => {
+            let has_failure = line
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_))));
+            let has_stale_forward_bias = family == Some(Family::VOLTAGES)
+                && line.sentences.iter().any(|s| {
+                    matches!(
+                        &s.of,
+                        Some(Says::Note(note))
+                            if note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS)
+                    )
+                });
+            !has_failure && !has_stale_forward_bias
+        }
+        _ => false,
+    }
+}
+
 /// What a line of `shape` is rated, where that alone decides it: Not OK of
 /// a failing test's (Not followed of a guideline's), Unchecked of the
 /// block's opt-out and of a declined estimate's, Unlisted of the report's
@@ -154,14 +201,37 @@ pub(crate) fn acceptance_problems(line: &Line, accepting: &[&Item], say: &mut dy
     accepted_problems(line, accepting, every, say);
 }
 
+/// The inheritance sentences of a pool line (`Says::Inherited`), one per
+/// direct child target contributing inherited findings, linking that child's
+/// sign-off table where both reside in the same repository.
+pub(crate) fn inherited_sentences(
+    block: &Block,
+    children: &[pool_inheritance::InheritedChildSummary],
+) -> Vec<Sentence> {
+    children
+        .iter()
+        .map(|child| {
+            let inh = Inherited {
+                target: child.target.clone(),
+                instances: child.instances.clone(),
+                count: child.count,
+                table: crate::signoff::inherited_table_link(&block.label, &child.target),
+                ..Inherited::default()
+            };
+            sentence(crate::signoff::inherited_words(&inh), inh)
+        })
+        .collect()
+}
+
 /// What is inconsistent in what a line of the pool accepts of the
 /// exceptions file's entries: each acceptance the exceptions file's alone,
-/// each item that it names one of `accepting`, the items that an entry
-/// accepts (of the electromigration and the poly checks' lines, every item
-/// of the line), and each of them of that name carrying its reason and
-/// bound; and, where `every` is asked, each of `accepting` that carries a
-/// reason or a bound named by an acceptance. Any other acceptance is none
-/// that the family writes.
+/// each item that it names one of `accepting` (excluding items accepted by
+/// inheritance), the items that an entry accepts (of the electromigration and
+/// the poly checks' lines, every item of the line), and each of them of that
+/// name carrying its reason and bound; every inherited item named by an
+/// inheritance sentence; and, where `every` is asked, each of `accepting`
+/// that carries a non-inherited reason or bound named by an acceptance. Any
+/// other acceptance is none that the family writes.
 pub(crate) fn accepted_problems(
     line: &Line,
     accepting: &[&Item],
@@ -181,7 +251,7 @@ pub(crate) fn accepted_problems(
             named.push(&accepted.item);
             let of: Vec<&&Item> = accepting
                 .iter()
-                .filter(|i| i.item == accepted.item)
+                .filter(|i| i.item == accepted.item && i.accepted_by != INHERITED)
                 .collect();
             if of.is_empty() {
                 say("an acceptance names no item");
@@ -195,9 +265,16 @@ pub(crate) fn accepted_problems(
             }
         }
     }
+    if accepting
+        .iter()
+        .any(|i| i.accepted_by == INHERITED && crate::accepts::accepting(line, i).is_none())
+    {
+        say("an inherited item is named by no inheritance sentence");
+    }
     if every
         && accepting.iter().any(|i| {
-            (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
+            i.accepted_by != INHERITED
+                && (!i.accepted_by.is_empty() || !i.accepted.is_empty() || i.at_most.is_some())
                 && !named.contains(&i.item.as_str())
         })
     {

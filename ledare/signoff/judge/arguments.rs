@@ -23,13 +23,13 @@
 //! --entry=<key>
 //!   --report=<rlocation>                    report proto file for this entry's run
 //!   --listed=<check>|<rlocation>            extracted CheckExceptions (repeatable)
-//!   --listed-child=<target>|<check>|<rloc>  placed child's CheckExceptions (repeatable)
 //!   --listed-guidelines=<rlocation>         extracted GuidelineDeclines (repeatable)
 //!   --transient-figures=<rlocation>         extracted TransientFigures (repeatable)
 //!   --estimates=<pdk>|<rlocation>           entry-scoped EstimateReasons (repeatable)
 //!   --owns-estimate=<name>                  estimate name owned by this entry (repeatable)
 //!   --files=<rlocation>                     DRC output directory containing drc.lyrdb
 //!   --signoff-report=<rlocation>            SignoffReport for DRC package guidelines
+//!                                           and laid-out pool checks' tested_children
 //!   --pdk-manifest=<rlocation>              entry-level PdkManifest override
 //!   --config=<rlocation>                    run configuration file (repeatable): of DRC its
 //!                                           judge configuration, ledare.DrcJudgeConfig; of
@@ -99,8 +99,6 @@ pub struct EntryArgs {
     pub report: Option<String>,
     /// Extracted `CheckExceptions` (`<check>|<rlocation>`).
     pub listed: Vec<String>,
-    /// Placed children's `CheckExceptions` (`<target>|<check>|<rlocation>`).
-    pub listed_child: Vec<String>,
     /// Package-deck `GuidelineDeclines` rlocations.
     pub listed_guidelines: Vec<String>,
     /// Block's own `TransientFigures` rlocations.
@@ -458,7 +456,6 @@ fn parse_global_flag(
         "--target-args" => return Err(format!("{raw} requires --tree")),
         "--report"
         | "--listed"
-        | "--listed-child"
         | "--listed-guidelines"
         | "--transient-figures"
         | "--estimates"
@@ -485,7 +482,6 @@ fn parse_entry_flag(
     match flag {
         "--report" => entry.report = Some(non_empty(flag, value)?.to_owned()),
         "--listed" => entry.listed.push(non_empty(flag, value)?.to_owned()),
-        "--listed-child" => entry.listed_child.push(non_empty(flag, value)?.to_owned()),
         "--listed-guidelines" => entry
             .listed_guidelines
             .push(non_empty(flag, value)?.to_owned()),
