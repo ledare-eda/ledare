@@ -20,8 +20,15 @@ use maud::{Markup, html};
 use crate::display;
 use crate::proto::{self, BenchView};
 
-/// The component's markup, in a `template.live`.
+/// The component's full markup, in a `template.live` (used by script tests).
 pub fn live() -> Markup {
+    live_for(true)
+}
+
+/// The component's markup, in a `template.live`, omitting the Children toggle
+/// and box templates when `!has_child_forms` so targets without forms emit
+/// unchanged markup.
+pub fn live_for(has_child_forms: bool) -> Markup {
     html! {
         template.live {
             div.results tabindex="0" x-bind:aria-label="label" x-data="$el.ledareSpecView()"
@@ -52,18 +59,20 @@ pub fn live() -> Markup {
                             x-bind:class="{ active: sort === 'tight' }"
                             x-bind:aria-pressed="String(sort === 'tight')" { "Tightest first" }
                     }
-                    template x-if="children().shown" {
-                        span.seg.children-seg {
-                            button type="button" data-children="toggle"
-                                x-bind:class="{ active: childrenOpen }"
-                                x-bind:aria-expanded="String(childrenOpen)"
-                                x-on:click="toggleChildren()" {
-                                svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
-                                    path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
-                                }
-                                span {
-                                    "Children"
-                                    span.ctally x-show="children().tally" x-text="' · ' + children().tally" {}
+                    @if has_child_forms {
+                        template x-if="children().shown" {
+                            span.seg.children-seg {
+                                button type="button" data-children="toggle"
+                                    x-bind:class="{ active: childrenOpen }"
+                                    x-bind:aria-expanded="String(childrenOpen)"
+                                    x-on:click="toggleChildren()" {
+                                    svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
+                                        path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
+                                    }
+                                    span {
+                                        "Children"
+                                        span.ctally x-show="children().tally" x-text="' · ' + children().tally" {}
+                                    }
                                 }
                             }
                         }
@@ -73,11 +82,13 @@ pub fn live() -> Markup {
                         span.badge x-text="badge" {}
                     }
                 }
-                template x-if="children().shown" {
-                    div.fwrap.cwrap.shut x-effect="slideChildren($el, childrenOpen)" {
-                        div.cpad {
-                            template x-if="childrenOpen" {
-                                div.children-box.inspector x-effect="fillChildrenBox($el)" {}
+                @if has_child_forms {
+                    template x-if="children().shown" {
+                        div.fwrap.cwrap.shut x-effect="slideChildren($el, childrenOpen)" {
+                            div.cpad {
+                                template x-if="childrenOpen" {
+                                    div.children-box.inspector x-effect="fillChildrenBox($el)" {}
+                                }
                             }
                         }
                     }
@@ -251,7 +262,7 @@ fn detail() -> Markup {
             div.dclaim {
                 code.claim x-bind:title="claimText()" x-effect="fitClaim($el)" {}
                 button.moreb type="button" x-bind:aria-expanded="String(more)"
-                    x-on:click="toggleMore()" {
+                    x-on:click="more = !more" {
                     // A disclosure's triangle.
                     svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
                         path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}

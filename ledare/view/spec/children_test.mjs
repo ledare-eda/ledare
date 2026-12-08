@@ -464,6 +464,86 @@ test("opening Children or What the results rest on scrolls into view when out of
   assert.deepEqual(scrolled, [["cwrap", "nearest"]]);
 });
 
+test("opening a visible row whose detail header opens below the viewport scrolls the detail header into view", async () => {
+  const dom = await load(specView("a", "", false, splicedSingleData()));
+  const root = viewOf(dom.window.document, "a");
+  const row = pane(root).querySelector('tr.row[data-line="response/gain"]');
+  const dclaim = pane(root).querySelector(".rdetail .dclaim");
+  assert.ok(row && dclaim, "row and detail header present");
+  const scrolled = [];
+  row.scrollIntoView = (opts) => scrolled.push(["row", opts && opts.block]);
+  dclaim.scrollIntoView = (opts) =>
+    scrolled.push(["dclaim", opts && opts.block]);
+
+  // Row is wholly visible (ratio 1), but detail header opens below the fold (ratio 0).
+  dom.window.IntersectionObserver = class {
+    constructor(cb) {
+      this.cb = cb;
+    }
+    observe(target) {
+      const intersectionRatio = target === row ? 1 : 0;
+      this.cb([{ target, intersectionRatio }]);
+    }
+    disconnect() {}
+  };
+  await click(dom, row.querySelector("button.disc"));
+  assert.deepEqual(scrolled, [["dclaim", "nearest"]]);
+});
+
+test("Escape on Children toggle or panel closes Children first when a line detail is also open", async () => {
+  const press = async (dom, target, key) => {
+    target.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await tick(dom);
+  };
+  const dom = await load(specView("a", "", false, splicedSingleData()));
+  const root = viewOf(dom.window.document, "a");
+  const row = pane(root).querySelector('tr.row[data-line="response/gain"]');
+  const toggle = pane(root).querySelector('button[data-children="toggle"]');
+
+  // Open a line detail, then open Children.
+  await click(dom, row.querySelector("button.disc"));
+  assert.equal(
+    pane(root).querySelector(".rdetail").dataset.line,
+    "response/gain",
+  );
+  await click(dom, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+
+  // Escape originating on the Children toggle closes Children and leaves the line open.
+  toggle.focus();
+  await press(dom, toggle, "Escape");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(
+    pane(root).querySelector(".rdetail").dataset.line,
+    "response/gain",
+  );
+  assert.equal(root.activeElement, toggle);
+
+  // Re-open Children; Escape originating inside the Children box also closes Children first.
+  await click(dom, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  const box = pane(root).querySelector(".children-box");
+  await press(dom, box, "Escape");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(
+    pane(root).querySelector(".rdetail").dataset.line,
+    "response/gain",
+  );
+
+  // Re-open Children; Escape from the table row (outside Children) closes the line first.
+  await click(dom, toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  await press(dom, row, "Escape");
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(row.getAttribute("aria-expanded"), "false");
+});
+
 test("schematic view badges each child instance by form at root, inside nested schematic children, and from fixture drill-down without OP", async () => {
   const allowed = new Set(["note", "value", "strong", "near", "past", "bad"]);
   const dom = await load(

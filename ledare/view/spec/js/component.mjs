@@ -27,7 +27,6 @@ import {
   freezeChildren,
   markChildrenReveal,
   markFactsReveal,
-  markMoreReveal,
   openLine,
   placeDetail,
   showDetails,
@@ -172,10 +171,6 @@ export function component() {
     placeDetail: (wrap, line) => placeDetail(wrap, line),
     slideFacts: (wrap, open) => slideFacts(wrap, open),
     slideMore: (wrap, open, line) => slideMore(wrap, open, line),
-    toggleMore() {
-      if (!this.more) markMoreReveal();
-      this.more = !this.more;
-    },
     showRest: showDetails,
     isOpen(test) {
       return this.open.has(test);
@@ -528,15 +523,24 @@ export function component() {
       ) {
         event.preventDefault();
         toggleLine(this.focus);
+      } else if (
+        event.key === "Escape" &&
+        this.childrenOpen &&
+        (this.sel === null ||
+          Boolean(
+            event.target &&
+            typeof event.target.closest === "function" &&
+            event.target.closest(".children-seg, .cwrap"),
+          ))
+      ) {
+        event.preventDefault();
+        this.closeChildren();
       } else if (event.key === "Escape" && this.sel !== null) {
         event.preventDefault();
         const line = this.sel;
         closeLine(true);
         this.focus = line;
         changed({ closed: true });
-      } else if (event.key === "Escape" && this.childrenOpen) {
-        event.preventDefault();
-        this.closeChildren();
       }
     },
     hover(event) {

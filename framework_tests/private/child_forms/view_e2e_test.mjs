@@ -116,12 +116,36 @@ test("built buffer_stages_extracted verification view renders Children toggle, b
   }
 });
 
-test("built plain buffer_parent verification view renders no Children toggle or box", async () => {
+test("built plain buffer_parent verification view renders no Children templates, CSS, or added schematic annotations", async () => {
   const dom = await loadPage(process.env.PLAIN_VIEW_HTML);
   const host = dom.window.document.querySelector(".ledare-view.bench-view");
   assert.ok(host, "bench-view host present");
+  // Shadow DOM markup and stylesheet carry no Children templates or CSS rules.
+  const shadowHtml = host.shadowRoot.innerHTML;
+  assert.equal(shadowHtml.includes("children-seg"), false);
+  assert.equal(shadowHtml.includes("children-box"), false);
+  assert.equal(shadowHtml.includes("children-panel"), false);
+  assert.equal(shadowHtml.includes("fwrap cwrap"), false);
+
   const results = host.shadowRoot.querySelector(".results");
   assert.ok(results, "live results pane mounted");
   assert.equal(results.querySelector('button[data-children="toggle"]'), null);
   assert.equal(results.querySelector(".cwrap"), null);
+
+  // Plain view's Schematic tab gains no child-form badges or added root annotations.
+  const firstRow = results.querySelector("tr.row");
+  assert.ok(firstRow, "plain view has at least one row");
+  await click(dom, firstRow.querySelector("button.disc"));
+  const schemBtn = results.querySelector(
+    '.rdetail [data-set="tab"][data-v="schem"]',
+  );
+  if (schemBtn) {
+    await click(dom, schemBtn);
+    const block = results.querySelector(".opslot > .schematic-view");
+    assert.ok(block, "plain embedded block schematic placed");
+    const notes = Array.from(
+      block._schematicView.level.notes.querySelectorAll("g.note"),
+    );
+    assert.equal(notes.length, 0, "plain view gains no added root SVG notes");
+  }
 });

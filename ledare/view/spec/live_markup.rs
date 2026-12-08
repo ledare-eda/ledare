@@ -20,7 +20,7 @@ fn main() -> ExitCode {
     };
     for (path, text) in [
         (&output, bench_view::live::live().into_string()),
-        (&style, bench_view::html::shadow_style()),
+        (&style, bench_view::html::shadow_style_for(true)),
     ] {
         if let Err(error) = std::fs::write(path, text) {
             eprintln!("live_markup: {path}: {error}");

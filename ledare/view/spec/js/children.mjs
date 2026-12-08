@@ -204,13 +204,42 @@ export function childFormTip(entry, part) {
   );
 }
 
+// Shared level record backing a root `level_fragment` view (whose `view.data`
+// keeps empty default `parts`/`anchors` while `view.shared.modules` holds the
+// drawn level's parts and anchors).
+function sharedLevelOf(view, modules) {
+  if (!view || (view.level && view.level.moduleIndex !== 0)) return null;
+  const level = view.data && view.data.level;
+  if (typeof level !== "number" || level < 1) return null;
+  return (modules && modules[level - 1]) || null;
+}
+
+// Builds one schematic-annotation note for a child instance `part` with `badge`,
+// supplying anchor coordinates from the shared level when `view.data.anchors`
+// omits them (a root `level_fragment` view).
+export function childFormNote(view, modules, part, badge) {
+  const note = { part, ...badge };
+  const anchors = view && view.data && view.data.anchors;
+  if (!ownOf(anchors, "part:" + part)) {
+    const mod = sharedLevelOf(view, modules);
+    const point = ownOf(mod && mod.anchors, "part:" + part);
+    if (Array.isArray(point)) note.point = point;
+  }
+  return note;
+}
+
 // Child-form badge annotations for every placed child instance in `view` at
 // `(modules, inside)` (also used when no operating point was solved).
 export function childFormNotes(view, modules, inside = []) {
   const notes = [];
-  for (const part of (view && view.data && view.data.parts) || []) {
+  const mod = sharedLevelOf(view, modules);
+  const parts =
+    (view && view.data && view.data.parts && view.data.parts.length
+      ? view.data.parts
+      : mod && mod.parts) || [];
+  for (const part of parts) {
     const badge = childFormBadge(childFormOfPart(modules, inside, part));
-    if (badge) notes.push({ part, ...badge });
+    if (badge) notes.push(childFormNote(view, modules, part, badge));
   }
   return notes;
 }

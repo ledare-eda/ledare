@@ -11,8 +11,11 @@
 import {
   childFormBadge,
   childFormBrief,
+  childFormNote,
+  childFormNotes,
   childFormOfPart,
   childFormTip,
+  childrenInfo,
 } from "./children.mjs";
 import { STAGES, data } from "./context.mjs";
 import {
@@ -110,11 +113,13 @@ export function blockNotes(view, row, pick, point, mode) {
   }
   const modules = (view && view.shared && view.shared.modules) || [];
   const viewInstances = (view && view.data && view.data.instances) || {};
+  const seenParts = new Set();
   for (const part of view.data.parts || []) {
+    seenParts.add(part);
     const kind = (parts[part] || [])[0];
     if (kind === "instance" || ownOf(viewInstances, part)) {
       const badge = childFormBadge(childFormOfPart(modules, [], part));
-      if (badge) notes.push({ part, ...badge });
+      if (badge) notes.push(childFormNote(view, modules, part, badge));
       continue;
     }
     if (shares) {
@@ -141,6 +146,11 @@ export function blockNotes(view, row, pick, point, mode) {
       });
     else if (d.id !== null)
       notes.push({ part, text: amps(d.id), class: "value" });
+  }
+  if (childrenInfo().shown) {
+    for (const note of childFormNotes(view, modules, [])) {
+      if (!seenParts.has(note.part)) notes.push(note);
+    }
   }
   return notes;
 }

@@ -150,23 +150,15 @@ export function slideFacts(wrap, open) {
 }
 
 // The detail moves to the next line with that line's fold-out state.
-let revealingMore = false;
-export function markMoreReveal() {
-  revealingMore = true;
-}
 export function slideMore(wrap, open, line) {
   const instant = wrap._line !== line;
+  const wasOpen = Boolean(wrap._moreOpen);
   wrap._line = line;
-  if (!open || instant) revealingMore = false;
+  wrap._moreOpen = open;
+  const shouldReveal = open && !instant && !wasOpen;
   slide(wrap, open, {
     instant,
-    then: open
-      ? () => {
-          if (!revealingMore) return;
-          revealingMore = false;
-          revealElement(wrap);
-        }
-      : null,
+    then: shouldReveal ? () => revealElement(wrap) : null,
   });
 }
 
@@ -267,13 +259,14 @@ export function revealElement(el) {
 }
 
 // The row that the reader opened and the top of its detail brought into
-// the host's view where the row isn't wholly in it, once the detail has
+// the host's view where either isn't wholly in it, once the detail has
 // opened: the row, then the detail's title, each to the nearer edge, so
 // that both show whether they were above the view or below it.
 function reveal(line) {
   if (revealing !== line) return;
   revealing = null;
   revealElement(rowOf(line));
+  revealElement(detailEl && detailEl.querySelector(".dclaim"));
 }
 
 // A line's row in the table.
