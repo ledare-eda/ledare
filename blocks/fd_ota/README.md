@@ -14,17 +14,21 @@ sibling, on both PDKs. Its ports are `inp`, `inn`, `outp`, `outn`, `vcm`, the
 level that its outputs' common mode is held at, `ibias`, a sink that draws the
 bias current out of it, `vdd` and `vss`.
 
-It has no layout yet: its two stick diagrams, one drawn top to bottom and one
-left to right, are planned once Ledare mirrors a layout's fill about each
-frame's own axes and Stick draws a row of capacitor units (see
-[Layout](#layout)). So it has the checks before layout and the circuit-only
-sign-off of its circuit from its schematic.
+Its left-to-right layout is drawn as a stick diagram (`fd_ota.stk`, five frames
+side by side, one subcell per frame; see [Layout](#layout)), passing DRC, LVS,
+matching, symmetry, and sign-off on both PDKs with no fill-caused exception. A
+companion top-to-bottom layout is still planned.
 
 - `fd_ota.schi`: the schematic
   ([schematic_format.md](../../docs/schematic_format.md)), drawn: the bias at
   the left, the first stage on the axis, a second stage and its compensation
   either side, and the CMFB amplifier with its sense at the right, joined by
   labelled bias nets.
+- `fd_ota.stk`: the left-to-right stick diagram
+  ([stick_format.md](../../docs/stick_format.md)), five frames side by side, one
+  subcell per frame (`bias_cell`, `input_stage`, `output_stage`,
+  `compensation_stage`, `cmfb_stage`), with `fd_ota_layout_golden.txtpb` holding
+  its layout hashes and bounding boxes on both PDKs.
 - `fd_ota.proto`: the parameters and what a use requires.
 - `fd_ota.bench` and `fd_ota.spec`: the bench and the spec as data
   ([bench_format.md](../../docs/bench_format.md)), with Ledare's measurement
@@ -212,15 +216,18 @@ Its own requirements (`requirements/<pdk>.txtpb`):
   the converter has no power budget that gives a fully differential stage its
   share. It is more than the single-ended stage's budget in `SAR_ADC`: two
   outputs each drive an array at the stage's speed.
+- `max_area`: what the left-to-right framed subcell layout took when the limit
+  was set (`11,701.6 µm²` on sky130A and `17,281.5 µm²` on gf180mcuD), with a
+  quarter more (`14,627` and `21,602 µm²`), as no floorplan gives the stage
+  room.
 
 The latch that the first sizes met on sky130A, the outputs at the supply at fs
 (slow PMOS), -40 C and 0.9 of the supply (see [Sizing](#sizing)), stays a
 regression of the spec: the supply current against the parameters' bias fails
 it, as every test that reads the outputs there.
 
-A block without a layout has no area to measure, so its spec bounds no area
-until it has one, and no gradient across the die, which only a layout's fingers
-give.
+The spec does not yet include a die-gradient test; its input pair, loads, and
+CMFB pair are drawn as cross-coupled quads.
 
 ## Design
 
@@ -568,29 +575,75 @@ over the last period.
 
 ## Layout
 
-None yet. A block's layout may wait (see
-[writing_a_block.md](../../docs/writing_a_block.md#build)): without one, it has
-its checks before layout, its schematic, its spec before layout, its purity and
-its parameters' and requirements' targets, and the circuit-only sign-off of its
-circuit from its schematic, `fd_ota_<pdk>_circuit_signoff`, and none of a
-layout's, no DRC, LVS, extraction, spec after layout, symmetry or matching. Its
-sign-off table says that its layout's checks don't apply. On sky130A the
-circuit-only sign-off finds each phase's kick carrying a summing node past
-Ledare's estimate of |V_GB| at the highest supply, which
-`fd_ota_exceptions.txtpb` lists, for the block's design to settle (see
-[The summing nodes' excursion](#the-summing-nodes-excursion)).
+The left-to-right layout (`fd_ota.stk`) draws five frames side by side aligned
+at their top edges (`align = "top"`), with **one subcell per frame**:
 
-Two stick diagrams are planned, each a frame per part: the input stage, the
-output stages, the CMFB amplifier and its sense, the compensation capacitors,
-and the bias, which holds no pair.
+- **`bias` (`bias_cell`)**: bias mirrors `M8`, `M9` and `M10`. Holds no pair and
+  states no symmetry, so its strip keeps the generator's own fill.
+- **`input` (`input_stage`)**: split tail `M5 | M5` and `M16 | M16`,
+  cross-coupled input quad `M1/M2` (`dummies = 1`), and cross-coupled load quad
+  `M3/M4` (`dummies = 1`), all mirrored left to right about the frame's own axis
+  (`|`). On sky130A, `load.fingers` is 4 (`2 µm` each) so each load's 12 fingers
+  fall 6 to a place in `load1`/`load2`, leaving an even finger count per place
+  with `vss` on both ends so row dummies reach every finger.
+- **`output` (`output_stage`)**: four rows of PMOS sources `M7a | M7b` and two
+  rows of NMOS drivers `M6a | M6b` about the frame's own axis.
+- **`compensation` (`compensation_stage`)**: Miller capacitors as one mirrored
+  row of MIM units about the frame's axis (`capacitor_units("CCa | CCb", ...)`
+  on gf180mcuD, `CCa CCa CCa | CCb CCb CCb` on sky130A; `exclude_fill` on
+  gf180mcuD for DE.4 merged exclusions), nulling resistors `RZa | RZb`, and
+  common-mode sense resistors `RCa | RCb` (upright on gf180mcuD, horizontal on
+  sky130A). A top `vss` track on `above_plate` (`m5` on gf180mcuD, `m4` on
+  sky130A) shields the MIM top plates (`na`/`nb`) from the parent's output bus.
+- **`cmfb` (`cmfb_stage`)**: diode loads `M13 | M14`, common-centroid pair
+  `M11/M12` (`dummies = 1`), and tail `M15 | M15` about the frame's own axis.
 
-- **Drawn top to bottom.** Each stage's two halves above and below one
-  horizontal axis, every frame but the bias's mirrored top to bottom, the
-  capacitors above and below a tie, and a `vss` rail on the shared axis in every
-  frame, the bias's too, at which the frames align and strap.
-- **Drawn left to right.** Each stage's pair about its own frame's vertical
-  axis, and the Miller capacitors as one row of capacitor units with an axis,
-  `capacitor_units("CCa | CCb", legs = "down")`.
+Each of the four symmetric frames mirrors its fill strip left to right about its
+own vertical axis (`Cell.strips`). Each subcell exports its self-symmetric
+supplies and biases on its axis (or as symmetric rail pins) and its differential
+nets at matched offsets straddling its axis; the parent routes only the
+inter-frame nets in shielded upper (`vdd`) and lower (`vss`) channels with
+symmetric `vdd` side shields flanking `input_c`.
 
-They wait for Ledare to mirror each frame's fill about that frame's own axes, in
-a layout of several frames, and for Stick to draw a row of capacitor units.
+For physical sign-off on both PDKs:
+
+- **Electromigration and redundant cuts (gf180mcuD):** supply tracks on `m2` are
+  `1600 nm` wide (`600 nm` on sky130A), `vdd_pin`/`vss_pin` are `1600 nm` left
+  of `bias_c`, `output_stage` widens `top_o`/`ground_o`/`vdd_p`/`vss_p` to
+  `1200 nm` and `outp_o`/`outn_o` to `600 nm`, `vdd_o_c`/`vss_o_c` strap into
+  the parallel shield tracks (`t_sh_o1`, `t_sh_x1`, `t_sh_x2`), and
+  `vdd_l`/`vdd_r` at `t_vdd_top` use `cuts = "two_y"` for DMF.5.
+- **Tap contact area (LU.7) and butted taps (LU.8, gf180mcuD):** `top_b`,
+  `top_o`, and `well_o` use `contact_rows = 2`. Every transistor row whose outer
+  ends have source on body (`M8/M9`, `M10`, `M5`, `M16`, `M3/M4`, `M7a/M7b`,
+  `M6a/M6b`, `M13/M14`, `M15`) uses `butted = gf180`, with separating bulk tap
+  rails (`well_b`/`substrate_b`, `mid_tail`, `mid_src12`/`mid_src34`, `mid_drv`,
+  `well_c`) between neighbouring butted rows.
+
+Measured bounding boxes (`fd_ota_layout_golden.txtpb`):
+
+- `sky130A`: `256.895 × 45.550 µm = 11,701.6 µm²` (`max_area` limit
+  `14,627 µm²`).
+- `gf180mcuD`: `199.855 × 86.470 µm = 17,281.5 µm²` (`max_area` limit
+  `21,602 µm²`).
+
+DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
+mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
+PDKs. Beyond the existing sky130A `voltages` known violation (see
+[The summing nodes' excursion](#the-summing-nodes-excursion)),
+`fd_ota_exceptions.txtpb` records:
+
+- `matching`: `CCa/CCb` `interdigitation` and `end_dummies` (both PDKs; single
+  mirrored row with no schematic dummy capacitors) and `non_minimum_size`
+  guideline decline on gf180mcuD (`6.4 µm` MIM width vs MP.9's `10 µm`).
+- `source_tap_distance` (gf180mcuD guideline decline): `M1`, `M2`, `M11`, `M12`
+  keep their differential gate tracks between each transistor row and its tap
+  row so opposite-sign metal does not cross the matched pair's gates; LU.3/LU.4
+  tap distance still holds.
+- `butted_taps` (gf180mcuD guideline decline): `M10` is a single-finger NMOS
+  (`load.fingers = 1`), so `butted = True` butts its source on `vss` at the left
+  end while its right end is its drain on `nbias`, which cannot abut a `vss` tap
+  (`substrate_b` and `ground_b` tie its substrate).
+
+A companion top-to-bottom stick diagram (each stage's halves mirrored about one
+shared horizontal axis) is still planned.
