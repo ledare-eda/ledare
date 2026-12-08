@@ -1117,8 +1117,11 @@ spec(
 ```
 
 - The name is a string, named as a test is, and none of the condition's own,
-  conditions.py's (`corner`, `temperature_c`, `supply_scale`, `sample`, ...) and
-  its fields that `condition()` reads (`vdd`, `temperature`).
+  conditions.py's (`corner`, `temperature_c`, `supply_scale`, `sample`, ...),
+  its fields that `condition()` reads (`vdd`, `temperature`), and `supply`, the
+  condition's own axis that a reduction over conditions names (`over`, `per`),
+  which a sweep can't name: a spec that sweeps an axis named `supply` is
+  refused.
 - Its values are quantities written in place, `q("5e-6 A")`, a fraction or an
   index in `1`, `q("0.5 1")`, `q("-1 1")`; never a number, a name or a computed
   value. A report records each in its own unit, as written, `iin=5e-06 A`, and
