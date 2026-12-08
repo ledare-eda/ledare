@@ -85,6 +85,17 @@ and pdk.proto's descriptor set, in the configuration of the tools that draw it
 in their process (ledare/ledare.bzl, `_drawer_reference`).
 `block_layout` draws it in its own actions. None for a block whose layout
 is Python's, or that has none; a variant's is its block's.""",
+        "effective_inputs": """Dict from process to the extracted binary
+reason-free `EffectiveInputs` File (`name_exceptions_extract`): every estimate
+that the target declines there, every figure that it overrides (both scalar
+and named multi-figure), its transient figures, and every check key that it
+opts out of (including checks following another via `opt_out_follows`). Every
+target has them on every process, empty files where it states none or has no
+`exceptions` file, at the same paths. For a variant with `inherit_estimates`,
+this is its block's `inheritable_effective_inputs` (never inheriting `unchecked`
+opt-outs), overlaid by a sweep's own declines and overrides (`<sweep>_estimates`)
+for a sweep's variant. None of its files reach the runfiles of what depends on
+the block.""",
         "electromigration_opt_out": """For a target with an `exceptions` file,
 the extracted `CheckExceptions` File holding only whether `electromigration`
 opts out (no items or reason), which the children test reads so edits to
@@ -146,6 +157,13 @@ variant's is its block's.""",
 `GuidelineDeclines` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
 of what depends on the block.""",
+        "inheritable_effective_inputs": """Dict from process to the extracted
+binary reason-free `EffectiveInputs` File identical to `effective_inputs`
+except `unchecked` is always empty: what a `ledare_variant(inherit_estimates =
+True)` or a sweep inherits from its base block so `unchecked` opt-outs are
+never inherited. Every target has them on every process, empty files where it
+states none or has no `exceptions` file, at the same paths. None of its files
+reach the runfiles of what depends on the block.""",
         "label": """The repository-qualified Label of this block or variant
 (`Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))`), uniquely
 identifying it across repositories: unlike `block`, which omits the repository

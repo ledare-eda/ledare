@@ -4,9 +4,10 @@
 //! CLI implementation for `exceptions_extract`.
 //!
 //! Validates a block's exceptions file and extracts deterministic per-check
-//! `CheckExceptions`, per-PDK `GuidelineDeclines` and `TransientFigures`, per
-//! PDK and kind of estimate `TakenEstimates`, and per PDK and reader
-//! `EstimateReasons` binary protos.
+//! `CheckExceptions`, per-PDK `GuidelineDeclines`, `TransientFigures`, and
+//! reason-free `EffectiveInputs` (full and inheritable), per PDK and kind of
+//! estimate `TakenEstimates`, and per PDK and reader `EstimateReasons` binary
+//! protos.
 //!
 //! Accepts `@<argfile>` (direct filesystem paths from Bazel actions, falling
 //! back to Bazel runfiles lookup). Options are parsed with `lexopt` strictly as
@@ -29,14 +30,16 @@ use list_rust_proto::ledare::PdkList;
 use crate::items::py_trim;
 use crate::validate::{
     ESTIMATE_KINDS, EstimateSpec, Estimates, PdkChecks, TargetSpec, ValidationContext,
-    opt_out_message, parse_and_extract, pdk_estimates_from_list, py_repr,
+    inheritable_effective_inputs, opt_out_message, parse_and_extract, pdk_estimates_from_list,
+    py_repr,
 };
 
 const USAGE: &str = "usage: exceptions_extract [-h] --file=PATH --target=TARGET --reader=SPEC \
                      [--list=SPEC] [--known-pdk=PDK] [--unfinished=PDK] \
                      [--estimate=SPEC] [--estimate-reader=SPEC] \
                      [--out-check=SPEC] [--out-guidelines=SPEC] [--out-transient-figures=SPEC] \
-                     [--out-estimates=SPEC] [--out-estimate-reasons=SPEC] [--out-opt-out=SPEC]";
+                     [--out-estimates=SPEC] [--out-estimate-reasons=SPEC] [--out-opt-out=SPEC] \
+                     [--out-effective-inputs=SPEC] [--out-inheritable-effective-inputs=SPEC]";
 
 fn write_usage_error<W: Write>(stderr: &mut W, message: &str) {
     let clean = message.replace('\n', "\\n").replace('\r', "\\r");
@@ -567,6 +570,8 @@ struct RawArgs {
     out_estimates: Vec<OsString>,
     out_estimate_reasons: Vec<OsString>,
     out_opt_outs: Vec<OsString>,
+    out_effective_inputs: Vec<OsString>,
+    out_inheritable_effective_inputs: Vec<OsString>,
 }
 
 enum ParseOutcome {
@@ -617,6 +622,8 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "out-estimates" => "--out-estimates",
                     "out-estimate-reasons" => "--out-estimate-reasons",
                     "out-opt-out" => "--out-opt-out",
+                    "out-effective-inputs" => "--out-effective-inputs",
+                    "out-inheritable-effective-inputs" => "--out-inheritable-effective-inputs",
                     other => {
                         return Err(format!("unexpected option {:?}", format!("--{other}")));
                     }
@@ -633,6 +640,10 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "--out-estimates" => parsed.out_estimates.push(raw_value),
                     "--out-estimate-reasons" => parsed.out_estimate_reasons.push(raw_value),
                     "--out-opt-out" => parsed.out_opt_outs.push(raw_value),
+                    "--out-effective-inputs" => parsed.out_effective_inputs.push(raw_value),
+                    "--out-inheritable-effective-inputs" => {
+                        parsed.out_inheritable_effective_inputs.push(raw_value)
+                    }
                     "--estimate" => parsed.estimates.push(require_utf8(flag, raw_value)?),
                     "--estimate-reader" => {
                         parsed.estimate_readers.push(require_utf8(flag, raw_value)?)
@@ -741,6 +752,8 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         out_estimates,
         out_estimate_reasons,
         out_opt_outs,
+        out_effective_inputs,
+        out_inheritable_effective_inputs,
     ) = match (|| {
         let out_checks = parse_out_checks(&raw.out_checks)?;
         let out_guidelines = parse_out_pdk_file(&raw.out_guidelines, "--out-guidelines")?;
@@ -754,6 +767,12 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
             "reader",
         )?;
         let out_opt_outs = parse_out_opt_outs(&raw.out_opt_outs)?;
+        let out_effective_inputs =
+            parse_out_pdk_file(&raw.out_effective_inputs, "--out-effective-inputs")?;
+        let out_inheritable_effective_inputs = parse_out_pdk_file(
+            &raw.out_inheritable_effective_inputs,
+            "--out-inheritable-effective-inputs",
+        )?;
         Ok::<_, String>((
             out_checks,
             out_guidelines,
@@ -762,6 +781,8 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
             out_estimates,
             out_estimate_reasons,
             out_opt_outs,
+            out_effective_inputs,
+            out_inheritable_effective_inputs,
         ))
     })() {
         Ok(values) => values,
@@ -895,6 +916,32 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         }
     }
 
+    for (pdk, _) in &out_effective_inputs {
+        if !extracted.effective_inputs.contains_key(pdk) {
+            write_usage_error(
+                stderr,
+                &format!(
+                    "--out-effective-inputs requests {}, which is not in the target's PDKs",
+                    py_repr(pdk)
+                ),
+            );
+            return 2;
+        }
+    }
+
+    for (pdk, _) in &out_inheritable_effective_inputs {
+        if !extracted.effective_inputs.contains_key(pdk) {
+            write_usage_error(
+                stderr,
+                &format!(
+                    "--out-inheritable-effective-inputs requests {}, which is not in the target's PDKs",
+                    py_repr(pdk)
+                ),
+            );
+            return 2;
+        }
+    }
+
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut seen_outputs: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut check_unique_output = |path: &Path, owner: String| -> Result<(), String> {
@@ -945,6 +992,20 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
             return 2;
         }
     }
+    for (pdk, path) in &out_effective_inputs {
+        if let Err(err) = check_unique_output(path, format!("--out-effective-inputs={pdk}")) {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
+    for (pdk, path) in &out_inheritable_effective_inputs {
+        if let Err(err) =
+            check_unique_output(path, format!("--out-inheritable-effective-inputs={pdk}"))
+        {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
 
     for (pdk, check, path) in &out_checks {
         let bytes = extracted.checks[&(pdk.clone(), check.clone())].encode_to_vec();
@@ -988,6 +1049,22 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
 
     for (check, path) in &out_opt_outs {
         let bytes = opt_out_message(&extracted, check).encode_to_vec();
+        if let Err(error) = write_proto(path, &bytes) {
+            let _ = writeln!(stderr, "{}: {error}", path.display());
+            return 1;
+        }
+    }
+
+    for (pdk, path) in &out_effective_inputs {
+        let bytes = extracted.effective_inputs[pdk].encode_to_vec();
+        if let Err(error) = write_proto(path, &bytes) {
+            let _ = writeln!(stderr, "{}: {error}", path.display());
+            return 1;
+        }
+    }
+
+    for (pdk, path) in &out_inheritable_effective_inputs {
+        let bytes = inheritable_effective_inputs(&extracted.effective_inputs[pdk]).encode_to_vec();
         if let Err(error) = write_proto(path, &bytes) {
             let _ = writeln!(stderr, "{}: {error}", path.display());
             return 1;
