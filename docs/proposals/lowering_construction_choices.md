@@ -405,35 +405,56 @@ access envelope or crossing in one alternative can change a non-site target's
      chosen joint assignment.
 
    - **Pad-side and cluster activation under both Option A and Option B
-     (`via_rows.rs:968`, `array_rule.rs:599, 724`):** even under Option A, a
-     *non-site* via whose targets, groups, cut modes, preferred axes, and
-     clusters are invariant can still have a larger pad come near a neighboring
-     footprint `f` that exists only in one alternative `(s2, a2)` of a site.
-     Guarding a pad-side choice by the via's own site binary alone would let an
-     inactive `f` constrain the via or rule out its cut mode. Therefore, let
-     `act_cut` be the cut-mode activation (`1` for an unconditional `single`
-     via, `b[s1, a1]` for an optional `single` via on `(s1, a1)`, or
-     `sum_{k in taking} c[v, k]`, which already satisfies `<= b[s1, a1]` for an
-     optional via) and let `act_nbr` be `f`'s activation (`1` if unconditional,
-     `b[s2, a2]` if owned by `(s2, a2)`):
+     (`via_rows.rs:968`, `sides.rs:385, 463`, `array_rule.rs:599, 724`):** even
+     when both endpoints (`v` and neighbor `f`) stay active—including when both
+     are unconditional—`near_pair` (`sides.rs:385`) reads the selected cluster
+     gap (`Clusters.pairs` / `Clusters.before`) and `opened` (`sides.rs:463`)
+     prunes sides against the active difference closure, so a third site can
+     raise `gap` or eliminate every side in only one assignment. Build each
+     pad-side pair's context `C` from `v`'s site (if optional), `f`'s site (if
+     optional), and any site whose guarded differences or `Clusters` entries
+     affect `near_pair` (`gap`, `proven`, `nearest`) or `opened`
+     (`sides.rs:463`) for `(v, f)`:
 
-     - skip any pair where `v` and `f` belong to different alternatives of the
-       same site;
-     - when `f` is unconditional or belongs to the same `(s, a)` as `v`:
-       `sum_side s == act_cut` (or `act_cut == 0` when `sides.is_empty()`);
-     - when `f` is guarded by `b[s2, a2]` (whether `v` is non-site or belongs to
-       another site `s1 != s2`): gate by the conjunction `act_cut AND b[s2, a2]`
-       (`sum_side s >= act_cut + b[s2, a2] - 1`, `sum_side s <= act_cut`,
-       `sum_side s <= b[s2, a2]`, or `act_cut + b[s2, a2] <= 1` when
-       `sides.is_empty()`).
-     - For `Clusters`: under Option A (where third-site cluster and proximity
-       dependence is excluded by invariant 5), guard each site-touching
-       `Clusters.pairs` or `Clusters.before` entry by its endpoint activation(s)
-       and drop inactive entries when projecting `Decision.clusters`; under
-       Option B, guard and project every `Clusters.pairs` and `Clusters.before`
-       entry (and its restated explicit orders) by the full joint activation of
-       every alternative in its interaction context that determines it. Drop
-       inactive pad-side pairs when projecting `Decision.sides`.
+     - **Option A (checked invariance):** extend Option A's invariance check to
+       pad-side eligibility (`near_pair` `gap`, `close` ways) and surviving
+       sides (`opened`, `sides.rs:463`): for any non-site via vs. unconditional
+       neighbor, `near_pair` and `opened` must stay invariant across all
+       supported combinations in the interacting component; for any pair
+       touching a site via or site neighbor, `near_pair` and `opened` must
+       depend only on the endpoints' own site activation(s) (never on a third
+       site's cluster gap or differences). Reject (or keep unconditional) any
+       violating site/component.
+     - **Option B (per-context pad sides):** evaluate `near_pair` and `opened`
+       per co-active context `C` (using `C`'s active `Clusters` gaps and
+       differences).
+     - **Gating formula (both options):** skip any pair where `v` and `f` belong
+       to different alternatives of the same site. Let `act_cut` be the cut-mode
+       activation (`1` for an unconditional `single` via, `b[s1, a1]` for an
+       optional `single` via on `(s1, a1)`, or `sum_{k in taking} c[v, k]`,
+       which already satisfies `<= b[s1, a1]` for an optional via), and let
+       `g(C)` be the pair's effective context guard (`1` when unconditional
+       under Option A, `b[s2, a2]` when only `f` is guarded under Option A, or
+       the full context guard `g(C)` under Option B, which already includes
+       `(s1, a1)` and `(s2, a2)` whenever present):
+       - when `g(C) = 1` or `C = {(s1, a1)}` (so `act_cut <= g(C)` already
+         holds): `sum_side s == act_cut` (or `act_cut == 0` when `open` is
+         empty);
+       - otherwise (whenever `C` includes a neighbor site or third site beyond
+         `v`): gate by the conjunction **`act_cut AND g(C)`**—emitting
+         `sum_side s >= act_cut + g(C) - 1`, `sum_side s <= act_cut`,
+         `sum_side s <= g(C)` when `open` is non-empty, and
+         **`act_cut + g(C) <= 1`** when `open` is empty (disqualifying that cut
+         mode only in context `C`, never across unrelated assignments)—and
+         project into `Decision.sides` iff `act_cut == 1` and `g(C) == 1`.
+     - **For `Clusters`:** under Option A (where third-site cluster and
+       proximity dependence is excluded by invariant 5), guard each
+       site-touching `Clusters.pairs` or `Clusters.before` entry by its endpoint
+       activation(s) and drop inactive entries when projecting
+       `Decision.clusters`; under Option B, guard and project every
+       `Clusters.pairs` and `Clusters.before` entry (and its restated explicit
+       orders) by the full joint activation of every alternative in its
+       interaction context that determines it.
 
 #### Inside `decide`
 
@@ -558,6 +579,29 @@ access envelope or crossing in one alternative can change a non-site target's
   - **General multi-direction pair:** emit `sum_dir z_dir == g(C)` (which
     reduces to `sum_dir z_dir == b[s, a]` for a single-site context and ties all
     direction binaries to `0` whenever `g(C) == 0`).
+  - **Context-indexed stated orders (`holding_orders`, `open_orders.rs:455`) and
+    symmetry linking (`order_terms`, `open_orders.rs:697`):** because under
+    Option B the same object pair (even an unconditional pair) can have multiple
+    choice/stated records across mutually exclusive contexts `C`, indexing by
+    object pair alone would overwrite contexts or equate an active binary with
+    an inactive zero. Therefore:
+    - in **`holding_orders`**, index `found`, `stated`, and `choices` by
+      **`(context C, object pair)`**: for each stated order `own` in `held`
+      (active under `C_own`) and each compatible context `C` (no conflicting
+      site assignments; let `C_eff = C U C_own`), bar non-matching direction
+      binaries `z` of `(C, pair)` under `g(C_eff)` (`z == 0` when `C_own ⊆ C`,
+      or `z + g(C_eff) <= 1` when `C_own` adds literals beyond `C`), guard any
+      fallthrough `late` order by `g(C_eff)`, and tag `holding` with `C_eff`;
+    - in **`order_terms`**, key the lookup table `at` by
+      **`(context C, object pair)`** and map both the pair and its context under
+      the symmetry transform `T` (via the catalogue's site bijection): link
+      `(C, P)` unconditionally (`z - w == 0`, unioning `parent` for `ties`)
+      *only* to its exact mirrored context image `(T(C), T(P))` where
+      `g(C) == g(T(C))` holds identically via site-symmetry equalities; if any
+      site in `C` is unmirrored under `T`, never equate mutually exclusive
+      contexts—link compatible `(C, P)` and `(C', T(P))` conditionally via
+      `|z - w| <= 1 - g(C U C')` without unioning them in `parent` (so both keep
+      their tie entries when `g(C U C') == 0`).
   - **`Opened::chosen` extraction (`open_orders.rs:251`):** tag `Opened.stated`
     and `Opened.choices` entries with their context `C`; skip entries whose
     `g(C)` evaluates to `0` under `decided` (asserting all their `z_dir == 0`),
@@ -572,35 +616,44 @@ access envelope or crossing in one alternative can change a non-site target's
   (including `$crossing.*` penetration variables and shared MP.10 1% gate-area
   budgets) all share one effective classification guard `g` per classified
   result:
-  - **Co-active classification and effective guard `g` (`keep_off.rs:1542`,
-    `crossing_shape` at `keep_off.rs:2312`):** because `holds`
-    (`keep_off.rs:1551, 1560-1562`) and `clamped` (`keep_off.rs:2374`) rely on
-    `constraints.between` to prove clearance or fixed overlap with a gate band,
-    classification depends on *all* active differences that reach
-    `(f, band)`—not only `f`'s own alternative (for example, a second site can
-    move a shared track relative to a gate band and switch even an
-    *unconditional* footprint between regular keep-off and equal-coverage
-    crossing). Identify all sites whose guarded differences transitively reach
-    the coordinate variables of `(f, band)`:
-    - **v1 checked classification invariance (Option A, recommended first):**
-      check across supported combinations of sites in that reachable context
-      that no non-owning site's alternative changes `keep_off` classification
-      (`apart`, `across_y`, `across_x`, `crossing_shape`, or `crossing_points`
-      spans) of any unconditional footprint or of any other site's footprint;
-      reject (or keep unconditional) any site that violates this. Every
-      unconditional footprint then has `C = empty`, `g = 1`, and every guarded
-      footprint owned by `(s, alt)` classifies via `C = {(s, alt)}` with
-      `g = b[s, alt]`.
-    - **Full context-guarded classification (Option B):** classify `(f, band)`
-      per co-active joint assignment `C` of the reachable site context (which
-      includes `(s, alt)` if `f` is site-owned, and any non-owning sites
-      reaching `(f, band)` even when `f` is unconditional). Run classification,
-      grid checks, and `propagated` per context `C` first—so a grid refusal or
-      empty-option conflict in one joint assignment `C` emits `g(C) == 0`
-      without disqualifying other assignments sharing the same owner
-      alternative—and carry that single effective guard `g = g(C)` (or the
-      mutually exclusive sum `g = sum_{C in K} g(C)` across surviving contexts
-      sharing identical classification, spans, crossing points, and surviving
+  - **Co-active classification, propagation closure, and effective guard `g`
+    (`keep_off.rs:1542, 1898`, `crossing_shape` at `keep_off.rs:2312`):**
+    because `holds` (`keep_off.rs:1551, 1560-1562`) and `clamped`
+    (`keep_off.rs:2374`) rely on `constraints.between`, and `propagated`
+    (`keep_off.rs:1898`) adds sole remaining pending options' differences into
+    subsequent rounds—connecting previously separate variables and potentially
+    pruning another footprint's options or forming a difference cycle
+    (`keep_off.rs:1965`)—build each `keep_off` interaction component as the
+    **transitive closure over both** initial guarded differences **and** all
+    variables/edges that could be linked by any pending regular keep-off option
+    (`beside_gates`, `along_gates`, `off_each_gate`):
+    - **v1 checked classification and propagation invariance (Option A,
+      recommended first):** check across supported combinations of sites in that
+      expanded component that no non-owning site's alternative changes either
+      (i) `keep_off` classification (`apart`, `across_y`, `across_x`,
+      `crossing_shape`, or `crossing_points` spans) or (ii) `propagated`
+      outcomes (surviving option sets `alive[k]`, sole-option selections,
+      empty-option eliminations, or difference-cycle outcomes at
+      `keep_off.rs:1965`) of any unconditional footprint or of any other site's
+      footprint; reject (or keep unconditional) any site/component that violates
+      this. Every unconditional footprint then has `C = empty`, `g = 1`, and
+      every guarded footprint owned by `(s, alt)` classifies and propagates via
+      `C = {(s, alt)}` with `g = b[s, alt]`.
+    - **Full context-guarded classification and propagation (Option B):** run
+      classification, grid checks, and multi-round `propagated` **per joint
+      assignment `C`** of the expanded interaction component (which includes
+      `(s, alt)` if `f` is site-owned, and any site whose initial differences or
+      propagated sole options can reach `(f, band)` even when `f` is
+      unconditional). Inside context `C`, active sole options may propagate
+      through `Rounds` within `C` without leaking into other contexts; if
+      context `C` hits a grid refusal, an empty option list
+      (`!stuck.is_empty()`), or a context-local difference cycle
+      (`closure.check_differences()` at `keep_off.rs:1965`), emit
+      **`g(C) == 0`** (recording the `Explained` conflict under `C`) without
+      disqualifying other assignments sharing the same owner alternative. Carry
+      that single effective guard `g = g(C)` (or the mutually exclusive sum
+      `g = sum_{C in K} g(C)` across surviving contexts sharing identical
+      classification, spans, crossing points, and post-propagation surviving
       options) uniformly through both emission paths and replay below.
   - **Equal-coverage crossing path (`keep_off.rs:2590-2715`):** for any
     classified `(f, band)` entry with effective guard `g` (`g = 1` when
@@ -655,18 +708,21 @@ access envelope or crossing in one alternative can change a non-site target's
         slack) and placing zero unconditional bounds on `edge.variable` (moving
         frames/rows).
     - **Guard `propagated` and `stated_choices`:** tag each pending keep-off
-      choice with its context `C` and effective guard `g`. During `propagated`,
-      unconditional differences (and, within `C`'s own sequential view, `C`'s
-      active differences) may prune options of a guarded choice, but a guarded
-      choice's sole remaining option (`alive[k].len() == 1` with `g != 1`) is
-      **never** added unconditionally to the shared `Rounds` closure; if all
-      options of a guarded choice in context `C` are eliminated
-      (`alive[k].is_empty()`), emit **`g(C) == 0`** (recording the `Explained`
-      reason under `C`) rather than aborting unconditionally or excluding other
-      contexts. In `stated_choices`, emit guarded options with
-      `sum_i opt[i] == g` (or guard a sole remaining option directly by `g`),
-      keeping the unpruned guarded option list replayable for freed-domain room
-      rebuilds.
+      choice with its expanded propagation context `C` and effective guard `g`.
+      Under Option A, a guarded choice's sole remaining option
+      (`alive[k].len() == 1` with `g != 1`) is never added unconditionally to
+      the shared `Rounds` closure (and invariance ensures it cannot affect
+      another footprint's options); under Option B, `propagated` runs per joint
+      assignment `C` of the expanded component, letting `C`'s active sole
+      options propagate across rounds inside `C` without leaking into other
+      contexts. In either option, if a guarded context `C` hits an empty option
+      list (`alive[k].is_empty()`) or a context-local difference cycle
+      (`closure.check_differences()` at `keep_off.rs:1965`), emit
+      **`g(C) == 0`** (recording the `Explained` conflict under `C`) rather than
+      aborting unconditionally or excluding other contexts. In `stated_choices`,
+      emit guarded options with `sum_i opt[i] == g` (or guard a sole remaining
+      option directly by `g`), keeping the unpruned guarded option list
+      replayable for freed-domain room rebuilds.
   - Note: excluding reaches on matched source/drain contacts does not remove
     `keep_off` interaction, because gate straps and other nets' routes still
     cross matched devices' gates.
@@ -934,11 +990,23 @@ verifiable guarantees:
    - scores every enumerated branch with the **exact same full lexicographic
      objective tuple** as guarded lowering—adding back any cut-room cost that
      `via_rows.rs:846` drops as a constant when a single-option `CutChoice`
-     emits no binary, plus any construction-preference tier; and
-   - compares **model feasibility and optimal full objective** separately from
-     **post-solve proof/realization outcomes** (`materialize` + `draw_pass` /
-     `proofs::lacks` / `drew_checked` / `finish`), so a post-solve proof defect
-     is never conflated with model infeasibility.
+     emits no binary, plus any construction-preference tier;
+   - **aligns model feasibility with the hard per-shape exclusion:** because
+     ordinary `open_orders` (`open_orders.rs:987`) leaves an all-ruled-out pair
+     to `proofs::lacks` (allowing a `decide` model to stay feasible and fail
+     only later at `draw`), whereas guarded lowering excludes a proved
+     single-rectangle non-`one_conductor` same-layer 4-direction impossibility
+     via `g(C) == 0` *before* the solve, the oracle independently evaluates that
+     same per-shape exclusion rule on each enumerated materialized reference
+     branch before comparing model feasibility and optimal full objective
+     against guarded lowering; and
+   - **verifies proof/realization outcomes separately:** asserts both that every
+     enumerated branch excluded by the per-shape rule indeed fails ordinary
+     materialized `draw` (`proofs::lacks`, confirming the exclusion never
+     discards a proof-legal branch) and that the winning guarded solution passes
+     `materialize` + `draw_pass` (`Constraints::check`, `proofs::lacks`,
+     `drew_checked`, `realization`, `finish`), so any model defect is caught
+     without being conflated with model infeasibility.
 3. **Bounded per-PDK finite-grid qualification suite:** each PDK package
    (`gf180mcuD`, `sky130A`, and each future PDK) qualifies each construction
    family across a **stated, bounded fixture matrix**:
@@ -1032,8 +1100,11 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
      `gf180mcuD` and `sky130A` (5 nm grid), enumerating **joint site
      assignments** on interacting fixtures, scoring every branch with the full
      lexicographic objective including constant single-option cut costs
-     (`via_rows.rs:846`), and asserting identical model feasibility/cost
-     separately from post-solve `draw` / `proofs::lacks` / `finish` checks:
+     (`via_rows.rs:846`), applying the same independently evaluated per-shape
+     exclusion rule to each enumerated reference branch before comparing model
+     feasibility/cost (and separately verifying that every per-shape-excluded
+     branch fails ordinary `proofs::lacks` and that the guarded winner passes
+     `materialize` + `draw_pass` / `proofs::lacks` / `finish`):
      - single-site offset fixtures at `0, 100, 520, 1000, 1800, 2200 nm` on
        `gf180mcuD` (spanning a `2000 nm` envelope) and
        `0, 100, 400, 800, 1400, 1700 nm` on `sky130A` (spanning a `1500 nm`
@@ -1047,27 +1118,31 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
      - a branch-local `open_orders` pruning fixture where an active alternative
        fixes a column between two boxes of another object (`open_orders.rs:931`)
        so all whole-object orders are ruled out under branch differences while
-       per-shape clearance succeeds, plus a 3-way interaction where a third site
-       triggers `offer` filtering / sequential closure updates or a per-shape
-       impossibility under one joint assignment without disqualifying legal
-       assignments;
+       per-shape clearance succeeds, plus a multi-context interaction exercising
+       `offer` filtering, sequential closure updates, per-shape exclusion vs.
+       `proofs::lacks`, context-indexed `holding_orders` (`open_orders.rs:455`),
+       and symmetry linking (`order_terms`, `open_orders.rs:697`);
      - `SameMetal` equal-coverage crossing (including a crossing whose fixed
        overlap holds under branch-local differences and a 2-site / shared-track
        classification switch where an unconditional or site-owned footprint
        changes path and a grid refusal in one joint assignment leaves other
        assignments with the same owner alternative feasible, `keep_off.rs:1542`)
        and regular `keep_off` (including MP.10 1% gate-area budget with an
-       inactive branch), plus a branch-specific off-grid crossing test;
+       inactive branch, multi-round `propagated` sole-option expansion across
+       footprints, and a context-local difference cycle at `keep_off.rs:1965`),
+       plus a branch-specific off-grid crossing test;
      - 2-site symmetry (`mirror_x`, `mirror_y`, `half_turn`), 2-site unmirrored
        interacting neighbor fixtures (enumerating all up to 16 joint
-       assignments), a site-plus-non-site-via fixture where an Option-A
-       invariant non-site via's larger pad approaches a footprint present in
-       only one alternative of a site (`via_rows.rs:968`), and transitive
-       `arrays_near` fixtures covering `Clusters.pairs` (site block pushing two
-       unconditional vias across `n * n`), `Clusters.before` (unconditional via
-       vs. pre-existing cuts, `array_rule.rs:724`), and full-metric proximity
-       changed by a site's shared-coordinate constraint without adding a cut
-       block (`proofs.rs:136`);
+       assignments), pad-side fixtures covering both an Option-A invariant
+       non-site via approaching a site-only footprint (`via_rows.rs:968`) and a
+       third site changing cluster gap or eliminating all sides of an
+       unconditional via-neighbor pair in only one assignment
+       (`sides.rs:385, 463`), and transitive `arrays_near` fixtures covering
+       `Clusters.pairs` (site block pushing two unconditional vias across
+       `n * n`), `Clusters.before` (unconditional via vs. pre-existing cuts,
+       `array_rule.rs:724`), and full-metric proximity changed by a site's
+       shared-coordinate constraint without adding a cut block
+       (`proofs.rs:136`);
      - a freed-domain room-rebuild fixture (`needed_room` and `room_of`,
        covering resolvable site switch, unresolvable
        `Room { gaps: None, conflict }`, access obstruction
@@ -1101,19 +1176,21 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
    effective context guards `g(C)`, the decided single-cut and cluster contract
    (with per-alternative cut census, full-metric proximity and transitive
    `Clusters.pairs`/`Clusters.before` invariance or joint guarding, and
-   two-shape pad-side co-activation), pre-solve public-slot statement validation
-   and guarded bindings (`Within`, `SpatialOrder` including repeated-item
-   disqualification, `cuts`, `no_end_pads(at=...)`), guarded `open_orders`
-   (co-active `offer` filtering, sequential `forced`/`choices` closure updates,
-   effective-guard `g(C)` emission/exclusion/`ruled_out`, and guarded
-   `Opened::chosen`), guarded `keep_off` (co-active classification invariance or
-   joint context guard `g` carried through equal-coverage crossings, regular
-   keep-off penetration/MP.10 budget/propagation/`one_of`, and
-   `Decision.crossings` replay), full `Correspondence` projection, `materialize`
-   (including `Decision.stated` and `Decision.clusters.before` projection) for
-   in-process and serialized `draw` plus freed-domain `room_of`/`needed_room`
-   rebuilds, and substitution-provenance per-alternative narrowing (with 0-term
-   constant-row handling).
+   context-gated `act_cut AND g(C)` pad-side eligibility and pruning), pre-solve
+   public-slot statement validation and guarded bindings (`Within`,
+   `SpatialOrder` including repeated-item disqualification, `cuts`,
+   `no_end_pads(at=...)`), guarded `open_orders` (co-active `offer` filtering,
+   sequential `forced`/`choices` closure updates, effective-guard `g(C)`
+   emission/exclusion/`ruled_out`, context-indexed `holding_orders` and
+   `order_terms` symmetry linking, and guarded `Opened::chosen`), guarded
+   `keep_off` (expanded classification and propagation invariance or joint
+   context guard `g` carried through equal-coverage crossings, regular keep-off
+   penetration/MP.10 budget/multi-round `propagated`/cycle handling/`one_of`,
+   and `Decision.crossings` replay), full `Correspondence` projection,
+   `materialize` (including `Decision.stated` and `Decision.clusters.before`
+   projection) for in-process and serialized `draw` plus freed-domain
+   `room_of`/`needed_room` rebuilds, and substitution-provenance per-alternative
+   narrowing (with 0-term constant-row handling).
 
 3. **Declarative catalogue and per-PDK finite-grid qualification suite.** Add
    the catalogue definition, its structural unit tests (symmetry involution,
@@ -1143,12 +1220,13 @@ contracts first):
    Option A (per-alternative `CutChoice` on site-owned vias plus checked
    invariance refusing/keeping unconditional any interacting site component that
    changes a non-site via's targets, `coupled_groups`, cut options, preferred
-   axes, or full-metric/transitive `Clusters.pairs`/`Clusters.before` selection,
-   or changes another pair's `open_orders` filtering/pruning/per-shape exclusion
-   or another footprint's `keep_off` classification), or build Option B
-   (effective context guards `g(C)` indexing targets, groups, cut options, axes,
-   `Clusters.pairs`/`Clusters.before`, `open_orders`, and `keep_off` across full
-   interacting components) from the start?
+   axes, full-metric/transitive `Clusters.pairs`/`Clusters.before` selection, or
+   pad-side eligibility/pruning, or changes another pair's `open_orders`
+   filtering/pruning/per-shape exclusion or another footprint's `keep_off`
+   classification/propagation), or build Option B (effective context guards
+   `g(C)` indexing targets, groups, cut options, axes,
+   `Clusters.pairs`/`Clusters.before`, pad sides, `open_orders`, and `keep_off`
+   across full interacting components) from the start?
 2. **External-reference, via-statement, and run-ownership contract (`Export`,
    `Width`, `Within`, `cuts`, `no_end_pads(at=...)`, `brackets`):**
    - use the canonical stable run key + guarded endpoints + replay remap for
