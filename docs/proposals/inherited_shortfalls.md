@@ -349,11 +349,14 @@ exactly that.
   file per target and PDK that its extraction gains: every estimate that it
   declines, every figure that it overrides, scalar and named by estimate and
   figure key, which today only the reason-bearing `EstimateReasons` holds, its
-  figures for its classes' transients, and what a variant takes of its block's
-  through `inherit_estimates`, so that each reader applies the child's figures
-  as the child's own test does. A child without a layout on the PDK gives no
-  baseline: inheriting from a circuit-only sign-off, by the circuit and its
-  simulation forms rather than a tested cell, is left for later, and its
+  figures for its classes' transients, what a variant takes of its block's
+  through `inherit_estimates`, and which checks it opts out of (`unchecked`, and
+  the pool checks that follow electromigration's opt-out), as the reason-free
+  opt-out file that the extraction writes for the children test already gives
+  electromigration's, so that each reader applies the child's figures and
+  opt-outs as the child's own test does. A child without a layout on the PDK
+  gives no baseline: inheriting from a circuit-only sign-off, by the circuit and
+  its simulation forms rather than a tested cell, is left for later, and its
   findings in the parent are the parent's. A layoutless parent, whose sign-off
   is circuit-only, inherits nothing either. A block's macro knows its fields'
   targets. A variant's macro knows only the fields that it replaces, as its
@@ -430,7 +433,10 @@ Each step is a PR that leaves the tree working and records its decisions in
    - an item that mixes inherited and own parts, pinned to its own part, and a
      child's single-cut connection that the parent gives a second cut, whose
      other cuts stay the child's;
-   - a child in another package;
+   - a child in another package, and a child named through a hand-written alias
+     in another repository, which forwards the new targets as it forwards a
+     block's companion targets, and whose underlying target the tree test judges
+     once, also where another field names it directly;
    - a variant in another package that replaces one of its block's two children:
      its baselines and its tree test hold the unchanged child's and the
      replacement's, and neither its block's own verdict nor the replaced
@@ -501,14 +507,15 @@ not a step of this proposal.
 
 | Entry | Change |
 | -- | -- |
-| [signoff.md, The tap contacts, the contact coverage, the redundant cuts and the matched cuts](../internal/decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts): "The sign-off checks that read the cell or the circuit are one action a layout, ..." | "A parent lists a shortfall in its children's cells as its own" is replaced by the rule above; the rejection of a child's listing read by its parent stays, as the rule reads the child's measurement |
-| The same section: "The redundant cuts hold every connection to two cuts: ..." | A parent's item pins its own part; a stated cut is inherited by its holder and drawing; an unstated one fails as today; a stick diagram's reasons in a parent's table are the child's |
+| [signoff.md, The tap distance](../internal/decisions/signoff.md#the-tap-distance): "The sign-off checks that read the cell or the circuit are one action a layout, ..." | "A parent lists a shortfall in its children's cells as its own" is replaced by the rule above; the rejection of a child's listing read by its parent stays, as the rule reads the child's measurement |
+| [signoff.md, The tap contacts, the contact coverage, the redundant cuts and the matched cuts](../internal/decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts): "The redundant cuts hold every connection to two cuts: ..." | A parent's item pins its own part; a stated cut is inherited by its holder and drawing; an unstated one fails as today; a stick diagram's reasons in a parent's table are the child's |
 | The same section: the matched cuts' entry | A matched device's cuts in a child are the child's by the rule; the deck's and Ledare's judges still agree on shared cuts |
 | [signoff.md, The well bias](../internal/decisions/signoff.md#the-well-bias): "The well bias is held on the circuit, ..." | The bullet "A parent lists its children's devices that break the rule as its own" and its rejected alternative are replaced: a body on the child's own net is the child's; one on a child's port is held by its cause where the parent joins it |
 | [signoff.md, The electromigration test](../internal/decisions/signoff.md#the-electromigration-test): "A block of blocks is measured flat, ..., and every shortfall that it finds is its own, in a child's cell too" | A wire's cross-sections or a cut array wholly in a child's tested cell, carrying no more than the child's own test finds them carrying, are the child's; the rejected "only where the child's own test finds it by as much" becomes the rule; `children_of` names the field's own target |
 | [signoff.md, The voltage check](../internal/decisions/signoff.md#the-voltage-check): "A block's devices are held to the PDK's voltage figures at its use's supplies: ..." | "A parent's devices are measured flat, a child's among them, and the parent lists what falls short of them" holds of what the parent's states add or make worse, under the same figures |
 | The same section: "A switching block lists each node that its activities kick past a rail, ..." and "A finding keeps every node that may put it where it is worst, ..." | A node and its cause in a child are matched in the child's frame, and a listing of an inherited one is stale |
 | [signoff.md, Reports and their tests](../internal/decisions/signoff.md#reports-and-their-tests): "A check's action measures, and its test judges by what the block lists" | The children's reports and reason-free effective inputs reach the tests, the table and the view through `child_baselines`; a parent's test reads no child's listing; the tree test judges every level |
+| The same section: "A target without a layout has a circuit-only sign-off, ..." | A target without a layout gives its parents no baseline and inherits nothing; its tree test runs its circuit-only judge |
 | [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): "Generated checks have a tag per check and aggregate suites over the real blocks and their variants" | Each block and variant also declares `<name>_<pdk>_signoff_tree`, `manual`, outside the aggregate suites, and `<name>_<pdk>_child_baselines` |
 | [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): the entries on a variant's children and its block's (`_child_variants`) | A variant's baselines are merged from its block's and its replacements' by field, as its children are |
 | [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): "A block declines one of Ledare's estimates in its exceptions file ..." | The extraction also writes a reason-free file of a target's effective inputs, declines, scalar and named overrides, transient figures and what a variant inherits, which its parents' readers read |
