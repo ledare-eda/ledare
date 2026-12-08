@@ -30,6 +30,22 @@ without_spec = rule(
     },
 )
 
+def _with_fake_layout_impl(ctx):
+    fields = _fields(ctx.attr.block[LedareBlockInfo])
+    fields["layout"] = ctx.attr.layout_path
+    return [LedareBlockInfo(**fields)]
+
+# Clones `block`'s `LedareBlockInfo` with a non-empty `layout` path so a
+# `manual_variant(layout = True)` refusal test can exercise laid-out variant
+# refusals on form-carrying children without declaring an extra `.stk` layout.
+with_fake_layout = rule(
+    implementation = _with_fake_layout_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "layout_path": attr.string(default = "grandparent.stk"),
+    },
+)
+
 def _with_external_child_label_impl(ctx):
     """Clones a parent's providers with one child's label rewritten to an external repo."""
     ext_label = Label(ctx.attr.child_label)

@@ -2430,9 +2430,11 @@ test, as it has no sources.
   variants without a layout stay so until each drops `layout = False`.
 
 - **Its children's forms.** A layoutless variant (`layout = False`) may also
-  state `child_forms`, a dict from child field name to `"extracted"`, to
-  simulate selected children with the netlists extracted from their own layouts
-  while the parent itself remains a schematic without a drawn layout:
+  state `child_forms`, a dict from child field name to `"extracted"` or
+  `"schematic"`, to simulate selected children with the netlists extracted from
+  their own layouts — or to compose a child variant that itself carries
+  `child_forms` — while the parent itself remains a schematic without a drawn
+  layout:
 
   ```python
   ledare_variant(
@@ -2445,24 +2447,45 @@ test, as it has no sources.
           "second": "extracted",
       },
   )
+
+  ledare_variant(
+      name = "chain_children_extracted",
+      block = ":chain",
+      layout = False,
+      processes = _PDKS,
+      children = {"buffer": ":buffer_stages_extracted"},
+      child_forms = {
+          "buffer": "schematic",
+          "inverter": "extracted",
+      },
+  )
   ```
 
   Each stated child must exist in the block's `children` (or the variant's own
-  `children` override) and have a layout, a spec, and passing LVS on every
-  process of the variant; any child left out of `child_forms` stays its plain
-  schematic, and only top-level instances of the stated fields are swapped.
-  `child_forms` is not inherited: a variant of a target that carries
-  `child_forms` must state its own `child_forms` explicitly (repeating the
-  fields, or passing `child_forms = {}` to return to a plain schematic).
-  `child_forms` is refused on a variant with a layout, on unknown fields, with
-  `"schematic"` on a child that carries no forms (omit the field instead), on
-  `ledare_sweep`, and on a child that itself carries `child_forms`. The check's
-  report stays `SCHEMATIC` (the wiring between the parent's children is not
-  drawn), records each child's form, module, and passing LVS cell and GDS hash
-  in `child_forms` and `resting`, prints those lines in the spec test's summary,
-  and attributes any extracted diffusion stress on the children's devices to
-  those children's exceptions files. Its circuit-only sign-off and children
-  tests remain on the plain schematic.
+  `children` override). A child stated as `"extracted"` must have a layout, a
+  spec, and passing LVS on every process of the variant. A child stated as
+  `"schematic"` must itself carry `child_forms` and have parameters and a spec
+  on every process of the variant; it is spliced with its own children in the
+  forms its target states, and if two children bring the same extracted module,
+  identical definitions deduplicate cleanly while differing definitions fail.
+  Any plain child left out of `child_forms` stays its plain schematic, and only
+  top-level instances of the stated fields are swapped. Every effective child
+  that carries `child_forms` must be stated explicitly as `"schematic"` on a
+  layoutless variant: leaving it out (or passing `child_forms = {}`), naming a
+  form-carrying child on a `ledare_block` or a laid-out `ledare_variant`, or
+  stating `"extracted"` on a form-carrying child is refused. `child_forms` is
+  not inherited: a variant of a target that carries `child_forms` must state its
+  own `child_forms` explicitly (repeating the fields, or passing
+  `child_forms = {}` to return to a plain schematic when none of its effective
+  children carries forms). `child_forms` is also refused on a variant with a
+  layout, on unknown fields, with `"schematic"` on a child that carries no forms
+  (omit the field instead), and on `ledare_sweep`. The check's report stays
+  `SCHEMATIC` (the wiring between the parent's children is not drawn), records
+  the full nested tree of child forms, modules, and extracted children's passing
+  LVS cells and GDS hashes in `child_forms` and `resting`, prints those lines in
+  the spec test's summary, and attributes any extracted diffusion stress on the
+  children's devices to those leaf extracted children's exceptions files. Its
+  circuit-only sign-off and children tests remain on the plain schematic.
 
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and
@@ -2590,11 +2613,12 @@ A block with a layout places its children's cells, so each child must have a
 layout too; the build fails, naming the child, for one without. Before a parent
 has a layout of its own — or for a parent that is never laid out — a layoutless
 variant (`layout = False`) can still simulate selected laid-out children with
-their extracted netlists by setting
+their extracted netlists (`"extracted"`), or compose a child variant that itself
+carries `child_forms` (`"schematic"`), by setting
 `child_forms = {"<field>": "extracted", ...}` (see "Its children's forms" under
 [Variants](#variants)); the wiring between the parent's children remains
-undrawn, and the report and spec summary record each child's form and LVS
-identity.
+undrawn, and the report and spec summary record each child's form, nested child
+forms, and LVS identity.
 
 The parent's targets read more of a child than its target: what the child's own
 macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,

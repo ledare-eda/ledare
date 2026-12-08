@@ -1018,3 +1018,74 @@ fn the_spec_line_for_spliced_child_forms_attributes_stress_and_passes_consistenc
     };
     assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
 }
+
+#[test]
+fn the_spec_line_for_nested_schematic_child_forms_normalizes_resting_and_passes_consistency() {
+    let (mut before, _) = reports();
+    before[0].resting = vec![
+        "with inverter as extracted from its layout, and buffer as its schematic with its \
+         children's forms; the wiring between depth_parent's children isn't drawn"
+            .to_string(),
+        "buffer: with first and second as extracted from their layouts; the wiring between \
+         buffer's children isn't drawn"
+            .to_string(),
+        "buffer: first: with Ledare's rough estimate of the diffusion's stress, from SKY130's \
+         coefficients"
+            .to_string(),
+        "inverter: with Ledare's rough estimate of the diffusion's stress, from SKY130's \
+         coefficients"
+            .to_string(),
+    ];
+    before[0].stressed.push(ChosenStress {
+        estimate: "estimated_diffusion_stress".to_string(),
+        phrase: "diffusion's stress".to_string(),
+        firmness: "Ledare's rough estimate".to_string(),
+        estimated: "Ledare's roughly estimated".to_string(),
+        basis: "another PDK's figure".to_string(),
+        source: "SKY130's coefficients".to_string(),
+        missing: "GF's cards set it to 0".to_string(),
+        fingers: 10,
+        own_scale: 0.5,
+        sessions: 1,
+        instances: 10,
+        scaled: 10,
+        scales: vec![0.5],
+        read_back_sessions: 1,
+        read_back_instances: 10,
+        read_back_fingers: 10,
+        read_back_scales: vec![0.5],
+        children: vec![
+            "//blocks/buffer:inverter_x3".to_string(),
+            "//blocks/inverter:inverter".to_string(),
+        ],
+        ..Default::default()
+    });
+    let line = spec_line(&before, &[], &none(), false).unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::OK));
+    assert!(line.resting.contains(
+        "buffer: first: with the PDK package's rough estimate of the diffusion's stress, from \
+         SKY130's coefficients"
+    ));
+    assert!(line.resting.contains(
+        "inverter: with the PDK package's rough estimate of the diffusion's stress, from SKY130's \
+         coefficients"
+    ));
+    assert!(line.result.contains(
+        "In extracted children `//blocks/buffer:inverter_x3` and `//blocks/inverter:inverter`, \
+         its 10 extracted fingers take the children's own scale, 0.5 times the coefficients of \
+         the PDK package's rough estimate of the diffusion's stress"
+    ));
+    let processes = vec![crate::table::process_table(
+        "gf180mcuD",
+        &[Slot::line(line)],
+    )];
+    let introduction = crate::render::introduction(&processes);
+    let table = signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
+        target: "//t:t".to_string(),
+        block: "//t".to_string(),
+        processes,
+        introduction,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+}

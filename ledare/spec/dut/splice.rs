@@ -26,7 +26,7 @@ use std::process::ExitCode;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit::{canonical, names};
-use circuit_rust_proto::ledare::{Instance, Module, Package, cards, module};
+use circuit_rust_proto::ledare::{Instance, Module, Package, cards, device, module};
 use compile_rust_proto::ledare::sim as compile;
 use declarations_rust_proto::ledare::procedural::{Declarations, part};
 use dut_rust_proto::ledare::dut::{BlockUnderTest, StressCoefficients};
@@ -39,11 +39,27 @@ use spec_report_rust_proto::ledare::{ChildForm, ChosenStress, child_form, spec_r
 #[path = "splice_tests.rs"]
 mod tests;
 
+/// Stated simulation form of one `--child` input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FormKind {
+    Extracted,
+    Schematic,
+}
+
+impl FormKind {
+    fn to_proto(self) -> child_form::Form {
+        match self {
+            Self::Extracted => child_form::Form::EXTRACTED,
+            Self::Schematic => child_form::Form::SCHEMATIC,
+        }
+    }
+}
+
 /// One `--child=<field>|<form>|<target>|<path>` specification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ChildArg {
     field: String,
-    form: String,
+    form: FormKind,
     target: String,
     path: PathBuf,
 }
@@ -104,15 +120,19 @@ fn parse_child_arg(raw: &str) -> Result<ChildArg, Error> {
             "--child={raw:?} must have non-empty field, form, target, and path"
         )));
     }
-    if form != "extracted" {
-        return Err(Error::new(format!(
-            "field {field} ({target}): unsupported child form {form:?}; only \"extracted\" is \
-             supported"
-        )));
-    }
+    let form = match form {
+        "extracted" => FormKind::Extracted,
+        "schematic" => FormKind::Schematic,
+        _ => {
+            return Err(Error::new(format!(
+                "field {field} ({target}): unsupported child form {form:?}; expected \
+                 \"extracted\" or \"schematic\""
+            )));
+        }
+    };
     Ok(ChildArg {
         field: field.to_owned(),
-        form: form.to_owned(),
+        form,
         target: target.to_owned(),
         path: PathBuf::from(path),
     })
@@ -183,6 +203,7 @@ fn read_proto<M: Message + Default>(path: &Path, label: &str) -> Result<M, Error
 #[derive(Clone)]
 struct ChildInput {
     field: String,
+    form: FormKind,
     target: String,
     block: BlockUnderTest,
 }
@@ -406,6 +427,18 @@ fn has_mosfet_cards(module: &Module, mosfet_cells: &HashSet<String>) -> bool {
     })
 }
 
+/// True when a `Netlist` module directly contains at least one schematic MOSFET
+/// device.
+fn module_has_schematic_mosfets(module: &Module) -> bool {
+    let Some(module::Body::Netlist(netlist)) = &module.body else {
+        return false;
+    };
+    netlist
+        .devices
+        .iter()
+        .any(|dev| matches!(dev.kind, Some(device::Kind::Mosfet(_))))
+}
+
 /// Normalizes `-0.0` to `+0.0` for canonical numeric scale comparisons.
 fn normalize_zero(value: f64) -> f64 {
     if value == 0.0 { 0.0 } else { value }
@@ -446,38 +479,74 @@ fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
         .filter(|f| !f.unplaced && f.form == EnumValue::from(child_form::Form::EXTRACTED))
         .map(|f| f.field.as_str())
         .collect();
-    let unplaced: Vec<&str> = forms
+    let schematic: Vec<&str> = forms
         .iter()
-        .filter(|f| f.unplaced)
+        .filter(|f| !f.unplaced && f.form == EnumValue::from(child_form::Form::SCHEMATIC))
         .map(|f| f.field.as_str())
         .collect();
-    let summary = match (extracted.is_empty(), unplaced.is_empty()) {
-        (false, true) => {
-            let layout = if extracted.len() == 1 {
-                "its layout"
-            } else {
-                "their layouts"
-            };
-            format!("with {} as extracted from {layout}", listed(&extracted))
-        }
-        (false, false) => {
-            let layout = if extracted.len() == 1 {
-                "its layout"
-            } else {
-                "their layouts"
-            };
+    let unplaced_extracted: Vec<&str> = forms
+        .iter()
+        .filter(|f| f.unplaced && f.form == EnumValue::from(child_form::Form::EXTRACTED))
+        .map(|f| f.field.as_str())
+        .collect();
+    let unplaced_schematic: Vec<&str> = forms
+        .iter()
+        .filter(|f| f.unplaced && f.form == EnumValue::from(child_form::Form::SCHEMATIC))
+        .map(|f| f.field.as_str())
+        .collect();
+
+    let mut placed_parts = Vec::new();
+    if !extracted.is_empty() {
+        let layout = if extracted.len() == 1 {
+            "its layout"
+        } else {
+            "their layouts"
+        };
+        placed_parts.push(format!("{} as extracted from {layout}", listed(&extracted)));
+    }
+    if !schematic.is_empty() {
+        let clause = if schematic.len() == 1 {
+            "its schematic with its children's forms"
+        } else {
+            "their schematics with their children's forms"
+        };
+        placed_parts.push(format!("{} as {clause}", listed(&schematic)));
+    }
+
+    let mut unplaced_parts = Vec::new();
+    if !unplaced_extracted.is_empty() {
+        unplaced_parts.push(format!(
+            "{} stated as extracted",
+            listed(&unplaced_extracted)
+        ));
+    }
+    if !unplaced_schematic.is_empty() {
+        unplaced_parts.push(format!(
+            "{} stated as schematic",
+            listed(&unplaced_schematic)
+        ));
+    }
+
+    let summary = if !placed_parts.is_empty() {
+        let joined = placed_parts.join(", and ");
+        if unplaced_parts.is_empty() {
+            format!("with {joined}")
+        } else {
             format!(
-                "with {} as extracted from {layout} ({} not placed)",
-                listed(&extracted),
-                listed(&unplaced)
+                "with {joined} ({}, not placed)",
+                unplaced_parts.join(" and ")
             )
         }
-        (true, false) => {
-            format!("with {} stated as extracted, not placed", listed(&unplaced))
-        }
-        (true, true) => String::new(),
+    } else if !unplaced_parts.is_empty() {
+        format!("with {}, not placed", unplaced_parts.join(" and "))
+    } else {
+        String::new()
     };
-    format!("{summary}; the wiring between {base}'s children isn't drawn")
+    if summary.is_empty() {
+        format!("the wiring between {base}'s children isn't drawn")
+    } else {
+        format!("{summary}; the wiring between {base}'s children isn't drawn")
+    }
 }
 
 /// Merges `StressCoefficients` from `parent_cells` and placed children's
@@ -626,26 +695,46 @@ fn splice(
                 child.field, child.target
             ))
         })?;
-        if child_report.netlist != EnumValue::from(spec_report::Netlist::EXTRACTED) {
-            return Err(Error::new(format!(
-                "field {} ({}): extracted child block under test must have an EXTRACTED netlist",
-                child.field, child.target
-            )));
-        }
-        let child_lvs = child_report.lvs.as_option().ok_or_else(|| {
-            Error::new(format!(
-                "field {} ({}): extracted child block under test has no LVS report",
-                child.field, child.target
-            ))
-        })?;
-        if !child_lvs.netlists_match
-            || !child_lvs.properties_match
-            || !child_lvs.unlike_sizes.is_empty()
-        {
-            return Err(Error::new(format!(
-                "field {} ({}): extracted child LVS did not pass",
-                child.field, child.target
-            )));
+        match child.form {
+            FormKind::Extracted => {
+                if child_report.netlist != EnumValue::from(spec_report::Netlist::EXTRACTED) {
+                    return Err(Error::new(format!(
+                        "field {} ({}): extracted child block under test must have an EXTRACTED \
+                         netlist",
+                        child.field, child.target
+                    )));
+                }
+                let child_lvs = child_report.lvs.as_option().ok_or_else(|| {
+                    Error::new(format!(
+                        "field {} ({}): extracted child block under test has no LVS report",
+                        child.field, child.target
+                    ))
+                })?;
+                if !child_lvs.netlists_match
+                    || !child_lvs.properties_match
+                    || !child_lvs.unlike_sizes.is_empty()
+                {
+                    return Err(Error::new(format!(
+                        "field {} ({}): extracted child LVS did not pass",
+                        child.field, child.target
+                    )));
+                }
+            }
+            FormKind::Schematic => {
+                if child_report.netlist != EnumValue::from(spec_report::Netlist::SCHEMATIC) {
+                    return Err(Error::new(format!(
+                        "field {} ({}): schematic child block under test must have a SCHEMATIC \
+                         netlist",
+                        child.field, child.target
+                    )));
+                }
+                if child_report.child_forms.is_empty() {
+                    return Err(Error::new(format!(
+                        "field {} ({}): schematic child block under test carries no child_forms",
+                        child.field, child.target
+                    )));
+                }
+            }
         }
         let child_schematic = child.block.schematic.as_option().ok_or_else(|| {
             Error::new(format!(
@@ -757,6 +846,11 @@ fn splice(
     //    placed children.
     let mut merged: BTreeMap<String, MergedModule> = BTreeMap::new();
     let retained_parent = reachable_from(unswapped_roots, &parent_modules, "parent")?;
+    // Track whether the parent's own top module or any of its unswapped plain
+    // sub-modules still contain schematic MOSFETs (schematic MOSFETs inside a
+    // `"schematic"` child are already reported under that child's own resting
+    // lines, so they should not be duplicated as unprefixed parent lines).
+    let mut parent_own_has_mosfets = module_has_schematic_mosfets(parent_top);
     for name in retained_parent {
         if name == parent_top.name {
             return Err(Error::new(format!(
@@ -765,6 +859,7 @@ fn splice(
             )));
         }
         let module = parent_modules[name];
+        parent_own_has_mosfets |= module_has_schematic_mosfets(module);
         merge_module(
             &mut merged,
             module,
@@ -912,13 +1007,22 @@ fn splice(
             let added_fingers = i64::from(chosen.fingers)
                 .checked_mul(i64::try_from(count).unwrap_or(i64::MAX))
                 .ok_or_else(|| Error::new("extracted finger count overflow"))?;
+            // Preserve leaf extracted children's targets when propagating from
+            // a spliced schematic child rather than collapsing to the
+            // intermediate schematic parent.
+            let contributing_targets: Vec<String> =
+                if child.form == FormKind::Extracted || chosen.children.is_empty() {
+                    vec![child.target.clone()]
+                } else {
+                    chosen.children.clone()
+                };
             match stress_by_estimate.get_mut(&chosen.estimate) {
                 Some(accum) => {
                     if accum.choice != choice {
                         return Err(Error::new(format!(
-                            "extracted children disagree on stress estimate {}: field {} ({}) \
-                             chooses {}, but field {field} ({}) chooses {}; one session can \
-                             simulate only one stress scale",
+                            "children disagree on stress estimate {}: field {} ({}) chooses {}, \
+                             but field {field} ({}) chooses {}; one session can simulate only one \
+                             stress scale",
                             chosen.estimate,
                             accum.first_field,
                             accum.first_target,
@@ -938,7 +1042,7 @@ fn splice(
                         .fingers
                         .checked_add(added_fingers)
                         .ok_or_else(|| Error::new("extracted finger count overflow"))?;
-                    accum.targets.insert(child.target.clone());
+                    accum.targets.extend(contributing_targets);
                 }
                 None => {
                     let mut template = chosen.clone();
@@ -951,8 +1055,7 @@ fn splice(
                     template.read_back_fingers = 0;
                     template.read_back_scales.clear();
                     template.read_back_problems.clear();
-                    let mut targets = BTreeSet::new();
-                    targets.insert(child.target.clone());
+                    let targets: BTreeSet<String> = contributing_targets.into_iter().collect();
                     stress_by_estimate.insert(
                         chosen.estimate.clone(),
                         StressAccum {
@@ -979,7 +1082,7 @@ fn splice(
         match first_emitted {
             Some((first_key, first_scale, first_field, first_target)) if first_key != key => {
                 return Err(Error::new(format!(
-                    "extracted children disagree on MOSFET stress scale: field {first_field} \
+                    "children disagree on MOSFET stress scale: field {first_field} \
                      ({first_target}) writes {}, but field {field} ({}) writes {}; one session \
                      can simulate only one stress scale",
                     emitted_scale_words(first_scale),
@@ -1007,14 +1110,20 @@ fn splice(
         if placed {
             let child_pkg = child.block.dut.testbench.as_option().unwrap();
             let child_report = child.block.report.as_option().unwrap();
-            let child_lvs = child_report.lvs.as_option().unwrap();
+            let (lvs_cell, lvs_gds_sha256) = match child.form {
+                FormKind::Extracted => {
+                    let child_lvs = child_report.lvs.as_option().unwrap();
+                    (child_lvs.cell.clone(), child_lvs.gds_sha256.clone())
+                }
+                FormKind::Schematic => (String::new(), String::new()),
+            };
             recorded_forms.push(ChildForm {
                 field: field.to_owned(),
                 target: child.target.clone(),
-                form: child_form::Form::EXTRACTED.into(),
+                form: child.form.to_proto().into(),
                 module: child_pkg.top.clone(),
-                lvs_cell: child_lvs.cell.clone(),
-                lvs_gds_sha256: child_lvs.gds_sha256.clone(),
+                lvs_cell,
+                lvs_gds_sha256,
                 resting: child_report.resting.clone(),
                 children: child_report.child_forms.clone(),
                 unplaced: false,
@@ -1024,7 +1133,7 @@ fn splice(
             recorded_forms.push(ChildForm {
                 field: field.to_owned(),
                 target: child.target.clone(),
-                form: child_form::Form::EXTRACTED.into(),
+                form: child.form.to_proto().into(),
                 unplaced: true,
                 ..Default::default()
             });
@@ -1033,7 +1142,7 @@ fn splice(
 
     let mut resting = Vec::new();
     resting.push(child_forms_resting_lead(base, &recorded_forms));
-    if dut_records::block::has_mosfets(&spliced_pkg) {
+    if parent_own_has_mosfets {
         resting.extend(parent_report.resting.iter().cloned());
     }
     for form in &recorded_forms {
@@ -1088,6 +1197,7 @@ fn run<I: IntoIterator<Item = String>>(argv: I) -> Result<(), Error> {
         )?;
         children.push(ChildInput {
             field: child.field.clone(),
+            form: child.form,
             target: child.target.clone(),
             block,
         });

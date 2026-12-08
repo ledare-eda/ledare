@@ -12,12 +12,17 @@ revised the same day after five reviews of #288, which read the simulator's side
 repository experiments ran on real blocks (downstream SAR ADC timing remains
 pending), Step 2 was implemented in `ledare/toolbox/ngspice/compile`, Step 3
 added `<name>_block_under_test_files` and `LedareBlockUnderTestFilesInfo` in
-`ledare/block_info.bzl` and `ledare/ledare.bzl`, and Step 4 landed the
-`child_forms` attribute on layoutless `ledare_variant`, the pure-Rust splice
-program (`//ledare/spec/dut:splice`), report/summary/table wording, Starlark
-refusal tests, and the two dual-PDK specimens in
-`framework_tests/private/child_forms`; Steps 5 to 7 remain unbuilt
-([Steps](#steps); [Open](#open), 1). It does not wait on
+`ledare/block_info.bzl` and `ledare/ledare.bzl`, Step 4 landed the `child_forms`
+attribute on layoutless `ledare_variant`, the pure-Rust splice program
+(`//ledare/spec/dut:splice`), report/summary/table wording, Starlark refusal
+tests, and the two dual-PDK specimens in `framework_tests/private/child_forms`,
+Step 5 added the `Children` toggle, recursive expandable box, schematic-instance
+badges, and plain-text summary in `ledare/view/spec`, and Step 6 landed nested
+`"schematic"` child forms for form-carrying children with recursive splicing,
+Starlark tests, and the three-level dual-PDK specimen (including verification
+view and summary coverage) in `framework_tests/private/child_forms`; only
+conditional Step 7 remains unbuilt ([Steps](#steps); [Open](#open), 1). It does
+not wait on
 [done/block_under_test_in_rust.md](done/block_under_test_in_rust.md), written
 the same day ([The splice](#the-splice)). The figures of this repository are of
 main `8d3e1dd98`; those of the downstream repository were read there on
@@ -429,14 +434,16 @@ comparator's children and among the converter's. The report says so of each.
 - **The stress.** An extracted child's fingers carry their diffusion's lengths,
   and the child's scale of Ledare's estimate comes with its module, as the
   child's own exceptions chose it. A session's netlist may carry one scale, so
-  every MOSFET-bearing extracted module (`!child.report.stressed.is_empty()`, as
-  confirmed in Step 1 where passive-only `cdac_ext` at a different scale passed
-  cleanly beside a MOSFET child) that a check's fixtures place, a driver's gate
-  among them, must carry the same one; the splice refuses a check whose
-  MOSFET-bearing children differ, naming them ([Open](#open), 6). The parent's
-  report starts with no record of the stress, as a schematic's does, and the
-  runner would then skip the read-back, so the splice writes one for each
-  estimate that the children's fingers take. It holds three things. The
+  every reachable `Body::Cards` module containing PDK device-class MOSFET `X`
+  cards (matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child
+  with zero stress-eligible fingers still enforces scale agreement while
+  passive-only children such as `cdac_ext` at a different scale are ignored, as
+  confirmed in Step 1) that a check's fixtures place, a driver's gate among
+  them, must carry the same emitted `Annotated.stress_scale`; the splice refuses
+  a check whose MOSFET-bearing children differ, naming them ([Open](#open), 6).
+  The parent's report starts with no record of the stress, as a schematic's
+  does, and the runner would then skip the read-back, so the splice writes one
+  for each estimate that the children's fingers take. It holds three things. The
   children's one choice, as they made it, declined or their own scale: the spec
   test holds the scales read back to the record's choice, and two children at
   0.5 must not be held to 1. The fingers of the extracted modules, each as often
@@ -561,9 +568,12 @@ network, good for gain and power and approximate for 12-bit settling.
      the old refusal (lifted in Step 2 below).
    - **Stress read-back (`gf180mcuD`):** passes for 1 scale — including mixed
      schematic + extracted MOSFETs and passive-only `cdac_ext` alongside a
-     MOSFET child at a different scale (so Step 4's same-scale check filters to
-     MOSFET-bearing children with `!child.report.stressed.is_empty()`). Fails
-     for 2 MOSFET scales with
+     MOSFET child at a different scale (Step 4's same-scale check, extended to
+     reachable grandchildren in Step 6, compares the emitted
+     `Annotated.stress_scale` across reachable `Body::Cards` modules containing
+     PDK device-class MOSFET `X` cards so passive-only children are ignored
+     while MOSFET-bearing children with zero stress-eligible fingers still
+     enforce scale agreement). Fails for 2 MOSFET scales with
      `"its netlist carries the estimate's scales 0.5 and 1, which the read-back can't tell apart: one a session"`.
    - **Operating point table (`op::Snapshot`):** joins cards with `Place+Unit`,
      `Place` alone, or `Unit` alone into `devices`, and puts unannotated cards
@@ -677,12 +687,49 @@ network, good for gain and power and approximate for 12-bit settling.
    `buffer_parent`, and plain drawn `//blocks/buffer`
    (`//framework_tests/private/child_forms/...`), documented in
    [bench_format.md](../bench_format.md), and recorded in
-   [specs.md](../internal/decisions/specs.md#the-runner). Steps 6–7 remain.
+   [specs.md](../internal/decisions/specs.md#the-runner).
 
-6. **Depth.** A child stated as `"schematic"` that carries forms, which step 4
-   refuses: the pool's rule takes such a child's spliced file, and a specimen of
-   three levels holds it, with a module that two children bring, and a parent
-   that leaves the field unstated refused.
+6. **Depth** *(done on 2026-12-08)*. Layoutless `ledare_variant` now accepts
+   `child_forms = {"<field>": "schematic"}` for an effective child that itself
+   carries `child_forms` (`ledare/ledare.bzl`, `ledare/spec/simulation.bzl`,
+   `ledare/block_info.bzl`), validating early on `_child_variants` and
+   `_block_parameters` that the child has parameters and a spec on every process
+   while keeping all refusals intact (`ledare_block`, laid-out `ledare_variant`,
+   unstated or `{}` form-carrying children, `"extracted"` on a form-carrying
+   child, `"schematic"` on a child without forms, and `ledare_sweep` on a
+   form-carrying target). `_runner_first` feeds the child's spliced
+   `LedareBlockUnderTestFilesInfo.schematic[pdk]` to `LedareSplice` as
+   `--child=<field>|schematic|<target>|<path>`, leaving plain and post-layout
+   pools unchanged with zero `LedareSplice` actions or executable dependency.
+   `ledare/spec/dut/splice.rs` validates `"schematic"` children (`SCHEMATIC`
+   netlist and non-empty `child_forms`, without requiring LVS), recursively
+   collects reachable modules and `Annotated` entries with one-name-one-module
+   equality (deduplicating shared extracted modules brought by both a
+   `"schematic"` child and an `"extracted"` sibling while refusing conflicting
+   definitions), enforces same emitted MOSFET stress scale across all reachable
+   `Body::Cards` MOSFET modules, aggregates placement-weighted `fingers` while
+   preserving leaf extracted targets in `ChosenStress.children`, records nested
+   `ChildForm` trees (`form = SCHEMATIC`, `children = child_report.child_forms`,
+   `unplaced`), updates `child_forms_resting_lead` for `"schematic"` and mixed
+   forms, and keeps unprefixed parent `"without ..."` resting lines only when
+   the parent's own top or unswapped sub-modules still contain schematic
+   MOSFETs. Verified by Rust unit tests (`//ledare/spec/dut:splice_test`,
+   `splice_judging_imports_test`, `reading_rust_test`,
+   `//ledare/signoff/table/...`), Starlark analysis tests
+   (`//ledare/tests/child_forms_test/...`), and the three-level dual-PDK
+   specimen `depth_parent_spliced` in `framework_tests/private/child_forms`
+   (placing `:buffer_stages_extracted` as `"schematic"` alongside
+   `//blocks/inverter` as `"extracted"`, deduplicating the shared extracted
+   inverter module, probing `DUT.XBUF.mid` and `DUT.n1`, running Monte Carlo
+   across both placements of the extracted inverter, verifying `gf180mcuD`
+   stress read-back and sign-off table consistency, and exercising its real
+   verification view, nested Children box, and plain-text summary on both PDKs
+   and in jsdom). Durable decisions updated in
+   [specs.md](../internal/decisions/specs.md#the-runner) (and
+   [specs.md](../internal/decisions/specs.md#area-power-and-delay)) and
+   [blocks.md](../internal/decisions/blocks.md#all-blocks), and documented in
+   [writing_a_block.md](../writing_a_block.md#variants) and
+   [writing_a_block.md](../writing_a_block.md#blocks-of-blocks).
 
 7. **The reduced form,** if step 1 asks for it, as a design of its own.
 

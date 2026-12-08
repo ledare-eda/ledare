@@ -4788,7 +4788,7 @@ private `name_<pdk>_postlayout_simulations` target (exposes internal pool
 targets across packages and breaks for variants that inherit children from a
 base block in another package).
 
-**A layoutless variant carrying `child_forms` splices its extracted children's
+**A layoutless variant carrying `child_forms` splices its stated children's
 `BlockUnderTest` files in a separate pure-Rust pool action (`LedareSplice`,
 `//ledare/spec/dut:splice`) after `LedareBlockUnderTest`, keeping targets
 without `child_forms` byte-for-byte unchanged.** In
@@ -4798,51 +4798,68 @@ pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` as before
 true, `LedareBlockUnderTest` writes `block_under_test_schematic.binpb` and
 `LedareSplice` combines it with the parent's `<name>_<pdk>_declarations.binpb`
 (carried on `LedareCircuitInfo.declarations`) and each stated child's
-`LedareBlockUnderTestFilesInfo.extracted[pdk]` (carrying its
+`LedareBlockUnderTestFilesInfo` file — `extracted[pdk]` for `"extracted"` or
+`schematic[pdk]` (the child's own spliced `BlockUnderTest`) for `"schematic"` on
+a form-carrying child — passing `--child=<field>|<form>|<target>|<path>` (with a
 repository-qualified label when outside the main repository) into
 `block_under_test.binpb` (exposed as `RunnerPoolInfo.block_under_test` and fed
-to `spec_runner`). `LedareSplice` swaps only top-module instances whose
-`Declarations` field (`Instance.child`) matches a stated field (recording
-unplaced fields as `unplaced: true`), verifies each swapped instance's module
-matches the child's `schematic.top` and port set, adds the child's `dut.modules`
-and `annotated` (including `places` so `bench_view::op::snapshot` joins
+to `spec_runner`). `LedareSplice` validates each `"extracted"` child as
+`EXTRACTED` with passing LVS and each `"schematic"` child as `SCHEMATIC` with
+non-empty `report.child_forms` (no LVS required on the intermediate schematic
+child, since its extracted grandchildren passed LVS when it was spliced). It
+swaps only top-module instances whose `Declarations` field (`Instance.child`)
+matches a stated field (recording unplaced fields as `unplaced: true`), verifies
+each swapped instance's module matches the child's `schematic.top` and port set,
+recursively collects all modules reachable from each placed child's `dut.top`
+(including grandchildren brought by `"schematic"` children) and their
+`Annotated` entries (including `places` so `bench_view::op::snapshot` joins
 extracted cards to schematic devices), drops unreachable modules and
 annotations, enforces one-name-one-module equality on both `Module` and
-`Annotated` across retained parent sub-modules and placed children, clears the
-spliced top's `intents` (so axis-mounted extracted children and mixed-form pairs
-pass `validate`, while floating-gate checks remain on the source schematic),
-checks cycles and ASCII case clashes, re-hashes and renames only the spliced top
-(`<base>_<12-hex>`), and canonicalizes the package. For stress estimates on PDKs
-such as `gf180mcuD`, it checks the `Annotated.stress_scale` actually emitted
-onto reachable `Cards` modules containing PDK device-class MOSFET `X` cards
-(matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child with zero
-eligible fingers still enforces scale agreement while passive-only children are
-ignored), compares `ChosenStress` by effective numeric scale (so default 1 and
-explicit 1 match, normalizing merged `own_scale` to `0.0` when default 1 is
-present), aggregates placement-weighted `fingers` and sorted unique
-`ChosenStress.children`, and merges `StressCoefficients`. The spliced
+`Annotated` across retained parent sub-modules and all placed children (so
+identical extracted modules brought by two children — such as a `"schematic"`
+child and an `"extracted"` sibling — deduplicate cleanly while differing
+definitions fail), clears the spliced top's `intents` (so axis-mounted extracted
+children and mixed-form pairs pass `validate`, while floating-gate checks remain
+on the source schematic), checks cycles and ASCII case clashes, re-hashes and
+renames only the spliced top (`<base>_<12-hex>`), and canonicalizes the package.
+For stress estimates on PDKs such as `gf180mcuD`, it checks the
+`Annotated.stress_scale` actually emitted onto every reachable `Cards` module
+containing PDK device-class MOSFET `X` cards across all placed children
+(matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child or
+grandchild with zero eligible fingers still enforces scale agreement while
+passive-only children are ignored), compares `ChosenStress` by effective numeric
+scale (so default 1 and explicit 1 match, normalizing merged `own_scale` to
+`0.0` when default 1 is present), aggregates placement-weighted `fingers` and
+sorted unique `ChosenStress.children` (preserving leaf extracted children's
+targets from `chosen.children` on `"schematic"` children rather than collapsing
+to intermediate schematic parents), and merges `StressCoefficients`. The spliced
 `SpecReport` keeps `netlist == SCHEMATIC` (no own LVS), records each stated
 field in `SpecReport.child_forms` (`ChildForm`: field, target, form, module,
-passing LVS cell and GDS SHA-256, child resting lines, and unplaced status) and
-populates `SpecReport.resting` with the child-forms headline and `<field>: ...`
-child lines (retaining the parent's schematic `"without ..."` resting lines only
-when schematic MOSFETs remain in the spliced netlist). Shard merges refuse
-differing `child_forms` (`ledare/spec/merges.rs`); `ledare/spec/words.rs`
-attributes child-owned `ChosenStress` entries to the children's exceptions files
+passing LVS cell and GDS SHA-256 for `"extracted"`, child resting lines, nested
+`children` from `child_report.child_forms`, and unplaced status) and populates
+`SpecReport.resting` with the child-forms headline (naming extracted and/or
+form-carrying schematic children and any unplaced fields) and `<field>: ...`
+child lines (retaining the parent's unprefixed schematic `"without ..."` resting
+lines only when the parent's own top module or unswapped sub-modules still
+contain schematic MOSFETs, avoiding duplication of schematic MOSFETs already
+reported under a `"schematic"` child). Shard merges refuse differing
+`child_forms` (`ledare/spec/merges.rs`); `ledare/spec/words.rs` attributes
+child-owned `ChosenStress` entries to the leaf children's exceptions files
 (skipping parent-exception zero-finger and `own_scale == 1.0` checks in
 `estimate_problems` while keeping every netlisted and read-back check), prints
 indented `resting` lines in `print_summary` when
 `!report.child_forms.is_empty()` (leaving plain targets unchanged), and
-`ledare/signoff/table/spec.rs` normalizes `<field>: ...` resting lines and
-child-owned stress sentences (step 4 of `docs/proposals/child_forms.md`).
-*Rejected:* splicing inside `LedareBlockUnderTest` or Python (would change
-actions for targets without forms and add Python startup/protobuf overhead to
-every pool); swapping every instance of a child's module transitively across
-sub-modules (would silently change grandchildren a child target never stated and
-prevent two fields of one circuit from taking different forms); marking the
-spliced report `EXTRACTED` (readers branch on `EXTRACTED` for targets that
-passed their own LVS); keeping the parent top's `intents` on the spliced top
-(breaks `validate` on axis-mounted extracted children and mixed-form pairs).
+`ledare/signoff/table/spec.rs` recursively normalizes `<field>: ...` resting
+lines and child-owned stress sentences (steps 4 and 6 of
+`docs/proposals/child_forms.md`). *Rejected:* splicing inside
+`LedareBlockUnderTest` or Python (would change actions for targets without forms
+and add Python startup/protobuf overhead to every pool); swapping every instance
+of a child's module transitively across sub-modules (would silently change
+grandchildren a child target never stated and prevent two fields of one circuit
+from taking different forms); marking the spliced report `EXTRACTED` (readers
+branch on `EXTRACTED` for targets that passed their own LVS); keeping the parent
+top's `intents` on the spliced top (breaks `validate` on axis-mounted extracted
+children and mixed-form pairs).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -7429,98 +7446,99 @@ wide).
 test that needs the drawn layout to the check after layout, which judges it: the
 test is Unchecked before layout, neither planned nor judged, and the report
 names it (the owner's decision of 2026-12-05).** A layoutless variant that
-explicitly states `child_forms` (`docs/proposals/child_forms.md`, step 4) is the
-one exception for its children's layouts: its check before layout still reads
-none of the target's own layout (which it does not draw, leaving area and
-gradient tests Unchecked), and reads each extracted child's layout only through
-that child's `BlockUnderTest` file (`<child>_block_under_test_files`), while
-every target without `child_forms` reads no layout actions at all. A test needs
-the drawn layout where it measures a population of the gradients' cases, which
-shift each finger by its place in the drawn cell, or where an expectation reads
-the cell's size, `layout().area` or `layout().width`; a read of the wiring's
-coupling, `layout().coupling`, needs none, as it is 0 of every aggressor before
-layout. `_block_checks` gives the check before layout no `layout`, and its block
-under test no `--cells`, so that it has no area and no fingers' places; the
-pool's rule gives the runner's planning and reports `--defer-layout` where the
-check reads no cells (`defers_layout` in ledare/spec/simulation.bzl), and the
-runner leaves those tests out whole (`plan::needs_layout`, `checked`), after
-`unsimulated`'s kinds, with which it composes: a test that `unsimulated` leaves
-out waits for no check. Each shard's report names every test that it leaves,
-with its expectations' labels, as the spec writes them, and why
-(`SpecReport.left_to_layout`), so that a table can give their rows without the
-other check's report, and a merge of the shards holds them alike. The spec test
-prints a line of each, Unchecked, and passes, a check that leaves every test so
-too, as of the many fixtures whose one test is their area's; `unsimulated` that
-leaves no test is still the error that it was; `--test` prints only the selected
-tests that it leaves. No reader promises a check after layout that it can't know
-of, as a sweep's variant without layout (`layout = False`) has none, though its
-block has a layout and its check before layout leaves its area's test out like
-any other: the words that every reader shares (words.rs,
-`describe_left_to_layout`) say that the test "needs the drawn layout, which a
-check before layout doesn't read", as the spec test prints them, which reads one
-check's reports and knows of no other. A reader that knows the target's checks
-says which judges the test: the sign-off table by its `--layout`, which a target
-without a check after layout lacks, its Spec line saying that the tests "wait
-for the check after layout", lowering no rating, or, without a layout, that they
-are unchecked "as they need the drawn layout, which this target doesn't draw",
-which rates it Unchecked, and in either case what each check judged, never "All
-0 expectations met" nor "before and after layout" of expectations that the check
-before layout didn't judge; the qualification table and the datasheet by whether
-their reports hold one after layout of the PDK, the row's cell before layout
-"Unchecked: left to the check after layout" beside the figure after layout or
-"Unchecked: no layout is drawn", and why below the table; a sweep's table by
-whether the sweep draws its layout, below it, where a sweep without layout
-listed its area's test among its spec errors; and the verification view by
-whether its page holds the check after layout, the line's Worst before layout
-"after layout", or on the page before layout alone, which can't tell, "needs
-layout", with a note. The cap on a PDK's supplies is one note of the tests that
-either check caps, as a test left out before layout is capped only after it
-(words.rs, `merged_supply_cap`). The spec's checker refuses a test that reads
-the cell's size and measures anything, so that leaving a test out loses no
-measure with it: the size is a test of its own, as every block's area is. A
-target without a layout, a block's or a variant's with `layout = False`, leaves
-such a test out of its one check too, Unchecked, which the readers that know its
-checks say it doesn't draw, as a sweep's variant without layout did first: a
-variant without a layout of a block with one shares the block's spec, whose
-area's test is no mistake of its (the user's decision of 2026-12-06). No action
-of a layout is reachable from the check before layout, its test, its reports,
-their simulations, its arguments or its reports' text test, which
-`ledare/tests/layout_size_test`'s `measured_prelayout_actions_test` holds by an
-aspect over their actions' mnemonics (//ledare:layout_actions_test.bzl), and its
-`gapped_pinned_zero_gap`, a sweep's variant whose layout can't be drawn, which
-its `gapped_pinned_test` draws in its process, refused for its pinned gap,
-builds and passes the check before layout that `_block_checks` declares for it,
-leaving exactly `test_area` with its label `area` to the check after layout;
-`_spec_check` refuses a `layout` without `extraction`, so that a block's own
-check before layout can't read the cells again, which only a test's own check of
-a block under test of its own does (`rules_for_tests.spec_check_report`). The
-cost is what was checked before layout: the area only after DRC, LVS and
-extraction (above), and the gradients' figures of the schematic at the drawn
-places, which the StrongARM, the resistor preamplifier, the double tail, the
-low-offset OTA, the preamplifier, the folded cascode, the mirror bank and the
-current DAC gave, now only after layout, from the extracted netlist (the
-low-offset OTA's comparison of its quads with a plain pair before layout,
-finding 10, takes its own checks of the gradient test, whose block under test
-reads the cells: `ota_low_offset_<pdk>_quads` and `_plain_pair` in
-blocks/ota/BUILD.bazel). *Rejected:* the check before layout reading the cells
-(every schematic check of a block with a layout and its planning waited for the
-draw, minutes for the larger stick diagrams, and failed to build where the
-layout didn't draw, so that two downstream projects, one whose pinned gaps a
-resizing broke and one whose procedural layout didn't draw yet, had no schematic
-check and built costly workarounds); recording a draw's failure as data, as an
-error of the tests that read it in the check before layout (the check would
-still wait for every draw, and fail where the layout's action itself failed
-rather than recorded its failure); the tests left out by a flag of the BUILD
-file, as `unsimulated`'s kinds are (what needs the layout follows from the spec,
-which the runner reads, and a flag could go stale); a report without them, the
-tables reading the spec (every table would read the spec again, where the
-runner, which leaves them out, says which); leaving out only the expectations
-that read the size, rather than their test (a test that measures is the unit
-that a check plans, and a test of its own costs the spec nothing); a test that
-needs the drawn layout the runner's error in the report of a target without a
-layout, as it was of a block without one until 2026-12-06 (a variant without a
-layout of a laid-out block, whose spec is its block's, would fail on its area's
-test, and a block without one isn't told apart from it at the runner).
+explicitly states `child_forms` (`docs/proposals/child_forms.md`, steps 4 and 6)
+is the one exception for its children's layouts: its check before layout still
+reads none of the target's own layout (which it does not draw, leaving area and
+gradient tests Unchecked), and reads each extracted or form-carrying schematic
+child's layout only through that child's `BlockUnderTest` file
+(`<child>_block_under_test_files`), while every target without `child_forms`
+reads no layout actions at all. A test needs the drawn layout where it measures
+a population of the gradients' cases, which shift each finger by its place in
+the drawn cell, or where an expectation reads the cell's size, `layout().area`
+or `layout().width`; a read of the wiring's coupling, `layout().coupling`, needs
+none, as it is 0 of every aggressor before layout. `_block_checks` gives the
+check before layout no `layout`, and its block under test no `--cells`, so that
+it has no area and no fingers' places; the pool's rule gives the runner's
+planning and reports `--defer-layout` where the check reads no cells
+(`defers_layout` in ledare/spec/simulation.bzl), and the runner leaves those
+tests out whole (`plan::needs_layout`, `checked`), after `unsimulated`'s kinds,
+with which it composes: a test that `unsimulated` leaves out waits for no check.
+Each shard's report names every test that it leaves, with its expectations'
+labels, as the spec writes them, and why (`SpecReport.left_to_layout`), so that
+a table can give their rows without the other check's report, and a merge of the
+shards holds them alike. The spec test prints a line of each, Unchecked, and
+passes, a check that leaves every test so too, as of the many fixtures whose one
+test is their area's; `unsimulated` that leaves no test is still the error that
+it was; `--test` prints only the selected tests that it leaves. No reader
+promises a check after layout that it can't know of, as a sweep's variant
+without layout (`layout = False`) has none, though its block has a layout and
+its check before layout leaves its area's test out like any other: the words
+that every reader shares (words.rs, `describe_left_to_layout`) say that the test
+"needs the drawn layout, which a check before layout doesn't read", as the spec
+test prints them, which reads one check's reports and knows of no other. A
+reader that knows the target's checks says which judges the test: the sign-off
+table by its `--layout`, which a target without a check after layout lacks, its
+Spec line saying that the tests "wait for the check after layout", lowering no
+rating, or, without a layout, that they are unchecked "as they need the drawn
+layout, which this target doesn't draw", which rates it Unchecked, and in either
+case what each check judged, never "All 0 expectations met" nor "before and
+after layout" of expectations that the check before layout didn't judge; the
+qualification table and the datasheet by whether their reports hold one after
+layout of the PDK, the row's cell before layout "Unchecked: left to the check
+after layout" beside the figure after layout or "Unchecked: no layout is drawn",
+and why below the table; a sweep's table by whether the sweep draws its layout,
+below it, where a sweep without layout listed its area's test among its spec
+errors; and the verification view by whether its page holds the check after
+layout, the line's Worst before layout "after layout", or on the page before
+layout alone, which can't tell, "needs layout", with a note. The cap on a PDK's
+supplies is one note of the tests that either check caps, as a test left out
+before layout is capped only after it (words.rs, `merged_supply_cap`). The
+spec's checker refuses a test that reads the cell's size and measures anything,
+so that leaving a test out loses no measure with it: the size is a test of its
+own, as every block's area is. A target without a layout, a block's or a
+variant's with `layout = False`, leaves such a test out of its one check too,
+Unchecked, which the readers that know its checks say it doesn't draw, as a
+sweep's variant without layout did first: a variant without a layout of a block
+with one shares the block's spec, whose area's test is no mistake of its (the
+user's decision of 2026-12-06). No action of a layout is reachable from the
+check before layout, its test, its reports, their simulations, its arguments or
+its reports' text test, which `ledare/tests/layout_size_test`'s
+`measured_prelayout_actions_test` holds by an aspect over their actions'
+mnemonics (//ledare:layout_actions_test.bzl), and its `gapped_pinned_zero_gap`,
+a sweep's variant whose layout can't be drawn, which its `gapped_pinned_test`
+draws in its process, refused for its pinned gap, builds and passes the check
+before layout that `_block_checks` declares for it, leaving exactly `test_area`
+with its label `area` to the check after layout; `_spec_check` refuses a
+`layout` without `extraction`, so that a block's own check before layout can't
+read the cells again, which only a test's own check of a block under test of its
+own does (`rules_for_tests.spec_check_report`). The cost is what was checked
+before layout: the area only after DRC, LVS and extraction (above), and the
+gradients' figures of the schematic at the drawn places, which the StrongARM,
+the resistor preamplifier, the double tail, the low-offset OTA, the
+preamplifier, the folded cascode, the mirror bank and the current DAC gave, now
+only after layout, from the extracted netlist (the low-offset OTA's comparison
+of its quads with a plain pair before layout, finding 10, takes its own checks
+of the gradient test, whose block under test reads the cells:
+`ota_low_offset_<pdk>_quads` and `_plain_pair` in blocks/ota/BUILD.bazel).
+*Rejected:* the check before layout reading the cells (every schematic check of
+a block with a layout and its planning waited for the draw, minutes for the
+larger stick diagrams, and failed to build where the layout didn't draw, so that
+two downstream projects, one whose pinned gaps a resizing broke and one whose
+procedural layout didn't draw yet, had no schematic check and built costly
+workarounds); recording a draw's failure as data, as an error of the tests that
+read it in the check before layout (the check would still wait for every draw,
+and fail where the layout's action itself failed rather than recorded its
+failure); the tests left out by a flag of the BUILD file, as `unsimulated`'s
+kinds are (what needs the layout follows from the spec, which the runner reads,
+and a flag could go stale); a report without them, the tables reading the spec
+(every table would read the spec again, where the runner, which leaves them out,
+says which); leaving out only the expectations that read the size, rather than
+their test (a test that measures is the unit that a check plans, and a test of
+its own costs the spec nothing); a test that needs the drawn layout the runner's
+error in the report of a target without a layout, as it was of a block without
+one until 2026-12-06 (a variant without a layout of a laid-out block, whose spec
+is its block's, would fail on its area's test, and a block without one isn't
+told apart from it at the runner).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the

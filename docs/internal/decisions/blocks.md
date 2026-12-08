@@ -1178,9 +1178,10 @@ another package's, also in its block's own (reported from a downstream
 converter, 2026-12).
 
 **A layoutless `ledare_variant` may state `child_forms` (`field -> form`) to
-simulate selected children from their extracted layouts; `child_forms` is not
-inherited, sweeps of form-carrying targets are refused, and form-carrying
-children are refused until recursive splicing lands (step 4 of
+simulate selected children from their extracted layouts (`"extracted"`) or as a
+form-carrying child's own spliced schematic (`"schematic"`); `child_forms` is
+not inherited, every form-carrying child must be stated explicitly, and sweeps
+of form-carrying targets are refused (steps 4 and 6 of
 `docs/proposals/child_forms.md`).** `child_forms` is accepted only on
 `ledare_variant` with `layout = False` (refused at load time when `layout` is
 true, when a field name is blank or untrimmed, when a form is unknown, or for
@@ -1190,19 +1191,27 @@ true, when a field name is blank or untrimmed, when a form is unknown, or for
 non-empty. A variant of a target that carries forms must state `child_forms`
 explicitly (repeating its forms or writing `child_forms = {}` for a plain
 schematic); omitting it fails analysis, naming its base's forms, so a variant
-never inherits extracted child forms silently. Analysis also refuses any field
+never inherits child forms silently. Every effective child that itself carries
+forms must be stated as `"schematic"` on a layoutless `ledare_variant`, so a
+parent never adopts a child's forms silently: `ledare_block`, laid-out
+`ledare_variant`, and layoutless `ledare_variant` leaving such a child unstated
+(including via `child_forms = {}`) are all refused at analysis, naming the
+field, the child's carried forms, and the fix. Analysis also refuses any field
 not among the block's effective children, `"schematic"` on a child that carries
-no forms (omit the field instead), `"extracted"` on a child missing the process,
-a layout, or a spec (naming the field, child target, and process),
-`ledare_sweep` on any target carrying forms (while non-sweep `ledare_values` of
-a form-carrying target remains allowed), and — until step 6 adds recursive
-`"schematic"` splicing — any block or variant whose effective child carries
-forms (naming the field, child, and fix). *Rejected:* permitting `child_forms`
-on `ledare_block` or on a laid-out variant (would change the meaning of a
-block's schematic check before layout); inheriting `child_forms` automatically
-across variants (could hide extracted children behind an unstated variant);
-naming extracted forms as separate child targets in `children` (would force
-duplicate sibling targets without their own suites).
+no forms (omit the field instead), `"schematic"` on a form-carrying child
+missing parameters or a spec on any process of the parent, `"extracted"` on a
+child that carries forms (it has no layout) or is missing the process, a layout,
+or a spec (naming the field, child target, and process, validated early on
+`_child_variants` and `_block_parameters` before generic checks mask the
+diagnostic), and `ledare_sweep` on any target carrying forms (while non-sweep
+`ledare_values` of a form-carrying target remains allowed). *Rejected:*
+permitting `child_forms` on `ledare_block` or on a laid-out variant (would
+change the meaning of a block's schematic check before layout); inheriting
+`child_forms` automatically across variants or allowing a parent to place a
+form-carrying child without stating `"schematic"` (could hide extracted
+sub-children behind an unstated parent or variant); naming extracted forms as
+separate child targets in `children` (would force duplicate sibling targets
+without their own suites).
 
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked
