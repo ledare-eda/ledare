@@ -216,6 +216,7 @@ rust_library(
         "formulas_tests.rs",
         "hooks_tests.rs",
         "lib.rs",
+        "limit_units.rs",
         "plan.rs",
         "readback.rs",
         "readback_tests.rs",

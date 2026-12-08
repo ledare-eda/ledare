@@ -48,6 +48,7 @@
 pub mod encode;
 pub mod evaluation;
 pub mod figures;
+pub mod limit_units;
 pub mod plan;
 pub mod readback;
 pub mod report;

@@ -787,12 +787,12 @@ spec(
   `"area": test(expect = [at_most(layout().area, r().max_area, label = "area")])`.
 - The layout's coupling into a sensitive net of the block's schematic, a bias
   port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
-  capacitance in F that the extracted block's wiring couples into it: a mirrored
-  net's less its image's, 0 of each aggressor before layout. A value of several
-  reads across it, by its aggressors sorted, `each(layout().coupling["ibias"])`,
-  and an expectation reads one aggressor's,
-  `layout().coupling["ibias"]["outa"]`; the run refuses a net that isn't
-  sensitive.
+  capacitance that the extracted block's wiring couples into it (generated in F;
+  a check uses the unit that the block under test states): a mirrored net's less
+  its image's, 0 of each aggressor before layout. A value of several reads
+  across it, by its aggressors sorted, `each(layout().coupling["ibias"])`, and
+  an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
+  the run refuses a net that isn't sensitive.
 - Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
   whole value: `each` holds each key's figure to the limit as a measurement of
   its own, labelled by its key in the label's `{}`; `every` holds every one to
@@ -899,9 +899,34 @@ spec(
   unfixed table, or a statistic), the checker applies only dimension checks, and
   refuses a relative tolerance about a target that it types as a level or in
   `degC` (the checker first types a swept axis in its first stated unit, then
-  checks the other swept units in combination), leaving exact-unit checks to run
-  time. A requirement, parameter or PDK quantity read alone keeps its file's
-  unit.
+  checks the other swept units in combination), leaving exact-unit checks to
+  planning and run time. A requirement, parameter or PDK quantity read alone
+  keeps its file's unit. When the target's checks are planned, a `between`,
+  `within` or `within_relative` (including over `each`, `every` or `sum`) whose
+  required operands have exact scalar units fixed by the target's files (`p()`,
+  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
+  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
+  non-population measures' declared fields (typed from each field's declared
+  unit, or `nm` for `ledare.Length`) and plain value formulas of those is
+  checked before anything simulates — both bounds for `between`, target and
+  tolerance for `within`, and target alone for `within_relative` (so
+  `within_relative` with a scalar target and a crossing fraction such as
+  `each(...)` is still checked). The exclusions — tables, keyed dicts, crossing
+  bounds, statistics and unset file fields — apply only to the operands each
+  rule needs. A plan refusal establishes a mismatch in those resolved bound
+  units before simulating (even if a run would have stopped earlier for another
+  reason before reaching that expectation), naming the source of any file,
+  sweep, layout or declared-field unit in parentheses (such as
+  `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
+  label as written (its template) rather than expanding `{}`. The same plan-time
+  refusal applies where bench tests and characterization scripts plan a spec's
+  tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a
+  run records cleanly, planning accepts. Every unit check that neither the
+  static checker nor planning makes — including required operands that read a
+  table, keyed dict, crossing bound, statistic or unset file field, `at_least`
+  and `at_most` runtime unit checks, and one-unit-per-label checks across
+  expectations or conditions — is deferred to recording after simulating, where
+  it is checked if the expectation is reached.
 
 ## Axes of the block's own
 

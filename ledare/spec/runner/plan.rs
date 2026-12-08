@@ -26,6 +26,7 @@ use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
 use crate::hooks::fixture_of;
+use crate::limit_units;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
 use crate::protocol;
 use crate::scope::{Messages, Scope, evaluated, evaluated_list, number_of};
@@ -224,11 +225,19 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         .pdk
         .as_option()
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
+    let mut planned_tests: Vec<(&Test, Vec<Condition>)> = Vec::with_capacity(tests.len());
     for test in tests {
         let expanded = spec_formulas
             .expanded(&test.conditions, &test.added, check.spec_file)
             .map_err(|why| vec![why])?;
         let conditions = resolve(&expanded, pdk).map_err(|why| vec![why])?;
+        planned_tests.push((test, conditions));
+    }
+    let limit_errors = limit_units::check_plan_limits(check, &planned_tests);
+    if !limit_errors.is_empty() {
+        return Err(limit_errors);
+    }
+    for (test, conditions) in &planned_tests {
         for (index, condition) in conditions.iter().enumerate() {
             for found in &test.measures {
                 planner.measure(test, index, condition, found);

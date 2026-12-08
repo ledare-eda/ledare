@@ -3490,6 +3490,71 @@ differences' dimension other than its own); a limit's dimension alone, as the
 checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and
 failed the run).
 
+**When a target's checks are planned (`spec_runner::plan::plan`),
+`ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
+`within_relative` expectation (including values wrapped in `each`, `every` or
+`sum`) whose required operands have exact scalar units fixed by the target's
+files, its planned sweeps, non-population measures' declared fields and plain
+value formulas of those, calling the three shared bound predicates in
+`ledare/spec/recording.rs` (`check_between_units`, `check_within_units`,
+`check_within_relative_target_unit`), and refuses a resolved bound-unit mismatch
+before anything simulates (even if a run might stop earlier for another reason
+before reaching that expectation); every unit check that neither the static
+checker nor planning makes is deferred to recording after simulating, where it
+runs if the expectation is reached.** The check runs once in `plan::plan` before
+any request is built (including in-process callers such as `data_run.calls`
+through `runner_extension.rs`), over the tests and resolved conditions that
+planning selects (`checked(spec, unsimulated, defers_layout)?.run`,
+`spec_formulas.expanded`, `resolve(&expanded, pdk)`), deduplicating each test's
+conditions by the unit tuple of only the swept axes read by that test's
+3-predicate limits so large sweeps pay once per distinct relevant axis-unit
+tuple. When any limit is refused, `plan::plan` returns the limit refusals alone
+before per-measure planning. An operand is eligible iff it is not a crossing
+bound (`!each`), converts with `spec_format::tree(bound, true)` with no
+statistics and every literal formula (including aliases of earlier literal
+formulas) substituted in place (matching `Formulas::in_place`; inside a formula
+definition itself, only earlier literal formulas bound above it are substituted,
+matching `Formulas::new`), every name resolves to an exact unit — a
+non-population measure's non-crossed figure is typed from its declared unit via
+`spec_format::read_path(..., Across::Never)` where that unit is not `"any"`
+(with `reading.length` resolved to `"nm"`, matching `scope::length_of`,
+independent of how the static checker types exact lengths), a plain value
+formula (`formula::Value::Expression` / `Held::Value`) resolved iteratively in
+written order (`0..spec.formulas.len()`, with no recursion across formulas,
+sparse caching of reached axis-independent formulas across the spec, and one
+reused sparse working map cleared per distinct axis signature for reached
+axis-dependent formulas so memory stays linear in the formulas read rather than
+`formulas × signatures`; `Held::Table`, `Held::Keyed`, `Held::Conditions`,
+`Held::Unset` and anything that reaches one are treated as `Unknown`), or a
+framework name (`p()`, `r()`, `pdk()`, `condition()`, `condition()["<axis>"]`,
+`layout()`, `process()`, `schematic()`) read through `Scope::named` on the same
+`Messages` and `BlockUnderTest` the run reads (unset or unreadable file fields
+are `Unknown`, never an error; `layout()` figures carry provenance since a
+`BlockUnderTest` can state them in units such as `um`) — and
+`quantity::evaluator::check(&tree, &units)` succeeds (a `check` error is
+`Unknown`). Eligibility applies only to the operands each rule needs: `between`
+requires both bounds known, `within` requires target and tolerance known, and
+`within_relative` requires target alone known (so `within_relative` with an
+eligible scalar target and a crossing fraction is still decided at plan);
+everything else is `Unknown` and deferred to recording if reached. Refusals
+report in spec order (test order, then expectation order, then first refusing
+condition order) with the spec's location (`expectation.place`), the shared
+predicate's exact message (naming the written label template under `each(...)`
+rather than expanding `{}`), and a parenthesized provenance note (such as
+`(r().min_dc_gain is in dB)`) for non-fixed sources, deduplicated across
+conditions. Nothing else is checked at plan time: no `at_least`/`at_most`, no
+label inventory, no one-unit-per-label pass, no collision detection, and no
+imitation of table/keyed selection, staging, aggregation or naming, so by
+construction — and verified by `plan_accepts_every_cleanly_recorded_run` in
+`ledare/spec/runner/report_tests.rs` — whenever the run records cleanly,
+planning accepts. *Rejected:* the re-typing pass of PR #305 (imitated the run's
+selection, staging, aggregation and naming; ten disagreements in two reviews);
+running `evaluation.rs` on fabricated results (results are not representative of
+extractions, value-dependent errors are not separable from unit refusals, and
+placeholder values can decide a unit outcome); leaving all of it to the run (34
+of 34 statically undecided `between`/`within`/`within_relative` limits in the
+repository are decidable at plan time by this narrow check).
+
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
 (ledare/spec/holds.proto) but its unset one, as a fixed value is a string, as
@@ -3577,10 +3642,11 @@ schematic beside its netlist, the protocol's `Annotated`, and a role kind of a
 schematic's device, for what one word reads).
 
 **A spec's expressions read the layout's coupling into a sensitive net,
-`layout().coupling["ibias"]`, a map by aggressor of the capacitance in F that
-the extracted block's wiring couples into the net, as dut's `coupling` gives it;
-and an expectation's value of the sum of several figures is `sum(...)` of one
-path across a collection, one measurement,
+`layout().coupling["ibias"]`, a map by aggressor of the capacitance that the
+extracted block's wiring couples into the net, as dut's `coupling` gives it
+(generated in F; a check uses the unit that the block under test states); and an
+expectation's value of the sum of several figures is `sum(...)` of one path
+across a collection, one measurement,
 `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`.**
 The mirror bank's spec bounds the coupling into its bias input from every
 aggressor, its Python's `sum(abs(c) for c in self.coupling("ibias").values())`.
