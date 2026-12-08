@@ -11189,9 +11189,19 @@ held to the joint's checks and its pin's contract, where today's rules drew
 11,272 of the 15,316, so none lost; the short wires of the two joins alone of
 gate straps and drains drawn past the reaching join, the gate straps' cells with
 no violation of the mandatory DRC before `finish`; and the lowering cases'
-scenarios, each drawn whichever join keeps. No block's expansion golden or
-layout golden changed (`//framework_tests/...` and the blocks' 31 layout golden
-tests), as no block has a pair in the band or the margin; the fixtures
+scenarios, each drawn whichever join keeps. One case fails either way round, by
+where the via stands and not by the rule: matched straps 260 nm apart on
+gf180mcuD, the keeping join stating `cuts = "two_x"`, and another strap beside
+it, where the lowering finds no room for the wide via and names the strap in its
+way ("native metal rules out every room for its cuts: ... obstructs the selected
+access lane"). Step 3's rule failed it with the strap beside the upper join, and
+this rule fails its mirror image, with the strap beside the lower one; without
+the stated `cuts`, or of unmarked straps, both draw. The user decided on
+2026-12-07 to keep the stops alone and accept it (review round 1 of #320, probed
+both ways round), rather than a second lowering with the other join keeping, or
+the stated `cuts` choosing the keeper. No block's expansion golden or layout
+golden changed (`//framework_tests/...` and the blocks' 31 layout golden tests),
+as no block has a pair in the band or the margin; the fixtures
 `gates_reached_diagram` and `drains_reached` redraw, the PMOS strap and the
 drain nearer the column keeping the via, and sign off again. *Rejected*
 (2026-12-07, each measured by the same sweeps and probes): the upper join always
