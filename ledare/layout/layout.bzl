@@ -111,6 +111,7 @@ reads them alike.""",
     fields = {
         "block": "The block's label, as LedareBlockInfo's `block`.",
         "circuit": "The File of the schematic's circuit, a binary Package.",
+        "declarations": "The File of the schematic's Declarations proto (name_<pdk>_declarations.binpb).",
         "pdk": "The process.",
         "pdk_info": "The `PdkInfo` provider of the circuit's process.",
     },

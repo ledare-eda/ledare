@@ -43,6 +43,13 @@ the block's `name`, also where that target is the one that fails to build
 for an unfinished block, or for a block without a spec, and this
 comes from `name_library`. A
 variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
+        "carries_forms": """Whether this target carries child forms of its own
+(`bool(child_forms)`): True only on a layoutless `ledare_variant` whose
+`child_forms` dict is non-empty; False on every other block and variant.""",
+        "child_forms": """Dict from a field of the block's children to the
+form in which this target simulates it (`"extracted"`, ...), as stated in
+`ledare_variant`'s `child_forms`; empty dict on every target that carries no
+forms.""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `info`, its own LedareBlockInfo, whole, from which
@@ -286,7 +293,7 @@ child's simulations, compiles or runner plans.""",
         "block": """The block's label, as its LedareBlockInfo's `block`, e.g.
 "//blocks/inverter:inverter".""",
         "carries_forms": """Whether this target states any child forms of its
-own (False until `child_forms` is introduced on layoutless variants).""",
+own (`info.carries_forms`).""",
         "children": """Dict from each field of this target's effective children
 (for a variant, its block's with its own `children` in their places, in
 `LedareBlockInfo.children` order) to that child's
@@ -364,3 +371,52 @@ def check_layout(info):
     """
     if not info.layout:
         fail("%s has no layout, a stick diagram or a procedural layout, to draw or check" % info.block)
+
+def format_child_forms(child_forms):
+    """Formats a `child_forms` dict stably for refusal messages."""
+    return ", ".join(["%s=%r" % (field, child_forms[field]) for field in sorted(child_forms)])
+
+def effective_child_block_under_test_files(label, info, base, children):
+    """Resolves and validates `info`'s effective children's `LedareBlockUnderTestFilesInfo`.
+
+    Merges `base`'s children (for a variant) with `children` (the target's own
+    declared children), then checks that the resulting fields and repository-
+    qualified labels match `info.children` exactly.
+
+    Args:
+      label: Label of the rule target calling this helper, for errors.
+      info: The block's or variant's LedareBlockInfo.
+      base: Optional target carrying `LedareBlockUnderTestFilesInfo` (the base
+        block's `<base>_block_under_test_files` for a variant, or None).
+      children: Dict from child field to target carrying
+        `LedareBlockUnderTestFilesInfo` (the target's own declared children).
+
+    Returns:
+      Dict from each field in `info.children` (in `info.children` order) to
+      its `LedareBlockUnderTestFilesInfo`.
+    """
+    found = dict(base[LedareBlockUnderTestFilesInfo].children) if base else {}
+    for field, target in children.items():
+        found[field] = target[LedareBlockUnderTestFilesInfo]
+    for field in found:
+        if field not in info.children:
+            fail("%s: unexpected block_under_test_files for unknown child field `%s` of %s" % (
+                label,
+                field,
+                info.block,
+            ))
+    for field, child in info.children.items():
+        if field not in found:
+            fail("%s: missing block_under_test_files for child `%s` (%s)" % (
+                label,
+                field,
+                child.info.block,
+            ))
+        if found[field].label != child.info.label:
+            fail("%s: child `%s`'s block_under_test_files is %s's, not %s's" % (
+                label,
+                field,
+                found[field].label,
+                child.info.label,
+            ))
+    return {field: found[field] for field in info.children}

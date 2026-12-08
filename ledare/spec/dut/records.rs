@@ -22,7 +22,9 @@
 
 #![deny(missing_docs)]
 
+use buffa::Message;
 use circuit_rust_proto::ledare::{Module, Package};
+use dut_rust_proto::ledare::dut::BlockUnderTest;
 
 pub mod block;
 pub mod coupling;
@@ -40,6 +42,26 @@ pub fn top_module(package: &Package) -> Result<&Module, String> {
         .iter()
         .find(|m| m.name == package.top)
         .ok_or_else(|| format!("package has no top module {}", package.top))
+}
+
+/// Encodes `message` deterministically in ascending field-number order,
+/// matching Python protobuf (upb) byte for byte: buffa writes fields 1..=14,
+/// [`coupling::coupling_field_bytes`] writes field 15 in upb's map key order,
+/// and buffa writes fields 17..=18.
+#[must_use]
+pub fn encode_block_under_test(mut message: BlockUnderTest) -> Vec<u8> {
+    let coupling = std::mem::take(&mut message.coupling);
+    let facts = std::mem::take(&mut message.facts);
+    let taken = std::mem::take(&mut message.taken);
+    let mut out = message.encode_to_vec();
+    out.extend_from_slice(&coupling::coupling_field_bytes(&coupling));
+    let tail = BlockUnderTest {
+        facts,
+        taken,
+        ..Default::default()
+    };
+    out.extend_from_slice(&tail.encode_to_vec());
+    out
 }
 
 #[cfg(test)]

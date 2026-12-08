@@ -275,6 +275,54 @@ no_judging_test(
     actions = [":block_under_test"],
 )
 
+# Splices stated extracted children's `BlockUnderTest` circuits into a
+# layoutless variant's schematic `BlockUnderTest` (proposals/child_forms.md,
+# "The splice").
+rust_binary(
+    name = "splice",
+    srcs = [
+        "splice.rs",
+        "splice_tests.rs",
+    ],
+    crate_root = "splice.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":records_rust",
+        "//ledare:build_decode_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/params:cli_rust",
+        "//ledare/params:params_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/runner:dut_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "splice_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":splice",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+    ],
+)
+
+no_judging_test(
+    name = "splice_judging_imports_test",
+    size = "small",
+    actions = [":splice"],
+)
+
 # End-to-end integration tests of `block_under_test`'s places and units with
 # the deck compiler and ngspice: captured operating-point listing joined to
 # extracted fingers, and interleaved parallel passive multipliers keeping

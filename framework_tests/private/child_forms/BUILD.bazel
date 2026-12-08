@@ -1,0 +1,222 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Dual-PDK (`sky130A` and `gf180mcuD`) specimens exercising Step 4 of
+# `docs/proposals/child_forms.md`:
+#
+# 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
+#    both stages extracted and its own verification adding a Monte Carlo test
+#    on the `cycling` fixture (`driver(dut(), child = "X1")`) plus an
+#    operating-point check.
+# 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
+#    `//blocks/buffer` with `buffer` extracted, whose bench probes internal net
+#    `DUT.XBUF.mid`.
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//blocks:pdks.bzl", "PDKS")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load(":pool_inspect.bzl", "pool_inspection")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# --- Specimen 1: buffer with both stages extracted ---
+
+ledare_verification(
+    name = "buffer_stages_extracted_verification",
+    bench = "buffer_stages_extracted.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:operating_point",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.buffer.BufferParameters",
+    requirements_message = "blocks.buffer.BufferRequirements",
+    spec = "buffer_stages_extracted.spec",
+    deps = ["//blocks/buffer:buffer_proto"],
+)
+
+ledare_variant(
+    name = "buffer_stages_extracted",
+    block = "//blocks/buffer",
+    child_forms = {
+        "first": "extracted",
+        "second": "extracted",
+    },
+    layout = False,
+    processes = _PDKS,
+    verification = ":buffer_stages_extracted_verification",
+)
+
+# --- Specimen 2: layoutless parent of //blocks/buffer with buffer extracted ---
+
+proto_library(
+    name = "buffer_parent_proto",
+    srcs = ["buffer_parent.proto"],
+    deps = [
+        "//blocks/buffer:buffer_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "buffer_parent_py_pb2",
+    deps = [":buffer_parent_proto"],
+)
+
+ledare_verification(
+    name = "buffer_parent_verification",
+    bench = "buffer_parent.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "framework_tests.private.child_forms.BufferParentParameters",
+    requirements_message = "framework_tests.private.child_forms.BufferParentRequirements",
+    spec = "buffer_parent.spec",
+    deps = [":buffer_parent_proto"],
+)
+
+ledare_block(
+    name = "buffer_parent",
+    srcs = [],
+    children = {"buffer": "//blocks/buffer"},
+    parameters_message = "framework_tests.private.child_forms.BufferParentParameters",
+    pdks = PDKS,
+    processes = _PDKS,
+    requirements_files = {pdk: "buffer_parent_reqs.txtpb" for pdk in _PDKS},
+    schematic = "buffer_parent.schi.star",
+    verification = ":buffer_parent_verification",
+    deps = [
+        ":buffer_parent_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "buffer_parent_extracted",
+    block = ":buffer_parent",
+    child_forms = {"buffer": "extracted"},
+    layout = False,
+    processes = _PDKS,
+)
+
+# --- Inspection targets & binary reports for specimens_test ---
+
+[
+    (
+        pool_inspection(
+            name = "buffer_stages_extracted_%s_inspection" % pdk,
+            pool = ":buffer_stages_extracted_%s_simulations" % pdk,
+        ),
+        binary_proto(
+            name = "buffer_stages_extracted_%s_report_binpb" % pdk,
+            src = ":buffer_stages_extracted_%s_report" % pdk,
+            out = "buffer_stages_extracted_%s_report.binpb" % pdk,
+            message = "ledare.SpecReport",
+            proto = "//ledare/spec:spec_report_proto",
+        ),
+        pool_inspection(
+            name = "buffer_parent_extracted_%s_inspection" % pdk,
+            pool = ":buffer_parent_extracted_%s_simulations" % pdk,
+        ),
+        binary_proto(
+            name = "buffer_parent_extracted_%s_report_binpb" % pdk,
+            src = ":buffer_parent_extracted_%s_report" % pdk,
+            out = "buffer_parent_extracted_%s_report.binpb" % pdk,
+            message = "ledare.SpecReport",
+            proto = "//ledare/spec:spec_report_proto",
+        ),
+        pool_inspection(
+            name = "inverter_%s_postlayout_inspection" % pdk,
+            pool = "//blocks/inverter:inverter_%s_postlayout_simulations" % pdk,
+        ),
+        pool_inspection(
+            name = "inverter_x3_%s_postlayout_inspection" % pdk,
+            pool = "//blocks/buffer:inverter_x3_%s_postlayout_simulations" % pdk,
+        ),
+        pool_inspection(
+            name = "buffer_%s_postlayout_inspection" % pdk,
+            pool = "//blocks/buffer:buffer_%s_postlayout_simulations" % pdk,
+        ),
+    )
+    for pdk in _PDKS
+]
+
+# Verifies both specimens on both PDKs against Step 4's acceptance criteria:
+# report records and summary wording, gf180mcuD stress read-back, line-for-line
+# nominal subcircuit match against children's post-layout decks, Monte Carlo
+# per-placement cloning and disjoint mismatch parameters on XDRIVER + DUT,
+# internal net probing (DUT.XBUF.mid), and operating-point device join.
+rust_test(
+    name = "specimens_test",
+    size = "small",
+    srcs = ["specimens_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":buffer_%s_postlayout_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_report_binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_report_binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":inverter_%s_postlayout_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":inverter_x3_%s_postlayout_inspection" % pdk
+        for pdk in _PDKS
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BUFFER_GF180MCUD_POOL": "$(rlocationpath :buffer_gf180mcuD_postlayout_inspection)",
+        "BUFFER_PARENT_GF180MCUD_POOL": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_inspection)",
+        "BUFFER_PARENT_GF180MCUD_REPORT": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_report_binpb)",
+        "BUFFER_PARENT_SKY130A_POOL": "$(rlocationpath :buffer_parent_extracted_sky130A_inspection)",
+        "BUFFER_PARENT_SKY130A_REPORT": "$(rlocationpath :buffer_parent_extracted_sky130A_report_binpb)",
+        "BUFFER_SKY130A_POOL": "$(rlocationpath :buffer_sky130A_postlayout_inspection)",
+        "BUFFER_STAGES_GF180MCUD_POOL": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_inspection)",
+        "BUFFER_STAGES_GF180MCUD_REPORT": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_report_binpb)",
+        "BUFFER_STAGES_SKY130A_POOL": "$(rlocationpath :buffer_stages_extracted_sky130A_inspection)",
+        "BUFFER_STAGES_SKY130A_REPORT": "$(rlocationpath :buffer_stages_extracted_sky130A_report_binpb)",
+        "INVERTER_GF180MCUD_POOL": "$(rlocationpath :inverter_gf180mcuD_postlayout_inspection)",
+        "INVERTER_SKY130A_POOL": "$(rlocationpath :inverter_sky130A_postlayout_inspection)",
+        "INVERTER_X3_GF180MCUD_POOL": "$(rlocationpath :inverter_x3_gf180mcuD_postlayout_inspection)",
+        "INVERTER_X3_SKY130A_POOL": "$(rlocationpath :inverter_x3_sky130A_postlayout_inspection)",
+    },
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/spec:reading_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:dut_rust_proto",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "//ledare/view/spec:bench_view_library",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

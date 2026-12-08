@@ -33,6 +33,7 @@ package(
 proto_library(
     name = "sized_proto",
     srcs = ["sized.proto"],
+    visibility = ["//ledare/tests/child_forms_test:__pkg__"],
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
@@ -44,6 +45,7 @@ py_proto_library(
     name = "sized_py_pb2",
     visibility = [
         "//ledare:__pkg__",
+        "//ledare/tests/child_forms_test:__pkg__",
         "//ledare/tests/variant_test:__subpackages__",
     ],
     deps = [":sized_proto"],
@@ -85,7 +87,10 @@ ledare_block(
     # from its block (sized_wide_block_info_test in ./elsewhere).
     simulation_stages = 3,
     verification = ":sized_verification",
-    visibility = ["//ledare/tests/variant_test:__subpackages__"],
+    visibility = [
+        "//ledare/tests/child_forms_test:__pkg__",
+        "//ledare/tests/variant_test:__subpackages__",
+    ],
     deps = [
         ":sized_py_pb2",
         "//ledare/quantity",
@@ -460,7 +465,10 @@ fixture_variant(
     layout = False,
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulation_stages = 3,
-    visibility = ["//ledare/tests/known_failure_test:__pkg__"],
+    visibility = [
+        "//ledare/tests/child_forms_test:__pkg__",
+        "//ledare/tests/known_failure_test:__pkg__",
+    ],
 )
 
 block_info_test(

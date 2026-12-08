@@ -2429,6 +2429,41 @@ test, as it has no sources.
   every package, until it does. A layout added to a block breaks none: its
   variants without a layout stay so until each drops `layout = False`.
 
+- **Its children's forms.** A layoutless variant (`layout = False`) may also
+  state `child_forms`, a dict from child field name to `"extracted"`, to
+  simulate selected children with the netlists extracted from their own layouts
+  while the parent itself remains a schematic without a drawn layout:
+
+  ```python
+  ledare_variant(
+      name = "buffer_stages_extracted",
+      block = "//blocks/buffer",
+      layout = False,
+      processes = _PDKS,
+      child_forms = {
+          "first": "extracted",
+          "second": "extracted",
+      },
+  )
+  ```
+
+  Each stated child must exist in the block's `children` (or the variant's own
+  `children` override) and have a layout, a spec, and passing LVS on every
+  process of the variant; any child left out of `child_forms` stays its plain
+  schematic, and only top-level instances of the stated fields are swapped.
+  `child_forms` is not inherited: a variant of a target that carries
+  `child_forms` must state its own `child_forms` explicitly (repeating the
+  fields, or passing `child_forms = {}` to return to a plain schematic).
+  `child_forms` is refused on a variant with a layout, on unknown fields, with
+  `"schematic"` on a child that carries no forms (omit the field instead), on
+  `ledare_sweep`, and on a child that itself carries `child_forms`. The check's
+  report stays `SCHEMATIC` (the wiring between the parent's children is not
+  drawn), records each child's form, module, and passing LVS cell and GDS hash
+  in `child_forms` and `resting`, prints those lines in the spec test's summary,
+  and attributes any extracted diffusion stress on the children's devices to
+  those children's exceptions files. Its circuit-only sign-off and children
+  tests remain on the plain schematic.
+
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and
 leave the rest to sweeps.
@@ -2552,7 +2587,14 @@ ledare_block(
 ```
 
 A block with a layout places its children's cells, so each child must have a
-layout too; the build fails, naming the child, for one without.
+layout too; the build fails, naming the child, for one without. Before a parent
+has a layout of its own — or for a parent that is never laid out — a layoutless
+variant (`layout = False`) can still simulate selected laid-out children with
+their extracted netlists by setting
+`child_forms = {"<field>": "extracted", ...}` (see "Its children's forms" under
+[Variants](#variants)); the wiring between the parent's children remains
+undrawn, and the report and spec summary record each child's form and LVS
+identity.
 
 The parent's targets read more of a child than its target: what the child's own
 macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,

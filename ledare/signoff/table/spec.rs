@@ -50,6 +50,14 @@ mod tests;
 /// package's ..."`, while preserving Ledare's own diffusion-spreading resistance
 /// phrase (`"with Ledare's rough estimate of the diffusion's resistance where ..."`).
 fn normalize_netlist_resting(raw: &str) -> String {
+    if let Some((prefix, rest)) = raw.split_once(": ")
+        && !prefix.is_empty()
+        && prefix
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    {
+        return format!("{prefix}: {}", normalize_netlist_resting(rest));
+    }
     if raw.starts_with("with Ledare's rough estimate of the diffusion's resistance where ") {
         return raw.to_string();
     }
@@ -632,6 +640,65 @@ fn stressed_sentence(chosen: &ChosenStress, listed: &Listed) -> Sentence {
     } else {
         format!("its {} extracted fingers", chosen.fingers)
     };
+    if !chosen.children.is_empty() {
+        let targets: Vec<String> = chosen.children.iter().map(|target| code(target)).collect();
+        let children = and(&targets);
+        let many = chosen.children.len() > 1;
+        let place = if many {
+            format!("In extracted children {children}")
+        } else {
+            format!("In extracted child {children}")
+        };
+        let own = if many {
+            "the children's own scale"
+        } else {
+            "the child's own scale"
+        };
+        let (does, reason, kind) = if chosen.declined {
+            (
+                format!(
+                    "{fingers} {} left without {estimate}",
+                    if one { "is" } else { "are" }
+                ),
+                if many {
+                    format!("The exceptions files of {children} decline it")
+                } else {
+                    format!("{children}'s exceptions file declines it")
+                },
+                estimate_note::Kind::DECLINED,
+            )
+        } else {
+            (
+                format!(
+                    "{fingers} {} {own}, {} times the coefficients of {estimate}",
+                    if one { "takes" } else { "take" },
+                    format_g(chosen.own_scale)
+                ),
+                if many {
+                    format!("The exceptions files of {children} give that scale")
+                } else {
+                    format!("{children}'s exceptions file gives that scale")
+                },
+                estimate_note::Kind::GIVEN,
+            )
+        };
+        let words = if chosen.fingers == 0 {
+            format!(
+                "No extracted finger is of the classes of {firmness} of the {}. {reason}",
+                chosen.phrase
+            )
+        } else {
+            format!("{place}, {does}. {reason}")
+        };
+        return sentence(
+            words,
+            EstimateNote {
+                estimate: chosen.estimate.clone(),
+                kind: kind.into(),
+                ..EstimateNote::default()
+            },
+        );
+    }
     let (does, call, kind) = if chosen.declined {
         (
             format!(

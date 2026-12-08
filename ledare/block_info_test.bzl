@@ -21,6 +21,8 @@ def _block_info_test_impl(ctx):
     target = analysistest.target_under_test(env)
     info = target[LedareBlockInfo]
     asserts.equals(env, ctx.attr.block, info.block)
+    asserts.equals(env, ctx.attr.carries_forms, info.carries_forms)
+    asserts.equals(env, ctx.attr.child_forms, info.child_forms)
     asserts.equals(
         env,
         {field: "//%s:%s" % (target.label.package, target.label.name) for field, target in ctx.attr.children.items()},
@@ -184,6 +186,8 @@ block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
         "block": attr.string(mandatory = True),
+        "carries_forms": attr.bool(default = False),
+        "child_forms": attr.string_dict(),
         # Dict from a field to its child's target, for a parent, whose
         # LedareBlockInfo the parent's child holds.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
