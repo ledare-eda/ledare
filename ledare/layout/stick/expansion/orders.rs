@@ -37,10 +37,12 @@
 //! - **An outer column across neighbouring frames** ([`Expander::interframe_orders`]):
 //!   a column written after its frame's last `right_end` left of every band of
 //!   the next frame, a band left of every column written before the next
-//!   frame's first `left_end` (each skipping a rail or passive body rail taken
-//!   on to the column beyond its end), and each such right-outer column left
-//!   of each such left-outer column of the next frame that shares its own run
-//!   metal layer, on that layer (skipping pairs already joined on it).
+//!   frame's first `left_end` (each skipping columns anchored into another
+//!   frame's band on that side by `over` or mixed-frame brackets, and skipping
+//!   a rail or passive body rail taken on to the column beyond its end), and
+//!   each such right-outer column left of each such left-outer column of the
+//!   next frame that shares its own run metal layer, on that layer (skipping
+//!   pairs already joined on it).
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
@@ -127,7 +129,8 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ColumnsEntry, ContactSet, Def, Edge, Id, Statement, StatementKind,
+    Against, Bound, ColumnsEntry, ContactSet, Def, Edge, Id, Item, Join, Statement, StatementKind,
+    StrapJoin,
 };
 
 use super::stations::line_of_via;
@@ -674,8 +677,11 @@ impl<'a> Expander<'a> {
     /// Adds an order of `items` in `direction` on `layers`, every layer
     /// where empty, named after its label and its items; once, as a row of
     /// resistors and its body, two bands, are one row's bound. Of two that
-    /// name the same items on the same layers, the one that holds their
-    /// pads too (not `own`) keeps, with its label and its provenance.
+    /// name the same items in the same direction, one that covers every layer
+    /// of the other and is at least as strong (`!own` covers `own`) keeps,
+    /// with its label and its provenance. Where neither subsumes the other and
+    /// the base name is already held by an order on different layers, the name
+    /// appends the layer list so both coexist.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn order(
         &mut self,
@@ -687,20 +693,48 @@ impl<'a> Expander<'a> {
         range: Span,
         what: String,
     ) {
+        let covers = |wide: &[String], narrow: &[String]| {
+            wide.is_empty() || (!narrow.is_empty() && narrow.iter().all(|l| wide.contains(l)))
+        };
         let direction = EnumValue::from(direction);
-        let same = self.graph.orders.iter().position(|o| {
-            o.direction == direction && o.items[..] == items[..] && o.layers == layers
-        });
-        if let Some(at) = same {
-            if own || !self.graph.orders[at].own {
-                return;
-            }
-            // The stronger order replaces the weaker, whose name goes.
-            let weaker = self.graph.orders.remove(at);
-            self.orders.retain(|o| o.name != weaker.name);
-            self.names.remove(&weaker.name);
+        if self.graph.orders.iter().any(|o| {
+            o.direction == direction
+                && o.items[..] == items[..]
+                && covers(&o.layers, layers)
+                && (own || !o.own)
+        }) {
+            return;
         }
-        let name = format!("{label}/{}/{}", items[0], items[1]);
+        // Any weaker order subsumed by this one goes, freeing its name.
+        let mut removed = Vec::new();
+        self.graph.orders.retain(|o| {
+            let weaker = o.direction == direction
+                && o.items[..] == items[..]
+                && covers(layers, &o.layers)
+                && (!own || o.own);
+            if weaker {
+                removed.push(o.name.clone());
+            }
+            !weaker
+        });
+        for name in removed {
+            self.orders.retain(|o| o.name != name);
+            self.names.remove(&name);
+        }
+        let base_name = format!("{label}/{}/{}", items[0], items[1]);
+        let name = if self.names.contains_key(&base_name)
+            && self.graph.orders.iter().any(|o| {
+                o.name == base_name && o.direction == direction && o.items[..] == items[..]
+            }) {
+            let suffix = if layers.is_empty() {
+                "all".to_string()
+            } else {
+                layers.join(",")
+            };
+            format!("{base_name}/{suffix}")
+        } else {
+            base_name
+        };
         if !self.claim(&name, range) {
             return;
         }
@@ -1663,6 +1697,85 @@ impl<'a> Expander<'a> {
         let mut outer_l: Vec<Vec<Id>> = Vec::with_capacity(n);
         let mut outer_r: Vec<Vec<Id>> = Vec::with_capacity(n);
         let mut bands: Vec<Vec<Id>> = Vec::with_capacity(n);
+        // Columns anchored into another frame's band by `over` or by
+        // mixed-frame brackets may stand within that band's ends rather than
+        // in the gap between frames; exclude them on that side.
+        let mut bracket_left: BTreeSet<Id> = BTreeSet::new();
+        let mut bracket_right: BTreeSet<Id> = BTreeSet::new();
+        let mut record_cross_frame = |col: Id, band: Id| {
+            let (Some(&(col_f, _)), Some(&(band_f, _))) =
+                (self.lines.column.get(&col), self.lines.at.get(&band))
+            else {
+                return;
+            };
+            if band_f > col_f {
+                bracket_right.insert(col);
+            } else if band_f < col_f {
+                bracket_left.insert(col);
+            }
+        };
+        for &frame_id in &variant.frames {
+            for entry in &variant.frame(frame_id).columns {
+                if let ColumnsEntry::Column(col) = entry
+                    && let Some(over) = &variant.column(*col).over
+                {
+                    record_cross_frame(*col, over.of.band);
+                }
+            }
+        }
+        for thing in &variant.things {
+            let Def::Wire(wire) = &thing.def else {
+                continue;
+            };
+            for item in &wire.joins {
+                let Item::Group(group) = item else {
+                    continue;
+                };
+                let mut cols = Vec::new();
+                let mut group_bands = Vec::new();
+                for join in group {
+                    match join {
+                        Join::Via(via) => cols.push(variant.via(*via).column),
+                        Join::Contacts(c) => group_bands.push(c.of.band),
+                        Join::Gate(g) => group_bands.push(g.of.band),
+                        Join::End(_) => {}
+                    }
+                }
+                for &col in &cols {
+                    for &band in &group_bands {
+                        record_cross_frame(col, band);
+                    }
+                }
+            }
+        }
+        let all_straps = variant.straps.iter().chain(
+            variant
+                .frames
+                .iter()
+                .flat_map(|&fid| variant.frame(fid).straps.iter()),
+        );
+        for strap in all_straps {
+            for item in &strap.joins {
+                let Item::Group(group) = item else {
+                    continue;
+                };
+                let mut cols = Vec::new();
+                let mut group_bands = Vec::new();
+                for join in group {
+                    match join {
+                        StrapJoin::Via(via) => cols.push(variant.via(*via).column),
+                        StrapJoin::Contacts(c) => group_bands.push(c.of.band),
+                        StrapJoin::Gate(g) => group_bands.push(g.of.band),
+                        StrapJoin::Rail(l) => group_bands.push(l.rail),
+                    }
+                }
+                for &col in &cols {
+                    for &band in &group_bands {
+                        record_cross_frame(col, band);
+                    }
+                }
+            }
+        }
         for &frame_id in &variant.frames {
             let frame = variant.frame(frame_id);
             let cols = &frame.columns;
@@ -1678,7 +1791,7 @@ impl<'a> Expander<'a> {
                 cols[..first_left]
                     .iter()
                     .filter_map(|e| match e {
-                        ColumnsEntry::Column(id) => Some(*id),
+                        ColumnsEntry::Column(id) if !bracket_left.contains(id) => Some(*id),
                         _ => None,
                     })
                     .collect(),
@@ -1687,7 +1800,7 @@ impl<'a> Expander<'a> {
                 cols[after_right..]
                     .iter()
                     .filter_map(|e| match e {
-                        ColumnsEntry::Column(id) => Some(*id),
+                        ColumnsEntry::Column(id) if !bracket_right.contains(id) => Some(*id),
                         _ => None,
                     })
                     .collect(),

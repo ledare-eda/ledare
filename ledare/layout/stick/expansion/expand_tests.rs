@@ -6301,3 +6301,187 @@ fn interframe_outer_column_orders_and_exclusions() {
     // Joined only on `m2`: `m3` run and `m2->m3` via pad are not joined on `m3`.
     assert!(has("left_of(r_diff, l_diff)", Some("m3")));
 }
+
+#[test]
+fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
+    // Link A1 + Link B: a right-outer column anchored over a band of the next
+    // frame via `over` and mixed-frame brackets stands inside that band and
+    // must not receive `left_of(a, r)`, `left_of(a, g1)`, or `left_of(a, b)`.
+    let link_a1_over = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, g0),
+                right_end(pair, g0),
+                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+            ],
+            rows = [
+                t_up := track(
+                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), a], layer = \"m3\"),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                g0 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                b := column(\"outn\", layer = \"m4\", to = \"top\"),
+                left_end(r, r_body, g1),
+                right_end(r, r_body, g1),
+            ],
+            rows = [
+                t_b := track(wire(\"outn\", b, to = \"right\", layer = \"m4\")),
+                r := resistors(\"R1\", r_body := rail(\"vss\"), tap = \"down\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+)
+";
+    let exp = expanded(link_a1_over)
+        .unwrap_or_else(|errs| panic!("mixed-frame over (Link A1) should expand: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    assert!(
+        !graph.orders.iter().any(|o| matches!(
+            o.label.as_str(),
+            "left_of(a, r)" | "left_of(a, g1)" | "left_of(a, b)"
+        )),
+        "Link A1/B must skip column anchored into next frame, got {:?}",
+        graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
+    );
+    // `b` is still an ordinary left-outer column of frame 1, so Link A2 keeps
+    // ordering frame 0's bands left of `b`.
+    assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
+
+    // Link A2 + Link B mirror: a left-outer column of frame 1 anchored over a
+    // band of frame 0 via `over` and mixed-frame brackets must not receive
+    // `left_of(pair, b)`, `left_of(g0, b)`, or `left_of(a, b)`.
+    let link_a2_over = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, g0),
+                right_end(pair, g0),
+                a := column(\"outn\", layer = \"m4\", to = \"top\"),
+            ],
+            rows = [
+                t_a := track(wire(\"outn\", a, to = \"left\", layer = \"m4\")),
+                t_up := track(
+                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), b], layer = \"m3\"),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                g0 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                b := column(\"outp\", layer = \"m4\", over = contact_set(pair, \"outp\")),
+                left_end(r, r_body, g1),
+                right_end(r, r_body, g1),
+            ],
+            rows = [
+                r := resistors(\"R1\", r_body := rail(\"vss\"), tap = \"down\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"bottom\",
+)
+";
+    let exp = expanded(link_a2_over)
+        .unwrap_or_else(|errs| panic!("mixed-frame over (Link A2) should expand: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    assert!(
+        !graph.orders.iter().any(|o| matches!(
+            o.label.as_str(),
+            "left_of(pair, b)" | "left_of(g0, b)" | "left_of(a, b)"
+        )),
+        "Link A2/B must skip column anchored into previous frame, got {:?}",
+        graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
+    );
+    // `a` is still an ordinary right-outer column of frame 0, so Link A1 keeps
+    // ordering `a` left of frame 1's bands.
+    assert!(graph.orders.iter().any(|o| o.label == "left_of(a, r)"));
+}
+
+#[test]
+fn interframe_explicit_left_of_replaces_or_coexists_with_bound_order() {
+    // Explicit `left_of(a, b)` agreeing with the frame order on two single-
+    // station `m3` columns (each a via `m2 -> m3`) must replace Link B's weaker
+    // `m3`-only `own` order without a duplicate-name failure, while explicit
+    // `left_of(c, d, layers = ["m2"])` coexists with Link B's `m3`-only order.
+    let diagram = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, g0),
+                right_end(tail, g0),
+                a := column(\"outn\"),
+                c := column(\"vss\"),
+            ],
+            rows = [
+                t0 := track(wire(\"outn\", a, to = \"left\")),
+                tail := row(\"M0\", sd = \"up\"),
+                g0 := rail(\"vss\", c),
+            ],
+        ),
+        frame(
+            columns = [
+                b := column(\"outp\"),
+                d := column(\"vdd\"),
+                left_end(pair, g1),
+                right_end(pair, g1),
+            ],
+            rows = [
+                t1 := track(wire(\"outp\", b, to = \"right\")),
+                t2 := track(wire(\"vdd\", d, to = \"right\")),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        left_of(a, b),
+        left_of(c, d, layers = [\"m2\"]),
+    ],
+)
+";
+    let exp = expanded(diagram)
+        .unwrap_or_else(|errs| panic!("agreeing explicit left_of must expand: {errs:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().expect("graph");
+    let ab_orders: Vec<_> = graph
+        .orders
+        .iter()
+        .filter(|o| o.label == "left_of(a, b)")
+        .collect();
+    assert_eq!(
+        ab_orders.len(),
+        1,
+        "expected 1 left_of(a, b), got {ab_orders:?}"
+    );
+    assert!(!ab_orders[0].own);
+    assert_eq!(
+        ab_orders[0].layers,
+        vec!["m2".to_string(), "m3".to_string()]
+    );
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| { o.label == "left_of(c, d)" && o.layers == vec!["m3".to_string()] && o.own }),
+        "Link B m3-only order for (c, d) must stay alongside explicit m2-only left_of"
+    );
+    assert!(
+        graph.orders.iter().any(|o| {
+            o.label == "left_of(c, d, layers = [\"m2\"])"
+                && o.layers == vec!["m2".to_string()]
+                && !o.own
+        }),
+        "explicit m2-only left_of(c, d) must coexist with Link B"
+    );
+}
