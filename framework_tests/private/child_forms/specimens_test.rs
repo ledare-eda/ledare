@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Dual-PDK (`sky130A` and `gf180mcuD`) verification of the Steps 4 and 6
-//! `child_forms` specimens (`docs/proposals/child_forms.md`):
+//! `child_forms` specimens (`docs/proposals/done/child_forms.md`):
 //!
 //! 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
 //!    `child_forms = {"first": "extracted", "second": "extracted"}` and its own

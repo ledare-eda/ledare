@@ -6,12 +6,12 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: the block under test built in Rust
 
 Status: done on 2026-12-08. Proposed on 2026-12-07, at the user's request,
-together with [child_forms.md](../child_forms.md), and revised the same day
-after five reviews of #288. On 2026-12-07 the user decided to build it,
-reopening [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s Decided 3
-for the block under test, dropped the determinism case, chose a `.txtpb` data
-file for the gradients, and chose running the Rust binary as a subprocess for
-the remaining Python callers in step 3
+together with [child_forms.md](child_forms.md), and revised the same day after
+five reviews of #288. On 2026-12-07 the user decided to build it, reopening
+[cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s Decided 3 for the
+block under test, dropped the determinism case, chose a `.txtpb` data file for
+the gradients, and chose running the Rust binary as a subprocess for the
+remaining Python callers in step 3
 ([The user's decisions](#the-users-decisions)). All steps are done: step 1 (all
 588 runnable parity tests byte-equal, with no variant circuit difference), step
 2 (the switch, #313), step 3 (the callers, the tests and the deletion), step 4a

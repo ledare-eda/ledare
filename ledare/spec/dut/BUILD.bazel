@@ -276,7 +276,7 @@ no_judging_test(
 )
 
 # Splices stated extracted children's `BlockUnderTest` circuits into a
-# layoutless variant's schematic `BlockUnderTest` (proposals/child_forms.md,
+# layoutless variant's schematic `BlockUnderTest` (proposals/done/child_forms.md,
 # "The splice").
 rust_binary(
     name = "splice",

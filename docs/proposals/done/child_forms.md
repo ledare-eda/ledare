@@ -5,28 +5,30 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a parent simulated with its children as laid out
 
-Status: proposed on 2026-12-07, from two downstream reports and a discussion
-with the user that day ([The user's direction](#the-users-direction)), and
-revised the same day after five reviews of #288, which read the simulator's side
+Status: done on 2026-12-08 (steps 1–6 landed; conditional step 7 deferred to a
+separate proposal if downstream timing ever warrants it). Proposed on
+2026-12-07, from two downstream reports and a discussion with the user that day
+([The user's direction](#the-users-direction)), and revised the same day after
+five reviews of #288, which read the simulator's side
 ([Where the code stands](#where-the-code-stands)). On 2026-12-08, Step 1's
 repository experiments ran on real blocks (downstream SAR ADC timing remains
-pending), Step 2 was implemented in `ledare/toolbox/ngspice/compile`, Step 3
-added `<name>_block_under_test_files` and `LedareBlockUnderTestFilesInfo` in
-`ledare/block_info.bzl` and `ledare/ledare.bzl`, Step 4 landed the `child_forms`
-attribute on layoutless `ledare_variant`, the pure-Rust splice program
-(`//ledare/spec/dut:splice`), report/summary/table wording, Starlark refusal
-tests, and the two dual-PDK specimens in `framework_tests/private/child_forms`,
-Step 5 added the `Children` toggle, recursive expandable box, schematic-instance
-badges, and plain-text summary in `ledare/view/spec`, and Step 6 landed nested
-`"schematic"` child forms for form-carrying children with recursive splicing,
-Starlark tests, and the three-level dual-PDK specimen (including verification
-view and summary coverage) in `framework_tests/private/child_forms`; only
-conditional Step 7 remains unbuilt ([Steps](#steps); [Open](#open), 1). It does
-not wait on
-[done/block_under_test_in_rust.md](done/block_under_test_in_rust.md), written
-the same day ([The splice](#the-splice)). The figures of this repository are of
-main `8d3e1dd98`; those of the downstream repository were read there on
-2026-12-07, at its pin of Ledare, `35571c24d`, and not by this proposal's author
+unmeasured), Step 2 was implemented in `ledare/toolbox/ngspice/compile` (#321),
+Step 3 added `<name>_block_under_test_files` and `LedareBlockUnderTestFilesInfo`
+in `ledare/block_info.bzl` and `ledare/ledare.bzl` (#322), Step 4 landed the
+`child_forms` attribute on layoutless `ledare_variant`, the pure-Rust splice
+program (`//ledare/spec/dut:splice`), report/summary/table wording, Starlark
+refusal tests, and the two dual-PDK specimens in
+`framework_tests/private/child_forms` (#323), Step 5 added the `Children`
+toggle, recursive expandable box, schematic-instance badges, and plain-text
+summary in `ledare/view/spec` (#324), and Step 6 landed nested `"schematic"`
+child forms for form-carrying children with recursive splicing, Starlark tests,
+and the three-level dual-PDK specimen (including verification view and summary
+coverage) in `framework_tests/private/child_forms` (#326); conditional Step 7
+(the reduced form) is deferred ([Steps](#steps); [Open](#open), 1). It did not
+wait on [block_under_test_in_rust.md](block_under_test_in_rust.md), written the
+same day ([The splice](#the-splice)). The figures of this repository are of main
+`8d3e1dd98`; those of the downstream repository were read there on 2026-12-07,
+at its pin of Ledare, `35571c24d`, and not by this proposal's author
 ([Not measured](#not-measured)).
 
 A block that places other blocks is simulated before its own layout with every
@@ -608,9 +610,9 @@ network, good for gain and power and approximate for 12-bit settling.
    stress read-back. Every existing netlist written from valid input annotations
    when no `Cards` module is placed more than once under Monte Carlo remains
    byte-for-byte identical. Durable decision recorded in
-   [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#netlists)
+   [netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#netlists)
    and
-   [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator).
+   [ledare/toolbox/ngspice/docs/decisions.md](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator).
 
 3. **A block's files reach its parents** *(done on 2026-12-08)*. Added
    `LedareBlockUnderTestFilesInfo` (`ledare/block_info.bzl`) and the `testonly`,
@@ -631,7 +633,7 @@ network, good for gain and power and approximate for 12-bit settling.
    analysis and decoded-proto tests in `framework_tests/private`, and
    `bazel aquery` artifact-closure checks on `//blocks/inverter` and
    `//blocks/buffer`. No existing check changes. Durable decision recorded in
-   [specs.md](../internal/decisions/specs.md#the-runner).
+   [specs.md](../../internal/decisions/specs.md#the-runner).
 
 4. **The attribute, the splice and the report** *(done on 2026-12-08)*. Added
    `child_forms` on layoutless `ledare_variant` (`ledare/ledare.bzl`,
@@ -655,11 +657,11 @@ network, good for gain and power and approximate for 12-bit settling.
    (`buffer_stages_extracted` with Monte Carlo on
    `cycling`/`driver(dut(), child = "X1")` and `buffer_parent_extracted` probing
    `DUT.XBUF.mid`). Durable decisions recorded in
-   [specs.md](../internal/decisions/specs.md#the-runner) (and
-   [specs.md](../internal/decisions/specs.md#area-power-and-delay)) and
-   [blocks.md](../internal/decisions/blocks.md#all-blocks), and documented in
-   [writing_a_block.md](../writing_a_block.md#variants) and
-   [writing_a_block.md](../writing_a_block.md#blocks-of-blocks).
+   [specs.md](../../internal/decisions/specs.md#the-runner) (and
+   [specs.md](../../internal/decisions/specs.md#area-power-and-delay)) and
+   [blocks.md](../../internal/decisions/blocks.md#all-blocks), and documented in
+   [writing_a_block.md](../../writing_a_block.md#variants) and
+   [writing_a_block.md](../../writing_a_block.md#blocks-of-blocks).
 
 5. **The view and the summary** *(done on 2026-12-08)*. Added `ChildForm`,
    `child_forms`, `child_forms_unwired`, and `block_child_fields` to
@@ -686,8 +688,8 @@ network, good for gain and power and approximate for 12-bit settling.
    on `buffer_stages_extracted`, `buffer_parent_extracted`, plain
    `buffer_parent`, and plain drawn `//blocks/buffer`
    (`//framework_tests/private/child_forms/...`), documented in
-   [bench_format.md](../bench_format.md), and recorded in
-   [specs.md](../internal/decisions/specs.md#the-runner).
+   [bench_format.md](../../bench_format.md), and recorded in
+   [specs.md](../../internal/decisions/specs.md#the-runner).
 
 6. **Depth** *(done on 2026-12-08)*. Layoutless `ledare_variant` now accepts
    `child_forms = {"<field>": "schematic"}` for an effective child that itself
@@ -725,13 +727,14 @@ network, good for gain and power and approximate for 12-bit settling.
    stress read-back and sign-off table consistency, and exercising its real
    verification view, nested Children box, and plain-text summary on both PDKs
    and in jsdom). Durable decisions updated in
-   [specs.md](../internal/decisions/specs.md#the-runner) (and
-   [specs.md](../internal/decisions/specs.md#area-power-and-delay)) and
-   [blocks.md](../internal/decisions/blocks.md#all-blocks), and documented in
-   [writing_a_block.md](../writing_a_block.md#variants) and
-   [writing_a_block.md](../writing_a_block.md#blocks-of-blocks).
+   [specs.md](../../internal/decisions/specs.md#the-runner) (and
+   [specs.md](../../internal/decisions/specs.md#area-power-and-delay)) and
+   [blocks.md](../../internal/decisions/blocks.md#all-blocks), and documented in
+   [writing_a_block.md](../../writing_a_block.md#variants) and
+   [writing_a_block.md](../../writing_a_block.md#blocks-of-blocks).
 
-7. **The reduced form,** if step 1 asks for it, as a design of its own.
+7. **The reduced form** *(deferred)*, if downstream timing ever asks for it, as
+   a separate proposal of its own.
 
 Steps 3 to 6 change no target that carries no forms, so they rerun no block's
 pools. Step 2 changes a program that every pool runs, so every deck is written

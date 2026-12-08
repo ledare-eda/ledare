@@ -160,7 +160,7 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
     return None
 
 # The forms that `ledare_variant`'s `child_forms` names; "reduced" is reserved
-# and refused until implemented (proposals/child_forms.md).
+# and refused until implemented (proposals/done/child_forms.md).
 CHILD_FORMS = ("extracted", "reduced", "schematic")
 
 def child_forms_problem(name, has_layout, child_forms):

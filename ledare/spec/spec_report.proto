@@ -122,7 +122,7 @@ message SpecReport {
 }
 
 // One direct child whose form the target stated in `child_forms`, as the
-// splice recorded it (proposals/child_forms.md).
+// splice recorded it (proposals/done/child_forms.md).
 message ChildForm {
   enum Form {
     FORM_UNSPECIFIED = 0;

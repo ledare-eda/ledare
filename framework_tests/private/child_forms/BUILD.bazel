@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Dual-PDK (`sky130A` and `gf180mcuD`) specimens exercising Steps 4 and 6 of
-# `docs/proposals/child_forms.md`:
+# `docs/proposals/done/child_forms.md`:
 #
 # 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
 #    both stages extracted and its own verification adding a Monte Carlo test

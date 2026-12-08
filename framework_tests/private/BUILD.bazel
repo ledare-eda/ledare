@@ -4557,7 +4557,7 @@ block_process_data_test(
 # Real blocks' `<name>_block_under_test_files` targets: laid-out blocks,
 # variants, parents with children, and a spec-less laid-out block (and its
 # `_library_block_under_test_files` alias), held to LedareBlockUnderTestFilesInfo
-# and to decoded BlockUnderTest protos (proposals/child_forms.md, step 3).
+# and to decoded BlockUnderTest protos (proposals/done/child_forms.md, step 3).
 block_under_test_files_test(
     name = "inverter_block_under_test_files_test",
     size = "small",

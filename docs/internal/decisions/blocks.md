@@ -1182,7 +1182,7 @@ simulate selected children from their extracted layouts (`"extracted"`) or as a
 form-carrying child's own spliced schematic (`"schematic"`); `child_forms` is
 not inherited, every form-carrying child must be stated explicitly, and sweeps
 of form-carrying targets are refused (steps 4 and 6 of
-`docs/proposals/child_forms.md`).** `child_forms` is accepted only on
+`docs/proposals/done/child_forms.md`).** `child_forms` is accepted only on
 `ledare_variant` with `layout = False` (refused at load time when `layout` is
 true, when a field name is blank or untrimmed, when a form is unknown, or for
 `"reduced"`, which is not yet designed). A target *carries* forms

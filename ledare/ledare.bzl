@@ -3560,7 +3560,7 @@ def _block_impl(ctx):
                 ))
 
     # Check `child_forms` and effective children carrying forms
-    # (proposals/child_forms.md): only a layoutless variant may carry forms,
+    # (proposals/done/child_forms.md): only a layoutless variant may carry forms,
     # every stated field must exist and be valid, `"schematic"` is allowed only
     # on a child that carries forms (and refused on plain children), `"extracted"`
     # requires layout+spec on every process, and any effective child carrying
