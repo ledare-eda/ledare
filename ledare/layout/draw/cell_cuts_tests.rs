@@ -1545,32 +1545,25 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
     // statement) and right is `All` (its top drawing explicitly states
     // `single_cuts(["vss"])`), so this MUST still be refused—both when the tap
     // has only sized cuts and when it has an extra unstated cut.
-    let left_unstated_tap = make_side(false, true, false);
-    assert!(
-        run_pair_check(
-            left_unstated_tap,
+    for extra in [false, true] {
+        let err = run_pair_check(
+            make_side(false, true, extra),
             right_stated_plain.clone(),
             "vss",
             "vss",
             "mirror_x",
             true,
         )
-        .is_err(),
-        "unstated side with sized-only tap vs stated partner must be refused"
-    );
-    let left_unstated_tap_extra = make_side(false, true, true);
-    assert!(
-        run_pair_check(
-            left_unstated_tap_extra,
-            right_stated_plain.clone(),
-            "vss",
-            "vss",
-            "mirror_x",
-            true,
-        )
-        .is_err(),
-        "unstated side with tap having extra unstated cut vs stated partner must be refused"
-    );
+        .expect_err("unstated side with a tap vs stated partner must be refused");
+        let Failure::Refused(msg) = err else {
+            panic!("expected Failure::Refused, got {err:?}");
+        };
+        assert!(msg.contains("`single_cuts([\"vss\"])`"), "got: {msg}");
+        assert!(
+            msg.contains("has no statement of single cuts"),
+            "got: {msg}"
+        );
+    }
 
     // 4. Both sides state `single_cuts(["vss"])` in their own drawings, AND
     // left's tap has an extra unstated non-sized `contact` reachable ONLY
