@@ -1,4 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+# proto-file: ledare/tests/child_forms_test/parent.proto
+# proto-message: ledare.tests.child_forms_test.ParentRequirements
+
 min_v { value: 0.5 unit: "V" }
