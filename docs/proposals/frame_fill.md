@@ -656,8 +656,8 @@ it, but the diagram's rows and tracks are fixed in its text.
      pairs check for every transistor row, which counts a `mirror_y`'s
      transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
      Probes of both resistor arrangements were refused on both PDKs. Resistor
-     rows as top-to-bottom images would unblock it, and they are released: 4a is
-     drawn with a subcell per frame too, as its frames also stand side by side.
+     rows as top-to-bottom images, which step 8 draws, unblock it; 4a is drawn
+     with a subcell per frame too, as its frames also stand side by side.
    - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
      its five frames lowers alone, but two together exhaust the decide pass's
      budget, and the full diagram left thousands of choices open, mostly tracks
