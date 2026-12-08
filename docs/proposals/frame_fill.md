@@ -105,6 +105,13 @@ and of the reports cited. Built so far across these pull requests:
   `about = track` anchoring, and emitted-graph x-equality checking
   (`check_x_equalities`). Fixtures in ledare/tests/mirror_y_columns_test pass
   DRC, LVS, matching, symmetry, and `columns_test` on both PDKs.
+- **#329 (step 12):** sign-off's `butted_taps` partitions the cell's own fingers
+  (including flattened subcells) by the recorded `TransistorRow.active` boxes
+  (`own_transistor_rows` in `ledare/signoff/cells/cells.rs`, matching
+  `source_taps::partitioned`), falls back to connected-diffusion clustering for
+  unrecorded fingers, and reads each judged end device's own diffusion run
+  (`end.diffusion`) instead of `own[order[0]]`'s, eliminating the cross-frame
+  false positive on `fd_ota`'s `M14` and holding interior frames' row ends.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
