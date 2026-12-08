@@ -305,5 +305,9 @@ spec(
                 nominal condition, with the outputs where they idle.
             """,
         ),
+        "area": test(
+            expect = [at_most(layout().area, r().max_area, label = "area")],
+            doc = "The layout's area.",
+        ),
     },
 )

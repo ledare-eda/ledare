@@ -46,3 +46,10 @@ max_output_3sigma { value: 33.6e-3 unit: "V" }
 # no power budget of the converter gives the stage's fully differential
 # amplifier its share.
 max_supply_current { value: 616e-6 unit: "A" }
+
+# No floorplan gives the stage its room: 1.25 times the 11701.6 um^2
+# (256.895 x 45.55 um) that its left-to-right framed subcell layout took
+# when the limit was set, a quarter more, so that a search pays for the
+# area that it adds, and a change of the layout that makes the cell a
+# little larger passes.
+max_area { value: 14627e-12 unit: "m^2" }

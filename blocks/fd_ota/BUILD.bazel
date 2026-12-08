@@ -92,18 +92,17 @@ ledare_values(
     deps = [":fd_ota_proto"],
 )
 
-# No layout yet: its two stick diagrams, one drawn top to bottom and one
-# left to right, are to come once the fill is mirrored about each frame's
-# own axes and Stick draws a row of capacitor units (README.md, "Layout").
-# Without a layout the block has its checks before layout and the
-# circuit-only sign-off of its circuit from its schematic, and none of a
-# layout's (DRC, LVS, extraction, the spec after layout, symmetry and
-# matching). Its exceptions file lists what that sign-off finds.
+# Left-to-right framed subcell layout (`fd_ota.stk`): five frames side by
+# side, one subcell per frame (bias, input, output, compensation and
+# common-mode sense, CMFB amplifier), with each symmetric frame's fill
+# mirrored about its own vertical axis (README.md, "Layout").
 ledare_block(
     name = "fd_ota",
     srcs = [],
     exceptions = "fd_ota_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "fd_ota.stk",
+    layout_golden = "fd_ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.fd_ota.FdOtaParameters",
     pdks = PDKS,
