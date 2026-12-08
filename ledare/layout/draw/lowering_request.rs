@@ -130,7 +130,8 @@ pub fn shape_message(shape: &Shape) -> Shape {
 /// (`rows_of` of the Python's `NativeRows`, written by `message_of`), and
 /// the shapes of the cells that its rows of cells placed, `cells`, each
 /// with its row, which join its shapes, each owned by its row where no
-/// shape of its value is owned already.
+/// shape of its value is owned already, and, where frames stand side by
+/// side, its row's frame's shapes.
 pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
     let none = Rows::default();
     let rows = placed.rows.as_option().unwrap_or(&none);
@@ -180,19 +181,35 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
     for anchor in &rows.anchors {
         anchors.set(anchor.name.clone(), anchor.row.clone());
     }
+    // Each row's frame, by the row's name, of which a frame's rows of
+    // cells' cells' shapes are its own too.
+    let frame_of: HashMap<&str, &str> = (rows.rows.iter())
+        .map(|r| (r.name.as_str(), r.frame.as_str()))
+        .collect();
     let mut start = 0;
     let frames = rows
         .frames
         .iter()
         .map(|f| {
             let end = (start + f.shapes.len()).min(native.len());
+            // Its rows' own shapes, then its rows of cells' cells', each
+            // owned by its row, as `shapes` holds them, which the frames'
+            // facing keeps apart from the other frames' as the rows'
+            // placement does (rows/native.rs's `facing_frame`).
+            let own = native[start.min(end)..end].iter().cloned();
+            let placed = (cells.iter())
+                .filter(|(_, row)| frame_of.get(row.as_str()) == Some(&f.name.as_str()))
+                .map(|(shape, _)| shape_message(shape));
             let found = Frame {
                 name: f.name.clone(),
                 rows: f.rows.clone(),
                 offset: f.offset,
                 envelope: f.envelope.clone(),
                 extent: f.extent.clone(),
-                shapes: native[start.min(end)..end].to_vec(),
+                shapes: own.chain(placed).collect(),
+                cells: f.cells.clone(),
+                fill_markers: f.fill_markers.clone(),
+                bridges: f.bridges.clone(),
                 ..Default::default()
             };
             start = end;

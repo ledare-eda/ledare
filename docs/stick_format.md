@@ -1497,9 +1497,10 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   placement moves a mirrored row's half with its image. The rows' placement
   moves `b`'s cells so that their pins stand under `a`'s, as Python's
   `_place_under` placed the DAC comparator's arrays under its comparator, and
-  the drawing step checks that they touch. A set meets one other. A meet stands
-  in a layout of one frame: the rows' placement doesn't place rows of cells in
-  frames side by side, so it is refused in a layout of several.
+  the drawing step checks that they touch. A set meets one other. A meet joins
+  two rows of one frame, of a layout of one frame or of several: frames side by
+  side stand as far apart as the rules between their shapes ask, their cells'
+  among them, so a meet whose rows stand in two frames is refused.
 - **`pass_through(row, ...)`** gives each port of this block that nothing in the
   diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
   the rows' cells, where they stand, as its own; but of a port that the
@@ -1531,13 +1532,19 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   (`Declarations.fill_groups`), neighbours or not, where no row of cells stands
   between them, as the merged markers keep none: so two capacitor rows either
   side of a rail stand as near as their other rules allow. Each row is named at
-  most once. Where a statement's named passive rows span another statement's
-  passive row in one frame, the front end refuses it at the statement before
-  drawing (mixed placed-block and passive spans and blocks-only bridges are left
-  to `finish`); `finish` refuses any statement area (box or bridge) that
-  overlaps or touches another statement's exclusion or an unnamed placed block's
-  stated exclusion. A row of a diode, a row of transistors, a rail and a track
-  are refused.
+  most once. Of frames side by side, a statement's rows stand in one frame: the
+  rows' placement refuses one whose rows stand in two, as its box would join the
+  frames across gaps that the routing moves; state one for each frame. The other
+  frames' fill exclusions keep their space from the box that a statement draws
+  over one row's cells, and across from the span of its cells' areas in two rows
+  or more, whatever the rows' heights
+  ([layout.md, Frames side by side](layout.md#frames-side-by-side)). Where a
+  statement's named passive rows span another statement's passive row in one
+  frame, the front end refuses it at the statement before drawing (mixed
+  placed-block and passive spans and blocks-only bridges are left to `finish`);
+  `finish` refuses any statement area (box or bridge) that overlaps or touches
+  another statement's exclusion or an unnamed placed block's stated exclusion. A
+  row of a diode, a row of transistors, a rail and a track are refused.
 
 | Written | Says |
 | -- | -- |
@@ -2503,6 +2510,7 @@ mirror_y(
     columns: {Ref<Column>: Ref<Column>} = {},
     within: [Ref<Line>, Ref<Line>]? = None,
     about: Ref<Track>? = None,
+    axis: Ref<Cells>? = None,
 ) -> Symmetry
 
 half_turn(
@@ -2774,18 +2782,32 @@ What follows from the statements:
   correspondence (its `about` pins' midpoint, or where its centre is free across
   the lines, the height about which the lowering placed its pairs), the midpoint
   of each two rows of a capacitor, of capacitor units or of resistors that it
-  makes each other's images, and the centre of a rail that it makes its own
-  image, the middle band of an odd number of its lines. They must all give one
-  height, or the drawing refuses the frame, naming each source and its height:
-  two rows of a capacitor about a tie whose gaps differ stand off the tie, as
-  nothing holds those gaps equal where the statement pairs no node. A statement
-  with none of the three is refused too, as no height is guessed: pair something
-  under it, or draw a rail or a pair of capacitor or resistor rows on its axis.
-  Two such statements of one frame about two heights are refused. A frame's
-  `mirror_x` without `within` asks for its strip's fill mirrored left to right
-  about its axis, as a pair that its rows mirror about it does, though it holds
-  no pair of devices. A frame that asks neither and holds no pair keeps the
-  generator's own fill.
+  makes each other's images, the centre of a rail that it makes its own image,
+  the middle band of an odd number of its lines, and the axis of the subcell
+  that `axis` names. They must all give one height, or the drawing refuses the
+  frame, naming each source and its height: two rows of a capacitor about a tie
+  whose gaps differ stand off the tie, as nothing holds those gaps equal where
+  the statement pairs no node. A statement with none of them is refused too, as
+  no height is guessed: pair something under it, or draw a rail or a pair of
+  capacitor or resistor rows on its axis. Two such statements of one frame about
+  two heights are refused. A frame's `mirror_x` without `within` asks for its
+  strip's fill mirrored left to right about its axis, as a pair that its rows
+  mirror about it does, though it holds no pair of devices. A frame that asks
+  neither and holds no pair keeps the generator's own fill.
+- `axis` on a `mirror_y` without `within` names a row of cells, alone in it a
+  subcell whose own layout is its own image top to bottom: the statement relies
+  on the subcell's axis height for its frame's fill, as a source beside the
+  others. A subcell's layout of one frame whose `mirror_y` without `within` has
+  sources that give one height records it in its cell, or, where they give none
+  or several, why, which a frame that relies on it quotes when the drawing
+  refuses it; its placement moves the height into the frame, turned 180 or
+  mirrored the other way up. Each variant refuses an `axis` on a statement with
+  `within`, which asks nothing of the fill; in the block's own layout of one
+  frame, whose fill is mirrored about its box's middle row and reads no source;
+  of a row of another frame, of a row of the schematic's instances, of a row
+  that turns its subcell a quarter, which lays the subcell's axis across, and of
+  a row that the statement's lines don't make their own image, the middle band
+  of an odd number, as the subcell's axis then stands off the frame's.
 
 ### Other statements
 

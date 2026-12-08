@@ -115,6 +115,90 @@ fn a_cells_shape_is_owned_where_none_of_its_value_is() {
 }
 
 #[test]
+fn a_frames_shapes_are_its_rows_own_then_its_rows_of_cells_cells() {
+    // Two frames side by side: the left of a tap row and a row of cells,
+    // the right of a row of cells alone, which draws no shape of its own.
+    // Each frame's shapes are its rows' own, as placement gives them, then
+    // its rows of cells' cells', each owned by its row, as `shapes` holds
+    // them, which the frames' facing keeps apart.
+    let row = |name: &str, frame: &str| Row {
+        name: name.to_string(),
+        frame: frame.to_string(),
+        ..Default::default()
+    };
+    let frame = |name: &str, rows: &[&str], shapes: Vec<Shape>| Frame {
+        name: name.to_string(),
+        rows: rows.iter().map(|r| r.to_string()).collect(),
+        shapes,
+        ..Default::default()
+    };
+    let tap = shape("m1", "vss", 0, 10, Source::UNKNOWN);
+    let rows = Rows {
+        rows: vec![
+            row("ground", "left"),
+            row("stages", "left"),
+            row("arrays", "right"),
+        ],
+        frames: vec![
+            Frame {
+                cells: vec!["stages".to_string()],
+                ..frame("left", &["ground", "stages"], vec![tap.clone()])
+            },
+            Frame {
+                cells: vec!["arrays".to_string()],
+                ..frame("right", &["arrays"], Vec::new())
+            },
+        ],
+        shapes: vec![tap.clone()],
+        owners: vec![owner(0, "ground")],
+        ..Default::default()
+    };
+    let left_cell = shape("m2", "a", 0, 10, Source::BLOCK);
+    let right_cell = shape("m2", "b", 50, 60, Source::BLOCK);
+    let cells = vec![
+        (right_cell.clone(), "arrays".to_string()),
+        (left_cell.clone(), "stages".to_string()),
+    ];
+    let found = request_rows(&placed(rows), &cells);
+    let shapes: Vec<Vec<(String, i64, i32)>> = (found.frames.iter())
+        .map(|f| {
+            (f.shapes.iter())
+                .map(|s| {
+                    let rect = s.rect.as_option().unwrap();
+                    (s.net.clone(), rect.x0, s.source.to_i32())
+                })
+                .collect()
+        })
+        .collect();
+    let block = Source::BLOCK.to_i32();
+    assert_eq!(
+        shapes,
+        [
+            vec![("vss".to_string(), 0, 0), ("a".to_string(), 0, block)],
+            vec![("b".to_string(), 50, block)],
+        ]
+    );
+    // Its rows of cells, as the placement names them, which the facing
+    // reads as such.
+    let cells: Vec<&[String]> = found.frames.iter().map(|f| f.cells.as_slice()).collect();
+    assert_eq!(cells, [["stages".to_string()], ["arrays".to_string()]]);
+    // Each is one of `shapes`, owned by its row, as the facing finds it.
+    let owned: Vec<(&Shape, &str)> = (found.owners.iter())
+        .map(|o| (&found.shapes[o.shape as usize], o.row.as_str()))
+        .collect();
+    for (k, f) in found.frames.iter().enumerate() {
+        for s in &f.shapes {
+            assert!(
+                owned
+                    .iter()
+                    .any(|(owned, row)| *owned == s && f.rows.iter().any(|r| r == row)),
+                "frame {k}'s shape {s:?} is owned by a row of its own"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_contacts_shape_is_its_pins_and_a_pin_given_again_keeps_its_place() {
     let pin = |name: &str, x0: i64| Pin {
         name: name.to_string(),

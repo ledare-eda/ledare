@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A `mirror_y`'s `axis`, which names the row of cells whose subcell's own axis height its frame's
+    fill relies on, refused where it can give none: a quarter-turned subcell, whose axis lies
+    across; a row that the statement's lines pair with another, not with itself; one of another
+    frame; and a statement with `within`, which asks nothing of the fill.
+"""
+
+
+def load():
+    """The load, which pins outn, outp and vdd, the nets that cross its cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(top, row_m),
+                    outn_col := column("outn", to = "top", pin = "top"),
+                    outp_col := column("outp", to = "top", pin = "top"),
+                    right_end(top, row_m),
+                ],
+                rows = [
+                    top := rail("vdd", contacts(row_m, "vdd"), pin = True),
+                    row_m := row("M3 | M4", sd = "down"),
+                    t := track(
+                        wire("outn", [contacts(row_m, "outn"), outn_col]),
+                        wire("outp", [contacts(row_m, "outp"), outp_col]),
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+def tail():
+    """The tail, which pins vss, the net that crosses its cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_t, ground),
+                    right_end(row_t, ground),
+                ],
+                rows = [
+                    row_t := row("M0", sd = "down"),
+                    ground := rail("vss", contacts(row_t, "vss"), pin = True),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(loads),
+                right_end(loads),
+            ],
+            rows = [
+                loads := cells(load(), turned = {"load": 90}),
+            ],
+            symmetry = [
+                mirror_y(axis = loads),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(tails, tie),
+                right_end(tails, tie),
+            ],
+            rows = [
+                tails := cells(tail()),
+                tie := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(axis = tails),
+                mirror_y(axis = loads),
+                mirror_y(within = [tails, tie], axis = tails),
+            ],
+        ),
+    ],
+    align = "bottom",
+)

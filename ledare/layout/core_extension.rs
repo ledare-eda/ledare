@@ -5287,11 +5287,14 @@ mod _core {
                     offset: *offset,
                     envelope: *envelope,
                     clearance: *clearance,
+                    // Python's frames place no row of cells.
+                    cells: false,
                 })
                 .collect(),
             shapes: shapes(&frame.shapes),
             owners: frame.owners.iter().map(|o| o.as_deref()).collect(),
             edges: frame.edges.clone(),
+            groups: Vec::new(),
         }
     }
 
@@ -7431,6 +7434,7 @@ mod _core {
                     left_edges: (none(), none()),
                     right_edges: (none(), none()),
                     plate: "",
+                    across: false,
                 }))
             }
         }

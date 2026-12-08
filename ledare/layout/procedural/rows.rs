@@ -951,7 +951,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     let words = if held(missing).is_some() {
                         format!(
                             "`meet` names `{missing}`, which stands in another frame than `{}`: \
-                             `meet`'s rows are next to each other in one frame's list",
+                             `meet`'s rows are next to each other in one frame's list, as frames \
+                             side by side stand as far apart as the rules between their shapes \
+                             ask, their cells' among them",
                             if x.is_none() {
                                 &meet.b.row
                             } else {

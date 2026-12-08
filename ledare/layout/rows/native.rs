@@ -470,6 +470,16 @@ pub struct PlacedFrame {
     pub envelope: Rect,
     pub extent: Rect,
     pub shapes: Vec<Shape>,
+    /// The fill markers of its rows of cells' cells of an `exclude_fill`
+    /// group, each within its cell's stated areas, its stated areas among
+    /// them, with the group ([`CellShape::group`]): one group's shapes in
+    /// two frames keep the fill exclusion's space, which a lowering reads
+    /// too.
+    pub markers: Vec<(Shape, usize)>,
+    /// The fill exclusions that its groups' statements draw over boxes of
+    /// its cells' stated areas ([`Bridge`]), which a lowering keeps the
+    /// other frames' from too.
+    pub bridges: Vec<Bridge>,
 }
 
 /// A guard ring as placed (native.py's `NativeRing`).
@@ -665,6 +675,43 @@ pub struct Placement {
     /// drew with one cut, each by the head's pin (placement.proto's
     /// `Placed.head_cuts`).
     pub head_cuts: Vec<(String, Shape)>,
+    /// The shapes of the cells that the rows of cells place, every one at
+    /// every depth, on the layout's nets, where the rows put them, as the
+    /// stacking reads them (`stacking::Cells`): none of `shapes`, which the
+    /// drawing step draws, as it places the cells instead. Frames side by
+    /// side keep them from each other's shapes, each owned by its row
+    /// ([`facing_frame`]).
+    pub cell_shapes: Vec<CellShape>,
+}
+
+/// A shape of a cell that a row of cells places, where the rows put it
+/// ([`Placement::cell_shapes`]): the shape, its row of cells, and of a fill
+/// marker of a cell of an `exclude_fill` group within its cell's stated
+/// areas, its stated areas among them, its group (`instances::fill_tags`),
+/// whose areas in two rows of the frame the facing keeps as a band across
+/// (`placed::facing`, `facing_bands`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellShape {
+    pub shape: Shape,
+    pub row: String,
+    pub group: Option<usize>,
+}
+
+/// The fill exclusion that an `exclude_fill` group's statement draws over
+/// the box of a frame's cells' stated areas that stand near each other
+/// (`placed::cell_rules::bridges`), moving with the row of the area that
+/// stands furthest right in it ([`held_bridges`]): the PDK's fill exclusion,
+/// the box, its group and that row. Frames side by side keep another
+/// frame's fill exclusion its space from it, and the group's shapes in
+/// another frame the fill exclusion's space, as cells side by side keep
+/// theirs from the box that the cells before them form
+/// (`instances::beside_cells`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bridge {
+    pub layer: String,
+    pub rect: Rect,
+    pub group: usize,
+    pub row: String,
 }
 
 fn moved(shape: &Shape, dx: i64, dy: i64) -> Shape {
@@ -3884,6 +3931,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     let mut records = Records::default();
     let mut native: Vec<Row> = Vec::with_capacity(rows.len());
     let mut head_cuts: Vec<(String, Shape)> = Vec::new();
+    let mut cell_shapes: Vec<CellShape> = Vec::new();
     for ((declaration, drawn), &offset) in rows
         .iter()
         .zip(placed.iter().rev())
@@ -3896,6 +3944,18 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 .find(|r| r.name == name)
                 .map(|r| r.drawn.moved(0, offset))
                 .expect("a row of cells as placed");
+            let groups = cells::fill_tags(tech, &cells::refs(&drawn.cells));
+            cell_shapes.extend(
+                drawn
+                    .shapes()
+                    .into_iter()
+                    .zip(groups)
+                    .map(|(shape, group)| CellShape {
+                        shape,
+                        row: name.clone(),
+                        group,
+                    }),
+            );
             native.push(instance_row(
                 tech,
                 declaration,
@@ -4288,6 +4348,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         beyond,
         sized,
         head_cuts,
+        cell_shapes,
     })
 }
 
@@ -4796,8 +4857,10 @@ fn planning_failure(error: planning::Error) -> Failure {
 /// shapes allow, but at least the gap stated from the one before. Placed
 /// again, `at` are each frame's gaps between its rows, and `apart` the gaps
 /// between the frames. A frame of `frames` that is None is an item given
-/// among them that is no frame. A meet among `meets` is refused, as frames
-/// side by side place no rows of cells yet.
+/// among them that is no frame. A frame's rows of cells stand among its
+/// rows as in one frame's, their cells' shapes among those that keep the
+/// frames apart; each meet of `meets` is the frame's whose two rows it
+/// joins, and one that joins rows of two frames is refused.
 #[allow(clippy::too_many_arguments)]
 pub fn place_frames(
     given: &Given<'_>,
@@ -4822,7 +4885,7 @@ pub fn place_frames(
 }
 
 /// Validate and place frames side by side (native.py's `_place_frames`),
-/// refusing a meet, which joins rows of cells, which they don't place yet.
+/// refusing a meet that joins rows of two frames.
 #[allow(clippy::too_many_arguments)]
 fn frames_placed(
     given: &Given<'_>,
@@ -4853,28 +4916,42 @@ fn frames_placed(
     if let Some(first) = twice.iter().next() {
         return refused(format!("place_frames repeats frame name {}", quoted(first)));
     }
-    // The frames' facing, here and in a lowering that places them again,
-    // reads the rows' shapes, of which a row of cells has none; and a meet
-    // joins rows of cells.
-    if let Some(meet) = meets.first() {
-        return refused(format!(
-            "{}: frames side by side don't place a meet yet, as they don't place rows of cells: \
-             place the rows of cells that it joins in one frame's rows (place_rows)",
-            located(&meet.source, &meet_repr(meet))
-        ));
-    }
-    if let Some(f) = frames
-        .iter()
-        .find(|f| f.rows.iter().any(|r| matches!(r, Native::Instances(_))))
-    {
-        return refused(format!(
-            "place_frames: frame {} holds a row of cells, which frames side by side don't \
-             place yet, as how near they stand reads the rows' shapes, of which the cells' are \
-             none: place a row of cells in one frame's rows (place_rows)",
-            quoted(&f.name)
-        ));
+    // Each meet joins two rows of one frame, edge to edge across a gap
+    // pinned at 0, and is that frame's; frames side by side stand by the
+    // rules between their shapes, their rows of cells' cells' among them,
+    // so that no row meets another frame's, nor does a cell abut another
+    // frame's cell. A meet that names no frame's row is the first frame's,
+    // whose placement refuses it.
+    let frame_of = |row: &str| {
+        frames
+            .iter()
+            .position(|f| f.rows.iter().any(|r| r.name_value().str() == Some(row)))
+    };
+    let mut own_meets: Vec<Vec<Meet>> = vec![Vec::new(); frames.len()];
+    for meet in meets {
+        let (a, b) = (frame_of(&meet.a.row), frame_of(&meet.b.row));
+        if let (Some(a), Some(b)) = (a, b)
+            && a != b
+        {
+            return refused(format!(
+                "{}: it joins row {} of frame {} to row {} of frame {}, but a meet joins two \
+                 rows of one frame: frames side by side stand as far apart as the rules \
+                 between their shapes ask, their cells' among them, so that no cell abuts \
+                 another frame's; join the two by the routing, or place both rows in one frame",
+                located(&meet.source, &meet_repr(meet)),
+                quoted(&meet.a.row),
+                quoted(&frames[a].name),
+                quoted(&meet.b.row),
+                quoted(&frames[b].name)
+            ));
+        }
+        own_meets[a.or(b).unwrap_or(0)].push(meet.clone());
     }
     unique_rows(&frames)?;
+    // An instance is one cell, placed once across the frames too.
+    let every_row: Vec<Native> = frames.iter().flat_map(|f| f.rows.iter().cloned()).collect();
+    placed_once(&every_row, "place_frames")?;
+    one_frame_each(given.fill_groups, &frames)?;
     let stated: Vec<StatedGap> = if gaps.is_empty() {
         vec![StatedGap::AtLeast(0); frames.len() - 1]
     } else {
@@ -4970,7 +5047,7 @@ fn frames_placed(
                     &gaps,
                     Some(&defaulted),
                     &own,
-                    &[],
+                    &own_meets[k],
                     &f.images,
                     &format!("frame {}", quoted(&f.name)),
                     &f.name,
@@ -4983,7 +5060,7 @@ fn frames_placed(
                 &f.gaps,
                 None,
                 &own,
-                &[],
+                &own_meets[k],
                 &f.images,
                 &format!("frame {}", quoted(&f.name)),
                 &f.name,
@@ -5066,6 +5143,7 @@ fn frames_placed(
         moved.push(shifted(native, dx, dy));
         offsets.push(dx);
     }
+    let bridges: Vec<Vec<Bridge>> = moved.iter().map(|p| held_bridges(tech, p)).collect();
     let aligned = if !named.is_empty() {
         Align::Named(named)
     } else if side == Some("top") {
@@ -5077,7 +5155,49 @@ fn frames_placed(
         .iter()
         .map(|(n, w)| (n.clone(), w.repr()))
         .collect();
-    merged(&frames, moved, &offsets, &stated, aligned, &words)
+    merged(&frames, moved, bridges, &offsets, &stated, aligned, &words)
+}
+
+/// Refuse an `exclude_fill` group of `groups` whose members, rows of cells'
+/// instances and passive rows, stand in two of `frames` or more: the fill
+/// exclusion that its statement draws over them, one box over every member
+/// where it names a passive row, would join the frames across the gaps
+/// between them, which a lowering moves, and cover whatever stands there
+/// (decisions/layout_library.md, "Frames side by side keep each
+/// `exclude_fill`'s members in one frame, ...").
+fn one_frame_each(groups: &[FillGroup], frames: &[Frame]) -> Placing<()> {
+    for group in groups {
+        let holds = |f: &Frame| {
+            f.rows.iter().any(|r| match r {
+                Native::Instances(i) => (i.left.iter())
+                    .chain(i.right.iter().flatten())
+                    .any(|n| group.instances.contains(n)),
+                other => other
+                    .name_value()
+                    .str()
+                    .is_some_and(|n| group.rows.iter().any(|g| g == n)),
+            })
+        };
+        let found: Vec<String> = (frames.iter())
+            .filter(|f| holds(f))
+            .map(|f| quoted(&f.name))
+            .collect();
+        if found.len() > 1 {
+            let members: Vec<String> = (group.instances.iter())
+                .chain(&group.rows)
+                .map(|m| quoted(m))
+                .collect();
+            return refused(format!(
+                "place_frames: an `exclude_fill` of {} has members in frames {}, but a \
+                 statement's members stand in one frame of frames side by side: the fill \
+                 exclusion that it draws over them would join the frames across their gaps, \
+                 which the routing moves; state one `exclude_fill` for each frame",
+                members.join(", "),
+                found.join(" and ")
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Refuse a row's name or a passive device in two of `frames` (native.py's
@@ -5198,9 +5318,16 @@ fn rail_middles(
             ))));
         };
         let Some(rail) = &row.rail else {
+            // A row of cells' cells' rails are its pins, of no row's.
+            let cells = if matches!(row.declaration, Native::Instances(_)) {
+                ": a frame of rows of cells aligns at a tap row that it holds, or at its top \
+                 or bottom"
+            } else {
+                ""
+            };
             return refused(format!(
                 "place_frames align={}: row {} of frame {} has no rail; frames align at named \
-                 rows' rails, a tap row's or a resistor row's tap's",
+                 rows' rails, a tap row's or a resistor row's tap's{cells}",
                 align.repr(),
                 quoted(name),
                 quoted(&f.name)
@@ -5232,8 +5359,27 @@ fn envelope(rows: &[Row]) -> Result<Rect> {
     Ok(devices::bounding(rows.iter().map(|r| r.envelope))?)
 }
 
-/// A frame's rows as the facing reads them.
-fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
+/// A frame's rows as the facing reads them: the rows' own shapes, then
+/// the shapes of the cells that its rows of cells place, at every depth, as
+/// the stacking reads them (`stacking::Cells`), each owned by its row of
+/// cells, so that it moves with the row, with each fill marker's
+/// `exclude_fill` group; the facing keeps them as cells side by side and a
+/// row of cells stacked with other rows keep theirs (`placed::cell_rules`;
+/// decisions/routing.md, "Frames of rows stand side by side, ..."). Then
+/// the boxes that its groups' statements draw over its cells' stated areas
+/// (`bridges`), each owned by its row, with its group: the facing keeps the
+/// other frames' fill exclusions their space from them, and from the band
+/// across of a group's areas in two rows (layout_library.md, "Frames side by
+/// side keep each `exclude_fill`'s members in one frame, ...").
+fn facing_frame<'a>(native: &'a Placement, bridges: &'a [Bridge]) -> placed::facing::Frame<'a> {
+    fn spaced(s: &Shape) -> spacing::Shape<'_> {
+        spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        }
+    }
+    let cells = &native.cell_shapes;
     placed::facing::Frame {
         rows: native
             .rows
@@ -5243,27 +5389,46 @@ fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
                 offset: r.offset,
                 envelope: r.envelope,
                 clearance: r.clearance,
+                cells: matches!(r.declaration, Native::Instances(_)),
             })
             .collect(),
-        shapes: spacing_shapes(&native.shapes),
-        owners: native
-            .shapes
-            .iter()
-            .map(|s| native.owners.get(s).map(String::as_str))
+        shapes: (native.shapes.iter())
+            .chain(cells.iter().map(|c| &c.shape))
+            .map(spaced)
+            .chain(bridges.iter().map(|b| spacing::Shape {
+                layer: &b.layer,
+                rect: b.rect,
+                net: "",
+            }))
             .collect(),
-        edges: native
-            .shapes
-            .iter()
+        owners: (native.shapes.iter())
+            .map(|s| native.owners.get(s).map(String::as_str))
+            .chain(cells.iter().map(|c| Some(c.row.as_str())))
+            .chain(bridges.iter().map(|b| Some(b.row.as_str())))
+            .collect(),
+        edges: (native.shapes.iter())
             .map(|s| native.edges.get(s).cloned())
+            .chain(cells.iter().map(|_| None))
+            .chain(bridges.iter().map(|_| None))
+            .collect(),
+        groups: (native.shapes.iter())
+            .map(|_| None)
+            .chain(cells.iter().map(|c| c.group))
+            .chain(bridges.iter().map(|b| Some(b.group)))
             .collect(),
     }
 }
 
 /// How far the frame `right` must move right to keep the rules from the
-/// frames `left` of it (`placed::facing::clearance`).
+/// frames `left` of it (`placed::facing::clearance`), each holding the
+/// boxes that its groups' statements draw within it ([`held_bridges`]).
 fn clearance(given: &Given<'_>, left: &[Placement], right: &Placement) -> Placing<i64> {
-    let views: Vec<_> = left.iter().map(facing_frame).collect();
-    placed::facing::clearance(given.tech, given.least, &views, &facing_frame(right)).map_err(
+    let held: Vec<Vec<Bridge>> = left.iter().map(|p| held_bridges(given.tech, p)).collect();
+    let own = held_bridges(given.tech, right);
+    let views: Vec<_> = (left.iter().zip(&held))
+        .map(|(p, b)| facing_frame(p, b))
+        .collect();
+    placed::facing::clearance(given.tech, given.least, &views, &facing_frame(right, &own)).map_err(
         |failure| match failure {
             placed::facing::Error::Tech(e) => Failure::from(e),
             placed::facing::Error::Unowned { frame, shape } => Failure::Error(Error::Assertion(
@@ -5275,10 +5440,51 @@ fn clearance(given: &Given<'_>, left: &[Placement], right: &Placement) -> Placin
     )
 }
 
+/// The boxes that the `exclude_fill` groups' statements draw over the
+/// stated areas of `frame`'s cells, as they stand (`placed::cell_rules::bridges`),
+/// of each group whose areas stand in one row of cells, each owned by that
+/// row ([`Bridge`]): as a row's cells stand at one place among each other,
+/// the box moves with the row, wherever a lowering moves it. A group's
+/// areas in two rows or more are a band across, which the facing derives
+/// from them (`placed::facing`'s `facing_bands`), as their box grows as the
+/// lowering moves the rows apart. A frame's alone: a statement's members
+/// stand in one frame ([`frames_placed`]).
+fn held_bridges(tech: &Tech, frame: &Placement) -> Vec<Bridge> {
+    let Some((exclusion, stated, _)) = placed::cell_rules::fill_exclusion(tech) else {
+        return Vec::new();
+    };
+    let areas: Vec<(usize, Rect, &str)> = (frame.cell_shapes.iter())
+        .filter(|c| c.shape.layer == stated)
+        .filter_map(|c| c.group.map(|g| (g, c.shape.rect, c.row.as_str())))
+        .collect();
+    // Each group's rows, of which those of one row alone are held.
+    let mut rows: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+    for &(g, _, row) in &areas {
+        rows.entry(g).or_default().insert(row);
+    }
+    let plain: Vec<(usize, Rect)> = (areas.iter())
+        .filter(|(g, _, _)| rows.get(g).is_some_and(|r| r.len() == 1))
+        .map(|&(g, r, _)| (g, r))
+        .collect();
+    let mut held = Vec::new();
+    for (group, rect) in placed::cell_rules::bridges(tech, &plain) {
+        if let Some(row) = rows.get(&group).and_then(|r| r.first()) {
+            held.push(Bridge {
+                layer: exclusion.to_string(),
+                rect,
+                group,
+                row: row.to_string(),
+            });
+        }
+    }
+    held
+}
+
 /// Refuse the frame `native`, placed again where a lowering's solve put
 /// it, where its gap from the frame before it breaks the gap stated
 /// between them or the rules between its shapes and those of the frames
-/// `before` it (native.py's `_checked_apart`).
+/// `before` it (native.py's `_checked_apart`), which the first placement
+/// and the lowering read alike.
 fn checked_apart(
     given: &Given<'_>,
     before: &[Placement],
@@ -5371,15 +5577,25 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         head_cuts: (native.head_cuts.iter())
             .map(|(name, cut)| (name.clone(), moved(cut, dx, dy)))
             .collect(),
+        cell_shapes: native
+            .cell_shapes
+            .iter()
+            .map(|c| CellShape {
+                shape: moved(&c.shape, dx, dy),
+                ..c.clone()
+            })
+            .collect(),
         ..native.clone()
     }
 }
 
 /// The frames `placed` side by side, moved right by `offsets`, as one
-/// placement (native.py's `_merged`).
+/// placement (native.py's `_merged`), each frame with the fill exclusions
+/// that it holds, `bridges`.
 fn merged(
     frames: &[Frame],
     placed: Vec<Placement>,
+    bridges: Vec<Vec<Bridge>>,
     offsets: &[i64],
     stated: &[StatedGap],
     align: Align,
@@ -5443,7 +5659,7 @@ fn merged(
         tuple(stated.iter().map(StatedGap::repr).collect())
     )];
     let mut placed_frames = Vec::new();
-    for ((f, native), &dx) in frames.iter().zip(&placed).zip(offsets) {
+    for (((f, native), &dx), held) in frames.iter().zip(&placed).zip(offsets).zip(bridges) {
         lines.push(format!(
             "frame {}, its axis at x = {} um:",
             quoted(&f.name),
@@ -5461,8 +5677,17 @@ fn merged(
             rows: native.rows.iter().map(|r| r.name.clone()).collect(),
             offset: dx,
             envelope: envelope(&native.rows)?,
-            extent: devices::bounding(native.shapes.iter().map(|s| s.rect))?,
+            // Every shape that it draws, its rows of cells' cells' too.
+            extent: devices::bounding(
+                (native.shapes.iter())
+                    .chain(native.cell_shapes.iter().map(|c| &c.shape))
+                    .map(|s| s.rect),
+            )?,
             shapes: native.shapes.clone(),
+            markers: (native.cell_shapes.iter())
+                .filter_map(|c| c.group.map(|g| (c.shape.clone(), g)))
+                .collect(),
+            bridges: held,
         });
     }
     let (matched_groups, placed_channels) = sorted_records(matched_groups, placed_channels);
@@ -5536,6 +5761,10 @@ fn merged(
         head_cuts: placed
             .iter()
             .flat_map(|n| n.head_cuts.iter().cloned())
+            .collect(),
+        cell_shapes: placed
+            .iter()
+            .flat_map(|n| n.cell_shapes.iter().cloned())
             .collect(),
     })
 }

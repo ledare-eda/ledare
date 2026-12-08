@@ -469,7 +469,7 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
             &crate::plan::own_path(planned),
         ));
     }
-    failures.extend(crate::frames::check(&recorder));
+    failures.extend(crate::frames::check(&recorder, inputs.part().is_none()));
     failures.extend(crate::centroids::check(inputs, &recorder));
     failures.extend(crate::feet::check(inputs, &recorder));
     failures.extend(crate::landings::check(inputs, &recorder));

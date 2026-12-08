@@ -13,7 +13,10 @@
     a stick diagram;
   * a statement of passive rows above and below a row of placed blocks that
     state exclusions of their own which it doesn't name, at `finish`;
-  * two statements in frames side by side whose boxes overlap, at `finish`.
+  * two statements each naming a row of each of two frames side by side,
+    whose boxes would cross the gap, at the script's `place_rows` (the rows'
+    placement keeps a statement's members in one frame), before `finish`,
+    which refused their overlap before.
 - Accepted (each through DRC and LVS):
   * a statement over two rows of one capacitor either side of a substrate tie;
   * a statement of a placed block and a passive row, drawing one merged box;
@@ -678,7 +681,18 @@ def layout():
         self.assertIn("lower", words)
         self.assertIn("X1", words)
 
-    def test_side_by_side_frames_overlapping_exclusions_refused_at_finish(self) -> None:
+    def test_side_by_side_frames_exclusions_across_frames_refused_at_placement(
+        self,
+    ) -> None:
+        # Two statements that each name a row of each frame, whose boxes
+        # would cross each other across the frames' gap: `finish` refused
+        # their overlap before, and the rows' placement now refuses the first
+        # before it places a row, as a statement's members stand in one frame
+        # of frames side by side (decisions/layout_library.md, "Frames side
+        # by side keep each `exclude_fill`'s members in one frame, ...").
+        # `finish` still refuses a statement's box over an unnamed block's
+        # stated exclusion (above), and the declarations two statements'
+        # passive rows interleaved in one frame (above).
         script = """
 def layout():
     left = frame(
@@ -707,14 +721,17 @@ def layout():
     export("a4", contacts("r1", "a4")[0])
     export("b4", contacts("r1", "b4")[0])
 """
-        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+        with self.assertRaises(ScriptError) as raised:
             _draw_script("overlapping_frames", _FOUR_CAPS, script)
-        self.assertEqual(raised.exception.stage, DrawFailure.FINISH)
-        words = str(raised.exception)
-        self.assertIn("l0", words)
-        self.assertIn("r1", words)
-        self.assertIn("r0", words)
-        self.assertIn("l1", words)
+        self.assertIn(
+            "overlapping_frames.stk.star:19:5: place_frames: an `exclude_fill` of 'l0', "
+            "'r1' has members in frames 'left' "
+            "and 'right', but a statement's members stand in one frame of frames side by "
+            "side: the fill exclusion that it draws over them would join the frames "
+            "across their gaps, which the routing moves; state one `exclude_fill` for "
+            "each frame",
+            str(raised.exception),
+        )
 
     def test_capacitor_rows_either_side_of_rail_accepted(self) -> None:
         pdk, blk, drawn = _draw_script(

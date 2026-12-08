@@ -19,6 +19,9 @@
 //! - [`centroids`]: whether the gaps that a lowering derives could move a
 //!   matched group's centroids apart, which Stick's expansion and the
 //!   procedural layouts' host both refuse.
+//! - [`cell_rules`]: the rules that a placed cell's shapes keep from what
+//!   they face, which the rows' placement keeps between cells and rows and
+//!   the frames' facing between frames whose rows of cells face.
 //! - [`facing`]: which shapes of frames side by side face each other, and
 //!   the space that placement keeps between them across.
 //! - [`window`]: a pin's landing window on a row's metal.
@@ -28,6 +31,7 @@
 
 use std::fmt;
 
+pub mod cell_rules;
 pub mod centroids;
 pub mod facing;
 pub mod window;

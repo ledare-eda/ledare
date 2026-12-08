@@ -408,3 +408,131 @@ fn a_rail_that_the_rows_lack_is_unread() {
         other => panic!("{other:?}"),
     }
 }
+
+/// A drawing whose row of cells `row` places `cell`, of `own_axis`, at
+/// `placement`'s transform.
+fn placing(row: &str, own_axis: OwnAxis, x: i64, y: i64, rotation: i32, mirror: bool) -> Drawing {
+    let mut drawing = Drawing::default();
+    drawing
+        .rows
+        .row_cells
+        .push(Object::RowCell(Box::new(RowCell {
+            name: "Xs".to_string(),
+            row: row.to_string(),
+            shapes: Vec::new(),
+            bbox: Rect::new(0, 0, 100, 100),
+            own_axis,
+        })));
+    drawing
+        .cell
+        .placements
+        .push(cell_rust_proto::ledare::Placement {
+            name: "Xs".to_string(),
+            x,
+            y,
+            rotation,
+            mirror,
+            ..Default::default()
+        });
+    drawing
+}
+
+fn subcell(twice: Option<i64>, unsettled: &str) -> OwnAxis {
+    OwnAxis::Subcell {
+        twice_axis_y: twice,
+        unsettled: unsettled.to_string(),
+    }
+}
+
+fn relying(row: &str) -> AxisHeight {
+    AxisHeight {
+        statement: "core.mirror_y(axis = stage)".to_string(),
+        cells: vec![row.to_string()],
+        ..Default::default()
+    }
+}
+
+/// A subcell's own axis, recorded in its own coordinates, stands where its
+/// placement puts it: moved up with it, and, turned 180 or mirrored about x,
+/// the other way up, a half nm kept.
+#[test]
+fn a_subcells_own_axis_is_moved_by_its_placement() {
+    let axis = relying("stage");
+    let upright = placing("stage", subcell(Some(2001), ""), 500, 1000, 0, false);
+    assert_eq!(
+        subcells(&axis, &upright),
+        Ok(vec![source(
+            "the subcell `Xs`'s own axis, in the row stage",
+            2001 + 2000
+        )])
+    );
+    // A mirror left to right, cell.proto's mirror with a turn of 180,
+    // keeps it the right way up.
+    let mirrored = placing("stage", subcell(Some(2001), ""), 500, 1000, 180, true);
+    assert_eq!(subcells(&axis, &mirrored).unwrap()[0].twice, 2001 + 2000);
+    let turned = placing("stage", subcell(Some(2001), ""), 500, 1000, 180, false);
+    assert_eq!(subcells(&axis, &turned).unwrap()[0].twice, -2001 + 2000);
+}
+
+/// A quarter turn lays the subcell's axis across, a row that places a
+/// block's cell or nothing relies on no subcell, and a subcell whose own
+/// drawing recorded no height says why: each refused in the statement's
+/// words.
+#[test]
+fn a_subcells_own_axis_that_gives_no_height_is_refused_saying_why() {
+    let axis = relying("stage");
+    let quarter = placing("stage", subcell(Some(2001), ""), 0, 0, 90, false);
+    let words = subcells(&axis, &quarter).unwrap_err();
+    assert!(
+        words.starts_with(
+            "core.mirror_y(axis = stage) relies on the row of cells stage's subcell's own axis, \
+             but the row turns `Xs` by 90, which lays its axis across"
+        ),
+        "{words}"
+    );
+    let block = placing("stage", OwnAxis::Block, 0, 0, 0, false);
+    assert_eq!(
+        subcells(&axis, &block).unwrap_err(),
+        "core.mirror_y(axis = stage) relies on the row of cells stage's subcell's own axis, but \
+         the row places no subcell alone"
+    );
+    let elsewhere = placing("other", subcell(Some(2001), ""), 0, 0, 0, false);
+    assert!(subcells(&axis, &elsewhere).is_err());
+    let unsettled = placing("stage", subcell(None, "it gives 2 heights"), 0, 0, 0, false);
+    assert_eq!(
+        subcells(&axis, &unsettled).unwrap_err(),
+        "core.mirror_y(axis = stage) relies on the row of cells stage's subcell's own axis, but \
+         `Xs`'s own drawing records no height: it gives 2 heights"
+    );
+    let none = placing("stage", subcell(None, ""), 0, 0, 0, false);
+    assert!(subcells(&axis, &none).unwrap_err().ends_with(
+        "a diagram's `mirror_y` without `within` in its one frame, or a script's \
+                        `top_to_bottom(axis = ...)`, says it"
+    ));
+}
+
+/// A subcell's own axis that disagrees with the frame's other sources is
+/// refused as any two sources that disagree are, naming each.
+#[test]
+fn a_subcells_own_axis_that_disagrees_is_refused_naming_each() {
+    let axis = AxisHeight {
+        rails: vec!["tie".to_string()],
+        ..relying("stage")
+    };
+    let heights = vec![(
+        &axis,
+        vec![
+            source("the rail tie, its own image", 4000),
+            source("the subcell `Xs`'s own axis, in the row stage", 4010),
+        ],
+    )];
+    let found = height("core", &heights).unwrap_err();
+    assert!(
+        found.words.contains(
+            "gives 2 heights: the rail tie, its own image at y = 2000 nm, the subcell `Xs`'s own \
+             axis, in the row stage at y = 2005 nm"
+        ),
+        "{}",
+        found.words
+    );
+}

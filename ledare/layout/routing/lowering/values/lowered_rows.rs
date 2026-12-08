@@ -200,7 +200,11 @@ impl Row {
     }
 }
 
-/// A frame of rows as placed beside the others (`Frame`).
+/// A frame of rows as placed beside the others (`Frame`): its shapes, its
+/// rows of cells' cells' among them, its rows of cells by name, the fill
+/// markers of their cells of an `exclude_fill` group, each its layer, its
+/// rectangle and its group, and the fill exclusions over its groups' stated
+/// areas that it holds (`Frame.bridges`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub name: String,
@@ -209,6 +213,20 @@ pub struct Frame {
     pub envelope: Rect,
     pub extent: Rect,
     pub shapes: Vec<Shape>,
+    pub cells: Vec<String>,
+    pub fill_markers: Vec<(String, Rect, u32)>,
+    pub bridges: Vec<Bridge>,
+}
+
+/// A fill exclusion that an `exclude_fill` group's statement draws over the
+/// box of its cells' stated areas (`FillBridge`): the PDK's fill exclusion,
+/// the box, the group, and the row of cells with which it moves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bridge {
+    pub layer: String,
+    pub rect: Rect,
+    pub group: u32,
+    pub row: String,
 }
 
 /// The edges of an implant, a well or a ring's tap that no row owns: below

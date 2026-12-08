@@ -2826,6 +2826,7 @@ impl<'t> Reader<'t> {
                         ("columns", false),
                         ("within", false),
                         ("about", false),
+                        ("axis", false),
                     ],
                     true,
                 );
@@ -2837,12 +2838,17 @@ impl<'t> Reader<'t> {
                     Some(about) => Some(self.reference(about, "`mirror_y`'s `about`")?),
                     None => None,
                 };
+                let axis = match given(args.keyword("axis")) {
+                    Some(axis) => Some(self.reference(axis, "`mirror_y`'s `axis`")?),
+                    None => None,
+                };
                 (
                     SymmetryKind::MirrorY {
                         nets,
                         columns,
                         within,
                         about,
+                        axis,
                     },
                     args,
                 )

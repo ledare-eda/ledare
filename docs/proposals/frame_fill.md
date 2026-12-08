@@ -66,6 +66,17 @@ and of the reports cited. Built so far across these pull requests:
   pairs that it pictures as a script's does; the front end's refusal is gone.
   `diagram_paired` and `diagram_paired_through` in ledare/tests/
   paired_tiles_test pass DRC, LVS and the symmetry test on both PDKs.
+- **#302 (step 7):** frames side by side place rows of cells, and so subcells: a
+  frame's facing reads its rows of cells' cells' shapes by the rules that cells
+  side by side and a row of cells stacked with others keep, one implementation
+  shared with the rows' placement (layout/rows/cell_rules.rs), an
+  `exclude_fill`'s members in one frame, and its boxes over two rows as a band
+  across; the lowering moves each frame's cells and faces them alike; a frame of
+  rows of cells aligns at a tap row or its top or bottom; a meet across frames
+  stays refused, saying why; and a subcell's own top-to-bottom axis, recorded in
+  its cell, is a fourth axis source that a frame relies on by naming the row.
+  The fixtures `cells_pairs` and `cells_axis` pass on both PDKs; no layout
+  golden moved.
 
 <!-- #302 (step 7) lands from its own branch. -->
 
@@ -640,14 +651,14 @@ it, but the diagram's rows and tracks are fixed in its text.
    It needs nothing of steps 1 and 2 and can land beside them.
 4. **The block.** `fd_ota` with both layouts, passing with no known violation
    that the fill causes. Each layout met a gap of Ledare's:
-   - **4a, top to bottom, is held.** Rows of resistors can't be top-to-bottom
+   - **4a, top to bottom, was held.** Rows of resistors can't be top-to-bottom
      images, as each draws its tap on one side. A paired resistor must then
      stand in a row with an axis, and a row with an axis anywhere turns on the
      pairs check for every transistor row, which counts a `mirror_y`'s
      transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
      Probes of both resistor arrangements were refused on both PDKs. Resistor
-     rows as top-to-bottom images would unblock it, but it is held until 4b
-     shows whether frames side by side of this size fit the lowering.
+     rows as top-to-bottom images, which step 8 draws, unblock it; 4a is drawn
+     with a subcell per frame too, as its frames also stand side by side.
    - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
      its five frames lowers alone, but two together exhaust the decide pass's
      budget, and the full diagram left thousands of choices open, mostly tracks
@@ -656,9 +667,12 @@ it, but the diagram's rows and tracks are fixed in its text.
      frames side by side place no row of cells (layout/rows/native.rs,
      `place_frames`), which step 7 addresses. A simpler diagram, joining the
      frames only in the gaps rather than by a bus under every frame, is tried
-     first. If it doesn't fit, the user chooses between the lowering proving
-     neighbouring frames' tracks apart and frames side by side placing subcells
-     that hold capacitor units.
+     first. It didn't fit either: each frame lowers alone, and so do three of
+     the four pairs of neighbouring frames, but the input and output frames
+     together leave about 990 open orders, against about 600 for the pairs that
+     lower, and every three frames together fail on both PDKs
+     (notes/fd_ota_lowering/README.md on branch `t3/fd-ota-left-to-right-wip`).
+     So both layouts are drawn with a subcell per frame once step 7 lands.
 5. **Diagnosability of frames side by side.** Two problems that step 4b met,
    reproduced on branch `t3/fd-ota-left-to-right-wip` (its
    notes/fd_ota_lowering/README.md and the two diagrams beside it):
@@ -721,6 +735,63 @@ it, but the diagram's rows and tracks are fixed in its text.
    an expansion test the centroid guard's count. Frames side by side still place
    no row of cells (`place_frames`), so a tile still stands in no frame among
    several.
+7. **Frames side by side place rows of cells, and so subcells.** Today
+   `place_frames` (layout/rows/native.rs) refuses a frame that holds a row of
+   cells, as the frames' facing (layout/rows/facing.rs) reads the rows' shapes
+   and a row of cells has none; so subcells, which rows of cells place, stand in
+   one frame alone, each alone in its row on the block's one axis. This step
+   lets a large layout of frames side by side be cut into subcells, each frame
+   holding one, each lowered apart, and keep its per-frame fill.
+   - **Placement reuses what places blocks and cells today.** A frame's facing
+     reads a row of cells' cells' shapes as the row's own stacking and
+     `beside_cells` read them (layout/rows/instances.rs, stacking.rs), owned by
+     the row of cells, with the rules that the rows' placement keeps already:
+     where a frame's cells face another frame's, what `beside_cells` keeps
+     between two cells side by side (the seams' table and the via arrays'
+     reach), and where they face another frame's rows, what the stacking keeps
+     between a row of cells and other rows (`stacked_shapes` and its rules); one
+     implementation that both share, no new spacing rule. The fill markers'
+     grouping waiver stays within a frame: an `exclude_fill`'s members stand in
+     one frame, and a group's areas in two rows of a frame are a band across,
+     which the other frames' fill exclusions keep their space from, as what box
+     a statement draws would turn on gaps and heights that the lowering moves,
+     which the placement, its replay, the lowering and `finish` would each read
+     apart (#302's reviews). They read every shape at every depth, so the step
+     first measures how many frame-clearance pairs a layout like `fd_ota`'s
+     cells make, and merges shapes per layer only if the count is what costs.
+   - **The lowering moves each frame's cells with it**, their objects and pins
+     as a frame's rows' are, and its frame-clearance pairs include the cells'
+     shapes that face a neighbouring frame.
+   - **A frame that holds only cells** aligns at a tap row that it holds, as a
+     frame of rows of cells may hold today, or at its top or bottom.
+   - **Still refused:** a meet across frames, and cells abutting across frames.
+     A script's frames get the same, as the refusal is the shared rows engine's.
+   - **Pairs and symmetry across a cut, per frame.** The expansion's statements
+     already take each row's frame's axis, a row of cells' pins among its
+     contacts (stick/expansion/contacts.rs, `axis`, `select`), and the pairs
+     check mirrors each frame's rows about its own axis and credits a subcell's
+     part with its pairs where its axis stands on its row's
+     (layout/rows/inputs.rs, `check_pairs_for`). So a frame's statement pairs
+     its subcell's pins about that frame's axis, and the subcell's own
+     statements hold its pins at the cut as images, as in one frame. What this
+     step adds is coverage of paths that no layout could reach, and step 2's
+     `frames_mirroring_pairs` counting a subcell's pairs credited to its axis,
+     so that its frame's strip is mirrored left to right.
+   - **A subcell's own top-to-bottom axis is a fourth axis source.** A subcell
+     whose diagram is its own image top to bottom (a whole-frame `mirror_y`)
+     records the height it is mirrored about in its cell, which its placement
+     moves into the parent (a quarter turn lays it across, which no height can
+     use, so the parent refuses it). A parent frame's `mirror_y` that relies on
+     it says so, naming the row of cells (a diagram's statement; a script's
+     `frame(..., axis = ...)`), in keeping with the user's decision 6: the
+     height is established, never guessed. It must agree with the frame's other
+     sources, as they agree with each other.
+   - **Fixtures:** two frames side by side each holding a subcell with a pair
+     about its own axis; a frame of a subcell beside a frame of plain rows; a
+     frame relying on its subcell's top-to-bottom axis; each through DRC, LVS,
+     the symmetry test and the strips' check on both PDKs, with refusals for a
+     meet across frames, a quarter-turned subcell's axis, and an axis that
+     disagrees.
 
 <!-- Step 7 (frames side by side placing rows of cells, PR #302) lands from its own branch. -->
 
@@ -1481,6 +1552,22 @@ Of 2026-12-07:
     needs: "It doesn't take much to convince me that adding this feature to
     subcells is worth it. It's already something that I'd be inclined to do even
     if nobody had run into the issue."
+13. **Frames side by side place rows of cells in this proposal** (step 7): "I
+    lean adding it to this proposal because I intend to do it as part of its
+    implementation". Its design was worked through with the user first.
+14. **Spacing against cells reuses the existing code** for blocks and cells side
+    by side, "so we don't have duplicate implementation", merging per layer only
+    where measured to cost.
+15. **A subcell's own top-to-bottom axis is an axis source**, carried in its
+    cell (option A of the four drawn for the user: the parent pairing the
+    subcell's pins, cutting the subcell in two about a rail, and leaving the
+    strip unmirrored were the others), and a parent states that it relies on it.
+16. **The lowering's scale for frames side by side is complementary**, not an
+    alternative: worth doing if possible, after step 4b's measurements.
+17. **Both layouts of `fd_ota` are drawn with a subcell per frame**, as step
+    4b's simpler flat diagram exceeded the lowering's limits too. Resistor rows
+    as top-to-bottom images are released to unblock step 4a, and the lowering's
+    scale stays left for later.
 
 ## Open, to discuss
 
@@ -1616,16 +1703,14 @@ Of 2026-12-07:
 - One axis across frames (composition.md's decision 6,
   [Symmetry within and across frames](done/composition.md#symmetry-within-and-across-frames)):
   frames mirrored about a third's axis would mirror their strips about it.
-- A subcell that is its own image top to bottom, which gets no fill of its own
-  mirrored so.
+- The lowering proving neighbouring frames' tracks and columns apart cheaply, so
+  that a flat layout of frames side by side scales: complementary to step 7's
+  subcells (the user's decision 16): step 4b's measurements showed two of
+  `fd_ota`'s frames already exceed the decide pass's budget.
 - A layout of one frame mirrored about its frame's axis height rather than the
   box's middle row, if the two ever differ.
 - A selector of a unit's terminal, for a row where one net is both pads' and
   feet's.
-- Subcells in frames side by side: a diagram's subcells hold rows of capacitor
-  units now (step 6), but frames side by side place no row of cells
-  (`place_frames` in ledare/layout/rows/native.rs), so a subcell, one that holds
-  units among them, still stands in no frame among several.
 - `diodes(..., tap = "down" | "up")` and top-to-bottom paired diode rows, with a
   junction-polarity check analogous to `plates` and both-PDK ring-tap and
   well-tap fixtures, once a block needs paired diodes.

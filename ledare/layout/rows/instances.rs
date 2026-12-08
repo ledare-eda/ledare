@@ -1450,7 +1450,7 @@ fn beside_except(
 }
 
 /// Each of `cells`, by reference.
-fn refs(cells: &[Placed]) -> Vec<&Placed> {
+pub(crate) fn refs(cells: &[Placed]) -> Vec<&Placed> {
     cells.iter().collect()
 }
 
@@ -1479,7 +1479,7 @@ fn fill_markers(tech: &Tech) -> BTreeSet<&str> {
 /// so the statement draws the box, which covers them both, and their
 /// markers merge. A marker that no stated area of its cell covers, as a
 /// MIM capacitor's own NDMY beyond them, has no such box.
-fn fill_tags(tech: &Tech, cells: &[&Placed]) -> Vec<Option<usize>> {
+pub(crate) fn fill_tags(tech: &Tech, cells: &[&Placed]) -> Vec<Option<usize>> {
     let markers = fill_markers(tech);
     let stated = tech.pdk().layout.stated_fill_exclusions.first();
     cells
@@ -1596,11 +1596,7 @@ fn beside_cells(tech: &Tech, least: LeastRows, left: &[&Placed], right: &[&Place
 /// stand nearer each other than their markers, `Layout.finish` measures,
 /// on the fill exclusion of the cell and its blocks, merged.
 fn waiver_holds(tech: &Tech, left: &[&Placed], right: &[&Placed], dx: i64) -> Result<bool> {
-    let layout = &tech.pdk().layout;
-    let (Some(stated), Ok(space)) = (
-        layout.stated_fill_exclusions.first(),
-        tech.layer(&layout.fill_exclusion).map(|l| l.min_space_nm),
-    ) else {
+    let Some((exclusion, _, _)) = placed::cell_rules::fill_exclusion(tech) else {
         return Ok(true);
     };
     let moved: Vec<Placed> = right.iter().map(|c| c.across(dx)).collect::<Result<_>>()?;
@@ -1608,7 +1604,26 @@ fn waiver_holds(tech: &Tech, left: &[&Placed], right: &[&Placed], dx: i64) -> Re
     all.extend(moved.iter());
     // The stated areas of `right`'s cells of a group, by which a box is
     // one that they form or grow.
-    let theirs: Vec<(usize, Rect)> = moved
+    let theirs = stated_areas(tech, &refs(&moved));
+    let others: Vec<(Rect, Option<usize>)> = all
+        .iter()
+        .flat_map(|c| c.shapes.iter())
+        .zip(fill_tags(tech, &all))
+        .filter(|(s, _)| s.layer == exclusion)
+        .map(|(s, tag)| (s.rect, tag))
+        .collect();
+    let areas = stated_areas(tech, &all);
+    Ok(placed::cell_rules::crowded(tech, &areas, &theirs, &others).is_empty())
+}
+
+/// Of `cells`, the stated areas of each `exclude_fill` group's cells, each
+/// with its group, cell by cell, the shapes of the PDK's first stated fill
+/// exclusion (`stated_fill_exclusions`, GF180MCU's PMNDMY).
+fn stated_areas(tech: &Tech, cells: &[&Placed]) -> Vec<(usize, Rect)> {
+    let Some(stated) = tech.pdk().layout.stated_fill_exclusions.first() else {
+        return Vec::new();
+    };
+    cells
         .iter()
         .filter_map(|c| c.fill.map(|g| (g, c)))
         .flat_map(|(g, c)| {
@@ -1617,84 +1632,15 @@ fn waiver_holds(tech: &Tech, left: &[&Placed], right: &[&Placed], dx: i64) -> Re
                 .filter(|s| &s.layer == stated)
                 .map(move |s| (g, s.rect))
         })
-        .collect();
-    let others: Vec<(Rect, Option<usize>)> = all
-        .iter()
-        .flat_map(|c| c.shapes.iter())
-        .zip(fill_tags(tech, &all))
-        .filter(|(s, _)| s.layer == layout.fill_exclusion)
-        .map(|(s, tag)| (s.rect, tag))
-        .collect();
-    let square = u128::from(space.unsigned_abs()).pow(2);
-    let near = |a: &Rect, b: &Rect| a.squared_distance(b).is_some_and(|d| d < square);
-    let boxes = bridges(tech, &all);
-    Ok(boxes.iter().enumerate().all(|(k, (group, bridge))| {
-        !theirs.iter().any(|(g, a)| g == group && bridge.contains(a))
-            || (!others
-                .iter()
-                .any(|(r, tag)| *tag != Some(*group) && near(bridge, r))
-                && !boxes
-                    .iter()
-                    .enumerate()
-                    .any(|(m, (_, other))| m != k && near(bridge, other)))
-    }))
+        .collect()
 }
 
 /// Of `cells`, the box of each cluster of the stated areas of an
-/// `exclude_fill` group's cells among them, a cluster or a lone area
-/// joining another where its box stands nearer the other's than the fill
-/// exclusion's space, transitively, with its group, over which the group's
-/// statement draws the PDK's fill exclusion (`fill_exclusion::bridges`);
+/// `exclude_fill` group's cells among them, over which the group's
+/// statement draws the PDK's fill exclusion (`placed::cell_rules::bridges`);
 /// none on a PDK without one.
 fn bridges(tech: &Tech, cells: &[&Placed]) -> Vec<(usize, Rect)> {
-    let layout = &tech.pdk().layout;
-    let (Some(stated), Ok(space)) = (
-        layout.stated_fill_exclusions.first(),
-        tech.layer(&layout.fill_exclusion).map(|l| l.min_space_nm),
-    ) else {
-        return Vec::new();
-    };
-    let mut by_group: BTreeMap<usize, Vec<Rect>> = BTreeMap::new();
-    for c in cells {
-        if let Some(group) = c.fill {
-            let areas = c
-                .shapes
-                .iter()
-                .filter(|s| &s.layer == stated)
-                .map(|s| s.rect);
-            by_group.entry(group).or_default().extend(areas);
-        }
-    }
-    // A cluster, or a lone area, joins another where its box stands nearer
-    // the other's than the space, as `fill_exclusion::bridges` joins them.
-    let square = u128::from(space.unsigned_abs()).pow(2);
-    let near = |a: &[Rect], b: &[Rect]| {
-        let (x, y) = (
-            Rect::bounding(a.iter().copied()).expect("a box"),
-            Rect::bounding(b.iter().copied()).expect("a box"),
-        );
-        x.squared_distance(&y).is_some_and(|d| d < square)
-    };
-    let mut found = Vec::new();
-    for (group, areas) in by_group {
-        let mut clusters: Vec<Vec<Rect>> = areas.into_iter().map(|a| vec![a]).collect();
-        'merge: loop {
-            for i in 0..clusters.len() {
-                for j in i + 1..clusters.len() {
-                    if near(&clusters[i], &clusters[j]) {
-                        let joined = clusters.remove(j);
-                        clusters[i].extend(joined);
-                        continue 'merge;
-                    }
-                }
-            }
-            break;
-        }
-        for cluster in clusters.into_iter().filter(|c| c.len() > 1) {
-            found.push((group, Rect::bounding(cluster).expect("a box")));
-        }
-    }
-    found
+    placed::cell_rules::bridges(tech, &stated_areas(tech, cells))
 }
 
 /// `cells` side by side from left to right, the first's box's left edge at

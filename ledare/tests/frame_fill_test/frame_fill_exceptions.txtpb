@@ -7,6 +7,8 @@
 target: "axes_level"
 target: "axis_script"
 target: "capacitors_beside"
+target: "cells_axis"
+target: "cells_pairs"
 target: "edge_script"
 target: "heights"
 target: "pairs_beside"
@@ -17,6 +19,30 @@ unchecked {
   check: "electromigration"
   why: "a fixture of each frame's fill, which simulates nothing: it has no "
        "spec, and so no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cells_axis"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as axes_level draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M5" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cells_pairs"
+  why: "each subcell's pair stands alone in its row, a source at an end, "
+       "where the rows could butt a tap; its source is tied to its body by "
+       "its subcell's ground rail instead, as pairs_beside draws them"
+  item { name: "MN1" }
+  item { name: "MN4" }
 }
 
 guideline_decline {

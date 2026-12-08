@@ -796,6 +796,10 @@ pub struct Symmetry {
     pub within: Option<(Id, Id)>,
     /// The track that a `mirror_y`'s axis lies on.
     pub about_track: Option<Id>,
+    /// The row of cells, of a `mirror_y`'s `axis`, whose subcell is its own
+    /// image top to bottom, whose own axis height the statement relies on
+    /// for its frame's fill (stick_format.md, "Symmetry").
+    pub axis_cells: Option<Id>,
     /// The two sets of contacts midway between whose first a `half_turn`'s
     /// centre is.
     pub about: Option<(ContactSet, ContactSet)>,

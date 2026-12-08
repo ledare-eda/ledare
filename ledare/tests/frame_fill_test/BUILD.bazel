@@ -16,7 +16,8 @@ package(
 )
 
 # Ledare's fixtures of each frame's fill mirrored about its own axes in a
-# layout of several frames (docs/proposals/frame_fill.md, step 2): the
+# layout of several frames (docs/proposals/frame_fill.md, steps 2 and 7,
+# frames that place subcells among them): the
 # drawing cuts the drawn box into a strip for each frame (`Cell.strips`),
 # mirrored left to right where the frame's rows mirror a pair or a whole
 # frame's `mirror_x` states its wiring mirrored, and top to bottom about the
@@ -53,6 +54,15 @@ _FIXTURES = {
     # capacitor_pairs_test's `beside` without its `exclude_fill`: capacitors
     # beside transistors, each frame mirrored about its own axis.
     "capacitors_beside": "capacitors.schi.star",
+    # Step 7's frames side by side that place rows of cells, and so subcells:
+    # a frame of a subcell beside a frame of plain rows, `axes_level`'s bias
+    # frame; the subcell of two pairs, each about its own axis, one over the
+    # other, its own image top to bottom, whose own axis height its placer's
+    # frame relies on (`axis`).
+    "cells_axis": "quad_pairs.schi.star",
+    # Two frames side by side, each holding a subcell that draws its pair
+    # about its own axis (R1 cut into subcells).
+    "cells_pairs": "two_pairs.schi.star",
     # Two frames mirrored top to bottom, of two heights, level at their top
     # rails, each mirrored about its own axis.
     "heights": "tall_pairs.schi.star",

@@ -81,6 +81,13 @@ message Expanded {
   // to write the cell's strips (`Cell.strips`; draw/strips.rs;
   // proposals/frame_fill.md). None of a layout of one frame.
   repeated FrameFill frame_fills = 15;
+  // Of a layout of one frame that asks for its fill mirrored top to bottom
+  // (`top_to_bottom`), each statement that asks it, in the order of the text,
+  // with what establishes the height about which, as `FrameFill.top_to_bottom`
+  // holds a frame's among several: a subcell's own drawing records that height
+  // in its cell (`Cell.twice_axis_y`), on which a frame of its placer's may rely
+  // (proposals/frame_fill.md, step 7). None of a layout of several frames.
+  repeated AxisHeight top_to_bottom_axes = 17;
   // The layers that the cell left open for what placed it, which the
   // caller stated as a statement that went (decisions/layout_library.md,
   // "A block carries its own fill, ...").
@@ -193,6 +200,12 @@ message AxisHeight {
   // Its own pairs of rows of a capacitor that it makes each other's images:
   // the midpoint of each pair's netted shapes as placed.
   repeated RowPair images = 6;
+  // The rows of cells that it states it relies on, by their names in the placed
+  // rows, each placing a subcell that is its own image top to bottom: the
+  // height that the subcell's cell records (`Cell.twice_axis_y`), where the
+  // row places it, which a quarter turn lays across (a diagram's `mirror_y`'s
+  // `axis`, a script's frame's `axis`; proposals/frame_fill.md, step 7).
+  repeated string cells = 7;
 }
 
 // Two rows that a statement makes each other's images top to bottom, by

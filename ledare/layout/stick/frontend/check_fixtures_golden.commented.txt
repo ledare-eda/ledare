@@ -74,9 +74,9 @@ cells_layers.stk:33:9: a list of this `spacing` has no metal from m2 up in the d
 
 == cells_meet_frames_refused.stk
 passes on: 
-cells_meet_frames_refused.stk:28:9: a `meet` in a layout of 2 frames: the rows' placement doesn't place rows of cells in frames side by side, so a meet stands in a layout of one frame (in gf180mcuD, sky130A)
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_meet_frames_refused.stk:29:9: `arrays` and `stages` stand in two frames, and a `meet` joins two rows of one frame: frames side by side stand as far apart as the rules between their shapes ask, their cells' among them, so join the two by the routing, or draw both rows in one frame (in gf180mcuD, sky130A)
+        meet(contact_set(arrays, "vss"), contact_set(stages, "vss")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap_refused.stk
 passes on: 
@@ -1969,6 +1969,30 @@ strap_width_refused.stk:30:17: this strap is a diode, 400 nm wide: its pieces ar
 
 == subcells.stk
 passes on: gf180mcuD, sky130A
+
+== subcells_axis_refused.stk
+passes on: 
+subcells_axis_refused.stk:65:17: `loads` turns its subcell `load` by 90, which lays the subcell's own axis across, where no height can stand on it: turn it 180, or not at all, or establish the frame's axis height otherwise (in gf180mcuD, sky130A)
+                mirror_y(axis = loads),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:78:17: this `mirror_y` relies on `tails`'s subcell's own axis height, but its lines pair `tails` with `tie`: the subcell's axis stands on the frame's where the statement makes its row its own image, the middle band of an odd number of its lines (in gf180mcuD, sky130A)
+                mirror_y(axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:78:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+                mirror_y(axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:79:17: `loads` is a row of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
+                mirror_y(axis = loads),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:79:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+                mirror_y(axis = loads),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:80:17: this `mirror_y` has `within`, which asks nothing of its frame's fill, and `axis`, `tails`, which gives the height that its frame's fill is mirrored about: drop one (in gf180mcuD, sky130A)
+                mirror_y(within = [tails, tie], axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:80:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+                mirror_y(within = [tails, tie], axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_axis_turned.stk
 passes on: gf180mcuD, sky130A

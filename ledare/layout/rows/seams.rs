@@ -53,85 +53,23 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use devices::{Rect, Shape};
 use geometry::Intervals;
+use placed::cell_rules;
 use tech::{LeastRows, Tech};
 
 use crate::Result;
 use crate::stacking::reached;
 
-/// The GDS layer of `layer` as the decks read it, `None` where the
-/// descriptor gives none, and so the layer by its name alone.
-fn gds(tech: &Tech, layer: &str) -> Option<(i32, i32)> {
-    tech.pdk()
-        .layout
-        .layers
-        .iter()
-        .find(|l| l.name == layer)
-        .and_then(|l| l.gds.as_option())
-        .map(|g| (g.layer, g.datatype))
-}
-
 /// `layer` and every layer of the descriptor on its GDS layer, which the
-/// decks can't tell apart from it: gf180mcuD's diff and tap on COMP, a
-/// resistor's body on poly, a top plate's cuts among the vias.
+/// decks can't tell apart from it (`placed::cell_rules::aliases`).
 pub fn aliases<'a>(tech: &'a Tech, layer: &'a str) -> Vec<&'a str> {
-    let Some(found) = gds(tech, layer) else {
-        return vec![layer];
-    };
-    let mut names: Vec<&str> = tech
-        .pdk()
-        .layout
-        .layers
-        .iter()
-        .filter(|l| l.gds.as_option().map(|g| (g.layer, g.datatype)) == Some(found))
-        .map(|l| l.name.as_str())
-        .collect();
-    if !names.contains(&layer) {
-        names.push(layer);
-    }
-    names
-}
-
-/// The descriptor's space between shapes on `layer` itself: its least
-/// space, its wide metal's, the relaxed space at which the layout draws it
-/// as metal, a cut's and its arrays' space, and a MIM capacitor's top
-/// plate's. Where `by_pieces`, not the wide metal's or the arrays', which a
-/// shape's piece or its cuts' arrays decide ([`beyond_pieces`]). Not a
-/// bottom plate's, which its piece decides ([`apart`]).
-fn own(tech: &Tech, least: LeastRows, layer: &str, by_pieces: bool) -> Result<i64> {
-    let mut best = 0;
-    if let Ok(rule) = tech.layer(layer) {
-        best = best.max(rule.min_space_nm);
-        if !by_pieces {
-            best = best.max(rule.wide_space_nm);
-        }
-        if tech.is_metal(layer) {
-            best = best.max(tech.drawn_space(layer, None, least)?);
-        }
-    }
-    if tech.is_cut(layer) {
-        let cut = tech.cut(layer)?;
-        best = best.max(cut.space_nm);
-        if !by_pieces {
-            best = best.max(cut.array_space_nm);
-        }
-    }
-    for c in &tech.pdk().layout.capacitors {
-        if c.plate == layer {
-            best = best.max(c.plate_space_nm);
-        }
-    }
-    Ok(best)
+    cell_rules::aliases(tech, layer)
 }
 
 /// The largest space that any rule of `tech`'s PDK asks between a shape on
 /// `layer` and one on `other` of another cell, whatever their widths, nets,
-/// overlaps or merging, as the decks read layers, by their GDS layers
-/// ([`aliases`]): of each layer of the two, its own spaces where the two
-/// are one layer ([`own`]), the descriptor's rules between the two either
-/// way, a MIM capacitor's space from its top plate to its plate's cuts
-/// (`spacing::plate_cut_space`, which the lowering's proof reads too), and
-/// `LayoutRules.seam_spaces` whose `when` one of `present` meets, `present`
-/// the layers that either side draws.
+/// overlaps or merging, `present` the layers that either side draws: the
+/// seam's table, which the frames' facing reads too
+/// (`placed::cell_rules::space`).
 pub fn space(
     tech: &Tech,
     least: LeastRows,
@@ -139,61 +77,19 @@ pub fn space(
     other: &str,
     present: &BTreeSet<&str>,
 ) -> Result<i64> {
-    space_of(tech, least, layer, other, present, false)
+    Ok(cell_rules::space(tech, least, layer, other, present)?)
 }
 
 /// The [`space`] that the seam's table holds between shapes on `layer`
 /// itself, but for what a shape's piece of metal or its cuts' arrays
-/// decide: the wide metal's space, a cut's arrays', and a MIM capacitor's
-/// bottom plate's, which the table holds of every shape of their layers,
-/// whatever its width, its cuts' arrays or its plate. So what it holds
-/// beyond the layer's least is what every shape of the layer asks, as
-/// sky130A's slotted contacts' 510 nm (licon.2c), which the table can't
-/// tell from square ones, or a resistor's marked poly's, where either side
-/// draws the marker (`stacking::asking_more`).
+/// decide (`placed::cell_rules::beyond_pieces`).
 pub(crate) fn beyond_pieces(
     tech: &Tech,
     least: LeastRows,
     layer: &str,
     present: &BTreeSet<&str>,
 ) -> Result<i64> {
-    space_of(tech, least, layer, layer, present, true)
-}
-
-/// [`space`], or where `by_pieces`, [`beyond_pieces`]'s.
-fn space_of(
-    tech: &Tech,
-    least: LeastRows,
-    layer: &str,
-    other: &str,
-    present: &BTreeSet<&str>,
-    by_pieces: bool,
-) -> Result<i64> {
-    let (here, there) = (aliases(tech, layer), aliases(tech, other));
-    let one = here.iter().any(|l| there.contains(l));
-    let mut best = 0;
-    if one {
-        for l in &here {
-            best = best.max(own(tech, least, l, by_pieces)?);
-        }
-    }
-    for a in &here {
-        for b in &there {
-            let ruled = [tech.rule_space(a, b), tech.rule_space(b, a)];
-            best = best.max(ruled.into_iter().flatten().max().unwrap_or(0));
-        }
-    }
-    // A MIM capacitor's top plate and a cut on its plate cut's GDS layer,
-    // by the rule that the lowering's proof reads too.
-    best = best.max(spacing::plate_cut_space(tech, layer, other));
-    for e in &tech.pdk().layout.seam_spaces {
-        let applies = e.when.is_empty() || e.when.iter().any(|w| present.contains(w.as_str()));
-        let named = |x: &str, y: &str| here.contains(&x) && there.contains(&y);
-        if applies && (named(&e.layer, &e.other) || named(&e.other, &e.layer)) {
-            best = best.max(e.space_nm);
-        }
-    }
-    Ok(best)
+    Ok(cell_rules::beyond_pieces(tech, least, layer, present)?)
 }
 
 /// How far `right` must move right, from where it stands, for each of its

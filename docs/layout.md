@@ -311,9 +311,13 @@ Use subcells to keep large layouts tractable within one block and one schematic.
 Each subcell lowers its own routing in a separate build action once the subcells
 it places are ready. Independent actions can run in parallel and have separate
 cache entries. The block's own layout places the finished parts and routes
-between their pins in its own lowering. Measure both the parts and their placer
-when choosing the cut. See
-[Lowering boundary and limits](lowering.md#lowering-boundary-and-limits) and
+between their pins in its own lowering. A layout of frames side by side may hold
+a subcell in each frame, each standing on its own frame's axis, so that each
+frame keeps its own fill (see [Frames side by side](#frames-side-by-side)). A
+subcell whose one frame is its own image top to bottom records the height about
+which in its cell, on which its placer's frame may rely for its fill
+([Fill](#fill)). Measure both the parts and their placer when choosing the cut.
+See [Lowering boundary and limits](lowering.md#lowering-boundary-and-limits) and
 [Partitioning a large array](procedural_layouts.md#partitioning-a-large-array).
 
 The build draws, of each variant on each process:
@@ -1288,13 +1292,15 @@ between two cells; Ledare's own flat tap-distance check (`tap_distance`), the
 latch-up tap distances that another cell's well can shorten (gf180mcuD's LU.3,
 LU.4); and the whole die's physical verification, gf180mcuD's density, which the
 block's DRC leaves out. No shape of its cells is among `native.shapes`. A row of
-cells in frames side by side or in a guard ring isn't placed.
+cells in a guard ring isn't placed; a frame among frames side by side places one
+as one frame's rows do, its cells' shapes keeping the frames apart
+([Frames side by side](#frames-side-by-side)).
 
 The drawing program (`ledare/layout/draw/`) places each cell of a row of cells
 as a placement of the cell (`Geometry.placements`, each `transform` the row's),
-refusing an instance placed before it; placing frames side by side refuses a row
-of cells, as the rows' placement doesn't place one in a frame beside others yet.
-It finds each cell among the children's cells that the drawing program is given
+refusing an instance placed before it, and, of frames side by side, each frame's
+cells where the solve put the frame, as its rows are placed again there. It
+finds each cell among the children's cells that the drawing program is given
 (`--child-cells`, `child_cells::Children`) by its module's name, the Library's
 `top`, not by the generator and the parameters that made its block as
 `ChildCells.cell` does. The build's draw step gives a parent's children by their
@@ -1487,10 +1493,32 @@ placed = place_rows([first, second, compensation], align = "top")
   within its frame kept, a frame moving across as a whole, and the drawing
   request draws on them, the routing's pins and objects of its rows moved with
   them.
+- A frame may hold rows of cells, and so subcells, each frame's as one frame's
+  rows place them, about its own axis: a lone cell or subcell with an axis of
+  its own stands on its frame's. Its cells' shapes, every one at every depth, as
+  the row's own stacking reads them, keep the frames apart by the rules above,
+  each moving with its row, and the lowering keeps them so where it moves the
+  frames, its frame-clearance pairs those of the cells' shapes that face a
+  neighbouring frame. The seam's table between two facing shapes reads the
+  layers that their two rows draw, a row of cells' its cells'. An
+  `exclude_fill`'s members stand in one frame: one whose rows of cells or
+  passive rows stand in two is refused, as its box would join the frames across
+  gaps that the lowering moves; state one for each frame. The other frames' fill
+  exclusions keep their space (20 µm on GF180MCU) from the box that a statement
+  draws over one row's cells, which moves with the row, and across from the span
+  of a statement's cells' areas in two rows or more, whatever the rows' heights,
+  as its box grows as the lowering moves the rows apart. So a large layout of
+  frames side by side can be cut into subcells, each frame holding one, each
+  lowered apart (see [Subcells](#subcells)). A frame of rows of cells aligns at
+  a tap row that it holds, a substrate tie spanning its cells, or at its top or
+  bottom: a row of cells has no rail of its own. A `meet` joins two rows of one
+  frame; one whose rows stand in two frames is refused, as frames stand as far
+  apart as the rules between their shapes ask, and so no cell abuts another
+  frame's.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
-  axis.
+  axis, a subcell's pairs credited where its axis stands on its frame's.
 - A symmetry statement speaks of its frame, so a pair that it pictures, two rows
   of a capacitor among them, is its frame's image and no more: the rows' order
   under that frame's statement is what states the pair, and two capacitors in
@@ -1974,9 +2002,14 @@ mirrored:
   states `top_to_bottom = True`; the height is what the layout establishes,
   never a guess: the statement's correspondence's centre, the midpoint of each
   two rows of a capacitor, of capacitor units or of resistors that it makes each
-  other's images, and the centre of a rail that it makes its own image (a
-  procedural frame names its rail or its correspondence as `axis`, or takes its
-  `images`). The drawing refuses a frame whose sources give two heights, naming
+  other's images, the centre of a rail that it makes its own image, and the axis
+  of a subcell that is its own image top to bottom, where the statement says
+  that it relies on it by naming its row of cells (a `mirror_y`'s `axis`; a
+  procedural frame names its rail, its correspondence or its row of cells as
+  `axis`, or takes its `images`). A subcell's own drawing records that height in
+  its cell, as its own sources give it (`Geometry.twice_axis_y`), and its
+  placement moves it into the frame; a quarter turn lays it across, which is
+  refused. The drawing refuses a frame whose sources give two heights, naming
   each, one with none, and one whose statements stand about two heights;
 - **both ways** inside both of its bands, so that its fill there is invariant
   under a half turn about the frame's centre too.

@@ -68,6 +68,7 @@ fn two_shapes_face_each_other_where_they_stand_nearer_than_their_space() {
         left_edges: edges.clone(),
         right_edges: edges.clone(),
         plate: "",
+        across: false,
     };
     let mut cases = 0;
     for &a in &rects {

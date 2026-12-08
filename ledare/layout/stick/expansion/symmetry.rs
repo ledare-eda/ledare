@@ -449,8 +449,38 @@ impl Expander<'_> {
             end: s.range.end,
             rails,
             images,
+            cells: s.axis_cells.and_then(label).into_iter().collect(),
             ..Default::default()
         }
+    }
+
+    /// Of a layout of one frame, each `mirror_y` without `within`
+    /// ([`marks_fill`]) with what establishes its axis height
+    /// (`Expanded.top_to_bottom_axes`), as [`Self::frame_fills`] says it of
+    /// each frame among several, its correspondence named as one frame's
+    /// statement names it, by its text: what a subcell's own drawing reads
+    /// to record the height about which it is its own image. None of a
+    /// layout of several frames.
+    pub(super) fn top_to_bottom_axes(&self) -> Vec<AxisHeight> {
+        let variant = self.variant;
+        let [frame] = variant.frames.as_slice() else {
+            return Vec::new();
+        };
+        (variant.frame(*frame).symmetry.iter())
+            .filter(|s| marks_fill(s))
+            .map(|s| {
+                let named = self.axis_height(*frame, "", s);
+                AxisHeight {
+                    statement: s.text.clone(),
+                    correspondence: if named.correspondence.is_empty() {
+                        String::new()
+                    } else {
+                        s.text.clone()
+                    },
+                    ..named
+                }
+            })
+            .collect()
     }
 
     /// Each statement's correspondence, in the order of the text.

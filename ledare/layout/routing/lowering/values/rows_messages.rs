@@ -15,7 +15,7 @@ use buffa::EnumValue;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use geometry::Rect;
 use ledare_literals::quoted;
-use lowered_rows::{Contact, Frame, Kind, Object, Role, Row, Rows};
+use lowered_rows::{Bridge, Contact, Frame, Kind, Object, Role, Row, Rows};
 use placed::{
     Align, Apart, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach, Stepped,
 };
@@ -63,6 +63,23 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             .enumerate()
             .map(|(j, s)| shape_of_message(s, &format!("frames[{i}].shapes[{j}]")))
             .collect::<Result<Vec<Shape>, String>>()?;
+        let fill_markers = (f.fill_markers.iter().enumerate())
+            .map(|(j, m)| {
+                let rect = rect_of(&m.rect, &format!("frames[{i}].fill_markers[{j}].rect"))?;
+                Ok((m.layer.clone(), rect, m.group))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let bridges = (f.bridges.iter().enumerate())
+            .map(|(j, b)| {
+                let rect = rect_of(&b.rect, &format!("frames[{i}].bridges[{j}].rect"))?;
+                Ok(Bridge {
+                    layer: b.layer.clone(),
+                    rect,
+                    group: b.group,
+                    row: b.row.clone(),
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         frames.push(Frame {
             name: f.name.clone(),
             rows: f.rows.clone(),
@@ -70,6 +87,9 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             envelope,
             extent,
             shapes,
+            cells: f.cells.clone(),
+            fill_markers,
+            bridges,
         });
     }
     let pins = unique(

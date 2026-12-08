@@ -300,10 +300,27 @@ right = frame(
 place_rows([left, right], gaps = [least_gap("left", "right", 500)], align = "bottom")
 ```
 
-The rows' placement places a row of cells in one frame of rows alone, never in
-frames side by side, as it places a diagram's, so frames hold no row of cells
-and no meet, which `place_rows` refuses in the placement's words
-(`cells_frames.stk.star`).
+A frame among several may hold rows of cells, and so subcells, as a diagram's
+does: the rows' placement places them as one frame's rows, about its own axis,
+their cells' shapes keeping the frames apart, and a frame of rows of cells
+aligns at a tap row that it holds or at its top or bottom
+([layout.md, Frames side by side](layout.md#frames-side-by-side)). A `meet`
+joins two rows of one frame's list, and the host refuses one whose rows stand in
+two frames (`cells_frames.stk.star`), as the placement does.
+
+A frame's `axis` names what establishes its axis height: a rail of the frame, a
+`mirror_y` correspondence, or a row of cells of the frame that places a subcell
+alone whose own layout is its own image top to bottom, whose cell records the
+height, which the placement moves into the frame; one that turns its subcell a
+quarter, which lays the subcell's axis across, or places none or other cells
+beside it, is refused at the call. A subcell's script of one frame's
+`top_to_bottom()` takes `axis` alike, a rail, a `mirror_y` correspondence or a
+row of cells, held to the rows once the script has run: so it states the height
+about which it is its own image, which its cell records for a frame of its
+placer that relies on it (see [layout.md, Fill](layout.md#fill)). The block's
+own layout of one frame mirrors its fill about its drawn box's middle row, which
+reads no source, and refuses `axis` once the script has run, as Stick refuses a
+`mirror_y`'s `axis` there.
 
 ## Rows of cells
 
@@ -398,17 +415,20 @@ rows of cells alone, and `exclude_fill` of rows of cells and passive rows:
   nor a fill exclusion's between two passive rows of one statement, neighbours
   or not, where no row of cells stands between them: so two capacitor rows
   either side of a rail stand as near as their other rules allow. Each row is
-  named at most once over the script's calls, declared before it; a capacitor's
-  rows of units may be split across several `exclude_fill` statements (keeping
-  DE.4's 20 µm between groups on gf180mcuD) or some left unnamed, each unit
-  keeping its own exclusion. A statement that names passive rows draws one
-  bounding box covering them, so where another statement's passive row stands
-  between its first and last named passive rows in one frame, the host refuses
-  it at the statement before drawing; mixed placed-block and passive spans and
-  blocks-only statements (which draw bridges that may leave an intervening row
-  untouched) are left to `finish`, which decides from the drawn areas and
-  refuses any statement area overlapping or touching another statement's
-  exclusion or an unnamed placed block's stated exclusion.
+  named at most once over the script's calls, declared before it; of frames side
+  by side, a statement's rows stand in one frame, as the rows' placement refuses
+  one whose rows stand in two
+  ([layout.md, Frames side by side](layout.md#frames-side-by-side)); a
+  capacitor's rows of units may be split across several `exclude_fill`
+  statements (keeping DE.4's 20 µm between groups on gf180mcuD) or some left
+  unnamed, each unit keeping its own exclusion. A statement that names passive
+  rows draws one bounding box covering them, so where another statement's
+  passive row stands between its first and last named passive rows in one frame,
+  the host refuses it at the statement before drawing; mixed placed-block and
+  passive spans and blocks-only statements (which draw bridges that may leave an
+  intervening row untouched) are left to `finish`, which decides from the drawn
+  areas and refuses any statement area overlapping or touching another
+  statement's exclusion or an unnamed placed block's stated exclusion.
 
 The host's fixture `cells_dac.stk.star`, on the rows' fixtures' DAC, places a
 comparator above a mirrored pair of arrays that meet it:
@@ -1407,23 +1427,28 @@ states itself,** as it states its images:
   spanning 70.002 to 90 µm across a 70.0025 µm middle row, starting 0.5 nm below
   the row, fills; the refusal about the axis is separate and unchanged — see
   [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
-  is refused: a frame among several states it of its own strip.
+  is refused: a frame among several states it of its own strip. Its `axis` is a
+  subcell's alone, the height about which the subcell's own layout is its own
+  image, which its cell records for a frame of its placer that relies on it; the
+  block's own layout refuses it, as its fill reads no source.
 - **`frame(..., top_to_bottom = True, axis = ...)`** asks for that frame's strip
   of the fill to be mirrored top to bottom about its axis height, as a diagram's
   frame does by its `mirror_y` without `within` (`Cell.strips`;
   [layout.md, Fill](layout.md#fill)). A script's correspondence belongs to no
   frame, and its wiring may cross a seam, so the frame names what establishes
   the height, as a script names its pins: `axis` names a rail of the frame,
-  whose centre it is, or a `mirror_y` correspondence by its name, whose centre
-  it is, the midpoint of its `about` pins or, where its centre is free across
-  the lines, the height about which the lowering placed its pairs. Without
-  `axis` the frame takes its `images`, each pair's midpoint, which must agree.
-  `top_to_bottom = True` with neither, `axis` without it, an `axis` that names a
-  row of the frame that is no rail, and one that names no `mirror_y` that the
-  script made are refused, at the call or once the script has run; the drawing
-  refuses a frame whose sources give two heights. Nothing of a script's states a
-  frame's strip mirrored left to right: a pair that its rows mirror about its
-  axis does.
+  whose centre it is; a `mirror_y` correspondence by its name, whose centre it
+  is, the midpoint of its `about` pins or, where its centre is free across the
+  lines, the height about which the lowering placed its pairs; or a row of cells
+  of the frame that places a subcell alone whose own layout is its own image top
+  to bottom, the height that its cell records, moved where the row places it.
+  Without `axis` the frame takes its `images`, each pair's midpoint, which must
+  agree. `top_to_bottom = True` with neither, `axis` without it, an `axis` that
+  names a row of the frame that is neither a rail nor such a row of cells, and
+  one that names no `mirror_y` that the script made are refused, at the call or
+  once the script has run; the drawing refuses a frame whose sources give two
+  heights. Nothing of a script's states a frame's strip mirrored left to right:
+  a pair that its rows mirror about its axis does.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
   `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`

@@ -813,13 +813,15 @@ fn symmetry(symmetry: &Symmetry) -> P {
             columns,
             within,
             about,
+            axis,
         } => (
             "mirror_y",
             Keywords::new()
                 .p("nets", self::nets(nets))
                 .p("columns", self::columns(columns))
                 .p("within", self::within(within))
-                .p("about", about.as_ref().map(name)),
+                .p("about", about.as_ref().map(name))
+                .p("axis", axis.as_ref().map(name)),
         ),
         SymmetryKind::HalfTurn {
             nets,

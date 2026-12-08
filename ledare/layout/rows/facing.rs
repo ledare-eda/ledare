@@ -7,12 +7,18 @@
 //! place a frame beside the frames before it, and the routing lowering to
 //! hold the frames apart in its solve (decisions/routing.md,
 //! "Frames side by side are placed in the one solve, ..."). It reads of
-//! each frame's rows only what [`Frame`] holds.
+//! each frame's rows only what [`Frame`] holds. A frame's rows of cells'
+//! cells' shapes keep from the other frame's what cells side by side and a
+//! row of cells stacked with other rows keep in the rows' placement, by the
+//! rules that it shares with it (`cell_rules`).
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use geometry::Rect;
 use spacing::{Obstacle, Shape, layer_space, obstacles_of};
 use tech::{LeastRows, Tech};
 
+use crate::cell_rules;
 use crate::{Edge, Edges};
 
 /// The implants that no rule spaces but that mustn't overlap: frames side
@@ -31,33 +37,46 @@ const IMPLANTS: [&str; 2] = ["nplus", "pplus"];
 
 /// A row as [`facing`] reads it: its name, by which the shapes that it owns
 /// name it, how far up it was moved from its own coordinates, its envelope,
-/// and a passive row's drawing's clearance, 0 for other rows.
+/// a passive row's drawing's clearance, 0 for other rows, and whether it is
+/// a row of cells, whose shapes are its cells' and whose envelope is their
+/// boxes' box.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row<'a> {
     pub name: &'a str,
     pub offset: i64,
     pub envelope: Rect,
     pub clearance: i64,
+    pub cells: bool,
 }
 
 /// A frame's rows as placed, as [`facing`] reads them: the rows, every
-/// shape that they draw, and of each shape the row that owns it, by name,
-/// or its edges where no row owns it (an implant's, a well's or a guard
-/// ring's tap's), as a mapping keyed by the shape gives them.
+/// shape that they draw, a row of cells' cells' every one at every depth
+/// among them, and of each shape the row that owns it, by name, or its
+/// edges where no row owns it (an implant's, a well's or a guard ring's
+/// tap's), as a mapping keyed by the shape gives them; and of each fill
+/// marker of a cell of an `exclude_fill` group, within its cell's stated
+/// areas, its stated areas among them (`instances::fill_tags`), and of each
+/// box that the group's statement draws over the areas within the frame,
+/// its group, None of every other shape, and none at all where `groups` is
+/// shorter.
 #[derive(Clone, Debug)]
 pub struct Frame<'a> {
     pub rows: Vec<Row<'a>>,
     pub shapes: Vec<Shape<'a>>,
     pub owners: Vec<Option<&'a str>>,
     pub edges: Vec<Option<Edges>>,
+    pub groups: Vec<Option<usize>>,
 }
 
 /// Two shapes of frames side by side that placement keeps apart: `left`,
 /// of an earlier frame, and `right`, of a later one, as they stand, each
 /// between its edges; the `space` that they keep; each one's bottom and
-/// top as the frames' rows move apart; and, for a MIM capacitor's top
-/// plate's projection against metal of its layer, which of the two the
-/// projection is (`plate`: "", "left" or "right").
+/// top as the frames' rows move apart; for a MIM capacitor's top plate's
+/// projection against metal of its layer, which of the two the projection
+/// is (`plate`: "", "left" or "right"); and whether they keep apart across
+/// alone, whatever their heights (`across`), as a band of an `exclude_fill`
+/// group's areas in two rows or more keeps another frame's fill exclusion
+/// ([`facing_bands`]), which the Python copy doesn't hold.
 ///
 /// Mirrored: `ledare.layout.rows.facing.Facing`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +87,7 @@ pub struct Facing {
     pub left_edges: Edges,
     pub right_edges: Edges,
     pub plate: &'static str,
+    pub across: bool,
 }
 
 impl Facing {
@@ -120,7 +140,23 @@ impl From<tech::Error> for Error {
 /// a passive row's drawing's clearance, which a capacitor's holds on its
 /// bottom plate's layer alone ([`held_layer`]); and by n+ and p+ implants
 /// not overlapping. Only shapes within reach of each other across are
-/// paired.
+/// paired. Where a row of cells' cell's shape is one of the two, they keep
+/// too what cells side by side and a row of cells stacked with other rows
+/// keep (`cell_rules`): the seam's table between their layers, the layers
+/// present those that the two shapes' rows draw, a row of cells' its cells'
+/// (as the stacking reads a row of cells and a row, and cells side by side
+/// the cells before a cell and the cell), a MIM capacitor's bottom plate's
+/// space by its piece, and two cuts of a layer whose PDK holds its arrays
+/// further apart the arrays' reach, as across a gap that a lowering may
+/// widen. A box that an `exclude_fill` group's statement draws over its
+/// cells' areas within one row is a shape of the frame (`Frame::shapes`,
+/// owned by its row), which keeps the fill exclusion's space as its shapes
+/// do; a group's areas in two rows of a frame or more keep the other frame's
+/// fill exclusions its space across, whatever their heights
+/// ([`facing_bands`]). A statement's members stand in one frame, which the
+/// rows' placement holds (native.rs, `frames_placed`). And a row of
+/// transistors' or taps' implant and well stay out of a row of cells' box,
+/// which no rule spaces ([`facing_boxes`]).
 pub fn facing(
     tech: &Tech,
     least: LeastRows,
@@ -132,8 +168,24 @@ pub fn facing(
     let right_sides = sides(tech, least, right, left.len())?;
     for (k, frame) in left.iter().enumerate() {
         let left_sides = sides(tech, least, frame, k)?;
-        facing_sides(tech, &left_sides, &right_sides, nearer, &mut found)?;
+        // The layers that either frame draws, which bound those that any
+        // two of their rows draw: the seam's table reads no more of them to
+        // find how far a shape reaches.
+        let every: BTreeSet<&str> = (frame.shapes.iter())
+            .chain(&right.shapes)
+            .map(|s| s.layer)
+            .collect();
+        let seams = Seams {
+            tech,
+            least,
+            every: &every,
+            left: &left_sides.units,
+            right: &right_sides.units,
+        };
+        facing_sides(tech, &seams, &left_sides, &right_sides, nearer, &mut found)?;
         facing_passives(tech, frame, k, right, left.len(), nearer, &mut found)?;
+        facing_boxes(frame, k, right, left.len(), nearer, &mut found)?;
+        facing_bands(tech, frame, k, right, left.len(), nearer, &mut found)?;
     }
     Ok(found)
 }
@@ -142,7 +194,8 @@ pub fn facing(
 /// frames `left` of it (native.py's `_clearance`): shapes nearer each other
 /// across y than their space keep it across x; a MIM capacitor's top
 /// plate's projection is kept from metal of its layer that overlaps it,
-/// but where the metal encloses it whole.
+/// but where the metal encloses it whole; a pair kept apart across alone
+/// ([`Facing::across`]) keeps it whatever their heights.
 pub fn clearance(
     tech: &Tech,
     least: LeastRows,
@@ -160,7 +213,7 @@ pub fn clearance(
             if !plate.overlaps(&metal) || metal.contains(&plate) {
                 continue;
             }
-        } else if !f.faces() {
+        } else if !f.across && !f.faces() {
             continue;
         }
         need = need.max(f.need());
@@ -170,18 +223,26 @@ pub fn clearance(
 
 /// A shape as [`facing`] reads it: its obstacle, or for an implant its
 /// layer, with its edges and its rectangle between them where the rows
-/// stand.
+/// stand; whether a row of cells' cell draws it, with its space as a MIM
+/// capacitor's bottom plate's piece (`cell_rules::bottom_plates`); and its
+/// unit, the row that owns it, or of a shape that no row owns, the frame's
+/// shapes that no row owns, by its index among its side's `units`.
 struct Item<'a> {
     obstacle: Obstacle<'a>,
     edges: Edges,
     rect: Rect,
+    cell: bool,
+    plate: i64,
+    unit: usize,
 }
 
 /// A frame's shapes as [`facing`] reads them: each obstacle, and each of
-/// its implants, with its edges and its rectangle between them.
+/// its implants, with its edges and its rectangle between them; and the
+/// layers that each unit of its shapes draws ([`Item`]'s `unit`).
 struct Side<'a> {
     obstacles: Vec<Item<'a>>,
     implants: Vec<Item<'a>>,
+    units: Vec<BTreeSet<&'a str>>,
 }
 
 /// The offset of row `name` among `rows`, as Python's dict of the rows'
@@ -196,6 +257,37 @@ fn sides<'a>(
     native: &Frame<'a>,
     index: usize,
 ) -> Result<Side<'a>, Error> {
+    // Which shapes a row of cells' cells draw, by their owners, and the
+    // bottom plates' pieces among the frame's shapes.
+    let cells: BTreeSet<&str> = (native.rows.iter())
+        .filter(|r| r.cells)
+        .map(|r| r.name)
+        .collect();
+    let of_cell = |i: usize| native.owners[i].is_some_and(|o| cells.contains(o));
+    let plates = if cells.is_empty() {
+        vec![0; native.shapes.len()]
+    } else {
+        let layers: Vec<&str> = native.shapes.iter().map(|s| s.layer).collect();
+        let rects: Vec<Rect> = native.shapes.iter().map(|s| s.rect).collect();
+        cell_rules::bottom_plates(tech, &layers, &rects)
+    };
+    // Each shape's unit, by its owner, the shapes that no row owns one unit,
+    // and the layers that each unit draws.
+    let mut owners: Vec<Option<&str>> = Vec::new();
+    let mut units: Vec<BTreeSet<&'a str>> = Vec::new();
+    let mut unit_of = Vec::with_capacity(native.shapes.len());
+    for (s, owner) in native.shapes.iter().zip(&native.owners) {
+        let unit = match owners.iter().position(|o| o == owner) {
+            Some(unit) => unit,
+            None => {
+                owners.push(*owner);
+                units.push(BTreeSet::new());
+                owners.len() - 1
+            }
+        };
+        units[unit].insert(s.layer);
+        unit_of.push(unit);
+    }
     let mut obstacles = Vec::new();
     for o in obstacles_of(tech, &native.shapes, least)? {
         let shape = if o.plate {
@@ -208,6 +300,9 @@ fn sides<'a>(
             obstacle: o,
             edges,
             rect,
+            cell: of_cell(o.of),
+            plate: plates[o.of],
+            unit: unit_of[o.of],
         });
     }
     let mut implants = Vec::new();
@@ -225,12 +320,16 @@ fn sides<'a>(
                 },
                 edges,
                 rect,
+                cell: of_cell(i),
+                plate: 0,
+                unit: unit_of[i],
             });
         }
     }
     Ok(Side {
         obstacles,
         implants,
+        units,
     })
 }
 
@@ -279,10 +378,80 @@ fn read(native: &Frame<'_>, frame: usize, shape: usize) -> Result<(Edges, Rect),
     Ok((edges, rect))
 }
 
+/// What a row of cells' cell's shape keeps from a shape that it faces
+/// beyond the rules that [`facing`] keeps between any two: the seam's table
+/// between their layers, the layers present those that the two shapes'
+/// units draw (`left` and `right`, by unit, [`Item`]'s `unit`), and two cuts
+/// of one layer whose PDK holds its arrays further apart the arrays' reach
+/// (`cell_rules`); and the most that it keeps, of the layers that either
+/// frame draws, `every`, as a search's bound. Each read once.
+struct Seams<'t, 'p> {
+    tech: &'t Tech,
+    least: LeastRows,
+    every: &'p BTreeSet<&'p str>,
+    left: &'p [BTreeSet<&'p str>],
+    right: &'p [BTreeSet<&'p str>],
+}
+
+/// What [`Seams`] has read: of two layers, the most that they keep; and of
+/// two units, by their indices, and two layers, what they keep.
+#[derive(Default)]
+struct Known {
+    most: BTreeMap<(String, String), i64>,
+    units: BTreeMap<(usize, usize, String, String), i64>,
+}
+
+impl Seams<'_, '_> {
+    /// The space between a cell's shape on `a` and a shape on `b` that the
+    /// rules between any two shapes needn't hold, the layers present
+    /// `present`.
+    fn read(&self, a: &str, b: &str, present: &BTreeSet<&str>) -> Result<i64, Error> {
+        let mut found = cell_rules::space(self.tech, self.least, a, b, present)?;
+        if a == b {
+            found = found.max(cell_rules::array_keep_of(self.tech, a).unwrap_or(0));
+        }
+        Ok(found)
+    }
+
+    /// The most space between a cell's shape on `a` and a shape on `b` of
+    /// any two units of the frames: what they keep with every layer that
+    /// either frame draws present, as a `when` of the seam's table only adds.
+    fn most(&self, known: &mut Known, a: &str, b: &str) -> Result<i64, Error> {
+        let key = (a.to_string(), b.to_string());
+        if let Some(&found) = known.most.get(&key) {
+            return Ok(found);
+        }
+        let found = self.read(a, b, self.every)?;
+        known.most.insert(key, found);
+        Ok(found)
+    }
+
+    /// The space between a cell's shape on `a` of the left unit `u` and a
+    /// shape on `b` of the right unit `v`: what they keep with the layers
+    /// that the two units draw present.
+    fn between(
+        &self,
+        known: &mut Known,
+        (u, a): (usize, &str),
+        (v, b): (usize, &str),
+    ) -> Result<i64, Error> {
+        let key = (u, v, a.to_string(), b.to_string());
+        if let Some(&found) = known.units.get(&key) {
+            return Ok(found);
+        }
+        let present: BTreeSet<&str> = self.left[u].union(&self.right[v]).copied().collect();
+        let found = self.read(a, b, &present)?;
+        known.units.insert(key, found);
+        Ok(found)
+    }
+}
+
 /// The pairs of [`facing`] that the rules between their layers keep
-/// apart, and the implants': facing.py's `_facing_sides`.
+/// apart, and the implants': facing.py's `_facing_sides`, and where one of
+/// the two is a row of cells' cell's, what `seams` adds.
 fn facing_sides(
     tech: &Tech,
+    seams: &Seams<'_, '_>,
     left: &Side<'_>,
     right: &Side<'_>,
     nearer: i64,
@@ -310,6 +479,19 @@ fn facing_sides(
         .iter()
         .map(|(_, items)| items.iter().map(|i| i.obstacle.space).max().unwrap_or(0))
         .collect();
+    // Of each right layer, whether a cell's shape is on it, and the widest
+    // bottom plate's space among them.
+    let celled: Vec<(bool, i64)> = by_layer
+        .iter()
+        .map(|(_, items)| {
+            let cells = items.iter().filter(|i| i.cell);
+            (
+                items.iter().any(|i| i.cell),
+                cells.map(|i| i.plate).max().unwrap_or(0),
+            )
+        })
+        .collect();
+    let mut known = Known::default();
     for item in &left.obstacles {
         let (o, a) = (&item.obstacle, item.rect);
         if o.plate {
@@ -322,17 +504,33 @@ fn facing_sides(
             }
             continue;
         }
-        for ((layer, items), widest) in by_layer.iter().zip(&widest) {
+        for (((layer, items), widest), &(any_cell, cell_plate)) in
+            by_layer.iter().zip(&widest).zip(&celled)
+        {
             let between = layer_space(tech, o.layer, layer)?;
             let same = *layer == o.layer;
-            if between == 0 && !same {
+            // The most that a cell's shape keeps beyond the rules, of any
+            // two units, where one may stand among the two: how far the
+            // search reaches.
+            let seam = if item.cell || any_cell {
+                seams.most(&mut known, o.layer, layer)?
+            } else {
+                0
+            };
+            if between == 0 && !same && seam == 0 {
                 continue;
             }
-            let most = if same {
+            let mut most = if same {
                 between.max(o.space).max(*widest)
             } else {
                 between
             };
+            if item.cell || any_cell {
+                most = most.max(seam);
+                if same {
+                    most = most.max(item.plate).max(cell_plate);
+                }
+            }
             if most == 0 {
                 continue;
             }
@@ -341,11 +539,22 @@ fn facing_sides(
             let end = items.partition_point(|i| i.rect.x0 < reach);
             for other in &items[..end] {
                 let b = other.rect;
-                let space = if same {
+                let mut space = if same {
                     between.max(o.space).max(other.obstacle.space)
                 } else {
                     between
                 };
+                if item.cell || other.cell {
+                    let seam = seams.between(
+                        &mut known,
+                        (item.unit, o.layer),
+                        (other.unit, other.obstacle.layer),
+                    )?;
+                    space = space.max(seam);
+                    if same {
+                        space = space.max(item.plate).max(other.plate);
+                    }
+                }
                 if space != 0 && a.x1 + space - b.x0 > nearer {
                     found.push(pair(item, other, space, ""));
                 }
@@ -375,6 +584,7 @@ fn pair(a: &Item<'_>, b: &Item<'_>, space: i64, plate: &'static str) -> Facing {
         left_edges: a.edges.clone(),
         right_edges: b.edges.clone(),
         plate,
+        across: false,
     }
 }
 
@@ -457,6 +667,7 @@ fn facing_passives(
                     left_edges: envelope_edges(row),
                     right_edges: edges,
                     plate: "",
+                    across: false,
                 });
             }
         }
@@ -476,8 +687,193 @@ fn facing_passives(
                     left_edges: edges,
                     right_edges: envelope_edges(row),
                     plate: "",
+                    across: false,
                 });
             }
+        }
+    }
+    Ok(())
+}
+
+/// The layers of a row of transistors' or taps' implant and well, which
+/// stay out of a row of cells' box: no rule spaces n+ from p+, and a row of
+/// cells stands outside wells (stacking's `cells_gap`).
+const KEPT_OUT: [&str; 3] = ["nplus", "pplus", "nwell"];
+
+/// The pairs of [`facing`] of a row of cells' box, its envelope, and an
+/// implant or a well of the other frame that no row of cells owns, which
+/// keep apart by not overlapping, each where its edges put it, as the rows
+/// above and below a row of cells keep theirs out of its box (stacking's
+/// `cells_gap`).
+fn facing_boxes(
+    left: &Frame<'_>,
+    left_index: usize,
+    right: &Frame<'_>,
+    right_index: usize,
+    nearer: i64,
+    found: &mut Vec<Facing>,
+) -> Result<(), Error> {
+    let kept = |frame: &Frame<'_>, i: usize| -> bool {
+        KEPT_OUT.contains(&frame.shapes[i].layer)
+            && frame.owners[i].is_none_or(|o| !frame.rows.iter().any(|r| r.cells && r.name == o))
+    };
+    for row in left.rows.iter().filter(|r| r.cells) {
+        for s in (0..right.shapes.len()).filter(|&s| kept(right, s)) {
+            let (edges, b) = read(right, right_index, s)?;
+            if row.envelope.x1 - b.x0 > nearer {
+                found.push(Facing {
+                    left: row.envelope,
+                    right: b,
+                    space: 0,
+                    left_edges: envelope_edges(row),
+                    right_edges: edges,
+                    plate: "",
+                    across: false,
+                });
+            }
+        }
+    }
+    for row in right.rows.iter().filter(|r| r.cells) {
+        for s in (0..left.shapes.len()).filter(|&s| kept(left, s)) {
+            let (edges, a) = read(left, left_index, s)?;
+            if a.x1 - row.envelope.x0 > nearer {
+                found.push(Facing {
+                    left: a,
+                    right: row.envelope,
+                    space: 0,
+                    left_edges: edges,
+                    right_edges: envelope_edges(row),
+                    plate: "",
+                    across: false,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A band of a frame's ([`bands`]): the box across and up of an
+/// `exclude_fill` group's stated areas in two rows of the frame or more, as
+/// placed, and the edges of the lowest area's bottom and the highest's top.
+struct Band {
+    rect: Rect,
+    edges: Edges,
+}
+
+/// Of `native`, the `index`th frame, each `exclude_fill` group whose stated
+/// areas (`Frame::groups`, on the PDK's first stated fill exclusion) its
+/// rows of cells' cells hold in two rows or more: the box that the group's
+/// statement draws over them grows up and down as a lowering moves their
+/// rows apart, and its clusters may part, so it is held as a band across,
+/// the span of every area of the group in the frame, which the rows' heights
+/// don't move, as a frame's rows stand at one place across. None on a PDK
+/// without a fill exclusion (`cell_rules::fill_exclusion`).
+fn bands(tech: &Tech, native: &Frame<'_>, index: usize) -> Result<Vec<Band>, Error> {
+    let Some((_, stated, _)) = cell_rules::fill_exclusion(tech) else {
+        return Ok(Vec::new());
+    };
+    let mut by_group: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (i, s) in native.shapes.iter().enumerate() {
+        if let Some(g) = native.groups.get(i).copied().flatten()
+            && s.layer == stated
+        {
+            by_group.entry(g).or_default().push(i);
+        }
+    }
+    let mut found = Vec::new();
+    for areas in by_group.into_values() {
+        let rows: BTreeSet<Option<&str>> = areas.iter().map(|&i| native.owners[i]).collect();
+        if rows.len() < 2 {
+            continue;
+        }
+        let mut read_areas = Vec::with_capacity(areas.len());
+        for &i in &areas {
+            read_areas.push(read(native, index, i)?);
+        }
+        let (Some(lowest), Some(highest)) = (
+            read_areas.iter().min_by_key(|(_, r)| r.y0),
+            read_areas.iter().max_by_key(|(_, r)| r.y1),
+        ) else {
+            continue;
+        };
+        let rect = Rect::bounding(read_areas.iter().map(|(_, r)| *r)).expect("areas");
+        found.push(Band {
+            rect,
+            edges: (lowest.0.0.clone(), highest.0.1.clone()),
+        });
+    }
+    Ok(found)
+}
+
+/// The pairs of [`facing`] of a band of one frame's ([`bands`]) and each
+/// shape of the other frame's on the PDK's fill exclusion, and each of its
+/// bands, which keep the fill exclusion's space (GF180MCU's DE.4) across
+/// alone, whatever their heights ([`Facing::across`]): the box that the
+/// band's group's statement draws stands somewhere within its span across,
+/// as high or low as the lowering moves its rows, so the placement, its
+/// replay where the lowering put the frames, the lowering and `finish` all
+/// see a box that the other frame's fill exclusions keep their space from
+/// (layout_library.md, "Frames side by side keep each `exclude_fill`'s
+/// members in one frame, ...").
+fn facing_bands(
+    tech: &Tech,
+    left: &Frame<'_>,
+    left_index: usize,
+    right: &Frame<'_>,
+    right_index: usize,
+    nearer: i64,
+    found: &mut Vec<Facing>,
+) -> Result<(), Error> {
+    let Some((exclusion, _, space)) = cell_rules::fill_exclusion(tech) else {
+        return Ok(());
+    };
+    let (left_bands, right_bands) = (
+        bands(tech, left, left_index)?,
+        bands(tech, right, right_index)?,
+    );
+    if left_bands.is_empty() && right_bands.is_empty() {
+        return Ok(());
+    }
+    // A frame's shapes on the fill exclusion, each with its edges and its
+    // rectangle between them, and then its bands.
+    let excluded =
+        |frame: &Frame<'_>, index: usize, bands: Vec<Band>| -> Result<Vec<Band>, Error> {
+            let mut found = Vec::new();
+            for (i, s) in frame.shapes.iter().enumerate() {
+                if s.layer == exclusion {
+                    let (edges, rect) = read(frame, index, i)?;
+                    found.push(Band { rect, edges });
+                }
+            }
+            found.extend(bands);
+            Ok(found)
+        };
+    let mut pair = |a: &Band, b: &Band| {
+        if a.rect.x1 + space - b.rect.x0 > nearer {
+            found.push(Facing {
+                left: a.rect,
+                right: b.rect,
+                space,
+                left_edges: a.edges.clone(),
+                right_edges: b.edges.clone(),
+                plate: "",
+                across: true,
+            });
+        }
+    };
+    // The right frame's shapes on the fill exclusion, then its bands, the
+    // last `banded` of them.
+    let banded = right_bands.len();
+    let theirs = excluded(right, right_index, right_bands)?;
+    for band in &left_bands {
+        for other in &theirs {
+            pair(band, other);
+        }
+    }
+    let ours = excluded(left, left_index, Vec::new())?;
+    for band in &theirs[theirs.len() - banded..] {
+        for other in &ours {
+            pair(other, band);
         }
     }
     Ok(())
