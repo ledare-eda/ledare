@@ -976,6 +976,85 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
 }
 
 #[test]
+fn to_says_how_a_ratio_in_a_product_reaches_the_unit() {
+    let to = |operand: E, unit: &str| Expr::to(HERE, operand, unit);
+    let names = [
+        ("x", 0.5, "V"),
+        ("a", 0.3, "V"),
+        ("b", 1.2, "V"),
+        ("i", 2e-6, "A"),
+        ("j", 1e-6, "A"),
+        ("m", 5.0, "mV/V"),
+    ];
+    // A ratio, once formed, stays a unit of its own in a product: V*(V/V)
+    // isn't V, and the refusal says the two ways to V.
+    assert_eq!(
+        refused(&to(mul(x("x"), div(x("a"), x("b"))), "V"), &names),
+        [
+            "1:1: can't state V*(V/V) (at 1:1) in V: \"V*(V/V)\" doesn't convert to \"V\": they are of different dimensions; to(...) states a value in a unit of its own dimension, and a ratio of V/V stays a unit of its own in a product: order the steps so that the units cancel, as x * a / b does where x * (a / b) doesn't, or divide the ratio by one of its unit, q(\"1 V/V\")"
+        ]
+    );
+    // Each way checks, and gives the value.
+    is(
+        eval(&to(div(mul(x("x"), x("a")), x("b")), "V"), &names),
+        0.125,
+        "V",
+    );
+    is(
+        eval(
+            &to(mul(x("x"), div(div(x("a"), x("b")), q(1.0, "V/V"))), "V"),
+            &names,
+        ),
+        0.125,
+        "V",
+    );
+    // A ratio below, and a ratio of another unit's prefix, which one of its
+    // normative unit makes a number of its value, 5 mV/V being 0.005.
+    refused_saying(
+        &to(div(x("x"), div(x("a"), x("b"))), "V"),
+        &names,
+        &["x * b / a does where x / (a / b) doesn't", "q(\"1 V/V\")"],
+    );
+    refused_saying(
+        &to(mul(x("x"), x("m")), "V"),
+        &names,
+        &["mV/V", "q(\"1 V/V\")"],
+    );
+    is(
+        eval(&to(mul(x("x"), div(x("m"), q(1.0, "V/V"))), "V"), &names),
+        0.0025,
+        "V",
+    );
+    // Two ratios, each named once.
+    refused_saying(
+        &to(
+            mul(
+                mul(x("x"), div(x("a"), x("b"))),
+                mul(div(x("i"), x("j")), div(x("a"), x("b"))),
+            ),
+            "V",
+        ),
+        &names,
+        &[
+            "ratios of V/V and A/A stay units of their own",
+            "divide each ratio by one of its unit, q(\"1 V/V\") and q(\"1 A/A\")",
+        ],
+    );
+    // No hint where the ratio isn't what keeps the value from the unit, nor
+    // of a ratio alone, which is no number.
+    for (expr, unit) in [
+        (mul(x("x"), div(x("a"), x("b"))), "A"),
+        (div(x("a"), x("b")), "1"),
+        (div(x("a"), x("i")), "V"),
+    ] {
+        let errors = refused(&to(expr, unit), &names);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(!errors[0].contains("a ratio of"), "{errors:?}");
+        assert!(!errors[0].contains("ratios of"), "{errors:?}");
+    }
+}
+
+#[test]
 fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_errors() {
     let eval_nf = |expr: &E, bound: &[(&str, f64, &str)]| -> Result<Value, Error<At>> {
         let (units, values) = scopes(bound);

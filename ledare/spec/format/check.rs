@@ -1296,9 +1296,20 @@ impl Checker<'_> {
             Err(errors) => {
                 for error in errors {
                     // A name that didn't resolve has its own diagnostic.
-                    if !error.message.starts_with("nothing is named") {
-                        self.error(file, expression::at(expression, &error.at), error.message);
+                    if error.message.starts_with("nothing is named") {
+                        continue;
                     }
+                    let mut message = error.message;
+                    // A test's max or min of one argument, as of a
+                    // collection, which a reduction of it takes.
+                    if statistics
+                        && let Some(reduction) = one_argument_extreme(&converted.tree, &error.at)
+                    {
+                        message.push_str(&format!(
+                            ": the {reduction} of a collection's figures is {reduction}(...), as an expectation's or a derived value's whole value"
+                        ));
+                    }
+                    self.error(file, expression::at(expression, &error.at), message);
                 }
                 None
             }
@@ -5832,6 +5843,39 @@ fn exponent_reads<'t>(
         }
     }
     found
+}
+
+/// Of the node of `tree` at `at`, a call of `max` or `min` of one argument,
+/// the word that reduces a collection to its greatest or least figure,
+/// `greatest` or `least`: `max(levels.currents)` reads as a reduction of
+/// the collection, which `max`, of two values or more, isn't. Read without
+/// recursing along the tree.
+fn one_argument_extreme(
+    tree: &quantity::evaluator::Expr<Location>,
+    at: &Location,
+) -> Option<&'static str> {
+    let mut stack = vec![tree];
+    while let Some(expr) = stack.pop() {
+        match &expr.node {
+            Node::Call(function, args) => {
+                if expr.at == *at && args.len() == 1 {
+                    match function.as_str() {
+                        "max" => return Some("greatest"),
+                        "min" => return Some("least"),
+                        _ => {}
+                    }
+                }
+                stack.extend(args.iter());
+            }
+            Node::Binary(_, left, right) => {
+                stack.push(left);
+                stack.push(right);
+            }
+            Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),
+            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+        }
+    }
+    None
 }
 
 /// The reads of tables' keys among `reads`, as the formula that reads

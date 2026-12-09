@@ -4634,6 +4634,120 @@ fn to_states_a_computed_value_in_a_unit_of_its_dimension() {
 }
 
 #[test]
+fn to_says_how_a_ratio_in_a_product_reaches_the_unit() {
+    // The output over the supply is in V/V, which stays a unit of its own in
+    // a product: the output times it is in V*(V/V), no V.
+    let level = "within(levels.voltages[\"out\"], condition().vdd / 2";
+    let stated = |value: &str| {
+        spec_with(
+            level,
+            &format!("within(to({value}, \"V\"), condition().vdd / 2"),
+        )
+    };
+    assert_eq!(
+        stated("levels.voltages[\"out\"] * (levels.voltages[\"out\"] / condition().vdd)"),
+        [
+            "spec:23:24: can't state V*(V/V) (at 23:27) in V: \"V*(V/V)\" doesn't convert to \"V\": they are of different dimensions; to(...) states a value in a unit of its own dimension, and a ratio of V/V stays a unit of its own in a product: order the steps so that the units cancel, as x * a / b does where x * (a / b) doesn't, or divide the ratio by one of its unit, q(\"1 V/V\")"
+        ]
+    );
+    // Ordered so that the units cancel, or the ratio over one of its unit.
+    assert_eq!(
+        stated("levels.voltages[\"out\"] * levels.voltages[\"out\"] / condition().vdd"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        stated(
+            "levels.voltages[\"out\"] * ((levels.voltages[\"out\"] / condition().vdd) / q(\"1 V/V\"))"
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn max_and_min_of_a_collection_name_its_reduction() {
+    // max and min take two values or more; of a collection's figures, a
+    // test reduces with greatest(...) or least(...).
+    let gain = "at_least(response.dc_gain, r().min_gain, label = \"gain\")";
+    for (function, reduction) in [("max", "greatest"), ("min", "least")] {
+        assert_eq!(
+            spec_with(
+                gain,
+                &format!("at_most({function}(levels.currents), q(\"1 A\"), label = \"gain\")")
+            ),
+            [
+                format!(
+                    "spec:10:25: {function} takes two arguments or more, not 1: the {reduction} of a collection's figures is {reduction}(...), as an expectation's or a derived value's whole value"
+                ),
+                "spec:10:29: levels.currents is a map of quantities, of which an expression reads one, as levels.currents[\"VDD\"], or, as an expectation's value, every one, each(levels.currents) or worst(levels.currents)".to_string(),
+            ]
+        );
+    }
+    assert_eq!(
+        spec_with(
+            gain,
+            "at_most(greatest(levels.currents), q(\"1 A\"), label = \"gain\")"
+        ),
+        Vec::<String>::new()
+    );
+    // A formula reads no collection that a reduction takes: its max of one
+    // argument names none.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &format!(
+                "top = max(condition().vdd)\n\n{}",
+                replaced(
+                    SPEC,
+                    "condition().vdd / 2, r().max_offset",
+                    "top / 2, r().max_offset"
+                )
+            )
+        ),
+        ["spec:1:7: max takes two arguments or more, not 1"]
+    );
+}
+
+#[test]
+fn a_table_chooses_computed_values_by_a_swept_index_beside_written_ones() {
+    // A table's key is an axis swept in 1, alone or, where each point sets
+    // written values too, beside them in each product of a sum.
+    let spec = |conditions: &str| {
+        format!(
+            "level = {{0: condition().vdd / 4, 1: condition().vdd / 2}}[condition()[\"case\"]]\n\n{}",
+            replaced(
+                SPEC,
+                "        \"area\": test(",
+                &format!(
+                    "        \"chosen\": test(\n            conditions = {conditions},\n            measures = [levels := bench().levels],\n            expect = [within(levels.voltages[\"out\"], level, r().max_offset, label = \"chosen\")],\n        ),\n        \"area\": test("
+                ),
+            )
+        )
+    };
+    for conditions in [
+        "corners(\"tt\") * sweep(\"case\", q(\"0 1\"), q(\"1 1\"))",
+        "corners(\"tt\") * sweep(\"case\", q(\"0 1\")) * sweep(\"span\", q(\"0.1 V\")) + corners(\"tt\") * sweep(\"case\", q(\"1 1\")) * sweep(\"span\", q(\"0.2 V\"))",
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &spec(conditions)),
+            Vec::<String>::new(),
+            "{conditions}"
+        );
+    }
+    // Never a column of points.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec(
+                "corners(\"tt\") * points(\"pair\", columns = [\"case\", \"span\"], rows = [[q(\"0 1\"), q(\"0.1 V\")], [q(\"1 1\"), q(\"0.2 V\")]])"
+            )
+        ),
+        [
+            "spec:1:58: a table's key is an axis swept with sweep(...), and case is a column of points(\"pair\", ...): a column of points doesn't choose a table of cases"
+        ]
+    );
+}
+
+#[test]
 fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
     // A bench's entries: a fixture, each element's word, a measurement.
     let mut bench = BENCH.to_string();

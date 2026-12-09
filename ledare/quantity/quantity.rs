@@ -311,6 +311,72 @@ pub fn quotient(a: &str, b: &str) -> Result<String, Error> {
     Ok(text)
 }
 
+/// The ratios of a unit to itself that `from` holds as factors of its
+/// product or quotient, where `to` is the unit that `from` would be of were
+/// each a number: of `V*(V/V)` and `V`, `V/V`, as a ratio, once formed, stays
+/// a unit of its own and doesn't cancel with the unit that it multiplies.
+pub struct Ratios {
+    /// Each ratio's normative unit, once, in the order of their factors:
+    /// `V/V` of `mV/V`, so that a ratio over one of it is its value as a
+    /// number.
+    pub units: Vec<String>,
+    /// Whether the first stands in the denominator, as `V/(V/V)`.
+    pub below: bool,
+}
+
+/// The ratios of a unit to itself among the factors of `from`, a linear
+/// unit's product or quotient, without which it would convert to `to`
+/// (`Ratios`): `V/V` of `V*(V/V)` and `V`, of `V/(mV/V)` and `V`, and of
+/// `V*(V/V)*(A/A)` and `V` with `A/A`. None where it holds none, where a
+/// ratio is `from` itself, as `V/V` isn't `1`, or where `to` is of another
+/// dimension without them too, as of `V*(V/V)` and `A`.
+pub fn ratios_apart(from: &str, to: &str) -> Option<Ratios> {
+    let parsed = parse(from).ok()?;
+    if !matches!(parsed.kind, Kind::Linear(_)) {
+        return None;
+    }
+    let factors = |expr: &expression::Expr| match expr.ungrouped() {
+        expression::Expr::Product(factors) => factors.clone(),
+        other => vec![other.clone()],
+    };
+    let (above, below) = match parsed.expr.ungrouped() {
+        expression::Expr::Product(factors) => (factors.clone(), Vec::new()),
+        expression::Expr::Quotient(numerator, denominator) => {
+            (factors(numerator), factors(denominator))
+        }
+        _ => return None,
+    };
+    let mut unit = from.to_string();
+    let mut units: Vec<String> = Vec::new();
+    let mut first_below = None;
+    for (factors, under) in [(above, false), (below, true)] {
+        for factor in &factors {
+            let expression::Expr::Quotient(numerator, denominator) = factor.ungrouped() else {
+                continue;
+            };
+            let (numerator, denominator) = (numerator.to_string(), denominator.to_string());
+            if !same_dimension(&numerator, &denominator).ok()? {
+                continue;
+            }
+            let ratio = format!("{numerator}/{denominator}");
+            unit = if under {
+                product(&unit, &ratio).ok()?
+            } else {
+                quotient(&unit, &ratio).ok()?
+            };
+            first_below.get_or_insert(under);
+            let normative = normative(&ratio).ok()?;
+            if !units.contains(&normative) {
+                units.push(normative);
+            }
+        }
+    }
+    let below = first_below?;
+    same_dimension(&unit, to)
+        .ok()?
+        .then_some(Ratios { units, below })
+}
+
 /// `text`, built of `a` and `b` by `operator`, where it reads as their
 /// product or quotient means of a level over a unit: a difference of
 /// levels, a slope, over `per`, the composed denominator; else an error,

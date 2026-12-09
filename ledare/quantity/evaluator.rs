@@ -416,6 +416,41 @@ fn side<L: fmt::Display>(operand: &Checked<L>) -> String {
     format!("{} (at {})", operand.unit, operand.at)
 }
 
+/// What a refusal of `to(...)` adds where the value's unit holds ratios of a
+/// unit to itself without which it would convert (`crate::ratios_apart`):
+/// that a ratio stays a unit of its own in a product, and the two ways to
+/// the unit: steps ordered so that the units cancel, or the ratio over one
+/// of its unit, a number.
+fn ratios_hint(ratios: &crate::Ratios) -> String {
+    let (named, stays, each) = match ratios.units.as_slice() {
+        [] => return String::new(),
+        [one] => (
+            format!("a ratio of {one}"),
+            "stays a unit of its own",
+            "the ratio",
+        ),
+        [rest @ .., last] => (
+            format!("ratios of {} and {last}", rest.join(", ")),
+            "stay units of their own",
+            "each ratio",
+        ),
+    };
+    let ordered = if ratios.below {
+        "x * b / a does where x / (a / b) doesn't"
+    } else {
+        "x * a / b does where x * (a / b) doesn't"
+    };
+    let ones: Vec<String> = ratios
+        .units
+        .iter()
+        .map(|unit| format!("q(\"1 {unit}\")"))
+        .collect();
+    format!(
+        ", and {named} {stays} in a product: order the steps so that the units cancel, as {ordered}, or divide {each} by one of its unit, {}",
+        ones.join(" and ")
+    )
+}
+
 /// `value` written as an exact fraction, as its shortest decimal reads: 0.5
 /// is 1/2, 2 is 2; None past `i64`.
 fn fraction(value: f64) -> Option<Rational> {
@@ -645,10 +680,13 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 },
             }),
             Err(error) => {
-                let message = format!(
+                let mut message = format!(
                     "can't state {} in {unit}: {error}; to(...) states a value in a unit of its own dimension",
                     side(&checked)
                 );
+                if let Some(ratios) = crate::ratios_apart(&checked.unit, unit) {
+                    message.push_str(&ratios_hint(&ratios));
+                }
                 self.fail(at, message)
             }
         }
