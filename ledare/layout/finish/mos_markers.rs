@@ -293,7 +293,7 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
         // without shares wells with rows outside its runs
         // (proposals/mosfet_classes.md, "Step 6 design"): band by band, it
         // refuses a well across the band's edge only where it gives a space
-        // outside it to n-wells and the well holds none of the diffusion or
+        // outside it to n-wells and the well covers none of the diffusion or
         // taps that the band covers, a well of rows outside the band's run.
         let nwell_space = tech.marker_space(&m.layer, "nwell")?;
         for comp in &nwell_comps {
@@ -318,9 +318,12 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
                 if !touches || comp.iter().all(|(_, _, r)| covered_by(r, brects)) {
                     continue;
                 }
-                let holds = diffs_raw.iter().any(|(_, _, d)| {
-                    comp.iter().any(|(_, _, w)| w.overlaps(d)) && covered_by(d, brects)
-                });
+                // Diffusion or taps that the well covers whole, not a sliver
+                // that an unrelated well clips.
+                let well: Vec<Rect> = comp.iter().map(|(_, _, r)| *r).collect();
+                let holds = diffs_raw
+                    .iter()
+                    .any(|(_, _, d)| covered_by(d, &well) && covered_by(d, brects));
                 if !holds {
                     let band = Rect::bounding(brects.iter().copied()).expect("non-empty");
                     found.push(format!(

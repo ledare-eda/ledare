@@ -610,10 +610,10 @@ fn a_well_across_bands_of_a_marker_without_own_wells_is_decided_band_by_band() {
     );
 
     // The same well held to the first band alone: it crosses that band,
-    // holding the diffusion under it, and passes.
+    // covering the diffusion under it, and passes.
     let shapes = vec![
         s("mark_b", 0, 0, 2000, 2000, ""),
-        s("nwell", -1000, 300, 1000, 1700, "vdd"),
+        s("nwell", -1000, 300, 1800, 1700, "vdd"),
         s("diff", 400, 500, 1600, 1500, "d"),
     ];
     let found = problems(&tech, &shapes).unwrap();
@@ -629,6 +629,27 @@ fn a_well_across_bands_of_a_marker_without_own_wells_is_decided_band_by_band() {
     let shapes = vec![
         s("mark_b", 0, 0, 2000, 2000, ""),
         s("nwell", 1800, 300, 4000, 1700, "vdd"),
+    ];
+    let found = problems(&tech, &shapes).unwrap();
+    assert!(
+        found
+            .iter()
+            .any(|m| m.contains("crosses MOSFET marker mark_b")
+                && m.contains("holds none of the diffusion under it")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_well_that_clips_a_bands_diffusion_holds_none_of_it() {
+    let tech = fixture_tech();
+    // mark_b's band covers a row's diffusion, which an unrelated well clips
+    // by a sliver as it runs on across the band's edge: it covers none of
+    // the diffusion under the band, and is refused.
+    let shapes = vec![
+        s("mark_b", 0, 0, 2000, 2000, ""),
+        s("diff", 400, 500, 1600, 1500, "d"),
+        s("nwell", 1500, 300, 4000, 1700, "vdd"),
     ];
     let found = problems(&tech, &shapes).unwrap();
     assert!(
