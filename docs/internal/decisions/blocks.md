@@ -3445,7 +3445,7 @@ StrongARM's picture already exercises `spacing`).
 
 **The bank holds each output's ratio's drift over temperature of each part, a
 test of the matching test's tt conditions alone, whose calls the pool simulates
-once (proposals/spec_reductions.md, step 6).** Its `drift` test measures the
+once (proposals/done/spec_reductions.md, step 6).** Its `drift` test measures the
 matching test's instance, 100 Monte Carlo samples at tt and -40, 27 and 125 C,
 derives each output's ratio's spread over the temperatures of each sample, one a
 key of `normalized_ratios`, as a derived value keeps no collection, and holds

@@ -848,7 +848,7 @@ Carlo samples are each checked by their bound, and `is_true` takes `worst` of
 conditions. Where a requirement instead bounds a collection's greatest value,
 least value, or peak-to-peak spread as a single figure of its own,
 `greatest(...)`, `least(...)` and `peak_to_peak(...)`
-(proposals/spec_reductions.md, step 3) reduce the collection and record the
+(proposals/done/spec_reductions.md, step 3) reduce the collection and record the
 member or members that set the figure in `Measurement.collection_reduction`
 (`CollectionReduction`, shared with condition reductions in step 5), while
 `worst(...)` continues to hold every member to the limit and record
@@ -3786,7 +3786,7 @@ bias nodes' voltages and their ranges; the dict, at the Miller OTA's, for its
 gain and phase margin at its output's ends, its Python's
 `each({end: loop.dc_gain for end, loop in ends.items()})`; and the crossing of a
 map, a list or a range anywhere in a path, indexes and slices, `worst` (first
-named `every`, renamed to `worst` in proposals/spec_reductions.md, step 1, so
+named `every`, renamed to `worst` in proposals/done/spec_reductions.md, step 1, so
 that `each` and `worst` say what they record without sharing a synonym), and
 statistics per key, at the current DAC's, for its every code's current,
 `worst(curve.current_budget)`, its linearity's spread and gradients by code,
@@ -3834,7 +3834,7 @@ refuses keys other than the value's, as it refuses a Python mapping's; the
 reader refuses a dict or anything but one path in it, and the structure a bound
 so marked outside an `each(...)` expectation's limit. Beside `sum(...)`, the
 collection reductions `greatest(...)`, `least(...)` and `peak_to_peak(...)`
-(proposals/spec_reductions.md, step 3) take `sum`'s operands as an expectation's
+(proposals/done/spec_reductions.md, step 3) take `sum`'s operands as an expectation's
 or derived value's whole value (flags `greatest`, `least` and `peak_to_peak` on
 `Expectation` and `Derived` in `format.proto`), refusing arithmetic, limits,
 Monte Carlo estimates (and inside `derived`, any statistic), formulas, nested
@@ -3879,7 +3879,7 @@ many figures would be written once a figure, its limit too).
 
 **A test's intermediate figures are `derived = [name := expression, ...]`
 (`Test.derived` / `message Derived` in `format.proto`;
-proposals/spec_reductions.md, step 4), typed in written order, evaluated lazily
+proposals/done/spec_reductions.md, step 4), typed in written order, evaluated lazily
 once per condition without recursing across derived entries, and never recorded
 as measurements; each derived value holds at most one reduction, and every
 static, planning and view pass that inspects what an expectation reads walks
@@ -3958,7 +3958,7 @@ that it keeps,
 which name each axis that its argument varies over once, and no other; what
 reads its result varies over none of the axes that it collapsed; and the runner
 holds its groups to cover the same points of the collapsed axes, at least two,
-where it plans, before any solve (proposals/spec_reductions.md, step 5).** The
+where it plans, before any solve (proposals/done/spec_reductions.md, step 5).** The
 comparator's kickback asked for a spread over its input, and the proposal
 answers a class: a declared set of a test's points reduced to a figure. What is
 implicit may only make a check stricter, so both lists are written and a test
@@ -4044,7 +4044,7 @@ its expectation keeps, a case of the check of its own, evaluated from the
 planned inputs of the group, and its measurement records the group's condition,
 with the kept test axes and the nominal values of undeclared built-in axes, and
 the record of every reduction over conditions that it reads
-(`Measurement.group`) (proposals/spec_reductions.md, step 5).** An expectation
+(`Measurement.group`) (proposals/done/spec_reductions.md, step 5).** An expectation
 whose value or a bound reads a reduction over conditions, itself or through
 derived values (`axes::reads_over_conditions`), is held at each group of the
 axes that its value and its bounds keep, the operands of one comparison: a case
@@ -4097,7 +4097,7 @@ narrowest's members naming spread's two records before it; of a key of
 `each({...})`, of the records that the case read, those that its value and the
 bounds read, with those that their members read, in that order, each member's
 reads renumbered among them (`read_by`), as another key's value's are another
-measurement's (proposals/spec_reductions.md, step 6, of the mirror bank's four
+measurement's (proposals/done/spec_reductions.md, step 6, of the mirror bank's four
 drifts, which each key read alone); a derived value, evaluated once a reading,
 reads again the records that its evaluation read each time that it is read
 (`Reading::read_again`), so that a second key or a bound that reads it from the
@@ -4182,7 +4182,7 @@ conditions of one population of Monte Carlo samples' figure,
 `drift := peak_to_peak(offsets.offset, over = "temperature", per = "corner")`
 read as `3 * sigma(drift)`, its samples paired by their numbers across its
 group's conditions; and the reduction's record keeps its shape, marked as of
-each sample, and nothing of a sample's value (proposals/spec_reductions.md, step
+each sample, and nothing of a sample's value (proposals/done/spec_reductions.md, step
 6).** A sample is one part at every condition, sample k dealing its mismatch
 from k and each device's identity, so each part's own drift over temperature is
 the reduction of its sample's figures, and its spread over the parts the
@@ -4472,7 +4472,7 @@ reads it does, a table has a case of each value that it takes at a condition of
 any of them that reaches the table, and a condition that would sweep it twice,
 in two factors of a product, is refused at the second sweep; the count of axes
 is the whole sum's (`MOST_AXES`). Of a reduction over the test's conditions
-(proposals/spec_reductions.md, step 5), a sum's conditions have each of the
+(proposals/done/spec_reductions.md, step 5), a sum's conditions have each of the
 condition's own axes that any product states, the others' at its nominal value,
 and each of the block's that every product sweeps; one that only some sweep
 leaves the test no reduction over conditions, and its resolved conditions hold
@@ -5066,11 +5066,11 @@ a repeated role's, and stays one, so a list of values is a list of expressions,
 an `Expression` is its text, which may come to write a list or a table as the
 evaluator gains them, so no field is shaped on the premise that each is one
 scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
-`every` became `worst` in proposals/spec_reductions.md, step 1), the old word is
+`every` became `worst` in proposals/done/spec_reductions.md, step 1), the old word is
 simply gone, while the model's and report's proto field names
 (`Expectation.every`, `Measurement.every`) stay. Reductions across a collection
 are a closed table (`sum`, `greatest`, `least`, `peak_to_peak`;
-proposals/spec_reductions.md, step 3) rather than ad-hoc per-block words, each
+proposals/done/spec_reductions.md, step 3) rather than ad-hoc per-block words, each
 standing as an expectation's or derived value's whole value (step 4) and refused
 inside arithmetic, another reduction, a statistic, a limit or a formula; over a
 test's conditions, `greatest`, `least` and `peak_to_peak` take `over` and `per`
@@ -5747,7 +5747,7 @@ them even when only the default standalone page is requested).
 groups, each a place of its own, its identity, its measurement's cell and the
 conditions whose calls its members read; its worst is a group's; and the view,
 as the spec test's summary, says what it reduces back in words
-(proposals/spec_reductions.md, step 5).** A line's cells are indexed by its
+(proposals/done/spec_reductions.md, step 5).** A line's cells are indexed by its
 test's conditions and its worst found by a condition, so a group, which no
 condition is, has none of them: the view tells a group's measurement by its mark
 before it joins a condition (results.rs), so that the view's action, which fails
@@ -8326,7 +8326,7 @@ condition counts, any reduced sample counts, and `why` (leaving
 (marking affected post-layout cells with keyed footnotes, naming variants when
 not all share a note, and switching the legend to `"checked conditions"`) all
 surface it (staying byte-identical when empty). Of a test that reduces over its
-conditions (`over`/`per`, proposals/spec_reductions.md, step 5),
+conditions (`over`/`per`, proposals/done/spec_reductions.md, step 5),
 `after_layout.conditions` keeps the complete `over` slice of every `per` group
 that it includes, each group run whole or not at all, or the plan refuses it on
 both checks (`groups::whole_after_layout`), and the post-layout check runs and

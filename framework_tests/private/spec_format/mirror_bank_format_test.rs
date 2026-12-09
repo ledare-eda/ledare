@@ -206,7 +206,7 @@ fn the_spread_reads_across_each_samples_map() {
 #[test]
 fn each_parts_drift_is_read_through_its_statistic() {
     // Each sample's spread over the temperatures, which a statistic alone
-    // reads, the samples paired by their numbers (proposals/spec_reductions.md,
+    // reads, the samples paired by their numbers (proposals/done/spec_reductions.md,
     // step 6).
     one_saying(
         &spec_with(

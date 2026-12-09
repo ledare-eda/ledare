@@ -4983,7 +4983,7 @@ mod stated_alike {
 }
 
 /// Lines of groups of a test's conditions, of the proposal's spreads over
-/// temperature at each corner (proposals/spec_reductions.md, step 5): how
+/// temperature at each corner (proposals/done/spec_reductions.md, step 5): how
 /// a group's error, a group that a check left out, a bound by group and a
 /// margin of a group read in the page, its summary, its fallback and its
 /// ranking.

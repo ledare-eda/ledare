@@ -3,7 +3,7 @@
 
 //! The reader's, the printer's and the checker's tests of reductions over a
 //! test's conditions, `peak_to_peak(..., over = ..., per = ...)`
-//! (proposals/spec_reductions.md, step 5): the proposal's worked examples,
+//! (proposals/done/spec_reductions.md, step 5): the proposal's worked examples,
 //! the comparator's kickback and a spread over temperature, as fixtures,
 //! and each rule's refusal at its place.
 
@@ -629,7 +629,7 @@ const DRIFT: &str =
 
 #[test]
 fn a_statistic_reads_a_reduction_over_conditions_of_each_sample() {
-    // The proposal's offset drift of each part (proposals/spec_reductions.md,
+    // The proposal's offset drift of each part (proposals/done/spec_reductions.md,
     // "Rules", "One reduction an expression"): the spread over temperature
     // of each sample's offset, at each corner, and its statistic.
     let accepted = [

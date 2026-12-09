@@ -139,7 +139,7 @@ message Measurement {
 
 // The group of a test's conditions that a measurement is of, and the
 // reductions over conditions that its expectation reads
-// (proposals/spec_reductions.md, "What a report keeps").
+// (proposals/done/spec_reductions.md, "What a report keeps").
 message Group {
   // The axes of the test's conditions that the group keeps, the value's and
   // the bounds', in the order of the condition's own, `corner`,
@@ -215,7 +215,7 @@ message ConditionReduction {
   // their numbers across the group's conditions: set, and of what a
   // sample's value gives nothing, neither its value nor its unit, its
   // members nor their positions, as a sample's value isn't kept
-  // (proposals/spec_reductions.md, "What a report keeps"); the group's
+  // (proposals/done/spec_reductions.md, "What a report keeps"); the group's
   // conditions are `Group.conditions`'s.
   bool each_sample = 13;
 }
