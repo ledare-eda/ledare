@@ -1407,8 +1407,8 @@ fn drawn(
     let device_class = groups[0].device_class.clone();
     if let Some(other) = groups.iter().find(|g| g.device_class != device_class) {
         return Err(Error::Mos(format!(
-            "a row's transistors must all be of one class: {} is {} and {} is {}; each class \
-             takes a frame of its own",
+            "a row's transistors must all be of one class: {} is {} and {} is {}; give each \
+             class a row of its own",
             groups[0].device, device_class, other.device, other.device_class
         )));
     }

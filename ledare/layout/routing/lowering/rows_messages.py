@@ -141,6 +141,10 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
             )
             for a in rows.marker_bounds
         ],
+        viewed=[
+            placed_pb2.Viewed(shape=at(s), rows=list(names))
+            for s, names in rows.viewed.items()
+        ],
         stated=[gap_message(g) for g in rows.stated],
         frame_gaps=[gap_message(g) for g in rows.frame_gaps],
         align=_align(rows.align),
@@ -261,6 +265,10 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
         ),
         marker_bounds=tuple(
             Apart(a.lower, a.upper, a.least, a.reason) for a in message.marker_bounds
+        ),
+        viewed=_unique(
+            "viewed",
+            ((shape("viewed", v.shape), tuple(v.rows)) for v in message.viewed),
         ),
         stated=tuple(gap_of_message(g) for g in message.stated),
         frame_gaps=tuple(gap_of_message(g) for g in message.frame_gaps),
@@ -390,6 +398,7 @@ def _row(r: Row) -> placed_pb2.Row:
         frame=r.frame,
         contacts=[_contact(c) for c in r.contacts],
         clearance=r.clearance,
+        markers=list(r.markers),
     )
     if r.rail is not None:
         message.rail.CopyFrom(_contact(r.rail))
@@ -413,6 +422,7 @@ def _row_of(m: placed_pb2.Row, field: str) -> Row:
             _contact_of(c, f"{field}.contacts[{i}]") for i, c in enumerate(m.contacts)
         ),
         m.clearance,
+        tuple(m.markers),
     )
 
 

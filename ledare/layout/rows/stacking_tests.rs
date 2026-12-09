@@ -1282,6 +1282,7 @@ fn beside_another_frame_a_capacitor_keeps_its_space_on_its_plate_s_layer_alone()
             shapes,
             groups: Vec::new(),
             device_class: None,
+            mixed: None,
         }
     }
     // Left of x = 0, a frame of an NMOS row whose diffusion ends 0.5 um
@@ -2511,6 +2512,7 @@ fn held_as_placed(
         groups,
         true,
         true,
+        None,
     )
     .expect("stacked")
     .beyond;
@@ -2638,6 +2640,7 @@ fn a_well_folded_beyond_a_tie_keeps_each_gap_as_placed() {
         &[],
         false,
         true,
+        None,
     )
     .expect("stacked");
     // The fold: the upper well raised above where the tie alone puts it.
@@ -2725,6 +2728,7 @@ fn stacked_reading(
         &[],
         true,
         windowed,
+        None,
     )?;
     Ok((found.offsets, found.abutted, found.beyond))
 }
@@ -3171,6 +3175,7 @@ fn beside_another_frame_a_row_of_cells_keeps_what_cells_side_by_side_keep() {
             shapes,
             groups,
             device_class: None,
+            mixed: None,
         }
     }
     for pdk in PDKS {
@@ -3220,6 +3225,7 @@ fn beside_another_frame_a_row_of_cells_keeps_what_cells_side_by_side_keep() {
             ))],
             groups: Vec::new(),
             device_class: None,
+            mixed: None,
         };
         let empty = frame("stages", true, r(-1000, 0, 0, 1000), Vec::new(), Vec::new());
         assert_eq!(need(&empty, &implant), 200, "{pdk}");
@@ -3297,6 +3303,7 @@ fn a_groups_areas_in_two_rows_keep_another_frames_fill_exclusion_across_whatever
         edges: vec![None, None],
         groups: vec![Some(0), Some(0)],
         device_class: None,
+        mixed: None,
     };
     let low = r(41_000, -75_000, 46_000, -70_000);
     let right = Frame {
@@ -3310,6 +3317,7 @@ fn a_groups_areas_in_two_rows_keep_another_frames_fill_exclusion_across_whatever
         edges: vec![None],
         groups: Vec::new(),
         device_class: None,
+        mixed: None,
     };
     let two = [left(["upper", "lower"])];
     assert_eq!(
@@ -3360,6 +3368,7 @@ fn beside_another_frame_the_seams_table_reads_the_layers_of_the_two_facing_rows(
         edges: vec![None],
         groups: Vec::new(),
         device_class: None,
+        mixed: None,
     };
     let (near, far) = (r(1300, 0, 2300, 1000), r(1300, 100_000, 2300, 101_000));
     // The marker of `owner`, a row of the right frame.
@@ -3373,6 +3382,7 @@ fn beside_another_frame_the_seams_table_reads_the_layers_of_the_two_facing_rows(
         edges: vec![None, None],
         groups: Vec::new(),
         device_class: None,
+        mixed: None,
     };
     let need = |right: &Frame<'_>| {
         clearance(

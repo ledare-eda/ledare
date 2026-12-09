@@ -69,6 +69,77 @@ pub struct Frame<'a> {
     /// The frame's stored MOSFET device class, if any (`None` or `Some("")`
     /// resolves to base rules, which are also the marker-free class's rules).
     pub device_class: Option<&'a str>,
+    /// Of a frame whose rows stand under two sets of MOSFET markers or more,
+    /// what gives each shape its views (proposals/mosfet_classes.md, "Step 6
+    /// design"); None of any other frame, whose shapes read its class's.
+    pub mixed: Option<MixedViews<'a>>,
+}
+
+/// What gives a mixed frame's shapes their views ([`Frame::mixed`]): each
+/// row's markers, by its name (placed.proto's `Row.markers`); and of each
+/// shape that no row owns and whose figures a marker may change, the rows
+/// whose views it is read by (`Rows.viewed`), None of every other shape.
+#[derive(Clone, Debug, Default)]
+pub struct MixedViews<'a> {
+    pub rows: Vec<(&'a str, Vec<&'a str>)>,
+    pub viewed: Vec<Option<Vec<&'a str>>>,
+}
+
+/// A frame's views and each of its shapes' views, by their indices among
+/// them (proposals/mosfet_classes.md, "Step 6 design"). A frame of one
+/// class reads its class's view for every shape. A mixed frame's views are
+/// the base view first and then each set of markers' over its rows; a
+/// shape on diffusion, taps or poly that a row owns reads the view under
+/// that row's markers, a shape that `viewed` gives rows reads each of
+/// theirs, and every other shape, an implant, a cut, a metal, a band, the
+/// base view, as no marker may change its figures.
+pub fn frame_views(tech: &Tech, frame: &Frame<'_>) -> Result<(Vec<Tech>, Vec<Vec<usize>>), tech::Error> {
+    let Some(mixed) = frame.mixed.as_ref() else {
+        let view = frame_view(tech, frame.device_class)?;
+        return Ok((vec![view], vec![vec![0]; frame.shapes.len()]));
+    };
+    let mut sets: Vec<Vec<String>> = vec![Vec::new()];
+    let mut views = vec![tech.base()];
+    let mut view_of = |markers: &[&str]| -> Result<usize, tech::Error> {
+        let mut set: Vec<String> = markers.iter().map(|m| (*m).to_string()).collect();
+        set.sort_unstable();
+        set.dedup();
+        if let Some(at) = sets.iter().position(|s| *s == set) {
+            return Ok(at);
+        }
+        views.push(tech.under(set.iter().map(String::as_str))?);
+        sets.push(set);
+        Ok(sets.len() - 1)
+    };
+    let markers_of = |row: &str| -> &[&str] {
+        mixed
+            .rows
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == row)
+            .map_or(&[], |(_, m)| m.as_slice())
+    };
+    let mut found = Vec::with_capacity(frame.shapes.len());
+    for (i, s) in frame.shapes.iter().enumerate() {
+        let mut held: Vec<usize> = Vec::new();
+        if let Some(Some(rows)) = mixed.viewed.get(i) {
+            for row in rows {
+                let at = view_of(markers_of(row))?;
+                if !held.contains(&at) {
+                    held.push(at);
+                }
+            }
+        } else if let Some(owner) = frame.owners[i]
+            && matches!(s.layer, "diff" | "tap" | "poly")
+        {
+            held.push(view_of(markers_of(owner))?);
+        }
+        if held.is_empty() {
+            held.push(0);
+        }
+        found.push(held);
+    }
+    Ok((views, found))
 }
 
 /// The layout rules view for a frame with stored `device_class`:
@@ -96,13 +167,33 @@ pub fn frame_layer_space(
     a: &str,
     b: &str,
 ) -> Result<i64, tech::Error> {
+    frame_layer_space_by(tech, &[left_view], &[right_view], a, b)
+}
+
+/// [`frame_layer_space`] of a shape read by the views `left` and one read
+/// by the views `right`: between two non-marker layers the largest of
+/// `layer_space` under each of them, every figure read under each distinct
+/// view, never the view under the union of their markers, which a marker's
+/// figure below the base can leave short (proposals/mosfet_classes.md,
+/// "Step 6 design").
+pub fn frame_layer_space_by(
+    tech: &Tech,
+    left: &[&Tech],
+    right: &[&Tech],
+    a: &str,
+    b: &str,
+) -> Result<i64, tech::Error> {
     if tech.is_mos_marker(a) {
         return tech.marker_space(a, b);
     }
     if tech.is_mos_marker(b) {
         return tech.marker_space(b, a);
     }
-    Ok(layer_space(left_view, a, b)?.max(layer_space(right_view, a, b)?))
+    let mut found = 0;
+    for view in left.iter().chain(right) {
+        found = found.max(layer_space(view, a, b)?);
+    }
+    Ok(found)
 }
 
 /// Two shapes of frames side by side that placement keeps apart: `left`,
@@ -202,11 +293,11 @@ pub fn facing(
     nearer: i64,
 ) -> Result<Vec<Facing>, Error> {
     let mut found = Vec::new();
-    let right_view = frame_view(tech, right.device_class)?;
-    let right_sides = sides(tech, &right_view, least, right, left.len())?;
+    let (right_views, right_of) = frame_views(tech, right)?;
+    let right_sides = sides(tech, &right_views, &right_of, least, right, left.len())?;
     for (k, frame) in left.iter().enumerate() {
-        let left_view = frame_view(tech, frame.device_class)?;
-        let left_sides = sides(tech, &left_view, least, frame, k)?;
+        let (left_views, left_of) = frame_views(tech, frame)?;
+        let left_sides = sides(tech, &left_views, &left_of, least, frame, k)?;
         // The layers that either frame draws, which bound those that any
         // two of their rows draw: the seam's table reads no more of them to
         // find how far a shape reaches.
@@ -223,8 +314,8 @@ pub fn facing(
         };
         facing_sides(
             tech,
-            &left_view,
-            &right_view,
+            &left_views,
+            &right_views,
             &seams,
             &left_sides,
             &right_sides,
@@ -282,6 +373,7 @@ struct Item<'a> {
     cell: bool,
     plate: i64,
     unit: usize,
+    views: Vec<usize>,
 }
 
 /// A frame's shapes as [`facing`] reads them: each obstacle, and each of
@@ -301,7 +393,8 @@ fn offset_of(rows: &[Row<'_>], name: &str) -> Option<i64> {
 
 fn sides<'a>(
     tech: &'a Tech,
-    view: &'a Tech,
+    views: &'a [Tech],
+    shape_views: &[Vec<usize>],
     least: LeastRows,
     native: &Frame<'a>,
     index: usize,
@@ -346,13 +439,36 @@ fn sides<'a>(
         .filter(|(s, owner)| owner.is_none() && tech.is_mos_marker(s.layer))
         .map(|(s, _)| s.layer)
         .collect();
-    if !band_markers.is_empty() {
+    // A mixed frame's row counts the markers over it alone; the shapes that
+    // no row owns count every marker that the frame's bands draw, as every
+    // unit of a frame of one class does.
+    if let Some(mixed) = &native.mixed {
+        for (unit, owner) in units.iter_mut().zip(&owners) {
+            match owner {
+                Some(row) => unit.extend(
+                    (mixed.rows.iter().rev())
+                        .find(|(name, _)| name == row)
+                        .map_or(&[][..], |(_, m)| m.as_slice()),
+                ),
+                None => unit.extend(band_markers.iter().copied()),
+            }
+        }
+    } else if !band_markers.is_empty() {
         for unit in &mut units {
             unit.extend(band_markers.iter().copied());
         }
     }
+    // Each obstacle's own space under its shape's views, the largest.
+    let by_view = views
+        .iter()
+        .map(|view| obstacles_of(view, &native.shapes, least))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut obstacles = Vec::new();
-    for o in obstacles_of(view, &native.shapes, least)? {
+    for (k, mut o) in by_view[0].iter().copied().enumerate() {
+        let held = shape_views.get(o.of).cloned().unwrap_or_else(|| vec![0]);
+        if by_view.len() > 1 && !o.plate {
+            o.space = held.iter().map(|&v| by_view[v][k].space).max().unwrap_or(o.space);
+        }
         let shape = if o.plate {
             projected(tech, native, &o)
         } else {
@@ -366,6 +482,7 @@ fn sides<'a>(
             cell: of_cell(o.of),
             plate: plates[o.of],
             unit: unit_of[o.of],
+            views: held,
         });
     }
     let mut implants = Vec::new();
@@ -386,6 +503,7 @@ fn sides<'a>(
                 cell: of_cell(i),
                 plate: 0,
                 unit: unit_of[i],
+                views: vec![0],
             });
         }
     }
@@ -515,8 +633,8 @@ impl Seams<'_, '_> {
 #[allow(clippy::too_many_arguments)]
 fn facing_sides(
     tech: &Tech,
-    left_view: &Tech,
-    right_view: &Tech,
+    left_views: &[Tech],
+    right_views: &[Tech],
     seams: &Seams<'_, '_>,
     left: &Side<'_>,
     right: &Side<'_>,
@@ -545,6 +663,21 @@ fn facing_sides(
         .iter()
         .map(|(_, items)| items.iter().map(|i| i.obstacle.space).max().unwrap_or(0))
         .collect();
+    // Of each right layer, every view that its shapes are read by: how far
+    // a search must reach for any of them.
+    let mixed = left_views.len() > 1 || right_views.len() > 1;
+    let layer_views: Vec<Vec<&Tech>> = by_layer
+        .iter()
+        .map(|(_, items)| {
+            let mut held: Vec<usize> = Vec::new();
+            for &v in items.iter().flat_map(|i| &i.views) {
+                if !held.contains(&v) {
+                    held.push(v);
+                }
+            }
+            held.into_iter().map(|v| &right_views[v]).collect()
+        })
+        .collect();
     // Of each right layer, whether a cell's shape is on it, and the widest
     // bottom plate's space among them.
     let celled: Vec<(bool, i64)> = by_layer
@@ -570,10 +703,12 @@ fn facing_sides(
             }
             continue;
         }
-        for (((layer, items), widest), &(any_cell, cell_plate)) in
-            by_layer.iter().zip(&widest).zip(&celled)
+        let item_views: Vec<&Tech> = item.views.iter().map(|&v| &left_views[v]).collect();
+        for ((((layer, items), widest), &(any_cell, cell_plate)), right_layer_views) in
+            by_layer.iter().zip(&widest).zip(&celled).zip(&layer_views)
         {
-            let between = frame_layer_space(tech, left_view, right_view, o.layer, layer)?;
+            let between =
+                frame_layer_space_by(tech, &item_views, right_layer_views, o.layer, layer)?;
             let same = *layer == o.layer;
             // The most that a cell's shape keeps beyond the rules, of any
             // two units, where one may stand among the two: how far the
@@ -605,6 +740,15 @@ fn facing_sides(
             let end = items.partition_point(|i| i.rect.x0 < reach);
             for other in &items[..end] {
                 let b = other.rect;
+                // The pair's own views, in a mixed frame; the search's
+                // bound reads every view that the layer's shapes take.
+                let between = if mixed {
+                    let other_views: Vec<&Tech> =
+                        other.views.iter().map(|&v| &right_views[v]).collect();
+                    frame_layer_space_by(tech, &item_views, &other_views, o.layer, layer)?
+                } else {
+                    between
+                };
                 let mut space = if same {
                     between.max(o.space).max(other.obstacle.space)
                 } else {

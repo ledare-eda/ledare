@@ -1159,6 +1159,7 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
         rail: None,
         contacts: Vec::new(),
         clearance: 0,
+        markers: Vec::new(),
     };
     let frames: Vec<lowered_rows::Frame> = framed
         .map(|well| lowered_rows::Frame {
@@ -1188,6 +1189,7 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
         least: Vec::new(),
         beyond: Vec::new(),
         marker_bounds: Vec::new(),
+        viewed: Ordered::default(),
         stated: Vec::new(),
         frame_gaps: Vec::new(),
         align: None,

@@ -5397,6 +5397,7 @@ mod _core {
             edges: frame.edges.clone(),
             groups: Vec::new(),
             device_class: None,
+            mixed: None,
         }
     }
 

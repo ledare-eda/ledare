@@ -34,6 +34,7 @@ fn row(name: &str, frame: &str, contacts: Vec<Contact>) -> Row {
         rail: None,
         contacts,
         clearance: 0,
+        markers: Vec::new(),
     }
 }
 
@@ -72,6 +73,7 @@ fn rows(
         least: Vec::new(),
         beyond: Vec::new(),
         marker_bounds: Vec::new(),
+        viewed: Ordered::default(),
         stated,
         frame_gaps,
         align,

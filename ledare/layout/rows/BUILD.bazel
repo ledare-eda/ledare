@@ -573,6 +573,8 @@ rust_library(
         "planning_tests.rs",
         "rings.rs",
         "rings_tests.rs",
+        "runs.rs",
+        "runs_tests.rs",
         "rows.rs",
         "seams.rs",
         "seams_tests.rs",

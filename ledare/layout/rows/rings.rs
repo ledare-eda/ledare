@@ -100,6 +100,22 @@ pub fn of(
     inner: &[mos::Row],
     column: &Column<'_>,
 ) -> Result<Columns> {
+    of_in(tech, least_rows, inner, column, &[])
+}
+
+/// [`of`], where the column and the rows beside it are one in an n-well
+/// and the other not, the n-well's enclosure of the one in it and its space
+/// to the one outside it at its connected well's figures, the largest that
+/// `well`, its rows' views, give, beside `tech`'s, the ring's view
+/// (proposals/mosfet_classes.md, "Step 6 design"); `tech`'s alone where
+/// `well` is empty.
+pub fn of_in(
+    tech: &Tech,
+    least_rows: LeastRows,
+    inner: &[mos::Row],
+    column: &Column<'_>,
+    well: &[&Tech],
+) -> Result<Columns> {
     let (template, tap, low, high) = template_of(tech, least_rows, column)?;
     let left = least(inner.iter().map(|r| r.extent().x0))?;
     let right = most(inner.iter().map(|r| r.extent().x1))?;
@@ -121,6 +137,7 @@ pub fn of(
             low,
             right,
             column.kind,
+            well,
         )?);
     }
     let on_right = most(on_right)?;
@@ -137,6 +154,7 @@ pub fn of(
             -high,
             -left,
             column.kind,
+            well,
         )?);
     }
     let on_left = most(on_left)?;
@@ -466,6 +484,7 @@ fn gap(
     low: i64,
     right: i64,
     kind: &str,
+    well: &[&Tech],
 ) -> Result<i64> {
     let mut need = 0;
     let mut rightmost: Vec<(&str, i64)> = Vec::new();
@@ -499,8 +518,13 @@ fn gap(
         } else {
             ("tap", active(&row.kind))
         };
-        let well = tech.enclosure("nwell", inside)?.sides + tech.space("nwell", Some(outside))?;
-        need = need.max(well - tap_at - (right - row.active.x1));
+        let mut enclosure = tech.enclosure("nwell", inside)?.sides;
+        let mut space = tech.space("nwell", Some(outside))?;
+        if !well.is_empty() {
+            enclosure = enclosure.max(crate::stacking::well_enclosure(well, inside)?);
+            space = space.max(crate::stacking::well_space_to(well, outside)?);
+        }
+        need = need.max(enclosure + space - tap_at - (right - row.active.x1));
     }
     if implant == column_implant {
         return Ok(need);

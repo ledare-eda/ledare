@@ -874,6 +874,18 @@ fn between_frames<S: Solver + Clone>(
 /// space from whatever the rows' heights, as the placement and its replay
 /// do (`rows_facing::facing`'s bands).
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
+    let own = || placed.rows.iter().filter(|r| r.frame == frame.name);
+    // A mixed frame's rows' markers and its unowned shapes' rows, as the
+    // placement gives them (proposals/mosfet_classes.md, "Step 6 design").
+    let mixed = own().any(|r| !r.markers.is_empty()).then(|| rows_facing::MixedViews {
+        rows: own()
+            .map(|r| (r.name.as_str(), r.markers.iter().map(String::as_str).collect()))
+            .collect(),
+        viewed: (frame.shapes.iter())
+            .map(|s| (placed.viewed.get(s)).map(|rows| rows.iter().map(String::as_str).collect()))
+            .chain(frame.bridges.iter().map(|_| None))
+            .collect(),
+    });
     let rows = placed
         .rows
         .iter()
@@ -919,6 +931,7 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
             .collect(),
         groups,
         device_class: (!frame.device_class.is_empty()).then_some(frame.device_class.as_str()),
+        mixed,
     }
 }
 
@@ -1226,16 +1239,15 @@ fn within_reach(
     ) else {
         return Ok(());
     };
-    let left_view = rows_facing::frame_view(
-        tech,
-        (!left.device_class.is_empty()).then_some(left.device_class.as_str()),
-    )?;
-    let right_view = rows_facing::frame_view(
-        tech,
-        (!right.device_class.is_empty()).then_some(right.device_class.as_str()),
-    )?;
+    // Each frame's every distinct view, the base view among a mixed frame's,
+    // as its shapes' spaces reach no further than the largest of them
+    // (proposals/mosfet_classes.md, "Step 6 design").
+    let views_of = |frame: &lowered_rows::Frame| -> Result<Vec<Tech>, Error> {
+        Ok(rows_facing::frame_views(tech, &facing_frame(placed, frame))?.0)
+    };
+    let (left_views, right_views) = (views_of(left)?, views_of(right)?);
     let mut spaces: Vec<i64> = Vec::new();
-    for (view, frame) in [(&left_view, &left_shapes), (&right_view, &right_shapes)] {
+    for (views, frame) in [(&left_views, &left_shapes), (&right_views, &right_shapes)] {
         let shapes: Vec<spacing::Shape<'_>> = frame
             .iter()
             .map(|s| spacing::Shape {
@@ -1244,10 +1256,14 @@ fn within_reach(
                 net: &s.net,
             })
             .collect();
-        for o in spacing::obstacles_of(view, &shapes, LeastRows::default())? {
-            spaces.push(o.space);
+        for view in views {
+            for o in spacing::obstacles_of(view, &shapes, LeastRows::default())? {
+                spaces.push(o.space);
+            }
         }
     }
+    let left_refs: Vec<&Tech> = left_views.iter().collect();
+    let right_refs: Vec<&Tech> = right_views.iter().collect();
     let layers =
         |frame: &[Shape]| -> BTreeSet<String> { frame.iter().map(|s| s.layer.clone()).collect() };
     let right_layers = layers(&right_shapes);
@@ -1263,10 +1279,10 @@ fn within_reach(
         .collect();
     for a in &layers(&left_shapes) {
         for b in &right_layers {
-            spaces.push(rows_facing::frame_layer_space(
+            spaces.push(rows_facing::frame_layer_space_by(
                 tech,
-                &left_view,
-                &right_view,
+                &left_refs,
+                &right_refs,
                 a,
                 b,
             )?);

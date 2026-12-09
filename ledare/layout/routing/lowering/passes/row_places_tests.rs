@@ -2016,6 +2016,7 @@ fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
         least: Vec::new(),
         beyond: Vec::new(),
         marker_bounds: Vec::new(),
+        viewed: Ordered::default(),
         stated: Vec::new(),
         frame_gaps: vec![Gap::AtLeast(0)],
         align: Some(placed::Align::Bottom),
@@ -2039,6 +2040,7 @@ fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
             rail: None,
             contacts: Vec::new(),
             clearance: 0,
+            markers: Vec::new(),
         });
         let markers = (moved.iter()).filter_map(|(s, g)| g.map(|g| (s.layer.clone(), s.rect, g)));
         match placed.frames.iter_mut().find(|f| f.name == *frame) {
@@ -2357,6 +2359,7 @@ fn two_shape_frames(
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
             lowered_rows::Row {
                 name: "r1".into(),
@@ -2366,6 +2369,7 @@ fn two_shape_frames(
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
         ],
         frames: vec![
@@ -2404,6 +2408,7 @@ fn two_shape_frames(
         least: Vec::new(),
         beyond: Vec::new(),
         marker_bounds: Vec::new(),
+        viewed: Ordered::default(),
         stated: Vec::new(),
         frame_gaps: vec![Gap::AtLeast(0)],
         align: Some(placed::Align::Bottom),
@@ -2566,6 +2571,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
             lowered_rows::Row {
                 name: "bot".into(),
@@ -2575,6 +2581,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
         ];
         let mut frames = Vec::new();
@@ -2590,6 +2597,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             });
             frames.push(lowered_rows::Frame {
                 name: "f0".into(),
@@ -2642,6 +2650,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
             least: vec![1000],
             beyond: Vec::new(),
             marker_bounds,
+            viewed: Ordered::default(),
             stated: vec![Gap::AtLeast(0)],
             frame_gaps,
             align,

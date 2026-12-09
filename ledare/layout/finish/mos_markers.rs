@@ -6,7 +6,9 @@
 //! 1. Diffusion (`diff`/`tap`) or `poly` inside a marker band nearer its edge
 //!    than the marker's enclosure (naming the shape and shortfall).
 //! 2. Diffusion or `poly` crossing a marker band's edge.
-//! 3. `nwell` crossing a marker band's edge.
+//! 3. `nwell` crossing a marker band's edge: for a marker with `own_wells`, any;
+//!    for one without, band by band, a well that holds none of the band's
+//!    diffusion where the marker gives a space to n-wells.
 //! 4. Any shape outside a marker band nearer than `Tech::marker_space`.
 //! 5. Incompatible marker layers (named together by no `mos_classes` entry)
 //!    nearer than `Tech::marker_space`, whatever they cover.
@@ -285,15 +287,48 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
             }
         }
 
-        // Check 3: n-well crossing a marker band's edge.
+        // Check 3: n-well crossing a marker band's edge. Every well that
+        // touches a band is recorded against it for check 4. A marker with
+        // own wells refuses every well that its bands don't cover. One
+        // without shares wells with rows outside its runs
+        // (proposals/mosfet_classes.md, "Step 6 design"): band by band, it
+        // refuses a well across the band's edge only where it gives a space
+        // outside it to n-wells and the well holds none of the diffusion or
+        // taps that the band covers, a well of rows outside the band's run.
+        let nwell_space = tech.marker_space(&m.layer, "nwell")?;
         for comp in &nwell_comps {
             if !record_comp_bands(comp, &mut shape_bands) {
                 continue;
             }
-            let all_covered = comp.iter().all(|(_, _, r)| covered_by(r, m_rects));
-            if !all_covered {
-                let bbox = Rect::bounding(comp.iter().map(|(_, _, r)| *r)).expect("non-empty");
-                found.push(format!("nwell {bbox} crosses MOSFET marker {}", m.layer));
+            let bbox = Rect::bounding(comp.iter().map(|(_, _, r)| *r)).expect("non-empty");
+            if m.own_wells {
+                let all_covered = comp.iter().all(|(_, _, r)| covered_by(r, m_rects));
+                if !all_covered {
+                    found.push(format!("nwell {bbox} crosses MOSFET marker {}", m.layer));
+                }
+                continue;
+            }
+            if nwell_space <= 0 {
+                continue;
+            }
+            for brects in &band_comps {
+                let touches = comp
+                    .iter()
+                    .any(|(_, _, r)| brects.iter().any(|b| r.overlaps(b)));
+                if !touches || comp.iter().all(|(_, _, r)| covered_by(r, brects)) {
+                    continue;
+                }
+                let holds = diffs_raw.iter().any(|(_, _, d)| {
+                    comp.iter().any(|(_, _, w)| w.overlaps(d)) && covered_by(d, brects)
+                });
+                if !holds {
+                    let band = Rect::bounding(brects.iter().copied()).expect("non-empty");
+                    found.push(format!(
+                        "nwell {bbox} crosses MOSFET marker {} at {band} and holds none of the \
+                         diffusion under it",
+                        m.layer
+                    ));
+                }
             }
         }
 

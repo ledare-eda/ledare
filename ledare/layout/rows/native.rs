@@ -61,7 +61,7 @@ use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
 use crate::text::{Value, tuple};
-use crate::{Error, Result, building, mirroring, rings, seams, uncontacted, units};
+use crate::{Error, Result, building, mirroring, rings, runs, seams, uncontacted, units};
 
 /// A native row's declaration: transistors or taps, resistors, a
 /// capacitor, capacitor units, a diode, a row of cells, or any other item given
@@ -481,6 +481,10 @@ pub struct Row {
     pub metal: Vec<(String, String)>,
     pub plan: Option<MosRow>,
     pub placements: Vec<CellPlacement>,
+    /// The MOSFET markers over the row, sorted, in a frame whose rows stand
+    /// under two sets of markers or more (placed.proto's `Row.markers`);
+    /// none in any other frame, whose rows stand under its class's.
+    pub markers: Vec<String>,
 }
 
 /// A frame as placed beside the others (native.py's `NativeFrame`).
@@ -702,6 +706,12 @@ pub struct Placement {
     /// none or the descriptor's one marker-free class); empty on a merged
     /// multi-frame placement whose per-frame classes live on `frames`.
     pub device_class: String,
+    /// Of each shape that no row owns and whose figures some MOSFET marker
+    /// may change, in a frame whose rows stand under two sets of markers or
+    /// more, the rows whose views it is read by, top down (placed.proto's
+    /// `Rows.viewed`): an n-well's, the rows of its connected well; a ring's
+    /// column tap's, its ring's rows. None in any other frame.
+    pub viewed: ByShape<Vec<String>>,
     /// The cuts among `shapes` that stand alone on their layer of a stack
     /// whose count its device's size sets, each with what holds it
     /// (`devices::Sized`; placement.proto's `Placed.sized_cuts`).
@@ -1049,12 +1059,27 @@ fn ringed(
     built: Vec<mos::Row>,
     rail_widths: &[(String, i64)],
     matched: &BTreeSet<String>,
+    mixed: Option<&MixedFrame>,
 ) -> Result<(Vec<mos::Row>, ColumnsByRing)> {
-    let tech = given.tech;
     let mut out = built;
     let n = cells.len();
     let mut columns = Vec::new();
     for (name, (top, bottom)) in ring_taps(cells) {
+        // A mixed frame's ring by its class's view, and the n-well between
+        // its columns and the rows beside them at its connected well's
+        // figures, of whichever of the two stands in it
+        // (proposals/mosfet_classes.md, "Step 6 design").
+        let (tech, well): (&Tech, Vec<&Tech>) = match mixed {
+            Some(m) => {
+                let mut well = m.well_views(top);
+                if top + 1 < n {
+                    well.extend(m.well_views(top + 1));
+                }
+                (m.view(top), well)
+            }
+            None => (given.tech, Vec::new()),
+        };
+        let given = &Given { tech, ..*given };
         let CellRow::Taps(declaration) = cells[top] else {
             return Err(Error::Assertion(String::new()));
         };
@@ -1074,7 +1099,7 @@ fn ringed(
             rail_width: rail.height(),
             tap_width: taps_width(tech, declaration),
         };
-        let found = rings::of(tech, given.least, &inner, &column)?;
+        let found = rings::of_in(tech, given.least, &inner, &column, &well)?;
         let (x0, x1) = (found.left, found.right + found.width);
         for (k, cell) in cells.iter().enumerate().take(bottom + 1).skip(top) {
             if let CellRow::Taps(tap) = cell
@@ -2622,6 +2647,7 @@ fn passive_row(
         metal,
         plan: None,
         placements: Vec::new(),
+        markers: Vec::new(),
     })
 }
 
@@ -2798,6 +2824,7 @@ fn instance_row(
                 transform: c.transform,
             })
             .collect(),
+        markers: Vec::new(),
     })
 }
 
@@ -3088,26 +3115,70 @@ fn least_measured(
         .zip(&least)
         .map(|(r, &dy)| raised(r, dy))
         .collect();
-    let (cells, at, cell_of) = cells_of(&placed, &least);
-    let wells: Vec<Well> = stacking::wells(tech, &placed)?
+    let wells = stacking::wells(tech, &placed)?;
+    let drawing = row_taps::drawing(tech, &placed)?;
+    measures_at(
+        tech,
+        planned,
+        &placed,
+        &least,
+        wells,
+        &[],
+        &drawing,
+        rising,
+        names,
+        offsets,
+        held,
+    )
+}
+
+/// [`least_measured`]'s measures of the rows `placed` (bottom up) at their
+/// least, `least`, their wells `wells`, each edge by a row, of a ring around
+/// a ring's annulus by that ring's tap rows, `seconds` (bottom up, each its
+/// bottom and its top), and `drawing` what the tap distance reads of them.
+#[allow(clippy::too_many_arguments)]
+fn measures_at(
+    tech: &Tech,
+    planned: &[planning::Row],
+    placed: &[Stacked],
+    least: &[i64],
+    wells: Vec<stacking::Edged>,
+    seconds: &[(usize, usize)],
+    drawing: &::taps::Drawing,
+    rising: &BTreeSet<usize>,
+    names: &[String],
+    offsets: &[i64],
+    held: &[Held],
+) -> Result<Measures> {
+    let (cells, at, cell_of) = cells_of(placed, least);
+    let wells: Vec<Well> = wells
         .into_iter()
         .map(|(s, (low, high))| {
-            let of = |e: stacking::Edge| match e.row {
-                Setter::Placed(j) => (cell_of[j].expect("a row of a well"), e.y),
-                _ => unreachable!("a well's edge is a row's"),
+            let of = |e: stacking::Edge| {
+                let j = match e.row {
+                    Setter::Placed(j) => j,
+                    Setter::Second(k, end) => {
+                        if end == 0 {
+                            seconds[k].0
+                        } else {
+                            seconds[k].1
+                        }
+                    }
+                    Setter::Column(..) => unreachable!("a well's edge is a row's"),
+                };
+                (cell_of[j].expect("a row of a well"), e.y)
             };
             (s.rect, of(low), of(high))
         })
         .collect();
-    let lent: &[Held] = if offsets == least.as_slice() {
+    let lent: &[Held] = if offsets == least {
         held
     } else {
         &[]
     };
-    let drawing = row_taps::drawing(tech, &placed)?;
     let mut reaches = Vec::new();
     let mut stepped = Vec::new();
-    for row in row_taps::limits(tech, planned, &cells, &drawing, rising, lent)? {
+    for row in row_taps::limits(tech, planned, &cells, drawing, rising, lent)? {
         let mut steps = Vec::new();
         for step in &row.steps {
             if let Some(apart) = apart_of(row.row, &step.needs, &cells, &at, &wells, names)? {
@@ -3391,8 +3462,99 @@ struct PreparedFrame<'r> {
     /// The single MOSFET class of the frame's transistor rows, if any.
     device_class: Option<String>,
     /// The frame's layout rules view (`tech.of_class(cls)` when it has a
-    /// MOSFET class, else the base `tech`).
+    /// MOSFET class, else the base `tech`, which a mixed frame reads where
+    /// no marker changes a figure).
     tech: Tech,
+    /// Of a frame whose rows stand under two sets of MOSFET markers or more,
+    /// each row's markers and views (proposals/mosfet_classes.md, "Step 6
+    /// design"); None of any other frame.
+    mixed: Option<MixedFrame>,
+}
+
+/// What native placement reads of a mixed frame's rows of transistors and
+/// taps, `cells`, top down (proposals/mosfet_classes.md, "Step 6 design"):
+/// each one's MOSFET markers, sorted (`checking::row_markers`); each
+/// distinct set of markers' view, in the order of their first rows; each
+/// row's view, by its index among those; and each row's connected n-well,
+/// None outside wells (`checking::connected_wells`).
+#[derive(Clone)]
+struct MixedFrame {
+    markers: Vec<Vec<String>>,
+    views: Vec<Tech>,
+    view_of: Vec<usize>,
+    wells: Vec<Option<usize>>,
+}
+
+impl MixedFrame {
+    /// Of the rows of `cells`, top down, their markers and views, where they
+    /// stand under two sets of markers or more; None otherwise.
+    fn of(
+        tech: &Tech,
+        cells: &[CellRow],
+        devices: &Devices,
+        breaks: &BTreeSet<usize>,
+    ) -> Result<Option<MixedFrame>> {
+        let markers = checking::row_markers(tech, cells, devices, breaks);
+        let distinct: BTreeSet<&Vec<String>> = markers.iter().collect();
+        if distinct.len() < 2 {
+            return Ok(None);
+        }
+        let mut sets: Vec<Vec<String>> = Vec::new();
+        let mut view_of = Vec::with_capacity(markers.len());
+        for m in &markers {
+            let at = match sets.iter().position(|s| s == m) {
+                Some(at) => at,
+                None => {
+                    sets.push(m.clone());
+                    sets.len() - 1
+                }
+            };
+            view_of.push(at);
+        }
+        let views = sets
+            .iter()
+            .map(|m| tech.under(m.iter().map(String::as_str)))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let kinds = checking::kinds(cells, devices);
+        let wells = checking::connected_wells(cells, &kinds, breaks);
+        Ok(Some(MixedFrame {
+            markers,
+            views,
+            view_of,
+            wells,
+        }))
+    }
+
+    /// The view of the row at `k` among `cells`, top down.
+    fn view(&self, k: usize) -> &Tech {
+        &self.views[self.view_of[k]]
+    }
+
+    /// The views of the rows of the connected well of the row at `k`, top
+    /// down, each once: none outside wells.
+    fn well_views(&self, k: usize) -> Vec<&Tech> {
+        let Some(well) = self.wells[k] else {
+            return Vec::new();
+        };
+        let mut found: Vec<usize> = Vec::new();
+        for (j, w) in self.wells.iter().enumerate() {
+            if *w == Some(well) && !found.contains(&self.view_of[j]) {
+                found.push(self.view_of[j]);
+            }
+        }
+        found.into_iter().map(|v| &self.views[v]).collect()
+    }
+}
+
+impl PreparedFrame<'_> {
+    /// The view of the row at `k` among the frame's rows of transistors and
+    /// taps, top down: its own in a mixed frame, else the frame's.
+    fn view(&self, k: usize) -> &Tech {
+        match &self.mixed {
+            Some(mixed) => mixed.view(k),
+            None => &self.tech,
+        }
+    }
 }
 
 /// Check every planned transistor row in `prepared` for fingers too narrow
@@ -3406,6 +3568,13 @@ fn check_frame_widths(tech: &Tech, prepared: &PreparedFrame<'_>) -> Result<Vec<P
     for (cell_index, row) in prepared.planned.iter().rev().enumerate() {
         let planning::Row::Mos(plan) = row else {
             continue;
+        };
+        // A mixed frame's row by its own view (proposals/mosfet_classes.md,
+        // step 6).
+        let tech = if prepared.mixed.is_some() {
+            prepared.view(cell_index)
+        } else {
+            tech
         };
         // Record every device's first appearance in left-to-right declaration
         // order across the full planned row so repeated devices keep their
@@ -3832,16 +4001,32 @@ fn prepare_frame<'r>(
     } else {
         Vec::new()
     };
-    let device_class: Option<String> = planned.iter().find_map(|row| match row {
+    // A frame whose rows stand under two sets of MOSFET markers or more
+    // reads each row's view; any other its class's
+    // (proposals/mosfet_classes.md, "Step 6 design").
+    let mixed = if cells.is_empty() {
+        None
+    } else {
+        let owned: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
+        MixedFrame::of(tech, &owned, given.devices, &breaks)?
+    };
+    let first_class: Option<String> = planned.iter().find_map(|row| match row {
         planning::Row::Mos(plan) => plan.groups.first().map(|g| g.device_class.clone()),
         planning::Row::Tap(_) => None,
     });
+    let device_class = if mixed.is_some() { None } else { first_class };
     let frame_tech = match &device_class {
         Some(cls) => tech.of_class(cls)?,
         None => tech.clone(),
     };
-    if !frame_tech.markers().is_empty() && !whole.is_empty() {
-        let cls = device_class.as_deref().unwrap_or("");
+    let marked_class: Option<String> = planned.iter().find_map(|row| match row {
+        planning::Row::Mos(plan) => plan.groups.first().and_then(|g| {
+            let entry = tech.mos_class_layout(&g.device_class)?;
+            (!entry.markers.is_empty()).then(|| g.device_class.clone())
+        }),
+        planning::Row::Tap(_) => None,
+    });
+    if let Some(cls) = marked_class.filter(|_| !whole.is_empty()) {
         return refused(format!(
             "{what}: a frame of {cls} transistors cannot also hold passive rows or rows of cells; \
              put passive rows and rows of cells in a frame of their own"
@@ -3869,6 +4054,7 @@ fn prepare_frame<'r>(
         index,
         device_class,
         tech: frame_tech,
+        mixed,
     })
 }
 
@@ -3880,6 +4066,364 @@ fn stored_device_class(tech: &Tech, frame_class: Option<&str>) -> String {
         Some(cls) if tech.base_mos_class() != Some(cls) => cls.to_string(),
         _ => String::new(),
     }
+}
+
+/// A mixed frame's plan of its bands and bounds (proposals/mosfet_classes.md,
+/// "Step 6 design"), its rows of transistors and taps bottom up: their
+/// names, rows, views, connected wells' views and indices, and markers;
+/// the stacking that holds every bound, between neighbours in their gaps
+/// and beyond a neighbour by raising rows; and each run's band's edges'
+/// constants.
+struct MixedPlan<'a> {
+    names: Vec<String>,
+    rows: Vec<mos::Row>,
+    views: Vec<&'a Tech>,
+    wells: Vec<Vec<&'a Tech>>,
+    well_of: Vec<Option<usize>>,
+    markers: Vec<Vec<String>>,
+    stacking: stacking::Mixed<'a>,
+    bands: Vec<runs::Band>,
+}
+
+impl MixedPlan<'_> {
+    /// The frame as the runs read it.
+    fn frame<'p>(&'p self, tech: &'p Tech, least: LeastRows) -> runs::Frame<'p> {
+        runs::Frame {
+            tech,
+            least,
+            rows: &self.rows,
+            names: &self.names,
+            views: &self.views,
+            wells: &self.wells,
+            well_of: &self.well_of,
+            markers: &self.markers,
+        }
+    }
+
+    /// How far the `k`th ring around a ring's well, which its tap rows
+    /// `rows` (bottom up, its bottom and its top) stand in or around,
+    /// encloses the taps of its ring or of the ring that it surrounds: its
+    /// connected well's enclosure of taps, the base figure where neither
+    /// stands in a well.
+    fn annulus(&self, tech: &Tech, rows: (usize, usize)) -> Result<i64> {
+        let (low, _) = rows;
+        let mut found = stacking::well_enclosure(&self.wells[low], "tap")?;
+        if let Some(inner) = self.wells.get(low + 1) {
+            found = found.max(stacking::well_enclosure(inner, "tap")?);
+        }
+        if found == 0 {
+            found = tech.enclosure("nwell", "tap")?.sides;
+        }
+        Ok(found)
+    }
+}
+
+/// Of the rings around rings of `cells` (top down), where the rows `placed`
+/// (bottom up) stand and `columns` stand their columns, each as `edged`
+/// draws its well ([`Second`]), and its bottom and top tap rows by their
+/// index bottom up, as native placement gives them once it has placed the
+/// rings (`placed_rings`).
+fn seconds_at(
+    cells: &[&CellRow],
+    placed: &[Stacked],
+    columns: &[(String, rings::Columns)],
+) -> Result<(Vec<Second>, Vec<(usize, usize)>)> {
+    let n = cells.len();
+    let row = |k: usize| -> Result<mos::Row> {
+        match &placed[n - 1 - k] {
+            Stacked::Row(r) => Ok(r.clone()),
+            Stacked::Drawing(_) | Stacked::Cells(_) => Err(Error::Assertion(String::new())),
+        }
+    };
+    let spans = ring_taps(cells);
+    let found_of = |name: &str| -> Result<&rings::Columns> {
+        columns
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, c)| c)
+            .ok_or_else(|| Error::Devices(devices::Error::Key(name.to_string())))
+    };
+    // A ring's columns' taps, from its net's lowest tap row's tap to its
+    // highest's, as `placed_rings` gives them.
+    let columns_of = |name: &str, top: usize, bottom: usize| -> Result<(Rect, Rect)> {
+        let found = found_of(name)?;
+        let taps: Vec<mos::Row> = (top..=bottom)
+            .filter(|&k| matches!(cells[k], CellRow::Taps(t) if t.net == found.net))
+            .map(row)
+            .collect::<Result<_>>()?;
+        let y0 = crate::least(taps.iter().map(|t| t.active.y0))?;
+        let y1 = crate::most(taps.iter().map(|t| t.active.y1))?;
+        Ok((
+            Rect::checked(found.left, y0, found.left + found.width, y1)?,
+            Rect::checked(found.right, y0, found.right + found.width, y1)?,
+        ))
+    };
+    let mut seconds = Vec::new();
+    let mut rows_of = Vec::new();
+    for (name, (top, bottom)) in &spans {
+        let CellRow::Taps(declaration) = cells[*top] else {
+            continue;
+        };
+        if declaration.around.is_empty() {
+            continue;
+        }
+        let Some((_, (inner_top, inner_bottom))) =
+            spans.iter().find(|(n, _)| *n == declaration.around)
+        else {
+            continue;
+        };
+        let inner_columns = columns_of(&declaration.around, *inner_top, *inner_bottom)?;
+        let mut around = vec![inner_columns.0, inner_columns.1];
+        around.push(row(*inner_top)?.active);
+        around.push(row(*inner_bottom)?.active);
+        let low = row(*bottom)?;
+        seconds.push(Second {
+            kind: low.kind.clone(),
+            columns: columns_of(name, *top, *bottom)?,
+            taps: (low, row(*top)?),
+            inner: devices::bounding(around)?,
+        });
+        rows_of.push((n - 1 - bottom, n - 1 - top));
+    }
+    Ok((seconds, rows_of))
+}
+
+/// A mixed frame's wells where its rows stand, `placed` (bottom up): every
+/// piece of its connected wells, each span and each ring around a ring's
+/// annulus, with its edges, by its rows' wells' figures; and its rings
+/// around rings' tap rows (bottom up), by which the annuli's edges stand.
+fn mixed_wells(
+    tech: &Tech,
+    plan: &MixedPlan<'_>,
+    cells: &[&CellRow],
+    placed: &[Stacked],
+    columns: &[(String, rings::Columns)],
+) -> Result<(Vec<stacking::Edged>, Vec<(usize, usize)>)> {
+    let (seconds, rows_of) = seconds_at(cells, placed, columns)?;
+    let edged = stacking::edged_by(
+        tech,
+        placed,
+        &[],
+        &seconds,
+        &|i, r| plan.stacking.reach(i, r),
+        &|k| plan.annulus(tech, rows_of[k]),
+    )?;
+    let wells = edged.into_iter().filter(|(s, _)| s.layer == "nwell").collect();
+    Ok((wells, rows_of))
+}
+
+/// The items that a band reads of `wells`, a mixed frame's well pieces
+/// where its rows stand at `offsets` (bottom up), each edge by a row, an
+/// annulus's by its ring's tap rows, `seconds`, each with its connected
+/// well, `well_of`'s of the row that sets its bottom.
+fn well_items(
+    wells: &[stacking::Edged],
+    seconds: &[(usize, usize)],
+    offsets: &[i64],
+    well_of: &[Option<usize>],
+) -> Vec<runs::Item> {
+    let row = |e: &stacking::Edge| -> usize {
+        match e.row {
+            Setter::Placed(i) => i,
+            Setter::Second(k, end) => {
+                if end == 0 {
+                    seconds[k].0
+                } else {
+                    seconds[k].1
+                }
+            }
+            Setter::Column(..) => unreachable!("a well's edge is a row's"),
+        }
+    };
+    wells
+        .iter()
+        .map(|(s, (low, high))| {
+            let (lo, hi) = (row(low), row(high));
+            runs::Item {
+                layer: s.layer.clone(),
+                kind: runs::Kind::Well,
+                rect: s.rect,
+                low: (lo, low.y - offsets[lo]),
+                high: (hi, high.y - offsets[hi]),
+                well: well_of[lo],
+            }
+        })
+        .collect()
+}
+
+/// A mixed frame's plan of its bands and bounds (proposals/mosfet_classes.md,
+/// "Step 6 design"), of `m`, its rows' markers and views, `cells` (top
+/// down), `built` (bottom up), stacked with the gaps `gaps` (bottom up),
+/// and its rings' `columns`: its wells' bounds, which need no band;
+/// a provisional placement, the rows stacked with those, where the
+/// contributors' edges stand, each a row and a constant that no gap
+/// changes; each run's band's constants; and every bound, of the five
+/// kinds, between neighbours part of their gap and beyond a neighbour
+/// raising its upper row.
+fn plan_mixed<'a>(
+    given: &Given<'_>,
+    m: &'a MixedFrame,
+    cells: &[&CellRow],
+    built: &[Stacked],
+    gaps: &[i64],
+    columns: &[(String, rings::Columns)],
+) -> Placing<MixedPlan<'a>> {
+    let tech = given.tech;
+    let n = built.len();
+    let rows: Vec<mos::Row> = built
+        .iter()
+        .map(|r| match r {
+            Stacked::Row(r) => Ok(r.clone()),
+            Stacked::Drawing(_) | Stacked::Cells(_) => Err(Error::Assertion(
+                "a mixed frame holds rows of transistors and taps alone".into(),
+            )),
+        })
+        .collect::<Result<_>>()?;
+    let mut plan = MixedPlan {
+        names: cells.iter().rev().map(|c| cell_name(c)).collect(),
+        rows,
+        views: (0..n).map(|i| m.view(n - 1 - i)).collect(),
+        wells: (0..n).map(|i| m.well_views(n - 1 - i)).collect(),
+        well_of: (0..n).map(|i| m.wells[n - 1 - i]).collect(),
+        markers: (0..n).map(|i| m.markers[n - 1 - i].clone()).collect(),
+        stacking: stacking::Mixed::default(),
+        bands: Vec::new(),
+    };
+    let gaps_n = n.saturating_sub(1);
+    let (neighbours, beyond) = runs::split(plan.frame(tech, given.least).well_bounds()?, gaps_n);
+    plan.stacking = stacking::Mixed {
+        views: plan.views.clone(),
+        wells: plan.wells.clone(),
+        neighbours,
+        beyond,
+    };
+    // The provisional placement, where the contributors' edges are read.
+    let offsets = stacking::native_offsets_mixed(tech, given.least, built, gaps, &plan.stacking)?;
+    let placed: Vec<Stacked> = built
+        .iter()
+        .zip(&offsets)
+        .map(|(r, &dy)| raised(r, dy))
+        .collect();
+    let (wells, seconds) = mixed_wells(tech, &plan, cells, &placed, columns)?;
+    let mut items = runs::owned_items(&plan.rows, &offsets);
+    items.extend(well_items(&wells, &seconds, &offsets, &plan.well_of));
+    let frame = plan.frame(tech, given.least);
+    let bands = frame.constants(&frame.runs(), &items)?;
+    let bounds = frame.bounds(&bands, &items)?;
+    let (neighbours, beyond) = runs::split(bounds, gaps_n);
+    plan.bands = bands;
+    plan.stacking.neighbours = neighbours;
+    plan.stacking.beyond = beyond;
+    Ok(plan)
+}
+
+/// A mixed frame's latch-up reaches and their limits' steps, measured with
+/// every gap at its least as the lowering reads it, `Rows.least`, which
+/// no bound beyond a neighbour raises, every piece of its wells, a ring
+/// around a ring's annulus among them, as the tap distance reads them
+/// (proposals/mosfet_classes.md, "Step 6 design").
+#[allow(clippy::too_many_arguments)]
+fn least_measured_mixed(
+    given: &Given<'_>,
+    plan: &MixedPlan<'_>,
+    planned: &[planning::Row],
+    built: &[Stacked],
+    cells: &[&CellRow],
+    columns: &[(String, rings::Columns)],
+    rising: &BTreeSet<usize>,
+    names: &[String],
+    offsets: &[i64],
+    held: &[Held],
+) -> Result<Measures> {
+    let tech = given.tech;
+    let (leasts, _) = stacking::least_mixed(tech, given.least, built, &plan.stacking)?;
+    let mut least = vec![0];
+    for gap in &leasts {
+        least.push(least[least.len() - 1] + gap);
+    }
+    let placed: Vec<Stacked> = built
+        .iter()
+        .zip(&least)
+        .map(|(r, &dy)| raised(r, dy))
+        .collect();
+    let (wells, seconds) = mixed_wells(tech, plan, cells, &placed, columns)?;
+    let drawing = row_taps::drawing_of(&placed, wells.iter().map(|(s, _)| s.rect).collect())?;
+    measures_at(
+        tech, planned, &placed, &least, wells, &seconds, &drawing, rising, names, offsets, held,
+    )
+}
+
+/// A mixed frame's bands where its rows stand, `offsets` (bottom up), from
+/// `shapes`, its shapes so far, by their `owners` and `edges`, each added
+/// to `shapes` with its edges by its run's outer rows; and step 3's bounds
+/// that keep each contributor inside its band, run by run, each by its two
+/// rows' names; or a refusal of a contributor that the rows leave outside
+/// its band.
+fn mixed_bands(
+    given: &Given<'_>,
+    plan: &MixedPlan<'_>,
+    shapes: &mut Vec<Shape>,
+    owners: &ByShape<String>,
+    edges: &mut ByShape<Edges>,
+    offsets: &[i64],
+) -> Placing<Vec<Apart>> {
+    let index_of = |name: &str| -> usize {
+        plan.names
+            .iter()
+            .position(|n| n == name)
+            .expect("a row of the frame")
+    };
+    let mut items = Vec::new();
+    for s in shapes.iter() {
+        let Some(kind) = runs::kind_of(&s.layer) else {
+            continue;
+        };
+        let (low, high) = if let Some(((lo, lo_c), (hi, hi_c))) = edges.get(s) {
+            ((index_of(lo), *lo_c), (index_of(hi), *hi_c))
+        } else if let Some(owner) = owners.get(s) {
+            let i = index_of(owner);
+            ((i, s.rect.y0 - offsets[i]), (i, s.rect.y1 - offsets[i]))
+        } else {
+            return Err(Failure::Error(Error::Assertion(format!(
+                "contributor {} {} has neither owner nor edges",
+                s.layer, s.rect
+            ))));
+        };
+        items.push(runs::Item {
+            layer: s.layer.clone(),
+            kind,
+            rect: s.rect,
+            low,
+            high,
+            well: (kind == runs::Kind::Well)
+                .then(|| plan.well_of[low.0])
+                .flatten(),
+        });
+    }
+    let frame = plan.frame(given.tech, given.least);
+    let (bands, bounds) = match frame.drawn(&plan.bands, &items, offsets)? {
+        Ok(found) => found,
+        Err(words) => return refused(words),
+    };
+    for (band, (lo, lo_c), (hi, hi_c)) in bands {
+        edges.insert(
+            &band,
+            (
+                (plan.names[lo].clone(), lo_c),
+                (plan.names[hi].clone(), hi_c),
+            ),
+        );
+        shapes.push(band);
+    }
+    Ok(bounds
+        .into_iter()
+        .map(|(b, reason)| Apart {
+            lower: plan.names[b.lower].clone(),
+            upper: plan.names[b.upper].clone(),
+            least: b.least,
+            reason,
+        })
+        .collect())
 }
 
 /// Assemble one marker band rectangle per MOSFET marker of `tech.markers()`
@@ -4149,6 +4693,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         index,
         device_class,
         tech: frame_tech,
+        mixed,
     } = prepared;
     let stored_class = stored_device_class(given.tech, device_class.as_deref());
     let frame_given = Given {
@@ -4158,6 +4703,17 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     let given = &frame_given;
     let tech = given.tech;
     let frame = frame.as_str();
+    // Each row of transistors and taps by its own view, by its index bottom
+    // up: a mixed frame's under its markers (proposals/mosfet_classes.md,
+    // "Step 6 design"), any other frame's its class's.
+    let n_cells = cells.len();
+    let view_of = |k: usize| -> &Tech {
+        match &mixed {
+            Some(m) => m.view(n_cells - 1 - k),
+            None => tech,
+        }
+    };
+    let views: Vec<&Tech> = (0..n_cells).map(view_of).collect();
     let mut built_cells: Vec<mos::Row> = Vec::new();
     let mut plans: Vec<(String, MosRow)> = Vec::new();
     let columns: Vec<(String, rings::Columns)>;
@@ -4168,9 +4724,9 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         // contacted unalike (rule 8).
         let series = uncontacted::untapped(&given.uncontacted.series, tap_nets(rows));
         let mut judged: Vec<&mut MosRow> = Vec::new();
-        for plan in planned.iter_mut() {
+        for (k, plan) in planned.iter_mut().enumerate() {
             if let planning::Row::Mos(plan) = plan {
-                plan.uncontacted = uncontacted::joins(tech, plan, &series)?;
+                plan.uncontacted = uncontacted::joins(views[k], plan, &series)?;
                 judged.push(plan);
             }
         }
@@ -4195,8 +4751,14 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                     .unwrap_or_default()
             })
             .collect();
-        let mut upright =
-            building::upright(tech, given.least, &planned, given.single, &widths, &untaken)?;
+        let mut upright = building::upright_by(
+            &views,
+            given.least,
+            &planned,
+            given.single,
+            &widths,
+            &untaken,
+        )?;
         // The heads that the statements of single cuts name by their pins,
         // each row that has one drawn again with them one cut.
         let declared: Vec<&CellRow> = cells.iter().rev().copied().collect();
@@ -4230,7 +4792,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
             }
             let nets = untaken.get(k).map_or(&[][..], Vec::as_slice);
             upright[k] = building::build_mos_with(
-                tech,
+                views[k],
                 given.least,
                 plan,
                 given.single,
@@ -4239,9 +4801,11 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 &heads[k],
             )?;
         }
-        for ((built, nets), declaration) in upright.iter().zip(&untaken).zip(cells.iter().rev()) {
+        for (k, ((built, nets), declaration)) in
+            upright.iter().zip(&untaken).zip(cells.iter().rev()).enumerate()
+        {
             if let Some(words) = untaken_room(
-                tech,
+                views[k],
                 given.least,
                 built,
                 nets,
@@ -4327,10 +4891,13 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
             .collect();
         let (x0, x1) = (tech.snap_down(left)?, tech.snap_up(right)?);
         let mut tapped = Vec::with_capacity(built.len());
-        for (r, declaration) in built.iter().zip(cells.iter().rev()) {
+        for (k, (r, declaration)) in built.iter().zip(cells.iter().rev()).enumerate() {
             tapped.push(match declaration {
                 CellRow::Taps(t) => tap_row(
-                    given,
+                    &Given {
+                        tech: views[k],
+                        ..*given
+                    },
                     r,
                     t,
                     x0,
@@ -4341,7 +4908,14 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 CellRow::Transistors(_) => r.clone(),
             });
         }
-        let found = ringed(given, &cells, tapped, &rail_widths, &matched_nets)?;
+        let found = ringed(
+            given,
+            &cells,
+            tapped,
+            &rail_widths,
+            &matched_nets,
+            mixed.as_ref(),
+        )?;
         built_cells = found.0;
         columns = found.1;
         check_transistor_images(given, rows, &images, &cells, &built_cells, &what)?;
@@ -4386,8 +4960,21 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     // Each passive row's `exclude_fill`, bottom up: two of one, whose fill
     // exclusions the layout merges, keep no space between them.
     let groups = fill_groups(given, rows);
-    let (offsets, abutted) =
-        stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned, &groups)?;
+    // A mixed frame's bands and bounds, planned before its rows are stacked
+    // with them (proposals/mosfet_classes.md, "Step 6 design").
+    let plan = match &mixed {
+        Some(m) => Some(plan_mixed(given, m, &cells, &built, &reversed, &columns)?),
+        None => None,
+    };
+    let (offsets, abutted) = match &plan {
+        Some(p) => (
+            stacking::native_offsets_mixed(tech, given.least, &built, &reversed, &p.stacking)?,
+            vec![false; built.len().saturating_sub(1)],
+        ),
+        None => {
+            stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned, &groups)?
+        }
+    };
     let placed: Vec<Stacked> = built
         .iter()
         .zip(&offsets)
@@ -4404,20 +4991,40 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     )?;
     joined(given, rows, meets, &pairs, &instance_rows, &offsets)?;
     let (placed_cells, _, _) = cells_of(&placed, &offsets);
-    let drawing = row_taps::drawing(tech, &placed)?;
+    let drawing = match &plan {
+        Some(p) => {
+            let (wells, _) = mixed_wells(tech, p, &cells, &placed, &columns)?;
+            row_taps::drawing_of(&placed, wells.iter().map(|(s, _)| s.rect).collect())?
+        }
+        None => row_taps::drawing(tech, &placed)?,
+    };
     let held = row_taps::check_distances(tech, &planned, &placed_cells, &drawing, &rising)?;
     let cell_names: Vec<String> = cells.iter().rev().map(|c| cell_name(c)).collect();
-    let (reaches, stepped) = least_limits(
-        given,
-        index,
-        &planned,
-        &built,
-        &groups,
-        &rising,
-        &cell_names,
-        &offsets,
-        &held,
-    )?;
+    let (reaches, stepped) = match &plan {
+        Some(p) => least_measured_mixed(
+            given,
+            p,
+            &planned,
+            &built,
+            &cells,
+            &columns,
+            &rising,
+            &cell_names,
+            &offsets,
+            &held,
+        )?,
+        None => least_limits(
+            given,
+            index,
+            &planned,
+            &built,
+            &groups,
+            &rising,
+            &cell_names,
+            &offsets,
+            &held,
+        )?,
+    };
     let measured: Vec<(String, TapDistance)> = held
         .iter()
         .map(|h| {
@@ -4593,6 +5200,14 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 .find(|(n, _)| *n == name)
                 .map(|(_, p)| p.clone()),
             placements: Vec::new(),
+            markers: match &mixed {
+                Some(m) => cells
+                    .iter()
+                    .position(|c| cell_name(c) == name)
+                    .map(|k| m.markers[k].clone())
+                    .unwrap_or_default(),
+                None => Vec::new(),
+            },
         });
     }
     let mut ring_tops = Vec::new();
@@ -4656,7 +5271,17 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         });
         second_rows.push((low, high));
     }
-    let implants = stacking::edged(tech, &placed, &ring_columns, &seconds)?;
+    let implants = match &plan {
+        Some(p) => stacking::edged_by(
+            tech,
+            &placed,
+            &ring_columns,
+            &seconds,
+            &|i, r| p.stacking.reach(i, r),
+            &|k| p.annulus(tech, second_rows[k]),
+        )?,
+        None => stacking::edged(tech, &placed, &ring_columns, &seconds)?,
+    };
     // The rows' shapes, bottom up: a row of cells' none, its cells' shapes
     // being the instances' that the drawing step places.
     let mut shapes: Vec<Shape> = Vec::new();
@@ -4779,28 +5404,90 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
             ),
         );
     }
-    let marker_bounds = assemble_marker_bands(
-        tech,
-        given.least,
-        rows,
-        &built,
-        &groups,
-        &offsets,
-        &mut shapes,
-        &records.owners,
-        &mut edges,
-    )?;
-    let (least, bounds) = stacking::least_apart(
-        tech,
-        given.least,
-        &built,
-        &offsets,
-        &abutted,
-        &groups,
-        &stated.iter().rev().cloned().collect::<Vec<Gap>>(),
-    )?;
+    // Of a mixed frame, the rows whose views each well and each ring's
+    // column tap are read by (`Rows.viewed`), top down.
+    let mut viewed: ByShape<Vec<String>> = ByShape::default();
+    if let Some(m) = &mixed {
+        for (s, (low, _)) in implants.iter().filter(|(s, _)| s.layer == "nwell") {
+            let at = match low.row {
+                Setter::Placed(i) => i,
+                Setter::Second(k, _) => second_rows[k].0,
+                Setter::Column(k, _) => column_rows[k].0,
+            };
+            if let Some(well) = m.wells[n_cells - 1 - at] {
+                let names: Vec<String> = (0..n_cells)
+                    .filter(|&k| m.wells[k] == Some(well))
+                    .map(|k| cell_name(cells[k]))
+                    .collect();
+                viewed.insert(s, names);
+            }
+        }
+        for (k, ring) in rings.iter().enumerate() {
+            let (low, high) = column_rows[k];
+            let names: Vec<String> = (n_cells - 1 - high..=n_cells - 1 - low)
+                .map(|j| cell_name(cells[j]))
+                .collect();
+            for s in ring.shapes.iter().filter(|s| s.layer == "tap") {
+                viewed.insert(s, names.clone());
+            }
+        }
+    }
+    let marker_bounds = match &plan {
+        Some(p) => mixed_bands(
+            given,
+            p,
+            &mut shapes,
+            &records.owners,
+            &mut edges,
+            &offsets,
+        )?,
+        None => assemble_marker_bands(
+            tech,
+            given.least,
+            rows,
+            &built,
+            &groups,
+            &offsets,
+            &mut shapes,
+            &records.owners,
+            &mut edges,
+        )?,
+    };
+    // A mixed frame's leasts and its bounds beyond a neighbour, which hold
+    // whatever the gaps stated; any other frame's as `least_apart` gives them.
+    let (least, bounds, mixed_beyond) = match &plan {
+        Some(p) => {
+            let (leasts, given_bounds) =
+                stacking::least_mixed(tech, given.least, &built, &p.stacking)?;
+            let beyond: Vec<Apart> = given_bounds
+                .into_iter()
+                .map(|k| {
+                    let (b, reason) = &p.stacking.beyond[k];
+                    Apart {
+                        lower: p.names[b.lower].clone(),
+                        upper: p.names[b.upper].clone(),
+                        least: b.least,
+                        reason: reason.clone(),
+                    }
+                })
+                .collect();
+            (leasts, Vec::new(), beyond)
+        }
+        None => {
+            let (least, bounds) = stacking::least_apart(
+                tech,
+                given.least,
+                &built,
+                &offsets,
+                &abutted,
+                &groups,
+                &stated.iter().rev().cloned().collect::<Vec<Gap>>(),
+            )?;
+            (least, bounds, Vec::new())
+        }
+    };
     // Each bound by its rows' names; `built` is bottom up, `rows` top down.
-    let beyond: Vec<Apart> = bounds
+    let mut beyond: Vec<Apart> = bounds
         .into_iter()
         .map(|b| {
             let (lower, upper) = (
@@ -4820,6 +5507,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
             }
         })
         .collect();
+    beyond.extend(mixed_beyond);
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);
@@ -4862,6 +5550,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         beyond,
         marker_bounds,
         device_class: stored_class,
+        viewed,
         sized,
         head_cuts,
         cell_shapes,
@@ -6350,6 +7039,25 @@ fn facing_frame<'a>(native: &'a Placement, bridges: &'a [Bridge]) -> placed::fac
             .chain(bridges.iter().map(|b| Some(b.group)))
             .collect(),
         device_class: (!native.device_class.is_empty()).then_some(native.device_class.as_str()),
+        // A mixed frame's rows' markers and its unowned shapes' rows
+        // (proposals/mosfet_classes.md, "Step 6 design").
+        mixed: native
+            .rows
+            .iter()
+            .any(|r| !r.markers.is_empty())
+            .then(|| placed::facing::MixedViews {
+                rows: (native.rows.iter())
+                    .map(|r| (r.name.as_str(), r.markers.iter().map(String::as_str).collect()))
+                    .collect(),
+                viewed: (native.shapes.iter())
+                    .map(|s| {
+                        (native.viewed.get(s))
+                            .map(|rows| rows.iter().map(String::as_str).collect())
+                    })
+                    .chain(cells.iter().map(|_| None))
+                    .chain(bridges.iter().map(|_| None))
+                    .collect(),
+            }),
     }
 }
 
@@ -6507,6 +7215,7 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         owners: native.owners.mapped(|s| moved(s, dx, dy)),
         rings: native.rings.iter().map(|r| r.moved(dx, dy)).collect(),
         edges: native.edges.mapped(|s| moved(s, dx, dy)),
+        viewed: native.viewed.mapped(|s| moved(s, dx, dy)),
         sized: moved_sized(&native.sized, dx, dy),
         head_cuts: (native.head_cuts.iter())
             .map(|(name, cut)| (name.clone(), moved(cut, dx, dy)))
@@ -6551,6 +7260,7 @@ fn merged(
     let mut object_cells = ByName::default();
     let mut no_layers = BTreeSet::new();
     let mut edges = ByShape::default();
+    let mut viewed = ByShape::default();
     let mut dummies = Vec::new();
     let mut matched_groups = Vec::new();
     let mut placed_channels = Vec::new();
@@ -6575,6 +7285,7 @@ fn merged(
         object_crosses.update(&native.object_crosses);
         object_cells.update(&native.object_cells);
         edges.update(&native.edges);
+        viewed.update(&native.viewed);
         dummies.extend(native.dummies.iter().cloned());
     }
     let mut between = Vec::new();
@@ -6722,6 +7433,7 @@ fn merged(
             .flat_map(|n| n.marker_bounds.iter().cloned())
             .collect(),
         device_class: String::new(),
+        viewed,
         sized: placed
             .iter()
             .flat_map(|n| n.sized.iter().cloned())

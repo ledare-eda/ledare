@@ -1195,6 +1195,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                 contacts: r.contacts.iter().map(contact_view).collect(),
                 clearance: r.clearance,
                 uncontacted: uncontacted_view(r),
+                markers: r.markers.clone(),
                 ..Default::default()
             })
             .collect(),
@@ -1406,6 +1407,16 @@ fn placed_message(p: &Placement) -> message::Placed {
                 upper: a.upper.clone(),
                 least: a.least,
                 reason: a.reason.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        viewed: p
+            .viewed
+            .entries
+            .iter()
+            .map(|(s, rows)| view::Viewed {
+                shape: at(s),
+                rows: rows.clone(),
                 ..Default::default()
             })
             .collect(),

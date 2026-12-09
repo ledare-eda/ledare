@@ -26,7 +26,7 @@ use lowering_rust_proto::ledare::lowering::{
     Circuit, Objects, PinPosition, Placed as PlacedMessage, PortEdge, Request,
 };
 use placed_rust_proto::ledare::rows::{
-    Anchor, Contact, Edges, Frame, Object, Owner, Pin, Row, Rows, Space, object,
+    Anchor, Contact, Edges, Frame, Object, Owner, Pin, Row, Rows, Space, Viewed, object,
 };
 use placement_rust_proto::ledare::rows::Placed;
 
@@ -164,6 +164,12 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
             (edge.bottom.clone(), edge.top.clone()),
         );
     }
+    // Of a mixed frame's shapes that no row owns, the rows whose views
+    // each is read by (proposals/mosfet_classes.md, "Step 6 design").
+    let mut viewed: Ordered<ShapeKey, Vec<String>> = Ordered::default();
+    for v in &rows.viewed {
+        viewed.set(ShapeKey::of(&shape_at(v.shape)), v.rows.clone());
+    }
     let shapes: Vec<Shape> = native
         .iter()
         .cloned()
@@ -233,6 +239,7 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
                     .map_or_else(MessageField::none, MessageField::some),
                 contacts: r.contacts.iter().map(|c| contact(c, &pins)).collect(),
                 clearance: r.clearance,
+                markers: r.markers.clone(),
                 ..Default::default()
             })
             .collect(),
@@ -284,6 +291,17 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
         least: rows.least.clone(),
         beyond: rows.beyond.clone(),
         marker_bounds: rows.marker_bounds.clone(),
+        viewed: viewed
+            .entries()
+            .iter()
+            .filter_map(|(key, rows)| {
+                Some(Viewed {
+                    shape: at(key, 0)?,
+                    rows: rows.clone(),
+                    ..Default::default()
+                })
+            })
+            .collect(),
         stated: rows.stated.clone(),
         frame_gaps: rows.frame_gaps.clone(),
         align: rows.align.clone(),

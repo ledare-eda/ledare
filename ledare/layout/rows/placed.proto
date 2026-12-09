@@ -50,10 +50,12 @@ message Rows {
   // above the lower row's offset the upper row's stands at least, as
   // placement places them with no gap stated; or as placed, where a row of
   // cells keeps the rules from a row beyond its neighbour, so that no sum of
-  // gaps that held a bound between two rows narrows; or, where a passive
-  // row's bound beyond its neighbour raises a row as they stand with no gap
-  // stated, as its neighbours alone place each row, that bound given whole
-  // in `beyond` (rows/stacking.rs's `least_apart`).
+  // gaps that held a bound between two rows narrows; or, where a bound beyond
+  // a row's neighbour raises a row as they stand with no gap stated, a
+  // passive row's, or in a frame whose rows stand under two sets of MOSFET
+  // markers or more a band's, a well span's or two wells', as its neighbours
+  // alone place each row, that bound given whole in `beyond`
+  // (rows/stacking.rs's `least_apart` and `least_mixed`).
   repeated int64 least = 10;
   // The gaps between the rows as the layout stated them, each frame's in
   // turn, top to bottom.
@@ -81,21 +83,39 @@ message Rows {
   // terminals isn't taken for that MOSFET. A subcell's own channels are the
   // layout's, and none of these.
   repeated PlacedChannels placed_channels = 16;
-  // The bounds that passive rows keep beyond their neighbours, which the
-  // gaps' leasts don't hold: each row `upper`'s offset at least `least` nm
-  // above row `lower`'s, two rows of one frame that aren't neighbours, which
-  // the lowering keeps beside the leasts; and, where any is given, a free gap
-  // between a bound's two rows at least its least and its stated gap, not as
-  // placed, which folds the bound into one gap (rows/stacking.rs's
-  // `least_apart`). None where no such bound raises a row as the rows stand
-  // with no gap stated.
+  // The bounds beyond a row's neighbour, which the gaps' leasts don't hold:
+  // a passive row's, beyond its neighbours; and, in a frame whose rows stand
+  // under two sets of MOSFET markers or more, a band's space from a shape or
+  // a band outside its run, a well span's enclosure of a row in it, and two
+  // wells' space (proposals/mosfet_classes.md, "Step 6 design"). Each row
+  // `upper`'s offset at least `least` nm above row `lower`'s, two rows of one
+  // frame that aren't neighbours, which the lowering keeps beside the leasts;
+  // and, where any is given, a free gap between a bound's two rows at least
+  // its least and its stated gap, not as placed, which folds the bound into
+  // one gap (rows/stacking.rs's `least_apart`). None where no such bound
+  // raises a row as the rows stand with no gap stated.
   repeated Apart beyond = 17;
   // The bounds that keep every contributor of a MOSFET marker band inside the
-  // band's outer-row edges at any row offsets a lowering may solve: each row
-  // `upper`'s offset at least `least` nm above row `lower`'s. Held apart from
-  // `beyond` so they add constraints without passive-row gap floors or
-  // objective levels. Empty where no frame draws a MOSFET marker band.
+  // band's edges, which its run's outer rows set, at any row offsets a
+  // lowering may solve: each row `upper`'s offset at least `least` nm above
+  // row `lower`'s. Held apart from `beyond` so they add constraints without
+  // passive-row gap floors or objective levels. Empty where no frame draws a
+  // MOSFET marker band.
   repeated Apart marker_bounds = 18;
+  // Of each shape that no row owns and whose figures some MOSFET marker may
+  // change, in a frame whose rows stand under two sets of markers or more:
+  // the rows whose views it is read by, each figure the largest of theirs
+  // (proposals/mosfet_classes.md, "Step 6 design"). An n-well's are the rows
+  // of its connected well; a ring's column tap's, its ring's rows. None in
+  // any other frame, nor of an implant or a band.
+  repeated Viewed viewed = 19;
+}
+
+// A shape's rows (`Rows.viewed`): the shape, as `Owner.shape`, and the rows,
+// by name, from the top down.
+message Viewed {
+  int32 shape = 1;
+  repeated string rows = 2;
 }
 
 // A placed block's matched group (`Rows.matched_groups`).
@@ -195,6 +215,13 @@ message Row {
   // rows' gate straps (decisions/rows.md, "A join on the net of a region
   // drawn without a contact is refused where it is resolved, ...").
   repeated Uncontacted uncontacted = 8;
+  // The MOSFET markers over the row, sorted, where its frame's transistor
+  // rows are of two classes or more and `Frame.device_class` is empty: its
+  // class's for a row of transistors, those that its neighbours give a tap
+  // row (proposals/mosfet_classes.md, "Step 6 design"). Empty for a row
+  // under none, and in every other frame, whose rows stand under its
+  // class's markers.
+  repeated string markers = 9;
 }
 
 // A shared region that a row of transistors draws without a contact

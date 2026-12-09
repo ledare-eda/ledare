@@ -1017,6 +1017,7 @@ fn facing_frame_of<'a>(
         edges: edges.to_vec(),
         groups: Vec::new(),
         device_class: (!frame.device_class.is_empty()).then_some(frame.device_class.as_str()),
+        mixed: None,
     }
 }
 
@@ -1061,7 +1062,7 @@ fn extract_frame_facing_data(rows_msg: &Rows, frame: &PlacedFrameMsg) -> FrameFa
 }
 
 #[test]
-fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused() {
+fn mixed_class_rows_and_forbidden_rows_in_marked_frames_are_refused_and_mixed_frames_place() {
     let tech = gf180_fixture_tech(FixtureOptions::default());
 
     // 1. Mixed-class row (core + thick_oxide in one row).
@@ -1120,11 +1121,15 @@ fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused()
     .expect_err("mixed-class row must be refused");
     let words = err.refusal().expect("refusal words");
     assert!(
-        words.contains("core") && words.contains("thick_oxide") && words.contains("frame"),
+        words.contains("core")
+            && words.contains("thick_oxide")
+            && words.contains("give each class a row of its own"),
         "unexpected mixed-class row refusal: {words}"
     );
 
-    // 2. Mixed-class frame (core row + thick_oxide row in one frame).
+    // 2. Mixed-class frame (core row + thick_oxide row in one frame): placed
+    // since step 6 (proposals/mosfet_classes.md, "Step 6 design"), its rows
+    // recording their markers and the band over the thick-oxide run alone.
     let mixed_frame_decls = Declarations {
         frames: vec![DeclaredFrame {
             rows: vec![
@@ -1136,7 +1141,7 @@ fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused()
         }],
         ..Default::default()
     };
-    let err = place_decls(
+    let placed = place_decls(
         "mixed_frame",
         &tech,
         &mixed_row_pkg,
@@ -1144,16 +1149,25 @@ fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused()
         &Statements::default(),
         rows_placing::Carried::default(),
     )
-    .expect_err("mixed-class frame must be refused");
-    let words = err.refusal().expect("refusal words");
-    assert!(
-        words.contains("M1")
-            && words.contains("M2")
-            && words.contains("core")
-            && words.contains("thick_oxide")
-            && words.contains("frame"),
-        "unexpected mixed-class frame refusal: {words}"
+    .unwrap_or_else(|e| panic!("a mixed-class frame places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let markers: Vec<(&str, Vec<&str>)> = rows
+        .rows
+        .iter()
+        .map(|r| (r.name.as_str(), r.markers.iter().map(String::as_str).collect()))
+        .collect();
+    assert_eq!(
+        markers,
+        vec![
+            ("n_core", vec![]),
+            ("n_hv", vec!["dualgate"]),
+            ("vss", vec!["dualgate"]),
+        ]
     );
+    assert!(rows.frames.is_empty() || rows.frames.iter().all(|f| f.device_class.is_empty()));
+    let bands: Vec<&cell_rust_proto::ledare::Shape> =
+        rows.shapes.iter().filter(|s| s.layer == "dualgate").collect();
+    assert_eq!(bands.len(), 1, "one band over the thick-oxide run");
 
     // 3. Passive row (resistor) inside a marked frame is refused.
     let res_cell = tech.pdk().resistor_classes[0].cell.clone();
@@ -3059,6 +3073,7 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
             } else {
                 "class_ab"
             }),
+            mixed: None,
         };
         let rf = FacingFrame {
             rows: vec![FacingRow {
@@ -3077,6 +3092,7 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
             edges: vec![Some((("r1".into(), 0), ("r1".into(), 1000)))],
             groups: Vec::new(),
             device_class: Some("class_c"),
+            mixed: None,
         };
         let pairs = facing::facing(&tech, LeastRows::default(), &[lf], &rf, -10_000).unwrap();
         assert_eq!(pairs.len(), 1);

@@ -176,7 +176,7 @@ fn the_rows_checks_answer_as_the_python_did() {
                 &cells,
                 &devices,
                 naming,
-                || Ok(FIGURES),
+                |_: &str| Ok(FIGURES),
                 &mut words
             ),
             figured(&case.unmarked_sharing),
@@ -285,7 +285,7 @@ fn the_figures_are_read_only_once_the_rows_bands_are_found() {
         rect_id: 0,
     };
     let rows_rect = Rect::new(-10, -10, 200, 200);
-    let refused = || Err::<(i64, i64), &str>("no figures");
+    let refused = |_: &str| Err::<(i64, i64), &str>("no figures");
     let taps = [Row { transistors: None }];
     let mut words = unasked::<&str>;
     assert_eq!(
@@ -381,7 +381,7 @@ fn neighbours_that_overlap_are_an_empty_rectangle_as_pythons_rect_refuses() {
         &row,
         &devices,
         Naming::default(),
-        || Ok::<_, ()>(FIGURES),
+        |_: &str| Ok::<_, ()>(FIGURES),
         &mut unasked,
     );
     let Err(Refusal::Empty(empty)) = found else {
@@ -660,7 +660,7 @@ fn unmarked_sharing_handles_flared_case_a_and_case_b_steps() {
                 &marked,
                 &devs,
                 Naming::default(),
-                || Ok::<_, ()>(FIGURES),
+                |_: &str| Ok::<_, ()>(FIGURES),
                 &mut unasked
             ),
             Ok(vec![]),
@@ -673,7 +673,7 @@ fn unmarked_sharing_handles_flared_case_a_and_case_b_steps() {
             &unmarked,
             &devs,
             Naming::default(),
-            || Ok::<_, ()>(FIGURES),
+            |_: &str| Ok::<_, ()>(FIGURES),
             &mut words,
         )
         .unwrap();
@@ -721,7 +721,7 @@ fn unmarked_sharing_handles_flared_case_a_and_case_b_steps() {
                         &marked,
                         &devs,
                         Naming::default(),
-                        || Ok::<_, ()>(FIGURES),
+                        |_: &str| Ok::<_, ()>(FIGURES),
                         &mut unasked
                     ),
                     Ok(vec![]),
@@ -735,7 +735,7 @@ fn unmarked_sharing_handles_flared_case_a_and_case_b_steps() {
                 &unmarked,
                 &devs,
                 Naming::default(),
-                || Ok::<_, ()>(FIGURES),
+                |_: &str| Ok::<_, ()>(FIGURES),
                 &mut words,
             )
             .unwrap();

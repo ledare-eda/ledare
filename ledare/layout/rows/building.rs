@@ -126,6 +126,21 @@ pub fn upright(
     widths: &[Widths],
     untaken: &[Vec<String>],
 ) -> Result<Vec<mos::Row>> {
+    let views = vec![tech; rows.len()];
+    upright_by(&views, least, rows, single, widths, untaken)
+}
+
+/// [`upright`], each of `rows` drawn by its own view, `views`' at its index:
+/// a mixed frame's (proposals/mosfet_classes.md, "Step 6 design"), a row
+/// of transistors by its class's, a tap row by the view under its markers.
+pub fn upright_by(
+    views: &[&Tech],
+    least: LeastRows,
+    rows: &[Row],
+    single: &[String],
+    widths: &[Widths],
+    untaken: &[Vec<String>],
+) -> Result<Vec<mos::Row>> {
     let mut widths = widths.iter();
     rows.iter()
         .enumerate()
@@ -135,10 +150,10 @@ pub fn upright(
                     .next()
                     .ok_or_else(|| Error::value("a transistor row's widths"))?;
                 let nets = untaken.get(k).map_or(&[][..], Vec::as_slice);
-                build_mos(tech, least, row, single, found, nets)
+                build_mos(views[k], least, row, single, found, nets)
             }
             Row::Tap(row) => Ok(mos::tap_row(
-                tech,
+                views[k],
                 least,
                 &row.kind,
                 &row.net,
