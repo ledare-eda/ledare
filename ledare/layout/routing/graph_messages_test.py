@@ -487,6 +487,49 @@ class GraphMessagesTest(unittest.TestCase):
             Graph((), (), withins=(Within("c", "s", "row", "left", ("m1",)),))
         )
 
+    def test_step1_proto_fields_unheld_by_python_records_are_refused(self) -> None:
+        # Python's Graph/Via/Segment records do not carry Landing.layer,
+        # Segment.{start,end}_overhang, or Graph.copper_groups yet; decoding a
+        # message that sets any of them must raise ValueError rather than
+        # silently dropping them on round-trip.
+        with_layer = graph_pb2.Graph(
+            nodes=[
+                graph_pb2.Node(
+                    via=graph_pb2.Via(
+                        name="v",
+                        bottom="m1",
+                        top="m2",
+                        on=graph_pb2.Landing(first="a", second="b", layer="m2"),
+                    )
+                )
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, r"graph\.nodes\[0\]\.via\.on\.layer"):
+            graph_messages.graph_of_message(with_layer)
+
+        for field_name in ("start_overhang", "end_overhang"):
+            seg = graph_pb2.Segment(
+                name="s",
+                layer="m2",
+                start="a",
+                end="b",
+                direction=graph_pb2.Segment.RIGHT,
+            )
+            setattr(seg, field_name, True)
+            with self.subTest(field_name=field_name):
+                with self.assertRaisesRegex(
+                    ValueError, rf"graph\.segments\[0\]\.{field_name}"
+                ):
+                    graph_messages.graph_of_message(graph_pb2.Graph(segments=[seg]))
+
+        with_copper = graph_pb2.Graph(
+            copper_groups=[
+                graph_pb2.CopperGroup(name="g", net="x", layer="m1", members=["s"])
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, r"graph\.copper_groups"):
+            graph_messages.graph_of_message(with_copper)
+
 
 if __name__ == "__main__":
     unittest.main()

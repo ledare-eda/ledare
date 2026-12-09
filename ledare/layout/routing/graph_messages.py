@@ -382,19 +382,33 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
     order: refused with a ValueError naming the field where a oneof or a
     required message is unset, an enum is UNSPECIFIED or unknown, or a
     name repeats where the lowering asks for unique ones."""
+    if message.copper_groups:
+        raise ValueError("graph.copper_groups: Python's Graph holds no copper_groups")
     nodes = tuple(_node_of(n, f"graph.nodes[{i}]") for i, n in enumerate(message.nodes))
-    segments = tuple(
-        Segment(
-            s.name,
-            s.layer,
-            s.start,
-            s.end,
-            _back(_DIRECTIONS, s.direction, f"graph.segments[{i}].direction"),
-            s.width,
-            s.continues,
+    segments_list: list[Segment] = []
+    for i, s in enumerate(message.segments):
+        if s.start_overhang:
+            raise ValueError(
+                f"graph.segments[{i}].start_overhang: "
+                "Python's Segment holds no free-end overhang"
+            )
+        if s.end_overhang:
+            raise ValueError(
+                f"graph.segments[{i}].end_overhang: "
+                "Python's Segment holds no free-end overhang"
+            )
+        segments_list.append(
+            Segment(
+                s.name,
+                s.layer,
+                s.start,
+                s.end,
+                _back(_DIRECTIONS, s.direction, f"graph.segments[{i}].direction"),
+                s.width,
+                s.continues,
+            )
         )
-        for i, s in enumerate(message.segments)
-    )
+    segments = tuple(segments_list)
     _unique(
         [*(n.name for n in nodes), *(s.name for s in segments)], "nodes", "segments"
     )
@@ -590,6 +604,10 @@ def _node_of(message: graph_pb2.Node, field: str) -> Node:
         )
     if kind == "via":
         via = message.via
+        if via.HasField("on") and via.on.layer:
+            raise ValueError(
+                f"{field}.via.on.layer: Python's Via holds no track layer ({via.on.layer!r})"
+            )
         on = (via.on.first, via.on.second) if via.HasField("on") else None
         return Via(
             via.name, via.bottom, via.top, via.at if via.HasField("at") else None, on

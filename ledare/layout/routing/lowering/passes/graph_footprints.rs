@@ -1195,7 +1195,7 @@ fn leaving(
             Some(run) => {
                 let first_pt = of(&read.alias, &track.ends.0);
                 let last_pt = of(&read.alias, &track.ends.1);
-                let mut add_end =
+                let mut add_horiz =
                     |at_pt: &str, seg: &Segment, forward: bool| -> Result<(), Error> {
                         let mut cfg = wires.clone();
                         let (far, open) = reached(read, pad_sets, &layer, at_pt, seg)?;
@@ -1206,27 +1206,50 @@ fn leaving(
                             far,
                             open,
                         });
-                        for w in read.incident.get(at_pt).into_iter().flatten() {
-                            if w.layer != layer || horizontal(w) {
-                                continue;
-                            }
-                            let (far, open) = reached(read, pad_sets, &layer, at_pt, w)?;
-                            cfg.push(Leaving {
-                                along: Way::Y,
-                                forward: away(read, w, at_pt),
-                                width: if w.width == 0 { least } else { w.width },
-                                far,
-                                open,
-                            });
-                        }
                         configs.push(cfg);
                         Ok(())
                     };
                 if let Some(s_right) = run.iter().find(|s| of(&read.alias, &s.start) == first_pt) {
-                    add_end(first_pt, s_right, true)?;
+                    add_horiz(first_pt, s_right, true)?;
                 }
                 if let Some(s_left) = run.iter().find(|s| of(&read.alias, &s.end) == last_pt) {
-                    add_end(last_pt, s_left, false)?;
+                    add_horiz(last_pt, s_left, false)?;
+                }
+                // Check perpendicular branches at every vertex of the track
+                // span (both track ends and every interior junction), as the
+                // landing may stand at any vertex along its track.
+                let along: Vec<&str> = std::iter::once(of(&read.alias, &run[0].start).as_str())
+                    .chain(run.iter().map(|s| of(&read.alias, &s.end).as_str()))
+                    .collect();
+                let lo = along
+                    .iter()
+                    .position(|&p| p == first_pt.as_str())
+                    .unwrap_or(0);
+                let hi = along
+                    .iter()
+                    .position(|&p| p == last_pt.as_str())
+                    .unwrap_or(along.len().saturating_sub(1));
+                let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+                for &v_pt in &along[lo..=hi] {
+                    let mut cfg = wires.clone();
+                    let mut any_vert = false;
+                    for w in read.incident.get(v_pt).into_iter().flatten() {
+                        if w.layer != layer || horizontal(w) {
+                            continue;
+                        }
+                        any_vert = true;
+                        let (far, open) = reached(read, pad_sets, &layer, v_pt, w)?;
+                        cfg.push(Leaving {
+                            along: Way::Y,
+                            forward: away(read, w, v_pt),
+                            width: if w.width == 0 { least } else { w.width },
+                            far,
+                            open,
+                        });
+                    }
+                    if any_vert {
+                        configs.push(cfg);
+                    }
                 }
                 if configs.is_empty() {
                     configs.push(wires);

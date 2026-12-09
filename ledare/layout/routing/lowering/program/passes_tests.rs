@@ -13687,5 +13687,59 @@ mod construction_primitives {
             "no_end_pads should release L's m2 end_room: {:?}",
             d_released.end_rooms
         );
+
+        // A top-layer single-cut landing on a track with an interior junction
+        // branching vertically (400 nm wide m2 up from `jm`) can sit at `jm`,
+        // where G13 pads across the 400 nm branch (±200 + 60 = ±260 nm in x).
+        // The reserved m2 end_room must cover that G13 pad (plus 15 nm width
+        // growth -> ±275 nm in x around L.x).
+        let mut branched = request_of(&[("p", (-115, -1400, 115, -600))]);
+        let mut landing = via("L", "m1", "m2", None, Some(("jl", "jr")));
+        if let Some(Kind::Via(l)) = &mut landing.kind {
+            l.on.get_or_insert_default().layer = "m2".into();
+        }
+        let g = graph(&mut branched);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            landing,
+            junction("jl", "m2", false),
+            junction("jm", "m2", false),
+            junction("jr", "m2", false),
+            junction("jt", "m2", false),
+        ];
+        g.segments = vec![
+            segment("ep", "m1", "p", "L", UP, 0, false),
+            segment("w1", "m2", "jl", "jm", RIGHT, 0, false),
+            segment("w2", "m2", "jm", "jr", RIGHT, 0, false),
+            segment("branch", "m2", "jm", "jt", UP, 400, false),
+        ];
+        let mut single = statements_rust_proto::ledare::Statement {
+            kind: Some(
+                statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(
+                    Box::default(),
+                ),
+            ),
+            ..Default::default()
+        };
+        if let Some(statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(s)) =
+            &mut single.kind
+        {
+            s.nets = vec!["x".into()];
+            s.why = Some("keep L single-cut to measure G13 branch pad reach".into());
+        }
+        branched.stated.push(single);
+        let d_branch = drawn(&branched);
+        let lx = point(&d_branch, "L").0;
+        let room = d_branch
+            .end_rooms
+            .iter()
+            .find(|o| o.owner == "L" && o.shape.layer == "m2")
+            .expect("m2 end_room for interior-branch landing");
+        let r = &room.shape.rect;
+        // 400/2 + 60 (end_pad_reach) = 260 nm pad half-width; + 15 nm growth = 275 nm.
+        assert!(
+            r.x0 <= lx - 275 && r.x1 >= lx + 275,
+            "m2 end_room {r:?} at L.x={lx} must cover ±275 nm for 400 nm interior branch"
+        );
     }
 }
