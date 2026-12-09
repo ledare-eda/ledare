@@ -2789,35 +2789,59 @@ cost equally while conserving capacitance per net pair to the printed precision
 showed `1 %` grabbing false near-ties on unique-centre nets (`folded_cascode`
 `tail` `12 -> 1`, `resistor_preamp` `tail` `6 -> 1`, `fd_ota` `gf180mcuD` `tail`
 `3 -> 1` and `nbias` `2 -> 1`, `fd_ota` `sky130A` `cmfb` `9 -> 3` and `tail`
-`8 -> 3`), inflating cross-net coupling cards (`+523` on `fd_ota` `sky130A`) and
-KLU LU fill-in; tightening to `0.1 %` removes 79 % of the extra corpus cards,
-cuts `fd_ota` `sky130A`'s 7-shuffle mean KLU fill-in by 24 % (`312k -> 237k`,
-2-deck transient `147.4 -> 79.6 s`), and restores `folded_cascode`
-(`1.05× -> 1.01×`). A tighter tolerance (`<= 0.05 %`) or narrowing tie sets
-below 3 is not safe: on `fd_ota` `sky130A`, mirrored nets `na` and `nb` tie
-their third median subnode at `+0.008 %` and `+0.053 %`, so `<= 0.05 %` splits
-them asymmetrically (`23.6–35.5 Ω` coupling-placement mismatch and a failing
-symmetry test). The single-attachment guard leaves the pass a clean no-op if
-Magic ever distributes coupling across multiple subnodes. To keep extraction
-bounded in time, memory, and split-card count while treating mirrored nets
-alike, dense Cholesky centering is capped at `MAX_CENTER_NODES = 1024` (~8 MiB;
-corpus max across all 59 blocks is 375 subnodes on `ota_low_offset_sky130A`'s
-`x`; larger nets stay as Magic lumped them, counted in `Centered::skipped_large`
-and noted on stderr) and near-tied medians are capped at `MAX_TIE_SET = 16` (at
-`REL_TOL = 0.1 %`, corpus max is 2 across the 59 main-branch blocks and 3 on
-`fd_ota` `sky130A`; nets above 16 primary ties narrow by the symmetric secondary
-unweighted `Σ R_eff` over all subnodes — within `0.1 %`, then `1e-9` — and fall
-back symmetrically to Magic's lumping in `Centered::skipped_ties` if more than
-16 subnodes remain indistinguishable, bounding any pair to at most 256 split
-cards). Unlike the 2026 spreading correction — which spread coupling across
-every subnode (`2×–7.6×` more coupling cards, doubling simulation time and
-causing KLU fill-in blowup on `fd_ota`) — placing coupling at one electrical
-centre (with `0.1 %` near-tie splits) adds minimal cards (`+3.3 %` across
-symmetric blocks + `fd_ota`, `+0` on `strongarm` `sky130A`), adds no extraction
-overhead, keeps fair interleaved `--jobs=1` corpus CPU time flat (the initial
-`1 %` pass was `1.002×` across 23 blocks / 67 decks, `101.84 -> 102.08 s`,
-against the earlier noisy `-6.7 %` summed action figure), and keeps `strongarm`
-on `sky130A` in the exact same 5 µV threshold bracket across shipped taps-only
+`8 -> 3`), inflating capacitor cards (`+523` total on `fd_ota` `sky130A`, of
+which `+444` are cross-net and `+79` intra-net fill cliques) and `fd_ota`
+`sky130A` KLU LU fill-in. Tightening to `0.1 %` removes 79 % of the extra corpus
+cards (`9,717 -> 8,684` in the 27-specimen sweep; `folded_cascode_gf180mcuD`
+goes `952 -> 749` at PR head and `1.05× -> 1.01×` vs pre-step-21 on interleaved
+CPU) and cuts `fd_ota` `sky130A`'s 7-shuffle mean KLU fill-in by 24 %
+(`312k -> 237k`, 2-deck transient `147.4 -> 79.6 s`). The speedup is `fd_ota`
+`sky130A`'s: on `fd_ota` `gf180mcuD`, timing is dominated by KLU's card-order
+lottery either way (six interleaved decks on the older `ab24` layout ran
+`24.89 -> 36.42 s` from `1 %` to `0.1 %`, and 14-shuffle mean fill across both
+`gf180mcuD` layouts rose `26,271 -> 28,792`). The trade-off on symmetric nets is
+`double_tail`'s `tail1` (and `double_tail_procedural`'s), whose second-best node
+sits at `+0.205 %` (`sky130A`) and `+0.339 %` (`gf180mcuD`): collapsing `tail1`
+from two attachments to one raises its non-gating coupling-placement mismatch
+from `0.322 -> 1.113 Ω` on `sky130A` and `0.072 -> 0.397 Ω` on `gf180mcuD`
+(preserving net-pair `C` and `R` with zero spec flips, while moving
+`double_tail_sky130A`'s `offset_mean` by `+34.8 µV`, `0.70 %` of its `5 mV`
+limit). A tighter tolerance (`<= 0.05 %`) or narrowing tie sets below 3 is not
+safe: on `fd_ota` `sky130A`, mirrored nets `na` and `nb` tie their third median
+subnode at `+0.008 %` and `+0.053 %`, so `<= 0.05 %` splits them asymmetrically
+(`23.6–35.5 Ω` coupling-placement mismatch and a failing symmetry test). That
+tie margin is narrow — `nb`'s third node has `0.047` percentage points of
+headroom below the `0.1 %` cutoff, and `miller_ota` `sky130A`'s self-mirrored
+`tail` candidates (`n6`/`n4`) sit `0.0035` percentage points above it
+(`+0.1035 %`) — so the cutoff is adequate on today's layouts, but an extraction
+change could move a mirrored pair across it; `//blocks:symmetry_tests` guards
+against any resulting symmetry mismatch. The single-attachment guard leaves the
+pass a clean no-op if Magic ever distributes coupling across multiple subnodes.
+To keep extraction bounded in time, memory, and split-card count while treating
+mirrored nets alike, dense Cholesky centering is capped at
+`MAX_CENTER_NODES = 1024` (~8 MiB; corpus max across all 59 blocks is 375
+subnodes on `ota_low_offset_sky130A`'s `x`; larger nets stay as Magic lumped
+them, counted in `Centered::skipped_large` and noted on stderr) and near-tied
+medians are capped at `MAX_TIE_SET = 16` (at `REL_TOL = 0.1 %`, corpus max is 2
+across the 59 main-branch blocks and 3 on `fd_ota` `sky130A`; nets above 16
+primary ties narrow by the symmetric secondary unweighted `Σ R_eff` over all
+subnodes — within `0.1 %`, then `1e-9` — and fall back symmetrically to Magic's
+lumping in `Centered::skipped_ties` if more than 16 subnodes remain
+indistinguishable, bounding any pair to at most 256 split cards). Unlike the
+2026 spreading correction — which spread coupling across every subnode
+(`2×–7.6×` more coupling cards, doubling simulation time and causing KLU fill-in
+blowup on `fd_ota`) — placing coupling at one electrical centre (with `0.1 %`
+near-tie splits) adds minimal cards (`+3.3 %` across the 27-specimen sweep, `+0`
+on `strongarm` `sky130A`), adds no extraction overhead, keeps
+`//blocks:symmetry_tests` passing with zero mismatches
+(`folded_cascode_gf180mcuD` retains its existing `2.424 Ω` non-gating
+`bpc`–`bnc` internal placement diagnostic unchanged), avoids the
+`folded_cascode` and `fd_ota` `sky130A` overhead of `1 %` (where fair
+interleaved `--jobs=1` CPU across 23 corpus blocks / 67 decks comparing
+pre-step-21 against `1 %` was `101.84 -> 102.08 s`, `1.002×`, replacing the
+earlier noisy `-6.7 %` summed action figure, while `0.1 %` on the 7 key affected
+corpus blocks ran `0.86×–1.05×` vs pre-step-21), and keeps `strongarm` on
+`sky130A` in the exact same 5 µV threshold bracket across shipped taps-only
 (`diff = 1, tap = 0`), step 16's all-active-layer prototype
 (`diff = 0, tap = 0`, which flipped Magic's `tail` `capsnode` and, before step
 21, moved the worst-corner upper threshold by 544 µV and the `fs -40 °C`
