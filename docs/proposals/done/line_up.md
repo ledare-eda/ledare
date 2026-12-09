@@ -238,7 +238,7 @@ a `meet`, holds them for a `line_up` too.
   expand step (stick_expand.rs; stick_format.md, "The symmetry statements and
   their listed points"). A listed pin also keeps a statement whose
   correspondence comes out empty from being refused. So a whole row lined up off
-  the axis under a `mirror_x` draws, its pins listed as having no image.
+  the axis under a `mirror_x` draws, its pins that then have no image listed.
 - **In a script,** `correspondence` and `image` take their centre from `about`,
   two terminals, which move with their row, or leave x free. `correspondence`
   checks at the call that `about`'s two terminals, and each pair of terminals,
@@ -351,7 +351,7 @@ of this proposal.
 | [stick_format.md, Other statements](../../stick_format.md#other-statements) | A row of the statements' table |
 | [stick_format.md, Each statement's checks](../../stick_format.md#each-statements-checks) | A `line_up` bullet: what reading, `resolve`, the declarations and the placement check of it; the drawing step checks nothing. `meet`'s bullet says its rows stand in one frame, not "a layout of one frame", as `checks.rs` allows a meet within one frame of several |
 | [stick_format.md, Each variant checks](../../stick_format.md#each-variant-checks) | `line_up` beside `meet` under "Rows of cells' and fill statements"; `meet`'s "the layout of one frame" becomes its rows in one frame, as above |
-| [stick_format.md, The symmetry statements and their listed points](../../stick_format.md#the-symmetry-statements-and-their-listed-points) | A row lined up off the axis under a `mirror_x` has its pins listed, as a meet-moved row's are |
+| [stick_format.md, The symmetry statements and their listed points](../../stick_format.md#the-symmetry-statements-and-their-listed-points) | A row lined up off the axis under a `mirror_x` has its pins that then have no image listed, as a meet-moved row's are |
 | [procedural_layouts.md, Rows of cells](../../procedural_layouts.md#rows-of-cells) | A row of the words' table and a bullet beside `meet`'s, which is described as a `line_up` whose pins touch |
 | [routing.md, Native rows and frames](../../internal/decisions/routing.md#native-rows-and-frames) | A new entry beside the meet's: "A `line_up` places its `b` row across by the middles of two sets of pins, and joins nothing; ...", with its reasons and the alternatives below |
 | [routing.md, Stick diagrams](../../internal/decisions/routing.md#stick-diagrams): "A row of cells has two statements of its own, ..." | Three: `line_up` beside `meet` and `pass_through` |
@@ -360,7 +360,7 @@ of this proposal.
 ## Risks
 
 - **A row lined up off a diagram's symmetry.** Under a `mirror_x`, a whole row
-  lined up off the axis draws, its pins listed as having no image and not
+  lined up off the axis draws, its pins that then have no image listed and not
   refused. The author sees the listing in the expand step's output; the proposal
   relies on it, as `meet` does today.
 - **A declarations copy that drops `line_ups`.** The row would be lined up when

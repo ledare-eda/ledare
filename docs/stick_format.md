@@ -3570,10 +3570,11 @@ refused, as a point without an image is the construction's, not an intent's
 shortfall; nor is a listed free end. A row of cells' pin that a statement gives
 no image as the rows place it, which the front end can't see, is listed so by
 the expansion, by the pin and the statement, at the join or `pass_through` that
-takes it (`Expanded.unpaired`). So is the pin of a whole row that a `line_up` or
-a `meet` moves off the axis under a `mirror_x`: the row draws, its pins listed
-as having no image, and nothing refuses the statement, whose move the front end,
-knowing no child's pins, can't tell from 0.
+takes it (`Expanded.unpaired`). A whole row that a `line_up` or a `meet` moves
+off the axis under a `mirror_x` is held so too: its pins are paired where they
+stand once moved, and those that then have no image are listed, while the move
+itself adds no refusal, as the front end, knowing no child's pins, can't tell it
+from 0.
 
 A statement that compares points but pairs none, which would hold nothing, is
 refused at its place, with why:

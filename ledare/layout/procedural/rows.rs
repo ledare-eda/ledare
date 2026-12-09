@@ -1041,7 +1041,11 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     let missing = if missing.is_none() { a } else { b };
                     return Err(call.host.fail(
                         &line_up.place,
-                        format!("`line_up` names `{missing}`, which is no row of {lists}"),
+                        format!(
+                            "`line_up` names `{missing}`, which is no row of {lists}: a line-up \
+                             places a row by another row of its frame, so place `{missing}` in \
+                             the list of the row that it lines up with"
+                        ),
                     ));
                 }
             }

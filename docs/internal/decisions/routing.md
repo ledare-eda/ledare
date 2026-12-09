@@ -8344,94 +8344,95 @@ rows' declarations write each line-up as the layout's `LineUp`
 (`Declarations.line_ups`), as a meet's `Meet`, and the expansion writes nothing
 else of it: neither `Expanded.meets` nor the drawing step's touch check sees
 one, and `Expanded` has no field of it. A whole row lined up off the axis under
-a `mirror_x` draws, its pins listed as having no image (`Expanded.unpaired`), as
-a meet-moved row's are, and nothing refuses the statement, as the front end,
-knowing no child's pins, can't tell a move of 0 from another. The front end's
-and a script host's refusals of a meet whose rows aren't neighbours, or whose
-gap isn't pinned at 0, name `line_up` too, which takes them, as an author may
-reach for one word where the other is meant (proposals/done/line_up.md,
-"Risks"); a meet's rule is as it was. A meet takes whole sets,
-`contact_set(of, net)`, of a row of cells or a half of one, as its pins meet pin
-for pin; its `a` is the row above and its `b` the row below, neighbours in one
-frame's `rows` with no track or band between, their own tracks aside, as two
-pins touch only where their rows abut; `b` is a half where its row has an axis,
-never the whole row, as the rows' placement moves a mirrored row's half with its
-image; and a set meets one other, as the placement moves a row's cells to one
-place. A meet joins two rows of one frame, of a layout of one frame or of
-several, and the front end, a script's host and the rows' placement refuse one
-whose rows stand in two frames: frames side by side stand as far apart as the
-rules between their shapes ask, their rows of cells' cells' among them ("Frames
-of rows stand side by side, ..."), so that no cell abuts another frame's. The
-rows' placement places each frame's meets with its rows. The rows' gap is
-written, `exact_gap(a_row, b_row, 0)`, as a diagram writes everything out, and
-the front end refuses a meet without it, saying what to write: the rows'
-placement places a meet only where that gap is pinned at 0, and refuses one
-whose gap isn't before it looks at the pins. The rows' declarations write each
-meet as the layout's `Meet` (declarations.proto's `Declarations.meets`), its
-sets their rows' labels, halves and nets, its source the line where it starts,
-which the rows' placement places. On the placed rows, the expansion writes the
-contacts of each port that a `pass_through` passes (`Expanded.passed`), each
-meet's two sets of contacts (`meets`) and each `exclude_fill`'s instances and
-passive devices (`fill_exclusions`), which the rows' declarations carry too
-(`Declarations.fill_groups`), so that the rows' placement keeps no fill marker's
-space between two cells of one, each within its cell's stated areas ("At a seam
-between two cells, ..."), nor between the fill exclusions of two passive rows of
-one, neighbours or not where no row of cells stands between them; the contacts
-by their names in the rows, which it doesn't take apart; and the drawing step,
-once the graph is lowered, where the rows stand then, placed again, draws a copy
-of each passed contact's metal on its port's net and pins it, as it pins a
-placed block's pin, checks that each pin of a meet's set touches one of the
-other's on its layer, on the meet's net, refused at the meet's place where it
-doesn't, and states each exclusion, which `finish` holds. A `pass_through`
-passes each port that no wire's, column's or rail's `pin` pins and that a cell
-of its rows joins, which `resolve` lists in the `Variant` for the expansion; a
-port that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and
-`vss` do while the statement passes everything else of its comparator and
-arrays, the bottom plates whatever their number. Of a port that the schematic
-places at an edge, where a parent joins it, the drawing step pins the passed
-pins that reach that edge of the cell drawn so far, where one does, and those
-alone (ledare/layout/draw/applied.rs's `cells`): the DAC comparator's `topp` at
-its arrays' top plates' columns, which reach its bottom edge, as its Python
-pinned them, and not at the comparator's input that each meets inside the cell,
-which made a second pin of the port, so that the matching check measured the
-arrays' wiring to their top plates' pin to both and found it unlike the arrays'
-own cell's, 49 % apart, a shortfall of the parent's. A `pass_through` that
-passes no port is refused, and a row is passed through, and excluded from the
-fill, once. *Rejected:* parts of a set in a meet (two sets meet whole; a part's
-count is the placement's, which a meet moves); a meet of either order (the
-placement moves `b`'s cells under `a`'s, and the statement reads as it acts); a
-meet that implies its rows' gap, or one left to the placement's refusal (the gap
-would be said by a statement that doesn't name it, and a missing gap would
-surface only at the placement, after the front end has passed the diagram); a
-whole mirrored row as `b` (the placement moves only a half with its image); a
-meet within one of several frames (the placement refuses it, so the front end
-would pass what can't be placed); refusing a port that is pinned and passed
-through (the DAC's rows join `vdd` and `vss`, which its wires pin, and a diagram
-can't list the ports that it passes where their number follows a parameter); the
-expansion finding the ports passed (the front end reads the pins and the
-schematic's ports already, and refuses a statement that passes none); naming a
-fill exclusion's instances or passive devices (a diagram names rows, and each
-instance or passive device stands in its row); a passed pin or a meet's set
-named by its instance and port (the expansion never takes a contact's name
-apart, and the rows' contacts are the pins as placed); a meet held by the rows'
-placement alone (a lowering that places the rows again moves them, and the drawn
-cell is what touches); every pin of a port passed, where the port has pins at
-its edge too (a pin inside the cell is no place where a parent joins the port,
-as the schematic says, and it changes what the checks measure to the port's
-pins); of a meet's two pins, one passed (which of the two is a parent's to join
-depends on the port's edge, which the schematic states); a keyword that names
-the pins to pass (the schematic's edge says it already); a line-up of parts of a
-set (it moves a whole row, or a half with its image, by the middle of all of a
-set's pins); a meet's neighbours, order and pinned gap asked of a line-up, or a
-set in one line-up alone (they are what touching asks, and a line-up joins
-nothing); a line-up written into `Expanded.meets`, or into a field of
-`Expanded`'s own (the touch check would refuse pins that don't touch, and
-nothing after the placement reads a line-up); a refusal at the statement of a
-whole row moved off the axis under a `mirror_x` (the front end can't tell a move
-of 0 from another; proposals/done/line_up.md, "Not chosen"); the front end's own
-check of a cycle of rows placing each other (the placement refuses it naming its
-rows, after the statement's line, and holds the meets and line-ups in one order,
-which the front end would have to repeat).
+a `mirror_x` is held by the statement's checks as they stand: its pins are
+paired where they stand once moved, those that then have no image listed
+(`Expanded.unpaired`), as a meet-moved row's are, and the move itself adds no
+refusal, as the front end, knowing no child's pins, can't tell a move of 0 from
+another. The front end's and a script host's refusals of a meet whose rows
+aren't neighbours, or whose gap isn't pinned at 0, name `line_up` too, which
+takes them, as an author may reach for one word where the other is meant
+(proposals/done/line_up.md, "Risks"); a meet's rule is as it was. A meet takes
+whole sets, `contact_set(of, net)`, of a row of cells or a half of one, as its
+pins meet pin for pin; its `a` is the row above and its `b` the row below,
+neighbours in one frame's `rows` with no track or band between, their own tracks
+aside, as two pins touch only where their rows abut; `b` is a half where its row
+has an axis, never the whole row, as the rows' placement moves a mirrored row's
+half with its image; and a set meets one other, as the placement moves a row's
+cells to one place. A meet joins two rows of one frame, of a layout of one frame
+or of several, and the front end, a script's host and the rows' placement refuse
+one whose rows stand in two frames: frames side by side stand as far apart as
+the rules between their shapes ask, their rows of cells' cells' among them
+("Frames of rows stand side by side, ..."), so that no cell abuts another
+frame's. The rows' placement places each frame's meets with its rows. The rows'
+gap is written, `exact_gap(a_row, b_row, 0)`, as a diagram writes everything
+out, and the front end refuses a meet without it, saying what to write: the
+rows' placement places a meet only where that gap is pinned at 0, and refuses
+one whose gap isn't before it looks at the pins. The rows' declarations write
+each meet as the layout's `Meet` (declarations.proto's `Declarations.meets`),
+its sets their rows' labels, halves and nets, its source the line where it
+starts, which the rows' placement places. On the placed rows, the expansion
+writes the contacts of each port that a `pass_through` passes
+(`Expanded.passed`), each meet's two sets of contacts (`meets`) and each
+`exclude_fill`'s instances and passive devices (`fill_exclusions`), which the
+rows' declarations carry too (`Declarations.fill_groups`), so that the rows'
+placement keeps no fill marker's space between two cells of one, each within its
+cell's stated areas ("At a seam between two cells, ..."), nor between the fill
+exclusions of two passive rows of one, neighbours or not where no row of cells
+stands between them; the contacts by their names in the rows, which it doesn't
+take apart; and the drawing step, once the graph is lowered, where the rows
+stand then, placed again, draws a copy of each passed contact's metal on its
+port's net and pins it, as it pins a placed block's pin, checks that each pin of
+a meet's set touches one of the other's on its layer, on the meet's net, refused
+at the meet's place where it doesn't, and states each exclusion, which `finish`
+holds. A `pass_through` passes each port that no wire's, column's or rail's
+`pin` pins and that a cell of its rows joins, which `resolve` lists in the
+`Variant` for the expansion; a port that the diagram pins keeps its own pin, as
+the DAC comparator's `vdd` and `vss` do while the statement passes everything
+else of its comparator and arrays, the bottom plates whatever their number. Of a
+port that the schematic places at an edge, where a parent joins it, the drawing
+step pins the passed pins that reach that edge of the cell drawn so far, where
+one does, and those alone (ledare/layout/draw/applied.rs's `cells`): the DAC
+comparator's `topp` at its arrays' top plates' columns, which reach its bottom
+edge, as its Python pinned them, and not at the comparator's input that each
+meets inside the cell, which made a second pin of the port, so that the matching
+check measured the arrays' wiring to their top plates' pin to both and found it
+unlike the arrays' own cell's, 49 % apart, a shortfall of the parent's. A
+`pass_through` that passes no port is refused, and a row is passed through, and
+excluded from the fill, once. *Rejected:* parts of a set in a meet (two sets
+meet whole; a part's count is the placement's, which a meet moves); a meet of
+either order (the placement moves `b`'s cells under `a`'s, and the statement
+reads as it acts); a meet that implies its rows' gap, or one left to the
+placement's refusal (the gap would be said by a statement that doesn't name it,
+and a missing gap would surface only at the placement, after the front end has
+passed the diagram); a whole mirrored row as `b` (the placement moves only a
+half with its image); a meet within one of several frames (the placement refuses
+it, so the front end would pass what can't be placed); refusing a port that is
+pinned and passed through (the DAC's rows join `vdd` and `vss`, which its wires
+pin, and a diagram can't list the ports that it passes where their number
+follows a parameter); the expansion finding the ports passed (the front end
+reads the pins and the schematic's ports already, and refuses a statement that
+passes none); naming a fill exclusion's instances or passive devices (a diagram
+names rows, and each instance or passive device stands in its row); a passed pin
+or a meet's set named by its instance and port (the expansion never takes a
+contact's name apart, and the rows' contacts are the pins as placed); a meet
+held by the rows' placement alone (a lowering that places the rows again moves
+them, and the drawn cell is what touches); every pin of a port passed, where the
+port has pins at its edge too (a pin inside the cell is no place where a parent
+joins the port, as the schematic says, and it changes what the checks measure to
+the port's pins); of a meet's two pins, one passed (which of the two is a
+parent's to join depends on the port's edge, which the schematic states); a
+keyword that names the pins to pass (the schematic's edge says it already); a
+line-up of parts of a set (it moves a whole row, or a half with its image, by
+the middle of all of a set's pins); a meet's neighbours, order and pinned gap
+asked of a line-up, or a set in one line-up alone (they are what touching asks,
+and a line-up joins nothing); a line-up written into `Expanded.meets`, or into a
+field of `Expanded`'s own (the touch check would refuse pins that don't touch,
+and nothing after the placement reads a line-up); a refusal at the statement of
+a whole row moved off the axis under a `mirror_x` (the front end can't tell a
+move of 0 from another; proposals/done/line_up.md, "Not chosen"); the front
+end's own check of a cycle of rows placing each other (the placement refuses it
+naming its rows, after the statement's line, and holds the meets and line-ups in
+one order, which the front end would have to repeat).
 
 **Picking one of a cell's several pins of a net, or passing some of a port's
 pins through, is a script's.** A diagram names one of a set's contacts only as a

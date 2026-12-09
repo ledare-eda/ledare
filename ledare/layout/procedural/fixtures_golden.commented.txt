@@ -339,7 +339,7 @@ cells_line_up_nets.stk.star:10:5: this `line_up` lines up pins of "topp" with pi
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_line_up_unplaced.stk.star on sky130A
-cells_line_up_unplaced.stk.star:10:5: `line_up` names `arrays`, which is no row of `place_rows`' list
+cells_line_up_unplaced.stk.star:10:5: `line_up` names `arrays`, which is no row of `place_rows`' list: a line-up places a row by another row of its frame, so place `arrays` in the list of the row that it lines up with
     line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
