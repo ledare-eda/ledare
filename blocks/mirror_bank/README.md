@@ -47,12 +47,14 @@ doesn't have (see [Dummies and turning](#dummies-and-turning)).
   and 1.1 of the nominal one); over the same conditions, the range of output
   voltages over which each output stays within 2.5 % of its nominal current; the
   3-sigma spread of each ratio from mismatch over 100 Monte Carlo samples at tt
-  and each temperature, and at ff and fs at -40 °C, a sum of conditions; each
-  ratio's error per unit of a gradient across the die; the current that the bank
-  takes, the reference's and the outputs'; the outputs' coupling to `ibias`, its
-  aggressors' added (`sum(abs(layout().coupling["ibias"]))`); and the cell's
-  area. At the nominal condition, a rising and a falling step on `outd` check
-  regressions in the bias kick and the other outputs' errors and recovery.
+  and each temperature, and at ff and fs at -40 °C, a sum of conditions; the
+  3-sigma spread of each ratio's drift over those three temperatures at tt, of
+  each sample, the samples paired by their numbers; each ratio's error per unit
+  of a gradient across the die; the current that the bank takes, the reference's
+  and the outputs'; the outputs' coupling to `ibias`, its aggressors' added
+  (`sum(abs(layout().coupling["ibias"]))`); and the cell's area. At the nominal
+  condition, a rising and a falling step on `outd` check regressions in the bias
+  kick and the other outputs' errors and recovery.
 - `measurements/`: the bank's own measurement types, each its module, its proto
   and its tests, which the BUILD declares, each naming an output by its
   ammeter's net: OutputRatios (`output_ratios.py`), the operating point, each
@@ -62,8 +64,8 @@ doesn't have (see [Dummies and turning](#dummies-and-turning)).
   output's ammeter driven to step it, the others' errors and recovery.
 - `requirements/`: what the use below requires on each PDK, which the spec
   reads: the range of the outputs' voltages, whose middle is their nominal
-  voltage, and the limits on the ratios, their spread, the input's headroom, the
-  current, the area, the output step and the coupling
+  voltage, and the limits on the ratios, their spread, their drift's spread, the
+  input's headroom, the current, the area, the output step and the coupling
   (`MirrorBankRequirements`), with where each comes from.
 
 The output ports are named by letters (`outa`–`outd`), not by their weights
@@ -170,6 +172,14 @@ ratio spec does not stand in for those checks.
   on sky130A (in the schematics, over the same 100 samples at each corner), so
   the samples are at tt at the three temperatures, and at ff and fs at -40 °C. A
   standard deviation from 100 samples is known to about 7 %.
+- **Drift.** Each ratio's drift over -40, 27 and 125 °C at tt, the most less the
+  least of each part's ratio, as a fraction of its weight, spreads by at most
+  0.85 % at 3 sigma on gf180mcuD and 0.95 % on sky130A: a regression ceiling, as
+  no use gives a budget for what a trim at one temperature would leave, the
+  largest 95 % bound when the limit was set (0.657 % for `outa` on gf180mcuD and
+  0.722 % for `outb` on sky130A, before layout; 0.615 % and 0.711 % after) with
+  about a quarter more. Its samples are the matching test's at tt, sample k one
+  part at every temperature, so it adds no simulation.
 - **Gradients.** Each ratio's error, as a fraction of its weight, per unit of a
   linear gradient across the die, of threshold and of current factor, worst over
   its direction (`gradients` of each output; the bank has no PMOS), with the

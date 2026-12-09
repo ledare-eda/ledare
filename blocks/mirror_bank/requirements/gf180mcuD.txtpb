@@ -97,3 +97,15 @@ lifetime {
   temperature { value: 125 unit: "degC" }
   supply_scales: [ 0.9, 1.0, 1.1 ]
 }
+
+# The 3-sigma spread over mismatch of each output's ratio's drift, the
+# most less the least of each part's ratio over -40, 27 and 125 C at tt,
+# as a fraction of its weight: how far a part's error moves with
+# temperature, which a trim or a calibration at one temperature leaves.
+# No use gives the bank a drift budget, so it is a regression ceiling, as
+# the output step's are: the largest 95 % bound of the 100 samples when
+# the limit was set, 0.657 % (outa, before layout; 0.615 % after),
+# with about a quarter more, 0.82 %, rounded outwards. It takes nothing
+# from the 6 %: the spread above holds each part's error at each
+# temperature.
+max_ratio_drift_3sigma { value: 0.0085 unit: "1" }

@@ -144,6 +144,54 @@ spec(
                 at ff and fs at -40 C. A standard deviation from 100 samples is known to about 7 %.
             """,
         ),
+        "drift": test(
+            conditions = corners("tt") * temperatures(-40, 27, 125),
+            measures = [points := monte_carlo(bench().operating_point, samples = 100)],
+            derived = [
+                drift_outa := peak_to_peak(
+                    points.normalized_ratios["outa"],
+                    over = "temperature",
+                    per = "corner",
+                ),
+                drift_outb := peak_to_peak(
+                    points.normalized_ratios["outb"],
+                    over = "temperature",
+                    per = "corner",
+                ),
+                drift_outc := peak_to_peak(
+                    points.normalized_ratios["outc"],
+                    over = "temperature",
+                    per = "corner",
+                ),
+                drift_outd := peak_to_peak(
+                    points.normalized_ratios["outd"],
+                    over = "temperature",
+                    per = "corner",
+                ),
+            ],
+            expect = [
+                at_most(
+                    each(
+                        {
+                            "outa": 3 * sigma(drift_outa),
+                            "outb": 3 * sigma(drift_outb),
+                            "outc": 3 * sigma(drift_outc),
+                            "outd": 3 * sigma(drift_outd),
+                        },
+                    ),
+                    r().max_ratio_drift_3sigma,
+                    label = "ratio_drift_3sigma_{}",
+                    doc = "Each output's spread of its parts' drifts, as a fraction of its weight.",
+                ),
+            ],
+            doc = """
+                Each output's ratio's drift over temperature, of each part: the most less the least
+                of its ratio over the matching test's three temperatures at tt, of each Monte Carlo
+                sample, the samples paired by their numbers, as sample k is one part at every
+                condition; and the spread of those drifts over the parts. The calls are the matching
+                test's at tt, which the pool simulates once.
+            """,
+        ),
         "gradient": test(
             measures = [cases := gradients(bench().operating_point)],
             expect = [
