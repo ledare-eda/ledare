@@ -217,6 +217,17 @@ message Decision {
   // which the coordinates determine. The drawing request draws it, checking
   // it against every row of its model, and solves nothing.
   repeated Coordinate point = 18;
+  // The alternative that the first request chose of each of its graph's
+  // sites, in the sites' order (`SiteChoice`): every other field is of the
+  // graph that those alternatives make, which the drawing request draws.
+  repeated SiteChoice site_choices = 19;
+}
+
+// The alternative of a site of the graph that a lowering chose
+// (`SiteChoice`), by the site's and the alternative's names.
+message SiteChoice {
+  string site = 1;
+  string alternative = 2;
 }
 
 message Coordinate {
@@ -761,6 +772,9 @@ message Choices {
   repeated SideTaken sides = 3;
   repeated GapTaken gaps = 4;
   repeated FrameGapTaken frame_gaps = 5;
+  // The alternative that the lowering chose of each of its graph's sites,
+  // in the sites' order.
+  repeated SiteChoice sites = 6;
 }
 
 // The room that a choice of vias' cuts took (results.rs's `RoomTaken`): the

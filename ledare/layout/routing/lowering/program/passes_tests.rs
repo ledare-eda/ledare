@@ -13858,4 +13858,148 @@ mod construction_primitives {
             );
         }
     }
+
+    #[test]
+    fn drawing_materializes_sites_and_first_refuses_sites_before_joint_decide() {
+        // Build a native-row request with one via inside a Site; validate that
+        // `first` and `needed_room` check sites and refuse site-bearing graphs
+        // before Step 2b-1b lands, while `passes::drawing` materializes a
+        // site-bearing graph from `Decision.site_choices`, draws it cleanly
+        // with `choices.sites` reported, and rejects `site_choices` on a
+        // siteless graph.
+        let base_req = |with_site: bool| {
+            let mut m = request_of(&[]);
+            m.rules = buffa::MessageField::some(descriptor("sky130A"));
+            let r = placed::Row {
+                name: "r0".into(),
+                envelope: buffa::MessageField::some(rect(-500, -500, 500, -300)),
+                ..Default::default()
+            };
+            m.placed.get_or_insert_default().native_rows =
+                buffa::MessageField::some(placed::Rows {
+                    rows: vec![r],
+                    ..Default::default()
+                });
+            let p_shape = shape("m1", "x", rect(-100, -100, 100, 100));
+            let q_shape = shape("m2", "x", rect(-100, 1200, 100, 1400));
+            m.pins.push(request_pin("p", p_shape.clone()));
+            m.pins.push(request_pin("q", q_shape.clone()));
+            m.placed.get_or_insert_default().shapes.push(p_shape);
+            m.placed.get_or_insert_default().shapes.push(q_shape);
+            let g = graph(&mut m);
+            g.nodes = vec![
+                pin("p", "p", NativeArea::OFF),
+                pin("q", "q", NativeArea::OFF),
+            ];
+            let v_node = via("v_alt", "m1", "m2", None, None);
+            let s1 = segment("s1", "m1", "p", "v_alt", UP, 0, false);
+            let s2 = segment("s2", "m2", "v_alt", "q", UP, 0, false);
+            if with_site {
+                g.sites = vec![graph::Site {
+                    name: "s0".into(),
+                    family: "simple".into(),
+                    slots: vec!["s0.via".into()],
+                    alternatives: vec![graph::Alternative {
+                        name: "one_via".into(),
+                        preference_tier: 0,
+                        nodes: vec![v_node],
+                        segments: vec![s1, s2],
+                        bindings: vec![graph::SlotBinding {
+                            slot: "s0.via".into(),
+                            node: "v_alt".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }];
+            } else {
+                g.nodes.push(v_node);
+                g.segments = vec![s1, s2];
+            }
+            m
+        };
+        let site_req = base_req(true);
+        // `first` and `needed_room` validate sites and refuse until Step 2b-1b.
+        let first_err = first_of(&site_req).expect_err("sites refused in first");
+        assert!(
+            format!("{first_err:?}").contains("construction sites"),
+            "{first_err:?}"
+        );
+        let decoded_site = request(&site_req);
+        let room_err =
+            needed_room(&decoded_site, Limits::DEFAULT, &mut Vec::new()).expect_err("room refused");
+        assert!(
+            format!("{room_err:?}").contains("construction sites"),
+            "{room_err:?}"
+        );
+
+        // Invalid site is refused by sites::checked before the placeholder error.
+        let mut bad_req = site_req.clone();
+        graph(&mut bad_req).sites[0].alternatives.clear();
+        let bad_err = first_of(&bad_req).expect_err("empty site refused");
+        assert!(
+            format!("{bad_err:?}").contains("has no alternatives"),
+            "{bad_err:?}"
+        );
+
+        // Build a valid Drawing message for the plain graph, then attach
+        // `site_choices` and verify both positive materialization on `site_req`
+        // and refusal on `plain_req`.
+        let plain_req = base_req(false);
+        let base_draw = pointed(lowering::Drawing {
+            first: buffa::MessageField::some(plain_req.clone()),
+            native_rows: plain_req.placed.native_rows.clone(),
+            shapes: plain_req.placed.shapes.clone(),
+            decision: buffa::MessageField::some(lowering::Decision {
+                clusters: buffa::MessageField::some(lowering::Clusters::default()),
+                targets: vec![lowering::Target {
+                    via: "v_alt".into(),
+                    cuts: vec!["via1".into()],
+                    ..Default::default()
+                }],
+                discovery: buffa::MessageField::some(lowering::Discovery::default()),
+                work: buffa::MessageField::some(lowering::Work::default()),
+                levels: buffa::MessageField::some(lowering::DecidedLevels::default()),
+                bounds: buffa::MessageField::some(lowering::DecidedBounds::default()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let site_choice = lowering::SiteChoice {
+            site: "s0".into(),
+            alternative: "one_via".into(),
+            ..Default::default()
+        };
+
+        let mut siteless_draw = base_draw.clone();
+        siteless_draw
+            .decision
+            .get_or_insert_default()
+            .site_choices
+            .push(site_choice.clone());
+        let siteless_asked =
+            messages::drawing_of_message(&siteless_draw).expect("decode siteless drawing");
+        let siteless_err = drawing(&siteless_asked, Limits::DEFAULT, &mut Vec::new())
+            .expect_err("siteless with site_choices rejected");
+        assert!(
+            format!("{siteless_err:?}").contains("graph with no sites"),
+            "{siteless_err:?}"
+        );
+
+        let mut site_draw = base_draw;
+        site_draw.first = buffa::MessageField::some(site_req);
+        site_draw
+            .decision
+            .get_or_insert_default()
+            .site_choices
+            .push(site_choice);
+        let site_asked = messages::drawing_of_message(&site_draw).expect("decode site drawing");
+        let Lowered::Drawn(drawn) =
+            drawing(&site_asked, Limits::DEFAULT, &mut Vec::new()).expect("site drawing draws")
+        else {
+            panic!("expected Lowered::Drawn");
+        };
+        assert_eq!(drawn.choices.sites, vec![("s0".into(), "one_via".into())]);
+    }
 }

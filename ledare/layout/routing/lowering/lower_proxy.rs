@@ -68,6 +68,8 @@
 //!       `"implicit-frame"` when `frames` is empty).
 //!     - `frame_gaps`: `left` and `right` verified against declared frame
 //!       names.
+//!     - `sites`: each `site` strictly unmapped as a site alias; each
+//!       `alternative` kept, as the renaming keeps alternatives' names.
 //!   - `cuts_kept[*].choice`: validated against the room / decision choices
 //!     and mapped through the exact same choice-key bijection.
 //! - **What `--rename=reversed` does not hold identical:** besides the
@@ -165,6 +167,8 @@ struct UnmapContext {
     /// Generated aliases of routing items that may appear in spatial orders
     /// or via-side pairs: graph nodes, graph segments, and placed objects.
     order_item_aliases: HashSet<String>,
+    /// Generated aliases of `graph.sites[*].name`, valid in `choices.sites`.
+    site_aliases: HashSet<String>,
     kept_rows: HashSet<String>,
     /// Declared frame names (`rows.frames[*].name`), valid in `frame_gaps` and
     /// `gaps[*].frame`.
@@ -481,6 +485,7 @@ fn build_unmap_context(
     let mut via_aliases = HashSet::new();
     let mut segment_aliases = HashSet::new();
     let mut order_item_aliases = HashSet::new();
+    let mut site_aliases = HashSet::new();
 
     if let Some(graph) = original_first.graph.as_option() {
         for n in &graph.nodes {
@@ -496,6 +501,31 @@ fn build_unmap_context(
             if let Some(alias) = names.get(&s.name) {
                 segment_aliases.insert(alias.clone());
                 order_item_aliases.insert(alias.clone());
+            }
+        }
+        // A site's alternatives' nodes and segments are the graph's where the
+        // lowering chooses them, which a drawing reports as it reports the
+        // graph's own.
+        for alternative in graph.sites.iter().flat_map(|s| &s.alternatives) {
+            for n in &alternative.nodes {
+                let orig = renaming::node_name(n);
+                if let Some(alias) = names.get(orig) {
+                    order_item_aliases.insert(alias.clone());
+                    if matches!(n.kind, Some(node::Kind::Via(_))) {
+                        via_aliases.insert(alias.clone());
+                    }
+                }
+            }
+            for s in &alternative.segments {
+                if let Some(alias) = names.get(&s.name) {
+                    segment_aliases.insert(alias.clone());
+                    order_item_aliases.insert(alias.clone());
+                }
+            }
+        }
+        for site in &graph.sites {
+            if let Some(alias) = names.get(&site.name) {
+                site_aliases.insert(alias.clone());
             }
         }
     }
@@ -568,6 +598,7 @@ fn build_unmap_context(
         via_aliases,
         segment_aliases,
         order_item_aliases,
+        site_aliases,
         kept_rows,
         kept_declared_frames,
         kept_gap_frames,
@@ -903,6 +934,7 @@ fn unmap_choices(
         sides,
         gaps,
         frame_gaps,
+        sites,
         __buffa_unknown_fields: _,
     } = choices;
 
@@ -1241,6 +1273,23 @@ fn unmap_choices(
                 "choices.frame_gaps[{i}].right: {right:?} is not a declared frame"
             ));
         }
+    }
+
+    // 7. Unmap each site's name; an alternative's name is the site's own,
+    //    which the renaming keeps.
+    for (i, choice) in sites.iter_mut().enumerate() {
+        let lowering::SiteChoice {
+            site,
+            alternative: _,
+            __buffa_unknown_fields: _,
+        } = choice;
+        unmap_kinded_alias(
+            back,
+            &ctx.site_aliases,
+            site,
+            &format!("choices.sites[{i}].site"),
+            "site",
+        )?;
     }
 
     Ok(choice_map)

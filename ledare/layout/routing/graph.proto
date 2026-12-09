@@ -33,8 +33,9 @@ message Graph {
   // The rows' gate heads that each pairing pairs as mirror images, in the
   // order of the pairings (`HeadPairs`); the lowering reads none of it.
   repeated HeadPairs head_pairs = 12;
-  // Field 13 is kept for the construction sites that the lowering chooses
-  // among (proposals/lowering_construction_choices.md, step 2).
+  // The places where the lowering chooses one of several constructions of
+  // the routing (`Site`), in the graph's order.
+  repeated Site sites = 13;
   // Same-layer metal of one net that the lowering takes as one conductor,
   // checked to be one in every placement (`CopperGroup`).
   repeated CopperGroup copper_groups = 14;
@@ -440,4 +441,81 @@ message CoverEdge {
 
   string member = 1;
   Side side = 2;
+}
+
+// A place where the lowering chooses one of several constructions of the
+// routing (`Site`, proposals/lowering_construction_choices.md, §1 and §2):
+// each alternative a subgraph of its own, the lowering's choice of one of
+// them made with every other choice of its solve, and the graph that the
+// chosen alternatives make, with no site, what it draws and proves. Its
+// slots are the names by which the rest of the graph and the statements
+// name a node that each alternative binds its own (`SlotBinding`), a via
+// whose place the construction gives, so that nothing else of the graph
+// changes with the choice; an alternative that binds no node to a slot that
+// something names is no choice.
+message Site {
+  // Nonempty, without a `$`, and unique among the sites, the nodes, the
+  // segments and the slots: the lowering's binaries and words name it.
+  string name = 1;
+  // The construction that wrote it, as its writer names it; the lowering
+  // reads nothing of it.
+  string family = 2;
+  // Names that the graph's other items and the statements may give in place
+  // of a node: each nonempty, without a `$`, and unique among the sites'
+  // slots, the nodes and the segments.
+  repeated string slots = 3;
+  // At least one, each by a name unique among the site's.
+  repeated Alternative alternatives = 4;
+  // The site's images under the graph's correspondences (`SiteImage`).
+  repeated SiteImage images = 5;
+}
+
+// One construction of a site (`Alternative`): its own nodes, segments,
+// accesses and copper groups, which may name the graph's nodes and segments
+// and its own, and are the graph's where the lowering chooses it; the node of
+// its own that it binds to each slot; and its tier, the lowering's preference
+// among constructions after every level of the objective, lower first.
+message Alternative {
+  // Nonempty and without a `$`.
+  string name = 1;
+  // At least 0; the least preferred where the objective ties.
+  int32 preference_tier = 2;
+  // Each named uniquely among the graph's and every alternative's.
+  repeated Node nodes = 3;
+  repeated Segment segments = 4;
+  repeated NativeAccess accesses = 5;
+  repeated CopperGroup copper_groups = 6;
+  // Each of the site's slots at most once, to a node of its own; a slot
+  // that it binds none the alternative leaves unbound.
+  repeated SlotBinding bindings = 7;
+}
+
+// A slot of a site bound to a node of an alternative (`SlotBinding`).
+message SlotBinding {
+  string slot = 1;
+  string node = 2;
+}
+
+// A site's image under one of the graph's correspondences (`SiteImage`): the
+// site that it maps onto, itself or another, and each of its alternatives'
+// image there, with the nodes of the alternative that the correspondence
+// pairs with the image's, so that the chosen alternatives of a site and of
+// its image are each other's images and their nodes are paired as the
+// correspondence pairs the graph's. The image's site states the inverse,
+// each alternative mapped back with the pairs reversed.
+message SiteImage {
+  // A correspondence of the graph, by name, whose transform it is.
+  string correspondence = 1;
+  // The site that this one maps onto, by name.
+  string site = 2;
+  // Each of the site's alternatives once, onto a distinct one of the image's.
+  repeated AlternativeImage alternatives = 3;
+}
+
+// An alternative's image (`AlternativeImage`): the image site's alternative
+// that it maps onto, and its nodes' pairs, each a node of its own first.
+message AlternativeImage {
+  string alternative = 1;
+  string image = 2;
+  repeated Pair nodes = 3;
 }

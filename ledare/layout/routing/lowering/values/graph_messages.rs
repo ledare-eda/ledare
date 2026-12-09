@@ -76,6 +76,23 @@ pub fn check_graph(message: &Graph) -> Result<(), String> {
     for (i, o) in message.orders.iter().enumerate() {
         check_order(o, &format!("graph.orders[{i}]"))?;
     }
+    // A site's alternatives' items are the graph's where the lowering
+    // chooses them, refused as the graph's are; the sites' names and what
+    // they name the crate `sites` checks.
+    for (i, site) in message.sites.iter().enumerate() {
+        for (k, alternative) in site.alternatives.iter().enumerate() {
+            let field = format!("graph.sites[{i}].alternatives[{k}]");
+            for (j, n) in alternative.nodes.iter().enumerate() {
+                check_node(&n.kind, &format!("{field}.nodes[{j}]"))?;
+            }
+            for (j, s) in alternative.segments.iter().enumerate() {
+                word(&s.direction, &format!("{field}.segments[{j}].direction"))?;
+            }
+            for (j, a) in alternative.accesses.iter().enumerate() {
+                word(&a.side, &format!("{field}.accesses[{j}].side"))?;
+            }
+        }
+    }
     Ok(())
 }
 

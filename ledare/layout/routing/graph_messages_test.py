@@ -530,6 +530,23 @@ class GraphMessagesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"graph\.copper_groups"):
             graph_messages.graph_of_message(with_copper)
 
+    def test_construction_sites_unheld_by_python_records_are_refused(self) -> None:
+        # Python's Graph holds no Graph.sites (construction choices, step 2);
+        # decoding a message that has a site must raise ValueError rather
+        # than silently dropping it, and with it the routing that the site's
+        # chosen alternative draws.
+        with_site = graph_pb2.Graph(
+            sites=[
+                graph_pb2.Site(
+                    name="s",
+                    slots=["s.upper_via"],
+                    alternatives=[graph_pb2.Alternative(name="aligned")],
+                )
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, r"graph\.sites"):
+            graph_messages.graph_of_message(with_site)
+
 
 if __name__ == "__main__":
     unittest.main()
