@@ -27,8 +27,8 @@ use placement_rust_proto::ledare::rows as message;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
-    self, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Instances, Meet, Pins, Resistors,
-    RowImage, Taps, Transistors,
+    self, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Instances, LineUp, Meet, Pins,
+    Resistors, RowImage, Taps, Transistors,
 };
 use crate::instances::{Children, Subcell};
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
@@ -157,6 +157,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         .and_then(|a| a.apart.as_option())
         .map(|apart| apart.nm.clone());
     let meets: Vec<Meet> = declarations.meets.iter().map(meet_of).collect();
+    let line_ups: Vec<LineUp> = declarations.line_ups.iter().map(line_up_of).collect();
     if let Some(frame) = rows_of(&declarations) {
         let rows: Vec<Native> = frame.rows.iter().map(native_of).collect();
         let declared: Vec<StatedGap> = frame.gaps.iter().map(gap_of).collect();
@@ -176,6 +177,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
                     Some(&stated),
                     &rail_widths,
                     &meets,
+                    &line_ups,
                     &images,
                 )
             }
@@ -186,6 +188,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
                 None,
                 &rail_widths,
                 &meets,
+                &line_ups,
                 &images,
             ),
         };
@@ -214,6 +217,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         at.as_deref(),
         apart.as_deref(),
         &meets,
+        &line_ups,
     )
 }
 
@@ -265,31 +269,44 @@ fn align_links_of(links: &[message::AlignLink]) -> Result<Vec<native::DeclaredAl
     Ok(out)
 }
 
+/// A set of pins of a declarations' message, its half as given, an
+/// unknown one the whole row's.
+fn pins_of(pins: Option<&message::PinSet>) -> Pins {
+    let p = pins.cloned().unwrap_or_default();
+    Pins {
+        row: p.row,
+        half: match p.half.as_known() {
+            Some(message::pin_set::Half::LEFT) => Half::Left,
+            Some(message::pin_set::Half::RIGHT) => Half::Right,
+            _ => Half::Whole,
+        },
+        net: p.net,
+    }
+}
+
 /// A meet of a declarations' message, its pins' halves as given, an
 /// unknown one the whole row's.
 pub fn meet_of(meet: &message::Meet) -> Meet {
-    let pins = |p: Option<&message::PinSet>| {
-        let p = p.cloned().unwrap_or_default();
-        Pins {
-            row: p.row,
-            half: match p.half.as_known() {
-                Some(message::pin_set::Half::LEFT) => Half::Left,
-                Some(message::pin_set::Half::RIGHT) => Half::Right,
-                _ => Half::Whole,
-            },
-            net: p.net,
-        }
-    };
     Meet {
-        a: pins(meet.a.as_option()),
-        b: pins(meet.b.as_option()),
+        a: pins_of(meet.a.as_option()),
+        b: pins_of(meet.b.as_option()),
         source: meet.source.clone(),
     }
 }
 
-/// A meet as its message holds it.
-pub fn meet_message(meet: &Meet) -> message::Meet {
-    let pins = |p: &Pins| message::PinSet {
+/// A line-up of a declarations' message, its pins' halves as given, an
+/// unknown one the whole row's, as a meet's.
+pub fn line_up_of(line_up: &message::LineUp) -> LineUp {
+    LineUp {
+        a: pins_of(line_up.a.as_option()),
+        b: pins_of(line_up.b.as_option()),
+        source: line_up.source.clone(),
+    }
+}
+
+/// A set of pins as its message holds it.
+fn pins_message(p: &Pins) -> message::PinSet {
+    message::PinSet {
         row: p.row.clone(),
         half: match p.half {
             Half::Whole => message::pin_set::Half::WHOLE,
@@ -299,11 +316,25 @@ pub fn meet_message(meet: &Meet) -> message::Meet {
         .into(),
         net: p.net.clone(),
         ..Default::default()
-    };
+    }
+}
+
+/// A meet as its message holds it.
+pub fn meet_message(meet: &Meet) -> message::Meet {
     message::Meet {
-        a: MessageField::some(pins(&meet.a)),
-        b: MessageField::some(pins(&meet.b)),
+        a: MessageField::some(pins_message(&meet.a)),
+        b: MessageField::some(pins_message(&meet.b)),
         source: meet.source.clone(),
+        ..Default::default()
+    }
+}
+
+/// A line-up as its message holds it.
+pub fn line_up_message(line_up: &LineUp) -> message::LineUp {
+    message::LineUp {
+        a: MessageField::some(pins_message(&line_up.a)),
+        b: MessageField::some(pins_message(&line_up.b)),
+        source: line_up.source.clone(),
         ..Default::default()
     }
 }

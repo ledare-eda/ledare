@@ -11,7 +11,8 @@
 //! - `cells_drawn_test.py`: grouped arrays (`fill_groups`) surviving
 //!   `draw_lowering::place_again_of`, `snapshot_of`, and `applied::placed_again`;
 //! - `meets_test.py`: `meets` surviving `draw_lowering::place_again_of`,
-//!   `snapshot_of`, and `applied::placed_again`;
+//!   `snapshot_of`, and `applied::placed_again`, and `line_ups` surviving
+//!   `draw_lowering::place_again_of`, which no Python case had;
 //! - `subcells_rows_test.py`: transparent subcell drawing, `place_again_of`
 //!   widening (preserving `StatedGap.source` and `subcells`), and
 //!   `draw_finishing::checked`.
@@ -19,7 +20,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use buffa::Message;
+use buffa::{Message, MessageField};
 use cell_rust_proto::ledare::{Geometry, Library, cell};
 use draw_inputs::Failure;
 use draw_rows::Object;
@@ -29,8 +30,9 @@ use expansion_e1_cases::{
     subcells_fixture, write_variant,
 };
 use geometry::Rect;
-use placed_rust_proto::ledare::rows::{Gap, gap};
+use placed_rust_proto::ledare::rows::{Gap, Rows, gap};
 use placement_rust_proto::ledare::rows::pin_set::Half;
+use placement_rust_proto::ledare::rows::{LineUp, PinSet};
 use rows_cases::descriptor;
 
 const UNGROUPED_DAC_REFUSAL: &str = "fixture: the rows that its stick diagram declares can't be \
@@ -507,6 +509,154 @@ fn rows_placed_again_keep_their_meets() {
             .expect("other rows")
             .encode_to_vec(),
         rows_bytes
+    );
+}
+
+/// The DAC's diagram of `testdata/meets.stk` without its meets and its
+/// pinned gap: its comparator over its arrays, which no statement places
+/// across.
+const DAC_UNMET: &str = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator, arrays),
+                right_end(comparator, arrays),
+            ],
+            rows = [
+                comparator := cells("XC"),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+        ),
+    ],
+)
+"#;
+
+/// Twice the middle across of the contact `name` of `rows`.
+fn twice_middle(rows: &Rows, name: &str) -> i64 {
+    let contact = (rows.rows.iter())
+        .flat_map(|r| &r.contacts)
+        .find(|c| c.name == name)
+        .unwrap_or_else(|| panic!("no contact {name}"));
+    let rect = (contact.shape.as_option())
+        .and_then(|s| s.rect.as_option())
+        .expect("its rect");
+    rect.x0 + rect.x1
+}
+
+#[test]
+fn rows_placed_again_keep_their_line_ups() {
+    // The DAC's arrays lined up under its comparator's inputs, the line-ups
+    // that its meets would be, which no word states before step 2 of
+    // proposals/line_up.md: written into the diagram's declarations, they
+    // reach the placement through the drawing program's reading
+    // (rows/from_message.rs, `declared`), and the lowering's placing again
+    // at a wider gap keeps them (draw/lowering.rs, `place_again`), where a
+    // copy of the declarations that dropped them would stand the arrays
+    // back where the rules put them.
+    let pdk = "sky130A";
+    let desc = descriptor(pdk);
+    let (package, libs) = dac_fixture(pdk, false);
+    let work = WorkDir::new("line_ups");
+    let diagram_path = work.0.join("diagram.stk");
+    std::fs::write(&diagram_path, DAC_UNMET).expect("write DAC diagram");
+    let variant_flag = write_variant(&work.0, "fixture", pdk, &desc, &package, false);
+    let decl_path = work.0.join("declarations.binpb");
+    let stmt_path = work.0.join("statements.binpb");
+    let (mut declared, statements) = run_stick_declarations(
+        &diagram_path,
+        &variant_flag,
+        &decl_path,
+        &stmt_path,
+        None,
+        None,
+    );
+    assert!(declared.meets.is_empty() && declared.line_ups.is_empty());
+    let set = |row: &str, half: Half, net: &str| PinSet {
+        row: row.to_string(),
+        half: half.into(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    for (net, half, line) in [("topp", Half::LEFT, 19), ("topn", Half::RIGHT, 20)] {
+        declared.line_ups.push(LineUp {
+            a: MessageField::some(set("comparator", Half::WHOLE, net)),
+            b: MessageField::some(set("arrays", half, net)),
+            source: Some(format!("diagram.stk:{line}")),
+            ..Default::default()
+        });
+    }
+    std::fs::write(&decl_path, declared.encode_to_vec()).expect("write declarations");
+
+    let children: Vec<(String, Vec<u8>)> = libs
+        .iter()
+        .map(|l| (format!("//test:{}", l.top), l.encode_to_vec()))
+        .collect();
+    let (drawing, inputs, rows_bytes) = place_and_draw_rows(
+        &work.0,
+        "dac",
+        pdk,
+        &diagram_path,
+        &decl_path,
+        &stmt_path,
+        &children,
+        None,
+    );
+    let lined_up = |rows: &Rows| {
+        assert_eq!(
+            twice_middle(rows, "arrays.XP.top"),
+            twice_middle(rows, "comparator.XC.inp")
+        );
+        assert_eq!(
+            twice_middle(rows, "arrays.XN.top"),
+            twice_middle(rows, "comparator.XC.inn")
+        );
+    };
+    let placed = draw_lowering::placed_of(&drawing).expect("placed_of");
+    let rows = placed.rows.as_option().expect("rows");
+    assert_eq!(rows.encode_to_vec(), rows_bytes);
+    lined_up(rows);
+
+    // Placed again 5 um apart, a gap that a lowering may find, the arrays
+    // further down and still under the comparator's inputs.
+    let again = draw_lowering::place_again_of(&drawing, &inputs, &placed, &[5_000], &[])
+        .unwrap_or_else(|f| panic!("place_again_of failed: {}", f.said()));
+    let moved = again.rows.as_option().expect("again rows");
+    let offset = |rows: &Rows, name: &str| {
+        (rows.rows.iter())
+            .find(|r| r.name == name)
+            .map(|r| r.offset)
+            .unwrap_or_else(|| panic!("no row {name}"))
+    };
+    assert_ne!(
+        offset(moved, "comparator") - offset(moved, "arrays"),
+        offset(rows, "comparator") - offset(rows, "arrays")
+    );
+    lined_up(moved);
+
+    // Without the line-ups, the rules place the arrays elsewhere across.
+    declared.line_ups.clear();
+    let other = rows_placing::placement(
+        &rows_placing::Inputs {
+            block: "dac",
+            parameters: &inputs.parameters,
+            package: &inputs.package,
+            tech: &inputs.tech,
+            declarations: &declared,
+            statements: &statements,
+            part: None,
+            form: rows_placing::Form::Diagram,
+        },
+        rows_placing::Carried {
+            cells: libs,
+            modules: true,
+            subcells: Vec::new(),
+        },
+    )
+    .expect("placement without line-ups succeeds");
+    let unlined = other.placed.rows.as_option().expect("other rows");
+    assert_ne!(
+        twice_middle(unlined, "arrays.XP.top"),
+        twice_middle(unlined, "comparator.XC.inp")
     );
 }
 

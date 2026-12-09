@@ -24,8 +24,10 @@
 //! rows, values and gaps are written again of what Python read of them, as
 //! its request was, so that a field that the schema doesn't know is left
 //! out; the meets, the fill groups and each frame's row images are copied
-//! whole, as Python copied them. A declaration's source given as "" is none, as from_message.py
-//! reads it too.
+//! whole, as Python copied them, and so are the line-ups, which no Python
+//! states, so that a lowering's placing again, which reads the declarations
+//! so, keeps them. A declaration's source given as "" is none, as
+//! from_message.py reads it too.
 
 use crate::Error;
 use crate::declarations::{self, CellRow};
@@ -55,6 +57,7 @@ pub fn declared(declarations: &message::Declarations) -> Read<message::Declarati
         .collect::<Read<Vec<_>>>()?;
     let mut found = message::Declarations {
         meets: declarations.meets.clone(),
+        line_ups: declarations.line_ups.clone(),
         fill_groups: declarations.fill_groups.clone(),
         ..Default::default()
     };

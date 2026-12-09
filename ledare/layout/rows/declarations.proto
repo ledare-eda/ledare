@@ -50,6 +50,11 @@ message Declarations {
   // frame `reference`, forming a spanning tree rooted at frame 0. When
   // non-empty, supersedes `align`.
   repeated AlignLink align_links = 7;
+  // The line-ups between rows of cells (`line_up`), as stated, each
+  // placing its `b` row across so that the middle of its pins on its net
+  // stands at the middle of its `a` row's, and joining nothing: a meet's
+  // move without its touching.
+  repeated LineUp line_ups = 8;
 }
 
 // A single-row vertical alignment anchor of a frame (`AlignLink`).
@@ -99,6 +104,23 @@ message Meet {
   PinSet a = 1;
   PinSet b = 2;
   // The place that wrote it, "dac_comparator.stk:42"; unset for nowhere.
+  optional string source = 3;
+}
+
+// Two sets of pins of rows of cells of one frame, on one net (`line_up(a,
+// b)`): the rows' placement moves `b`'s row, or `b`'s half of a mirrored row
+// with its image, across so that the middle of `b`'s pins stands at the
+// middle of `a`'s, a set's middle halfway between the middles of its
+// leftmost pin and its rightmost, pins on every layer counted, the move
+// rounded towards zero to the grid. Unlike a meet, its rows need be no
+// neighbours, nor their gap pinned, nor its sets of one layer or as many
+// pins; it joins nothing, and the stacking keeps the rules between the two
+// rows as between any two. The placement refuses it, after its source,
+// where it can't be placed so.
+message LineUp {
+  PinSet a = 1;
+  PinSet b = 2;
+  // The place that wrote it, "converter.stk:42"; unset for nowhere.
   optional string source = 3;
 }
 

@@ -9,7 +9,8 @@
 //! centred on the axis, a lone cell with an axis of its own on it, a
 //! mirrored row's halves mirror images about it, its shapes' nets read
 //! through the modules at every depth, the layers that its bound stands
-//! for, the meets that move rows across, and what it refuses.
+//! for, the meets and line-ups that move rows across, and what it
+//! refuses.
 
 use pdk_rust_proto::ledare::Cut;
 
@@ -1393,6 +1394,18 @@ fn met_rows(
     declared: &[Instances],
     meets: &[Meet],
 ) -> Result<(Vec<Drawn>, Vec<Pairs>)> {
+    across_rows(pdk, cells, declared, meets, &[])
+}
+
+/// The rows of `declared` placed on `pdk` of `cells`, each as `drawn`
+/// places it, and then by `meets` and `line_ups`.
+fn across_rows(
+    pdk: &str,
+    cells: &BTreeMap<String, Library>,
+    declared: &[Instances],
+    meets: &[Meet],
+    line_ups: &[LineUp],
+) -> Result<(Vec<Drawn>, Vec<Pairs>)> {
     let modules = cell_modules();
     let instances = instances_of(&modules, "dac");
     let children = Children {
@@ -1402,16 +1415,28 @@ fn met_rows(
         modules: &modules,
         subcells: &BTreeMap::new(),
     };
+    placed_across(pdk, &children, declared, meets, line_ups)
+}
+
+/// The rows of `declared` placed on `pdk` of `children`, each as `drawn`
+/// places it, and then by `meets` and `line_ups`.
+fn placed_across(
+    pdk: &str,
+    children: &Children<'_>,
+    declared: &[Instances],
+    meets: &[Meet],
+    line_ups: &[LineUp],
+) -> Result<(Vec<Drawn>, Vec<Pairs>)> {
     let tech = tech(pdk);
     let mut rows = Vec::new();
     for row in declared {
         rows.push(Named {
             name: row.name.str().expect("a name").to_string(),
             declared: row,
-            drawn: drawn(&tech, LeastRows::default(), &children, row)?,
+            drawn: drawn(&tech, LeastRows::default(), children, row)?,
         });
     }
-    let pairs = met(&tech, LeastRows::default(), &mut rows, meets)?;
+    let pairs = met(&tech, LeastRows::default(), &mut rows, meets, line_ups)?;
     Ok((rows.into_iter().map(|r| r.drawn).collect(), pairs))
 }
 
@@ -1859,6 +1884,7 @@ fn pins_at_one_place_pair_by_their_layers_whatever_their_cells_order() {
             pins("above", Half::Whole, "j"),
             pins("below", Half::Whole, "j"),
         )],
+        &[],
     )
     .expect("met");
     let [pairs] = found.as_slice() else {
@@ -1871,6 +1897,665 @@ fn pins_at_one_place_pair_by_their_layers_whatever_their_cells_order() {
             rows[1].drawn.pin(*b).shape.layer
         );
     }
+}
+
+/// A line-up written at the diagram's line 10.
+fn line_up(a: Pins, b: Pins) -> LineUp {
+    LineUp {
+        a,
+        b,
+        source: Some("cells.stk:10".to_string()),
+    }
+}
+
+/// The DAC's meets as line-ups: each array's top under the comparator's
+/// input of its net, joined to nothing.
+fn dac_line_ups() -> Vec<LineUp> {
+    dac_meets().into_iter().map(|m| line_up(m.a, m.b)).collect()
+}
+
+/// A cell of [`Pinned`]: its instance, its width, and its pins of port p,
+/// each on its layer from x0 to x1.
+type PinnedCell<'a> = (&'a str, i64, &'a [(&'a str, i64, i64)]);
+
+/// Cells that line-ups place, each an instance of a module of its own,
+/// named as the instance in lower case: its cell `width` nm wide and 1000
+/// tall, its box set by an m1 strip of no net across its top, with pins of
+/// port p, each on its layer from x0 to x1 along its bottom edge, 300 tall,
+/// on metal of its own; the instance joins p to the layout's net j.
+struct Pinned {
+    instances: BTreeMap<String, Instance>,
+    cells: BTreeMap<String, Library>,
+    modules: BTreeMap<String, Module>,
+    differing: BTreeSet<String>,
+    subcells: BTreeMap<String, Subcell>,
+}
+
+impl Pinned {
+    fn new(pdk: &str, drawn: &[PinnedCell<'_>]) -> Pinned {
+        use cell_rust_proto::ledare::{
+            Cell, Geometry, Pin as PinMessage, Rect as RectMessage, Shape as ShapeMessage,
+        };
+        let rect = |x0: i64, y0: i64, x1: i64, y1: i64| {
+            buffa::MessageField::some(RectMessage {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..Default::default()
+            })
+        };
+        let mut found = Pinned {
+            instances: BTreeMap::new(),
+            cells: BTreeMap::new(),
+            modules: BTreeMap::new(),
+            differing: BTreeSet::new(),
+            subcells: BTreeMap::new(),
+        };
+        for &(instance, width, pins) in drawn {
+            let module = instance.to_lowercase();
+            found.instances.insert(
+                instance.to_string(),
+                Instance {
+                    name: instance.to_string(),
+                    module: module.clone(),
+                    connections: vec![circuit_rust_proto::ledare::Connection {
+                        port: "p".to_string(),
+                        net: "j".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            let mut shapes: Vec<ShapeMessage> = pins
+                .iter()
+                .map(|&(layer, x0, x1)| ShapeMessage {
+                    layer: layer.to_string(),
+                    net: "p".to_string(),
+                    rect: rect(x0, 0, x1, 300),
+                    ..Default::default()
+                })
+                .collect();
+            shapes.push(ShapeMessage {
+                layer: "m1".to_string(),
+                rect: rect(0, 700, width, 1000),
+                ..Default::default()
+            });
+            let pins = pins
+                .iter()
+                .map(|&(layer, x0, x1)| PinMessage {
+                    net: "p".to_string(),
+                    layer: layer.to_string(),
+                    rect: rect(x0, 0, x1, 300),
+                    ..Default::default()
+                })
+                .collect();
+            found.cells.insert(
+                module.clone(),
+                Library {
+                    cells: vec![Cell {
+                        name: module.clone(),
+                        body: Some(cell::Body::from(Geometry {
+                            shapes,
+                            pins,
+                            ..Default::default()
+                        })),
+                        ..Default::default()
+                    }],
+                    top: module.clone(),
+                    pdk: pdk.to_string(),
+                    ..Default::default()
+                },
+            );
+            found.modules.insert(
+                module.clone(),
+                Module {
+                    name: module,
+                    ..Default::default()
+                },
+            );
+        }
+        found
+    }
+
+    /// The rows of `declared` placed on `pdk` of these cells, and then by
+    /// `meets` and `line_ups`.
+    fn placed(
+        &self,
+        pdk: &str,
+        declared: &[Instances],
+        meets: &[Meet],
+        line_ups: &[LineUp],
+    ) -> Result<(Vec<Drawn>, Vec<Pairs>)> {
+        let children = Children {
+            instances: &self.instances,
+            cells: &self.cells,
+            differing: &self.differing,
+            modules: &self.modules,
+            subcells: &self.subcells,
+        };
+        placed_across(pdk, &children, declared, meets, line_ups)
+    }
+}
+
+/// A row of cells named `name` of `names`, without an axis.
+fn plain(name: &str, names: &[&str]) -> Instances {
+    named(name, names, None, &[], &[])
+}
+
+/// Four times the middle across of `row`'s pins on net j: twice its
+/// leftmost pin's middle and twice its rightmost's.
+fn four_middles(row: &Drawn) -> i64 {
+    let twice: Vec<i64> = row
+        .cells
+        .iter()
+        .flat_map(|c| &c.pins)
+        .filter(|p| p.shape.net == "j")
+        .map(|p| p.shape.rect.x0 + p.shape.rect.x1)
+        .collect();
+    twice.iter().min().expect("a pin") + twice.iter().max().expect("a pin")
+}
+
+#[test]
+fn a_line_up_places_a_narrow_row_under_the_end_of_a_wide_one_from_either_side() {
+    // A 20 um row whose pin of j stands at its right end, 18 to 18.4 um
+    // across, and a 3 um row whose pin stands 1 um in, centred under the
+    // wide row's middle: lined up, the narrow row moves so that its pin's
+    // middle stands at the wide row's, below it or above it, and with a
+    // row between them, which a meet refuses (native.rs, `neighbours`).
+    for pdk in PDKS {
+        let pinned = Pinned::new(
+            pdk,
+            &[
+                ("XW", 20_000, &[("m3", 18_000, 18_400)]),
+                ("XN", 3_000, &[("m3", 1_000, 1_300)]),
+                ("XM", 8_000, &[]),
+            ],
+        );
+        let (wide, narrow, middle) = (
+            plain("wide", &["XW"]),
+            plain("narrow", &["XN"]),
+            plain("middle", &["XM"]),
+        );
+        let (alone, _) = pinned
+            .placed(pdk, &[wide.clone(), narrow.clone()], &[], &[])
+            .expect("placed");
+        // Centred, the wide row's pin stands at 8.2 um, the narrow row's at
+        // -0.35 um.
+        assert_eq!(four_middles(&alone[0]), 4 * 8_200, "{pdk}");
+        assert_eq!(four_middles(&alone[1]), 4 * -350, "{pdk}");
+        let lined = [line_up(
+            pins("wide", Half::Whole, "j"),
+            pins("narrow", Half::Whole, "j"),
+        )];
+        for order in [
+            vec![wide.clone(), narrow.clone()],
+            vec![narrow.clone(), wide.clone()],
+            vec![wide.clone(), middle.clone(), narrow.clone()],
+            vec![narrow.clone(), middle.clone(), wide.clone()],
+        ] {
+            let what = format!(
+                "{pdk} {:?}",
+                order.iter().map(|r| r.name.repr()).collect::<Vec<_>>()
+            );
+            let (rows, pairs) = pinned.placed(pdk, &order, &[], &lined).expect("lined up");
+            let at = |name: &str| {
+                order
+                    .iter()
+                    .position(|r| r.name.str() == Some(name))
+                    .expect("a row")
+            };
+            let (w, n) = (&rows[at("wide")], &rows[at("narrow")]);
+            // The wide row stands where it stood, and the narrow one 8.55 um
+            // to its right, its pin under the wide row's.
+            assert_eq!(*w, alone[0], "{what}");
+            assert_eq!(four_middles(n), four_middles(w), "{what}");
+            assert_eq!(
+                n.cells[0].transform.x,
+                alone[1].cells[0].transform.x + 8_550,
+                "{what}"
+            );
+            assert_eq!(
+                n.cells[0].bbox,
+                alone[1].cells[0].bbox.moved(8_550, 0),
+                "{what}"
+            );
+            // A line-up joins no pins.
+            assert!(pairs.is_empty(), "{what}");
+            if order.len() == 3 {
+                assert_eq!(rows[1].cells[0].transform.x, -4_000, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_line_up_places_one_pin_against_two_on_any_layers() {
+    // A plate's trunk drawn as two m4 pins, 17 to 17.4 um and 18.6 to 19
+    // um across a 20 um cell, their middle at 18 um, and a driver's output
+    // drawn as one m3 pin: lined up either way, the middle of each set
+    // stands at the other's, where a meet refuses both the counts and the
+    // layers.
+    for pdk in PDKS {
+        let pinned = Pinned::new(
+            pdk,
+            &[
+                (
+                    "XT",
+                    20_000,
+                    &[("m4", 17_000, 17_400), ("m4", 18_600, 19_000)],
+                ),
+                ("XD", 3_000, &[("m3", 1_000, 1_300)]),
+            ],
+        );
+        let rows = [plain("array", &["XT"]), plain("driver", &["XD"])];
+        let (array, driver) = (
+            pins("array", Half::Whole, "j"),
+            pins("driver", Half::Whole, "j"),
+        );
+        let (alone, _) = pinned.placed(pdk, &rows, &[], &[]).expect("placed");
+        assert_eq!(four_middles(&alone[0]), 4 * 8_000, "{pdk}");
+        assert_eq!(four_middles(&alone[1]), 4 * -350, "{pdk}");
+        // The driver under the trunk's middle, and the array over the
+        // driver's pin.
+        let (found, _) = pinned
+            .placed(pdk, &rows, &[], &[line_up(array.clone(), driver.clone())])
+            .expect("lined up");
+        assert_eq!(found[0], alone[0], "{pdk}");
+        assert_eq!(four_middles(&found[1]), 4 * 8_000, "{pdk}");
+        let (found, _) = pinned
+            .placed(pdk, &rows, &[], &[line_up(driver.clone(), array.clone())])
+            .expect("lined up");
+        assert_eq!(found[1], alone[1], "{pdk}");
+        assert_eq!(four_middles(&found[0]), 4 * -350, "{pdk}");
+        let Err(Error::Rows(refused)) = pinned.placed(pdk, &rows, &[meet(array, driver)], &[])
+        else {
+            panic!("{pdk}: a meet of two pins and one is refused");
+        };
+        assert!(refused.contains("are 2 and"), "{refused}");
+    }
+}
+
+#[test]
+fn pins_of_unlike_widths_that_a_meet_pairs_move_alike_by_either_word() {
+    // Two m3 pins 300 nm wide, 2 um apart, over two 600 nm wide at the same
+    // spacing: a meet pairs them by their middles, and a line-up moves the
+    // row by the same amount, as a set's middle is its pins' middles', not
+    // its edges'. A meet and a line-up of them together agree.
+    for pdk in PDKS {
+        let pinned = Pinned::new(
+            pdk,
+            &[
+                ("XA", 6_000, &[("m3", 1_000, 1_300), ("m3", 3_000, 3_300)]),
+                ("XB", 4_000, &[("m3", 500, 1_100), ("m3", 2_500, 3_100)]),
+            ],
+        );
+        let rows = [plain("upper", &["XA"]), plain("lower", &["XB"])];
+        let (a, b) = (
+            pins("upper", Half::Whole, "j"),
+            pins("lower", Half::Whole, "j"),
+        );
+        let (alone, _) = pinned.placed(pdk, &rows, &[], &[]).expect("placed");
+        let (met, pairs) = pinned
+            .placed(pdk, &rows, &[meet(a.clone(), b.clone())], &[])
+            .expect("met");
+        let (lined, none) = pinned
+            .placed(pdk, &rows, &[], &[line_up(a.clone(), b.clone())])
+            .expect("lined up");
+        assert_eq!(lined, met, "{pdk}");
+        assert_ne!(lined[1], alone[1], "{pdk}");
+        assert_eq!(
+            lined[1].cells[0].transform.x,
+            alone[1].cells[0].transform.x - 650,
+            "{pdk}"
+        );
+        assert_eq!(pairs[0].len(), 2, "{pdk}");
+        assert!(none.is_empty(), "{pdk}");
+        let (both, pairs) = pinned
+            .placed(
+                pdk,
+                &rows,
+                &[meet(a.clone(), b.clone())],
+                &[line_up(a.clone(), b.clone()), line_up(a, b)],
+            )
+            .expect("a meet and two line-ups of one set that agree");
+        assert_eq!(both, met, "{pdk}");
+        assert_eq!(pairs.len(), 1, "{pdk}");
+    }
+}
+
+#[test]
+fn middles_a_fraction_of_a_grid_step_apart_are_lined_up_rounded_towards_zero() {
+    // A pin 305 nm wide over one 300 nm wide: their middles stand 997.5 nm
+    // apart, which a meet refuses and a line-up rounds towards zero to the
+    // grid, either way across.
+    for pdk in PDKS {
+        let grid = tech(pdk).grid();
+        // Each case's pins, and four times the exact move.
+        for (upper, lower, four) in [
+            ((1_000, 1_305), (1_000, 1_300), -3_990),
+            ((4_695, 5_000), (2_700, 3_000), 3_990),
+        ] {
+            let what = format!("{pdk} {four}");
+            let pinned = Pinned::new(
+                pdk,
+                &[
+                    ("XA", 6_000, &[("m3", upper.0, upper.1)]),
+                    ("XB", 4_000, &[("m3", lower.0, lower.1)]),
+                ],
+            );
+            let rows = [plain("upper", &["XA"]), plain("lower", &["XB"])];
+            let (a, b) = (
+                pins("upper", Half::Whole, "j"),
+                pins("lower", Half::Whole, "j"),
+            );
+            let (alone, _) = pinned.placed(pdk, &rows, &[], &[]).expect("placed");
+            assert_eq!(
+                four_middles(&alone[0]) - four_middles(&alone[1]),
+                four,
+                "{what}"
+            );
+            let (lined, _) = pinned
+                .placed(pdk, &rows, &[], &[line_up(a.clone(), b.clone())])
+                .expect("lined up");
+            let dx = lined[1].cells[0].transform.x - alone[1].cells[0].transform.x;
+            // On the grid, towards zero from the exact move, and less than a
+            // grid step short of it: 995 nm on a 5 nm grid.
+            assert_eq!(dx.rem_euclid(grid), 0, "{what}");
+            assert_eq!(dx.signum(), four.signum(), "{what}");
+            let short = four.abs() - 4 * dx.abs();
+            assert!(0 < short && short < 4 * grid, "{what}: {dx}");
+            if grid == 5 {
+                assert_eq!(dx, 995 * four.signum(), "{what}");
+            }
+            assert_eq!(lined[0], alone[0], "{what}");
+            let Err(Error::Rows(refused)) = pinned.placed(pdk, &rows, &[meet(a, b)], &[]) else {
+                panic!("{what}: a meet of middles half a step apart is refused");
+            };
+            assert!(refused.contains("stand an odd number of"), "{refused}");
+        }
+    }
+}
+
+#[test]
+fn a_line_up_moves_a_mirrored_row_s_half_with_its_image_as_a_meet_does() {
+    for pdk in PDKS {
+        let declared = [comparator(), arrays(&["XP"], &[])];
+        let (meets, line_ups) = (dac_meets(), dac_line_ups());
+        for (m, l) in [
+            (&meets[..], &line_ups[..]),
+            (&meets[..1], &line_ups[..1]),
+            (&meets[1..], &line_ups[1..]),
+        ] {
+            let what = format!("{pdk} {} line-ups", l.len());
+            let (met, _) = across_rows(pdk, &libraries(pdk), &declared, m, &[]).expect("met");
+            let (lined, pairs) =
+                across_rows(pdk, &libraries(pdk), &declared, &[], l).expect("lined up");
+            assert_eq!(lined, met, "{what}");
+            assert!(pairs.is_empty(), "{what}");
+            let [xp, xn] = lined[1].cells.as_slice() else {
+                panic!("two cells");
+            };
+            assert_eq!(xp.bbox, reflected(&xn.bbox), "{what}");
+        }
+        // Moved by a meet of one half and a line-up of the other, as by two
+        // meets.
+        let (met, _) = across_rows(pdk, &libraries(pdk), &declared, &meets, &[]).expect("met");
+        let (both, pairs) =
+            across_rows(pdk, &libraries(pdk), &declared, &meets[..1], &line_ups[1..])
+                .expect("a meet and a line-up that agree");
+        assert_eq!(both, met, "{pdk}");
+        assert_eq!(pairs.len(), 1, "{pdk}");
+    }
+}
+
+#[test]
+fn a_row_is_lined_up_and_then_met_or_met_and_then_lined_up() {
+    // Three rows, the middle placed by the top one and the bottom by the
+    // middle, by either word each, in either order of their statements.
+    let pdk = "sky130A";
+    let pinned = Pinned::new(
+        pdk,
+        &[
+            ("XA", 6_000, &[("m3", 1_000, 1_300), ("m3", 3_000, 3_300)]),
+            ("XB", 4_000, &[("m3", 500, 1_100), ("m3", 2_500, 3_100)]),
+            ("XC", 4_000, &[("m3", 500, 1_100), ("m3", 2_500, 3_100)]),
+        ],
+    );
+    let rows = [
+        plain("top", &["XA"]),
+        plain("middle", &["XB"]),
+        plain("bottom", &["XC"]),
+    ];
+    let set = |row: &str| pins(row, Half::Whole, "j");
+    let (alone, _) = pinned.placed(pdk, &rows, &[], &[]).expect("placed");
+    for (meets, line_ups) in [
+        (
+            vec![meet(set("middle"), set("bottom"))],
+            vec![line_up(set("top"), set("middle"))],
+        ),
+        (
+            vec![meet(set("top"), set("middle"))],
+            vec![line_up(set("middle"), set("bottom"))],
+        ),
+    ] {
+        let (found, pairs) = pinned
+            .placed(pdk, &rows, &meets, &line_ups)
+            .expect("placed");
+        assert_eq!(found[0], alone[0]);
+        for row in &found[1..] {
+            assert_eq!(
+                row.cells[0].transform.x,
+                alone[1].cells[0].transform.x - 650
+            );
+        }
+        assert_eq!(pairs.len(), 1);
+    }
+}
+
+#[test]
+fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_write() {
+    let pdk = "sky130A";
+    let declared = [comparator(), arrays(&["XP"], &[])];
+    let refusal =
+        |cells: &BTreeMap<String, Library>, meets: &[Meet], line_ups: &[LineUp]| match across_rows(
+            pdk, cells, &declared, meets, line_ups,
+        ) {
+            Err(Error::Rows(words)) => words,
+            found => panic!("{found:?}"),
+        };
+    let [left, right] = dac_line_ups().try_into().expect("two line-ups");
+    let [met_left, _] = dac_meets().try_into().expect("two meets");
+    let left_code = "cells.stk:10: line_up(contact_set(comparator, \"topp\"), \
+                     contact_set(left(arrays), \"topp\"))";
+    for (line_ups, words) in [
+        (
+            vec![line_up(
+                pins("nowhere", Half::Whole, "topp"),
+                left.b.clone(),
+            )],
+            "'nowhere' is no row of cells of the frame: a line_up places a row of cells by its \
+             cells' pins, so name one of the frame's rows of cells"
+                .to_string(),
+        ),
+        (
+            vec![line_up(left.b.clone(), right.b.clone())],
+            "it lines up row arrays with itself: a line_up moves its row b to its row a, so name \
+             two rows"
+                .to_string(),
+        ),
+        (
+            vec![line_up(
+                left.b.clone(),
+                pins("comparator", Half::Left, "topp"),
+            )],
+            "row comparator has no axis, and so no halves: name it whole, \
+             contact_set(comparator, \"topp\")"
+                .to_string(),
+        ),
+        (
+            vec![line_up(left.a.clone(), pins("arrays", Half::Whole, "topp"))],
+            "it would move mirrored row arrays whole, off the axis: name the half that it moves, \
+             with its image, left(arrays) or right(arrays)"
+                .to_string(),
+        ),
+        (
+            vec![line_up(
+                pins("comparator", Half::Whole, "topp"),
+                pins("arrays", Half::Right, "topn"),
+            )],
+            "it lines up pins of topp with pins of topn: a line_up lines up the pins of one net, \
+             which a wire of the net joins, so name one net in both sets"
+                .to_string(),
+        ),
+        (
+            vec![line_up(
+                pins("comparator", Half::Whole, "vdd"),
+                pins("arrays", Half::Left, "vdd"),
+            )],
+            "there are no pins of vdd in the left half of row arrays: a line_up places a row by \
+             its cells' pins on the net, so name a net that the cells of the left half of row \
+             arrays have pins on"
+                .to_string(),
+        ),
+        (
+            vec![
+                line_up(left.b.clone(), pins("comparator", Half::Whole, "topp")),
+                right.clone(),
+            ],
+            "the line_ups place rows arrays, comparator each by another: each moves its row b to \
+             its row a, which stands first, so leave one of these rows unmoved, the b of none of \
+             them"
+                .to_string(),
+        ),
+    ] {
+        let found = refusal(&libraries(pdk), &[], &line_ups);
+        assert!(found.starts_with("cells.stk:10: line_up("), "{found}");
+        assert!(found.contains(&words), "{words}: {found}");
+    }
+    // A lone cell on its own axis, which the line-up would move off it.
+    let found = refusal(
+        &libraries(pdk),
+        &[],
+        &[line_up(
+            left.b.clone(),
+            pins("comparator", Half::Whole, "topp"),
+        )],
+    );
+    assert!(
+        found.starts_with(
+            "cells.stk:10: line_up(contact_set(left(arrays), \"topp\"), \
+             contact_set(comparator, \"topp\")): it would move XC, which stands with its own \
+             axis on the frame's, "
+        ),
+        "{found}"
+    );
+    assert!(
+        found.ends_with(
+            " nm off it: line up the other row with the cell's pins instead, the cell's as a and \
+             the other row's as b"
+        ),
+        "{found}"
+    );
+    // Two line-ups that move one half by different amounts.
+    let found = refusal(
+        &libraries(pdk),
+        &[],
+        &[
+            left.clone(),
+            line_up(
+                pins("comparator", Half::Whole, "vss"),
+                pins("arrays", Half::Left, "vss"),
+            ),
+        ],
+    );
+    assert!(
+        found.starts_with(
+            "cells.stk:10: line_up(contact_set(comparator, \"vss\"), \
+             contact_set(left(arrays), \"vss\")): it moves the pins of vss in the left half of \
+             row arrays by "
+        ),
+        "{found}"
+    );
+    assert!(
+        found.contains(&format!("where {left_code} moves them by ")),
+        "{found}"
+    );
+    assert!(found.ends_with(&format!(" nm: {ONE_PLACE}")), "{found}");
+    // A meet and a line-up that move one half by different amounts, the
+    // line-up named first, as the meets are read first.
+    let found = refusal(
+        &libraries(pdk),
+        std::slice::from_ref(&met_left),
+        &[line_up(
+            pins("comparator", Half::Whole, "vss"),
+            pins("arrays", Half::Left, "vss"),
+        )],
+    );
+    assert!(found.starts_with("cells.stk:10: line_up("), "{found}");
+    assert!(
+        found.contains(
+            "where cells.stk:9: meet(contact_set(comparator, \"topp\"), \
+             contact_set(left(arrays), \"topp\")) moves them by"
+        ),
+        "{found}"
+    );
+    assert!(found.ends_with(ONE_PLACE), "{found}");
+    // A cycle through a meet and a line-up, named at the meet, which is
+    // read first.
+    let found = refusal(
+        &libraries(pdk),
+        std::slice::from_ref(&met_left),
+        &[line_up(
+            left.b.clone(),
+            pins("comparator", Half::Whole, "topp"),
+        )],
+    );
+    assert_eq!(
+        found,
+        "cells.stk:9: meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \
+         \"topp\")): the meets and line_ups place rows arrays, comparator each by another: each \
+         moves its row b to its row a, which stands first, so leave one of these rows unmoved, \
+         the b of none of them"
+    );
+    // The two line-ups of a mirrored row's halves that move them other than
+    // as mirror images: the comparator's inputs no mirror images.
+    let mut cells = libraries(pdk);
+    redrawn(&mut cells, "latch", "inn", None, Some((500, 800)));
+    let found = refusal(&cells, &[], &dac_line_ups());
+    assert!(
+        found.starts_with("cells.stk:10: line_up(contact_set(comparator, \"topn\")"),
+        "{found}"
+    );
+    assert!(
+        found.contains("it moves the right half of mirrored row arrays by"),
+        "{found}"
+    );
+    assert!(found.ends_with(MIRRORED_HALVES), "{found}");
+    // Halves moved across each other.
+    let mut cells = libraries(pdk);
+    redrawn(&mut cells, "latch", "inp", None, Some((-300, 0)));
+    redrawn(&mut cells, "latch", "inn", None, Some((0, 300)));
+    let found = refusal(&cells, &[], &dac_line_ups());
+    assert!(found.starts_with(left_code), "{found}");
+    assert!(
+        found.contains("towards the axis each, their boxes"),
+        "{found}"
+    );
+    assert!(
+        found.ends_with(
+            ": they stand no nearer the axis than the rules place them, so line up the other row \
+             with this half instead, the half's pins as a"
+        ),
+        "{found}"
+    );
+    // What a meet refuses and a line-up doesn't: pins on two layers, and
+    // middles an odd number of grid steps apart.
+    let mut cells = libraries(pdk);
+    redrawn(&mut cells, "half", "top", Some("m2"), None);
+    redrawn(&mut cells, "latch", "inp", None, Some((-700, -395)));
+    across_rows(pdk, &cells, &declared, &[], std::slice::from_ref(&left))
+        .expect("a line-up of pins on two layers, a fraction of a step apart");
 }
 
 #[test]
@@ -3767,7 +4452,7 @@ fn a_pin_met_to_a_mim_bottom_plates_pin_refuses_what_the_plate_refuses() {
         pins("above", Half::Whole, "j"),
         pins("below", Half::Whole, "j"),
     )];
-    let pairs = met(&tech, LeastRows::default(), &mut rows, &meets).expect("met");
+    let pairs = met(&tech, LeastRows::default(), &mut rows, &meets, &[]).expect("met");
     met_no_cuts(&tech, &mut rows, &meets, &pairs).expect("their cuts");
     assert_eq!(
         refused(&rows),

@@ -483,14 +483,20 @@ fn unknown<M: buffa::Message>(message: &M) -> M {
 }
 
 #[test]
-fn a_field_of_no_name_is_left_out_but_in_the_meets_and_fill_groups() {
-    // Two frames, aligned, a gap in each and between them, a meet and a
-    // fill group: a field that the schema doesn't know at each level.
+fn a_field_of_no_name_is_left_out_but_in_the_meets_line_ups_and_fill_groups() {
+    // Two frames, aligned, a gap in each and between them, a meet, a
+    // line-up and a fill group: a field that the schema doesn't know at
+    // each level. The line-ups are copied whole, as the meets are, so that
+    // the drawing program's reading keeps them.
     let mut clean = framed(inverter());
     clean.align = v(Value::Tuple(vec![s("line2"), s("line9")]));
     clean.frames[0].gaps = vec![gap(G::Nm(300), "b.stk:3")];
     clean.gaps = vec![gap(G::AtLeast(0), "b.stk:4")];
     clean.meets = vec![message::Meet::default()];
+    clean.line_ups = vec![message::LineUp {
+        source: Some("b.stk:5".to_string()),
+        ..Default::default()
+    }];
     clean.fill_groups = vec![message::FillGroup {
         instances: vec!["X1".to_string()],
         rows: vec!["upper".to_string()],
@@ -507,13 +513,17 @@ fn a_field_of_no_name_is_left_out_but_in_the_meets_and_fill_groups() {
     marked.align = buffa::MessageField::some(unknown(marked.align.as_option().expect("an align")));
     marked.frames[1] = unknown(&marked.frames[1]);
     marked.meets[0] = unknown(&marked.meets[0]);
+    marked.line_ups[0] = unknown(&marked.line_ups[0]);
     marked.fill_groups[0] = unknown(&marked.fill_groups[0]);
     let marked = unknown(&marked);
     assert_ne!(marked.encode_to_vec(), clean.encode_to_vec());
     let found = declared(&marked).expect("the frames are read");
     let mut expected = declared(&clean).expect("the frames are read");
     expected.meets = marked.meets.clone();
+    expected.line_ups = marked.line_ups.clone();
     expected.fill_groups = marked.fill_groups.clone();
     assert_eq!(found.encode_to_vec(), expected.encode_to_vec());
     assert_ne!(found.meets, clean.meets);
+    assert_ne!(found.line_ups, clean.line_ups);
+    assert_eq!(found.line_ups, marked.line_ups);
 }
