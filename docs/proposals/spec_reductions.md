@@ -376,12 +376,14 @@ follow from their test, condition index, measure and sample. Calls read through
 earlier reductions follow through their group records. An expression that reads
 only condition fields needs no calls. Step 5 designs how the records nest.
 
-Where its argument keeps samples, a reduction is of each sample and records
-nothing of its own. A statistic reads its values, and the statistic's
-measurement records what one records today, its estimate, its count and its
-confidence, at its group's condition, with the axes that were collapsed before
-it. A sample's value isn't kept, as it isn't today, so neither are its members
-or the points that set it, which may be other points of each sample.
+Where its argument keeps samples, a reduction is of each sample, and its group
+keeps one record of its shape, its kind, its derived value, the axes that it
+collapsed and kept, and its group's values, marked as of each sample. A
+statistic reads its values, and the statistic's measurement records what one
+records today, its estimate, its count and its confidence, at its group's
+condition, with the axes that were collapsed before it. A sample's value isn't
+kept, as it isn't today, so the record omits the samples' values and its
+members, and the points that set it, which may be other points of each sample.
 
 A check's case is a test at a condition today, which runs the test's
 expectations in their order. Those cases stay, by their names and in their

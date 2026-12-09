@@ -3455,12 +3455,15 @@ at tt again: with it, the four pools' session requests are byte for byte the
 ones without it, so no solver action runs again and the reports gain its
 measurements alone. `max_ratio_drift_3sigma` is a regression ceiling, as no use
 gives the bank a drift budget, whose value and reason its requirement files
-state. *Rejected:* the matching test's own conditions (its ff and fs at -40 C
-would make groups of one point, unlike tt's three, which a reduction over
-conditions refuses); more temperatures or corners (new calls, which the step
-adds none of); a limit from the 6 % budget (the spread at each temperature
-already holds each part's error there; the drift bounds how far it moves, which
-no use states).
+state; like the matching test's, it bounds the population's spread, not each
+part, and its 95 % bound is nominal, as the chi-square bound assumes normal
+samples and a part's range over temperature need not be. *Rejected:* the
+matching test's own conditions (its ff and fs at -40 C would make groups of one
+point, unlike tt's three, which a reduction over conditions refuses); more
+temperatures or corners (new calls, which the step adds none of); a share of the
+6 % budget (that budget's 3.5 % is the population's spread at each condition,
+and how far the parts' errors move between temperatures is no share of it that
+any use states).
 
 ## Miller OTA
 

@@ -174,12 +174,15 @@ ratio spec does not stand in for those checks.
   standard deviation from 100 samples is known to about 7 %.
 - **Drift.** Each ratio's drift over -40, 27 and 125 °C at tt, the most less the
   least of each part's ratio, as a fraction of its weight, spreads by at most
-  0.85 % at 3 sigma on gf180mcuD and 0.95 % on sky130A: a regression ceiling, as
-  no use gives a budget for what a trim at one temperature would leave, the
-  largest 95 % bound when the limit was set (0.657 % for `outa` on gf180mcuD and
-  0.722 % for `outb` on sky130A, before layout; 0.615 % and 0.711 % after) with
-  about a quarter more. Its samples are the matching test's at tt, sample k one
-  part at every temperature, so it adds no simulation.
+  0.85 % at 3 sigma on gf180mcuD and 0.95 % on sky130A. Like the matching limit,
+  it bounds the population's spread, not any one part. It is a regression
+  ceiling, as no use gives a budget for what a trim at one temperature would
+  leave: the largest nominal 95 % bound when the limit was set (0.657 % for
+  `outa` on gf180mcuD and 0.722 % for `outb` on sky130A, before layout; 0.615 %
+  and 0.711 % after) with about a quarter more. The bound is nominal, as its
+  chi-square factor assumes normal samples, which a part's range over
+  temperature need not be. Its samples are the matching test's at tt, sample k
+  one part at every temperature, so it adds no simulation.
 - **Gradients.** Each ratio's error, as a fraction of its weight, per unit of a
   linear gradient across the die, of threshold and of current factor, worst over
   its direction (`gradients` of each output; the bank has no PMOS), with the
