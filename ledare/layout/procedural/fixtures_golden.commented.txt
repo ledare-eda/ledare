@@ -419,12 +419,12 @@ cells_meet_after.stk.star:11:5: `meet` states how two rows of cells stand, which
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap.stk.star on sky130A
-cells_meet_gap.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0
+cells_meet_gap.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, which asks no gap
     meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap_wide.stk.star on sky130A
-cells_meet_gap_wide.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0
+cells_meet_gap_wide.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, which asks no gap
     meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

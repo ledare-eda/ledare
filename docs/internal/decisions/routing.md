@@ -8346,14 +8346,18 @@ else of it: neither `Expanded.meets` nor the drawing step's touch check sees
 one, and `Expanded` has no field of it. A whole row lined up off the axis under
 a `mirror_x` draws, its pins listed as having no image (`Expanded.unpaired`), as
 a meet-moved row's are, and nothing refuses the statement, as the front end,
-knowing no child's pins, can't tell a move of 0 from another. A meet takes whole
-sets, `contact_set(of, net)`, of a row of cells or a half of one, as its pins
-meet pin for pin; its `a` is the row above and its `b` the row below, neighbours
-in one frame's `rows` with no track or band between, their own tracks aside, as
-two pins touch only where their rows abut; `b` is a half where its row has an
-axis, never the whole row, as the rows' placement moves a mirrored row's half
-with its image; and a set meets one other, as the placement moves a row's cells
-to one place. A meet joins two rows of one frame, of a layout of one frame or of
+knowing no child's pins, can't tell a move of 0 from another. The front end's
+and a script host's refusals of a meet whose rows aren't neighbours, or whose
+gap isn't pinned at 0, name `line_up` too, which takes them, as an author may
+reach for one word where the other is meant (proposals/done/line_up.md,
+"Risks"); a meet's rule is as it was. A meet takes whole sets,
+`contact_set(of, net)`, of a row of cells or a half of one, as its pins meet pin
+for pin; its `a` is the row above and its `b` the row below, neighbours in one
+frame's `rows` with no track or band between, their own tracks aside, as two
+pins touch only where their rows abut; `b` is a half where its row has an axis,
+never the whole row, as the rows' placement moves a mirrored row's half with its
+image; and a set meets one other, as the placement moves a row's cells to one
+place. A meet joins two rows of one frame, of a layout of one frame or of
 several, and the front end, a script's host and the rows' placement refuse one
 whose rows stand in two frames: frames side by side stand as far apart as the
 rules between their shapes ask, their rows of cells' cells' among them ("Frames

@@ -992,7 +992,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 return Err(call.host.fail(
                     &meet.place,
                     format!(
-                        "`{a}` and `{b}` don't abut: `meet`'s rows are next to each other in {}",
+                        "`{a}` and `{b}` don't abut: `meet`'s rows are next to each other in {}; \
+                         to stand pins that don't touch one under the other, call `line_up`, \
+                         which takes any two rows of a list",
                         laid.list
                     ),
                 ));
@@ -1003,7 +1005,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     format!(
                         "this `meet`'s rows, `{a}` and `{b}`, abut: state `exact_gap({a:?}, \
                          {b:?}, 0)` in {}, as the rows' placement places a meet only where that \
-                         gap is pinned at 0",
+                         gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, \
+                         which asks no gap",
                         laid.gaps_words
                     ),
                 ));

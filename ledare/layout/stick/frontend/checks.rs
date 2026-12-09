@@ -6133,7 +6133,8 @@ impl<'a> Checker<'a> {
                         format!(
                             "this `meet`'s rows, {} and {}, abut, which a diagram writes out: \
                              write `exact_gap({u}, {l}, 0)`, as the rows' placement places a meet \
-                             only where that gap is pinned at 0",
+                             only where that gap is pinned at 0; or, where the pins aren't to \
+                             touch, write `line_up`, which asks no gap",
                             self.name(upper),
                             self.name(lower)
                         ),
@@ -6166,7 +6167,9 @@ impl<'a> Checker<'a> {
                 range,
                 format!(
                     "{} and {} don't abut: `meet`'s rows are next to each other in one frame's \
-                     `rows`, with no track or band between, their own tracks aside",
+                     `rows`, with no track or band between, their own tracks aside; to stand \
+                     pins that don't touch one under the other, write `line_up`, which takes \
+                     any two rows of a frame",
                     self.name(upper),
                     self.name(lower)
                 ),
