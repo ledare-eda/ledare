@@ -590,3 +590,108 @@ fn a_witness_that_breaks_only_rows_that_it_doesnt_enforce_is_feasible() {
     assert!(feasible(&metric, &at(0)));
     assert!(!feasible(&metric, &at(1)));
 }
+
+#[test]
+fn an_enforced_solve_replays_with_matching_model_and_native_hash() {
+    // End-to-end replay of a traced enforced solve: one-hot ($site.s.a +
+    // $site.s.b = 1) with enforced lower bounds x >= 10 (under a) and x >= 4
+    // (under b), minimizing x. Replay reconstructs the model, checks native
+    // input hashes, and confirms the replayed solution matches.
+    let model = trace::Model {
+        variables: vec!["$site.s.a".into(), "$site.s.b".into(), "x".into()],
+        rows: vec![
+            trace::Row {
+                terms: term_messages(&[("$site.s.a".into(), 1), ("$site.s.b".into(), 1)]),
+                lower: 1,
+                upper: Some(1),
+                reason: "one alternative".into(),
+                axes: vec![String::new(), String::new()],
+                edges: vec![String::new(), String::new()],
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("x".into(), 1)]),
+                lower: 10,
+                upper: None,
+                reason: "a's x".into(),
+                axes: vec![String::new()],
+                edges: vec![String::new()],
+                enforcement_variable: "$site.s.a".into(),
+                enforcement_negated: false,
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("x".into(), 1)]),
+                lower: 4,
+                upper: None,
+                reason: "b's x".into(),
+                axes: vec![String::new()],
+                edges: vec![String::new()],
+                enforcement_variable: "$site.s.b".into(),
+                enforcement_negated: false,
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("x".into(), 1)]),
+                lower: 0,
+                upper: None,
+                reason: "x >= 0".into(),
+                axes: vec![String::new()],
+                edges: vec![String::new()],
+                ..Default::default()
+            },
+        ],
+        grid: 5,
+        limits: buffa::MessageField::some(trace::Limits {
+            work: 10.0_f64.to_bits(),
+            conflicts: 100_000,
+            budget: 110.0_f64.to_bits(),
+            workers: 1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut live = metric_of(&model).expect("valid enforced model");
+    let values = live
+        .solve(&[("x".into(), 1)], None, &[], false, false, &[], None)
+        .expect("solves");
+    assert_eq!(
+        values,
+        vec![
+            ("$site.s.a".into(), 0),
+            ("$site.s.b".into(), 1),
+            ("x".into(), 4)
+        ]
+    );
+    let native = native_message(0, &live.solver.calls[0]);
+    let traced = trace::Trace {
+        entry: "first".into(),
+        events: vec![
+            trace::Event {
+                kind: Some(Kind::Model(Box::new(model))),
+                ..Default::default()
+            },
+            trace::Event {
+                kind: Some(Kind::Native(Box::new(native))),
+                ..Default::default()
+            },
+            trace::Event {
+                kind: Some(Kind::Solve(Box::new(trace::Solve {
+                    metric: 0,
+                    objective: term_messages(&[("x".into(), 1)]),
+                    rest: false,
+                    result: Some(solve::Result::Values(Box::new(trace::Terms {
+                        terms: term_messages(&values),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut tally = Tally::default();
+    replay("enforced_solve_round_trip", &traced, &mut tally);
+    assert_eq!(tally.differing, 0);
+}

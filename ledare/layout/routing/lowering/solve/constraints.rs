@@ -1128,6 +1128,18 @@ impl<S: Solver + Clone> Constraints<S> {
         source: &str,
     ) -> Result<(), Error> {
         let (variable, negated) = enforcement;
+        let transient = self
+            .choices
+            .iter()
+            .flat_map(|c| c.options.iter().map(|(_, b)| b.as_str()))
+            .chain(self.auxiliary.iter().map(String::as_str))
+            .any(|b| b == variable);
+        if !metric::binary(variable) || self.pinned.contains_key(variable) || transient {
+            return Err(Error::Fault(format!(
+                "{reason}: a row enforced by {variable}, which isn't an open binary's: a fault \
+                 of the lowering's own, not of the request"
+            )));
+        }
         self.added.push(Added::Enforced {
             terms: terms.to_vec(),
             lower,
@@ -1137,33 +1149,62 @@ impl<S: Solver + Clone> Constraints<S> {
             names: names.to_vec(),
             source: source.into(),
         });
-        if !metric::binary(variable) || self.pinned.contains_key(variable) {
-            return Err(Error::Fault(format!(
-                "{reason}: a row enforced by {variable}, which isn't an open binary's: a fault \
-                 of the lowering's own, not of the request"
-            )));
-        }
-        let (mut lower, mut upper) = (lower, upper);
-        let mut free: Ordered<String, i128> = Ordered::new();
+        let zero = BigInt::from(0);
+        let mut lower_big = BigInt::from(lower);
+        let mut upper_big = upper.map(BigInt::from);
+        let mut free: Ordered<String, BigInt> = Ordered::new();
         for (name, coefficient) in terms {
             if let Some(&at) = self.pinned.get(name) {
-                let part = i128::from(*coefficient) * i128::from(at);
-                lower -= part;
-                upper = upper.map(|u| u - part);
+                let part = BigInt::from(*coefficient) * BigInt::from(at);
+                lower_big -= &part;
+                if let Some(u) = upper_big.as_mut() {
+                    *u -= &part;
+                }
             } else {
-                *free.setdefault(name.clone(), || 0) += i128::from(*coefficient);
+                *free.setdefault(name.clone(), || BigInt::from(0)) += BigInt::from(*coefficient);
             }
         }
-        let kept: Vec<(String, i128)> = free
+        let kept_big: Vec<(String, BigInt)> = free
             .iter()
-            .filter(|(_, c)| **c != 0)
-            .map(|(n, &c)| (n.clone(), c))
+            .filter(|(_, c)| *c != &zero)
+            .map(|(n, c)| (n.clone(), c.clone()))
             .collect();
-        let grid = i128::from(self.grid);
-        let (least, most) = (up(lower, self.grid), upper.map(|u| floor_div_wide(u, grid)));
-        if kept.is_empty() && least <= 0 && most.is_none_or(|most| most >= 0) {
+        let grid = BigInt::from(self.grid);
+        let floor_div_big = |a: &BigInt| -> BigInt {
+            let q = a / &grid;
+            let r = a % &grid;
+            if r != zero && r.sign() == num_bigint::Sign::Minus {
+                q - 1
+            } else {
+                q
+            }
+        };
+        let least_big = -floor_div_big(&-lower_big);
+        let most_big = upper_big.as_ref().map(&floor_div_big);
+        if kept_big.is_empty() && least_big <= zero && most_big.as_ref().is_none_or(|m| m >= &zero)
+        {
             return Ok(());
         }
+        let mut kept: Vec<(String, i128)> = Vec::with_capacity(kept_big.len());
+        for (name, k) in kept_big {
+            let wide = i128::try_from(&k).map_err(|_| {
+                Error::Refused(format!(
+                    "{reason}: {name}'s coefficient {k}, past the 64 bits in which the solve \
+                     holds a row"
+                ))
+            })?;
+            kept.push((name, wide));
+        }
+        let bound_wide = |b: &BigInt| -> Result<i128, Error> {
+            i128::try_from(b).map_err(|_| {
+                Error::Refused(format!(
+                    "{reason}: a bound of {b} grid steps, past the 64 bits in which the solve \
+                     holds a row"
+                ))
+            })
+        };
+        let least = bound_wide(&least_big)?;
+        let most = most_big.as_ref().map(bound_wide).transpose()?;
         let made =
             row(kept, least, most, reason, names, "", source)?.with_enforcement(variable, negated);
         for name in made.terms.iter().map(|(n, _)| n.as_str()).chain([variable]) {
@@ -1347,6 +1388,18 @@ impl<S: Solver + Clone> Constraints<S> {
             .flat_map(|c| c.options.iter().map(|(_, b)| b.clone()))
             .collect();
         binaries.extend(self.auxiliary.iter().cloned());
+        for (row, id) in self.sums.iter().zip(&self.sum_ids) {
+            if !rows.contains(id)
+                && let Some((variable, _)) = &row.enforcement
+                && binaries.contains(variable)
+            {
+                return Err(Error::Fault(format!(
+                    "{}: a permanent row is enforced by {variable}, which settle removes with its \
+                     choices: a fault of the lowering's own, not of the request",
+                    row.reason
+                )));
+            }
+        }
         let mut held: Vec<Difference> = Vec::new();
         for choice in &self.choices {
             let stood = choice.options.iter().find(|(option, _)| {
@@ -1531,6 +1584,12 @@ impl<S: Solver + Clone> Constraints<S> {
                 return Err(Error::Fault(format!(
                     "the decision gives {v} at {value} nm, off the {grid} nm grid on which the \
                      solve stands it: a fault of the lowering's, not of the request"
+                )));
+            }
+            if metric::binary(v) && value != 0 && value != grid {
+                return Err(Error::Fault(format!(
+                    "the decision gives {v} at {value} nm, not 0 or {grid} nm for a binary: a \
+                     fault of the lowering's, not of the request"
                 )));
             }
             at.insert(v.as_str(), value);

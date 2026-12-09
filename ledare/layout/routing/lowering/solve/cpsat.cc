@@ -419,11 +419,22 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
     // a plain one.
     std::optional<int32_t> enforcer;
     if (row.enforcement >= 0) {
-      if (!is_fixed(row.enforcement)) {
-        enforcer = LiteralOf(variable(row.enforcement), row.negated);
-      } else if (point[row.enforcement] != Enforcing(row.negated)) {
-        if (guarded) built.literals.push_back(-1);
-        continue;
+      if (is_fixed(row.enforcement)) {
+        if (point[row.enforcement] != Enforcing(row.negated)) {
+          if (guarded) built.literals.push_back(-1);
+          continue;
+        }
+      } else {
+        const int64_t lo = ColumnLower(bounds, row.enforcement);
+        const int64_t hi = ColumnUpper(bounds, row.enforcement);
+        if (lo == hi) {
+          if (lo != Enforcing(row.negated)) {
+            if (guarded) built.literals.push_back(-1);
+            continue;
+          }
+        } else {
+          enforcer = LiteralOf(variable(row.enforcement), row.negated);
+        }
       }
     }
     absl::int128 shift = 0;
@@ -448,8 +459,16 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
     }
     if (!open) {
       const bool broken = shift < row.lower || shift > row.upper;
-      if (broken) built.infeasible = true;
-      if (guarded) built.literals.push_back(-1);
+      if (broken) {
+        if (guarded) {
+          built.model.add_constraints()->mutable_bool_or()->add_literals(
+              Not(assumed()));
+        } else {
+          built.infeasible = true;
+        }
+      } else if (guarded) {
+        built.literals.push_back(-1);
+      }
       continue;
     }
     auto* constraint = built.model.add_constraints();

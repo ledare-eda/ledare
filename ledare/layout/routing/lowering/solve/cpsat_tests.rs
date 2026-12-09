@@ -3033,3 +3033,63 @@ fn every_call_agrees_with_an_enumeration_of_small_models_with_literals() {
         "{feasible} {infeasible}"
     );
 }
+
+#[test]
+fn singleton_guard_domains_fold_before_emitting_rows() {
+    // Guard b (col 0) in [0, 0] with b => i64::MIN * b >= 1: zero activity
+    // admits the row, and folding the singleton guard skips it before OR-Tools
+    // rejects the i64::MIN coefficient.
+    let inactive = bounded(
+        enforced(
+            rows(&[(&[(0, i64::MIN)], Some(1), None)], 1, 1),
+            &[Some((0, false))],
+        ),
+        0,
+        0,
+        0,
+    );
+    let sol = minimized(&inactive, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(sol.outcome, Outcome::Optimal);
+    assert_eq!(sol.point, [0]);
+
+    // Same inactive guard (col 1, binary) alongside a real contradiction on x
+    // (col 0) in Narrow: returns only the contradictory rows without failing
+    // validation.
+    let narrow_inactive = bounded(
+        enforced(
+            rows(
+                &[
+                    (&[(1, i64::MIN)], Some(1), None),
+                    (&[(0, 1)], Some(5), None),
+                    (&[(0, 1)], None, Some(2)),
+                ],
+                2,
+                1,
+            ),
+            &[Some((1, false)), None, None],
+        ),
+        1,
+        0,
+        0,
+    );
+    let conflict = narrow(&narrow_inactive.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [1, 2]);
+
+    // Guard b (col 1, binary) in [1, 1] with 0-term contradiction b => 0 >= 1:
+    // infeasible in Minimize and returns [0] (not an empty core) in Narrow.
+    let active_empty = bounded(
+        enforced(
+            rows(&[(&[], Some(1), None), (&[(0, 1)], Some(0), None)], 2, 1),
+            &[Some((1, false)), None],
+        ),
+        1,
+        1,
+        1,
+    );
+    let sol = minimized(&active_empty, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(sol.outcome, Outcome::Infeasible);
+    let conflict = narrow(&active_empty.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0]);
+}

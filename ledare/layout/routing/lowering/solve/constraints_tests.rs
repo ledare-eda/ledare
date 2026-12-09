@@ -3590,3 +3590,92 @@ fn a_drawings_check_reads_a_row_only_where_its_literal_enforces_it() {
         "{broken:?}"
     );
 }
+
+#[test]
+fn a_drawings_check_refuses_an_out_of_domain_binary() {
+    // a = 10 nm (2 steps) and b = -5 nm (-1 step) satisfy a + b = 1 while
+    // neither guard equals 1; check must refuse out-of-domain binaries.
+    let mut c = sited();
+    let bad = c.check(&point(&[(SITE_A, 10), (SITE_B, -5), ("x", 0)]));
+    assert!(
+        matches!(&bad, Err(Error::Fault(text)) if text.contains("not 0 or 5 nm for a binary")),
+        "{bad:?}"
+    );
+}
+
+#[test]
+fn a_permanent_enforced_row_cannot_keep_a_settled_choice_or_auxiliary_binary() {
+    // A choice binary returned by one_of is removed by settle and must be
+    // rejected as a permanent enforced row's guard.
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "x", 0, "x");
+    add(&mut c, "$zero", "y", 0, "y");
+    let choice_bins = c
+        .one_of(
+            "order",
+            Chooses::SameMetal,
+            &[
+                vec![Wide::new("x", "y", 10, "x before y", &[])],
+                vec![Wide::new("y", "x", 10, "y before x", &[])],
+            ],
+            "order x and y",
+            &[],
+            10_000,
+            None,
+        )
+        .expect("choice");
+    let rejected = c.add_enforced("$zero", "x", 20, (&choice_bins[0], false), "r", &[], "");
+    assert!(
+        matches!(&rejected, Err(Error::Fault(text)) if text.contains("isn't an open binary's")),
+        "{rejected:?}"
+    );
+
+    // If a binary is registered as transient auxiliary after an enforced row
+    // already referenced it, settle refuses cleanly rather than panicking.
+    let mut c2 = constraints(5, &[]);
+    add(&mut c2, "$zero", "x", 0, "x");
+    c2.add_enforced("$zero", "x", 10, (SITE_A, false), "guarded x", &[], "")
+        .expect("enforced");
+    c2.transient(
+        vec![Row::new(&[(SITE_A, 1)], 0, Some(1), "aux bound")],
+        &[s(SITE_A)],
+        &[],
+    );
+    let settled = c2.settle(&wide(&[("$zero", 0), ("x", 10), (SITE_A, 5)]));
+    assert!(
+        matches!(&settled, Err(Error::Fault(text)) if text.contains("settle removes")),
+        "{settled:?}"
+    );
+}
+
+#[test]
+fn an_enforced_tautology_over_wide_pinned_terms_does_not_overflow() {
+    // Four pinned variables each with value and coefficient i64::MIN sum to
+    // 2^128 >= 1 on grid 1: a tautology that must drop cleanly rather than
+    // overflowing i128 and disabling its guard.
+    let mut c = constraints(
+        1,
+        &[
+            ("p0", i64::MIN),
+            ("p1", i64::MIN),
+            ("p2", i64::MIN),
+            ("p3", i64::MIN),
+        ],
+    );
+    c.enforced(
+        &[
+            (s("p0"), i64::MIN),
+            (s("p1"), i64::MIN),
+            (s("p2"), i64::MIN),
+            (s("p3"), i64::MIN),
+        ],
+        1,
+        None,
+        (SITE_A, false),
+        "wide pinned tautology",
+        &[],
+        "",
+    )
+    .expect("tautology drops without overflow");
+    assert!(c.sums().is_empty());
+}
