@@ -23,7 +23,7 @@ use python_format::{format_g, true_divide};
 use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
-use crate::stacking::{self, Bound, Mixed, Stacked, well_enclosure, well_space};
+use crate::stacking::{self, Bound, Mixed, Outward, Stacked, well_enclosure, well_space};
 use crate::{Error, Result};
 
 /// What a band reads of a shape's layer: diffusion and taps, which it
@@ -91,6 +91,9 @@ pub struct MarkedRows<'t> {
     pub wells: &'t [Vec<&'t Tech>],
     pub well_of: &'t [Option<usize>],
     pub markers: &'t [Vec<String>],
+    // Of each row, how far an annulus draws its well's edge past its
+    // diffusion, down and up, where that is past its well's enclosure.
+    pub outward: &'t [Outward],
 }
 
 /// Where a shape stands with a run: its contributor, a well that crosses
@@ -208,6 +211,11 @@ impl MarkedRows<'_> {
             })
             .collect();
         let mixed = Mixed {
+            outward: self
+                .outward
+                .get(range.clone())
+                .map(<[_]>::to_vec)
+                .unwrap_or_default(),
             views: self.views[range.clone()].to_vec(),
             wells: self.wells[range].to_vec(),
             neighbours: vec![None; built.len().saturating_sub(1)],
@@ -330,11 +338,21 @@ impl MarkedRows<'_> {
                 }
             }
         }
+        // A well's edge as drawn: an annulus's where it grows past the
+        // well's enclosure.
+        let up = |k: usize| -> Result<i64> {
+            let grown = self.outward.get(k).and_then(|o| o.1);
+            Ok(self.reach(k)?.max(grown.unwrap_or(i64::MIN)))
+        };
+        let down = |k: usize| -> Result<i64> {
+            let grown = self.outward.get(k).and_then(|o| o.0);
+            Ok(self.reach(k)?.max(grown.unwrap_or(i64::MIN)))
+        };
         for w in spans.windows(2) {
             let ((_, j), (i, _)) = (w[0], w[1]);
             let (c, b) = (&self.rows[j], &self.rows[i]);
             let space = well_space(&self.wells[j])?.max(well_space(&self.wells[i])?);
-            let least = c.active.y1 + self.reach(j)? + space + self.reach(i)? - b.active.y0;
+            let least = c.active.y1 + up(j)? + space + down(i)? - b.active.y0;
             found.push((
                 Bound {
                     lower: j,
@@ -643,6 +661,7 @@ pub fn pair_gap(tech: &Tech, least: LeastRows, lower: Side<'_>, upper: Side<'_>)
         wells: vec![well_a, well_b],
         neighbours: vec![None],
         beyond: Vec::new(),
+        outward: Vec::new(),
     };
     let mut gap = mixed.least_gap(least, 0, a, b)?;
     // How far a band of `marker` reaches past `row`'s own contributors,

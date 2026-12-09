@@ -1733,6 +1733,22 @@ pub struct Mixed<'t> {
     pub wells: Vec<Vec<&'t Tech>>,
     pub neighbours: Vec<Option<i64>>,
     pub beyond: Vec<(Bound, String)>,
+    // Of each row, bottom up, how far its well's edge reaches past its
+    // diffusion down and up where an annulus draws it further than its
+    // well's enclosure (`outward`); none elsewhere.
+    pub outward: Vec<Outward>,
+}
+
+/// How far a row's well's edge reaches past its diffusion, down and up,
+/// where a ring around a ring's annulus grows it past its well's enclosure
+/// to the n-well's least width (`annulus`): its outer tap rows'.
+pub type Outward = (Option<i64>, Option<i64>);
+
+/// A ring around a ring's annulus's reach past one of its outer tap rows,
+/// `height` tall, outwards, at `enclosure`, the annulus's enclosure of its
+/// taps, and the n-well's least width `least`, as [`annulus`] draws it.
+pub fn annulus_reach(enclosure: i64, least: i64, height: i64) -> i64 {
+    enclosure.max(least - enclosure - height)
 }
 
 impl Mixed<'_> {
@@ -1771,13 +1787,18 @@ impl Mixed<'_> {
             need = need.max(implant_reach(va, a)?.1 + implant_reach(vb, b)?.0);
         }
         if in_well(&a.kind) != in_well(&b.kind) {
-            let (inside, well, outside, other) = if in_well(&a.kind) {
-                (la, &self.wells[lower], lb, vb)
+            // The well's edge facing the other row: an annulus's as drawn,
+            // where it grows past the well's enclosure.
+            let (inside, well, outside, other, grown) = if in_well(&a.kind) {
+                let up = self.outward.get(lower).and_then(|o| o.1);
+                (la, &self.wells[lower], lb, vb, up)
             } else {
-                (lb, &self.wells[lower + 1], la, va)
+                let down = self.outward.get(lower + 1).and_then(|o| o.0);
+                (lb, &self.wells[lower + 1], la, va, down)
             };
             let space = well_space_to(well, outside)?.max(other.space("nwell", Some(outside))?);
-            need = need.max(well_enclosure(well, inside)? + space);
+            let edge = well_enclosure(well, inside)?.max(grown.unwrap_or(i64::MIN));
+            need = need.max(edge + space);
         }
         let clearance = va.pdk().layout.mos.poly_contact_to_pplus_nm;
         if clearance != 0 {
@@ -2907,8 +2928,8 @@ fn annulus(tech: &Tech, second: &Second, k: usize, enclosure: i64) -> Result<Vec
     let (bottom, top) = (second.taps.0.active, second.taps.1.active);
     let x0 = (left.x0 - enclosure).min(left.x1 + enclosure - least);
     let x1 = (right.x1 + enclosure).max(right.x0 - enclosure + least);
-    let y0 = (bottom.y0 - enclosure).min(bottom.y1 + enclosure - least);
-    let y1 = (top.y1 + enclosure).max(top.y0 - enclosure + least);
+    let y0 = bottom.y0 - annulus_reach(enclosure, least, bottom.y1 - bottom.y0);
+    let y1 = top.y1 + annulus_reach(enclosure, least, top.y1 - top.y0);
     let edge = |row: Setter, y: i64| Edge { row, y };
     let sides = (edge(low, y0), edge(high, y1));
     let well = |x0: i64, y0: i64, x1: i64, y1: i64| -> Result<Shape> {

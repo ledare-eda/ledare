@@ -4080,6 +4080,7 @@ struct MixedPlan<'a> {
     wells: Vec<Vec<&'a Tech>>,
     well_of: Vec<Option<usize>>,
     markers: Vec<Vec<String>>,
+    outward: Vec<stacking::Outward>,
     stacking: stacking::Mixed<'a>,
     bands: Vec<runs::Band>,
 }
@@ -4096,6 +4097,7 @@ impl MixedPlan<'_> {
             wells: &self.wells,
             well_of: &self.well_of,
             markers: &self.markers,
+            outward: &self.outward,
         }
     }
 
@@ -4291,9 +4293,29 @@ fn plan_mixed<'a>(
         wells: (0..n).map(|i| m.well_views(n - 1 - i)).collect(),
         well_of: (0..n).map(|i| m.wells[n - 1 - i]).collect(),
         markers: (0..n).map(|i| m.markers[n - 1 - i].clone()).collect(),
+        outward: vec![(None, None); n],
         stacking: stacking::Mixed::default(),
         bands: Vec::new(),
     };
+    // Each ring around a ring of a well's taps draws an annulus whose caps
+    // reach past its outer tap rows to the n-well's least width, which may
+    // be further than the well's enclosure of its taps (`stacking::annulus`).
+    let least_width = tech.width("nwell")?;
+    for (_, (top, bottom)) in ring_taps(cells) {
+        let CellRow::Taps(declaration) = cells[top] else {
+            continue;
+        };
+        let (low, high) = (n - 1 - bottom, n - 1 - top);
+        if declaration.around.is_empty() || !crate::checking::in_well(&plan.rows[low].kind) {
+            continue;
+        }
+        let enclosure = plan.annulus(tech, (low, high))?;
+        let reach = |r: &mos::Row| {
+            stacking::annulus_reach(enclosure, least_width, r.active.y1 - r.active.y0)
+        };
+        plan.outward[low].0 = Some(reach(&plan.rows[low]));
+        plan.outward[high].1 = Some(reach(&plan.rows[high]));
+    }
     let gaps_n = n.saturating_sub(1);
     let (neighbours, beyond) = runs::split(plan.frame(tech, given.least).well_bounds()?, gaps_n);
     plan.stacking = stacking::Mixed {
@@ -4301,6 +4323,7 @@ fn plan_mixed<'a>(
         wells: plan.wells.clone(),
         neighbours,
         beyond,
+        outward: plan.outward.clone(),
     };
     // The provisional placement, where the contributors' edges are read.
     let offsets = stacking::native_offsets_mixed(tech, given.least, built, gaps, &plan.stacking)?;

@@ -109,6 +109,7 @@ fn a_pairs_least_gap_is_its_rules_at_the_larger_view_or_the_bands_bound() {
         wells: vec![Vec::new(), Vec::new()],
         neighbours: vec![None],
         beyond: Vec::new(),
+        outward: Vec::new(),
     };
     let rules = mixed
         .least_gap(LeastRows::default(), 0, &nmos, &taps)
@@ -171,6 +172,7 @@ fn a_pairs_least_gap_reads_the_well_by_the_row_that_stands_in_it() {
             wells: vec![vec![well], Vec::new()],
             neighbours: vec![None],
             beyond: Vec::new(),
+            outward: Vec::new(),
         }
         .least_gap(LeastRows::default(), 0, &pmos, &taps)
         .unwrap()
