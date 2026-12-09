@@ -2147,50 +2147,124 @@ pub fn pair_wide_stub(
     b: Metal<'_>,
     near: &Near,
 ) -> Result<bool, Failure> {
-    if a.layer != b.layer || room.wide_metal.is_empty() {
+    pair_strips_wide_stub(tech, room, a, &[a.rect], b, &[b.rect], near)
+}
+
+/// [`pair_wide_stub`] for two simultaneous strip sets (`strips_a` beside
+/// `line_a`, `strips_b` beside `line_b`), symmetric in `a` and `b`.
+pub fn pair_strips_wide_stub(
+    tech: &Tech,
+    room: &Room,
+    line_a: Metal<'_>,
+    strips_a: &[Rect],
+    line_b: Metal<'_>,
+    strips_b: &[Rect],
+    near: &Near,
+) -> Result<bool, Failure> {
+    if strips_a.is_empty()
+        || strips_b.is_empty()
+        || line_a.layer != line_b.layer
+        || room.wide_metal.is_empty()
+    {
         return Ok(false);
     }
-    if tech.wide_stubs(a.layer)? == tech::WideStubs::Region {
+    if tech.wide_stubs(line_a.layer)? == tech::WideStubs::Region {
         return Ok(false);
     }
-    let Some(layer_wide) = room.wide_metal.layers(tech)?.get(a.layer) else {
+    let Some(layer_wide) = room.wide_metal.layers(tech)?.get(line_a.layer) else {
         return Ok(false);
     };
-    if !a.net.is_empty() && a.net == b.net && a.rect.touches(&b.rect) {
+    let build_seeds = |line: Metal<'_>, strips: &[Rect]| -> Vec<Rect> {
+        let mut seeds: Vec<Rect> = strips.to_vec();
+        if !line.net.is_empty()
+            && layer_wide.nets.contains(line.net)
+            && !seeds.contains(&line.rect)
+            && strips.iter().any(|s| s.touches(&line.rect))
+            && !is_zone_member(layer_wide, line.net, &line.rect)
+        {
+            seeds.push(line.rect);
+        }
+        seeds
+    };
+    let seeds_a = build_seeds(line_a, strips_a);
+    let seeds_b = build_seeds(line_b, strips_b);
+    if !line_a.net.is_empty()
+        && line_a.net == line_b.net
+        && seeds_a
+            .iter()
+            .any(|ra| seeds_b.iter().any(|rb| ra.touches(rb)))
+    {
         return Ok(false);
     }
-    let (dx, dy) = offsets(&a.rect, &b.rect);
+    let (Some(bbox_a), Some(bbox_b)) = (
+        Rect::bounding(seeds_a.iter().copied()),
+        Rect::bounding(seeds_b.iter().copied()),
+    ) else {
+        return Ok(false);
+    };
+    let (dx, dy) = offsets(&bbox_a, &bbox_b);
     let most = layer_wide.most_space.unsigned_abs();
     if dx >= most || dy >= most {
         return Ok(false);
     }
-    let (zones_a, chain_a) = zones_reached_by(layer_wide, near, a.layer, a.net, &[a.rect]);
-    let (zones_b, chain_b) = zones_reached_by(layer_wide, near, b.layer, b.net, &[b.rect]);
+    let (zones_a, chain_a) = zones_reached_by(layer_wide, near, line_a.layer, line_a.net, &seeds_a);
+    let (zones_b, chain_b) = zones_reached_by(layer_wide, near, line_b.layer, line_b.net, &seeds_b);
     if zones_a.is_empty() && zones_b.is_empty() {
         return Ok(false);
     }
-    if !a.net.is_empty() && a.net == b.net {
+    if !line_a.net.is_empty() && line_a.net == line_b.net {
         if zones_a.iter().any(|k| zones_b.binary_search(k).is_ok()) {
             return Ok(false);
         }
-        if !zones_a.is_empty()
-            && !zones_b.is_empty()
-            && same_net_reaches_any_zone(near, a.layer, a.net, &[a.rect], layer_wide, &zones_b)
-        {
-            return Ok(false);
+        if !zones_a.is_empty() && !zones_b.is_empty() {
+            let mut reach_seeds: Vec<Rect> = strips_a.to_vec();
+            if !reach_seeds.contains(&line_a.rect)
+                && strips_a.iter().any(|s| s.touches(&line_a.rect))
+            {
+                reach_seeds.push(line_a.rect);
+            }
+            if same_net_reaches_any_zone(
+                near,
+                line_a.layer,
+                line_a.net,
+                &reach_seeds,
+                layer_wide,
+                &zones_b,
+            ) {
+                return Ok(false);
+            }
         }
     }
-    for &k in &zones_a {
-        let zone = &layer_wide.zones[k];
-        if zone.blocks_attached(&[a.rect], &chain_a, &[b.rect]) {
-            return Ok(true);
+    let check_side = |zones: &[usize],
+                      chain: &[Rect],
+                      line: Metal<'_>,
+                      strips: &[Rect],
+                      others: &[Rect]|
+     -> bool {
+        for &k in zones {
+            let zone = &layer_wide.zones[k];
+            let mut attached: Vec<Rect> = strips.to_vec();
+            if !zone.has_member(&line.rect)
+                && !attached.contains(&line.rect)
+                && strips.iter().any(|s| s.touches(&line.rect))
+            {
+                attached.push(line.rect);
+            }
+            let extra_same: Vec<Rect> = chain
+                .iter()
+                .copied()
+                .filter(|r| !attached.contains(r))
+                .collect();
+            if zone.blocks_attached(&attached, &extra_same, others) {
+                return true;
+            }
         }
-    }
-    for &k in &zones_b {
-        let zone = &layer_wide.zones[k];
-        if zone.blocks_attached(&[b.rect], &chain_b, &[a.rect]) {
-            return Ok(true);
-        }
+        false
+    };
+    if check_side(&zones_a, &chain_a, line_a, strips_a, strips_b)
+        || check_side(&zones_b, &chain_b, line_b, strips_b, strips_a)
+    {
+        return Ok(true);
     }
     Ok(false)
 }

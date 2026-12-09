@@ -26,7 +26,7 @@ use geometry::{Rect, Side};
 use joined::Shape;
 use relaxed_room::{
     Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, apart, blocker, edge,
-    plate_breaks, reach, rect, strip, wide_stub_breaks,
+    pair_strips_wide_stub, plate_breaks, reach, rect, strip, wide_stub_breaks,
 };
 use statements::Relaxation;
 use tech::{Error, Tech};
@@ -872,7 +872,7 @@ fn attempt_room(
     // The members' additions keep their room from one another too.
     for (i, (&line, strips)) in unit.lines.iter().zip(&attempt.strips).enumerate() {
         let others = index_of(lines, &unit.lines, &attempt.strips, Some(i));
-        if !blocker(
+        let why = blocker(
             tech,
             room,
             lines[line].metal(),
@@ -880,10 +880,23 @@ fn attempt_room(
             &others,
             attempt.clearance,
             true,
-        )?
-        .is_empty()
-        {
+        )?;
+        if !why.is_empty() && why != WIDE_STUB_SPACE {
             return Ok((None, "the addition beside its own mirror or partner".into()));
+        }
+        for (&other_line, other_strips) in unit.lines[i + 1..].iter().zip(&attempt.strips[i + 1..])
+        {
+            if pair_strips_wide_stub(
+                tech,
+                room,
+                lines[line].metal(),
+                strips,
+                lines[other_line].metal(),
+                other_strips,
+                near,
+            )? {
+                return Ok((None, "the addition beside its own mirror or partner".into()));
+            }
         }
     }
     Ok((Some(attempt.strips.clone()), String::new()))
@@ -891,6 +904,7 @@ fn attempt_room(
 
 /// Whether two units' additions, each with room alone, stand too near each
 /// other (the old relaxed_rules.py's `_conflict`).
+#[allow(clippy::too_many_arguments)]
 fn conflict(
     tech: &Tech,
     room: &Room,
@@ -899,12 +913,13 @@ fn conflict(
     attempts: &[Vec<Attempt>],
     a: &Choice,
     b: &Choice,
+    near: &Near,
 ) -> Result<bool, Failure> {
     for (one, other) in [(a, b), (b, a)] {
         let theirs = index_of(lines, &units[other.unit].lines, &other.strips, None);
         let clearance = attempts[one.unit][one.index].clearance;
         for (&line, strips) in units[one.unit].lines.iter().zip(&one.strips) {
-            if !blocker(
+            let why = blocker(
                 tech,
                 room,
                 lines[line].metal(),
@@ -912,9 +927,23 @@ fn conflict(
                 &theirs,
                 clearance,
                 true,
-            )?
-            .is_empty()
-            {
+            )?;
+            if !why.is_empty() && why != WIDE_STUB_SPACE {
+                return Ok(true);
+            }
+        }
+    }
+    for (&line_a, strips_a) in units[a.unit].lines.iter().zip(&a.strips) {
+        for (&line_b, strips_b) in units[b.unit].lines.iter().zip(&b.strips) {
+            if pair_strips_wide_stub(
+                tech,
+                room,
+                lines[line_a].metal(),
+                strips_a,
+                lines[line_b].metal(),
+                strips_b,
+                near,
+            )? {
                 return Ok(true);
             }
         }
@@ -931,6 +960,7 @@ fn contested(
     units: &[Unit],
     attempts: &[Vec<Attempt>],
     proposals: &[Choice],
+    near: &Near,
 ) -> Result<HashSet<usize>, Failure> {
     let mut index = Near::new();
     let mut owners: Vec<usize> = Vec::new();
@@ -972,6 +1002,7 @@ fn contested(
                 attempts,
                 choice,
                 &proposals[other],
+                near,
             )? {
                 found.insert(choice.unit);
                 found.insert(proposals[other].unit);
@@ -1271,7 +1302,15 @@ pub fn widen_lines(
                 Some(choice) => proposals.push(choice),
             }
         }
-        let fought = contested(tech, room, originals, &units, &attempts_of, &proposals)?;
+        let fought = contested(
+            tech,
+            room,
+            originals,
+            &units,
+            &attempts_of,
+            &proposals,
+            &near,
+        )?;
         for choice in proposals {
             let u = choice.unit;
             if fought.contains(&u) {
