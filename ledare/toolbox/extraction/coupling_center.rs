@@ -25,7 +25,7 @@
 //! is its 1-median minimizing `Σ_j w_j R_eff(i, j)` weighted by device
 //! terminal multiplicity (falling back to pre-fill substrate capacitance, then
 //! uniform node weights if a net has no device terminals), splitting equally
-//! across all nodes within `REL_TOL` (1 %) of the minimum cost.
+//! across all nodes within `REL_TOL` (0.1 %) of the minimum cost.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -39,16 +39,16 @@ use crate::floating;
 mod tests;
 
 /// Relative tolerance for near-tied electrical medians: every node whose
-/// weighted mean effective resistance is within 1 % of the minimum receives an
-/// equal share of the net's relocated coupling capacitance.
-const REL_TOL: f64 = 0.01;
+/// weighted mean effective resistance is within 0.1 % of the minimum receives
+/// an equal share of the net's relocated coupling capacitance.
+const REL_TOL: f64 = 0.001;
 
 /// Absolute guard added to the near-tie threshold so zero-cost degenerate
 /// networks still tie cleanly against floating-point noise.
 const ABS_TOL: f64 = 1e-12;
 
 /// Tight relative tolerance used as a second-stage secondary tie-break when
-/// the 1 % band on unweighted `Σ R_eff` still exceeds [`MAX_TIE_SET`] (for
+/// the 0.1 % band on unweighted `Σ R_eff` still exceeds [`MAX_TIE_SET`] (for
 /// example on a very long uniform resistive chain).
 const TIGHT_TIE_TOL: f64 = 1e-9;
 
@@ -69,10 +69,10 @@ pub const MAX_CENTER_NODES: usize = 1024;
 /// tied, the net is left as Magic lumped it and counted in
 /// [`Centered::skipped_ties`].
 ///
-/// Corpus measurement across all 59 blocks: largest tie set is
-/// `folded_cascode_gf180mcuD`'s `tail` at 9 subnodes (largest split product
-/// 18 on `bnc`–`tail`), so 16 bounds any net pair's split to at most 256
-/// cards while leaving every current block unchanged.
+/// Corpus measurement at `REL_TOL = 0.1 %`: largest tie set across the
+/// repository's 59 blocks is 2 (and 3 on `fd_ota` `sky130A`'s `cmfb`, `tail`,
+/// `na`, `nb`), so keeping 16 bounds any net pair's split to at most 256 cards
+/// while leaving every current block unchanged.
 pub const MAX_TIE_SET: usize = 16;
 
 /// Summary counters returned by [`center`].

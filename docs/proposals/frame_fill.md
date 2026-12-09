@@ -3594,6 +3594,72 @@ it, but the diagram's rows and tracks are fixed in its text.
           recorded in
           [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
 
+    - **Follow-up: tightening `REL_TOL` from `1%` to `0.1%` (draft pending user
+      choice).** Step 4b's single-threaded re-timing of `fd_ota` `gf180mcuD`
+      (`slewing` + `common_mode_loop`, 20 decks at `--jobs=1`) found a `1.72×`
+      slowdown under step 21 (`74.4 -> 128.1 s`, C cards `534 -> 593`, KLU
+      fill-in `27,546 -> 46,854`, SPARSE flat at `3.64 -> 3.68 s`). Dissecting
+      `fd_ota` on both PDKs and re-timing 23 corpus blocks (67 decks)
+      interleaved at `--jobs=1` (child CPU time `ru_utime + ru_stime`) separated
+      two distinct effects:
+
+      - *Fair `--jobs=1` corpus CPU check (`V_base -> V_step21`):* total CPU
+        across all 23 blocks was flat (`101.84 -> 102.08 s`, `1.002×`; KLU
+        `totnz` moved `-2.9%` to `+4.0%`, median `0.0%`). The earlier `-6.74%`
+        summed Bazel action time was load variance. The main real slowdown in
+        the corpus was `folded_cascode_gf180mcuD` (`12.16 -> 13.47 s`, `1.11×`,
+        `C 718 -> 952`, `totnz +4.0%`, `tail |M(1%)| = 12`).
+      - *Where extra non-zeros come from (not intra-net fill cliques):*
+        centering after `floating::eliminate` (`A2_post_fsub`) only dropped
+        intra-net fill cliques (`2` of `+108` original non-zeros on `fd_ota`
+        `gf180mcuD`, `110` of `+998` on `fd_ota` `sky130A`) and worsened
+        `fd_ota` `sky130A` 7-shuffle mean fill (`312k -> 369k`, 2-deck tran
+        `147.4 -> 172.1 s`); plain post-elimination (`A1_post_elim`) also left
+        fill-induced substrate capacitance asymmetric on `ota_sky130A`
+        (`0.068 -> 0.239 fF`). The extra cross-net non-zeros came from
+        `REL_TOL = 1%` pulling false near-ties on unique-centre nets
+        (`folded_cascode` `tail` `12 -> 1`, `resistor_preamp` `tail` `6 -> 1`,
+        `fd_ota` `gf180mcuD` `tail` `3 -> 1` and `nbias` `2 -> 1`, `fd_ota`
+        `sky130A` `cmfb` `9 -> 3` and `tail` `8 -> 3`).
+      - *7-ordering card-order shuffle check (KLU AMD variance vs real fill
+        reduction):* on `fd_ota` `gf180mcuD`, identical circuits with only card
+        order shuffled swung KLU fill-in up to `3.77×` (`V_step21` `ab24`:
+        `9,881–37,261`, mean `25,629` vs `V_base` mean `26,093`; on the next
+        `2a8e` layout, `V_step21` flipped to `0.72×` faster than `V_base`,
+        `29.46 -> 21.34 s`, 14-run combined mean `25,787` vs `26,271`). On
+        `fd_ota` `sky130A` (`eq = 3,675`), `1%` tie-splitting produced a real
+        upward shift (`V_base` 7-shuffle mean `288,442`, `V_step21` `312,147`),
+        and tightening `REL_TOL` to `0.1%` (`B2_tol_0p1`) cut 7-shuffle mean
+        fill-in by `24%` (`237,419`, range `177.8k–279.4k`, vs `V_base` `-18%`),
+        cutting 2-deck interleaved transient time `147.4 -> 79.6 s` (`0.54×`, LU
+        `119.4 -> 48.4 s`, `2.5×` faster) and cutting `79%` of step 21's extra
+        corpus cards (`9,717 -> 8,684`; `fd_ota` `sky130A` `2,497 -> 2,090`,
+        `fd_ota` `gf180mcuD` `594 -> 554`, `folded_cascode` `952 -> 738`,
+        restoring `folded_cascode` CPU `1.05× -> 1.01×`).
+      - *Why not tighter than `0.1%`, and StrongARM / post-layout checks:* on
+        `fd_ota` `sky130A`, mirrored nets `na` and `nb` tie their third median
+        node at `+0.008%` and `+0.053%`, so `REL_TOL <= 0.05%` or narrowing
+        `MAX_TIE_SET <= 2` breaks their symmetry (`23.6–35.5 Ω` placement
+        mismatch; `symmetry_report` fails for `<= 0.05%`). At `REL_TOL = 0.1%`
+        (`MAX_TIE_SET` kept at `16`; corpus max tie set is now `2` on main and
+        `3` on `fd_ota` `sky130A`), all `25` symmetric blocks pass with `0`
+        mismatches (`ota_sky130A` tail substrate spread `0.068 fF`), `strongarm`
+        `sky130A` drops to `0` extra cards over `V_base` (`C = 163/159/190`)
+        while keeping `6/6` exact 5 µV threshold-bracket invariance across all
+        three step-16 extraction settings (`cm = 0.5`: `[+20,+25]`, `[+30,+35]`,
+        `[+45,+50]`; `cm = 0.8`: `[+185,+190]`, `[+225,+230]`, `[+265,+270]` µV,
+        `+5–10 µV` vs `1%`), and all 14 affected in-tree `*_postlayout` blocks
+        pass with zero pass/fail flips (only four worst-evaluation expectations
+        move by `> 0.5%` of their limit against `origin/main` `e1e6eb002`:
+        `strongarm_four_tracks_sky130A` `threshold_half_width` `-2.08%` and
+        `threshold_lower` `0.83%`, `strongarm_sky130A` `threshold_upper`
+        `0.83%`, and `double_tail_sky130A` `offset_mean` `0.70%`; all other 11
+        blocks move `<= 0.30%`). Only `double_tail`'s two `symmetry` baseline
+        hashes move in `framework_tests/private/python_baselines.txtpb`
+        (`C 171 -> 162` on `gf180mcuD`, `211 -> 184` on `sky130A`, `0 fF` max
+        pair shift). The orthogonal KLU AMD ordering variance on `fd_ota` is
+        recorded under [Open, to discuss](#open-to-discuss).
+
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
 
@@ -3784,13 +3850,14 @@ moves its Ledare pin. That is unverified until it does.
   coupling-placement asymmetry across mirrored terminals" (step 21):
   `coupling_center.rs` moves single-attachment inter-net and floating-fill
   coupling on port-less multi-node resistive nets to the
-  device-terminal-weighted electrical 1-median (1 % near-tie split) between
-  `small_resistors::fold` and `floating::eliminate` while keeping ported nets
-  lumped for now; `named.rs` breaks near-tied maximum capacitances within
-  `1e-12` deterministically by lexicographic node name; and the symmetry report,
-  `layout_reading::summary`, and sign-off table/view add a non-gating
-  `Coupling placement` (`Family::COUPLING_PLACEMENT`, `Rating::NOTE`) diagnostic
-  across mirrored terminals.
+  device-terminal-weighted electrical 1-median (0.1 % near-tie split, tightened
+  from 1 % in the step 21 follow-up) between `small_resistors::fold` and
+  `floating::eliminate` while keeping ported nets lumped for now; `named.rs`
+  breaks near-tied maximum capacitances within `1e-12` deterministically by
+  lexicographic node name; and the symmetry report, `layout_reading::summary`,
+  and sign-off table/view add a non-gating `Coupling placement`
+  (`Family::COUPLING_PLACEMENT`, `Rating::NOTE`) diagnostic across mirrored
+  terminals.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -3981,6 +4048,16 @@ Of 2026-12-08:
   options are a narrow exception in the simulator for that line inside a
   completed analysis, or a clamp in the model's text that Ledare carries.
   Nothing is blocked by it now.
+- **KLU's AMD fill-in sensitivity to card order on dense-hub RC netlists.** On
+  `fd_ota`, KLU's AMD ordering swings LU fill-in by up to `3.8×` when only the
+  SPICE netlist's card order is shuffled on an identical circuit (`9,881–37,261`
+  on `gf180mcuD` `ab24`, `53,028–407,156` on `sky130A`), whereas SPARSE stays at
+  `3×–6×` less fill (`9.4k` on `gf180mcuD`, `49.4k` on `sky130A`). That ordering
+  lottery explains why `fd_ota` `gf180mcuD` slowed `1.72×` on one layout under
+  step 21 and ran `0.72×` faster on the next layout one capacitor different, and
+  no coupling-centring policy removes it. A deterministic, fill-friendly card
+  order in the netlist writer, or a different KLU ordering strategy, could be
+  its own step.
 
 ## Not chosen
 

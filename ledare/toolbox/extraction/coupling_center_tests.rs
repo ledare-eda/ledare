@@ -114,9 +114,9 @@ fn even_symmetric_portless_tail_splits_equally_across_near_tied_centres_under_pe
     // tail transistor on the centre pair tail.n0 and tail.n1 joined by a short
     // bridge:
     //   tail.t0 --20-- tail.n0 --0.1-- tail.n1 --20-- tail.t1
-    // Under exact symmetry and +/-1 % resistor perturbations, both tail.n0 and
-    // tail.n1 stay within 1 % of the minimum weighted resistance, so coupling
-    // splits 50/50 instead of flipping discontinuously.
+    // Under exact symmetry and +/-1 % resistor perturbations, tail.n0 and
+    // tail.n1 remain tied within 0.1 % of the minimum weighted resistance, so
+    // coupling splits 50/50 instead of flipping discontinuously.
     for (r_left, r_right) in [(20.0, 20.0), (19.8, 20.2), (20.2, 19.8)] {
         let text = format!(
             ".subckt m inp inn clk vss\n\
@@ -439,21 +439,85 @@ fn net_above_max_center_nodes_is_skipped_and_counted_symmetrically() {
 }
 
 #[test]
+fn second_best_node_between_0p1_and_1_percent_gets_single_attachment() {
+    // Symmetric odd bus with an inner pair flanking the unique centre:
+    //   tail.t0 --100-- tail.n0 --r_in-- tail.n1 --r_in-- tail.n2 --100-- tail.t1
+    // Equal terminal weights on `t0`, `n1`, and `t1` give
+    //   cost(n1) = (200 + 2 * r_in) / 3
+    //   cost(n0) = cost(n2) = (200 + 3 * r_in) / 3,
+    // so the relative gap is `r_in / (200 + 2 * r_in)`.
+    // - At `r_in = 0.5 Ω`, the gap is `+0.249 %` (between 0.1 % and 1 %):
+    //   `REL_TOL = 0.1 %` must keep a single attachment on `tail.n1` rather
+    //   than splitting across `n0`/`n1`/`n2`.
+    // - At `r_in = 0.1 Ω`, the gap is `+0.050 %` (within 0.1 %, as on
+    //   `fd_ota` `sky130A`'s `na`/`nb` at `+0.053 %`): all three still split
+    //   equally so mirrored nets stay symmetric.
+    let netlist = |r_in: f64| {
+        parsed(&format!(
+            ".subckt m inp inn clk vss\n\
+             X0 inp clk tail.t0 vss nfet w=1u l=1u\n\
+             X1 inn clk tail.t1 vss nfet w=1u l=1u\n\
+             X2 tail.n1 clk vss vss nfet w=1u l=1u\n\
+             R0 tail.t0 tail.n0 100\n\
+             R1 tail.n0 tail.n1 {r_in}\n\
+             R2 tail.n1 tail.n2 {r_in}\n\
+             R3 tail.n2 tail.t1 100\n\
+             C0 tail.t0 clk 12f\n\
+             C1 tail.t0 vss 0.5f\n\
+             C2 tail.t1 vss 0.5f\n\
+             .ends\n"
+        ))
+    };
+
+    // +0.249 %: strictly above 0.1 %, strictly below 1 % -> single attachment.
+    let (single, stats) = center(&netlist(0.5), &kept(&["vss"])).expect("centered single");
+    assert_eq!(
+        stats,
+        Centered {
+            moved: 1,
+            skipped_large: 0,
+            tie_broken: 0,
+            skipped_ties: 0,
+        }
+    );
+    let single_caps = node_pair_caps(&single);
+    assert!(!single_caps.contains_key(&floating::pair("tail.t0", "clk")));
+    assert!(!single_caps.contains_key(&floating::pair("tail.n0", "clk")));
+    assert!(!single_caps.contains_key(&floating::pair("tail.n2", "clk")));
+    assert!(
+        (single_caps[&floating::pair("tail.n1", "clk")] - 12e-15).abs() < 1e-24,
+        "all 12 fF must land on unique centre tail.n1"
+    );
+
+    // +0.050 %: within 0.1 % -> symmetric 3-way split.
+    let (split, split_stats) = center(&netlist(0.1), &kept(&["vss"])).expect("centered split");
+    assert_eq!(split_stats.moved, 1);
+    let split_caps = node_pair_caps(&split);
+    assert!(!split_caps.contains_key(&floating::pair("tail.t0", "clk")));
+    for node in ["tail.n0", "tail.n1", "tail.n2"] {
+        assert!(
+            (split_caps[&floating::pair(node, "clk")] - 4e-15).abs() < 1e-23,
+            "expected 4 fF on {node}"
+        );
+    }
+}
+
+#[test]
 fn long_equal_endpoint_chain_uses_symmetric_secondary_tie_break() {
     // On a uniform resistive chain with equal terminal weights at its two ends,
     // every subnode ties for the primary 1-median.
     // On node `i` of an N-node chain of 1 Ω resistors, the secondary score
     // `Σ_k R_eff(i, k)` is `Σ_k |i - k|`.
-    // - At N = 40 (> MAX_TIE_SET = 16), node `19 - j` (and its mirror image
-    //   `20 + j`) scores `400 + j + j²`, so the 1 % secondary band (`<= 404`)
-    //   holds exactly the four middle nodes `n018`-`n021`.
-    // - At N = 200 (even) and N = 201 (odd), the 1 % secondary band still
-    //   exceeds 16, so the tight secondary fallback narrows to the exact
-    //   midpoint pair (`n099`, `n100`) or unique centre (`n100`).
+    // - At N = 90 (> MAX_TIE_SET = 16), node `44 - j` (and its mirror image
+    //   `45 + j`) scores `2025 + j + j²`, so the 0.1 % secondary band
+    //   (`<= 2027.025`) holds exactly the four middle nodes `n043`-`n046`.
+    // - At N = 600 (even) and N = 601 (odd), the 0.1 % secondary band holds 20
+    //   and 19 nodes (> 16), so the tight secondary fallback narrows to the
+    //   exact midpoint pair (`n299`, `n300`) or unique centre (`n300`).
     for (n, expected) in [
-        (40usize, &["ch.n018", "ch.n019", "ch.n020", "ch.n021"][..]),
-        (200, &["ch.n099", "ch.n100"][..]),
-        (201, &["ch.n100"][..]),
+        (90usize, &["ch.n043", "ch.n044", "ch.n045", "ch.n046"][..]),
+        (600, &["ch.n299", "ch.n300"][..]),
+        (601, &["ch.n300"][..]),
     ] {
         let mut lines = vec![".subckt m clk vss".to_string()];
         lines.push("X0 clk vss ch.n000 vss nfet w=1u l=1u".to_string());

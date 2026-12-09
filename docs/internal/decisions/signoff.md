@@ -2782,28 +2782,42 @@ multi-node resistive component whose non-substrate coupling capacitors all
 attach to a single subnode, it relocates those capacitors to the component's
 electrical 1-median minimizing `Σ_j w_j R_eff(i, j)` weighted by device-terminal
 multiplicity (falling back to pre-fill substrate capacitance, then uniform node
-weights), splitting near-ties within 1 % of the minimum cost equally while
-conserving capacitance per net pair to the printed precision (nine significant
-digits). The single-attachment guard leaves the pass a clean no-op if Magic ever
-distributes coupling across multiple subnodes. To keep extraction bounded in
-time, memory, and split-card count while treating mirrored nets alike, dense
-Cholesky centering is capped at `MAX_CENTER_NODES = 1024` (~8 MiB; corpus max
-across all 59 blocks is 375 subnodes on `ota_low_offset_sky130A`'s `x`; larger
-nets stay as Magic lumped them, counted in `Centered::skipped_large` and noted
-on stderr) and near-tied medians are capped at `MAX_TIE_SET = 16` (corpus max is
-9 on `folded_cascode_gf180mcuD`'s `tail`, max split product 18; nets above 16
-primary ties narrow by the symmetric secondary unweighted `Σ R_eff` over all
-subnodes — within 1 %, then `1e-9` — and fall back symmetrically to Magic's
-lumping in `Centered::skipped_ties` if more than 16 subnodes remain
-indistinguishable, bounding any pair to at most 256 split cards). Unlike the
-2026 spreading correction — which spread coupling across every subnode
-(`2×–7.6×` more coupling cards, doubling simulation time and causing KLU fill-in
-blowup on `fd_ota`) — placing coupling at one electrical centre (with occasional
-1 % near-tie splits) adds only a small number of capacitors (`+11 %` across
-symmetric blocks), adds no extraction overhead (`32.0 -> 31.9 s` across 59
-blocks), and speeds up full-corpus post-layout simulations by 6.7 %
-(`11,448.5 -> 10,677.0 s` across 4,621 actions) while keeping `strongarm` on
-`sky130A` in the same 5 µV threshold bracket across shipped taps-only
+weights), splitting near-ties within `REL_TOL = 0.1 %` (`0.001`) of the minimum
+cost equally while conserving capacitance per net pair to the printed precision
+(nine significant digits). The `0.1 %` tie tolerance replaces step 21's initial
+`1 %` after interleaved `--jobs=1` measurements on `fd_ota` and the corpus
+showed `1 %` grabbing false near-ties on unique-centre nets (`folded_cascode`
+`tail` `12 -> 1`, `resistor_preamp` `tail` `6 -> 1`, `fd_ota` `gf180mcuD` `tail`
+`3 -> 1` and `nbias` `2 -> 1`, `fd_ota` `sky130A` `cmfb` `9 -> 3` and `tail`
+`8 -> 3`), inflating cross-net coupling cards (`+523` on `fd_ota` `sky130A`) and
+KLU LU fill-in; tightening to `0.1 %` removes 79 % of the extra corpus cards,
+cuts `fd_ota` `sky130A`'s 7-shuffle mean KLU fill-in by 24 % (`312k -> 237k`,
+2-deck transient `147.4 -> 79.6 s`), and restores `folded_cascode`
+(`1.05× -> 1.01×`). A tighter tolerance (`<= 0.05 %`) or narrowing tie sets
+below 3 is not safe: on `fd_ota` `sky130A`, mirrored nets `na` and `nb` tie
+their third median subnode at `+0.008 %` and `+0.053 %`, so `<= 0.05 %` splits
+them asymmetrically (`23.6–35.5 Ω` coupling-placement mismatch and a failing
+symmetry test). The single-attachment guard leaves the pass a clean no-op if
+Magic ever distributes coupling across multiple subnodes. To keep extraction
+bounded in time, memory, and split-card count while treating mirrored nets
+alike, dense Cholesky centering is capped at `MAX_CENTER_NODES = 1024` (~8 MiB;
+corpus max across all 59 blocks is 375 subnodes on `ota_low_offset_sky130A`'s
+`x`; larger nets stay as Magic lumped them, counted in `Centered::skipped_large`
+and noted on stderr) and near-tied medians are capped at `MAX_TIE_SET = 16` (at
+`REL_TOL = 0.1 %`, corpus max is 2 across the 59 main-branch blocks and 3 on
+`fd_ota` `sky130A`; nets above 16 primary ties narrow by the symmetric secondary
+unweighted `Σ R_eff` over all subnodes — within `0.1 %`, then `1e-9` — and fall
+back symmetrically to Magic's lumping in `Centered::skipped_ties` if more than
+16 subnodes remain indistinguishable, bounding any pair to at most 256 split
+cards). Unlike the 2026 spreading correction — which spread coupling across
+every subnode (`2×–7.6×` more coupling cards, doubling simulation time and
+causing KLU fill-in blowup on `fd_ota`) — placing coupling at one electrical
+centre (with `0.1 %` near-tie splits) adds minimal cards (`+3.3 %` across
+symmetric blocks + `fd_ota`, `+0` on `strongarm` `sky130A`), adds no extraction
+overhead, keeps fair interleaved `--jobs=1` corpus CPU time flat (the initial
+`1 %` pass was `1.002×` across 23 blocks / 67 decks, `101.84 -> 102.08 s`,
+against the earlier noisy `-6.7 %` summed action figure), and keeps `strongarm`
+on `sky130A` in the exact same 5 µV threshold bracket across shipped taps-only
 (`diff = 1, tap = 0`), step 16's all-active-layer prototype
 (`diff = 0, tap = 0`, which flipped Magic's `tail` `capsnode` and, before step
 21, moved the worst-corner upper threshold by 544 µV and the `fs -40 °C`
@@ -2825,7 +2839,14 @@ every net (KLU fill-in blowup); deterministic tie-breaking on `max rn_area`
 differences); pre-fill `C_sub` weighting for the 1-median (worse symmetry on
 `preamp` and `resistor_preamp` `tail`, and asymmetric tie-set cardinalities on
 `strongarm` `M1.d`/`M10.d`); giving the 9-digit rounding remainder of an `n`-way
-split to the last card (would break exact symmetry across equal branches).
+split to the last card (would break exact symmetry across equal branches);
+keeping `REL_TOL = 1 %` (grabbed false near-ties on unique-centre nets and grew
+cross-net coupling cards and `fd_ota` `sky130A` KLU fill-in); tightening
+`REL_TOL <= 0.05 %` or capping tie sets at `<= 2` (broke `fd_ota` `sky130A`
+`na`/`nb` symmetry); centering after `floating::eliminate` (plain
+post-elimination left fill-induced substrate capacitance asymmetric on
+`ota_sky130A`, and relocating fill-substrate deltas only dropped small intra-net
+cliques while worsening `fd_ota` `sky130A` KLU fill-in).
 
 **A pin's nodes in its net's resistor network are within their tiles.** A pin
 that covers more than one of Magic's tiles of its layer, as a strap does where a
