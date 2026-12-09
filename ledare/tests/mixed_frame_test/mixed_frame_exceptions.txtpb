@@ -1,0 +1,140 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "fill_mirrored"
+target: "fill_plain"
+target: "one_frame"
+target: "ring"
+target: "runs_apart"
+target: "side_by_side"
+target: "taps_nmos"
+target: "taps_pmos"
+target: "taps_wells"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of mixed frames, which simulates nothing: it has no spec, "
+       "and so no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "one_frame"
+  why: "each inverter's devices stand alone in their rows, a source at an "
+       "end, where the rows could butt a tap; the source is tied to its body "
+       "by its rail instead, as the sign-off tests' inverter draws it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "fill_mirrored"
+  why: "each pair's row stands alone, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "own instead, as the thick-oxide fixtures' pairs draw them"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
+  item { name: "MN4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "fill_plain"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the thick-oxide fixtures draw it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "ring"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the thick-oxide fixtures draw it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "runs_apart"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the thick-oxide fixtures draw it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "side_by_side"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the thick-oxide fixtures draw it"
+  item { name: "MN1" }
+  item { name: "MP2" }
+  item { name: "MP3" }
+  item { name: "MP4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "taps_nmos"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the thick-oxide fixtures draw it"
+  item { name: "MN1" }
+  item { name: "MN2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "taps_pmos"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the thick-oxide fixtures draw it"
+  item { name: "MN2" }
+  item { name: "MP1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "taps_wells"
+  why: "each device stands alone in its row, a source at an end, where the "
+       "rows could butt a tap; its source is tied to its body by its rail "
+       "instead, as the thick-oxide fixtures draw it"
+  item { name: "MN3" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "guard_rings"
+  pdk: "gf180mcuD"
+  target: "ring"
+  why: "a fixture of a guard ring in a mixed frame as the rows draw it, "
+       "which the block would widen for 14.3.4 item 4"
+  item { name: "ring_top: bottom width" }
+  item { name: "ring_top: left width" }
+  item { name: "ring_top: right width" }
+}

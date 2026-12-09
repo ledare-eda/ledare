@@ -5,7 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -22,6 +22,11 @@ package(
 # after layout and its whole sign-off: the first ngspice run of a thick-oxide
 # device, and the first layout whose voltages, tap distance, device sizes, hot
 # carriers and stress estimate read `thick_oxide`.
+
+_SPECIMENS = [
+    "pass_gate",
+    "pass_gate_one_frame",
+]
 
 proto_library(
     name = "pass_gate_proto",
@@ -53,13 +58,21 @@ ledare_verification(
     ],
 )
 
+ledare_exceptions(
+    name = "specimen_exceptions",
+    src = "pass_gate_exceptions.txtpb",
+    targets = [":" + name for name in _SPECIMENS],
+)
+
 # Each class at its least length, so that the hot carrier check holds
 # every device; each single finger, the switch's 6 V devices wider than
 # the core inverter's, as its NMOS conducts little at the input's level.
-fixture_block(
-    name = "pass_gate",
-    exceptions = "pass_gate_exceptions.txtpb",
-    layout = "pass_gate.stk",
+# pass_gate draws each class in a frame of its own (step 5), and
+# pass_gate_one_frame both in one frame (step 6).
+[fixture_block(
+    name = name,
+    exceptions = ":specimen_exceptions",
+    layout = name + ".stk",
     parameters = {"gf180mcuD": {
         "driver_n": {
             "l": {"um": 0.28},
@@ -98,7 +111,7 @@ fixture_block(
     schematic = "pass_gate.schi.star",
     verification = ":pass_gate_verification",
     deps = [":pass_gate_py_pb2"],
-)
+) for name in _SPECIMENS]
 
 # What step 5 asks of the specimen's machine-readable reports: each hazard
 # whose figure varies by class holds its 6 V devices to `thick_oxide`'s
@@ -106,8 +119,9 @@ fixture_block(
 # descriptor and estimates give them, and the narrow poly holds both to its
 # one figure (class_figures_test.py), with witness runs of the sign-off and
 # narrow-poly programs on the specimen's cells and circuit for the hazards
-# whose built reports emit no failing or current-carrying item. Small: it
-# reads built files and runs the programs on one cell in under a second.
+# whose built reports emit no failing or current-carrying item, of each form
+# of the specimen. Small: it reads built files and runs the programs on one
+# cell in under a second.
 _GF180 = PDK_TARGETS["gf180mcuD"]
 
 _ESTIMATES = "//pdks/gf180mcuD:gf180mcuD_estimates_all_binpb"
@@ -116,16 +130,16 @@ _SIGNOFF = "//ledare/toolbox/signoff/program:signoff"
 
 _NARROW_POLY = "//ledare/toolbox/signoff/poly_currents:narrow_poly_report_program"
 
-py_test(
-    name = "class_figures_test",
+[py_test(
+    name = test,
     size = "small",
     srcs = ["class_figures_test.py"],
     data = [
-        ":pass_gate_block_under_test_files",
-        ":pass_gate_gf180mcuD_cells.binpb",
-        ":pass_gate_gf180mcuD_circuit.binpb",
-        ":pass_gate_gf180mcuD_postlayout_report",
-        ":pass_gate_gf180mcuD_signoff_reports",
+        ":%s_block_under_test_files" % specimen,
+        ":%s_gf180mcuD_cells.binpb" % specimen,
+        ":%s_gf180mcuD_circuit.binpb" % specimen,
+        ":%s_gf180mcuD_postlayout_report" % specimen,
+        ":%s_gf180mcuD_signoff_reports" % specimen,
         _ESTIMATES,
         _GF180.answers["pool"],
         _GF180.descriptor_binpb,
@@ -137,19 +151,21 @@ py_test(
     ],
     env = {
         "BINS": "$(rlocationpath %s)" % _GF180.model_bins_binpb,
-        "BLOCKS_UNDER_TEST": "$(rlocationpaths :pass_gate_block_under_test_files)",
-        "CELLS": "$(rlocationpath :pass_gate_gf180mcuD_cells.binpb)",
-        "CIRCUIT": "$(rlocationpath :pass_gate_gf180mcuD_circuit.binpb)",
+        "BLOCKS_UNDER_TEST": "$(rlocationpaths :%s_block_under_test_files)" % specimen,
+        "CELLS": "$(rlocationpath :%s_gf180mcuD_cells.binpb)" % specimen,
+        "CIRCUIT": "$(rlocationpath :%s_gf180mcuD_circuit.binpb)" % specimen,
         "CONFIG": "$(rlocationpath %s)" % _GF180.signoff_tool_config,
         "DESCRIPTOR": "$(rlocationpath %s)" % _GF180.descriptor_binpb,
         "ESTIMATES": "$(rlocationpath %s)" % _ESTIMATES,
         "NARROW_POLY": "$(rlocationpath %s)" % _NARROW_POLY,
         "NARROW_POLY_CONFIG": "$(rlocationpath %s)" % _GF180.narrow_poly_config,
         "POOL_ANSWERS": "$(rlocationpath %s)" % _GF180.answers["pool"],
-        "POSTLAYOUT": "$(rlocationpath :pass_gate_gf180mcuD_postlayout_report)",
-        "REPORTS": "$(rlocationpaths :pass_gate_gf180mcuD_signoff_reports)",
+        "POSTLAYOUT": "$(rlocationpath :%s_gf180mcuD_postlayout_report)" % specimen,
+        "REPORTS": "$(rlocationpaths :%s_gf180mcuD_signoff_reports)" % specimen,
         "SIGNOFF": "$(rlocationpath %s)" % _SIGNOFF,
+        "SPECIMEN": specimen,
     },
+    main = "class_figures_test.py",
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -167,6 +183,9 @@ py_test(
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
-)
+) for test, specimen in [
+    ("class_figures_test", "pass_gate"),
+    ("class_figures_one_frame_test", "pass_gate_one_frame"),
+]]
 
 license_check(name = "license_query")

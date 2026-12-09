@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Holds the specimen that mixes classes, pass_gate, to what step 5 of
-docs/proposals/mosfet_classes.md asks of its machine-readable reports: for
+"""Holds the specimen that mixes classes, pass_gate, in each of its forms, to
+what step 5 of docs/proposals/mosfet_classes.md asks of its machine-readable reports: for
 each hazard whose figure varies by class, its 6 V devices (`thick_oxide`,
 MN1 and MP1) are held to their class's figure and its 3.3 V devices
 (`core`, MN2 and MP2) to theirs, each figure read here from the PDK
@@ -34,7 +34,7 @@ one device of the tap distance and none of the device sizes. Likewise, pure
 MOSFET gates carry no DC current in the specimen's own operating points, so
 its narrow-poly report records no measured net. Witness runs of the build's
 own programs on the specimen's own cells and circuit exercise every device
-and frame directly:
+directly:
 - scaled tap distances (a thousandth of the PDK's) so every device reports
   its class's tap-distance rule;
 - two selective model-bin runs (one rejecting only `thick_oxide` cells and
@@ -42,7 +42,11 @@ and frame directly:
   fallback fails;
 - a narrow-poly run with DC gate current through a core poly run (`en`,
   outside Dualgate) and a thick-oxide poly run (`enb`, inside Dualgate),
-  verifying both frames are measured against the same 0.36 um limit.
+  verifying both classes' poly is measured against the same 0.36 um limit.
+
+Each form of the specimen draws the same circuit: pass_gate, each class in a
+frame of its own (step 5), and pass_gate_one_frame, both in one frame (step 6),
+which the environment names by SPECIMEN.
 
 Usage: class_figures_test.py, with the files that its target gives in the
 environment.
@@ -74,6 +78,9 @@ from ledare.spec.dut import dut_pb2
 
 THICK = "thick_oxide"
 CORE = "core"
+
+# The form of the specimen under test, the name of its block.
+SPECIMEN = os.environ["SPECIMEN"]
 
 # The witness run's tap distances, a thousandth of the PDK's, so that every
 # device falls short of them and its finding records its class's figure.
@@ -187,7 +194,7 @@ class ClassFiguresTest(unittest.TestCase):
             circuit_pb2.Package.FromString(_file("CIRCUIT").read_bytes())
         )
         cls.signoff = report_pb2.SignoffReport.FromString(
-            _among("REPORTS", "pass_gate_gf180mcuD_signoff_report.binpb").read_bytes()
+            _among("REPORTS", f"{SPECIMEN}_gf180mcuD_signoff_report.binpb").read_bytes()
         )
         thick_cells = {m.cell for m in cls.mosfets.values() if m.device_class == THICK}
         core_cells = {m.cell for m in cls.mosfets.values() if m.device_class == CORE}
@@ -248,7 +255,9 @@ class ClassFiguresTest(unittest.TestCase):
 
     def test_voltages(self) -> None:
         report = voltages_report_pb2.VoltagesReport.FromString(
-            _among("REPORTS", "pass_gate_gf180mcuD_voltages_report.binpb").read_bytes()
+            _among(
+                "REPORTS", f"{SPECIMEN}_gf180mcuD_voltages_report.binpb"
+            ).read_bytes()
         )
         self.assertEqual("", report.error)
         self.assertEqual("", report.unchecked)
@@ -422,7 +431,7 @@ class ClassFiguresTest(unittest.TestCase):
     def test_hot_carriers(self) -> None:
         report = hot_carriers_report_pb2.HotCarriersReport.FromString(
             _among(
-                "REPORTS", "pass_gate_gf180mcuD_hot_carriers_report.binpb"
+                "REPORTS", f"{SPECIMEN}_gf180mcuD_hot_carriers_report.binpb"
             ).read_bytes()
         )
         self.assertEqual("", report.error)
@@ -541,7 +550,7 @@ class ClassFiguresTest(unittest.TestCase):
     def test_narrow_poly(self) -> None:
         report = poly_currents_report_pb2.PolyCurrentsReport.FromString(
             _among(
-                "REPORTS", "pass_gate_gf180mcuD_narrow_poly_report.binpb"
+                "REPORTS", f"{SPECIMEN}_gf180mcuD_narrow_poly_report.binpb"
             ).read_bytes()
         )
         self.assertEqual("", report.error)
@@ -560,7 +569,7 @@ class ClassFiguresTest(unittest.TestCase):
         shared_limit_um = multiple * report.least_um
         marked_limit_um = multiple * marked.min_width_nm / 1000
         self.assertGreater(marked_limit_um, shared_limit_um)
-        # The cell's poly, which the check counts whole, both frames' gates:
+        # The cell's poly, which the check counts whole, both classes' gates:
         # under the Dualgate band and outside it.
         library = cell_pb2.Library.FromString(_file("CELLS").read_bytes())
         (top,) = [c for c in library.cells if c.name == library.top]
@@ -692,9 +701,9 @@ def _witness(
 
 def _narrow_poly_witness() -> poly_currents_report_pb2.PolyCurrentsReport:
     """Run `narrow_poly_report_program` on the specimen's real cells and
-    circuit with synthetic DC gate currents in both frames: `MN2.g` on `en`
-    (core frame, outside Dualgate) and `MP1.g` on `enb` (thick-oxide frame,
-    inside Dualgate, balanced by `MP2.d`/`MP2.s`)."""
+    circuit with synthetic DC gate currents through both classes' gates:
+    `MN2.g` on `en` (a core device, outside Dualgate) and `MP1.g` on `enb` (a
+    thick-oxide device, inside Dualgate, balanced by `MP2.d`/`MP2.s`)."""
     circuit = circuit_pb2.Package.FromString(_file("CIRCUIT").read_bytes())
     condition = "tt, passives typical, 125 \u00b0C, vdd 3.3 V"
     readings = readings_pb2.PoolReadings(
@@ -765,7 +774,7 @@ def _narrow_poly_witness() -> poly_currents_report_pb2.PolyCurrentsReport:
                 "--pdk=gf180mcuD",
                 f"--descriptor={_file('DESCRIPTOR')}",
                 f"--config={_file('NARROW_POLY_CONFIG')}",
-                "--block=//ledare/tests/thick_oxide_specimen_test:pass_gate",
+                f"--block=//ledare/tests/thick_oxide_specimen_test:{SPECIMEN}",
                 f"--readings={readings_path}",
                 f"--pool-answers={_file('POOL_ANSWERS')}",
                 f"--report={report_path}",

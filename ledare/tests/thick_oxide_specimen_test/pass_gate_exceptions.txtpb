@@ -11,6 +11,7 @@
 # figures: the figure below is the core class's alone.
 
 target: "pass_gate"
+target: "pass_gate_one_frame"
 
 # The logic blocks' own figure for their core devices' transients, which
 # holds enb's kick past a rail as en switches the inverter: 1.005 of the DC

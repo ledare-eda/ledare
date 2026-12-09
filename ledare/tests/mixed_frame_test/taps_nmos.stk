@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Thick NMOS, vss taps, core NMOS in one frame, with no gap stated: the taps stand under no
+    marker, the band's bottom edge DV.3's 0.24 um above them, and the core row at the 3.3 V figures
+    below them.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos1, vss, nmos2),
+                right_end(nmos1, vss, nmos2),
+            ],
+            rows = [
+                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "left", pin = True)),
+                nmos1 := row(
+                    "MN1",
+                    below = [
+                        t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(nmos1, "vss"), contacts(nmos2, "vss"), pin = True),
+                nmos2 := row(
+                    "MN2",
+                    above = [
+                        t_y2 := track(wire("y2", contacts(nmos2, "y2"), to = "right", pin = True)),
+                    ],
+                    sd = "up",
+                ),
+                t_a2 := track(wire("a2", gate(nmos2, "a2"), to = "left", pin = True)),
+            ],
+        ),
+    ],
+)

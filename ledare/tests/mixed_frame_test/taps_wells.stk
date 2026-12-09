@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Thick PMOS, vdd taps, vss taps, core PMOS, vdd taps in one frame, with no gap stated: two wells,
+    each with its taps, the upper taps under the band with the thick PMOS in their well, the vss
+    taps and the lower vdd taps under no marker, and the core well NW.2b's 1.7 um from the thick
+    one. A core NMOS below the lower well's taps stands on taps of its own.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vdd_col := column("vdd"),
+                vss_col := column("vss"),
+                left_end(pmos1, vdd1, vss, pmos2, vdd2, nmos3, vss2),
+                right_end(pmos1, vdd1, vss, pmos2, vdd2, nmos3, vss2),
+            ],
+            rows = [
+                t_a1 := track(wire("a1", gate(pmos1, "a1"), to = "left", pin = True)),
+                pmos1 := row(
+                    "MP1",
+                    below = [
+                        t_y1 := track(wire("y1", contacts(pmos1, "y1"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vdd1 := rail("vdd", contacts(pmos1, "vdd"), vdd_col),
+                vss := rail("vss", vss_col, pin = True),
+                t_a2 := track(wire("a2", gate(pmos2, "a2"), to = "left", pin = True)),
+                pmos2 := row(
+                    "MP2",
+                    above = [
+                        t_y2 := track(wire("y2", contacts(pmos2, "y2"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vdd2 := rail("vdd", contacts(pmos2, "vdd"), vdd_col, pin = True),
+                t_a3 := track(wire("a3", gate(nmos3, "a3"), to = "left", pin = True)),
+                nmos3 := row(
+                    "MN3",
+                    below = [
+                        t_y3 := track(wire("y3", contacts(nmos3, "y3"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vss2 := rail("vss", contacts(nmos3, "vss"), vss_col),
+            ],
+        ),
+    ],
+)

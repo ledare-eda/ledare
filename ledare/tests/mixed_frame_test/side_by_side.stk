@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A mixed frame, a thick NMOS on the substrate's taps above a core PMOS of four fingers on its
+    well's taps, between a frame of a core PMOS on its left and one of a thick PMOS on its right,
+    with no gap stated, their well's rails strapped on m2: each frame stands at the largest need of
+    its facing pairs, each shape read by its own view. The mixed frame's core well, wider than its
+    band, stands NW.2b's 3.3 V 1.4 um from the core frame's well, where one view for the frame would
+    ask the 6 V 1.7 um, and the thick frame's well 1.7 um from it. The mixed frame's wires leave it
+    on the right, so that none stands between its core row and the core frame.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pmos4, vdd4),
+                right_end(pmos4, vdd4),
+            ],
+            rows = [
+                t_a4 := track(wire("a4", gate(pmos4, "a4"), to = "left", pin = True)),
+                pmos4 := row(
+                    "MP4",
+                    below = [
+                        t_y4 := track(wire("y4", contacts(pmos4, "y4"), to = "left", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vdd4 := rail("vdd", contacts(pmos4, "vdd"), pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(vss, nmos1, pmos2, vdd),
+                right_end(vss, nmos1, pmos2, vdd),
+            ],
+            rows = [
+                vss := rail("vss", contacts(nmos1, "vss"), pin = True),
+                nmos1 := row(
+                    "MN1",
+                    below = [
+                        t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "right", pin = True)),
+                    ],
+                    sd = "up",
+                ),
+                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "right", pin = True)),
+                t_a2 := track(wire("a2", gate(pmos2, "a2"), to = "right", pin = True)),
+                pmos2 := row(
+                    "MP2",
+                    below = [
+                        t_y2 := track(wire("y2", contacts(pmos2, "y2"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vdd := rail("vdd", contacts(pmos2, "vdd")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(pmos3, vdd3),
+                right_end(pmos3, vdd3),
+            ],
+            rows = [
+                t_a3 := track(wire("a3", gate(pmos3, "a3"), to = "right", pin = True)),
+                pmos3 := row(
+                    "MP3",
+                    below = [
+                        t_y3 := track(wire("y3", contacts(pmos3, "y3"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vdd3 := rail("vdd", contacts(pmos3, "vdd")),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vdd", vdd4, vdd, layer = "m2"),
+        strap("vdd", vdd, vdd3, layer = "m2"),
+    ],
+)

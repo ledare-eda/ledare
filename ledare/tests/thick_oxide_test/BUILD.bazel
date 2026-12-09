@@ -78,10 +78,11 @@ ledare_exceptions(
 ]
 
 # The guidelines deck's outputs that the fixtures may report, as every core
-# layout does (guidelines.py).
+# layout does (guidelines.py), here and in the mixed frames' fixtures.
 py_library(
     name = "guidelines",
     srcs = ["guidelines.py"],
+    visibility = ["//ledare/tests/mixed_frame_test:__pkg__"],
 )
 
 # What step 4 asks of the fixtures beyond their own tests, read of their
