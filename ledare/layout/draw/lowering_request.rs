@@ -165,7 +165,7 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
         );
     }
     // Of a mixed frame's shapes that no row owns, the rows whose views
-    // each is read by (proposals/mosfet_classes.md, "Step 6 design").
+    // each is read by (proposals/done/mosfet_classes.md, "Step 6 design").
     let mut viewed: Ordered<ShapeKey, Vec<String>> = Ordered::default();
     for v in &rows.viewed {
         viewed.set(ShapeKey::of(&shape_at(v.shape)), v.rows.clone());

@@ -100,7 +100,7 @@ pub fn drawing(tech: &Tech, placed: &[Stacked]) -> Result<Drawing> {
 
 /// [`drawing`], its n-wells `wells`: of a mixed frame, every piece of its
 /// connected wells, a ring around a ring's annulus among them
-/// (proposals/mosfet_classes.md, "Step 6 design").
+/// (proposals/done/mosfet_classes.md, "Step 6 design").
 pub fn drawing_of(placed: &[Stacked], wells: Vec<Rect>) -> Result<Drawing> {
     let rows: Vec<&mos::Row> = placed
         .iter()

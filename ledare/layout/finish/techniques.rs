@@ -625,7 +625,7 @@ const KEEP: &str = ".";
 /// `figures` gives a diffusion end's length past its gate and poly's space to
 /// diffusion of a row whose first device is of the class that it is given,
 /// read once the rows' bands are found, each row by its own class's, as a
-/// frame may hold rows of several (proposals/mosfet_classes.md, "Step 6
+/// frame may hold rows of several (proposals/done/mosfet_classes.md, "Step 6
 /// design"); what they refuse is refused.
 pub fn unmarked_sharing<E>(
     shapes: &[Shape<'_>],

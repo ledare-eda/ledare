@@ -246,7 +246,7 @@ pub fn native_problems(
             drawable = false;
         }
     }
-    // A frame may hold rows of several classes (proposals/mosfet_classes.md,
+    // A frame may hold rows of several classes (proposals/done/mosfet_classes.md,
     // step 6), but no passive row or row of cells beside a transistor of a
     // class with markers: the first such class names the frame's.
     let marked = transistors.iter().find_map(|&(_, row)| {
@@ -1096,7 +1096,7 @@ fn ring_spans(rows: &[CellRow]) -> Vec<(&str, usize, usize, &str)> {
 }
 
 /// The rows' units, top down, each by its first row and its last
-/// (proposals/mosfet_classes.md, "Step 6 design", rule 1): each ring that
+/// (proposals/done/mosfet_classes.md, "Step 6 design", rule 1): each ring that
 /// no other ring surrounds, from its top tap row to its bottom, a ring
 /// around a ring with the ring that it surrounds; every other row alone.
 pub fn units(rows: &[CellRow]) -> Vec<(usize, usize)> {
@@ -1127,7 +1127,7 @@ pub fn units(rows: &[CellRow]) -> Vec<(usize, usize)> {
 /// first rows, None for a row outside wells: a run of consecutive rows in
 /// wells, which each of `breaks` ends, and the two runs that hold the top
 /// and the bottom tap rows of a ring of a well's taps around a ring, whose
-/// annulus joins them, one (proposals/mosfet_classes.md, "Step 6 design").
+/// annulus joins them, one (proposals/done/mosfet_classes.md, "Step 6 design").
 pub fn connected_wells(
     rows: &[CellRow],
     kinds: &[&str],
@@ -1203,7 +1203,7 @@ fn first_device<'a>(
 }
 
 /// The MOSFET markers over each row of `rows`, sorted, top down, as rules 1
-/// to 4 of proposals/mosfet_classes.md's "Step 6 design" give them, for
+/// to 4 of proposals/done/mosfet_classes.md's "Step 6 design" give them, for
 /// rows that the rows' checks pass: a unit of transistors stands under its
 /// class's markers; a tap row outside rings under those that the nearest
 /// units of transistors above it and below it both stand under, or under
@@ -1260,7 +1260,7 @@ pub fn row_markers(
 }
 
 /// The problems of the rows' classes within a frame
-/// (proposals/mosfet_classes.md, "Step 6 design"): a ring around no row of
+/// (proposals/done/mosfet_classes.md, "Step 6 design"): a ring around no row of
 /// transistors, which leaves its columns no row to stand beside; a ring
 /// around rows of two classes, whose rows are one unit under one class's
 /// markers; and two units of transistors of one connected well under

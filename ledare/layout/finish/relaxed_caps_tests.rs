@@ -1348,7 +1348,7 @@ fn marked_end_cap_lowering_poly_diff_space_sees_unmarked_diff_within_base_space(
 }
 
 /// Core gates of p and q, mirror images, in a frame whose thick-oxide run's
-/// Dualgate band stands below q's free end (proposals/mosfet_classes.md,
+/// Dualgate band stands below q's free end (proposals/done/mosfet_classes.md,
 /// "Step 6 design"): clear of the band, both caps are lengthened, mirrored;
 /// with the band within its space to poly of q's lengthened cap alone, the
 /// mirror group is declined whole, p's cap for its image's, and neither is

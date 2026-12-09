@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Holds gf180mcuD's mixed-frame fixtures, as their blocks drew, filled and
-checked them, to what step 6 of docs/proposals/mosfet_classes.md asks of
+checked them, to what step 6 of docs/proposals/done/mosfet_classes.md asks of
 them beyond passing their own tests: every deck's report has no rule's
 violation and no guideline's finding but the cut-enclosure ones that every
 core layout has (thick_oxide_test's guidelines.py); each 6 V gate stands

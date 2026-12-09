@@ -967,7 +967,7 @@ fn mos_markers_and_classes(
         // bands, and its n-wells too where it keeps its PMOS in wells of their
         // own: a well that a marker without own wells shares with rows
         // outside its run crosses its band, and is neither inside nor outside
-        // it (proposals/mosfet_classes.md, "Step 6 design").
+        // it (proposals/done/mosfet_classes.md, "Step 6 design").
         for req in CONTRIBUTOR_LAYERS {
             if req == "nwell" && !marker.own_wells {
                 continue;

@@ -70,7 +70,7 @@ pub struct Frame<'a> {
     /// resolves to base rules, which are also the marker-free class's rules).
     pub device_class: Option<&'a str>,
     /// Of a frame whose rows stand under two sets of MOSFET markers or more,
-    /// what gives each shape its views (proposals/mosfet_classes.md, "Step 6
+    /// what gives each shape its views (proposals/done/mosfet_classes.md, "Step 6
     /// design"); None of any other frame, whose shapes read its class's.
     pub mixed: Option<MixedViews<'a>>,
 }
@@ -86,7 +86,7 @@ pub struct MixedViews<'a> {
 }
 
 /// A frame's views and each of its shapes' views, by their indices among
-/// them (proposals/mosfet_classes.md, "Step 6 design"). A frame of one
+/// them (proposals/done/mosfet_classes.md, "Step 6 design"). A frame of one
 /// class reads its class's view for every shape. A mixed frame's views are
 /// the base view first and then each set of markers' over its rows; a
 /// shape on diffusion, taps or poly that a row owns reads the view under
@@ -177,7 +177,7 @@ pub fn frame_layer_space(
 /// by the views `right`: between two non-marker layers the largest of
 /// `layer_space` under each of them, every figure read under each distinct
 /// view, never the view under the union of their markers, which a marker's
-/// figure below the base can leave short (proposals/mosfet_classes.md,
+/// figure below the base can leave short (proposals/done/mosfet_classes.md,
 /// "Step 6 design").
 pub fn frame_layer_space_by(
     tech: &Tech,

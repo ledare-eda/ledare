@@ -876,7 +876,7 @@ fn between_frames<S: Solver + Clone>(
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
     let own = || placed.rows.iter().filter(|r| r.frame == frame.name);
     // A mixed frame's rows' markers and its unowned shapes' rows, as the
-    // placement gives them (proposals/mosfet_classes.md, "Step 6 design").
+    // placement gives them (proposals/done/mosfet_classes.md, "Step 6 design").
     let mixed = own()
         .any(|r| !r.markers.is_empty())
         .then(|| rows_facing::MixedViews {
@@ -1252,7 +1252,7 @@ fn within_reach(
     // (`frame_views`), the base view among them only for a shape under no
     // marker or of a layer that no marker changes, as its shapes' spaces
     // reach no further than the largest of them
-    // (proposals/mosfet_classes.md, "Step 6 design").
+    // (proposals/done/mosfet_classes.md, "Step 6 design").
     let views_of = |frame: &lowered_rows::Frame| -> Result<(Vec<Tech>, Vec<Vec<usize>>), Error> {
         Ok(rows_facing::frame_views(
             tech,

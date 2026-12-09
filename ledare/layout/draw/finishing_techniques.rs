@@ -594,7 +594,7 @@ impl Finishing<'_, '_> {
             let tech = &self.inputs.tech;
             let least = self.least_rows();
             // Each row's figures by its own class's view, as a frame may hold
-            // rows of several (proposals/mosfet_classes.md, "Step 6 design").
+            // rows of several (proposals/done/mosfet_classes.md, "Step 6 design").
             let figures = |cls: &str| -> Result<(i64, i64), Stop> {
                 let view = match cls {
                     "" => None,

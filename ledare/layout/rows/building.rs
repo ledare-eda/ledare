@@ -131,7 +131,7 @@ pub fn upright(
 }
 
 /// [`upright`], each of `rows` drawn by its own view, `views`' at its index:
-/// a mixed frame's (proposals/mosfet_classes.md, "Step 6 design"), a row
+/// a mixed frame's (proposals/done/mosfet_classes.md, "Step 6 design"), a row
 /// of transistors by its class's, a tap row by the view under its markers.
 pub fn upright_by(
     views: &[&Tech],

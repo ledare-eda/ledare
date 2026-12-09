@@ -13,7 +13,7 @@ package(
     default_testonly = True,
 )
 
-# gf180mcuD's thick-oxide fixtures (docs/proposals/mosfet_classes.md, step
+# gf180mcuD's thick-oxide fixtures (docs/proposals/done/mosfet_classes.md, step
 # 4): frames of `thick_oxide` devices that the rows draw under a Dualgate
 # band at its 6 V figures, alone, beside a core frame and beside each other,
 # with no gap stated. Each passes the foundry's DRC deck, the package's own

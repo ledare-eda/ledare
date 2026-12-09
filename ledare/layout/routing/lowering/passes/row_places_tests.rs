@@ -2418,7 +2418,7 @@ fn two_shape_frames(
     }
 }
 
-/// Every least space of `docs/proposals/mosfet_classes.md`'s "Between frames"
+/// Every least space of `docs/proposals/done/mosfet_classes.md`'s "Between frames"
 /// table (plus multi-marker `mark_a`/`mark_b`/`mark_c` lookups), checked
 /// directly through `facing`, lowering's `within_reach`, and a solve: exact at
 /// `expected`, refused 1 grid step short.
@@ -2692,7 +2692,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
 }
 
 /// A mixed frame's thick, core and thick rows, t2 over core over t1, as
-/// its request gives them (proposals/mosfet_classes.md, "Step 6 design"):
+/// its request gives them (proposals/done/mosfet_classes.md, "Step 6 design"):
 /// each row 100 nm tall, its offset its envelope's bottom; each gap's least
 /// 200 nm between the offsets, the neighbours' own rules, whatever the gaps
 /// stated; and the two bands' space, 450 nm between t1's and t2's offsets,
@@ -2784,7 +2784,7 @@ fn a_mixed_frames_bound_beyond_a_neighbour_lets_its_gaps_trade() {
 /// Two frames side by side, each of rows of diffusion, every row of the
 /// left one under `left_markers` and the right one's under mark_s, on
 /// gf180mcuD with a marker `mark_s` whose diffusion's space, 200 nm, is
-/// below the base's (proposals/mosfet_classes.md, "Step 6 design"), and
+/// below the base's (proposals/done/mosfet_classes.md, "Step 6 design"), and
 /// metal on the left frame's first row; the left frame's shapes end
 /// `from_end` nm short of 64 bits.
 fn marked_frames(left_markers: [&[&str]; 2], from_end: i64) -> (Tech, Rows) {

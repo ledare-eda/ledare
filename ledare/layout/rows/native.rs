@@ -1068,7 +1068,7 @@ fn ringed(
         // A mixed frame's ring by its class's view, and the n-well between
         // its columns and the rows beside them at its connected well's
         // figures, of whichever of the two stands in it
-        // (proposals/mosfet_classes.md, "Step 6 design").
+        // (proposals/done/mosfet_classes.md, "Step 6 design").
         let (tech, well): (&Tech, Vec<&Tech>) = match mixed {
             Some(m) => {
                 let mut well = m.well_views(top);
@@ -3465,13 +3465,13 @@ struct PreparedFrame<'r> {
     /// no marker changes a figure).
     tech: Tech,
     /// Of a frame whose rows stand under two sets of MOSFET markers or more,
-    /// each row's markers and views (proposals/mosfet_classes.md, "Step 6
+    /// each row's markers and views (proposals/done/mosfet_classes.md, "Step 6
     /// design"); None of any other frame.
     mixed: Option<MixedFrame>,
 }
 
 /// What native placement reads of a mixed frame's rows of transistors and
-/// taps, `cells`, top down (proposals/mosfet_classes.md, "Step 6 design"):
+/// taps, `cells`, top down (proposals/done/mosfet_classes.md, "Step 6 design"):
 /// each one's MOSFET markers, sorted (`checking::row_markers`); each
 /// distinct set of markers' view, in the order of their first rows; each
 /// row's view, by its index among those; and each row's connected n-well,
@@ -3568,7 +3568,7 @@ fn check_frame_widths(tech: &Tech, prepared: &PreparedFrame<'_>) -> Result<Vec<P
         let planning::Row::Mos(plan) = row else {
             continue;
         };
-        // A mixed frame's row by its own view (proposals/mosfet_classes.md,
+        // A mixed frame's row by its own view (proposals/done/mosfet_classes.md,
         // step 6).
         let tech = if prepared.mixed.is_some() {
             prepared.view(cell_index)
@@ -4002,7 +4002,7 @@ fn prepare_frame<'r>(
     };
     // A frame whose rows stand under two sets of MOSFET markers or more
     // reads each row's view; any other its class's
-    // (proposals/mosfet_classes.md, "Step 6 design").
+    // (proposals/done/mosfet_classes.md, "Step 6 design").
     let mixed = if cells.is_empty() {
         None
     } else {
@@ -4067,7 +4067,7 @@ fn stored_device_class(tech: &Tech, frame_class: Option<&str>) -> String {
     }
 }
 
-/// A mixed frame's plan of its bands and bounds (proposals/mosfet_classes.md,
+/// A mixed frame's plan of its bands and bounds (proposals/done/mosfet_classes.md,
 /// "Step 6 design"), its rows of transistors and taps bottom up: their
 /// names, rows, views, connected wells' views and indices, and markers;
 /// the stacking that holds every bound, between neighbours in their gaps
@@ -4258,7 +4258,7 @@ fn well_items(
         .collect()
 }
 
-/// A mixed frame's plan of its bands and bounds (proposals/mosfet_classes.md,
+/// A mixed frame's plan of its bands and bounds (proposals/done/mosfet_classes.md,
 /// "Step 6 design"), of `m`, its rows' markers and views, `cells` (top
 /// down), `built` (bottom up), stacked with the gaps `gaps` (bottom up),
 /// and its rings' `columns`: its wells' bounds, which need no band;
@@ -4349,7 +4349,7 @@ fn plan_mixed<'a>(
 /// every gap at its least as the lowering reads it, `Rows.least`, which
 /// no bound beyond a neighbour raises, every piece of its wells, a ring
 /// around a ring's annulus among them, as the tap distance reads them
-/// (proposals/mosfet_classes.md, "Step 6 design").
+/// (proposals/done/mosfet_classes.md, "Step 6 design").
 #[allow(clippy::too_many_arguments)]
 fn least_measured_mixed(
     given: &Given<'_>,
@@ -4732,7 +4732,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     let tech = given.tech;
     let frame = frame.as_str();
     // Each row of transistors and taps by its own view, by its index bottom
-    // up: a mixed frame's under its markers (proposals/mosfet_classes.md,
+    // up: a mixed frame's under its markers (proposals/done/mosfet_classes.md,
     // "Step 6 design"), any other frame's its class's.
     let n_cells = cells.len();
     let view_of = |k: usize| -> &Tech {
@@ -4992,7 +4992,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     // exclusions the layout merges, keep no space between them.
     let groups = fill_groups(given, rows);
     // A mixed frame's bands and bounds, planned before its rows are stacked
-    // with them (proposals/mosfet_classes.md, "Step 6 design").
+    // with them (proposals/done/mosfet_classes.md, "Step 6 design").
     let plan = match &mixed {
         Some(m) => Some(plan_mixed(given, m, &cells, &built, &reversed, &columns)?),
         None => None,
@@ -7070,7 +7070,7 @@ fn facing_frame<'a>(native: &'a Placement, bridges: &'a [Bridge]) -> placed::fac
             .collect(),
         device_class: (!native.device_class.is_empty()).then_some(native.device_class.as_str()),
         // A mixed frame's rows' markers and its unowned shapes' rows
-        // (proposals/mosfet_classes.md, "Step 6 design").
+        // (proposals/done/mosfet_classes.md, "Step 6 design").
         mixed: native.rows.iter().any(|r| !r.markers.is_empty()).then(|| {
             placed::facing::MixedViews {
                 rows: (native.rows.iter())

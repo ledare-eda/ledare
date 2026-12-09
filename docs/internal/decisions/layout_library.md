@@ -1439,6 +1439,32 @@ than two (the mirror bank's four-fold groups lost 48 end caps and 32 end pads
 that all-or-none draws); and a gate's direction from its poly's shape (a long
 channel's caps went undrawn and unchecked).
 
+**Under a MOSFET marker's band, G13's passes read each shape by the view under
+the markers that cover it, hold a gate's end cap against its own diffusion
+merged, as the deck reads it, and keep inside and outside the band by the
+marker's figures (step 3 of proposals/done/mosfet_classes.md).** `relaxed_room`,
+`relaxed_fill`, `relaxed_pads` and `relaxed_caps` read a shape by the view under
+the markers whose bands cover it (`relaxed_room::markers_covering`), and two
+shapes each by its own view, at the larger figure. A gate's end-cap strip under
+a band is held to the edge of its gate's merged diffusion that the gate crosses
+by the end cap's rule (PL.4), as far as that edge runs straight. It is held to
+the rest of that diffusion's boundary, a step's shoulder among it, and to every
+other diffusion and tap, by the view's poly space, as field poly is. Measured by
+itself against its own diffusion's pieces at the thick-oxide view's drawn 0.33
+um, no strip under a band could be drawn, though the deck reads a cap as its
+gate's continuation. A strip under no band is checked as before. Against a shape
+under a neighbouring band a strip keeps the larger of the two views' poly space,
+and the marker's space to poly from the band's edge. Inside a band no pass grows
+a shape within the marker's enclosure of its edge, and outside one none within
+the marker's space to its layer, so a core cap that G13 lengthens keeps at least
+0.24 um from a Dualgate band (a candidate that would violate that clearance is
+declined, along with its whole mirror group when mirrored). The band reserves
+the cap's growth beyond PL.4's least (rows.md, "A marker's band reaches past
+each of its run's contributors ..."). *Rejected:* the strip against the raw
+diffusion pieces (a wider finger's cap at a step would be refused for the narrow
+piece beneath it, which the deck, on the merged shapes, passes); one view under
+the union of two shapes' markers (it can ask less than one shape's own view).
+
 **The layout draws two nets' metal at Ledare's relaxed space, beyond the PDK's
 least, by default on a PDK that gives the figure, and at the least only where a
 block states `least_spaces`, as where a via's second cut fits only there.**
@@ -1498,6 +1524,18 @@ turned at the least space turned first, as it last drew it (on the folded
 cascode it changed the recovery's path, which kept 58 more connections at one
 cut, the cell 4.22 um shorter for their missing pads, in 1316 solves rather than
 266).
+
+**The relaxed figures are of the view's figures; nothing else of them changes
+(proposals/done/mosfet_classes.md, "A class's rules are a view").**
+`Tech::drawn_space`, `Tech::relaxed_space` and the other relaxed figures add the
+descriptor's percentage to the least of the `Tech` that they are asked of, a
+MOSFET class's view among them. So gf180mcuD's thick-oxide rows draw their poly
+0.33 um from diffusion where core rows draw 0.11, and `least_spaces` keeps the
+view's least, 0.30. The percentages, the figures that they relax and the
+opt-outs stay as above. No marker may change a metal's figure, so every view's
+relaxed metal spaces are the base's. *Rejected:* relaxing the base figure under
+a marker (a thick-oxide row would draw its poly 0.11 um from diffusion, below
+the view's least).
 
 **Every shape has a net, and layouts are checked by net as they are made.**
 `finish` checks that shapes connect as their nets say (shapes on one layer that

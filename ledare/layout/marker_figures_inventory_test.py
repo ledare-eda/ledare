@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Inventory of layout modules that read figures a MOSFET marker can change
-(docs/proposals/mosfet_classes.md, "A class's rules are a view").
+(docs/proposals/done/mosfet_classes.md, "A class's rules are a view").
 
 Per PDK (both the shipped descriptors and an in-memory Dualgate fixture, plus a
 synthetic marker covering every admitted field), this test lists every figure
@@ -84,7 +84,7 @@ _TECH_IMPLEMENTATION: frozenset[str] = frozenset(
 )
 
 # Every layout Rust module allowed to read a marker-changeable figure, stating
-# which view it takes (`docs/proposals/mosfet_classes.md`, "Which code takes
+# which view it takes (`docs/proposals/done/mosfet_classes.md`, "Which code takes
 # which view") and the exact read patterns it performs.
 INVENTORY: dict[str, InventoryEntry] = {
     # --- Row construction & primitives ---

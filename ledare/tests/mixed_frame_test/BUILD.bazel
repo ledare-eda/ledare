@@ -12,7 +12,7 @@ package(
     default_testonly = True,
 )
 
-# gf180mcuD's mixed-frame fixtures (docs/proposals/mosfet_classes.md, step
+# gf180mcuD's mixed-frame fixtures (docs/proposals/done/mosfet_classes.md, step
 # 6): frames whose rows mix `core` and `thick_oxide` devices, which the rows
 # draw under Dualgate bands around the thick-oxide rows' runs, with no gap
 # stated. Each passes the foundry's DRC deck, the package's own deck and its

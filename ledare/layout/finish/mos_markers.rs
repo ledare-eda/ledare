@@ -291,7 +291,7 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
         // touches a band is recorded against it for check 4. A marker with
         // own wells refuses every well that its bands don't cover. One
         // without shares wells with rows outside its runs
-        // (proposals/mosfet_classes.md, "Step 6 design"): band by band, it
+        // (proposals/done/mosfet_classes.md, "Step 6 design"): band by band, it
         // refuses a well across the band's edge only where it gives a space
         // outside it to n-wells and the well covers none of the diffusion or
         // taps that the band covers, a well of rows outside the band's run.

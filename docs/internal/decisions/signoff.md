@@ -2245,6 +2245,64 @@ knows as drawn by their own tests in a file of their own beside the test's
 arguments, `_matching_tested`, as they were (a test would get its arguments from
 two files, and the rest from its `args`).
 
+**`finish` checks the finished, merged shapes against each MOSFET marker, the
+decks' rules of it and Ledare's own spaces, in the layout's words (step 3 of
+proposals/done/mosfet_classes.md).** `mos_markers::problems` (the step
+`mos_markers` of `finish`, wherever the PDK declares a marker) finds:
+
+1. diffusion, taps or poly inside a band nearer its edge than the marker's
+   enclosure (DV.6, DV.8), naming the shape and the shortfall;
+2. diffusion, taps or poly that crosses a band's edge (DV.7, PL.9);
+3. an n-well that crosses a band's edge, which no rule of the deck names but
+   which is the band's to some of its rules and not to others (below);
+4. a non-marker shape outside a band nearer it than `Tech::marker_space` for its
+   layer, checked independently against each disjoint band component of the
+   marker that neither the shape nor (for diffusion, poly and n-well components
+   tracked by the earlier checks) its connected component overlaps;
+5. two marker layers that no `mos_classes` entry names together nearer than
+   their space, whatever they cover;
+6. a gate, poly over diffusion, under a set of markers that is no entry's;
+7. a connected n-well that holds a PMOS gate under a marker with `own_wells` and
+   one outside it (DV.9).
+
+A substrate tap, p-diffusion outside every n-well, is excepted from the first
+two, as the rules except it. Shapes are classed by their GDS layer. This is not
+membership: `finish` sees flat shapes and no class or run, so a contributor
+moved wholly beyond a band's outside space reads as core geometry. That each
+contributor stays inside its band is the placement's check and the lowering's
+bounds (rows.md, "A marker's band reaches past each of its run's contributors
+..."). Nor does `finish` check spacing between two bands of one marker layer or
+tell two bands of one run from two of two runs where an entry names both layers;
+placement, the seam table and the foundry deck (DV.2) hold those. gf180mcuD's
+thick-oxide and mixed frames, each broken by moving or cutting its band, are
+refused by this check and by the foundry's deck under the same rule
+(ledare/tests/thick_oxide_test's and mixed_frame_test's `agreement_test`).
+*Rejected:* leaving the markers to the decks alone (a broken band found only in
+DRC, in the deck's words and not the layout's).
+
+**`finish`'s check of an n-well across a MOSFET marker's band decides it band by
+band: a marker with `own_wells` refuses every such well, and one without refuses
+only a well that holds nothing that the band covers, where it gives a space to
+n-wells (proposals/done/mosfet_classes.md, "Step 6 design").**
+`mos_markers::problems`' third check handles the two kinds of markers
+differently: under a marker with `own_wells`, it checks whether the union of the
+marker's bands covers each connected n-well that overlaps them (equivalent to
+checking per band, since bands of one marker are disjoint) and refuses any well
+that crosses an edge; under a marker without `own_wells` that gives a space to
+n-wells, it checks each connected band component independently: a well that
+covers diffusion or taps under that component, whole, crosses it legitimately,
+shared with rows outside the band's run, and passes there; one that covers none
+of them, though it may clip one, is refused, "nwell ... crosses MOSFET marker m
+at ... and holds none of the diffusion under it", though it may pass at another
+band of the marker; and where the marker gives no space to n-wells no well
+across its bands concerns it. Every well across a band is still recorded against
+the bands that it overlaps, so that the check of outside spaces excuses it from
+those alone. The descriptor requires a marker's space to n-wells only with
+`own_wells` (pdks_and_tools.md, "A MOSFET marker gives a space outside it to
+n-wells only where ..."). *Rejected:* checking coverage by the union of a
+non-`own_wells` marker's bands (a well that holds one run's diffusion under one
+band and clips another band, holding nothing there, would pass).
+
 ## Post-layout specs
 
 **Post-layout specs run the same spec on the extracted netlist, with explicit
@@ -10682,27 +10740,6 @@ models); sky130A held to GF180MCU's rule as an estimate (no figure to estimate,
 and SkyWater's practice is unknown).
 
 ## The source's distance to its taps
-
-**`finish`'s check of an n-well across a MOSFET marker's band decides it band by
-band: a marker with `own_wells` refuses every such well, and one without refuses
-only a well that holds nothing that the band covers, where it gives a space to
-n-wells (proposals/mosfet_classes.md, "Step 6 design").**
-`mos_markers::problems`' third check takes each connected component of a
-marker's bands that a connected n-well touches and isn't covered by. Under a
-marker with `own_wells` the well is refused there, as before; bands of one such
-marker are disjoint, so the two readings agree. Under one without, a well that
-covers diffusion or taps under that component, whole, crosses it legitimately,
-shared with rows outside the band's run, and passes there; one that covers none
-of them, though it may clip one, is refused, "nwell ... crosses MOSFET marker m
-at ... and holds none of the diffusion under it", though it may pass at another
-band of the marker; and where the marker gives no space to n-wells no well
-across its bands concerns it. Every well across a band is still recorded against
-the bands that it touches, so that the check of outside spaces excuses it from
-those alone. The descriptor requires a marker's space to n-wells only with
-`own_wells` (pdks_and_tools.md, "A MOSFET marker gives a space outside it to
-n-wells only where ..."). *Rejected:* asking whether the union of a marker's
-bands covers the well (a well that holds one run's diffusion under one band and
-clips another band, holding nothing there, would pass).
 
 **A source off its body stands no further from the nearest tap of its region
 than the rows stack a tap row beside its row: the check reads the block's own
