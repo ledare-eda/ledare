@@ -2257,7 +2257,8 @@ proposals/done/mosfet_classes.md).** `mos_markers::problems` (the step
    which is the band's to some of its rules and not to others (below);
 4. a non-marker shape outside a band nearer it than `Tech::marker_space` for its
    layer, checked independently against each disjoint band component of the
-   marker that the shape does not touch;
+   marker that neither the shape nor (for diffusion, poly and n-well components
+   tracked by the earlier checks) its connected component overlaps;
 5. two marker layers that no `mos_classes` entry names together nearer than
    their space, whatever they cover;
 6. a gate, poly over diffusion, under a set of markers that is no entry's;
@@ -2285,7 +2286,7 @@ only a well that holds nothing that the band covers, where it gives a space to
 n-wells (proposals/done/mosfet_classes.md, "Step 6 design").**
 `mos_markers::problems`' third check handles the two kinds of markers
 differently: under a marker with `own_wells`, it checks whether the union of the
-marker's bands covers each connected n-well that touches them (equivalent to
+marker's bands covers each connected n-well that overlaps them (equivalent to
 checking per band, since bands of one marker are disjoint) and refuses any well
 that crosses an edge; under a marker without `own_wells` that gives a space to
 n-wells, it checks each connected band component independently: a well that
@@ -2295,7 +2296,7 @@ of them, though it may clip one, is refused, "nwell ... crosses MOSFET marker m
 at ... and holds none of the diffusion under it", though it may pass at another
 band of the marker; and where the marker gives no space to n-wells no well
 across its bands concerns it. Every well across a band is still recorded against
-the bands that it touches, so that the check of outside spaces excuses it from
+the bands that it overlaps, so that the check of outside spaces excuses it from
 those alone. The descriptor requires a marker's space to n-wells only with
 `own_wells` (pdks_and_tools.md, "A MOSFET marker gives a space outside it to
 n-wells only where ..."). *Rejected:* checking coverage by the union of a

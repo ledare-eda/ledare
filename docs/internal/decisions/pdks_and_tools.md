@@ -232,26 +232,28 @@ lowering reads, and refuses:
   an implant or an n-well's width.
 
 Two tests hold the figures. `//ledare/layout:mos_markers_ledger_test` holds
-gf180mcuD's `dualgate` marker to the DRC package's covered voltage tables both
-ways: each cited figure is the ledger's 5 V/6 V figure and no less than the
-base's (Ledare's uncited outside spaces to poly and n-wells sit outside that
-column comparison), and each covered ledger rule whose 6 V figure differs is in
-exactly one list (in the marker, held elsewhere with what holds it, or met by no
-frame). `//ledare/layout:marker_figures_inventory_test` lists, per PDK, the
-modules that read a figure that some marker changes, each with the view it
-takes, and fails on a new reader. The rows' refusal and the ledger's
-`drawable_classes` read one predicate (`tech::draws_mos_class_entry`): every
-class with an entry. *Rejected:* the class as an argument of each of the roughly
-150 rule lookups (a wrong or default class reads a legal but wrong figure); a
-second `LayoutRules` per class (it repeats the metals, the cuts and every
-single-column rule, which then drift); the column from geometry everywhere, as
-the decks read it (the rows choose their pitches before any marker is drawn);
-`core` left implicit (it keeps a class's name in the rows' and the ledger's
-code); a class's figures on its entry with a marker per class (a 5 V class would
-repeat the 6 V figures, and `finish` can't tell a class from flat shapes); a
-marker's outside spaces as pair rules of `LayoutRules.rules` (a pair rule holds
-between a band and its own contents); admitting a class as soon as its entry
-exists (it would be drawn without its marker, as the wrong device).
+gf180mcuD's `dualgate` marker to the DRC package's ledger both ways: each
+override figure matches the ledger's 5 V/6 V column and is no less than the
+base's, the marker's own cited Dualgate rules (DV.2, DV.3, DV.5, DV.6 and DV.8)
+match their single-column ledger entries, Ledare's uncited outside spaces to
+poly and n-wells are checked separately against DV.3's figure, and each covered
+ledger rule whose 6 V figure differs is in exactly one list (in the marker, held
+elsewhere with what holds it, or met by no frame).
+`//ledare/layout:marker_figures_inventory_test` lists, per PDK, the modules that
+read a figure that some marker changes, each with the view it takes, and fails
+on a new reader. The rows' refusal and the ledger's `drawable_classes` read one
+predicate (`tech::draws_mos_class_entry`): every class with an entry.
+*Rejected:* the class as an argument of each of the roughly 150 rule lookups (a
+wrong or default class reads a legal but wrong figure); a second `LayoutRules`
+per class (it repeats the metals, the cuts and every single-column rule, which
+then drift); the column from geometry everywhere, as the decks read it (the rows
+choose their pitches before any marker is drawn); `core` left implicit (it keeps
+a class's name in the rows' and the ledger's code); a class's figures on its
+entry with a marker per class (a 5 V class would repeat the 6 V figures, and
+`finish` can't tell a class from flat shapes); a marker's outside spaces as pair
+rules of `LayoutRules.rules` (a pair rule holds between a band and its own
+contents); admitting a class as soon as its entry exists (it would be drawn
+without its marker, as the wrong device).
 
 **gf180mcuD draws Dualgate (55/0) as the marker of its `thick_oxide` class, at
 the design manual's 5 V/6 V figures, and the rules index answers each rule that
