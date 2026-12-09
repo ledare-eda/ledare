@@ -332,9 +332,9 @@ pub fn resolve(view: &BenchView, selector: &str) -> Result<String, String> {
             if keys.contains(&test) {
                 Some(test)
             } else if view.measurements.iter().any(|m| m.name == name) {
-                measurement(&name)
+                measurement(name)
             } else if view.fixtures.iter().any(|f| f.name == name) {
-                fixture(&name)
+                fixture(name)
             } else if view.dc_states.iter().any(|h| h.name == name)
                 || view.activities.iter().any(|h| h.name == name)
             {
