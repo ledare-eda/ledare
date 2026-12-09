@@ -408,21 +408,21 @@ impl Formulas {
     pub fn condition_reads(
         &self,
         name: &str,
-        reaches: &dyn Fn(&[(String, f64)]) -> bool,
+        reaches: &dyn Fn(&[Guard]) -> bool,
     ) -> BTreeSet<crate::axes::Read> {
         let mut found = BTreeSet::new();
         let Some(at) = self.index(name) else {
             return found;
         };
         // Each formula reached, with the cases that it stands in.
-        let mut seen: Vec<(usize, Vec<(String, f64)>)> = Vec::new();
+        let mut seen: Vec<(usize, Vec<Guard>)> = Vec::new();
         let mut stack = vec![(at, Vec::new())];
         while let Some((next, guards)) = stack.pop() {
             if seen.iter().any(|(at, held)| *at == next && *held == guards) {
                 continue;
             }
             seen.push((next, guards.clone()));
-            let trees: Vec<(&Expr<Location>, Vec<(String, f64)>)> = match &self.entries[next].held {
+            let trees: Vec<(&Expr<Location>, Vec<Guard>)> = match &self.entries[next].held {
                 Held::Value { tree, .. } => {
                     tree.iter().map(|tree| (tree, guards.clone())).collect()
                 }
@@ -649,6 +649,10 @@ impl Formulas {
         }
     }
 }
+
+/// A case of a table that a read in it stands in: the table's axis, by its
+/// name, and the case's key in `1` (`Formulas::condition_reads`).
+pub type Guard = (String, f64);
 
 /// The axis of the block's own that a table's key, `key`, reads, its
 /// name, `condition()["output_case"]`'s `output_case`.
