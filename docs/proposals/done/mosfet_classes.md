@@ -5,23 +5,73 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: rows draw MOSFET classes beyond core, gf180mcuD's thick oxide first
 
-Status: proposed on 2026-12-06. Nothing is built. It comes from a downstream
-project's feature request (an ADC whose sampler's bootstrapped switch wanted
-gf180mcuD's 6 V devices and found that no layout can draw them) and from the
-user's aim that Ledare support more device types, of which this is the first.
-The user decided its four open points on 2026-12-06, and two more after reading
-the reviewed design ([The user's decisions](#the-users-decisions)): the format
-is to be the one that serves in the long run, not the one that spares today's
-descriptors a change, and classes of more than one marker are designed now.
+Status: done on 2026-12-09. Steps 0 to 6 are built and merged on main, and the
+durable decisions are recorded in `docs/internal/decisions/` (rows.md,
+pdks_and_tools.md, routing.md, layout_library.md and signoff.md;
+third_party/drc/docs/decisions.md needed no change). The sections below keep the
+proposal's text as written before and during the work, its citations of the code
+as they stood then.
+
+- **Proposal** (#236, `01125b95f`).
+- **Step 0, the public docs** (#362, `b00bd29b0`): the layout guides state that
+  rows draw `core` alone.
+- **Step 2, the deck's readings** (#364, `85aa8a53a`): hand-drawn fixtures in
+  the DRC package run gf180mcuD's foundry deck at each rule's figure and a grid
+  step short. Two readings were the deck's own. Poly2 outside Dualgate that only
+  touches its edge, with no overlap, gives no finding; 5 nm of overlap gives
+  DV.8 and PL.9. Dualgate flush with an n-well's edge, at 0 nm, already selects
+  the wells' MV figures (NW.2a_MV, NW.2b_MV), as `conn_space_nets` grows the
+  space markers by 1 nm.
+- **Step 1, the format** (#366, `e4d86ad82`): `mos_markers` and `mos_classes`,
+  the views, the refusal by entry, and the ledger's and the inventory's tests.
+- **Step 3, the bands and the placement by class** (#368, `675a4c624`): the
+  bands, `facing`'s and the seam table's figures by marker,
+  `Rows.marker_bounds`, G13 under a band and `finish`'s `mos_markers` check.
+  Every bound held as placed with room, at least 605 nm in plain and
+  guard-ringed frames and 2,320 nm in a ring around a ring (a `Setter::Second`
+  annulus), so no raise was added to the stacking.
+- **Step 4, gf180mcuD's thick oxide** (#376, `2c5e1dd13`): Dualgate, its marker
+  and `thick_oxide`'s entry, the ledger's 116 answers that rested on Dualgate,
+  and fixtures through three DRC decks, both LVS, extraction and fill, 300 nm
+  flared fingers among them (`flared_source_drain` set for `thick_oxide`). The
+  risk of [Magic's extraction of Dualgate](#risks) did not occur: Magic extracts
+  `nfet_06v0` and `pfet_06v0` under Dualgate with no patch of its technology
+  file. The fixtures found the sign-off's redrawing of rows at the base rules,
+  now at each class's view (`signoff/cells/sources.rs`). A thick-oxide frame
+  stands 1.7 um from a core frame, NW.2b's 6 V figure, against 1.4 um between
+  two core frames, 0.3 um more. No existing block's DRC or simulation reran.
+- **Step 5, a specimen through its spec** (#380, `5cb16d20f`): `pass_gate`, a
+  thick-oxide transmission gate beside the core inverter that drives it, passes
+  its spec before and after layout and its sign-off. The risk that
+  [no thick-oxide simulation is known to exist](#risks) did not occur: in the
+  repository's first ngspice run of `thick_oxide` devices nothing fell back to
+  `core`, and the voltages, hot carriers, tap distance, device sizes' bins and
+  stress estimate each hold the class's own figure, the narrow poly one figure
+  for both.
+- **Step 6, runs of classes within a frame** (#385, `89506067c`): nine mixed
+  gf180mcuD frames pass the three decks, both LVS and extraction, and four
+  broken ones are refused. The specimen in one frame is 5.52 by 17.38 um, 95.8
+  um², against the two frames' 6.50 by 10.90 um, 70.9 um², its `vss` taps 0.34
+  um further from the thick NMOS's poly than the rows' rules ask. No existing
+  block's simulation, DRC, fill, extraction or LVS reran.
+
+Proposed on 2026-12-06. It comes from a downstream project's feature request (an
+ADC whose sampler's bootstrapped switch wanted gf180mcuD's 6 V devices and found
+that no layout can draw them) and from the user's aim that Ledare support more
+device types, of which this is the first. The user decided its four open points
+on 2026-12-06, and two more after reading the reviewed design
+([The user's decisions](#the-users-decisions)): the format is to be the one that
+serves in the long run, not the one that spares today's descriptors a change,
+and classes of more than one marker are designed now.
 
 Read again on 2026-12-08 against main `c17ef0acf`, where other proposals had
 landed steps since this one was written. Two changed the design and two its
 citations: the rows now draw a series node without a contact, at a length that
-has a 6 V figure ([uncontacted_stacks.md](done/uncontacted_stacks.md)), so a
-marker gives that length too; frames side by side now hold rows of cells
-([frame_fill.md](frame_fill.md)), whose shapes `facing` holds by the seam table,
-so a row under a band counts the band among the layers that it draws; and the
-PDK packages and the block under test in Rust are closed.
+has a 6 V figure ([uncontacted_stacks.md](uncontacted_stacks.md)), so a marker
+gives that length too; frames side by side now hold rows of cells
+([frame_fill.md](../frame_fill.md)), whose shapes `facing` holds by the seam
+table, so a row under a band counts the band among the layers that it draws; and
+the PDK packages and the block under test in Rust are closed.
 
 Revised the same day after independent reviews, whose findings shaped the
 design:
@@ -88,15 +138,15 @@ are deep n-well, bipolar transistors and a supply of a class other than `core`.
 V at a 3.63 V supply. Its project planned 6 V devices "only where a node leaves
 the rails", found the refusal by reading the rows' sources, and drew every
 device `core`, listing the voltage shortfalls. The limit is stated in one line
-of [layout.md](../layout.md), and nowhere that a designer chooses a class.
+of [layout.md](../../layout.md), and nowhere that a designer chooses a class.
 
 **Ledare's own blocks want other classes too.** The preamplifier has no SKY130
 parameters, because the core PMOS's threshold keeps its loads' outputs below the
-StrongARM's input range, and its [README](../../blocks/preamp/README.md) names
-the low-threshold PMOS that rows don't draw. The folded cascode's
-[README](../../blocks/folded_cascode/README.md) names a supply above 1.8 V,
+StrongARM's input range, and its [README](../../../blocks/preamp/README.md)
+names the low-threshold PMOS that rows don't draw. The folded cascode's
+[README](../../../blocks/folded_cascode/README.md) names a supply above 1.8 V,
 SKY130's thick-oxide devices, among what would make room for its output range.
-[pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#deferred) defers
+[pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md#deferred) defers
 low-threshold devices for the same reason.
 
 **A descriptor that names a class reads as support.** gf180mcuD's descriptor
@@ -149,7 +199,7 @@ No block in `blocks/` changes.
 `ledare/layout/rows/checking.rs` refuse a row's device of any other class: "M1
 is a thick_oxide device; rows only draw core devices" (`planning_tests.rs`,
 `names_must_be_core_mosfets`). The decision is one paragraph of
-[rows.md](../internal/decisions/rows.md): "Thick-oxide devices need markers
+[rows.md](../../internal/decisions/rows.md): "Thick-oxide devices need markers
 (GF180's Dualgate, SKY130's hvi) and their own rules; they can be added to
 `LayoutRules` when a block needs them."
 
@@ -206,7 +256,7 @@ from PL.4's 0.22 µm to the relaxed 0.245 µm (`finish/relaxed_caps.rs`, G13).
 Two mechanisms, which read the rules differently:
 
 - **Frames side by side** in one module, each with its own axis, wells and taps
-  ([layout.md](../layout.md#frames-side-by-side)), are kept apart by
+  ([layout.md](../../layout.md#frames-side-by-side)), are kept apart by
   `rows/facing.rs`. Native placement's `clearance`, its `checked_apart` when a
   frame is placed again after a solve, and the lowering's `frames_apart`
   (`routing/lowering/passes/row_places.rs`) all go through it. Between two
@@ -230,7 +280,7 @@ Two mechanisms, which read the rules differently:
 
 A pair rule of `LayoutRules.rules` holds between any two shapes of a cell,
 wherever they stand; the seam spaces are the ones scoped to a seam
-([pdks_and_tools.md](../internal/decisions/pdks_and_tools.md)).
+([pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md)).
 
 ### How an edge follows its row
 
@@ -417,7 +467,7 @@ class, with a tapeout's precheck, which none of this was read from.
   `thick_oxide` their figures. Electromigration, matched cuts and the MOS
   capacitors' area are by layer. The narrow poly's estimate is one figure for
   both columns by decision, twice PL.1's 3.3 V width
-  ([pdks_and_tools.md](../internal/decisions/pdks_and_tools.md)). gf180mcuD's
+  ([pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md)). gf180mcuD's
   high-voltage wells are unchecked by decision, as it marks its 6 V wells with
   Dualgate.
 - **Simulation.** The netlister writes a class's cell, and the models' corners
@@ -724,7 +774,7 @@ The relaxed figures follow the view. `Tech::drawn_space` adds the descriptor's
 percentage to the view's figure, so a thick-oxide row draws its poly 0.33 µm
 from diffusion where a core row draws 0.11, and a layout's `least_spaces` keeps
 the view's least, 0.30. That is the recorded behaviour of the relaxed spaces
-([layout_library.md](../internal/decisions/layout_library.md)) applied to
+([layout_library.md](../../internal/decisions/layout_library.md)) applied to
 another figure, not a change of it.
 
 Which code takes which view:
@@ -1156,19 +1206,19 @@ A descriptor's change reaches every action downstream of it
 - Steps 2 and 3 change no shipped descriptor.
 
 Each of the two changes reports what reran and that every result and table is
-the same, as [pdk_packages.md](done/pdk_packages.md)'s steps did. That is the
-price of an entry for `core`, paid once per PDK, which a format with `core` left
+the same, as [pdk_packages.md](pdk_packages.md)'s steps did. That is the price
+of an entry for `core`, paid once per PDK, which a format with `core` left
 implicit would have spared ([Not chosen](#not-chosen)).
 
 ### Docs
 
 Public, in step 0, before any code: the device-class lines of
-[writing_a_block.md](../writing_a_block.md),
-[schematic_format.md](../schematic_format.md) and
-[schematic_scripts.md](../schematic_scripts.md) point to the limit, and
-[layout_coverage.md](../layout_coverage.md) gets a row for device classes
+[writing_a_block.md](../../writing_a_block.md),
+[schematic_format.md](../../schematic_format.md) and
+[schematic_scripts.md](../../schematic_scripts.md) point to the limit, and
+[layout_coverage.md](../../layout_coverage.md) gets a row for device classes
 (thin-oxide only, per PDK) beside deep n-well's. Each later step updates that
-row and [layout.md](../layout.md)'s line.
+row and [layout.md](../../layout.md)'s line.
 
 ## Steps
 
@@ -1429,11 +1479,11 @@ The ledger and the inventory:
 
 ## What it changes of the decisions
 
-- [rows.md](../internal/decisions/rows.md): "Rows only draw core devices"
+- [rows.md](../../internal/decisions/rows.md): "Rows only draw core devices"
   becomes "Rows draw the MOSFET classes that the descriptor's layout rules give
   an entry", with the band, its edges and what it reserves for `finish`, the
   one-class row and frame, and the alternatives under [Not chosen](#not-chosen).
-- [pdks_and_tools.md](../internal/decisions/pdks_and_tools.md): the layout
+- [pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md): the layout
   rules' markers and the views under them, the classes' entries and `core`'s
   among them, the test of a marker's figures against the ledger both ways,
   Ledare's own space from a marker to a neighbour's poly and wells and between
@@ -1446,7 +1496,7 @@ The ledger and the inventory:
   the lowering holds a band's contributors inside it; the seam table's list,
   which sets aside "Dualgate's MV figures", takes them in where a marker is
   present.
-- [layout_library.md](../internal/decisions/layout_library.md): the relaxed
+- [layout_library.md](../../internal/decisions/layout_library.md): the relaxed
   figures are of the view's figures; nothing else of them changes.
 - `docs/internal/decisions/signoff.md`: `finish`'s check of shapes against
   markers, and the foundry LVS fixture's class and controls.
@@ -1486,15 +1536,15 @@ The ledger and the inventory:
   stress estimate may surprise in step 5. They are independent of the drawing
   and can be found earlier with a schematic-only spec.
 - **The code under step 3 moves.** Between this proposal's writing and its
-  second reading two days later, [frame_fill.md](frame_fill.md)'s steps changed
-  `facing`, native placement, the placed frame's record and the lowering's
-  guard, and [uncontacted_stacks.md](done/uncontacted_stacks.md) gave the rows a
-  figure with a 6 V column. Each step here is read against main as it then
-  stands, and the lookup takes in whatever `facing` then reads. The inventory
-  names a new reader of a figure that a marker changes. A new figure of the
-  descriptor's whose rule has a 6 V column, as that one was, is no test's to
-  find: that reading finds it, and failing it the decks on step 4's fixtures do.
-  A step of another proposal that changes those files should land before or
+  second reading two days later, [frame_fill.md](../frame_fill.md)'s steps
+  changed `facing`, native placement, the placed frame's record and the
+  lowering's guard, and [uncontacted_stacks.md](uncontacted_stacks.md) gave the
+  rows a figure with a 6 V column. Each step here is read against main as it
+  then stands, and the lookup takes in whatever `facing` then reads. The
+  inventory names a new reader of a figure that a marker changes. A new figure
+  of the descriptor's whose rule has a 6 V column, as that one was, is no test's
+  to find: that reading finds it, and failing it the decks on step 4's fixtures
+  do. A step of another proposal that changes those files should land before or
   after a step here, not across one.
 
 ## The user's decisions
@@ -2441,31 +2491,31 @@ under every band's marker, so each unit counts what it counts now.
 
 ### Docs in step 6
 
-- [layout.md](../layout.md)'s limits under Rows: a row's transistors are of one
-  class; a frame may hold rows of several, each run of rows of a class with
+- [layout.md](../../layout.md)'s limits under Rows: a row's transistors are of
+  one class; a frame may hold rows of several, each run of rows of a class with
   markers under its bands; a tap row stands under the markers of the transistors
   on both sides of it, in its well for a well's taps; PMOS rows of classes whose
   markers keep wells of their own stand in wells of their own, with a row
   outside wells between; a ring surrounds rows of one class; and a frame with a
   class with markers holds transistor and tap rows alone. A short subsection,
   "Classes in one frame", shows the step's gf180mcuD frame.
-- [layout_coverage.md](../layout_coverage.md)'s row for device classes: a frame
-  may mix classes, and "mixing classes within one frame" leaves the list of what
-  is missing.
-- [writing_a_block.md](../writing_a_block.md),
-  [schematic_format.md](../schematic_format.md) and
-  [schematic_scripts.md](../schematic_scripts.md): "each class in frames of its
-  own, side by side; ... mixing classes within one frame are refused" becomes
-  classes mixed by rows within a frame, or in frames side by side.
+- [layout_coverage.md](../../layout_coverage.md)'s row for device classes: a
+  frame may mix classes, and "mixing classes within one frame" leaves the list
+  of what is missing.
+- [writing_a_block.md](../../writing_a_block.md),
+  [schematic_format.md](../../schematic_format.md) and
+  [schematic_scripts.md](../../schematic_scripts.md): "each class in frames of
+  its own, side by side; ... mixing classes within one frame are refused"
+  becomes classes mixed by rows within a frame, or in frames side by side.
 
 ### What step 6 changes of the decisions
 
-- [rows.md](../internal/decisions/rows.md): "Rows draw the MOSFET classes ..."
-  loses "a frame is of one class ... until runs of classes within a frame" and
-  gains a band over each marker's run, a row's and a tap row's markers, a ring
-  of one class around at least one row of transistors, the rule of one connected
-  well's markers with `own_wells` beside "Taps are rows.", what the step's
-  gf180mcuD fixtures measured, and this note's rejected alternatives.
+- [rows.md](../../internal/decisions/rows.md): "Rows draw the MOSFET classes
+  ..." loses "a frame is of one class ... until runs of classes within a frame"
+  and gains a band over each marker's run, a row's and a tap row's markers, a
+  ring of one class around at least one row of transistors, the rule of one
+  connected well's markers with `own_wells` beside "Taps are rows.", what the
+  step's gf180mcuD fixtures measured, and this note's rejected alternatives.
 - `docs/internal/decisions/routing.md`: frames side by side read each shape by
   its own views, the rows of a shape that no row owns from `Rows.viewed`, and
   `facing`'s search and the lowering's guard reach for each layer pair by the
@@ -2475,9 +2525,9 @@ under every band's marker, so each unit counts what it counts now.
   beyond a row's neighbour, a passive row's or, in a mixed frame, a band's, a
   well span's or two wells', each given whole in `Rows.beyond` where the leasts
   don't hold it, its gaps trading in the final solve.
-- [pdks_and_tools.md](../internal/decisions/pdks_and_tools.md): a marker's space
-  to n-wells is required only with `own_wells`; a well's figures are the largest
-  of its rows' views'; lvtn.10 is the SKY130 step's.
+- [pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md): a marker's
+  space to n-wells is required only with `own_wells`; a well's figures are the
+  largest of its rows' views'; lvtn.10 is the SKY130 step's.
 - `docs/internal/decisions/signoff.md`: `finish`'s check of a well across a
   band, decided band by band, and for a marker without `own_wells`; the source
   taps' least distance reads the pair's own markers alone.

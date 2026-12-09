@@ -3303,12 +3303,12 @@ new-well rule as a bound of its own beside the passive row's (exact, but a
 field's kinds for one fold that no layout meets with a passive row's).
 
 A mixed frame's bounds beyond a neighbour reach the lowering the same way
-(proposals/mosfet_classes.md, "Step 6 design"): a band's space from a shape or a
-band outside its run, a well span's enclosure of a row in it, and two wells'
-space, whose rows aren't neighbours. Between neighbours each is part of their
-gap's least, as a rule between their shapes is. Beyond a neighbour the stacking
-raises the upper row to it (`stacking::least_mixed`), and `Rows.least` holds
-each gap's least as the rows' neighbours alone place them, always, with no
+(proposals/done/mosfet_classes.md, "Step 6 design"): a band's space from a shape
+or a band outside its run, a well span's enclosure of a row in it, and two
+wells' space, whose rows aren't neighbours. Between neighbours each is part of
+their gap's least, as a rule between their shapes is. Beyond a neighbour the
+stacking raises the upper row to it (`stacking::least_mixed`), and `Rows.least`
+holds each gap's least as the rows' neighbours alone place them, always, with no
 shortcut by the stated gaps' floors, so the leasts are a function of the rows,
 as `least_measured`'s cache key has them; each bound that those leasts don't
 imply is given whole in `Rows.beyond`, its reason naming the marker or the
@@ -3321,6 +3321,47 @@ gaps' leasts (a legal pinned gap made infeasible, a free gap widened where
 another has room); the bounds as `marker_bounds` entries (their gaps can't trade
 in the final solve, whose floors read `beyond` alone); refusing a frame where
 one binds (one binds at nearly every change of class).
+
+**A band's contributors are held inside it by the lowering: each bound of
+`Rows.marker_bounds` is a least between two rows' offsets, kept apart from
+`Rows.beyond` (step 3 of proposals/done/mosfet_classes.md).** Native placement
+gives each bound that keeps a contributor of a marker's band inside the band's
+edges, which the run's outer rows set (rows.md, "A marker's band reaches past
+each of its run's contributors ..."). The lowering adds each as a constraint
+between the two rows' variables, for a single stack and for frames side by side
+alike (row_places.rs's `gap_rows`, least_gaps.rs's `gaps_held`), so no solve
+narrows one. `Rows.beyond`'s entries also bring the floors of free gaps and
+levels of the objective, which a contributor's bound needs neither of: on
+gf180mcuD's fixtures each held as placed with 605 nm or more to spare. A mixed
+frame's bounds to what stands outside a run are `beyond`'s ("A bound beyond a
+row's neighbour is the lowering's, ...", above). *Rejected:* the bounds in
+`Rows.beyond` (floors and levels that they don't need); no bounds, resting on
+the outer rows reaching furthest (rows.md, as cited).
+
+**Cells at a seam keep a marker's figures by the markers among the layers that
+either side draws, never by a class, and a shape that a marker concerns always
+asks more than its margin (step 3 of proposals/done/mosfet_classes.md).** The
+seam table reads layer names of two sides that may each hold more than one
+class. For each marker present, it takes the larger of the base view's figure
+and that marker's view's, through the same aliases by GDS layer, so that `tap`
+and `diff` read alike. Between a marker and another layer it takes
+`Tech::marker_space`, and between two markers the rule of two layer names
+(`cell_rules::space_of`). A row under a band counts the band's layer among those
+that it draws, though no row owns the band. So a neighbour's cell keeps the
+marker's figures from a marked row's shapes, and a child cell with a band stands
+at a parent's seam like any cell, with no `seam_spaces` entry for it. Two
+abutting shapes are held by the cells' margins, which know nothing of a marker.
+So a marker's own shape, and, where a marker is present, a shape on a layer that
+the marker spaces or changes a figure of, asks more (`stacking::asking_more`),
+and keeps the table's space, abutting or not. Two cells that would abut under
+one band need their bands merged, which is left for later. seams_tests.rs holds
+the table's 6 V figures where Dualgate is present ("At a seam between two cells,
+...", above). *Rejected:* the 6 V well space as a `seam_spaces` entry with
+`when` (frames side by side don't read the seam table, and a list can leave a
+figure out where the larger of two views can't); each deck's own selector per
+rule (0.10 um from a core gate to a 6 V diffusion, a well space that depends on
+where the band's edge lies, no DF.16 between columns), which would rest the
+layout on one deck's code.
 
 **Frames side by side read each shape by its own views, not its frame's.** A
 shape on diffusion, taps or poly that a row owns is read by the view under that

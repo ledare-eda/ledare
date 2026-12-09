@@ -173,7 +173,7 @@ than globally on `SourceDrain`. `gf180mcuD` populates it on `core`
 (`width_nm: 360, neck_nm: 110, end_nm: 470, shared_nm: 580`) and on
 `thick_oxide`, of its class's view's `330 nm` neck
 (`width_nm: 360, neck_nm: 330, end_nm: 690, shared_nm: 1020`), qualified by step
-4 of proposals/mosfet_classes.md: `300 nm` `nfet_06v0`/`pfet_06v0` fingers,
+4 of proposals/done/mosfet_classes.md: `300 nm` `nfet_06v0`/`pfet_06v0` fingers,
 ordinary and butted, pass the three decks, both LVS and extraction
 (ledare/tests/thick_oxide_test's `narrow` and `narrow_butted`, and
 `foundry_lvs_test`'s `inverter_thick_oxide_narrow` and its butted twin);
@@ -194,36 +194,93 @@ Dualgate's `330 nm`); depending on `ledare/layout` from `ledare/toolbox/ngspice`
 inside `spice_writer.rs` from `LayoutRules` (duplicates `mos.rs` rules and risks
 silent drift).
 
+**A PDK's descriptor describes each MOSFET marker layer once
+(`LayoutRules.mos_markers`) and names the markers over each MOSFET class that
+rows draw (`LayoutRules.mos_classes`), `core`'s entry naming none, and the rules
+under a set of markers are a view of the layout rules (steps 1 and 3 of
+proposals/done/mosfet_classes.md).** A marker gives how far it reaches past the
+diffusion, taps and poly under it, its least space by layer to what stands
+outside it, and the figures of the rows' layers and pairs that differ under it.
+The figures are the marker's and not the class's, as the PDKs state them and the
+decks read them. So a class of two markers, as gf180mcuD's 5 V devices would be
+(Dualgate with V5_XTOR), repeats none of another class's figures, and `finish`,
+which sees flat shapes and no class, reads the markers over a shape.
+`Tech::under` gives the view under a set of markers, the largest figure where
+two of them change one, and `Tech::of_class` the view of a class's entry. A view
+is built where it is needed and never stored, so the layout's rule lookups read
+the `Tech` that they are handed, unchanged. `Tech::marker_space` gives a
+marker's space to a layer outside it by the layer's GDS layer. Between two
+marker layers it gives what either states of the other, and otherwise the larger
+of their least spaces. Where the PDK gives no space outside a marker to a layer
+that a band's contributors are on, the descriptor states Ledare's own, citing no
+rule, so that no neighbour's gate or well touches a band and becomes the band's
+to the deck. `Tech` is built from every descriptor that a placement or a
+lowering reads, and refuses:
+
+- an entry for a class that the descriptor lacks, a class with two entries, and
+  two entries of one set of markers;
+- an entry naming a marker that the markers' list lacks;
+- a marker layer without a GDS pair of its own, or one that anything else of the
+  descriptor draws;
+- a marker's least space of 0, and a missing outside space to diffusion, taps or
+  poly (and to n-wells, with `own_wells`: below);
+- any figure that no reader holds under a view. A marker may change the widths
+  and spaces of diffusion, taps and poly, poly's space to diffusion and taps and
+  its extension past diffusion, n-wells' space and their enclosure of diffusion
+  and taps, and the length of a region without a contact. It may change nothing
+  of a metal, a cut, an implant or an n-well's width.
+
+Two tests hold the figures. `//ledare/layout:mos_markers_ledger_test` holds each
+marker's figures to the DRC package's ledger both ways: each is the ledger's
+figure in the marker's column and no less than the base's, and each ledger rule
+whose 6 V figure differs is in exactly one list (in the marker, held elsewhere
+with what holds it, or met by no frame).
+`//ledare/layout:marker_figures_inventory_test` lists, per PDK, the modules that
+read a figure that some marker changes, each with the view it takes, and fails
+on a new reader. The rows' refusal and the ledger's `drawable_classes` read one
+predicate (`tech::draws_mos_class_entry`): every class with an entry.
+*Rejected:* the class as an argument of each of the roughly 150 rule lookups (a
+wrong or default class reads a legal but wrong figure); a second `LayoutRules`
+per class (it repeats the metals, the cuts and every single-column rule, which
+then drift); the column from geometry everywhere, as the decks read it (the rows
+choose their pitches before any marker is drawn); `core` left implicit (it keeps
+a class's name in the rows' and the ledger's code); a class's figures on its
+entry with a marker per class (a 5 V class would repeat the 6 V figures, and
+`finish` can't tell a class from flat shapes); a marker's outside spaces as pair
+rules of `LayoutRules.rules` (a pair rule holds between a band and its own
+contents); admitting a class as soon as its entry exists (it would be drawn
+without its marker, as the wrong device).
+
 **gf180mcuD draws Dualgate (55/0) as the marker of its `thick_oxide` class, at
 the design manual's 5 V/6 V figures, and the rules index answers each rule that
 rests on Dualgate by what it still needs (step 4 of
-proposals/mosfet_classes.md).** The descriptor's `dualgate` layer (DV.5's width,
-DV.2's space), its `mos_markers` entry (DV.6's and DV.8's enclosures, DV.3's
-space to diffusion and taps outside it and Ledare's 0.24 um to poly and n-wells,
-the MV figures of DF.1a, DF.3a, PL.1, NW.2b, PL.5, DF.4c/DF.16 and DF.4d/DF.17,
-PL.3b's 0.40 um, and DV.9's own wells) and `thick_oxide`'s entry land with the
-index's answers, which `rules_test` holds: an answer that rested on Dualgate and
-another absent feature (ESD_MK, LDMOS_XTOR, MVSD, MVPSD, DNWELL, NAT, ESD,
-LVS_Source, V5_XTOR, MOS_CAP_MK, WELL_DIODE_MK) names that one alone; DV.4, a
-definition, asks nothing (`no_requirement`); the truth table's 6 V NMOS and
-PMOS, its 5 V/6 V-area HRS and diodes, and 7.6's "all 5V/6V device area covered"
-are Ledare's LVS's (`has_check: "lvs"`), which `foundry_lvs_test` holds: both
-LVS match the thick-oxide inverter and refuse it without its band, and refuse a
-core inverter, an HRS, as the deck reads it at each of its POLY_RES options, and
-both diodes under one, Magic extracting the 6 V cells there as the deck does,
-its 1K HRS for the deck's 2K and 3K, which Magic has no cell of; the appendix's
-DV.4, the definition again, asks nothing either; and 14.3.4's guidelines without
-a figure, which no frame placement maximises, are unchecked, with why.
-*Rejected:* the layer before its drawing (the ledger's answers would name a band
-that nothing draws); has_check on the passives of the 5 V/6 V area without the
-fixtures that show Magic tells them apart.
+proposals/done/mosfet_classes.md).** The descriptor's `dualgate` layer (DV.5's
+width, DV.2's space), its `mos_markers` entry (DV.6's and DV.8's enclosures,
+DV.3's space to diffusion and taps outside it and Ledare's 0.24 um to poly and
+n-wells, the MV figures of DF.1a, DF.3a, PL.1, NW.2b, PL.5, DF.4c/DF.16 and
+DF.4d/DF.17, PL.3b's 0.40 um, and DV.9's own wells) and `thick_oxide`'s entry
+land with the index's answers, which `rules_test` holds: an answer that rested
+on Dualgate and another absent feature (ESD_MK, LDMOS_XTOR, MVSD, MVPSD, DNWELL,
+NAT, ESD, LVS_Source, V5_XTOR, MOS_CAP_MK, WELL_DIODE_MK) names that one alone;
+DV.4, a definition, asks nothing (`no_requirement`); the truth table's 6 V NMOS
+and PMOS, its 5 V/6 V-area HRS and diodes, and 7.6's "all 5V/6V device area
+covered" are Ledare's LVS's (`has_check: "lvs"`), which `foundry_lvs_test`
+holds: both LVS match the thick-oxide inverter and refuse it without its band,
+and refuse a core inverter, an HRS, as the deck reads it at each of its POLY_RES
+options, and both diodes under one, Magic extracting the 6 V cells there as the
+deck does, its 1K HRS for the deck's 2K and 3K, which Magic has no cell of; the
+appendix's DV.4, the definition again, asks nothing either; and 14.3.4's
+guidelines without a figure, which no frame placement maximises, are unchecked,
+with why. *Rejected:* the layer before its drawing (the ledger's answers would
+name a band that nothing draws); has_check on the passives of the 5 V/6 V area
+without the fixtures that show Magic tells them apart.
 
 **A MOSFET marker gives a space outside it to n-wells only where it keeps its
 PMOS in wells of their own (`own_wells`), and a well's figures are the largest
-of its rows' views' (proposals/mosfet_classes.md, "Step 6 design").** `Tech`
-requires a marker's outside spaces to diffusion, taps and poly, and to n-wells
-where it has `own_wells`, refusing one without as "{pdk}'s MOSFET marker {m}
-keeps its PMOS in wells of their own (own_wells), so it must give a positive
+of its rows' views' (proposals/done/mosfet_classes.md, "Step 6 design").**
+`Tech` requires a marker's outside spaces to diffusion, taps and poly, and to
+n-wells where it has `own_wells`, refusing one without as "{pdk}'s MOSFET marker
+{m} keeps its PMOS in wells of their own (own_wells), so it must give a positive
 outside space for nwell". A marker without `own_wells`, as SKY130's low- and
 high-threshold markers would be, shares wells with `core`, and gives such a
 space only where its deck asks one; a well shared with a run's rows crosses its
@@ -3927,9 +3984,13 @@ deliberate type error checks that the tag works.
 ## Deferred
 
 - **Low-threshold devices.** The PDKs' descriptors have core and thick-oxide
-  devices only, and rows draw core ones, and gf180mcuD's thick-oxide ones under
-  Dualgate. SKY130's core PMOS threshold, 1.04 V at fs and -40 °C, keeps the
-  outputs of the preamplifier's diode-connected loads below the StrongARM's
-  input range there, whatever their size, so the preamplifier has no SKY130
-  parameters; its low-threshold PMOS would need a device class, and rows that
-  draw its marker layer (`lvtn`).
+  devices only. Rows draw core ones, and gf180mcuD's thick-oxide ones under
+  Dualgate, in frames of their own or in runs of rows within a frame. SKY130's
+  core PMOS threshold, 1.04 V at fs and -40 °C, keeps the outputs of the
+  preamplifier's diode-connected loads below the StrongARM's input range there,
+  whatever their size, so the preamplifier has no SKY130 parameters. Its
+  low-threshold PMOS waits on sky130A's descriptor data alone: a device class,
+  an `lvtn` marker without `own_wells`, which shares core's wells, and its
+  entry. It also waits on lvtn.10's reader, a rule between a band and the n-well
+  that holds it, which the marker format doesn't describe ("A MOSFET marker
+  gives a space outside it to n-wells only where ...", above).
