@@ -124,14 +124,15 @@ tail is for:
 - The kickback's dependence on the common mode: at each corner, temperature and
   supply, each run's greatest kickback at a common mode of half the supply less
   that at 0.8 of it, or the other way, is at most 75 µV on gf180mcuD and 175 µV
-  on sky130A, 0.015 and 0.035 of the smallest input. A kickback that is the same
-  at every input moves every decision's input alike; the part that varies with
-  the input is an error that depends on it. The converter gives no budget for
-  it, so the limits are regression limits, a quarter more than the most that it
-  was when they were set (main at `c6112d340`, before and after layout, in both
-  layouts' blocks), rounded outwards: 56.4 µV on gf180mcuD, before layout, and
-  136.6 µV on sky130A, after layout in the stick diagram's block, each at ss and
-  -40 °C, at 1.1 and 0.9 of the supply (see the
+  on sky130A, 0.015 and 0.035 of the smallest input. The kickback is the largest
+  magnitude by which the differential input moves before the latch commits, so
+  the limit bounds how much that worst magnitude changes between the two tested
+  common modes. The converter gives no budget for it, so the limits are
+  regression limits, a quarter more than the most that it was when they were set
+  (main at `c6112d340`, before and after layout, in both layouts' blocks),
+  rounded outwards: 56.4 µV on gf180mcuD, before layout, and 136.6 µV on
+  sky130A, after layout in the stick diagram's block, each at ss and -40 °C, at
+  1.1 and 0.9 of the supply (see the
   [qualification](qualification/README.md#the-kickback-over-the-common-mode)).
   Every cycle's kickback was positive at every condition, so each run's greatest
   is its largest. On gf180mcuD the kickback is larger at the common mode of half

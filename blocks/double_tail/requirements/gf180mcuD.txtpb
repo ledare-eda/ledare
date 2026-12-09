@@ -22,9 +22,10 @@ max_kickback_per_smallest_input { value: 0.2 unit: "1" }
 
 # How much the kickback depends on the input's common mode: at each corner,
 # temperature and supply, each run's greatest kickback at a common mode of
-# half the supply less that at 0.8 of it, or the other way. A kickback that
-# is the same at every input moves every decision's input alike; the part
-# that varies with the input is an error that depends on it. The converter's
+# half the supply less that at 0.8 of it, or the other way. The kickback is
+# the largest magnitude by which the differential input moves before the
+# latch commits, so this bounds how much that worst magnitude changes between
+# the two tested common modes. The converter's
 # READMEs give no budget for it: a quarter more than the most that it was
 # when the limit was set, 56.4 uV, rounded outwards to 0.015 of the
 # smallest input, 75 uV, so that a change that makes it a little larger
