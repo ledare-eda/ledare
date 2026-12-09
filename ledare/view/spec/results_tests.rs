@@ -5404,13 +5404,7 @@ mod groups {
         let measurements = vec![at("tt", &[0, 1], 0.05), at("ss", &[2, 3], 0.08)];
         let mut summarized = summary("spread", &measurements);
         summarized.test = "test_mismatch".into();
-        let found = view(
-            spec,
-            measurements,
-            vec![summarized],
-            Vec::new(),
-            Vec::new(),
-        );
+        let found = view(spec, measurements, vec![summarized], Vec::new(), Vec::new());
         let lines = &found.schematic.as_option().expect("results").lines;
         let of = lines
             .iter()
@@ -5426,7 +5420,13 @@ mod groups {
         let groups: Vec<(&str, &[u32], &[u32])> = of
             .groups
             .iter()
-            .map(|g| (g.name.as_str(), g.indices.as_slice(), g.conditions.as_slice()))
+            .map(|g| {
+                (
+                    g.name.as_str(),
+                    g.indices.as_slice(),
+                    g.conditions.as_slice(),
+                )
+            })
             .collect();
         // Each group by its kept corner and the axis that its reduction of
         // each sample collapsed, and the calls that it reads, its own
