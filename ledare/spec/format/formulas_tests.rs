@@ -15,7 +15,7 @@ use quantity::evaluator::{Value, check, evaluate};
 
 use crate::model::{Axis, Conditions, Expression, Formula, Reference, axis, formula};
 use crate::tests::{BENCH, SPEC, diagnostics, replaced, schema};
-use crate::{Formulas, Values, check as check_files, read_bench, read_spec};
+use crate::{Evaluated, Formulas, Values, check as check_files, read_bench, read_spec};
 
 /// `text` with each `(old, new)` of `edits` made once.
 fn edited(text: &str, edits: &[(&str, &str)]) -> String {
@@ -794,6 +794,16 @@ fn in_place(text: &str, names: &BTreeMap<String, Value>) -> Value {
     evaluate(&checked, names).expect("evaluates")
 }
 
+/// A formula's `value`, a number where `number` is, and no difference of
+/// levels.
+fn plain(value: Value, number: bool) -> Evaluated {
+    Evaluated {
+        value,
+        number,
+        difference: false,
+    }
+}
+
 #[test]
 fn a_formula_s_value_is_its_expression_s_in_place_evaluated_once() {
     let formulas = [
@@ -822,7 +832,7 @@ fn a_formula_s_value_is_its_expression_s_in_place_evaluated_once() {
     let budget = values.get("budget", &named).expect("a formula");
     // The doubles of its expression written in place, in its order.
     let written = in_place("0.1 * r().max * (condition().vdd / 2)", &figures);
-    assert_eq!(budget, Ok((written, false)));
+    assert_eq!(budget, Ok(plain(written, false)));
     // Each name read once, each formula evaluated once: read again, and
     // the formula that it reads, nothing is read.
     assert_eq!(reads.get(), 2);
@@ -832,7 +842,7 @@ fn a_formula_s_value_is_its_expression_s_in_place_evaluated_once() {
     // A number where its expression is one, as a Python spec's float.
     assert_eq!(
         values.get("scale", &named),
-        Some(Ok((Value::new(1.1 * 2.0, "1"), true)))
+        Some(Ok(plain(Value::new(1.1 * 2.0, "1"), true)))
     );
     assert_eq!(values.get("nothing", &named), None);
 }
@@ -854,7 +864,7 @@ fn a_chain_of_formulas_costs_its_own_texts_alone() {
     let values = Values::new(&found, "test.spec");
     assert_eq!(
         values.get("f19999", &named),
-        Some(Ok((Value::new(1.8, "V"), false)))
+        Some(Ok(plain(Value::new(1.8, "V"), false)))
     );
 }
 
@@ -894,6 +904,69 @@ fn a_formula_that_fails_fails_at_its_place() {
             "test.spec:3:9: can't divide by V (at 3:20), which is 0".to_string()
         ))
     );
+}
+
+#[test]
+fn a_formula_is_a_difference_of_levels_where_its_expression_makes_one() {
+    let spec = read_spec(&spec_of(
+        "drop = to(r().high, \"dBV\") - to(r().low, \"dBV\")\n\
+         shifted = drop + q(\"1 dB\")\n\
+         gain = to(r().ratio, \"dB\")\n\
+         picked = {0: drop, 1: gain}[condition()[\"case\"]]\n\
+         weights = {\"a\": drop, \"b\": gain}\n\n",
+        &[],
+    ))
+    .expect("reads");
+    let (found, _) = Formulas::new(&spec.formulas);
+    let at_case = |case: f64| {
+        move |path: &[String]| {
+            let joined = path.join(".");
+            Ok(match joined.as_str() {
+                "r().high" => (Value::new(2.0, "V"), false),
+                "r().low" => (Value::new(1.0, "V"), false),
+                "r().ratio" => (Value::new(100.0, "V/V"), false),
+                _ if joined.contains("case") => (Value::new(case, "1"), false),
+                other => return Err(format!("no {other}")),
+            })
+        }
+    };
+    type Named<'a> = &'a dyn Fn(&[String]) -> Result<(Value, bool), String>;
+    let difference = |values: &Values, name: &str, named: Named| {
+        values
+            .get(name, named)
+            .expect("a formula")
+            .expect("evaluates")
+            .difference
+    };
+    let first = at_case(0.0);
+    let values = Values::new(&found, "test.spec");
+    let drop = values
+        .get("drop", &first)
+        .expect("a formula")
+        .expect("evaluates");
+    assert_eq!(drop.value.unit, "dB");
+    assert!(drop.difference);
+    // A formula that reads one, as its expression makes it.
+    assert!(difference(&values, "shifted", &first));
+    assert!(!difference(&values, "gain", &first));
+    // A table's case, that its key chooses.
+    assert!(difference(&values, "picked", &first));
+    let second = at_case(1.0);
+    assert!(!difference(
+        &Values::new(&found, "test.spec"),
+        "picked",
+        &second
+    ));
+    // A dict by key's entry.
+    let entry = |key: &str| {
+        values
+            .keyed("weights", key, &first)
+            .expect("a dict by key")
+            .expect("evaluates")
+            .difference
+    };
+    assert!(entry("a"));
+    assert!(!entry("b"));
 }
 
 /// The tests' spec with `table` bound as `limit`, the `level`

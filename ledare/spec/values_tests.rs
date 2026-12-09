@@ -67,6 +67,7 @@ fn a_quantity_is_converted_into_its_limits_unit() {
     let gain = Value::Quantity {
         value: -1.0,
         unit: "V/V".to_string(),
+        difference: false,
     };
     assert_eq!(
         gain.converted("dB", None).unwrap_err().to_string(),
@@ -141,11 +142,35 @@ fn a_spread_in_db_is_a_difference_of_levels() {
         Value::Statistic(linear).is_difference_of_levels(),
         Ok(false)
     );
-    let gain = Value::Quantity {
-        value: 40.0,
-        unit: "dB".to_string(),
-    };
+    let gain = Value::of(Given::Quantity(quantity(Some(40.0), Some("dB")))).unwrap();
     assert_eq!(gain.is_difference_of_levels(), Ok(false));
+}
+
+#[test]
+fn a_quantity_given_as_a_difference_in_db_is_one() {
+    let difference = Value::of(Given::Difference(quantity(Some(6.0), Some("dB")))).unwrap();
+    assert_eq!(
+        difference,
+        Value::Quantity {
+            value: 6.0,
+            unit: "dB".to_string(),
+            difference: true,
+        }
+    );
+    assert_eq!(difference.is_difference_of_levels(), Ok(true));
+    assert_eq!(difference.held(), Held::Number(6.0));
+    // In a linear unit, or a slope's, a difference is a value of it.
+    for unit in ["V", "dB/K"] {
+        let linear = Value::of(Given::Difference(quantity(Some(1.0), Some(unit)))).unwrap();
+        assert_eq!(linear.is_difference_of_levels(), Ok(false), "{unit}");
+    }
+    // Checked whole, as a quantity is.
+    assert_eq!(
+        Value::of(Given::Difference(quantity(None, Some("dB"))))
+            .unwrap_err()
+            .to_string(),
+        "a quantity without its value"
+    );
 }
 
 #[test]

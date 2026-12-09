@@ -43,7 +43,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use quantity::evaluator::{Expr, Node, Value, check, evaluate};
+use quantity::evaluator::{Expr, Node, Value, check, chosen, evaluate};
 use quantity_from_python::Location;
 
 use crate::diagnostic::At;
@@ -681,11 +681,21 @@ pub struct Values<'f> {
     /// The file, as an error names it.
     file: &'f str,
     /// Each formula's, by its index, once evaluated.
-    found: RefCell<Vec<Option<Found>>>,
+    found: RefCell<Vec<Option<Result<Evaluated, String>>>>,
 }
 
-/// A formula's value and whether it is a number, or why it has none.
+/// A name's value as a resolver gives it, and whether it is a number, or
+/// why it has none.
 type Found = Result<(Value, bool), String>;
+
+/// A formula's value: its value, whether it is a number, and whether it is
+/// a difference of levels, as its expression makes one (`levels::found`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Evaluated {
+    pub value: Value,
+    pub number: bool,
+    pub difference: bool,
+}
 
 impl<'f> Values<'f> {
     /// The values of `formulas`, of the file `file`, none evaluated yet.
@@ -714,11 +724,16 @@ impl<'f> Values<'f> {
         self.formulas.in_place(tree, &|_| true);
     }
 
-    /// The value of the formula named `name`, and whether it is a number,
-    /// where the file binds one: each formula that it reads evaluated
-    /// first, once, in their order, and each other name that it reads given
-    /// by `named`; or why it has none, at its place.
-    pub fn get(&self, name: &str, named: &dyn Fn(&[String]) -> Found) -> Option<Found> {
+    /// The value of the formula named `name`, whether it is a number and
+    /// whether it is a difference of levels, where the file binds one: each
+    /// formula that it reads evaluated first, once, in their order, and each
+    /// other name that it reads given by `named`, none a difference of
+    /// levels; or why it has none, at its place.
+    pub fn get(
+        &self,
+        name: &str,
+        named: &dyn Fn(&[String]) -> Found,
+    ) -> Option<Result<Evaluated, String>> {
         let at = self.formulas.index(name)?;
         // The formulas that it reads, and theirs, not yet evaluated, without
         // recursing along a chain of them.
@@ -739,9 +754,13 @@ impl<'f> Values<'f> {
         self.found.borrow()[at].clone()
     }
 
-    /// The value of the formula of index `at`, each formula that it reads
-    /// already evaluated.
-    fn evaluated(&self, at: usize, named: &dyn Fn(&[String]) -> Found) -> Found {
+    /// The value of the formula of index `at`, of a table its case's that
+    /// its key chooses, each formula that it reads already evaluated.
+    fn evaluated(
+        &self,
+        at: usize,
+        named: &dyn Fn(&[String]) -> Found,
+    ) -> Result<Evaluated, String> {
         let file = self.file;
         let entry = &self.formulas.entries[at];
         let place = Location {
@@ -760,7 +779,7 @@ impl<'f> Values<'f> {
                 cases,
                 ..
             } => {
-                let (value, _) = self.value_of(at, key, named)?;
+                let Evaluated { value, .. } = self.value_of(at, key, named)?;
                 let Ok(chosen) = quantity::convert(value.value, &value.unit, "1") else {
                     return Err(placed(
                         file,
@@ -823,15 +842,16 @@ impl<'f> Values<'f> {
     }
 
     /// The value of the dict by key named `name` at `key`, its key's
-    /// entry's, and whether it is a number, where the file binds one: as
-    /// `get` evaluates a formula's value, each formula that it reads first,
-    /// once; or why it has none, at its place, as of a key that it lacks.
+    /// entry's, whether it is a number and whether it is a difference of
+    /// levels, where the file binds one: as `get` evaluates a formula's
+    /// value, each formula that it reads first, once; or why it has none, at
+    /// its place, as of a key that it lacks.
     pub fn keyed(
         &self,
         name: &str,
         key: &str,
         named: &dyn Fn(&[String]) -> Found,
-    ) -> Option<Found> {
+    ) -> Option<Result<Evaluated, String>> {
         let at = self.formulas.index(name)?;
         let entry = &self.formulas.entries[at];
         let Held::Keyed { entries, reads } = &entry.held else {
@@ -879,11 +899,12 @@ impl<'f> Values<'f> {
         at: usize,
         tree: &Expr<Location>,
         named: &dyn Fn(&[String]) -> Found,
-    ) -> Found {
+    ) -> Result<Evaluated, String> {
         let file = self.file;
         let entry = &self.formulas.entries[at];
         let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
+        let mut differences = BTreeSet::new();
         for (path, location) in names(tree) {
             let read = match self.formulas.index(&path[0]) {
                 Some(read) if read < at && path.len() == 1 => self.found.borrow()[read]
@@ -895,11 +916,24 @@ impl<'f> Values<'f> {
                     &format!("{} is a formula, which has no fields", path[0]),
                 )),
                 Some(_) => Err(placed(file, location, &below(&path[0], &entry.name))),
-                None => named(path).map_err(|why| placed(file, location, &why)),
+                None => named(path)
+                    .map(|(value, number)| Evaluated {
+                        value,
+                        number,
+                        difference: false,
+                    })
+                    .map_err(|why| placed(file, location, &why)),
             };
-            let (value, number) = read?;
+            let Evaluated {
+                value,
+                number,
+                difference,
+            } = read?;
             if number {
                 numbers.insert(path.to_vec());
+            }
+            if difference {
+                differences.insert(path.to_vec());
             }
             values.insert(path.to_vec(), value);
         }
@@ -920,7 +954,17 @@ impl<'f> Values<'f> {
             .map_err(|(location, why)| placed(file, &location, &why))?
             .operand
             == Operand::Number;
-        Ok((value, number))
+        let difference = crate::levels::found(
+            tree,
+            &checked,
+            &|path| differences.contains(path),
+            &|call| chosen(call, &values, false).ok().flatten(),
+        );
+        Ok(Evaluated {
+            value,
+            number,
+            difference,
+        })
     }
 }
 

@@ -46,6 +46,8 @@ rust_library(
         "formulas_tests.rs",
         "geometry.rs",
         "geometry_tests.rs",
+        "levels.rs",
+        "levels_tests.rs",
         "lib.rs",
         "names.rs",
         "print.rs",

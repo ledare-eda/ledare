@@ -5187,8 +5187,11 @@ spec(
             extractions: one(),
             expect: Outcome::BothAccept,
         },
+        // `min` gives the difference, which the run alone knows, and refuses
+        // held to V/V; the checker, where one argument isn't a difference,
+        // leaves it to the run.
         Case {
-            name: "min_mixed_selects_difference_accepted",
+            name: "min_mixed_selects_difference_refused_at_run",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5199,13 +5202,17 @@ spec(
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothAccept,
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "gain: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level",
+            },
         },
         // Multi-extraction probe: `min` over extracted `to(m.gain, "dB")` and
         // `q("20 dB") - q("5 dB")`, run with both gain = 100 V/V (40 dB, min
-        // picks the subtraction) and gain = 2 V/V (6.02 dB, min picks the level).
+        // picks the subtraction, a difference of levels, which the run
+        // refuses held to V/V) and gain = 2 V/V (6.02 dB, min picks the
+        // gain, which it records).
         Case {
-            name: "min_mixed_extracted_two_values_accepted",
+            name: "min_mixed_extracted_two_values_varies",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5217,10 +5224,11 @@ spec(
             requirements: vec![],
             threshold_gradient: None,
             extractions: two_gains(),
-            expect: Outcome::BothAccept,
+            expect: Outcome::PlanAcceptsRunVaries,
         },
+        // Every argument a difference of levels: refused held to V/V by both.
         Case {
-            name: "max_all_differences_held_in_vv_accepted",
+            name: "max_all_differences_held_in_vv_refused",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5231,7 +5239,10 @@ spec(
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothAccept,
+            expect: Outcome::BothRefuse {
+                message: "diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level",
+                expected_plan_errors: 1,
+            },
         },
         Case {
             name: "max_all_differences_held_in_db_accepted",
@@ -5248,7 +5259,7 @@ spec(
             expect: Outcome::BothAccept,
         },
         Case {
-            name: "difference_of_levels_within_vv_accepted",
+            name: "difference_of_levels_within_vv_refused",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5260,10 +5271,13 @@ spec(
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothAccept,
+            expect: Outcome::BothRefuse {
+                message: "diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level",
+                expected_plan_errors: 1,
+            },
         },
         Case {
-            name: "difference_of_levels_file_vv_at_most_accepted",
+            name: "difference_of_levels_file_vv_at_most_refused_at_run",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5275,7 +5289,9 @@ spec(
             requirements: vec![("min_dc_gain", 100.0, "V/V")],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothAccept,
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level",
+            },
         },
         Case {
             name: "difference_of_levels_file_db_accepted",
@@ -7893,4 +7909,299 @@ fn a_cached_derived_value_reads_its_records_again_for_each_key_and_bound() {
             "{label}"
         );
     }
+}
+
+/// The static checker's diagnostics of `formulas` and `tests`, of the
+/// tests' bench, and the run's report of them from `responses`.
+fn checked_and_run(
+    formulas: &str,
+    tests: &str,
+    responses: &protocol::Responses,
+) -> (Vec<String>, SpecReport) {
+    use crate::tests::{PARAMETERS, REQUIREMENTS, descriptors};
+    let schema = spec_format::Schema::new(
+        descriptors(),
+        PARAMETERS,
+        REQUIREMENTS,
+        "ledare.Condition",
+        vec![probe(false)],
+        &["inp", "out", "vdd", "vss"].map(String::from),
+    )
+    .expect("runner test schema");
+    let text = format!("{formulas}{}", crate::tests::spec_text(tests));
+    let spec = spec_format::read_spec(&text).expect("the spec reads");
+    let diagnostics = spec_format::check(&bench(), &spec, &schema)
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    let found = report_of(
+        &spec,
+        responses,
+        &reported(),
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("a report");
+    (diagnostics, found)
+}
+
+#[test]
+fn a_difference_of_levels_is_refused_where_held_to_a_limit_not_in_db() {
+    let pool = pool();
+    // The test's gain at its two conditions, 3 V/V and 4 V/V; its levels,
+    // tail the gain in V and ref a quarter of it, so that their levels in
+    // dBV differ by 20 log10(4) dB at both.
+    let mut responses = protocol::Responses::default();
+    for (index, gain) in [3.0, 4.0].into_iter().enumerate() {
+        responses
+            .responses
+            .push(result(&pool, &format!("d/{index}/gain/0"), Some(gain)));
+    }
+    let drop = r#"to(gain.levels["tail"], "dBV") - to(gain.levels["ref"], "dBV")"#;
+    let tested = |derived: &str, expectation: &str| {
+        let derived = if derived.is_empty() {
+            String::new()
+        } else {
+            format!("derived = [{derived}],")
+        };
+        format!(
+            r#"
+        "d": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            {derived}
+            expect = [{expectation}],
+        ),
+"#
+        )
+    };
+    let refusal = |label: &str| {
+        format!(
+            "{label}: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        )
+    };
+    let refused_at_run = |found: &SpecReport, label: &str, case: &str| {
+        assert!(
+            found.measurements.is_empty(),
+            "{case}: {:?}",
+            found.measurements
+        );
+        assert!(!found.errors.is_empty(), "{case}: recorded no error");
+        for error in &found.errors {
+            assert!(
+                error.message.ends_with(&refusal(label)),
+                "{case}: {}",
+                error.message
+            );
+        }
+    };
+    // Certainly a difference: refused by the checker, at the bound that
+    // the limit is in, and by the run, in the expectation core's words,
+    // naming the label: through each operator that keeps one, a formula, a
+    // derived value, a dict by key's entries and each reduction.
+    let certain: Vec<(&str, String, String, &str)> = vec![
+        ("", String::new(), format!(r#"at_least({drop}, q("1 V/V"), label = "x")"#), "x"),
+        ("", String::new(), format!(r#"within({drop}, gain.gain, q("100 V/V"), label = "x")"#), "x"),
+        ("", String::new(), format!(r#"between({drop}, q("1 V/V"), q("100 V/V"), label = "x")"#), "x"),
+        ("", String::new(), format!(r#"within_relative({drop}, q("4 V/V"), 0.1, label = "x")"#), "x"),
+        ("", String::new(), format!(r#"at_least(abs(-2 * ({drop}) / 2), q("1 V/V"), label = "x")"#), "x"),
+        ("", String::new(), format!(r#"at_least(to({drop}, "dB") + q("1 dB"), q("1 V/V"), label = "x")"#), "x"),
+        ("", String::new(), format!(r#"at_least(q("1 dB") + ({drop}), q("1 V/V"), label = "x")"#), "x"),
+        ("", String::new(), r#"at_most(gain.slope * q("10 %"), q("2 V/V"), label = "x")"#.to_string(), "x"),
+        ("", String::new(), format!(r#"at_least(max({drop}, q("0 dB") - q("1 dB")), q("1 V/V"), label = "x")"#), "x"),
+        (
+            "stepped = q(\"6 dBV\") - q(\"0 dBV\")\n\n",
+            String::new(),
+            r#"at_least(stepped, q("1 V/V"), label = "x")"#.to_string(),
+            "x",
+        ),
+        ("", format!("d := {drop}"), r#"at_least(d, q("1 V/V"), label = "x")"#.to_string(), "x"),
+        (
+            "",
+            String::new(),
+            r#"at_least(greatest(to(gain.levels, "dBV") - q("0 dBV")), q("1 V/V"), label = "x")"#.to_string(),
+            "x",
+        ),
+        (
+            "",
+            String::new(),
+            r#"at_least(least(to(gain.levels, "dBV") - q("-20 dBV")), q("1 V/V"), label = "x")"#.to_string(),
+            "x",
+        ),
+        (
+            "",
+            String::new(),
+            r#"at_least(sum(to(gain.levels, "dBV") - q("0 dBV")), q("1 V/V"), label = "x")"#.to_string(),
+            "x",
+        ),
+        (
+            "",
+            String::new(),
+            r#"at_most(peak_to_peak(to(gain.levels, "dBV")), q("1 V/V"), label = "x")"#.to_string(),
+            "x",
+        ),
+        (
+            "",
+            String::new(),
+            r#"at_most(peak_to_peak(to(gain.gain, "dB"), over = "corner"), q("2 V/V"), label = "x")"#.to_string(),
+            "x",
+        ),
+        (
+            "",
+            "s := greatest(to(gain.gain, \"dB\") - q(\"6 dB\"), over = \"corner\")".to_string(),
+            r#"at_least(s, q("1 V/V"), label = "x")"#.to_string(),
+            "x",
+        ),
+        (
+            "",
+            String::new(),
+            r#"at_least(worst(to(gain.levels, "dBV") - q("0 dBV")), q("1 V/V"), label = "x")"#.to_string(),
+            "x[ibias]",
+        ),
+        (
+            "",
+            String::new(),
+            format!(r#"at_least(each({{"a": to(gain.gain, "dB"), "b": {drop}}}), q("1 V/V"), label = "{{}}_x")"#),
+            "b_x",
+        ),
+        (
+            "weights = {\"0\": q(\"1 dB\") - q(\"0 dB\"), \"1\": q(\"2 dB\") - q(\"0 dB\")}\n\n",
+            String::new(),
+            r#"at_least(each(weights * gain.fractions), q("1 V/V"), label = "x{}")"#.to_string(),
+            "x0",
+        ),
+    ];
+    for (formulas, derived, expectation, label) in &certain {
+        let (diagnostics, found) =
+            checked_and_run(formulas, &tested(derived, expectation), &responses);
+        let static_label = label.split('[').next().unwrap_or(label);
+        let static_label = if *label == "b_x" {
+            "{}_x"
+        } else if *label == "x0" {
+            "x{}"
+        } else {
+            static_label
+        };
+        assert_eq!(diagnostics, [refusal(static_label)], "{expectation}");
+        refused_at_run(&found, label, expectation);
+    }
+    // A table's case, which the condition chooses, every case one.
+    let tabled = r#"
+        "t": test(
+            conditions = sweep("case", q("0 1"), q("1 1")),
+            expect = [at_least(picked, q("1 V/V"), label = "x")],
+        ),
+"#;
+    let (diagnostics, found) = checked_and_run(
+        "picked = {0: q(\"1 dB\") - q(\"0 dB\"), 1: q(\"2 dB\") - q(\"0 dB\")}[condition()[\"case\"]]\n\n",
+        tabled,
+        &protocol::Responses::default(),
+    );
+    assert_eq!(diagnostics, [refusal("x")]);
+    refused_at_run(&found, "x", "a table's case");
+
+    // A difference that only the run knows to be one: of max and min, the
+    // argument that the call gives. The checker leaves it to the run.
+    for (expectation, case) in [
+        (
+            r#"at_least(max(q("-40 dB"), q("0 dB") - q("0 dB")), q("0.5 V/V"), label = "x")"#,
+            "max",
+        ),
+        (
+            r#"at_least(min(q("40 dB"), q("0 dB") - q("0 dB")), q("0.5 V/V"), label = "x")"#,
+            "min",
+        ),
+    ] {
+        let (diagnostics, found) = checked_and_run("", &tested("", expectation), &responses);
+        assert_eq!(diagnostics, Vec::<String>::new(), "{case}");
+        refused_at_run(&found, "x", case);
+    }
+
+    // What main accepts and records correctly, recorded as it does: a
+    // difference held to a limit in dB; a gain in dB held to V/V, of a
+    // number of decibels times 1 dB too; of max a gain that it gives; a
+    // difference stated in V/V; and a peak to peak of levels in dB.
+    let level = 20.0 * 4f64.log10();
+    for (expectation, value, unit) in [
+        (
+            format!(r#"at_least({drop}, q("1 dB"), label = "x")"#),
+            level,
+            "dB",
+        ),
+        (
+            format!(r#"between({drop}, q("1 dB"), q("20 dB"), label = "x")"#),
+            level,
+            "dB",
+        ),
+        (
+            r#"at_least(to(gain.gain, "dB"), q("2 V/V"), label = "x")"#.to_string(),
+            3.0,
+            "V/V",
+        ),
+        (
+            r#"at_least(20 * log10(gain.gain / q("1 V/V")) * q("1 dB"), q("2 V/V"), label = "x")"#
+                .to_string(),
+            3.0,
+            "V/V",
+        ),
+        (
+            r#"at_least(max(q("40 dB"), q("0 dB") - q("0 dB")), q("50 V/V"), label = "x")"#
+                .to_string(),
+            100.0,
+            "V/V",
+        ),
+        (
+            format!(r#"at_least(to({drop}, "V/V"), q("1 V/V"), label = "x")"#),
+            4.0,
+            "V/V",
+        ),
+        (
+            r#"at_most(peak_to_peak(to(gain.levels, "dBV")), q("20 dB"), label = "x")"#.to_string(),
+            level,
+            "dB",
+        ),
+    ] {
+        let (diagnostics, found) = checked_and_run("", &tested("", &expectation), &responses);
+        assert_eq!(diagnostics, Vec::<String>::new(), "{expectation}");
+        assert_eq!(found.errors, Vec::new(), "{expectation}");
+        let first = found
+            .measurements
+            .iter()
+            .find(|m| m.label == "x")
+            .unwrap_or_else(|| panic!("{expectation}: no measurement"));
+        assert_eq!(first.unit, unit, "{expectation}");
+        assert!(
+            (first.value - value).abs() <= 1e-9 * value.abs(),
+            "{expectation}: {} isn't {value}",
+            first.value
+        );
+    }
+    // A spread of levels, a statistic stated in dB, held to dB, and refused
+    // by the core alone held to V/V, as it was.
+    let mut samples = protocol::Responses::default();
+    for sample in 0..3 {
+        samples.responses.push(result(
+            &pool,
+            &format!("mc/0/gains/{sample}"),
+            Some(3.0 + f64::from(sample)),
+        ));
+    }
+    let spread = r#"
+        "mc": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(to(3 * sigma(gains.levels["tail"]) / q("1 V"), "dB"), q("10 dB"), label = "x")],
+        ),
+"#;
+    let (diagnostics, found) = checked_and_run("", spread, &samples);
+    assert_eq!(diagnostics, Vec::<String>::new());
+    assert_eq!(found.errors, Vec::new());
+    assert_eq!(found.measurements[0].unit, "dB");
+    let (diagnostics, found) = checked_and_run(
+        "",
+        &spread.replace(r#"q("10 dB")"#, r#"q("10 V/V")"#),
+        &samples,
+    );
+    assert_eq!(diagnostics, Vec::<String>::new());
+    refused_at_run(&found, "x", "a spread");
 }

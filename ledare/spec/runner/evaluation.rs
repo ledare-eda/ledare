@@ -40,7 +40,9 @@ use measurement_rust_proto::ledare::{
     CollectionReduction, Condition as RecordedCondition, ConditionMember, ConditionReduction,
     Group, Measurement, NamedQuantity, ReductionKind,
 };
-use quantity::evaluator::{Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite};
+use quantity::evaluator::{
+    Expr, Node, Value, check, chosen, evaluate, evaluate_allowing_nonfinite,
+};
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::axes::{self, TestAxes};
@@ -48,7 +50,7 @@ use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
 use spec_format::model::{
     AxisNames, Derived, Expectation, Expression, Place, Test, expectation, measure,
 };
-use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, Values};
+use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, Values, levels};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
@@ -58,24 +60,43 @@ use crate::plan::{effective_samples, is_extracted};
 use crate::scope::{Crossing, Messages, Scope, placed, value_in};
 
 /// A value of an expression: a number, as a Python spec read a float, a
-/// quantity, or a statistic of a Monte Carlo population (`Estimate`);
-/// spec_format's `estimates` says which an operand is. An expectation holds
-/// a number as a quantity in `1`.
+/// quantity, a quantity that is a difference of levels, as
+/// `to(a, "dBV") - to(b, "dBV")` is (spec_format's `levels`), or a
+/// statistic of a Monte Carlo population (`Estimate`); spec_format's
+/// `estimates` says which an operand is, a difference of levels a quantity.
+/// An expectation holds a number as a quantity in `1`, and a difference of
+/// levels in its own unit alone.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Figure {
     Number(f64),
     Quantity(Value),
+    Difference(Value),
     Estimate(Estimate),
 }
 
 impl Figure {
+    /// A quantity's figure, `value`, a difference of levels where
+    /// `difference` says.
+    fn of(value: Value, difference: bool) -> Figure {
+        if difference {
+            Figure::Difference(value)
+        } else {
+            Figure::Quantity(value)
+        }
+    }
+
     /// It as a quantity, a number in `1`; none of an estimate.
     fn quantity(&self) -> Option<Quantity> {
         match self {
             Figure::Number(number) => Some(quantity(&Value::new(*number, "1"))),
-            Figure::Quantity(value) => Some(quantity(value)),
+            Figure::Quantity(value) | Figure::Difference(value) => Some(quantity(value)),
             Figure::Estimate(_) => None,
         }
+    }
+
+    /// Whether it is a difference of levels.
+    fn difference(&self) -> bool {
+        matches!(self, Figure::Difference(_))
     }
 }
 
@@ -732,7 +753,7 @@ impl Reading<'_> {
                 let target = self.limit(&tolerance.target)?;
                 let fraction = match self.figure(&tolerance.tolerance)? {
                     Figure::Number(fraction) => fraction,
-                    Figure::Quantity(fraction) => {
+                    Figure::Quantity(fraction) | Figure::Difference(fraction) => {
                         value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
                     }
                     Figure::Estimate(_) => {
@@ -890,7 +911,7 @@ impl Reading<'_> {
         let fraction_of = |figure: Figure| -> Result<f64, String> {
             match figure {
                 Figure::Number(fraction) => Ok(fraction),
-                Figure::Quantity(fraction) => {
+                Figure::Quantity(fraction) | Figure::Difference(fraction) => {
                     value_in(&fraction, "1", "a relative tolerance").map_err(&at)
                 }
                 Figure::Estimate(_) => Err(at("a relative tolerance is a number".to_string())),
@@ -1173,8 +1194,9 @@ impl Reading<'_> {
 
     /// The sum of the figures across a collection in `expression`, at `place`:
     /// each in the first's unit, a number where they are, added in their order
-    /// as a Python spec's `sum` added a comprehension's floats (`builtin_sum`);
-    /// none of no figures, nor of a statistic of Monte Carlo samples, which the
+    /// as a Python spec's `sum` added a comprehension's floats (`builtin_sum`),
+    /// a difference of levels where one of them is, as a sum of two is; none
+    /// of no figures, nor of a statistic of Monte Carlo samples, which the
     /// checker refused.
     fn sum_of(
         &self,
@@ -1193,7 +1215,7 @@ impl Reading<'_> {
         };
         let unit = match first {
             Figure::Number(_) => None,
-            Figure::Quantity(value) => Some(value.unit.clone()),
+            Figure::Quantity(value) | Figure::Difference(value) => Some(value.unit.clone()),
             Figure::Estimate(_) => {
                 return Err(at(
                     "sum(...) adds quantities, not statistics of Monte Carlo samples".to_string(),
@@ -1204,7 +1226,7 @@ impl Reading<'_> {
         for (key, figure) in keys.iter().zip(&figures) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
-                (Figure::Quantity(value), Some(unit)) => {
+                (Figure::Quantity(value) | Figure::Difference(value), Some(unit)) => {
                     value_in(value, unit, &format!("sum(...)'s figure of {key}")).map_err(&at)?
                 }
                 _ => {
@@ -1215,9 +1237,10 @@ impl Reading<'_> {
             });
         }
         let total = builtin_sum(&values);
+        let difference = figures.iter().any(Figure::difference);
         Ok(match unit {
             None => Figure::Number(total),
-            Some(unit) => Figure::Quantity(Value::new(total, &unit)),
+            Some(unit) => Figure::of(Value::new(total, &unit), difference),
         })
     }
 
@@ -1253,7 +1276,8 @@ impl Reading<'_> {
     /// is `quantity::difference_unit` of the first member's unit (`dB` for a
     /// level, `K` for `degC`); when all members are the same infinity
     /// (`inf - inf`), the value is NaN with both `greatest` and `least` set to
-    /// the first member and `nan` unset.
+    /// the first member and `nan` unset. Its figure is a difference of levels
+    /// as the member that it names is (`reduced_difference`).
     fn reduce_of(
         &self,
         place: &Place,
@@ -1273,7 +1297,7 @@ impl Reading<'_> {
         };
         let unit = match first {
             Figure::Number(_) => None,
-            Figure::Quantity(value) => Some(value.unit.clone()),
+            Figure::Quantity(value) | Figure::Difference(value) => Some(value.unit.clone()),
             Figure::Estimate(_) => {
                 return Err(at(format!(
                     "{word}(...) reduces quantities, not statistics of Monte Carlo samples"
@@ -1284,7 +1308,7 @@ impl Reading<'_> {
         for (key, figure) in keys.iter().zip(&figures) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
-                (Figure::Quantity(value), Some(unit)) => {
+                (Figure::Quantity(value) | Figure::Difference(value), Some(unit)) => {
                     value_in(value, unit, &format!("{word}(...)'s figure of {key}")).map_err(&at)?
                 }
                 _ => {
@@ -1305,6 +1329,8 @@ impl Reading<'_> {
             count,
             ..Default::default()
         };
+        // The member that sets it, of `greatest` and `least`.
+        let mut named = None;
         let reduced = if let Some(nan_index) = values.iter().position(|v| v.is_nan()) {
             record.nan = Some(keys[nan_index].clone());
             f64::NAN
@@ -1322,10 +1348,12 @@ impl Reading<'_> {
             match kind {
                 ReductionKind::GREATEST => {
                     record.greatest = Some(keys[greatest_idx].clone());
+                    named = Some(greatest_idx);
                     values[greatest_idx]
                 }
                 ReductionKind::LEAST => {
                     record.least = Some(keys[least_idx].clone());
+                    named = Some(least_idx);
                     values[least_idx]
                 }
                 ReductionKind::PEAK_TO_PEAK => {
@@ -1346,7 +1374,8 @@ impl Reading<'_> {
                 } else {
                     unit
                 };
-                Figure::Quantity(Value::new(reduced, &unit))
+                let difference = reduced_difference(kind, &unit, &figures, named);
+                Figure::of(Value::new(reduced, &unit), difference)
             }
         };
         Ok((figure, record))
@@ -1529,7 +1558,7 @@ impl Reading<'_> {
                     .find_map(|(member, figure)| {
                         let value = match figure {
                             Figure::Number(value) => *value,
-                            Figure::Quantity(value) => value.value,
+                            Figure::Quantity(value) | Figure::Difference(value) => value.value,
                             Figure::Estimate(_) => return None,
                         };
                         (!value.is_finite()).then_some((member, value))
@@ -1645,6 +1674,7 @@ impl Reading<'_> {
             file,
             values: BTreeMap::new(),
             numbers: BTreeSet::new(),
+            differences: BTreeSet::new(),
             estimates: BTreeMap::new(),
             allow_nonfinite,
         };
@@ -1658,6 +1688,7 @@ impl Reading<'_> {
                 Figure::Quantity(value) => {
                     arithmetic.values.insert(vec![read.marker.clone()], value);
                 }
+                Figure::Difference(_) => unreachable!("a statistic is no difference of levels"),
                 Figure::Number(_) => unreachable!("a statistic is no number"),
             }
         }
@@ -1667,6 +1698,10 @@ impl Reading<'_> {
                     arithmetic.estimates.insert(path.to_vec(), estimate);
                 }
                 Figure::Quantity(value) => {
+                    arithmetic.values.insert(path.to_vec(), value);
+                }
+                Figure::Difference(value) => {
+                    arithmetic.differences.insert(path.to_vec());
                     arithmetic.values.insert(path.to_vec(), value);
                 }
                 Figure::Number(number) => {
@@ -1747,14 +1782,14 @@ impl Reading<'_> {
             }
             return self.derived_get(idx);
         }
-        let (value, number) = self
+        let evaluated = self
             .scope
-            .named(path)
+            .evaluated(path)
             .map_err(|why| placed(file, location, &why))?;
-        Ok(if number {
-            Figure::Number(value.value)
+        Ok(if evaluated.number {
+            Figure::Number(evaluated.value.value)
         } else {
-            Figure::Quantity(value)
+            Figure::of(evaluated.value, evaluated.difference)
         })
     }
 
@@ -1813,7 +1848,7 @@ impl Reading<'_> {
         for (path, location) in &names {
             if &path[0] != measure && !sampled.iter().any(|(read, _)| read == path) {
                 match self.name(path, location, derived_limit)? {
-                    Figure::Quantity(value) => {
+                    Figure::Quantity(value) | Figure::Difference(value) => {
                         values.insert(path.to_vec(), value);
                     }
                     Figure::Number(number) => {
@@ -1869,7 +1904,7 @@ impl Reading<'_> {
                 )?;
                 for (path, figure) in found {
                     match figure {
-                        Figure::Quantity(value) => {
+                        Figure::Quantity(value) | Figure::Difference(value) => {
                             values.insert(path.to_vec(), value);
                         }
                         Figure::Number(number) => {
@@ -1976,12 +2011,14 @@ impl Reading<'_> {
 }
 
 /// An expression's values, of the file `file`, by their names' dotted
-/// paths: of names, those that read numbers among them (`numbers`), and of
-/// Monte Carlo statistics, their estimates, by their markers.
+/// paths: of names, those that read numbers among them (`numbers`) and
+/// those that read differences of levels (`differences`), and of Monte
+/// Carlo statistics, their estimates, by their markers.
 struct Arithmetic<'a> {
     file: &'a str,
     values: BTreeMap<Vec<String>, Value>,
     numbers: BTreeSet<Vec<String>>,
+    differences: BTreeSet<Vec<String>>,
     estimates: BTreeMap<Vec<String>, Estimate>,
     allow_nonfinite: bool,
 }
@@ -1991,7 +2028,7 @@ struct Arithmetic<'a> {
 fn operand(figure: &Figure) -> Operand {
     match figure {
         Figure::Number(_) => Operand::Number,
-        Figure::Quantity(_) => Operand::Quantity,
+        Figure::Quantity(_) | Figure::Difference(_) => Operand::Quantity,
         Figure::Estimate(estimate) if estimate.0.unit.is_empty() => Operand::OfNumber,
         Figure::Estimate(_) => Operand::Estimate,
     }
@@ -2011,7 +2048,9 @@ impl Arithmetic<'_> {
 
     /// The value of `expr`: where it reads no Monte Carlo statistic, the
     /// quantity crate's, typed in its names' units, a number where it is
-    /// one (spec_format's `estimates`); else the estimate's arithmetic: the
+    /// one (spec_format's `estimates`), a difference of levels where its
+    /// expression makes one, of `min` and `max` as the argument that the
+    /// call gives (spec_format's `levels`); else the estimate's arithmetic: the
     /// step that spec_format's `estimates` chooses of each operator's
     /// operands, numbers, quantities and estimates, as Python's operators
     /// choose `Estimate`'s methods, each the expectation core's step of the
@@ -2041,11 +2080,20 @@ impl Arithmetic<'_> {
             .map_err(|error| placed(file, &error.at, &error.message))?;
             let found = analysis(expr, &BTreeSet::new(), &self.numbers)
                 .map_err(|(location, why)| placed(file, &location, &why))?;
-            return Ok(if found.operand == Operand::Number {
-                Figure::Number(value.value)
-            } else {
-                Figure::Quantity(value)
-            });
+            if found.operand == Operand::Number {
+                return Ok(Figure::Number(value.value));
+            }
+            let difference = levels::found(
+                expr,
+                &checked,
+                &|path| self.differences.contains(path),
+                &|call| {
+                    chosen(call, &self.values, self.allow_nonfinite)
+                        .ok()
+                        .flatten()
+                },
+            );
+            return Ok(Figure::of(value, difference));
         }
         let (step, estimate, other, unit) = match &expr.node {
             Node::Name(path) => {
@@ -2087,7 +2135,7 @@ impl Arithmetic<'_> {
             _ => unreachable!("the step takes a number"),
         };
         let held = || match &other {
-            Some(Figure::Quantity(value)) => quantity(value),
+            Some(Figure::Quantity(value) | Figure::Difference(value)) => quantity(value),
             _ => unreachable!("the step takes a quantity"),
         };
         match step {
@@ -2110,10 +2158,12 @@ impl Arithmetic<'_> {
 }
 
 /// What `figure` gives, as the expectation core holds it: a statistic of
-/// Monte Carlo samples by its estimate, else a quantity, a number in `1`.
+/// Monte Carlo samples by its estimate, a difference of levels as one, else
+/// a quantity, a number in `1`.
 fn given(figure: Figure) -> Given {
     match figure {
         Figure::Estimate(estimate) => Given::Statistic(estimate.0),
+        Figure::Difference(value) => Given::Difference(quantity(&value)),
         other => Given::Quantity(other.quantity().expect("a number or a quantity")),
     }
 }
@@ -2135,6 +2185,26 @@ fn each_sample<'t>(test: &'t Test, entry: &Derived) -> Option<&'t spec_format::m
                     && matches!(found.population, Some(measure::Population::MonteCarlo(_)))
             })
         })
+}
+
+/// Whether a reduction of `kind` of `figures`, in `unit`, is a difference
+/// of levels: a peak to peak where its unit is in `dB`, a greatest less a
+/// least; a greatest or a least where the member that it names, `named`,
+/// is one, and where it names none, as of a member that is no number,
+/// where every member is (spec_format's `levels`, of `min` and `max`).
+fn reduced_difference(
+    kind: ReductionKind,
+    unit: &str,
+    figures: &[Figure],
+    named: Option<usize>,
+) -> bool {
+    if kind == ReductionKind::PEAK_TO_PEAK {
+        return levels::in_decibels(unit);
+    }
+    match named {
+        Some(member) => figures.get(member).is_some_and(Figure::difference),
+        None => figures.iter().all(Figure::difference),
+    }
 }
 
 /// Which collection reduction `stated` names, if any.
@@ -2265,7 +2335,7 @@ fn reduced_over(
     };
     let unit = match first {
         Figure::Number(_) => None,
-        Figure::Quantity(value) => Some(value.unit.clone()),
+        Figure::Quantity(value) | Figure::Difference(value) => Some(value.unit.clone()),
         Figure::Estimate(_) => {
             return Err(format!(
                 "{word}(...) reduces quantities, not statistics of Monte Carlo samples"
@@ -2276,7 +2346,7 @@ fn reduced_over(
     for (position, figure) in figures.iter().enumerate() {
         let value = match (figure, &unit) {
             (Figure::Number(number), None) => *number,
-            (Figure::Quantity(value), Some(unit)) => {
+            (Figure::Quantity(value) | Figure::Difference(value), Some(unit)) => {
                 value_in(value, unit, &format!("{word}(...)'s member {position}"))?
             }
             _ => {
@@ -2291,6 +2361,8 @@ fn reduced_over(
         member.value = *value;
     }
     reduction.member_unit = unit.clone().unwrap_or_default();
+    // The member that sets it, of `greatest` and `least`.
+    let mut named = None;
     let reduced = if let Some(nan) = values.iter().position(|value| value.is_nan()) {
         reduction.nan = Some(index_of(nan));
         f64::NAN
@@ -2307,10 +2379,12 @@ fn reduced_over(
         match kind {
             ReductionKind::GREATEST => {
                 reduction.greatest = Some(index_of(greatest));
+                named = Some(greatest);
                 values[greatest]
             }
             ReductionKind::LEAST => {
                 reduction.least = Some(index_of(least));
+                named = Some(least);
                 values[least]
             }
             ReductionKind::PEAK_TO_PEAK => {
@@ -2333,7 +2407,10 @@ fn reduced_over(
     reduction.unit = unit.clone().unwrap_or_default();
     Ok(match unit {
         None => Figure::Number(reduced),
-        Some(unit) => Figure::Quantity(Value::new(reduced, &unit)),
+        Some(unit) => {
+            let difference = reduced_difference(kind, &unit, figures, named);
+            Figure::of(Value::new(reduced, &unit), difference)
+        }
     })
 }
 

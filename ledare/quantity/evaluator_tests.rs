@@ -1049,3 +1049,51 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .contains("has no power")
     );
 }
+
+#[test]
+fn a_call_of_min_or_max_chose_the_first_argument_of_its_value() {
+    let chosen_of = |expr: &E, names: &[(&str, f64, &str)], nonfinite: bool| {
+        let (units, values) = scopes(names);
+        let checked = check(expr, &units).unwrap_or_else(|errors| panic!("{}", shown(&errors)));
+        chosen(&checked, &values, nonfinite).unwrap()
+    };
+    // Compared in the call's unit, the first's: 40 dB is 100 V/V.
+    let gain = call("max", vec![q(40.0, "dB"), q(10.0, "V/V"), q(1000.0, "V/V")]);
+    assert_eq!(chosen_of(&gain, &[], false), Some(2));
+    assert_eq!(
+        chosen_of(
+            &call("min", vec![q(40.0, "dB"), q(10.0, "V/V")]),
+            &[],
+            false
+        ),
+        Some(1)
+    );
+    // Of a tie, the first.
+    assert_eq!(
+        chosen_of(&call("max", vec![q(1.0, "V"), q(1000.0, "mV")]), &[], false),
+        Some(0)
+    );
+    // Of names, as evaluated.
+    assert_eq!(
+        chosen_of(
+            &call("min", vec![x("a"), x("b")]),
+            &[("a", 2.0, "V"), ("b", 3.0, "V")],
+            false
+        ),
+        Some(0)
+    );
+    // No argument of a call whose value is no number, nor of another node.
+    assert_eq!(
+        chosen_of(
+            &call("max", vec![x("a"), x("b")]),
+            &[("a", f64::NAN, "V"), ("b", 3.0, "V")],
+            true
+        ),
+        None
+    );
+    assert_eq!(
+        chosen_of(&call("abs", vec![q(-1.0, "V")]), &[], false),
+        None
+    );
+    assert_eq!(chosen_of(&add(q(1.0, "V"), q(1.0, "V")), &[], false), None);
+}

@@ -1178,6 +1178,43 @@ pub fn evaluate_allowing_nonfinite<L: Clone + fmt::Display>(
     })
 }
 
+/// Of `checked`, a call of `min` or `max`, the position of the argument
+/// whose value the call gives, given `values` as `evaluate` reads them, or
+/// `evaluate_allowing_nonfinite` where `allow_nonfinite`: the first of those
+/// that tie. None of any other node, and none where an argument's value is
+/// no number, whose call gives none.
+pub fn chosen<L: Clone + fmt::Display>(
+    checked: &Checked<L>,
+    values: &impl Values,
+    allow_nonfinite: bool,
+) -> Result<Option<usize>, Error<L>> {
+    let Step::Call {
+        function: function @ (Function::Min | Function::Max),
+        args,
+    } = &checked.step
+    else {
+        return Ok(None);
+    };
+    let mut xs = Vec::with_capacity(args.len());
+    for (arg, convert) in args {
+        xs.push(converted(arg, *convert, values, allow_nonfinite)?);
+    }
+    if xs.iter().any(|x| x.is_nan()) {
+        return Ok(None);
+    }
+    let mut best = 0;
+    for (index, x) in xs.iter().enumerate().skip(1) {
+        let better = match function {
+            Function::Min => *x < xs[best],
+            _ => *x > xs[best],
+        };
+        if better {
+            best = index;
+        }
+    }
+    Ok(Some(best))
+}
+
 fn value<L: Clone + fmt::Display>(
     node: &Checked<L>,
     values: &impl Values,

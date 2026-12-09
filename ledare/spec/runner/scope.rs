@@ -34,9 +34,9 @@ use quantity::evaluator::{Value, check, evaluate};
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::Expression;
 use spec_format::{
-    CONDITION, COUPLING, ELEMENT_NAME, FieldType, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE,
-    PROCESS, REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres, key_part,
-    named_elements, slice_of, sliced,
+    CONDITION, COUPLING, ELEMENT_NAME, Evaluated, FieldType, LAYOUT, LENGTH, PARAMETERS, PDK,
+    PDK_MESSAGE, PROCESS, REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres,
+    key_part, named_elements, slice_of, sliced,
 };
 
 use crate::conditions::Condition;
@@ -759,11 +759,23 @@ impl Scope<'_> {
     /// bare name, the formula evaluated here once, when first read, of the
     /// framework's names alone (`framework`).
     pub fn named(&self, path: &[String]) -> Result<(Value, bool), String> {
+        self.evaluated(path)
+            .map(|evaluated| (evaluated.value, evaluated.number))
+    }
+
+    /// As `named`, and whether it is a difference of levels: a formula's
+    /// where its expression makes it one (`Values`), and no other name's.
+    pub fn evaluated(&self, path: &[String]) -> Result<Evaluated, String> {
         let [root, rest @ ..] = path else {
             return Err("a name is empty".to_string());
         };
+        let plain = |(value, number): (Value, bool)| Evaluated {
+            value,
+            number,
+            difference: false,
+        };
         match (self.local.get(root.as_str()), rest) {
-            (Some(value), []) => return Ok((value.clone(), false)),
+            (Some(value), []) => return Ok(plain((value.clone(), false))),
             (Some(_), _) => return Err(format!("{root} is a quantity, which has no fields")),
             (None, _) => {}
         }
@@ -788,7 +800,7 @@ impl Scope<'_> {
                 .get(root, &|path| self.framework(path))
                 .expect("a formula that the file binds");
         }
-        self.framework(path)
+        self.framework(path).map(plain)
     }
 
     /// The value of the name `path` of the framework's, a word's field, and

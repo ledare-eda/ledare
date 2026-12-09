@@ -3492,7 +3492,7 @@ impl Filler<'_> {
                         derived_cache,
                     )? {
                         Figure::Number(n) => (Value::new(n, "1"), true),
-                        Figure::Quantity(v) => (v, false),
+                        Figure::Quantity(v) | Figure::Difference(v) => (v, false),
                         Figure::Estimate(_) => {
                             return Err("reads a Monte Carlo estimate".to_string());
                         }
@@ -3659,7 +3659,7 @@ impl Filler<'_> {
                         derived_cache,
                     ) {
                         Ok(Figure::Number(n)) => Value::new(n, "1"),
-                        Ok(Figure::Quantity(v)) => v,
+                        Ok(Figure::Quantity(v) | Figure::Difference(v)) => v,
                         Ok(Figure::Estimate(_)) => return Err(cannot_eval()),
                         Err(why) => {
                             return Err(SampleError::View(format!(

@@ -31,6 +31,10 @@
 //!   which the checker types and the runner evaluates at each condition,
 //!   each once, when first read ([`Values`]): one environment of what a
 //!   formula means, wherever its file reads it (formulas.rs).
+//! - [`levels`] says whether a value in `dB` that an expression computes is
+//!   a difference of levels, which an expectation holds to a limit in `dB`
+//!   alone: certainly so, of a check's typing, and so, of each value that
+//!   the runner computes, by one set of rules (levels.rs).
 //! - [`print_bench`] and [`print_spec`] are the printer: a model's one
 //!   canonical text (print.rs). `print(read(t))` is `t` for every canonical
 //!   text `t`, and `read(print(m))` is `m` but for its places and its
@@ -46,6 +50,7 @@ pub mod estimates;
 mod expression;
 pub mod formulas;
 mod geometry;
+pub mod levels;
 mod names;
 mod print;
 mod prose;
@@ -86,7 +91,7 @@ pub use expression::{
     SCHEMATIC, STATISTICS, Statistic, WORDS, axis_of, index_of, index_part, key_of, key_part,
     names, shown, slice_of, sliced, tree, written_quantity,
 };
-pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
+pub use formulas::{Evaluated, Expanded, Factor, Formulas, MOST_AXES, Values, placed};
 pub use geometry::{
     Axis, circuit_port_kind, connectivity_input, driver_symbol, fixture_places, fixture_scene,
     format_element_value, infer_dut_ports, resolve_geometry_fixture, shift_bench,

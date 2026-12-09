@@ -66,6 +66,7 @@ use crate::expression::{
     axis_of,
 };
 use crate::formulas::{Expanded, Factor, Formulas};
+use crate::levels;
 use crate::model::{
     AxisNames, Bench, Binding, Element, Expectation, Expression, Fixture, FixtureUse, Formula,
     Instance, Keyed, Reference, Source, Spec, Table, Test, argument, axis, element, expectation,
@@ -888,7 +889,8 @@ struct MeasureFacts<'f> {
 /// What a test's derived value above the current expression is typed as:
 /// of a reduction over conditions of each sample of a population of Monte
 /// Carlo samples, the population's measure, by its name, which a statistic
-/// alone reads (proposals/spec_reductions.md, step 6).
+/// alone reads (proposals/spec_reductions.md, step 6); and whether it is
+/// certainly a difference of levels (`levels::certain`).
 struct DerivedFacts {
     unit: String,
     number: bool,
@@ -896,6 +898,7 @@ struct DerivedFacts {
     sigma: bool,
     fixed: bool,
     samples: Option<String>,
+    difference: bool,
 }
 
 /// What a test's derived entry is, to expressions below it.
@@ -943,8 +946,10 @@ enum Kind {
     /// A value: its unit, whether it is a number, the word that a spec's
     /// expectations alone read that it reads, the gradients, `process()`,
     /// or the PDK's descriptor, `pdk()`, if any, of a constant, its value
-    /// where it evaluates, and whether the run gives it in `unit` itself,
-    /// as its expression written in place (`expression_exact`).
+    /// where it evaluates, whether the run gives it in `unit` itself, as
+    /// its expression written in place (`expression_exact`), and whether it
+    /// is certainly a difference of levels, of a table every case
+    /// (`levels::certain`).
     Value {
         unit: String,
         number: bool,
@@ -954,17 +959,20 @@ enum Kind {
         fixed: bool,
         /// The tables that it reads, itself or through formulas above it.
         tables: Vec<TableRead>,
+        difference: bool,
     },
     /// A dict by key: its entries' unit, the first's, all of one
     /// dimension, the word that a spec's expectations alone read that they
     /// read, and the axes of the block's own and the tables that they read,
     /// itself or through formulas above it, which an expectation's value
-    /// across a collection reads at each of its keys, as a value's are.
+    /// across a collection reads at each of its keys, as a value's are; and
+    /// whether every entry is certainly a difference of levels.
     Keyed {
         unit: String,
         process: Option<&'static str>,
         axes: Vec<AxisUse>,
         tables: Vec<TableRead>,
+        difference: bool,
     },
     /// A product of conditions.
     Conditions,
@@ -995,9 +1003,11 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 /// assumes, `process()`, or the PDK's descriptor, `pdk()`, if any, of a
 /// formula of a constant, its value, which the checker evaluates as it
 /// would the constant written in place, the axes of the block's own that
-/// it reads, itself or through a formula, the formula, if any, and whether
+/// it reads, itself or through a formula, the formula, if any, whether
 /// the runner gives its value in `unit` itself, as the condition's own
-/// figures and a measure's result's quantity figures (`fixed`).
+/// figures and a measure's result's quantity figures (`fixed`), and whether
+/// it is certainly a difference of levels, a formula's or a derived value's
+/// (`levels::certain`).
 struct Named {
     unit: String,
     number: bool,
@@ -1014,6 +1024,7 @@ struct Named {
     fixed: bool,
     /// The tables that it reads, through the formula that it is.
     tables: Vec<TableRead>,
+    difference: bool,
 }
 
 impl Named {
@@ -1031,6 +1042,7 @@ impl Named {
             via: None,
             fixed: false,
             tables: Vec::new(),
+            difference: false,
         }
     }
 }
@@ -1047,7 +1059,9 @@ impl Named {
 /// from the expression's structure by `expression_exact`: true only when
 /// every leaf outside `to(..., "<unit>")` is exact — a literal, constant,
 /// number, the condition's own figure, a single-unit fixed table, or a
-/// measure's result's non-length figure).
+/// measure's result's non-length figure), and whether it is certainly a
+/// difference of levels, for every unit that the run could give the names
+/// that it doesn't give in theirs (`levels::certain`).
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
@@ -1059,6 +1073,7 @@ struct TypedExpression {
     sigma: bool,
     process: Option<&'static str>,
     constants: BTreeMap<Vec<String>, Value>,
+    difference: bool,
 }
 
 /// A checked expectation or derived expression's value facts.
@@ -1068,6 +1083,8 @@ struct Valued {
     estimate: bool,
     sigma: bool,
     fixed: bool,
+    /// Whether it is certainly a difference of levels (`levels::certain`).
+    difference: bool,
     /// The statistic called directly in the expression, if any (used to
     /// refuse a collection reduction wrapping a statistic in one expression).
     statistic: Option<(&'static str, Option<At>)>,
@@ -1194,6 +1211,7 @@ impl Checker<'_> {
         let mut estimates = BTreeMap::new();
         let mut constants = BTreeMap::new();
         let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
+        let mut differences = BTreeSet::new();
         let mut resolved = true;
         let mut process = None;
         let mut formulas = BTreeSet::new();
@@ -1220,6 +1238,9 @@ impl Checker<'_> {
                     sigma |= named.sigma;
                     if named.number {
                         numbers.insert(path.to_vec());
+                    }
+                    if named.difference {
+                        differences.insert(path.to_vec());
                     }
                     process = process.or(named.process);
                     match named.constant {
@@ -1281,6 +1302,12 @@ impl Checker<'_> {
         }
         match check_units(&converted.tree, &units) {
             Ok(checked) if resolved => Some(TypedExpression {
+                difference: levels::certain(
+                    &converted.tree,
+                    &checked,
+                    &|path| differences.contains(path),
+                    &|operand| expression_exact(operand, &named_fixed),
+                ),
                 checked,
                 constant,
                 fixed: expression_exact(&converted.tree, &named_fixed),
@@ -1305,25 +1332,16 @@ impl Checker<'_> {
         }
     }
 
-    /// The unit of an expectation's value, `expression`, in `scope`, where it
-    /// checks: of a statistic of Monte Carlo samples, by the estimate's
-    /// arithmetic that Python's `Estimate` takes (`estimates`), and of a unit,
-    /// so that a statistic divided by a quantity, an estimate of a number, is
-    /// stated in one, `to(..., "<unit>")`, as Python's `.stated(...)` states
-    /// it; else none, each error a diagnostic.
-    fn value(
-        &mut self,
-        file: File,
-        expression: &Expression,
-        scope: &Scope,
-    ) -> Option<(String, bool)> {
-        self.estimated_value(file, expression, scope, false)
-            .map(|valued| (valued.unit, valued.sigma))
-    }
-
-    /// As `value`, and its full typed facts (number, estimate, sigma, fixed,
-    /// direct statistic call). When `max_one_statistic` is set (for a `derived`
-    /// entry), refuses more than one statistic in the expression.
+    /// The facts of an expectation's value, `expression`, in `scope`, where
+    /// it checks: its unit, of a statistic of Monte Carlo samples by the
+    /// estimate's arithmetic that Python's `Estimate` takes (`estimates`),
+    /// and of a unit, so that a statistic divided by a quantity, an estimate
+    /// of a number, is stated in one, `to(..., "<unit>")`, as Python's
+    /// `.stated(...)` states it; whether it is a number, an estimate, a
+    /// spread, fixed, certainly a difference of levels, and its direct
+    /// statistic call; else none, each error a diagnostic. When
+    /// `max_one_statistic` is set (for a `derived` entry), refuses more than
+    /// one statistic in the expression.
     fn estimated_value(
         &mut self,
         file: File,
@@ -1368,30 +1386,34 @@ impl Checker<'_> {
                 estimate: !estimates.is_empty(),
                 sigma: typed.sigma,
                 fixed: typed.fixed,
+                difference: typed.difference,
                 statistic: typed.statistics.first().copied(),
             }),
         }
     }
 
     /// The unit of the figures of `each({...})`, `entries`, of the
-    /// expectation `label`, in `scope`, a test's, and whether each is a
-    /// spread of samples: each typed as an expectation's value is (`value`),
-    /// all of one dimension, as one limit holds them; else none, each error
-    /// a diagnostic.
+    /// expectation `label`, in `scope`, a test's, whether each is a spread of
+    /// samples, and whether one is certainly a difference of levels: each
+    /// typed as an expectation's value is (`estimated_value`), all of one dimension,
+    /// as one limit holds them; else none, each error a diagnostic.
     fn each_entries(
         &mut self,
         file: File,
         label: &str,
         entries: &[Binding],
         scope: &Scope,
-    ) -> Option<(String, bool)> {
+    ) -> Option<(String, bool, bool)> {
         let mut found: Option<(&str, String, bool)> = None;
         let mut typed = true;
+        let mut difference = false;
         for entry in entries {
-            let Some((unit, sigma)) = self.value(file, &entry.value, scope) else {
+            let Some(valued) = self.estimated_value(file, &entry.value, scope, false) else {
                 typed = false;
                 continue;
             };
+            let (unit, sigma) = (valued.unit, valued.sigma);
+            difference |= valued.difference;
             match &mut found {
                 None => found = Some((&entry.name, unit, sigma)),
                 Some((first, first_unit, all_sigma)) => {
@@ -1411,14 +1433,14 @@ impl Checker<'_> {
             }
         }
         let (_, unit, sigma) = found?;
-        typed.then_some((unit, sigma))
+        typed.then_some((unit, sigma, difference))
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
     /// `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
     /// `peak_to_peak(...)` of `expression`, in `scope`, a test's, and
     /// whether each is a spread of samples: typed as an expectation's value
-    /// is (`value`), with one path that reads across a collection, a map or
+    /// is (`estimated_value`), with one path that reads across a collection, a map or
     /// a list, every element's figure, of a measure's result
     /// (`schema::Crossed`) or of the layout's coupling into a net
     /// (`coupling`), in its statistics too, each element's in turn, the
@@ -1865,6 +1887,7 @@ impl Checker<'_> {
                 process,
                 axes,
                 tables,
+                difference,
             } => Ok(Named {
                 unit: unit.clone(),
                 number: false,
@@ -1876,6 +1899,7 @@ impl Checker<'_> {
                 via: Some(root.to_string()),
                 fixed: false,
                 tables: tables.clone(),
+                difference: *difference,
             }),
             Kind::Value { .. } if !rest.is_empty() => Err(Some(format!(
                 "{root} is a formula, which has no fields: read it whole, as {root}"
@@ -1894,6 +1918,7 @@ impl Checker<'_> {
                 axes,
                 fixed,
                 tables,
+                difference,
             } => Ok(Named {
                 unit: unit.clone(),
                 number: *number,
@@ -1905,6 +1930,7 @@ impl Checker<'_> {
                 via: Some(root.to_string()),
                 fixed: *fixed,
                 tables: tables.clone(),
+                difference: *difference,
             }),
         })
     }
@@ -2141,6 +2167,7 @@ impl Checker<'_> {
                             via: Some(root.to_string()),
                             fixed: facts.fixed,
                             tables: Vec::new(),
+                            difference: facts.difference,
                         }),
                         Some(DerivedKind::Unknown) | None => Err(None),
                     };
@@ -2667,6 +2694,7 @@ impl Checker<'_> {
                             axes,
                             tables,
                             fixed: typed.fixed,
+                            difference: typed.difference,
                             unit: typed.checked.unit().to_string(),
                             number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
                                 .is_ok_and(|found| found.operand == Operand::Number),
@@ -2721,6 +2749,9 @@ impl Checker<'_> {
         let mut process = None;
         let mut reads = Vec::new();
         let mut typed = true;
+        // Whether every entry is certainly a difference of levels, as each
+        // key reads its own.
+        let mut difference = !keyed.entries.is_empty();
         for entry in &keyed.entries {
             self.reads.clear();
             let checked = self.checked(file, &entry.value, &scope);
@@ -2729,6 +2760,7 @@ impl Checker<'_> {
                 typed = false;
                 continue;
             };
+            difference &= checked.difference;
             let place = at(&entry.value.place);
             let number = analysis(&checked.tree, &BTreeSet::new(), &checked.numbers)
                 .is_ok_and(|found| found.operand == Operand::Number);
@@ -2809,6 +2841,7 @@ impl Checker<'_> {
             process,
             axes,
             tables,
+            difference,
         }
     }
 
@@ -2889,6 +2922,9 @@ impl Checker<'_> {
         let mut in_case: Vec<(f64, Vec<AxisRead>)> = Vec::new();
         let mut process = None;
         let mut typed = axis.is_some();
+        // Whether every case is certainly a difference of levels, as the
+        // condition chooses one.
+        let mut difference = !table.cases.is_empty();
         let what = |number: bool, unit: &str| {
             if number {
                 "a number".to_string()
@@ -2903,6 +2939,7 @@ impl Checker<'_> {
             };
             let unit = checked.checked.unit().to_string();
             let case_fixed = checked.fixed;
+            difference &= checked.difference;
             let number = analysis(&checked.tree, &BTreeSet::new(), &checked.numbers)
                 .is_ok_and(|found| found.operand == Operand::Number);
             process = process.or(checked.process);
@@ -3001,6 +3038,7 @@ impl Checker<'_> {
             axes,
             fixed,
             tables,
+            difference,
         }
     }
 
@@ -4638,6 +4676,7 @@ impl Checker<'_> {
                 );
                 match reduced {
                     Some((valued, samples)) => DerivedKind::Typed(DerivedFacts {
+                        difference: reduced_difference(entry.peak_to_peak, &valued),
                         unit: if entry.peak_to_peak {
                             quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
                         } else {
@@ -4663,6 +4702,7 @@ impl Checker<'_> {
                 };
                 match self.crossed_value(file, word, expr, &scope, true) {
                     Some(valued) => {
+                        let difference = reduced_difference(entry.peak_to_peak, &valued);
                         let unit = if entry.peak_to_peak {
                             quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
                         } else {
@@ -4675,6 +4715,7 @@ impl Checker<'_> {
                             sigma: false,
                             fixed: false,
                             samples: None,
+                            difference,
                         })
                     }
                     None => DerivedKind::Unknown,
@@ -4688,6 +4729,7 @@ impl Checker<'_> {
                         sigma: valued.sigma,
                         fixed: valued.fixed,
                         samples: None,
+                        difference: valued.difference,
                     }),
                     None => DerivedKind::Unknown,
                 }
@@ -4771,22 +4813,43 @@ impl Checker<'_> {
                 self.condition(file, expectation, &test_scope);
                 continue;
             }
-            let valued = if expectation.each {
+            // Its value's unit and whether it is a spread of samples, where
+            // it checks, and whether it is certainly a difference of levels,
+            // which a limit holds in its own unit alone.
+            let split = |valued: Option<Valued>| match valued {
+                Some(valued) => (Some((valued.unit, valued.sigma)), valued.difference),
+                None => (None, false),
+            };
+            // Of a reduction, its figure's unit, a peak to peak's the unit
+            // of its differences.
+            let reduced = |valued: Option<Valued>, peak_to_peak: bool| match valued {
+                Some(valued) => {
+                    let difference = reduced_difference(peak_to_peak, &valued);
+                    let unit = if peak_to_peak {
+                        quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
+                    } else {
+                        valued.unit
+                    };
+                    (Some((unit, valued.sigma)), difference)
+                }
+                None => (None, false),
+            };
+            let (valued, difference) = if expectation.each {
                 if expectation.entries.is_empty() {
-                    self.crossed_value(file, "each", &expectation.value, &scope, false)
-                        .map(|v| (v.unit, v.sigma))
+                    split(self.crossed_value(file, "each", &expectation.value, &scope, false))
                 } else {
-                    self.each_entries(file, label, &expectation.entries, &scope)
+                    match self.each_entries(file, label, &expectation.entries, &scope) {
+                        Some((unit, sigma, difference)) => (Some((unit, sigma)), difference),
+                        None => (None, false),
+                    }
                 }
             } else if expectation.every {
                 // One measurement, of the one nearest failing, whose key
                 // the measurement records apart (`ledare.Every`).
-                self.crossed_value(file, "worst", &expectation.value, &scope, false)
-                    .map(|v| (v.unit, v.sigma))
+                split(self.crossed_value(file, "worst", &expectation.value, &scope, false))
             } else if expectation.sum {
                 // One measurement, of the figures' sum.
-                self.crossed_value(file, "sum", &expectation.value, &scope, false)
-                    .map(|v| (v.unit, v.sigma))
+                split(self.crossed_value(file, "sum", &expectation.value, &scope, false))
             } else if let Some(over) = expectation.over.as_option()
                 && (expectation.greatest || expectation.least || expectation.peak_to_peak)
             {
@@ -4798,8 +4861,8 @@ impl Checker<'_> {
                 } else {
                     "peak_to_peak"
                 };
-                let reduced = self
-                    .reduced_over(
+                reduced(
+                    self.reduced_over(
                         word,
                         &expectation.value,
                         &scope,
@@ -4811,14 +4874,9 @@ impl Checker<'_> {
                         at(&expectation.place),
                         false,
                     )
-                    .map(|(v, _)| (v.unit, v.sigma));
-                if expectation.peak_to_peak {
-                    reduced.map(|(unit, sigma)| {
-                        (quantity::difference_unit(&unit).unwrap_or(unit), sigma)
-                    })
-                } else {
-                    reduced
-                }
+                    .map(|(valued, _)| valued),
+                    expectation.peak_to_peak,
+                )
             } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
                 let word = if expectation.greatest {
                     "greatest"
@@ -4827,19 +4885,12 @@ impl Checker<'_> {
                 } else {
                     "peak_to_peak"
                 };
-                let valued = self
-                    .crossed_value(file, word, &expectation.value, &scope, false)
-                    .map(|v| (v.unit, v.sigma));
-                if expectation.peak_to_peak {
-                    valued.map(|(unit, sigma)| {
-                        let unit = quantity::difference_unit(&unit).unwrap_or(unit);
-                        (unit, sigma)
-                    })
-                } else {
-                    valued
-                }
+                reduced(
+                    self.crossed_value(file, word, &expectation.value, &scope, false),
+                    expectation.peak_to_peak,
+                )
             } else {
-                self.value(file, &expectation.value, &scope)
+                split(self.estimated_value(file, &expectation.value, &scope, false))
             };
             if let Some(holds) = expectation.holds.as_option() {
                 self.holds(label, holds, valued.as_ref());
@@ -4864,16 +4915,24 @@ impl Checker<'_> {
                 }
                 Some(bound)
             };
+            // The bound whose unit the limit is in, which its values are
+            // held in (ledare/spec/recording.rs): the limit, a range's
+            // lower bound or a target; and where it stands.
+            let mut held_in: Option<(String, bool, Option<At>)> = None;
             match &expectation.limit {
                 // Checked above (`condition`).
                 Some(expectation::Limit::IsTrue(_)) => {}
                 Some(expectation::Limit::AtLeast(limit))
                 | Some(expectation::Limit::AtMost(limit)) => {
-                    same(self, limit, "limit");
+                    held_in = same(self, limit, "limit")
+                        .map(|bound| (bound.unit, bound.exact, at(&limit.place)));
                 }
                 Some(expectation::Limit::Between(range)) => {
                     let low = same(self, &range.low, "lower bound");
                     let high = same(self, &range.high, "upper bound");
+                    held_in = low
+                        .as_ref()
+                        .map(|bound| (bound.unit.clone(), bound.exact, at(&range.low.place)));
                     if let (Some(low), Some(high)) = (low, high)
                         && low.exact
                         && high.exact
@@ -4891,6 +4950,9 @@ impl Checker<'_> {
                 }
                 Some(expectation::Limit::Within(tolerance)) => {
                     let target = same(self, &tolerance.target, "target");
+                    held_in = target.as_ref().map(|bound| {
+                        (bound.unit.clone(), bound.exact, at(&tolerance.target.place))
+                    });
                     let by = self.limit(file, &tolerance.tolerance, &scope);
                     if let (Some(target), Some(by)) = (&target, &by)
                         && target.exact
@@ -4953,6 +5015,9 @@ impl Checker<'_> {
                 }
                 Some(expectation::Limit::WithinRelative(tolerance)) => {
                     let target = same(self, &tolerance.target, "target");
+                    held_in = target.as_ref().map(|bound| {
+                        (bound.unit.clone(), bound.exact, at(&tolerance.target.place))
+                    });
                     if let Some(by) = self.limit(file, &tolerance.tolerance, &scope)
                         && quantity::of_dimension(&by.unit, "1").is_err()
                     {
@@ -4989,6 +5054,22 @@ impl Checker<'_> {
                     at(&expectation.place),
                     format!("{label} has no limit"),
                 ),
+            }
+            // A difference of levels is held to a limit in its own unit
+            // alone, as the run holds it (ledare/spec/recording.rs), where
+            // it is certainly one and the limit is certainly in another
+            // unit; else the run refuses it where it is one.
+            if difference
+                && let (Some(own), Some((unit, true, place))) = (&value, &held_in)
+                && unit != own
+            {
+                self.error(
+                    file,
+                    *place,
+                    format!(
+                        "{label}: a difference of levels, in {own}, as a spread of them is, is held to a limit in {own}, not in {unit}, which would read it as a level"
+                    ),
+                );
             }
             // Its value and its bounds are operands of one comparison: what
             // reads a reduction over conditions' result reads nothing that
@@ -6207,6 +6288,15 @@ fn expression_exact(expr: &Expr<Location>, named_fixed: &BTreeMap<Vec<String>, b
         }
         Node::Call(_, args) => args.iter().all(|arg| expression_exact(arg, named_fixed)),
     }
+}
+
+/// Whether a reduction's figure of `valued`, its argument's, a peak to peak
+/// where `peak_to_peak` says, is certainly a difference of levels: where its
+/// argument is, as the run reads a sum's, the greatest's and the least's;
+/// and of a peak to peak, a greatest less a least, where its argument is in
+/// a level, `dB` too, in its typed unit at each member (`fixed`).
+fn reduced_difference(peak_to_peak: bool, valued: &Valued) -> bool {
+    valued.difference || (peak_to_peak && valued.fixed && levels::spread_of_levels(&valued.unit))
 }
 
 /// Derives the converting amplitude- and power-ratio linear units for an

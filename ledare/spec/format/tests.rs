@@ -7891,3 +7891,103 @@ fn a_label_is_ascii_letters_digits_underscores_and_hyphens_with_a_keys_braces() 
         );
     }
 }
+
+#[test]
+fn a_difference_of_levels_is_held_to_a_limit_in_db_alone() {
+    let gain = "at_least(response.dc_gain, r().min_gain, label = \"gain\")";
+    let drop = "to(levels.voltages[\"out\"], \"dBV\") - to(condition().vdd, \"dBV\")";
+    let refused = |label: &str, unit: &str| {
+        format!(
+            "{label}: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in {unit}, which would read it as a level"
+        )
+    };
+    // Certainly a difference held to a limit certainly in another unit,
+    // refused at the bound whose unit the limit is in.
+    let limited = format!("at_least({drop}, q(\"2 V/V\"), label = \"gain\")");
+    let spec = replaced(SPEC, gain, &limited);
+    let line = spec.lines().nth(9).expect("the expectation's line");
+    assert!(line.contains(&limited), "{line}");
+    let column = line.find("q(\"2 V/V\")").expect("the limit") + 1;
+    assert_eq!(
+        diagnostics(BENCH, &spec),
+        [format!("spec:10:{column}: {}", refused("gain", "V/V"))]
+    );
+    // The limit, a range's lower bound, a target; through each operator
+    // that keeps one; of several figures; of a reduction, a peak to peak of
+    // levels too, across a collection or over conditions.
+    for (expectation, label, unit) in [
+        (format!("within({drop}, response.dc_gain, q(\"100 V/V\"), label = \"gain\")"), "gain", "V/V"),
+        (format!("between({drop}, q(\"1 W/W\"), q(\"2 W/W\"), label = \"gain\")"), "gain", "W/W"),
+        (format!("within_relative({drop}, q(\"4 V/V\"), 0.1, label = \"gain\")"), "gain", "V/V"),
+        (format!("at_most(abs(-({drop})) * 2, q(\"2 V/V\"), label = \"gain\")"), "gain", "V/V"),
+        (format!("at_most(max({drop}, q(\"1 dB\") - q(\"1 dB\")), q(\"2 V/V\"), label = \"gain\")"), "gain", "V/V"),
+        (
+            format!("at_least(each({{\"a\": to(response.dc_gain, \"dB\"), \"b\": {drop}}}), q(\"2 V/V\"), label = \"{{}}_gain\")"),
+            "{}_gain",
+            "V/V",
+        ),
+        ("at_most(peak_to_peak(to(levels.voltages, \"dBV\")), q(\"2 V/V\"), label = \"gain\")".to_string(), "gain", "V/V"),
+        ("at_least(greatest(to(levels.voltages, \"dBV\") - q(\"0 dBV\")), q(\"2 V/V\"), label = \"gain\")".to_string(), "gain", "V/V"),
+        ("at_least(sum(to(levels.voltages, \"dBV\") - q(\"0 dBV\")), q(\"2 V/V\"), label = \"gain\")".to_string(), "gain", "V/V"),
+        ("at_least(worst(to(levels.voltages, \"dBV\") - q(\"0 dBV\")), q(\"2 V/V\"), label = \"gain\")".to_string(), "gain", "V/V"),
+        (
+            "at_most(peak_to_peak(to(response.dc_gain, \"dB\"), over = \"supply\", per = [\"corner\", \"temperature\", \"passive_corner\"]), q(\"2 V/V\"), label = \"gain\")".to_string(),
+            "gain",
+            "V/V",
+        ),
+    ] {
+        let found = spec_with(gain, &expectation);
+        assert_eq!(found.len(), 1, "{expectation}: {found:?}");
+        assert!(found[0].ends_with(&refused(label, unit)), "{expectation}: {found:?}");
+    }
+    // Through a formula and a derived value, each one where its expression
+    // is.
+    let read = replaced(SPEC, gain, "at_least(drop, q(\"2 V/V\"), label = \"gain\")");
+    let formula =
+        format!("drop = to(r().max_offset, \"dBV\") - to(condition().vdd, \"dBV\")\n\n{read}");
+    let derived = replaced(
+        &read,
+        "measures = [response := bench().response, levels := bench().levels],",
+        &format!(
+            "measures = [response := bench().response, levels := bench().levels],\n            derived = [drop := {drop}],"
+        ),
+    );
+    for (spec, case) in [(formula, "a formula"), (derived, "a derived value")] {
+        let found = diagnostics(BENCH, &spec);
+        assert_eq!(found.len(), 1, "{case}: {found:?}");
+        assert!(
+            found[0].ends_with(&refused("gain", "V/V")),
+            "{case}: {found:?}"
+        );
+    }
+
+    // Accepted, as on main: held to limits in dB; a gain in dB held to
+    // V/V; a number of decibels times 1 dB; of max one argument that isn't
+    // a difference, which the run reads of the argument that the call
+    // gives; a difference stated in V/V; held to a requirement that a file
+    // may state in dB, which the run holds; a peak to peak of voltages.
+    for accepted in [
+        format!("at_least({drop}, q(\"-6 dB\"), label = \"gain\")"),
+        format!("between({drop}, q(\"-6 dB\"), q(\"6 dB\"), label = \"gain\")"),
+        format!("within({drop}, q(\"0 dB\"), q(\"1 dB\"), label = \"gain\")"),
+        "at_least(to(response.dc_gain, \"dB\"), q(\"2 V/V\"), label = \"gain\")".to_string(),
+        "at_least(response.dc_gain, q(\"40 dB\"), label = \"gain\")".to_string(),
+        "at_least(20 * log10(response.dc_gain / q(\"1 V/V\")) * q(\"1 dB\"), q(\"2 V/V\"), label = \"gain\")".to_string(),
+        "at_least(max(q(\"40 dB\"), q(\"0 dB\") - q(\"0 dB\")), q(\"2 V/V\"), label = \"gain\")".to_string(),
+        "at_least(max(q(\"-40 dB\"), q(\"0 dB\") - q(\"0 dB\")), q(\"2 V/V\"), label = \"gain\")".to_string(),
+        format!("at_least(to({drop}, \"V/V\"), q(\"2 V/V\"), label = \"gain\")"),
+        format!("at_least({drop}, r().min_gain, label = \"gain\")"),
+        "at_most(peak_to_peak(to(levels.voltages, \"dBV\")), q(\"2 dB\"), label = \"gain\")".to_string(),
+        "at_most(peak_to_peak(levels.voltages), q(\"2 V\"), label = \"gain\")".to_string(),
+    ] {
+        assert_eq!(spec_with(gain, &accepted), Vec::<String>::new(), "{accepted}");
+    }
+    // A spread of levels, a statistic stated in dB, held to dB.
+    assert_eq!(
+        spec_with(
+            "at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\")",
+            "at_most(to(3 * sigma(offsets.offset) / r().max_offset, \"dB\"), q(\"1 dB\"), label = \"offset_3sigma\")",
+        ),
+        Vec::<String>::new()
+    );
+}

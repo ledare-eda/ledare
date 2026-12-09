@@ -246,6 +246,50 @@ fn a_statistic_is_checked_by_its_bound_in_the_limits_unit() {
 }
 
 #[test]
+fn a_quantity_that_is_a_difference_of_levels_is_held_in_db_alone() {
+    // A difference of two levels in dBV, 0 dB, which a limit in V/V would
+    // read as a gain of 1 V/V.
+    let difference = || {
+        stated("gain", Given::Difference(q(0.0, "dB")), none()).unwrap_or_else(|e| panic!("{e}"))
+    };
+    let refused = "gain: a difference of levels, in dB, as a spread of them is, is held to a \
+                   limit in dB, not in V/V, which would read it as a level";
+    assert_eq!(
+        of_quantity(difference().at_least(&q(100.0, "V/V"))),
+        refused
+    );
+    assert_eq!(
+        of_quantity(difference().within(&q(100.0, "V/V"), &q(1.0, "V/V"))),
+        refused
+    );
+    assert_eq!(
+        of_quantity(difference().between(&q(1.0, "V/V"), &q(100.0, "V/V"))),
+        refused
+    );
+    let measured = recorded(difference().within(&q(0.0, "dB"), &q(0.5, "dB")));
+    assert_eq!((measured.value, measured.unit.as_str()), (0.0, "dB"));
+    // A gain in dB is converted, as a measured one is: 40 dB is 100 V/V.
+    let gain = recorded(of("gain", 40.0, "dB").at_least(&q(50.0, "V/V")));
+    assert_eq!((gain.value, gain.unit.as_str()), (100.0, "V/V"));
+    // Of several, each is held so, by its key.
+    let several = Expectation::new(
+        "gains",
+        true,
+        vec![
+            ("low".to_string(), Given::Quantity(q(40.0, "dB"))),
+            ("high".to_string(), Given::Difference(q(6.0, "dB"))),
+        ],
+        none(),
+    )
+    .unwrap();
+    assert_eq!(
+        of_quantity(several.at_least(&q(1.0, "V/V"))),
+        "gains[high]: a difference of levels, in dB, as a spread of them is, is held to a \
+         limit in dB, not in V/V, which would read it as a level"
+    );
+}
+
+#[test]
 fn of_several_values_the_one_nearest_failing_is_recorded() {
     let values = [1.0, 3.0, 2.0, 3.0]
         .iter()
