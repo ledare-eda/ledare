@@ -10691,18 +10691,18 @@ n-wells (proposals/mosfet_classes.md, "Step 6 design").**
 marker's bands that a connected n-well touches and isn't covered by. Under a
 marker with `own_wells` the well is refused there, as before; bands of one such
 marker are disjoint, so the two readings agree. Under one without, a well that
-holds diffusion or taps under that component crosses it legitimately, shared
-with rows outside the band's run, and passes there; one that holds none of them
-is refused, "nwell ... crosses MOSFET marker m at ... and holds none of the
-diffusion under it", though it may pass at another band of the marker; and where
-the marker gives no space to n-wells no well across its bands concerns it. Every
-well across a band is still recorded against the bands that it touches, so that
-the check of outside spaces excuses it from those alone. The descriptor requires
-a marker's space to n-wells only with `own_wells` (pdks_and_tools.md, "A MOSFET
-marker gives a space outside it to n-wells only where ..."). *Rejected:* asking
-whether the union of a marker's bands covers the well (a well that holds one
-run's diffusion under one band and clips another band, holding nothing there,
-would pass).
+covers diffusion or taps under that component, whole, crosses it legitimately,
+shared with rows outside the band's run, and passes there; one that covers none
+of them, though it may clip one, is refused, "nwell ... crosses MOSFET marker m
+at ... and holds none of the diffusion under it", though it may pass at another
+band of the marker; and where the marker gives no space to n-wells no well
+across its bands concerns it. Every well across a band is still recorded against
+the bands that it touches, so that the check of outside spaces excuses it from
+those alone. The descriptor requires a marker's space to n-wells only with
+`own_wells` (pdks_and_tools.md, "A MOSFET marker gives a space outside it to
+n-wells only where ..."). *Rejected:* asking whether the union of a marker's
+bands covers the well (a well that holds one run's diffusion under one band and
+clips another band, holding nothing there, would pass).
 
 **A source off its body stands no further from the nearest tap of its region
 than the rows stack a tap row beside its row: the check reads the block's own
@@ -10745,18 +10745,19 @@ as:
   differ, as in a frame of two classes, the pair's own alone, each rule between
   their shapes at the larger of the two views', the n-well's figures by the well
   that the two alone would stand in, and each band that one stands under and the
-  other not by its marker's enclosures and spaces, `rows::runs::pair_gap`, so
-  that nothing of a third row, of another cell or of where the bands stand ever
-  widens the allowance), its groups, flips, marks, dummies and butted taps, its
-  regions drawn without a contact as the record lists them, their heads placed
-  by the rows' rule (rows.md, "A row draws the shared regions that its plan
-  names without a contact, ..."), every region contacted where it lists none,
-  turned as it stands, its heads on the nets that keep single cuts one cut; and
-  the tap, as the rows draw it where it stands in its cell: a tap row that the
-  cell records of the rows' tap rows (`TapRow`), of its length (`mos::tap_row`),
-  of its rows of contacts and its rail's height, as a block may state a rail
-  taller or a matched group's net ask one; a guard ring's column, as the rows
-  draw a ring's columns between its net's tap rows that the cell records
+  other not by its marker's enclosures and spaces, two rows of one well keeping
+  no outside well's space between them, `rows::runs::pair_gap`, so that nothing
+  of a third row, of another cell or of where the bands stand ever widens the
+  allowance), its groups, flips, marks, dummies and butted taps, its regions
+  drawn without a contact as the record lists them, their heads placed by the
+  rows' rule (rows.md, "A row draws the shared regions that its plan names
+  without a contact, ..."), every region contacted where it lists none, turned
+  as it stands, its heads on the nets that keep single cuts one cut; and the
+  tap, as the rows draw it where it stands in its cell: a tap row that the cell
+  records of the rows' tap rows (`TapRow`), of its length (`mos::tap_row`), of
+  its rows of contacts and its rail's height, as a block may state a rail taller
+  or a matched group's net ask one; a guard ring's column, as the rows draw a
+  ring's columns between its net's tap rows that the cell records
   (`rings::recorded`); or a butted tap, as its transistor row draws it from the
   plan that the cell records; a placed block's tap drawn again in the block's
   own cell, held to its drawing there, and placed in the top's by the block's
