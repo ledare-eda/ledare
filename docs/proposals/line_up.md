@@ -7,9 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-08, from a feature request of the downstream SAR ADC
 project and a discussion with the user, whose decisions are recorded in
-[The user's decisions](#the-users-decisions). Nothing is built. Its questions of
-symmetry and of the rows that span a frame were answered by reading the code;
-nothing was run for them.
+[The user's decisions](#the-users-decisions). Step 1, the placement, is in PR
+#381; step 2, the words, isn't built. Its questions of symmetry and of the rows
+that span a frame were answered by reading the code; nothing was run for them.
 
 ## What
 
