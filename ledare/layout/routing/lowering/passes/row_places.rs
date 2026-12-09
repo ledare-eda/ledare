@@ -877,15 +877,24 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
     let own = || placed.rows.iter().filter(|r| r.frame == frame.name);
     // A mixed frame's rows' markers and its unowned shapes' rows, as the
     // placement gives them (proposals/mosfet_classes.md, "Step 6 design").
-    let mixed = own().any(|r| !r.markers.is_empty()).then(|| rows_facing::MixedViews {
-        rows: own()
-            .map(|r| (r.name.as_str(), r.markers.iter().map(String::as_str).collect()))
-            .collect(),
-        viewed: (frame.shapes.iter())
-            .map(|s| (placed.viewed.get(s)).map(|rows| rows.iter().map(String::as_str).collect()))
-            .chain(frame.bridges.iter().map(|_| None))
-            .collect(),
-    });
+    let mixed = own()
+        .any(|r| !r.markers.is_empty())
+        .then(|| rows_facing::MixedViews {
+            rows: own()
+                .map(|r| {
+                    (
+                        r.name.as_str(),
+                        r.markers.iter().map(String::as_str).collect(),
+                    )
+                })
+                .collect(),
+            viewed: (frame.shapes.iter())
+                .map(|s| {
+                    (placed.viewed.get(s)).map(|rows| rows.iter().map(String::as_str).collect())
+                })
+                .chain(frame.bridges.iter().map(|_| None))
+                .collect(),
+        });
     let rows = placed
         .rows
         .iter()

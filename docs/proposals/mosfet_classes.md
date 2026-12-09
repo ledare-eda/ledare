@@ -1634,8 +1634,10 @@ implicit and given a class one marker of its own:
 ## Step 6 design: runs of classes within a frame
 
 Written on 2026-12-09 against main `5cb16d20f`, once steps 1 to 5 had landed,
-for review before any of it is built, and revised the same day after the first
-review. It settles what
+for review before any of it is built, and revised the same day after four
+reviews. Built in one pull request on the same day: gf180mcuD's fixtures are
+ledare/tests/mixed_frame_test, and the specimen in one frame
+ledare/tests/thick_oxide_specimen_test's `pass_gate_one_frame`. It settles what
 [Later, runs of classes within a frame](#a-row-is-of-one-class-and-a-band-stands-over-a-run)
 left to this step: which band a tap row between two classes belongs to, how a
 class whose markers keep no wells of their own shares a well, and what holds the
@@ -1810,8 +1812,8 @@ of a well's figures. `finish`'s checks find connected wells on the shapes
 `own_wells`.** Where two of its transistor units (rule 1: PMOS rows, and rings
 with a row in the well, a ring around a ring with an annulus among them) differ
 in the markers with `own_wells` that they stand under, the rows' checks refuse
-the upper of the first such pair, naming both, their classes and the markers
-that differ:
+the lower of the first such pair, at its first row of transistors, naming both,
+their classes and the markers that differ:
 
 > MP1 is a thick_oxide device and MP2 a core device, whose rows would share an
 > n-well, and dualgate keeps its PMOS in wells of their own; put a row outside
@@ -2396,9 +2398,9 @@ under every band's marker, so each unit counts what it counts now.
   can put between neighbours, and no band's least width. Where one does, it is
   less. A butted tap of the row itself is 0, and a tap of another part reads
   that part's bands, as now. One function of the rows' crate,
-  `stacking::band_need`, gives a band's bound between two rows' shapes and
-  edges; the stacking calls it for the first two kinds, and the sign-off for the
-  pair.
+  `rows::runs::pair_gap`, gives the least gap between two rows as neighbours,
+  each under its own markers, a band's bounds among it; the sign-off calls it
+  for the pair.
 - **`draw/check_placed_rows.rs` and `draw/finishing_techniques.rs`.** Both call
   `techniques::unmarked_sharing`, which reads a diffusion end's length and
   poly's space to diffusion once for a stack, by its first transistor's class.

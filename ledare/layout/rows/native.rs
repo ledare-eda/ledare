@@ -3171,11 +3171,7 @@ fn measures_at(
             (s.rect, of(low), of(high))
         })
         .collect();
-    let lent: &[Held] = if offsets == least {
-        held
-    } else {
-        &[]
-    };
+    let lent: &[Held] = if offsets == least { held } else { &[] };
     let mut reaches = Vec::new();
     let mut stepped = Vec::new();
     for row in row_taps::limits(tech, planned, &cells, drawing, rising, lent)? {
@@ -4087,8 +4083,8 @@ struct MixedPlan<'a> {
 
 impl MixedPlan<'_> {
     /// The frame as the runs read it.
-    fn frame<'p>(&'p self, tech: &'p Tech, least: LeastRows) -> runs::Frame<'p> {
-        runs::Frame {
+    fn frame<'p>(&'p self, tech: &'p Tech, least: LeastRows) -> runs::MarkedRows<'p> {
+        runs::MarkedRows {
             tech,
             least,
             rows: &self.rows,
@@ -4118,6 +4114,9 @@ impl MixedPlan<'_> {
     }
 }
 
+/// A ring around a ring's bottom and top tap rows, by their index bottom up.
+type TapRowsOf = Vec<(usize, usize)>;
+
 /// Of the rings around rings of `cells` (top down), where the rows `placed`
 /// (bottom up) stand and `columns` stand their columns, each as `edged`
 /// draws its well ([`Second`]), and its bottom and top tap rows by their
@@ -4127,7 +4126,7 @@ fn seconds_at(
     cells: &[&CellRow],
     placed: &[Stacked],
     columns: &[(String, rings::Columns)],
-) -> Result<(Vec<Second>, Vec<(usize, usize)>)> {
+) -> Result<(Vec<Second>, TapRowsOf)> {
     let n = cells.len();
     let row = |k: usize| -> Result<mos::Row> {
         match &placed[n - 1 - k] {
@@ -4198,7 +4197,7 @@ fn mixed_wells(
     cells: &[&CellRow],
     placed: &[Stacked],
     columns: &[(String, rings::Columns)],
-) -> Result<(Vec<stacking::Edged>, Vec<(usize, usize)>)> {
+) -> Result<(Vec<stacking::Edged>, TapRowsOf)> {
     let (seconds, rows_of) = seconds_at(cells, placed, columns)?;
     let edged = stacking::edged_by(
         tech,
@@ -4208,7 +4207,10 @@ fn mixed_wells(
         &|i, r| plan.stacking.reach(i, r),
         &|k| plan.annulus(tech, rows_of[k]),
     )?;
-    let wells = edged.into_iter().filter(|(s, _)| s.layer == "nwell").collect();
+    let wells = edged
+        .into_iter()
+        .filter(|(s, _)| s.layer == "nwell")
+        .collect();
     Ok((wells, rows_of))
 }
 
@@ -4801,8 +4803,11 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 &heads[k],
             )?;
         }
-        for (k, ((built, nets), declaration)) in
-            upright.iter().zip(&untaken).zip(cells.iter().rev()).enumerate()
+        for (k, ((built, nets), declaration)) in upright
+            .iter()
+            .zip(&untaken)
+            .zip(cells.iter().rev())
+            .enumerate()
         {
             if let Some(words) = untaken_room(
                 views[k],
@@ -4971,9 +4976,14 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
             stacking::native_offsets_mixed(tech, given.least, &built, &reversed, &p.stacking)?,
             vec![false; built.len().saturating_sub(1)],
         ),
-        None => {
-            stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned, &groups)?
-        }
+        None => stacking::native_offsets_abutting(
+            tech,
+            given.least,
+            &built,
+            &reversed,
+            &pinned,
+            &groups,
+        )?,
     };
     let placed: Vec<Stacked> = built
         .iter()
@@ -5433,14 +5443,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         }
     }
     let marker_bounds = match &plan {
-        Some(p) => mixed_bands(
-            given,
-            p,
-            &mut shapes,
-            &records.owners,
-            &mut edges,
-            &offsets,
-        )?,
+        Some(p) => mixed_bands(given, p, &mut shapes, &records.owners, &mut edges, &offsets)?,
         None => assemble_marker_bands(
             tech,
             given.least,
@@ -7041,23 +7044,25 @@ fn facing_frame<'a>(native: &'a Placement, bridges: &'a [Bridge]) -> placed::fac
         device_class: (!native.device_class.is_empty()).then_some(native.device_class.as_str()),
         // A mixed frame's rows' markers and its unowned shapes' rows
         // (proposals/mosfet_classes.md, "Step 6 design").
-        mixed: native
-            .rows
-            .iter()
-            .any(|r| !r.markers.is_empty())
-            .then(|| placed::facing::MixedViews {
+        mixed: native.rows.iter().any(|r| !r.markers.is_empty()).then(|| {
+            placed::facing::MixedViews {
                 rows: (native.rows.iter())
-                    .map(|r| (r.name.as_str(), r.markers.iter().map(String::as_str).collect()))
+                    .map(|r| {
+                        (
+                            r.name.as_str(),
+                            r.markers.iter().map(String::as_str).collect(),
+                        )
+                    })
                     .collect(),
                 viewed: (native.shapes.iter())
                     .map(|s| {
-                        (native.viewed.get(s))
-                            .map(|rows| rows.iter().map(String::as_str).collect())
+                        (native.viewed.get(s)).map(|rows| rows.iter().map(String::as_str).collect())
                     })
                     .chain(cells.iter().map(|_| None))
                     .chain(bridges.iter().map(|_| None))
                     .collect(),
-            }),
+            }
+        }),
     }
 }
 

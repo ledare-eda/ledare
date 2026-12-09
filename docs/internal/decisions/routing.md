@@ -3194,18 +3194,18 @@ gaps and never narrows one below its least keeps every sum at least as placed,
 more than the rules ask where the rows could trade one gap for another, never
 less. Elsewhere it is as placement places the rows with no gap stated, as
 before, and no golden moves; a passive row's bound is the lowering's own ("A
-passive row's bound beyond its neighbour is the lowering's, ..."). *Rejected:*
-for a passive row, each gap as placed wherever one stands among three rows or
-more, as for a row of cells (`beyond_neighbours`: the least of every such layout
-would change where no bound binds, and with it what the lowering draws, and a
-row of cells' bounds are read by the shapes that face, which the arrays' reach
-moves again, where a passive row's are its neighbours' rules); the bound folded
-into the least of the gap below the upper row, where the stacking, placing each
-row as low as it can, widens it (three gf180mcuD rows of cells 440 nm tall, m5
-in one place in the first and the third, the middle stated 160 nm above the
-first and the third on it, its gap pinned at 0 by a meet: the folded least asked
-160 nm of the pinned gap, which the discovery held against the pin, though the
-rows as placed stood legal, and with no statement each gap held at its least can
+bound beyond a row's neighbour is the lowering's, ..."). *Rejected:* for a
+passive row, each gap as placed wherever one stands among three rows or more, as
+for a row of cells (`beyond_neighbours`: the least of every such layout would
+change where no bound binds, and with it what the lowering draws, and a row of
+cells' bounds are read by the shapes that face, which the arrays' reach moves
+again, where a passive row's are its neighbours' rules); the bound folded into
+the least of the gap below the upper row, where the stacking, placing each row
+as low as it can, widens it (three gf180mcuD rows of cells 440 nm tall, m5 in
+one place in the first and the third, the middle stated 160 nm above the first
+and the third on it, its gap pinned at 0 by a meet: the folded least asked 160
+nm of the pinned gap, which the discovery held against the pin, though the rows
+as placed stood legal, and with no statement each gap held at its least can
 trade with the others where only their sum held the bound: the re-check of
 commit f7532956b); a row of cells' bound as one of the lowering's between its
 two rows' places, as a passive row's is (a row of cells' bound is read by the
@@ -3226,30 +3226,31 @@ subcells' own drawings, an action of their own, not surveyed). It waits for a
 layout that does (proposals/framework_feedback.md, "Rows of cells, and a new
 well, fold a bound beyond a neighbour into one gap, as passive rows did.").
 
-**A passive row's bound beyond its neighbour is the lowering's, a least between
-the two rows' offsets, each gap between them at least its own least, and the
-rows between them as near each other as they stand, so that the passive rows'
-own gaps take what the bound asks beyond what the rows between need.** The
-stacking folds a passive row's bound beyond its neighbour
-(`stacking::beyond_passives`) into the gap below the upper row, as it places
-each row as low as it can; kept as placed, each gap's least held the fold, and a
-statement that holds two gaps equal held the other at the fold too, so the bound
-was paid twice, the rows drawn further apart than any rule's minimum asked:
-proposals/done/capacitor_pairs.md's `c1`, `tie`, `c2` under a `mirror_y`, one
-`exclude_fill` over both, stood its bottom plates 2.02 µm apart on gf180mcuD
-(0.82 µm either side of the tie) and 2.08 µm on sky130A, where MIMTM.1's minimum
-is 1.2 µm; its one-frame shape, C1 over M1 over a tie over M2 over C2, stood its
-NDMY 36.53 µm apart, where DE.4's minimum is 20, 12.75 µm from each transistor
-rail. So where a passive row's bound raises a row as the rows stand with no gap
-stated, `stacking::least_apart` gives each gap's least as the rows' neighbours
-alone place them and each bound that those leasts don't hold whole
-(`stacking::passive_bounds`, `Bound`), placed.proto's `Rows.beyond`, each row
-`upper`'s offset at least `least` above row `lower`'s. The lowering keeps each
-as a difference of the two offsets beside the leasts, in its discovery and its
-room (row_places.rs's `gap_rows`, least_gaps.rs's `gaps_held`), and floors each
-free gap between a bound's two rows at its least and its stated least after the
-discovery, not as placed (`Rows::floors`, `Rows::bounded`, `row_gaps::floor`),
-every other gap as placed, as before.
+**A bound beyond a row's neighbour is the lowering's, a least between the two
+rows' offsets, each gap between them at least its own least, and the rows
+between them as near each other as they stand, so that the bound's outer rows'
+own gaps take what the bound asks beyond what the rows between need: a passive
+row's, and in a frame whose rows stand under two sets of MOSFET markers or more,
+a band's, a well span's or two wells'.** The stacking folds a passive row's
+bound beyond its neighbour (`stacking::beyond_passives`) into the gap below the
+upper row, as it places each row as low as it can; kept as placed, each gap's
+least held the fold, and a statement that holds two gaps equal held the other at
+the fold too, so the bound was paid twice, the rows drawn further apart than any
+rule's minimum asked: proposals/done/capacitor_pairs.md's `c1`, `tie`, `c2`
+under a `mirror_y`, one `exclude_fill` over both, stood its bottom plates 2.02
+µm apart on gf180mcuD (0.82 µm either side of the tie) and 2.08 µm on sky130A,
+where MIMTM.1's minimum is 1.2 µm; its one-frame shape, C1 over M1 over a tie
+over M2 over C2, stood its NDMY 36.53 µm apart, where DE.4's minimum is 20,
+12.75 µm from each transistor rail. So where a passive row's bound raises a row
+as the rows stand with no gap stated, `stacking::least_apart` gives each gap's
+least as the rows' neighbours alone place them and each bound that those leasts
+don't hold whole (`stacking::passive_bounds`, `Bound`), placed.proto's
+`Rows.beyond`, each row `upper`'s offset at least `least` above row `lower`'s.
+The lowering keeps each as a difference of the two offsets beside the leasts, in
+its discovery and its room (row_places.rs's `gap_rows`, least_gaps.rs's
+`gaps_held`), and floors each free gap between a bound's two rows at its least
+and its stated least after the discovery, not as placed (`Rows::floors`,
+`Rows::bounded`, `row_gaps::floor`), every other gap as placed, as before.
 
 Each pass takes the floors that it holds. The discovery, the single-cut pass
 among its uses, holds each gap at its least alone, no statement's length, so it
@@ -3300,6 +3301,46 @@ keeps none across a row of cells and `least_apart` keeps each gap as placed
 wherever a row of cells stands among three rows or more. *Rejected:* the
 new-well rule as a bound of its own beside the passive row's (exact, but a
 field's kinds for one fold that no layout meets with a passive row's).
+
+A mixed frame's bounds beyond a neighbour reach the lowering the same way
+(proposals/mosfet_classes.md, "Step 6 design"): a band's space from a shape or a
+band outside its run, a well span's enclosure of a row in it, and two wells'
+space, whose rows aren't neighbours. Between neighbours each is part of their
+gap's least, as a rule between their shapes is. Beyond a neighbour the stacking
+raises the upper row to it (`stacking::least_mixed`), and `Rows.least` holds
+each gap's least as the rows' neighbours alone place them, always, with no
+shortcut by the stated gaps' floors, so the leasts are a function of the rows,
+as `least_measured`'s cache key has them; each bound that those leasts don't
+imply is given whole in `Rows.beyond`, its reason naming the marker or the
+wells, and the lowering holds it with no change to its code. In a mixed frame
+the new-well rule is such a bound, given whole, not folded into a gap. A frame
+of one class folds it as before, so its requests are byte for byte what they
+were. `Rows.marker_bounds` keeps step 3's bounds alone, each run's
+contributors', apart from `beyond`. *Rejected:* every bound folded into the
+gaps' leasts (a legal pinned gap made infeasible, a free gap widened where
+another has room); the bounds as `marker_bounds` entries (their gaps can't trade
+in the final solve, whose floors read `beyond` alone); refusing a frame where
+one binds (one binds at nearly every change of class).
+
+**Frames side by side read each shape by its own views, not its frame's.** A
+shape on diffusion, taps or poly that a row owns is read by the view under that
+row's markers; an n-well by its connected well's figures, the largest of the
+views of the rows that `Rows.viewed` gives it; a ring's column tap by its ring's
+rows' view, also from `Rows.viewed`; a band by its marker layer
+(`Tech::marker_space`); every other layer by the base view
+(`facing::frame_views`). Two facing shapes keep each figure at the larger of
+their two views' (`facing::frame_layer_space_by`). `facing_sides` bounds its
+search for a left shape's partners, and the lowering's guard (`within_reach`)
+its widest space, by the largest space under every distinct view of the frame's
+shapes, the base among them where any stands under no marker, so that neither
+falls short of a pair's space. A frame of one class reads its class's view, as
+before. gf180mcuD's mixed frame between a core frame and a thick one stands its
+core well NW.2b's 3.3 V 1.4 um from the core frame's, and 1.7 um from the thick
+frame's well (ledare/tests/mixed_frame_test's side_by_side). *Rejected:* one
+view for a mixed frame (the 6 V figures for its core rows; the view under the
+union of its markers, which can ask less than the base of a core shape where a
+marker's figure is below the base); one frame's figures standing in for the
+other's.
 
 The solve takes, where a bound is given, levels of its objective of their own
 before the lengths, and after the rows' span in the single-cut pass: of each
@@ -3539,7 +3580,7 @@ than its routing sets it, as a least (`at_least`) where that is a least, else
 pinned, with the reason beside it. The gaps that the layout lets widen are
 variables of the lowering's one solve, each at least as placed (but a free gap
 between a passive row's bound's two rows at least its least and its stated
-least, the bound itself held: "A passive row's bound beyond its neighbour is the
+least, the bound itself held: "A bound beyond a row's neighbour is the
 lowering's, ..."), the pinned held as placed, each nm of them weighed in the
 objective's lengths, K times the cell's box's height and width with the wire
 length ("The lowering's objective is lexicographic: ..."): its decide pass

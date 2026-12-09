@@ -93,7 +93,10 @@ pub struct MixedViews<'a> {
 /// that row's markers, a shape that `viewed` gives rows reads each of
 /// theirs, and every other shape, an implant, a cut, a metal, a band, the
 /// base view, as no marker may change its figures.
-pub fn frame_views(tech: &Tech, frame: &Frame<'_>) -> Result<(Vec<Tech>, Vec<Vec<usize>>), tech::Error> {
+pub fn frame_views(
+    tech: &Tech,
+    frame: &Frame<'_>,
+) -> Result<(Vec<Tech>, Vec<Vec<usize>>), tech::Error> {
     let Some(mixed) = frame.mixed.as_ref() else {
         let view = frame_view(tech, frame.device_class)?;
         return Ok((vec![view], vec![vec![0]; frame.shapes.len()]));
@@ -467,7 +470,11 @@ fn sides<'a>(
     for (k, mut o) in by_view[0].iter().copied().enumerate() {
         let held = shape_views.get(o.of).cloned().unwrap_or_else(|| vec![0]);
         if by_view.len() > 1 && !o.plate {
-            o.space = held.iter().map(|&v| by_view[v][k].space).max().unwrap_or(o.space);
+            o.space = held
+                .iter()
+                .map(|&v| by_view[v][k].space)
+                .max()
+                .unwrap_or(o.space);
         }
         let shape = if o.plate {
             projected(tech, native, &o)

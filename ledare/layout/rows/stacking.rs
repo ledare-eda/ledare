@@ -832,7 +832,9 @@ pub fn native_offsets_abutting(
     pinned: &[bool],
     groups: &[Option<usize>],
 ) -> Result<(Vec<i64>, Vec<bool>)> {
-    let found = stacked(tech, least_rows, built, gaps, pinned, groups, true, true, None)?;
+    let found = stacked(
+        tech, least_rows, built, gaps, pinned, groups, true, true, None,
+    )?;
     Ok((found.offsets, found.abutted))
 }
 
@@ -1529,7 +1531,7 @@ fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
 /// is given whole ([`passive_bounds`]), which the lowering keeps as a
 /// difference of the two rows' offsets, so that the gaps between them may
 /// trade and none is wider than a rule asks (decisions/routing.md, "A
-/// passive row's bound beyond its neighbour is the lowering's, ..."). Each
+/// bound beyond a row's neighbour is the lowering's, ..."). Each
 /// bound that those leasts don't hold is given, as the lowering's discovery
 /// holds the leasts alone; but where the gaps' floors after it, each gap's
 /// least with its stated least, or as placed where the layout pins it
@@ -1565,12 +1567,32 @@ pub fn least_apart(
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which
     // native_offsets refuses.
     let gaps = vec![0; built.len().saturating_sub(1)];
-    let found = stacked(tech, least_rows, built, &gaps, &[], groups, true, true, None)?;
+    let found = stacked(
+        tech,
+        least_rows,
+        built,
+        &gaps,
+        &[],
+        groups,
+        true,
+        true,
+        None,
+    )?;
     let apart = |offsets: &[i64]| offsets.windows(2).map(|w| w[1] - w[0]).collect();
     if !found.beyond {
         return Ok((apart(&found.offsets), Vec::new()));
     }
-    let alone = stacked(tech, least_rows, built, &gaps, &[], groups, false, true, None)?;
+    let alone = stacked(
+        tech,
+        least_rows,
+        built,
+        &gaps,
+        &[],
+        groups,
+        false,
+        true,
+        None,
+    )?;
     let leasts: Vec<i64> = apart(&alone.offsets);
     let as_placed: Vec<i64> = as_placed();
     // The rows as placed hold every least, which a rule folded into a gap
@@ -1730,12 +1752,11 @@ impl Mixed<'_> {
     ) -> Result<i64> {
         let (va, vb) = (self.views[lower], self.views[lower + 1]);
         let between = |tech: &Tech, la: &str, lb: &str| space_between(tech, least_rows, la, lb);
-        let rules = rules_gap(va, &a.shapes, a.top, &b.shapes, b.bottom, &between)?.max(
-            rules_gap(vb, &a.shapes, a.top, &b.shapes, b.bottom, &between)?,
-        );
-        let active = self.active_gap(lower, a, b)?
-            - (b.active.y0 - b.bottom)
-            - (a.top - a.active.y1);
+        let rules = rules_gap(va, &a.shapes, a.top, &b.shapes, b.bottom, &between)?.max(rules_gap(
+            vb, &a.shapes, a.top, &b.shapes, b.bottom, &between,
+        )?);
+        let active =
+            self.active_gap(lower, a, b)? - (b.active.y0 - b.bottom) - (a.top - a.active.y1);
         let array = tap_array_gap(va, Of::Row(a), Of::Row(b))?;
         Ok(rules.max(active).max(array))
     }
@@ -1826,7 +1847,18 @@ pub fn native_offsets_mixed(
     gaps: &[i64],
     mixed: &Mixed<'_>,
 ) -> Result<Vec<i64>> {
-    Ok(stacked(tech, least_rows, built, gaps, &[], &[], true, true, Some(mixed))?.offsets)
+    Ok(stacked(
+        tech,
+        least_rows,
+        built,
+        gaps,
+        &[],
+        &[],
+        true,
+        true,
+        Some(mixed),
+    )?
+    .offsets)
 }
 
 /// A mixed frame's gaps' leasts, bottom up, and of `mixed`'s bounds beyond
@@ -1844,7 +1876,17 @@ pub fn least_mixed(
     mixed: &Mixed<'_>,
 ) -> Result<(Vec<i64>, Vec<usize>)> {
     let gaps = vec![0; built.len().saturating_sub(1)];
-    let alone = stacked(tech, least_rows, built, &gaps, &[], &[], false, true, Some(mixed))?;
+    let alone = stacked(
+        tech,
+        least_rows,
+        built,
+        &gaps,
+        &[],
+        &[],
+        false,
+        true,
+        Some(mixed),
+    )?;
     let leasts: Vec<i64> = alone.offsets.windows(2).map(|w| w[1] - w[0]).collect();
     let given = (mixed.beyond.iter().enumerate())
         .filter(|(_, (b, _))| alone.offsets[b.upper] - alone.offsets[b.lower] < b.least)

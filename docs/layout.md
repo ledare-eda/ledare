@@ -683,19 +683,54 @@ Limits, for now:
 - Rows draw the MOSFET classes that the PDK's descriptor gives a layout: `core`
   (thin-oxide) on every PDK, and on gf180mcuD its 6 V devices, `thick_oxide`,
   which the rows draw at the design manual's 5 V/6 V figures under a band of
-  Dualgate over their frame. Other classes, sky130A's `thick_oxide` among them,
+  Dualgate over their rows. Other classes, sky130A's `thick_oxide` among them,
   are refused, naming the PDK and the classes that its rows draw
   ([layout_coverage.md, Isolation](layout_coverage.md#isolation)).
-- A frame's transistors are of one class, and a frame of a class with a marker
-  holds transistor and tap rows alone. A block that mixes classes puts each in a
-  frame of its own, side by side ([Frames side by side](#frames-side-by-side));
-  mixing classes within one frame is refused.
+- A row's transistors are of one class. A frame may hold rows of several
+  ([Classes in one frame](#classes-in-one-frame)), or a block may put each class
+  in a frame of its own, side by side
+  ([Frames side by side](#frames-side-by-side)). A frame with a transistor of a
+  class with a marker holds transistor and tap rows alone.
+- A ring surrounds rows of transistors of one class, and their taps.
 - A tap row must be the bulk net of NMOS or of PMOS transistors in the rows, or
   a substrate tie (above). PMOS rows next to each other (or to well tap rows)
   are in one well, so they share its bulk net, and all NMOS transistors share
   the substrate's.
 - `place_rows` draws one set of rows per cell (one frame, or frames side by
   side).
+
+### Classes in one frame
+
+A frame may hold rows of several MOSFET classes, each row of one class. Each row
+stands under its class's markers, and each run of consecutive rows under a
+marker gets one band of it. A tap row stands under the markers that the
+transistors on both sides of it share, or those of its one neighbour: a well's
+taps under those of the transistors in their own well. So the substrate's taps
+between a 6 V row and a 3.3 V one stand under no band, and a 6 V PMOS's well
+taps stand under its band. Each row is drawn at its own class's figures, two
+neighbouring rows at the larger of their figures, and each row outside a band at
+the band's outside spaces from it. Two bands of one marker stand at least its
+own space apart, whatever stands between them.
+
+PMOS rows of classes whose markers keep wells of their own (Dualgate, by DV.9)
+stand in wells of their own: two such PMOS rows that would share a well are
+refused, and a row outside wells between them, an NMOS row or a row of the
+substrate's taps, gives each well its own, each with its taps. On gf180mcuD, a
+core inverter above a 6 V one in one frame:
+
+| Row, top down | Class | Under |
+| -- | -- | -- |
+| `vdd` taps |  | no band, in the core PMOS's well |
+| PMOS | `core` | no band |
+| NMOS | `core` | no band |
+| `vss` taps |  | no band |
+| NMOS | `thick_oxide` | Dualgate |
+| PMOS | `thick_oxide` | Dualgate |
+| `vdd` taps |  | Dualgate, in the 6 V PMOS's well |
+
+The band over the 6 V rows ends DV.3's 0.24 um from the `vss` taps, which stand
+at the 3.3 V figures from the core NMOS above them. A ring surrounds rows of one
+class, and the band of a class with a marker covers its ring.
 
 ### Dummies
 

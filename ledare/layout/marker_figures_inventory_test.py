@@ -137,7 +137,8 @@ INVENTORY: dict[str, InventoryEntry] = {
         reads=frozenset({("dynamic_layer_dim",)}),
     ),
     "ledare/layout/draw/check_placed_rows.rs": InventoryEntry(
-        view="class of the row checked",
+        view="class of each stated row's first transistor, read row by row "
+        "(`techniques::unmarked_sharing`)",
         reads=frozenset(
             {
                 ("layer_width", "poly"),
@@ -154,7 +155,8 @@ INVENTORY: dict[str, InventoryEntry] = {
         reads=frozenset({("dynamic_layer_dim",)}),
     ),
     "ledare/layout/draw/finishing_techniques.rs": InventoryEntry(
-        view="class of the row checked",
+        view="class of each stated row's first transistor, read row by row "
+        "(`techniques::unmarked_sharing`)",
         reads=frozenset(
             {
                 ("layer_width", "poly"),
@@ -262,7 +264,9 @@ INVENTORY: dict[str, InventoryEntry] = {
         ),
     ),
     "ledare/layout/routing/lowering/passes/row_places.rs": InventoryEntry(
-        view="larger of two frames' views (within_reach / seam lookup)",
+        view="largest of every distinct view of either frame's shapes, the base "
+        "among them where a shape stands under no marker (within_reach / seam "
+        "lookup)",
         reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/routing/lowering/passes/sides.rs": InventoryEntry(
@@ -311,7 +315,9 @@ INVENTORY: dict[str, InventoryEntry] = {
         ),
     ),
     "ledare/layout/rows/facing.rs": InventoryEntry(
-        view="larger of the two frames' views (shared lookup with within_reach)",
+        view="larger of the two facing shapes' own views, each by its kind: "
+        "its row's markers, its connected well's or its ring's rows "
+        "(`Rows.viewed`), or the base (shared lookup with within_reach)",
         reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/rows/instances.rs": InventoryEntry(
@@ -319,17 +325,21 @@ INVENTORY: dict[str, InventoryEntry] = {
         reads=frozenset({("dynamic_layer_dim",), ("dynamic_space",)}),
     ),
     "ledare/layout/rows/native.rs": InventoryEntry(
-        view="frame's class view / seam lookup / marker band cap growth & min_width_nm",
+        view="each row's view, under its markers (the frame's class view in a "
+        "frame of one class) / each connected well's figures, the largest of "
+        "its rows' views / seam lookup / marker band cap growth & min_width_nm",
         reads=frozenset(
             {
                 ("dynamic_layer_dim",),
                 ("dynamic_space",),
+                ("enclosure", "nwell", "tap"),
                 ("extension", "poly", "diff"),
             }
         ),
     ),
     "ledare/layout/rows/rings.rs": InventoryEntry(
-        view="frame's class view",
+        view="the ring's class view; the n-well's figures between a column "
+        "and the rows beside it at its connected well's",
         reads=frozenset(
             {
                 ("dynamic_enclosure", "*", "diff"),
@@ -339,12 +349,26 @@ INVENTORY: dict[str, InventoryEntry] = {
             }
         ),
     ),
+    "ledare/layout/rows/runs.rs": InventoryEntry(
+        view="each row's view; each connected well's figures, the largest of "
+        "its rows' views; a band's marker's enclosures and spaces; a poly "
+        "contributor's cap growth by its row's view",
+        reads=frozenset(
+            {
+                ("dynamic_enclosure", "nwell", "*"),
+                ("dynamic_layer_dim",),
+                ("extension", "poly", "diff"),
+            }
+        ),
+    ),
     "ledare/layout/rows/seams.rs": InventoryEntry(
         view="larger of base view and views of markers present at the seam",
         reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/rows/stacking.rs": InventoryEntry(
-        view="frame's class view",
+        view="each row's view, the larger of two neighbours' for a rule between "
+        "them; each connected well's figures, the largest of its rows' views "
+        "(the frame's class view in a frame of one class)",
         reads=frozenset(
             {
                 ("dynamic_enclosure", "*", "*"),

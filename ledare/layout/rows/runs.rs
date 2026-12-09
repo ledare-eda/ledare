@@ -82,7 +82,7 @@ pub struct Band {
 /// bottom up: the base rules; the rows' figures of least spaces; the rows,
 /// their names, their views, their connected wells' views and indices,
 /// and their markers.
-pub struct Frame<'t> {
+pub struct MarkedRows<'t> {
     pub tech: &'t Tech,
     pub least: LeastRows,
     pub rows: &'t [mos::Row],
@@ -102,7 +102,7 @@ enum Member {
     Outside,
 }
 
-impl Frame<'_> {
+impl MarkedRows<'_> {
     /// Every marker's runs, by marker name and then from the bottom up.
     pub fn runs(&self) -> Vec<Run> {
         let markers: BTreeSet<&String> = self.markers.iter().flatten().collect();
@@ -369,7 +369,7 @@ impl Frame<'_> {
     /// design"), of `bands`, every run's, and `items`, the frame's shapes
     /// that bands read: each shape outside a band its marker's space from it
     /// (the first kind), each two bands of runs that share no row their
-    /// space apart (the second), and the wells' ([`Frame::well_bounds`]).
+    /// space apart (the second), and the wells' ([`MarkedRows::well_bounds`]).
     pub fn bounds(&self, bands: &[Band], items: &[Item]) -> Result<Vec<(Bound, String)>> {
         let mut found = Vec::new();
         for band in bands {
@@ -465,23 +465,28 @@ impl Frame<'_> {
         bands: &[Band],
         items: &[Item],
         offsets: &[i64],
-    ) -> Result<std::result::Result<(Vec<(Shape, (usize, i64), (usize, i64))>, Vec<(Bound, String)>), String>>
-    {
+    ) -> Result<
+        std::result::Result<
+            (
+                Vec<(Shape, (usize, i64), (usize, i64))>,
+                Vec<(Bound, String)>,
+            ),
+            String,
+        >,
+    > {
         let mut shapes = Vec::with_capacity(bands.len());
         let mut bounds: Vec<(Bound, String)> = Vec::new();
-        let mut record = |bound: Bound, why: String| {
-            match bounds
-                .iter_mut()
-                .find(|(b, _)| (b.lower, b.upper) == (bound.lower, bound.upper))
-            {
-                Some((kept, words)) => {
-                    if bound.least > kept.least {
-                        *kept = bound;
-                        *words = why;
-                    }
+        let mut record = |bound: Bound, why: String| match bounds
+            .iter_mut()
+            .find(|(b, _)| (b.lower, b.upper) == (bound.lower, bound.upper))
+        {
+            Some((kept, words)) => {
+                if bound.least > kept.least {
+                    *kept = bound;
+                    *words = why;
                 }
-                None => bounds.push((bound, why)),
             }
+            None => bounds.push((bound, why)),
         };
         // By marker name, each marker's runs from the top down.
         let mut order: Vec<&Band> = bands.iter().collect();
@@ -509,12 +514,16 @@ impl Frame<'_> {
                 .iter()
                 .map(|c| c.rect.x0 - reach_x(c.kind))
                 .min()
-                .ok_or_else(|| Error::Assertion(format!("marker {}'s run has no shape", run.marker)))?;
+                .ok_or_else(|| {
+                    Error::Assertion(format!("marker {}'s run has no shape", run.marker))
+                })?;
             let raw_x1 = own
                 .iter()
                 .map(|c| c.rect.x1 + reach_x(c.kind))
                 .max()
-                .ok_or_else(|| Error::Assertion(format!("marker {}'s run has no shape", run.marker)))?;
+                .ok_or_else(|| {
+                    Error::Assertion(format!("marker {}'s run has no shape", run.marker))
+                })?;
             let mut x0 = self.tech.snap_down(raw_x0)?;
             let mut x1 = self.tech.snap_up(raw_x1)?;
             if x1 - x0 < min_width {
@@ -619,8 +628,16 @@ pub type Side<'a> = (&'a Tech, &'a [String], &'a mos::Row);
 pub fn pair_gap(tech: &Tech, least: LeastRows, lower: Side<'_>, upper: Side<'_>) -> Result<i64> {
     let (va, ma, a) = lower;
     let (vb, mb, b) = upper;
-    let well_a: Vec<&Tech> = if in_well(&a.kind) { vec![va] } else { Vec::new() };
-    let well_b: Vec<&Tech> = if in_well(&b.kind) { vec![vb] } else { Vec::new() };
+    let well_a: Vec<&Tech> = if in_well(&a.kind) {
+        vec![va]
+    } else {
+        Vec::new()
+    };
+    let well_b: Vec<&Tech> = if in_well(&b.kind) {
+        vec![vb]
+    } else {
+        Vec::new()
+    };
     let mixed = Mixed {
         views: vec![va, vb],
         wells: vec![well_a, well_b],
@@ -630,27 +647,32 @@ pub fn pair_gap(tech: &Tech, least: LeastRows, lower: Side<'_>, upper: Side<'_>)
     let mut gap = mixed.least_gap(least, 0, a, b)?;
     // How far a band of `marker` reaches past `row`'s own contributors,
     // down (`below`) or up, by `view`'s cap growth.
-    let reach = |marker: &MosMarker, view: &Tech, row: &mos::Row, below: bool| -> Result<Option<i64>> {
-        let least_cap = view.extension("poly", "diff")?;
-        let growth = view
-            .relaxed_end_cap()?
-            .map_or(0, |relaxed| (relaxed - least_cap).max(0));
-        let mut found: Option<i64> = None;
-        for s in &row.shapes {
-            let enc = match kind_of(&s.layer) {
-                Some(Kind::Diffusion) => marker.diffusion_enclosure_nm,
-                Some(Kind::Poly) => marker.poly_enclosure_nm + growth,
-                _ => continue,
-            };
-            let y = if below { s.rect.y0 - enc } else { s.rect.y1 + enc };
-            found = Some(match found {
-                None => y,
-                Some(f) if below => f.min(y),
-                Some(f) => f.max(y),
-            });
-        }
-        Ok(found)
-    };
+    let reach =
+        |marker: &MosMarker, view: &Tech, row: &mos::Row, below: bool| -> Result<Option<i64>> {
+            let least_cap = view.extension("poly", "diff")?;
+            let growth = view
+                .relaxed_end_cap()?
+                .map_or(0, |relaxed| (relaxed - least_cap).max(0));
+            let mut found: Option<i64> = None;
+            for s in &row.shapes {
+                let enc = match kind_of(&s.layer) {
+                    Some(Kind::Diffusion) => marker.diffusion_enclosure_nm,
+                    Some(Kind::Poly) => marker.poly_enclosure_nm + growth,
+                    _ => continue,
+                };
+                let y = if below {
+                    s.rect.y0 - enc
+                } else {
+                    s.rect.y1 + enc
+                };
+                found = Some(match found {
+                    None => y,
+                    Some(f) if below => f.min(y),
+                    Some(f) => f.max(y),
+                });
+            }
+            Ok(found)
+        };
     // Each contributor-layer shape's edge of `row` that faces the other
     // row, its well's among them.
     let facing = |view: &Tech, row: &mos::Row, top: bool| -> Result<Vec<(String, i64)>> {
@@ -728,7 +750,10 @@ fn active_layer(kind: &str) -> &'static str {
 /// as each gap's least, bottom up, the larger where two fall on one gap;
 /// and the rest, the bounds beyond a neighbour, the larger of two on one
 /// pair of rows, in their order.
-pub fn split(bounds: Vec<(Bound, String)>, gaps: usize) -> (Vec<Option<i64>>, Vec<(Bound, String)>) {
+pub fn split(
+    bounds: Vec<(Bound, String)>,
+    gaps: usize,
+) -> (Vec<Option<i64>>, Vec<(Bound, String)>) {
     let mut neighbours: Vec<Option<i64>> = vec![None; gaps];
     let mut beyond: Vec<(Bound, String)> = Vec::new();
     for (bound, why) in bounds {

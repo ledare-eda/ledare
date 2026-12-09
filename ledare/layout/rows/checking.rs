@@ -1103,11 +1103,7 @@ pub fn units(rows: &[CellRow]) -> Vec<(usize, usize)> {
     let spans = ring_spans(rows);
     let outermost: Vec<(usize, usize)> = spans
         .iter()
-        .filter(|(_, top, bottom, _)| {
-            !spans
-                .iter()
-                .any(|(_, t, b, _)| *t < *top && *bottom < *b)
-        })
+        .filter(|(_, top, bottom, _)| !spans.iter().any(|(_, t, b, _)| *t < *top && *bottom < *b))
         .map(|(_, top, bottom, _)| (*top, *bottom))
         .collect();
     let mut found = Vec::new();
@@ -1237,8 +1233,7 @@ pub fn row_markers(
                 let well = wells[first];
                 let reaches = |v: usize| {
                     of_unit[v].is_some()
-                        && (well.is_none()
-                            || (units[v].0..=units[v].1).any(|j| wells[j] == well))
+                        && (well.is_none() || (units[v].0..=units[v].1).any(|j| wells[j] == well))
                 };
                 let above = (0..u).rev().find(|&v| reaches(v));
                 let below = (u + 1..units.len()).find(|&v| reaches(v));

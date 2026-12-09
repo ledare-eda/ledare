@@ -200,9 +200,9 @@ group properties' words.
   rating, so no class is a default. Schematics can place, and pre-layout benches
   can simulate, any MOSFET class that the PDK's descriptor defines, including
   `"thick_oxide"`. Layout rows draw `"core"` (thin-oxide) transistors on every
-  PDK and gf180mcuD's `"thick_oxide"` (6 V) ones, each class in frames of its
-  own, side by side; sky130A's `"thick_oxide"` and mixing classes within one
-  frame are refused ([layout.md, Rows](layout.md#rows);
+  PDK and gf180mcuD's `"thick_oxide"` (6 V) ones, classes mixed by rows within a
+  frame, each row of one class, or in frames side by side; sky130A's
+  `"thick_oxide"` is refused ([layout.md, Rows](layout.md#rows);
   [layout_coverage.md, Isolation](layout_coverage.md#isolation)). Then its pins'
   nets and its size, by keyword. `w` and `l` are ints of nm, as `p()` reads a
   length. A MOSFET's `w` is its total width, which the PDK splits into its

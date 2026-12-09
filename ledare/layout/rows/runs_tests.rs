@@ -23,6 +23,9 @@ fn bounds_between_neighbours_are_their_gaps_and_the_rest_beyond() {
     assert_eq!(neighbours, vec![Some(400), None, None]);
     assert_eq!(
         beyond,
-        vec![(bound(0, 2, 450), "c".into()), (bound(1, 3, 100), "e".into())]
+        vec![
+            (bound(0, 2, 450), "c".into()),
+            (bound(1, 3, 100), "e".into())
+        ]
     );
 }

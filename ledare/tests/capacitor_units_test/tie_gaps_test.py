@@ -10,8 +10,8 @@ capm.2a and capm.2b), apart, no more, 0.41 um either side of the tie on
 gf180mcuD and 0.44 um on sky130A. The bound between the two rows beyond the
 tie is the lowering's, which splits it between the gaps that `alike` holds
 equal, where a gap as placed held each at the whole bound's share of one
-(decisions/routing.md, "A passive row's bound beyond its neighbour is the
-lowering's, ...").
+(decisions/routing.md, "A bound beyond a row's neighbour is the lowering's,
+...").
 
     tie_gaps_test <the rlocations of <fixture>_<pdk>_lowered>
 """
