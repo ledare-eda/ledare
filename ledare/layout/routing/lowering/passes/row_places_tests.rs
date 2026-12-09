@@ -2784,8 +2784,9 @@ fn a_mixed_frames_bound_beyond_a_neighbour_lets_its_gaps_trade() {
 /// Two frames side by side, each of rows of diffusion, every row of the
 /// left one under `left_markers` and the right one's under mark_s, on
 /// gf180mcuD with a marker `mark_s` whose diffusion's space, 200 nm, is
-/// below the base's (proposals/mosfet_classes.md, "Step 6 design"); the
-/// left frame's shapes end `from_end` nm short of 64 bits.
+/// below the base's (proposals/mosfet_classes.md, "Step 6 design"), and
+/// metal on the left frame's first row; the left frame's shapes end
+/// `from_end` nm short of 64 bits.
 fn marked_frames(left_markers: [&[&str]; 2], from_end: i64) -> (Tech, Rows) {
     use placed_rust_proto::ledare::rows as placed;
     let mut pdk = request_testing::descriptor("gf180mcuD");
@@ -2882,6 +2883,23 @@ fn marked_frames(left_markers: [&[&str]; 2], from_end: i64) -> (Tech, Rows) {
             });
             given.shapes.push(s.clone());
             shapes.push(s);
+            // The left frame's first row's metal, which no marker's figure
+            // changes, read by the base view.
+            if frame == "left" && k == 0 {
+                let metal = cell_rust_proto::ledare::Shape {
+                    layer: "m1".into(),
+                    net: format!("{row}_m"),
+                    rect: buffa::MessageField::some(rect(x0 - 600, y0, x0 - 300, y0 + 230)),
+                    ..Default::default()
+                };
+                given.owners.push(placed::Owner {
+                    shape: i32::try_from(given.shapes.len()).expect("a few shapes"),
+                    row: (*row).into(),
+                    ..Default::default()
+                });
+                given.shapes.push(metal.clone());
+                shapes.push(metal);
+            }
             names.push((*row).to_string());
         }
         let envelope = rect(x0, 0, x1, 1500);
@@ -2905,21 +2923,23 @@ fn marked_frames(left_markers: [&[&str]; 2], from_end: i64) -> (Tech, Rows) {
 
 #[test]
 fn the_guard_reaches_by_every_view_of_a_mixed_frames_shapes() {
-    // The left frame's diffusion ends 250 nm short of 64 bits: mark_s's
-    // 200 nm stays within them, the base's 280 nm passes them. A frame of
-    // mark_s's rows alone reaches by mark_s's figure and passes; a mixed
-    // frame, a row of it under no marker, reaches by the base's too and is
-    // refused, as `facing` would overflow on its core shape.
+    // The left frame's diffusion ends 270 nm short of 64 bits: mark_s's
+    // 200 nm and the metal's own 255 nm stay within them, the base's 280 nm
+    // for diffusion passes them. A frame of
+    // mark_s's rows alone reaches by mark_s's figure and passes, its metal,
+    // read by the base view, taking no diffusion's figure into the reach; a
+    // mixed frame, a row of it under no marker, reaches by the base's too
+    // and is refused, as `facing` would overflow on its core shape.
     let base = Tech::new(request_testing::descriptor("gf180mcuD"))
         .expect("the rules")
         .space("diff", None)
         .expect("diffusion's space");
-    assert!(base > 250 && 200 < 250, "{base}");
+    assert!(base > 270, "{base}");
     for (markers, refused) in [
         ([&["mark_s"][..], &["mark_s"][..]], false),
         ([&["mark_s"][..], &[][..]], true),
     ] {
-        let (tech, placed) = marked_frames(markers, 250);
+        let (tech, placed) = marked_frames(markers, 270);
         let found = within_reach(&tech, &placed, &placed.frames[0], &placed.frames[1], 0, WHY);
         assert_eq!(refusal(found).is_some(), refused, "{markers:?}");
     }
