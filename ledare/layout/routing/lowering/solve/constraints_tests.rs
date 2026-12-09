@@ -3696,3 +3696,32 @@ fn an_enforced_tautology_over_wide_pinned_terms_does_not_overflow() {
     .expect("tautology drops without overflow");
     assert!(c.sums().is_empty());
 }
+
+#[test]
+fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
+    // On a 1 nm grid, slack k has difference bounds 0 <= k <= 10 and enforced
+    // row b => k >= 5 with b = 1. The solve succeeds with k >= 5, and check
+    // must reconstruct k using the active enforced row so check accepts the
+    // decision (and still picks 0 when b = 0).
+    let mut c = constraints(1, &[]);
+    add(&mut c, "$zero", "k", 0, "k >= 0");
+    add(&mut c, "k", "$zero", -10, "k <= 10");
+    c.slack.insert(s("k"));
+    c.transient(
+        vec![Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1")],
+        &[],
+        &[],
+    );
+    c.add_enforced("$zero", "k", 5, (SITE_A, false), "b => k >= 5", &[], "")
+        .expect("enforced");
+    c.objective.insert(s("k"), 1);
+    let solved = c.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if n != "k" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    let checked = c.check(&decision);
+    assert!(checked.is_ok(), "{checked:?}");
+}

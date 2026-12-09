@@ -576,8 +576,10 @@ fn terms_of(map: &Ordered<String, i64>) -> Vec<(String, i64)> {
 
 /// Whether `row` is a row of a binary (`weight`, `asked`): one with a term
 /// of a binary's, or with an enforcement literal, whose variable is one.
-fn of_binary(row: &Row) -> bool {
-    row.enforcement.is_some() || row.terms.iter().any(|(n, _)| metric::binary(n))
+/// Whether `row` holds a binary term, which belongs to a choice rather than
+/// a plain slack bound (`has_binary_term`).
+fn has_binary_term(row: &Row) -> bool {
+    row.terms.iter().any(|(n, _)| metric::binary(n))
 }
 
 impl<S: Solver + Clone> Constraints<S> {
@@ -1612,7 +1614,7 @@ impl<S: Solver + Clone> Constraints<S> {
             .collect();
         for &v in &slack {
             let (low, high) = range_of(v, &edges, &at);
-            at.insert(v, self.asked(v, low, high));
+            at.insert(v, self.asked(v, low, high, &at, &own));
         }
         // The groups of the solve's own variables that the coordinates leave
         // to choose among, each option assigning every variable of its group:
@@ -1659,8 +1661,8 @@ impl<S: Solver + Clone> Constraints<S> {
                     let mut depth = 0;
                     for &v in crossed.iter().filter(|v| meets(option, v)) {
                         let (low, high) = range_of(v, &bounds, &at);
-                        let x = self.asked(v, low, high);
-                        depth += self.weight(v) * (x - at[v]).abs();
+                        let x = self.asked(v, low, high, &at, &own);
+                        depth += self.weight(v, &at, &own) * (x - at[v]).abs();
                         trial.insert(v, x);
                     }
                     if !holds(option, &trial) {
@@ -1963,14 +1965,32 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(Some(search.chosen))
     }
 
+    /// Whether `row` asks a slack variable `v` at `at`: holds no binary term,
+    /// and either has no enforcement literal or its literal is a non-own
+    /// binary active at `at`.
+    fn active_slack_row(&self, row: &Row, at: &HashMap<&str, i128>, own: &BTreeSet<&str>) -> bool {
+        if has_binary_term(row) {
+            return false;
+        }
+        let grid = i128::from(self.grid);
+        match &row.enforcement {
+            None => true,
+            Some((v, _)) => {
+                !own.contains(v.as_str())
+                    && at.contains_key(v.as_str())
+                    && row.is_enforced(|name| at[name] / grid)
+            }
+        }
+    }
+
     /// How much a unit of the solve's own variable `v` that places no shape
     /// counts in the rows of no binary that hold it (`weight`): its
     /// coefficients' magnitudes, added, as a crossing's in its members'
-    /// budgets. A row with an enforcement literal is a row of a binary.
-    fn weight(&self, v: &str) -> i128 {
+    /// budgets, including enforced rows active at `at`.
+    fn weight(&self, v: &str, at: &HashMap<&str, i128>, own: &BTreeSet<&str>) -> i128 {
         self.sums
             .iter()
-            .filter(|row| !of_binary(row))
+            .filter(|row| self.active_slack_row(row, at, own))
             .flat_map(|row| row.terms.iter())
             .filter(|(n, _)| n == v)
             .map(|(_, k)| i128::from(*k).abs())
@@ -1979,16 +1999,23 @@ impl<S: Solver + Clone> Constraints<S> {
 
     /// Where of `low` to `high`, its range, the solve's own variable `v`
     /// that places no shape stands as the rows that hold it ask
-    /// (`asked`): the higher where a row of no binary that holds its sum at
-    /// least a bound has it by a positive coefficient, or one that holds it
-    /// at most a bound by a negative, else the lower; the one that bounds it
-    /// where the other doesn't, and 0 where neither does. A choice's rows,
-    /// which hold its binaries, bound it as its option's differences do,
-    /// which its range reads, and ask nothing of it; nor does a row with an
-    /// enforcement literal.
-    fn asked(&self, v: &str, low: Option<i128>, high: Option<i128>) -> i128 {
+    /// (`asked`): the higher where an active row of no binary term that holds
+    /// its sum at least a bound has it by a positive coefficient, or one that
+    /// holds it at most a bound by a negative, else the lower; the one that
+    /// bounds it where the other doesn't, and 0 where neither does. A choice's
+    /// rows, which hold its binaries, bound it as its option's differences do,
+    /// which its range reads, and ask nothing of it; an enforced row whose
+    /// literal is active at `at` asks as a plain row does.
+    fn asked(
+        &self,
+        v: &str,
+        low: Option<i128>,
+        high: Option<i128>,
+        at: &HashMap<&str, i128>,
+        own: &BTreeSet<&str>,
+    ) -> i128 {
         let up = self.sums.iter().any(|row| {
-            !of_binary(row)
+            self.active_slack_row(row, at, own)
                 && row
                     .terms
                     .iter()
