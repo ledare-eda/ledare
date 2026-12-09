@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters of the block that places the block drawn from its stick
+// diagram, //ledare/tests/stick_block_test's `drawn_railed`, three times
+// from its own script: the child's, which the build fills in from its
+// target (`children` in BUILD.bazel), and the nets whose joins keep single
+// cuts, which a script's block states in its parameters.
+
+edition = "2023";
+
+package ledare.tests.script_layout_test;
+
+import "ledare/parameters.proto";
+import "ledare/tests/stick_block_test/drawn.proto";
+
+message LinedUpParameters {
+  // The block drawn from its diagram, placed as X1, X2 and X3.
+  ledare.tests.stick_block_test.DrawnParameters drawn = 1 [features.field_presence = LEGACY_REQUIRED];
+
+  // The nets whose connections keep single cuts, with why.
+  repeated ledare.SingleCuts single_cuts = 2;
+}

@@ -546,8 +546,8 @@ fn twice_middle(rows: &Rows, name: &str) -> i64 {
 #[test]
 fn rows_placed_again_keep_their_line_ups() {
     // The DAC's arrays lined up under its comparator's inputs, the line-ups
-    // that its meets would be, which no word states before step 2 of
-    // proposals/line_up.md: written into the diagram's declarations, they
+    // that its meets would be (proposals/done/line_up.md), written here
+    // into the diagram's declarations as `line_up` writes them: they
     // reach the placement through the drawing program's reading
     // (rows/from_message.rs, `declared`), and the lowering's placing again
     // at a wider gap keeps them (draw/lowering.rs, `place_again`), where a

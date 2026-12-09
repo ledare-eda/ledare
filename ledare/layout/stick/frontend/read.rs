@@ -126,6 +126,7 @@ const WORDS: &[&str] = &[
     "most_gap",
     "cut_choices",
     "meet",
+    "line_up",
     "pass_through",
     "exclude_fill",
     "align_axes",
@@ -154,6 +155,7 @@ const STATEMENTS: &[&str] = &[
     "most_gap",
     "cut_choices",
     "meet",
+    "line_up",
     "pass_through",
     "exclude_fill",
     "align_axes",
@@ -2932,6 +2934,23 @@ impl<'t> Reader<'t> {
         Some(set)
     }
 
+    /// A set of `line_up`'s at `what`: `contact_set(of, net)`, whole, as a
+    /// line-up moves its row by the middle of all of a set's pins.
+    fn lined(&mut self, expr: &Py, what: &str) -> Option<ContactSet> {
+        let set = self.contact_set(expr, what)?;
+        if !set.parts.is_empty() {
+            return self.fail(
+                set.range,
+                format!(
+                    "{what} is a set whole, `contact_set(of, net)`: a line-up moves its row by \
+                     the middle of all of a set's pins, so write the set without `inner` or \
+                     `outer`"
+                ),
+            );
+        }
+        Some(set)
+    }
+
     fn statement(&mut self, expr: &Py) -> Option<Statement> {
         let (label, call, word) = self.definition(expr, STATEMENTS, "`statements`")?;
         self.unlabelled(&label, word);
@@ -2958,7 +2977,7 @@ impl<'t> Reader<'t> {
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
             "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
-            "meet" => sig(&["a", "b"], None, &[], true),
+            "meet" | "line_up" => sig(&["a", "b"], None, &[], true),
             "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
             "align_axes" => sig(&[], Some("items"), &[], true),
             _ => sig(&["mode"], None, &[], true),
@@ -3153,6 +3172,11 @@ impl<'t> Reader<'t> {
                 let a = self.met(p[0], &what("a"));
                 let b = self.met(p[1], &what("b"));
                 StatementKind::Meet { a: a?, b: b? }
+            }
+            "line_up" => {
+                let a = self.lined(p[0], &what("a"));
+                let b = self.lined(p[1], &what("b"));
+                StatementKind::LineUp { a: a?, b: b? }
             }
             "pass_through" => {
                 if args.rest.is_empty() {

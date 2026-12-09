@@ -312,8 +312,10 @@ their cells' shapes keeping the frames apart, and a frame of rows of cells
 aligns at a tap row that it holds, at a single-subcell `cells` row whose subcell
 records a horizontal axis, or at its top or bottom
 ([layout.md, Frames side by side](layout.md#frames-side-by-side)). A `meet`
-joins two rows of one frame's list, and the host refuses one whose rows stand in
-two frames (`cells_frames.stk.star`), as the placement does.
+joins two rows of one frame's list, and a `line_up` lines up two rows of one
+frame's list, and the host refuses either whose rows stand in two frames
+(`cells_frames.stk.star`, `cells_line_up_frames.stk.star`), as the placement
+does.
 
 A frame's `axis` names what establishes its axis height: a rail of the frame, a
 `mirror_y` correspondence, or a row of cells of the frame that places a subcell
@@ -408,21 +410,36 @@ for pin in contacts("pair", "vss"):
     export("vss", pin)
 ```
 
-Before `place_rows`, which takes every one stated before it, two statements of
-Stick's speak of rows: `meet`, with the words that name its sets of pins, of
-rows of cells alone, and `exclude_fill` of rows of cells and passive rows:
+Before `place_rows`, which takes every one stated before it, three statements of
+Stick's speak of rows: `line_up` and `meet`, with the words that name their sets
+of pins, of rows of cells alone, and `exclude_fill` of rows of cells and passive
+rows:
 
 | Word | By position | By keyword |
 | -- | -- | -- |
 | `contact_set` | a row of cells' name or a half of one, a net |  |
 | `left`, `right` | a mirrored row's name |  |
+| `line_up` | two `contact_set`s, `a` of the row that stands and `b` of the row that moves |  |
 | `meet` | two `contact_set`s, `a` of the row above and `b` of the row below |  |
 | `exclude_fill` | the rows of cells' or passive rows' names, one or more | `why` |
 
-- **`meet(a, b)`** joins two sets of pins by touching: the rows' placement moves
-  `b`'s row, or `b`'s half of a mirrored row with its image, across so that its
-  pins stand under `a`'s, and the drawing checks that they touch. `a`'s row
-  stands right above `b`'s in `place_rows`' list, and their gap is pinned at 0,
+- **`line_up(a, b)`** moves `b`'s row, or `b`'s half of a mirrored row with its
+  image, across so that the middle of its pins stands at the middle of `a`'s, a
+  set's middle halfway between the middles of its leftmost pin and its
+  rightmost, the move rounded towards zero to the grid, and joins nothing: the
+  script's own routing joins the pins. Its rows stand in one frame's list, in
+  either order, with rows between or not and their gap any gap; `b` is a half
+  where its row has an axis; the two sets are of one net, of two rows, and a set
+  may stand in several statements. The host refuses at the call a whole row with
+  an axis as `b`, two nets and a row lined up with itself, and at `place_rows` a
+  row that its list doesn't hold or rows of two frames, each at the statement,
+  saying what to write; the rows' placement refuses the rest, as for a diagram
+  ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
+- **`meet(a, b)`** is a `line_up` whose pins touch, and joins its two sets of
+  pins by touching: the rows' placement moves `b`'s row, or `b`'s half of a
+  mirrored row with its image, across so that its pins stand under `a`'s, pin
+  for pin, and the drawing checks that they touch. `a`'s row stands right above
+  `b`'s in `place_rows`' list, and their gap is pinned at 0,
   `exact_gap(upper, lower, 0)` in `place_rows`' `gaps`, else the meet is refused
   saying what to write; `b` is a half where its row has an axis,
   `contact_set(left("arrays"), "topp")`; the two sets are of one net, and a set
@@ -460,12 +477,23 @@ exclude_fill("arrays", why = "the arrays' areas, merged over the gap between the
 place_rows([comparator, arrays], gaps = [exact_gap("comparator", "arrays", 0)])
 ```
 
+Its fixture `cells_line_up.stk.star` lines the arrays up under the comparator's
+inputs instead, their gap unpinned, which joins nothing:
+
+```python
+line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+place_rows([comparator, arrays])
+```
+
 A script writes what a diagram's expansion writes of these
 (`@ledare//ledare/layout/stick:procedural_comparisons_test` holds `cells_dac` to
 a diagram of the same rows, its pins passed through, meets, fill's exclusions
-and graph), so the drawing places and draws them as a diagram's. A row of cells
-may place a part of the block's own layout instead, drawn apart: a subcell
-(below).
+and graph, and `cells_line_up` to one of line-ups, which write no meet), so the
+drawing places and draws them as a diagram's;
+`@ledare//ledare/tests/script_layout_test`'s `lined_up` draws the cell that
+`@ledare//ledare/tests/stick_block_test`'s `lined_up` diagram draws, a narrow
+row lined up under a wide row's end. A row of cells may place a part of the
+block's own layout instead, drawn apart: a subcell (below).
 
 ## Rows of capacitor units
 

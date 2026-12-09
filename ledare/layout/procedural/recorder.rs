@@ -79,6 +79,18 @@ pub(crate) struct MeetStated {
     pub place: Place,
 }
 
+/// A line-up of two sets of pins of rows of cells as `line_up` stated it,
+/// which `place_rows` takes with every other stated before it.
+#[derive(Clone, Debug)]
+pub(crate) struct LineUpStated {
+    /// Its sets, `a` of the row that stands and `b` of the row, or the
+    /// half, that moves.
+    pub a: Pins,
+    pub b: Pins,
+    /// The call of `line_up`.
+    pub place: Place,
+}
+
 /// The rows of cells and passive rows whose fill exclusions merge, as
 /// `exclude_fill` stated them, which `place_rows` takes with every other
 /// stated before it.
@@ -261,6 +273,8 @@ pub(crate) struct Recorder {
     pub paths: Vec<PathsStated>,
     /// The meets between rows of cells, in the order of their calls.
     pub meets: Vec<MeetStated>,
+    /// The line-ups of rows of cells, in the order of their calls.
+    pub line_ups: Vec<LineUpStated>,
     /// The rows of cells whose fill exclusions merge, in the order of their
     /// calls.
     pub fills: Vec<FillStated>,
@@ -392,6 +406,7 @@ impl Recorder {
             at_vias: Vec::new(),
             paths: Vec::new(),
             meets: Vec::new(),
+            line_ups: Vec::new(),
             fills: Vec::new(),
             passed: Vec::new(),
             passed_at: BTreeMap::new(),

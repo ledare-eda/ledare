@@ -1935,6 +1935,66 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
     );
 }
 
+/// `line_up`'s two whole sets as `resolve` evaluates them, in the order
+/// written, `b`'s row above `a`'s and no gap pinned; the same set `a` of
+/// two line-ups.
+#[test]
+fn a_line_up_resolves_to_its_two_sets() {
+    use variant::{Half, Of, StatementKind};
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays, comparator),
+                right_end(arrays, comparator),
+            ],
+            rows = [
+                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+                comparator := cells(\"XC\"),
+            ],
+        ),
+    ],
+    statements = [
+        line_up(contact_set(comparator, \"vss\"), contact_set(left(arrays), \"vss\")),
+        line_up(contact_set(comparator, \"vss\"), contact_set(right(arrays), \"vss\")),
+    ],
+)
+";
+    let variant = cells_resolved(text).unwrap();
+    let (comparator, arrays) = (
+        labelled_id(&variant, "comparator"),
+        labelled_id(&variant, "arrays"),
+    );
+    let sets: Vec<(Of, &str, Of, &str)> = (variant.statements.iter())
+        .map(|s| match &s.kind {
+            StatementKind::LineUp { a, b } => (a.of, a.net.as_str(), b.of, b.net.as_str()),
+            other => panic!("a line-up: {other:?}"),
+        })
+        .collect();
+    let of = |band, half| Of { band, half };
+    assert_eq!(
+        sets,
+        [
+            (
+                of(comparator, None),
+                "vss",
+                of(arrays, Some(Half::Left)),
+                "vss"
+            ),
+            (
+                of(comparator, None),
+                "vss",
+                of(arrays, Some(Half::Right)),
+                "vss"
+            ),
+        ]
+    );
+    assert_eq!(
+        variant.statements[0].text,
+        "line_up(contact_set(comparator, \"vss\"), contact_set(left(arrays), \"vss\"))"
+    );
+}
+
 /// `nets = schematic()` keeps a pair of which one net is the frame's and
 /// its image another frame's: the frame's points of that net then have no
 /// image there and are listed, where taking the net as its own partner

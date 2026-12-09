@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays, stages, comparator),
+                right_end(arrays, stages, comparator),
+            ],
+            rows = [
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+                stages := cells("X1 X2"),
+                comparator := cells("XC"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(stages, comparator, 0),
+        line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        line_up(contact_set(comparator, "vss"), contact_set(right(arrays), "vss")),
+        line_up(contact_set(arrays, "vss"), contact_set(stages, "vss")),
+        meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
+    ],
+)

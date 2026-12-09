@@ -933,6 +933,7 @@ fn statement(statement: &Statement) -> P {
         }
         StatementKind::CutChoices { mode } => ("cut_choices", vec![string(mode)], k),
         StatementKind::Meet { a, b } => ("meet", vec![contact_set(a), contact_set(b)], k),
+        StatementKind::LineUp { a, b } => ("line_up", vec![contact_set(a), contact_set(b)], k),
         StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),
         StatementKind::ExcludeFill { rows } => ("exclude_fill", rows.iter().map(name).collect(), k),
         StatementKind::AlignAxes { items } => ("align_axes", items.iter().map(name).collect(), k),

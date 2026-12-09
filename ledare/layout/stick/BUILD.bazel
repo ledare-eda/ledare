@@ -267,7 +267,8 @@ py_test(
 # against pins' supports, and whether the drawing is its own image top to
 # bottom; and each of rows of cells, `cells_*`,
 # on the rows' fixtures' DAC and its children's cells on sky130A, their
-# `Expanded`s' pins passed through, meets, fill's exclusions and graph too;
+# `Expanded`s' pins passed through, meets, fill's exclusions and graph too,
+# a case of line-ups writing no meet in either;
 # and each of Stick's expansion's fixtures' circuit, `image_*`, on each PDK,
 # as the others; each of subcells, `subcells_*`, its subcells' parts byte
 # for byte and each leaf subcell's declarations and rows placed, neither

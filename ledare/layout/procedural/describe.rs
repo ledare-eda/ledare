@@ -5,8 +5,9 @@
 //! file holds (proposals/done/procedural_layouts.md, "The crate and its
 //! program"): each row's declaration as the code that makes it, with its
 //! source, each frame's gaps, the gaps between frames and their alignment,
-//! the meets between rows of cells and the groups of their instances whose
-//! fill exclusions merge; each statement that the rows draw by; each placed
+//! the meets and the line-ups between rows of cells, a line-up's moved set
+//! first, and the groups of their instances whose fill exclusions merge;
+//! each statement that the rows draw by; each placed
 //! frame, each placed row with its frame, and each of the rows' pins; and
 //! the `Expanded`, as its text's
 //! writer writes it (`expanded_text`), with each name's place.
@@ -31,7 +32,7 @@ fn gap_text(gap: &StatedGap) -> String {
     }
 }
 
-/// A meet's set of pins, as a script writes it:
+/// A meet's or a line-up's set of pins, as a script writes it:
 /// `contact_set(left("arrays"), "topp")`.
 fn pins_text(pins: Option<&PinSet>) -> String {
     let pins = pins.cloned().unwrap_or_default();
@@ -104,6 +105,15 @@ pub fn describe(outputs: &Outputs, file: &str, text: &str) -> String {
             pins_text(meet.a.as_option()),
             pins_text(meet.b.as_option()),
             meet.source.as_deref().unwrap_or("nowhere")
+        );
+    }
+    for line_up in &outputs.declarations.line_ups {
+        let _ = writeln!(
+            out,
+            "  line_up {} by {} at {}",
+            pins_text(line_up.b.as_option()),
+            pins_text(line_up.a.as_option()),
+            line_up.source.as_deref().unwrap_or("nowhere")
         );
     }
     for group in &outputs.declarations.fill_groups {

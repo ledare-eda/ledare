@@ -960,6 +960,15 @@ pub enum StatementKind {
         /// The pins of the row below.
         b: ContactSet,
     },
+    /// `line_up(a, b)`: two sets of pins of rows of cells of one frame,
+    /// `b`'s row moved across so that the middle of its pins stands at the
+    /// middle of `a`'s; it joins nothing.
+    LineUp {
+        /// The pins of the row that stands.
+        a: ContactSet,
+        /// The pins of the row, or of the half, that moves.
+        b: ContactSet,
+    },
     /// `pass_through(row, ...)`: each port that nothing in the diagram pins
     /// takes the pins of its net of these rows of cells' cells.
     PassThrough {

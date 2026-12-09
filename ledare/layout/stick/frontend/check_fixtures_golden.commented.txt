@@ -72,6 +72,36 @@ cells_layers.stk:33:9: a list of this `spacing` has no metal from m2 up in the d
         spacing(["vdd"], ["y"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_line_up.stk
+passes on: gf180mcuD, sky130A
+
+== cells_line_up_frames_refused.stk
+passes on: 
+cells_line_up_frames_refused.stk:28:9: `comparator` and `stages` stand in two frames, and a `line_up` places a row by another row of its frame: frames side by side stand at their gaps and alignment, so draw both rows in one frame (in gf180mcuD, sky130A)
+        line_up(contact_set(comparator, "vss"), contact_set(stages, "vss")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_line_up_refused.stk
+passes on: 
+cells_line_up_refused.stk:20:45: `pair` is a row and no row of cells: `line_up` places a row of cells across by its cells' pins, so name rows of cells (in gf180mcuD, sky130A)
+        line_up(contact_set(arrays, "vss"), contact_set(pair, "vss")),
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^
+cells_line_up_refused.stk:21:50: `stages` has no contact of "topp" (in gf180mcuD, sky130A)
+        line_up(contact_set(comparator, "topp"), contact_set(stages, "topp")),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_line_up_refused.stk:22:49: `stages` has no halves, as its pattern "X1 X2" has no `|` (in gf180mcuD, sky130A)
+        line_up(contact_set(comparator, "vss"), contact_set(left(stages), "vss")),
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_line_up_refused.stk:23:9: this `line_up` lines up pins of "outp" with pins of "topp": a line-up lines up the pins of one net, which a wire of the net joins, so name one net in both sets (in gf180mcuD, sky130A)
+        line_up(contact_set(comparator, "outp"), contact_set(left(arrays), "topp")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_line_up_refused.stk:24:49: `line_up`'s `b` is a whole row with an axis, `arrays`: the rows' placement moves a half of a mirrored row with its image, so name a half, `left(arrays)` or `right(arrays)` (in gf180mcuD, sky130A)
+        line_up(contact_set(comparator, "vss"), contact_set(arrays, "vss")),
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_line_up_refused.stk:25:9: this `line_up` lines up `arrays` with itself: a line-up moves its `b`'s row to its `a`'s, so name two rows (in gf180mcuD, sky130A)
+        line_up(contact_set(left(arrays), "vss"), contact_set(right(arrays), "vss")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_meet_frames_refused.stk
 passes on: 
 cells_meet_frames_refused.stk:29:9: `arrays` and `stages` stand in two frames, and a `meet` joins two rows of one frame: frames side by side stand as far apart as the rules between their shapes ask, their cells' among them, so join the two by the routing, or draw both rows in one frame (in gf180mcuD, sky130A)
@@ -80,10 +110,10 @@ cells_meet_frames_refused.stk:29:9: `arrays` and `stages` stand in two frames, a
 
 == cells_meet_gap_refused.stk
 passes on: 
-cells_meet_gap_refused.stk:20:9: this `meet`'s rows, `stages` and `comparator`, abut, which a diagram writes out: write `exact_gap(stages, comparator, 0)`, as the rows' placement places a meet only where that gap is pinned at 0 (in gf180mcuD, sky130A)
+cells_meet_gap_refused.stk:20:9: this `meet`'s rows, `stages` and `comparator`, abut, which a diagram writes out: write `exact_gap(stages, comparator, 0)`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, write `line_up`, which asks no gap (in gf180mcuD, sky130A)
         meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_meet_gap_refused.stk:21:9: this `meet`'s rows, `comparator` and `arrays`, abut, which a diagram writes out: write `exact_gap(comparator, arrays, 0)`, as the rows' placement places a meet only where that gap is pinned at 0 (in gf180mcuD, sky130A)
+cells_meet_gap_refused.stk:21:9: this `meet`'s rows, `comparator` and `arrays`, abut, which a diagram writes out: write `exact_gap(comparator, arrays, 0)`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, write `line_up`, which asks no gap (in gf180mcuD, sky130A)
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -176,7 +206,7 @@ cells_statements_refused.stk:36:9: `arrays` stands below `comparator`: `meet`'s 
 cells_statements_refused.stk:37:9: this `meet` joins pins of "outp" to pins of "topp": two sets that touch are of one net (in gf180mcuD, sky130A)
         meet(contact_set(comparator, "outp"), contact_set(left(arrays), "topp")),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_statements_refused.stk:38:9: `stages` and `comparator` don't abut: `meet`'s rows are next to each other in one frame's `rows`, with no track or band between, their own tracks aside (in gf180mcuD, sky130A)
+cells_statements_refused.stk:38:9: `stages` and `comparator` don't abut: `meet`'s rows are next to each other in one frame's `rows`, with no track or band between, their own tracks aside; to stand pins that don't touch one under the other, write `line_up`, which takes any two rows of a frame (in gf180mcuD, sky130A)
         meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 cells_statements_refused.stk:40:14: the pins of "topn" of `comparator` meet others already: a set meets one other (in gf180mcuD, sky130A)

@@ -292,6 +292,62 @@ cells_land_below.stk.star:14:5: a landing rises from the cell's pin `comparator.
     land("vdd_rise", vdd, top = "m1")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_line_up.stk.star on sky130A
+declarations:
+  frame ""
+    instances('XC', name='comparator') at cells_line_up.stk.star:16
+    instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_line_up.stk.star:17
+  line_up contact_set(left("arrays"), "topp") by contact_set("comparator", "topp") at cells_line_up.stk.star:18
+rows' statements:
+rows:
+  row "comparator" offset 1600 envelope -1500 1600 2000 3600
+  row "arrays" offset 0 envelope -1800 0 1800 1200
+pins:
+  comparator.XC.vss vss on m1 at -1500 1600 2000 1900
+  comparator.XC.vdd vdd on m1 at -1500 3300 2000 3600
+  comparator.XC.inp topp on m3 at -700 1600 -400 2000
+  comparator.XC.inn topn on m3 at 400 1600 700 2000
+  arrays.XP.vss vss on m1 at -1800 0 -200 300
+  arrays.XP.top topp on m3 at -700 800 -400 1200
+  arrays.XN.vss vss on m1 at 200 0 1800 300
+  arrays.XN.top topn on m3 at 400 800 700 1200
+nodes:
+segments:
+accesses:
+provenance:
+  row.comparator: cells_line_up.stk.star:16:18: the bound of the row `comparator`, as the rows place it
+  row.arrays: cells_line_up.stk.star:17:14: the bound of the row `arrays`, as the rows place it
+
+== cells_line_up_after.stk.star on sky130A
+cells_line_up_after.stk.star:11:5: `line_up` states how two rows of cells stand, which the rows are placed by, but the rows were placed at line 10: state it before `place_rows`
+    line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_line_up_frames.stk.star on sky130A
+cells_line_up_frames.stk.star:12:5: `line_up` names `arrays`, which stands in another frame than `comparator`: a line-up places a row by another row of its frame, as frames side by side stand at their gaps and alignment, so place both rows in one frame's list
+    line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_line_up_itself.stk.star on sky130A
+cells_line_up_itself.stk.star:9:5: this `line_up` lines up `arrays` with itself: a line-up moves its `b`'s row to its `a`'s, so name two rows
+    line_up(contact_set(left("arrays"), "vss"), contact_set(right("arrays"), "vss"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_line_up_nets.stk.star on sky130A
+cells_line_up_nets.stk.star:10:5: this `line_up` lines up pins of "topp" with pins of "vss": a line-up lines up the pins of one net, which a wire of the net joins, so name one net in both sets
+    line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "vss"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_line_up_unplaced.stk.star on sky130A
+cells_line_up_unplaced.stk.star:10:5: `line_up` names `arrays`, which is no row of `place_rows`' list: a line-up places a row by another row of its frame, so place `arrays` in the list of the row that it lines up with
+    line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== cells_line_up_whole_axis.stk.star on sky130A
+cells_line_up_whole_axis.stk.star:10:5: `line_up`'s `b` is a whole row with an axis, `arrays`: the rows' placement moves a half of a mirrored row with its image, so name a half, `left("arrays")` or `right("arrays")`
+    line_up(contact_set("comparator", "topp"), contact_set("arrays", "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_list.stk.star on sky130A
 declarations:
   frame ""
@@ -363,12 +419,12 @@ cells_meet_after.stk.star:11:5: `meet` states how two rows of cells stand, which
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap.stk.star on sky130A
-cells_meet_gap.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0
+cells_meet_gap.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, which asks no gap
     meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap_wide.stk.star on sky130A
-cells_meet_gap_wide.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0
+cells_meet_gap_wide.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap("comparator", "arrays", 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, which asks no gap
     meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

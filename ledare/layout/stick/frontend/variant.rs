@@ -1204,6 +1204,18 @@ pub enum StatementKind {
         /// The pins of the row below, a whole set.
         b: ContactSet,
     },
+    /// `line_up(a, b)`: two sets of pins of one net, of rows of cells of
+    /// one frame, in either order and with any rows between: the rows'
+    /// placement moves `b`'s row, or `b`'s half of a mirrored row with its
+    /// image, across so that the middle of `b`'s pins stands at the middle
+    /// of `a`'s (declarations.proto's `LineUp`). It joins nothing, and
+    /// nothing after the placement reads it.
+    LineUp {
+        /// The pins of the row that stands, a whole set.
+        a: ContactSet,
+        /// The pins of the row, or of the half, that moves, a whole set.
+        b: ContactSet,
+    },
     /// `pass_through(row, ...)`: each port that nothing in the diagram
     /// pins takes these rows of cells' cells' pins of its net, where they
     /// stand, as this cell's pins.

@@ -9,14 +9,14 @@
 //! or a call of one with arguments that `subcell` gives, placed as the cell
 //! that its function drew; and, before
 //! `place_rows`, the statements that speak of rows of cells alone, `meet`
-//! of two sets of pins that `contact_set` gives, of a row or of a half that
-//! `left` and `right` give, and `exclude_fill`. Each writes what Stick's
-//! expansion writes of a diagram's (declarations.proto's `Instances`,
-//! `Meet`, `PinSet` and `FillGroup`), and refuses at its call what Stick's
-//! front end refuses of it there, of the schematic and the rows declared;
-//! what needs the rows as `place_rows` lists them, a meet's rows' places
-//! and their gap, stands at the statement, found at `place_rows`
-//! (rows.rs), as a gap's does.
+//! and `line_up` of two sets of pins that `contact_set` gives, of a row or
+//! of a half that `left` and `right` give, and `exclude_fill`. Each writes
+//! what Stick's expansion writes of a diagram's (declarations.proto's
+//! `Instances`, `Meet`, `LineUp`, `PinSet` and `FillGroup`), and refuses at
+//! its call what Stick's front end refuses of it there, of the schematic
+//! and the rows declared; what needs the rows as `place_rows` lists them, a
+//! meet's rows' places and their gap, and a line-up's rows' frame, stands
+//! at the statement, found at `place_rows` (rows.rs), as a gap's does.
 
 use circuit_rust_proto::ledare::Instance;
 use circuit_rust_proto::ledare::module::Body;
@@ -37,7 +37,7 @@ use starlark::values::tuple::UnpackTuple;
 
 use crate::calls::{Called, MOST, is_name};
 use crate::host::{Layout, Mode, PROGRAM};
-use crate::recorder::{FillStated, MeetStated};
+use crate::recorder::{FillStated, LineUpStated, MeetStated};
 use crate::rows::{
     before_placement, declare, new_row_name, refused, row_before_placement, source, turns,
 };
@@ -600,7 +600,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
 
     /// The pins on `net` of the cells of the row of cells `row`, a row's
     /// name or a half of a mirrored one, `left(row)` or `right(row)`, which
-    /// `meet` takes (Stick's `contact_set`).
+    /// `meet` and `line_up` take (Stick's `contact_set`).
     fn contact_set<'v>(
         #[starlark(require = pos)] row: Value<'v>,
         #[starlark(require = pos)] net: Value<'v>,
@@ -759,6 +759,77 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             a,
             b,
             text,
+            place: call.place,
+        });
+        Ok(Value::new_none())
+    }
+
+    /// Two sets of pins, of rows of cells of one frame, on one net (Stick's
+    /// `line_up`): `a` of the row that stands, `b` of the row, or of the
+    /// half of a mirrored row, that the rows' placement moves across, with
+    /// its image, so that the middle of `b`'s pins stands at the middle of
+    /// `a`'s, the move rounded towards zero to the grid; in either order,
+    /// with rows between, and joining nothing, as the script's own routing
+    /// joins the pins; stated before `place_rows`, which places the
+    /// line-ups stated before it with the meets.
+    fn line_up<'v>(
+        #[starlark(require = pos)] a: Value<'v>,
+        #[starlark(require = pos)] b: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = crate::words::layout_call(eval, "line_up")?;
+        before_placement(
+            &call,
+            "line_up",
+            "states how two rows of cells stand, which the rows are placed by",
+            "state",
+        )?;
+        no_keywords(&call, "line_up", kwargs)?;
+        let wanted = "a set of a row of cells' pins, of `contact_set(row, net)`";
+        let set = |argument: &str, value: Value| -> starlark::Result<Pins> {
+            match PinSetValue::from_value(value) {
+                Some(given) => Ok(Pins {
+                    row: given.row.clone(),
+                    half: given.half,
+                    net: given.net.clone(),
+                }),
+                None => Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value)))),
+            }
+        };
+        let (a, b) = (set("a", a)?, set("b", b)?);
+        let (moved, _, _) = cells_row(
+            &call,
+            "b",
+            &b.row,
+            "a line-up places a row of cells by its cells' pins",
+        )?;
+        if b.half == Half::Whole && moved.right.is_some() {
+            return Err(call.fail(format!(
+                "`line_up`'s `b` is a whole row with an axis, `{0}`: the rows' placement moves a \
+                 half of a mirrored row with its image, so name a half, `left({0:?})` or \
+                 `right({0:?})`",
+                b.row
+            )));
+        }
+        if a.net != b.net {
+            return Err(call.fail(format!(
+                "this `line_up` lines up pins of {:?} with pins of {:?}: a line-up lines up the \
+                 pins of one net, which a wire of the net joins, so name one net in both sets",
+                a.net, b.net
+            )));
+        }
+        if a.row == b.row {
+            return Err(call.fail(format!(
+                "this `line_up` lines up `{}` with itself: a line-up moves its `b`'s row to its \
+                 `a`'s, so name two rows",
+                a.row
+            )));
+        }
+        let layout = Layout::of(call.host);
+        layout.recorder.borrow_mut().line_ups.push(LineUpStated {
+            a,
+            b,
             place: call.place,
         });
         Ok(Value::new_none())

@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -80,6 +80,23 @@ reads, and prints back to itself
 
 == cells.stk
 reads, and prints back to itself
+
+== cells_line_up.stk
+reads, and prints back to itself
+
+== cells_line_up_refused.stk
+cells_line_up_refused.stk:18:50: `line_up`'s `b` is a set whole, `contact_set(of, net)`: a line-up moves its row by the middle of all of a set's pins, so write the set without `inner` or `outer`
+        line_up(contact_set(comparator, "topp"), outer(contact_set(left(arrays), "topp"), 1)),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_line_up_refused.stk:19:17: `line_up`'s `a` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+        line_up(comparator, contact_set(right(arrays), "topn")),
+                ^^^^^^^^^^
+cells_line_up_refused.stk:20:9: `line_up` takes its `b`, which is left out
+        line_up(contact_set(comparator, "topp")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_line_up_refused.stk:21:85: unknown keyword: `line_up` has no `layers`
+        line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"), layers = ["m3"]),
+                                                                                    ^^^^^^^^^^^^^^^
 
 == cells_refused.stk
 cells_refused.stk:12:75: unknown keyword: `cells` has no `sd`
@@ -1276,6 +1293,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
         mirror_x(),
         ^^^^^^^^^^

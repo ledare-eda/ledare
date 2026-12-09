@@ -240,8 +240,9 @@ pub(crate) enum Mode {
 pub struct Outputs {
     /// The rows' declarations, one frame of no name, or frames side by
     /// side, each named, with the gaps between them and their alignment,
-    /// with the meets between its rows of cells and the groups of their
-    /// instances whose fill exclusions merge, as `place_rows` writes them.
+    /// with the meets and the line-ups between its rows of cells and the
+    /// groups of their instances whose fill exclusions merge, as
+    /// `place_rows` writes them.
     pub declarations: Declarations,
     /// The statements that the rows draw by, as stated before the rows were
     /// placed: the parameters' first.
