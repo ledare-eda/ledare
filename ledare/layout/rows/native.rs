@@ -1131,11 +1131,14 @@ fn placed_rings(
     columns: &[(String, rings::Columns)],
     owners: &mut ByShape<String>,
     tops: &mut Vec<(Shape, String)>,
+    mixed: Option<&MixedFrame>,
 ) -> Result<Vec<Ring>> {
-    let tech = given.tech;
     let n = cells.len();
     let mut out = Vec::new();
     for (name, (top, bottom)) in ring_taps(cells) {
+        // A mixed frame's ring drawn by the view that sized its columns, its
+        // class's (`ringed`).
+        let tech = mixed.map_or(given.tech, |m| m.view(top));
         let found = &columns
             .iter()
             .find(|(n, _)| *n == name)
@@ -5228,6 +5231,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         &columns,
         &mut records.owners,
         &mut ring_tops,
+        mixed.as_ref(),
     )?;
     // Each placed row's index in `placed` by its name, and its offset.
     let index_of = |name: &str| -> usize {

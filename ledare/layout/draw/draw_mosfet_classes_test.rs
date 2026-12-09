@@ -5365,3 +5365,49 @@ fn step6_the_tap_distance_is_measured_where_the_leasts_stand_the_rows() {
         assert_eq!(rows.reaches, free.reaches, "{name}: the reaches");
     }
 }
+
+#[test]
+fn step6_a_mixed_frames_ring_is_drawn_by_the_view_that_sized_it() {
+    // Dualgate's taps at least 1.5 um wide, past what a column's contacts
+    // ask: a ring around a thick NMOS in a frame with a core row draws its
+    // columns at that width, the width that sized them and that the ring's
+    // record gives, not the base view's.
+    let tech = gf180_fixture_tech(FixtureOptions {
+        tap_min_width_nm: 1500,
+        ..FixtureOptions::default()
+    });
+    let thick = tech.under(["dualgate"]).expect("Dualgate's view");
+    assert_eq!(thick.width("tap").expect("width"), 1500);
+    assert!(tech.width("tap").expect("width") < 1500);
+    let placed = place_frame(
+        "ring_in_mixed",
+        &tech,
+        vec![
+            nmos_of(&tech, "M1", "core", "d1", "g1"),
+            nmos_of(&tech, "M2", "thick_oxide", "d2", "g2"),
+        ],
+        vec![
+            tx_decl("n_core", &["M1"], "up"),
+            tap_decl("vss", "vss", "", ""),
+            tap_decl("g_top", "vss", "g", ""),
+            tx_decl("n_thick", &["M2"], "down"),
+            tap_decl("g_bottom", "vss", "g", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("a ring in a mixed frame places: {e:?}"));
+    let (ring,) = match placed.placed.rings.as_slice() {
+        [ring] => (ring,),
+        other => panic!("one ring: {other:?}"),
+    };
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let taps = layer_rects(rows, "tap");
+    for column in [&ring.left, &ring.right] {
+        let column = rect_of(column.as_option());
+        assert_eq!(column.x1 - column.x0, 1500, "the recorded column {column:?}");
+        assert!(
+            taps.iter().any(|t| t.x0 == column.x0 && t.x1 == column.x1 && t.y1 - t.y0 > 1500),
+            "a drawn column at {column:?}: {taps:?}"
+        );
+    }
+}
