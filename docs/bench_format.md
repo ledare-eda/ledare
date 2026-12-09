@@ -860,16 +860,18 @@ spec(
   `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
   functional check of a bool of a measure's result or every one across a
   collection, `is_true(worst(cycles.cycles.decided), ...)` (never a derived
-  value), of no limit, each with its `label`, and, where its limit holds a
-  guideline of the PDK's, the guideline by its name in `ledare.Holds`,
-  `holds = "RESISTOR_SIZE"`: resistors' size by a spread of Monte Carlo samples,
-  `sigma`, a supply's wiring by a drop in V. A value reads a measure's result by
-  its fields, `loop.phase_margin`, and a map by its key,
-  `supply_current.currents["VDD"]`; the test's derived values by bare name; a
-  population through a statistic, `3 * sigma(offsets.offset)`,
-  `abs(mean(offsets.offset))`, `threshold_sensitivity(cases.offset)`; and the
-  framework's `layout().area`, `layout().width`, `process().threshold_gradient`
-  and `process().current_factor_gradient`. A limit's bound reads what an
+  value), of no limit, each with its `label`, of ASCII letters, digits, `_` and
+  `-`, with `{}` where `each(...)`'s key stands, as the selectors and the view's
+  row ids name a line by it, and, where its limit holds a guideline of the
+  PDK's, the guideline by its name in `ledare.Holds`, `holds = "RESISTOR_SIZE"`:
+  resistors' size by a spread of Monte Carlo samples, `sigma`, a supply's wiring
+  by a drop in V. A value reads a measure's result by its fields,
+  `loop.phase_margin`, and a map by its key, `supply_current.currents["VDD"]`;
+  the test's derived values by bare name; a population through a statistic,
+  `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
+  `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
+  `layout().width`, `process().threshold_gradient` and
+  `process().current_factor_gradient`. A limit's bound reads what an
   expectation's value reads, a measure's figure or a derived value among them,
   except a Monte Carlo statistic (an estimate, directly or through a derived
   value); gradient sensitivities are quantities and may stand in a limit.

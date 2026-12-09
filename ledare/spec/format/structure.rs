@@ -1023,6 +1023,8 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                     &expectation.place,
                     "a label names the expectation in its report: it is empty",
                 );
+            } else if let Some(why) = names::label_refusal(&expectation.label) {
+                structure.error(&expectation.place, why);
             }
             structure.each(expectation);
             structure.over(

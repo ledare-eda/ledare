@@ -566,14 +566,14 @@ fn strings_print_as_json_writes_them() {
         quote("a\"b\\c\nd\r\t\u{8}\u{c}\u{1}\u{1f}é😀'\u{7f}"),
         "\"a\\\"b\\\\c\\nd\\r\\t\\b\\f\\u0001\\u001fé😀'\u{7f}\""
     );
-    // A doc, a net and a label, each read from a string of escapes in
-    // single quotes, print in double quotes with JSON's escapes alone.
+    // A doc and a label, each read from a string of escapes in single
+    // quotes, print in double quotes with JSON's escapes alone.
     let spec = spec_expecting(
-        r#"at_most(q("1 V"), q("1 V"), label = '\x41é\'"\\', doc = 'it\'s "q" \\ \n\t\x01 é 😀')"#,
+        r#"at_most(q("1 V"), q("1 V"), label = '\x41b\x2d', doc = 'it\'s "q" \\ \n\t\x01 é 😀')"#,
     );
     let text = round_trips_spec(&read_spec(&spec).expect("reads"));
     assert!(
-        text.contains(r#"label = "Aé'\"\\""#),
+        text.contains(r#"label = "Ab-""#),
         "the label prints in JSON's escapes:\n{text}"
     );
     assert!(
@@ -2083,7 +2083,19 @@ impl Maker {
                 } else {
                     MessageField::none()
                 };
-                let label = self.words();
+                // Of the words drawn, the characters that a label may hold
+                // (`names::label_refusal`), so that the draws are as they
+                // were.
+                let label: String = self
+                    .words()
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                    .collect();
+                let label = if label.is_empty() {
+                    "x".to_string()
+                } else {
+                    label
+                };
                 let place = self.place();
                 let value = self.expression(true);
                 let doc = self.doc();

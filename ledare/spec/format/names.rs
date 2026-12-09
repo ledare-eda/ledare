@@ -147,6 +147,24 @@ pub fn refusal(name: &str, what: &str, key: Key, quoted: bool) -> Option<String>
     None
 }
 
+/// Why `label`, an expectation's, can't be one, if it can't: a label is
+/// ASCII letters, digits, `_` and `-`, and `{}` where `each(...)`'s key
+/// stands, so that a selector, `result:<test>/<label>@<condition>`, and a
+/// row's id, which name a line by its label, need no escape of an
+/// author's characters. An empty label is refused apart.
+pub fn label_refusal(label: &str) -> Option<String> {
+    let safe = label
+        .replace("{}", "")
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    (!safe).then(|| {
+        format!(
+            "{} is no label: a label is ASCII letters, digits, _ and -, with {{}} where each(...)'s key stands, as \"dc_gain_at_output_{{}}\"",
+            crate::print::quote(label)
+        )
+    })
+}
+
 /// The keyword of an entry's doc: free text that describes it, literal,
 /// kept and shown, without meaning, and its last keyword.
 pub const DOC: &str = "doc";

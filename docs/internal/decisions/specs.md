@@ -3708,6 +3708,26 @@ user's choice: a length as a quantity, which its dimension types); `.nm` read as
 its whole nanometres (a path of the message's own field that would mean more
 than the field).
 
+**An expectation's label is ASCII letters, digits, `_` and `-`, with `{}` where
+`each(...)`'s key stands, by the owner's decision of 2026-12-09.** The view's
+selectors, `result:<test>/<label>@<condition>` in `--focus`, a link and a page's
+hash, and its row ids name a line by its label, and a label that held their
+delimiters, `/`, `@` and `:`, or space, which a selector is trimmed of, made the
+command line and the page read one selector apart (`offset@hot` a row to one and
+`offset`'s condition to the other), and every name need an escape. The reader
+and the checker refuse any other label, naming it and the characters
+(`names::label_refusal`); every label of the repository's specs was of them. A
+key that only the run knows, of a result's map or a repeated named message's
+name, is any string that a measurement type writes, so a label that `{}` expands
+at run time may hold any character, which the view escapes in that row's name
+alone ("A spec check's results are shown by `<block>_<pdk>_verification_view`,
+..."); a net's name, an aggressor's key, holds `.`, `[` and `]` beside a label's
+characters, and no delimiter. *Rejected:* any characters, with an escape of
+every name (what the view did: each parser of a selector, the command line's and
+the page's, held to one escape of any text); a run-time key held to the same
+characters (a measurement type's keys are its own, which the spec names none
+of).
+
 **An expectation's value of several figures is `each(...)`, each figure held to
 the limit as a measurement of its own, labelled by its key in the label's `{}`,
 once, `label = "{}_voltage"`, or `worst(...)`, every figure held to it as one

@@ -7786,3 +7786,46 @@ fn after_layout_read_check_and_refuse() {
         "{errs:?}"
     );
 }
+
+#[test]
+fn a_label_is_ascii_letters_digits_underscores_and_hyphens_with_a_keys_braces() {
+    // The selectors and the view's row ids name a line by its label, so
+    // that a label holds none of their delimiters, `/`, `@` and `:`, nor
+    // space, which they trim.
+    let spec = |label: &str| {
+        replaced(
+            SPEC,
+            "label = \"level\"",
+            &format!("label = {}", crate::print::quote(label)),
+        )
+    };
+    for label in ["level-2_B", "Level"] {
+        assert_eq!(
+            diagnostics(BENCH, &spec(label)),
+            Vec::<String>::new(),
+            "{label}"
+        );
+    }
+    for label in [
+        "offset:nominal",
+        "offset@hot@low_vdd",
+        "held_offset ",
+        "a/b",
+        "x.y",
+        "#1",
+        "p%q",
+        "Δv",
+        "x{y}",
+        "{{}}",
+    ] {
+        let found = diagnostics(BENCH, &spec(label));
+        assert_eq!(
+            found,
+            [format!(
+                "spec:23:93: {} is no label: a label is ASCII letters, digits, _ and -, with {{}} where each(...)'s key stands, as \"dc_gain_at_output_{{}}\"",
+                crate::print::quote(label)
+            )],
+            "{label}"
+        );
+    }
+}
