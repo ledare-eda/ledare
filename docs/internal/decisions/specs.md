@@ -3995,18 +3995,20 @@ place; of a value that is a reduction over conditions the reduction stands as
 one operand of its `per`. A reduction's argument is a figure at each condition:
 a path across a collection is refused in words that point to a derived value,
 `kick := greatest(...)`, as an expression holds one reduction; a statistic of
-Monte Carlo samples, itself or through a derived value, is refused until a
-statistic reads a reduction of each sample (step 6), and one of the gradients'
-cases for good. Each refusal stands at the name or the formula that it is about,
-and one that names nothing, an axis named in neither list, at the argument; a
-derived value refused so is read by what reads it as one that didn't check, so
-that one fault is one diagnostic. `supply` joins `names::CONDITION_OWN`, so that
-no axis of a block's, a sweep or a table of points by its name, is named as one
-of the condition's own, which `over` and `per` name; a column of points, which
-they never name, as a table is an axis by its own name alone, takes `supply` as
-it did before (`names::column_refusal`), so that a spec that main read reads the
-same; beside the condition's own supply of `supplies(...)`, `over` and `per`
-name the axis, which the checker resolves before a column of its name, and
+Monte Carlo samples, itself or through a derived value, is refused, as nothing
+reduces an estimate, in words that point to a reduction of each sample in a
+derived value, which a statistic reads ("A statistic reads a derived value of
+each sample, ..."), and one of the gradients' cases for good. Each refusal
+stands at the name or the formula that it is about, and one that names nothing,
+an axis named in neither list, at the argument; a derived value refused so is
+read by what reads it as one that didn't check, so that one fault is one
+diagnostic. `supply` joins `names::CONDITION_OWN`, so that no axis of a block's,
+a sweep or a table of points by its name, is named as one of the condition's
+own, which `over` and `per` name; a column of points, which they never name, as
+a table is an axis by its own name alone, takes `supply` as it did before
+(`names::column_refusal`), so that a spec that main read reads the same; beside
+the condition's own supply of `supplies(...)`, `over` and `per` name the axis,
+which the checker resolves before a column of its name, and
 `condition()["supply"]` reads the column. *Rejected:* `supply` refused of a
 column too (a spec that read its column so would break, for no name that a
 reduction reads); a column named `supply` refused only where a reduction names
@@ -4167,6 +4169,56 @@ what no reader sees in the conditions' order); a group's condition with its
 collapsed axes at their first condition's values (a reader would take it for one
 of its test's, as the proposal's "What a report keeps" refuses).
 
+**A statistic reads a derived value of each sample, a reduction over its test's
+conditions of one population of Monte Carlo samples' figure,
+`drift := peak_to_peak(offsets.offset, over = "temperature", per = "corner")`
+read as `3 * sigma(drift)`, its samples paired by their numbers across its
+group's conditions; and the reduction's record keeps its shape, marked as of
+each sample, and nothing of a sample's value (proposals/spec_reductions.md, step
+6).** A sample is one part at every condition, sample k dealing its mismatch
+from k and each device's identity, so each part's own drift over temperature is
+the reduction of its sample's figures, and its spread over the parts the
+statistic of those; the proposal's rule, one reduction an expression and a
+statistic of samples the last, stages the reduction of each sample in a derived
+value. The checker types the argument of a derived value's reduction over
+conditions as each sample's figure where it reads a population of Monte Carlo
+samples (`Checker::sampled`, in `measured`), of one population and no other
+measure of its test, as a statistic's argument reads, and marks the derived
+value with its population (`DerivedFacts.samples`); a statistic of the Monte
+Carlo kind alone reads it, as its population, beside other such values of that
+population and of no other (`Checker::in_statistic`), and beside nothing that
+varies over an axis that it collapsed, the population's own figures among them,
+as what reads a reduction's result reads; anywhere else it is refused at its
+name, "drift is a value of each Monte Carlo sample of offsets, which an
+expression reads through a statistic", as a population is, and so is an
+expectation's own value of the reduction, which a statistic can't read. A
+statistic in a reduction's argument is refused for good, as nothing reduces an
+estimate, in words that point to the derived value. The runner reads such a
+statistic at its group case's reading (`Reading::statistic`): for each sample
+number of the population, in a reading of that sample (`Reading::sample`), each
+derived value of each sample that it reads, whose reduction reads its members'
+figures of that sample at their first conditions (`name`,
+`{test}/{index}/{measure}/{sample}`), each group of each once a sample
+(`GroupCase.found`, keyed by the sample too); a reading of no sample never
+evaluates one (`derived_get`). A member that gives no value at a sample fails
+its group, naming its point and the sample, as a member's failure does. Its
+record (`ConditionReduction.each_sample`) is one a group, whichever sample or
+key read it first (`GroupCase.sampled`): its kind, derived value, `over`, `per`
+and group, and no value, unit, members or their positions, as a sample's value
+isn't kept, its calls following from `Group.conditions`; the words say it by the
+axes that it collapses, "tt, over temperature", and `describe_group` "drift, of
+each sample the peak-to-peak over temperature". *Rejected:* no record of the
+reduction (the measurement's words would say "tt" alone, which reads as a
+condition, and the view's line wouldn't say what it reduces); its members'
+points without values (a member's value field, 0, would read as a value, and the
+proposal keeps no member); a value of each sample read by another reduction over
+conditions, or by a derived value's arithmetic (two reductions of each sample,
+which no requirement asks for, and what keeps samples is judged through `sigma`
+or `mean` alone); the statistic of each condition's samples and then the spread
+of the estimates (the spread of the conditions' spreads, not of each part's
+drift); the samples paired otherwise than by their numbers (sample k is one part
+only at its own number).
+
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
 value across a collection reads by its bare name, each element's figure times
@@ -4253,14 +4305,16 @@ output's voltage over the supply, which its Python bench gave each sample, where
 OperatingPoint gives the voltage alone. An argument reads one population of the
 statistic's kind and no other measure of its test, at least one figure of it, no
 statistic, and is a quantity, as a statistic's samples are; each refusal stands
-at its name. The statistic of the voltages divided by the supply after it would
-be another double, as a standard deviation's arithmetic doesn't commute with a
-division. *Rejected:* a statistic of a figure alone and the arithmetic after it
-(other figures, in their last bits); a comprehension's syntax,
-`sigma(d.voltages["out"] / condition().vdd for d in dividers)` (a name bound
-inside an expression, which the format's names don't have); a figure that a
-custom type gives (a type for a division, against the proposal's OperatingPoint
-and expressions).
+at its name. A Monte Carlo statistic reads a derived value of each sample of its
+population as it reads the population's figures ("A statistic reads a derived
+value of each sample, ..."). The statistic of the voltages divided by the supply
+after it would be another double, as a standard deviation's arithmetic doesn't
+commute with a division. *Rejected:* a statistic of a figure alone and the
+arithmetic after it (other figures, in their last bits); a comprehension's
+syntax, `sigma(d.voltages["out"] / condition().vdd for d in dividers)` (a name
+bound inside an expression, which the format's names don't have); a figure that
+a custom type gives (a type for a division, against the proposal's
+OperatingPoint and expressions).
 
 **An axis of the block's own is `sweep("iin", q("5e-6 A"), q("20e-6 A"))` among
 a product of conditions, as conditions.py's `sweep` is, its values quantities

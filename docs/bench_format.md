@@ -960,69 +960,82 @@ spec(
   Its argument is a figure at each condition: it crosses no collection, which a
   derived value reduces first,
   `kick := greatest(abs(run.comparisons[1:].kickback))`, and reads no statistic
-  of Monte Carlo samples or of the gradients' cases. The axes are the
-  condition's own, `corner`, `passive_corner`, `temperature` and `supply`, which
-  a test's conditions have where any of their products states one, a product
-  that states none being at its nominal value; and the block's own, a
-  `sweep(...)`'s name or a `points(...)` table's, never a column, which they
-  have where every product sweeps it, so that a test in which only some products
-  sweep one holds no reduction over conditions. `over` and `per` name each axis
-  that the argument varies over once, in one of them, and no other: a measure's
-  figure varies over every axis of its test's conditions; a read of the
-  condition over its axis, where the test has it, `condition().vdd` and
-  `condition().supply_scale` the supply, `condition().temperature` the
-  temperature and `condition()["iin"]` its axis; a formula over what it reads;
-  and a derived value that a reduction over conditions gave over the axes of its
-  `per`. So a test that later sweeps another axis that the argument varies over,
-  as a measure's figure varies over every axis, makes the reduction an error
-  until a list names it, a choice in the spec's text; a reduction of what
-  doesn't vary over the new axis, as of `condition().temperature` beside an
-  added supply, stays as it was. Each list is an axis's name, `"temperature"`, a
-  list of them, `["corner", "supply"]`, or a spec's formula of a list of axes'
-  names by its name ([Formulas](#formulas)). `sum(...)` takes neither, as a sum
-  over conditions is refused. What reads a reduction's result reads nothing that
-  varies over an axis that it collapsed, itself or through a formula or a
-  derived value: a derived value's operands, and an expectation's value and its
-  bounds together, so that `at_most(spread, condition().vdd * ...)` of a spread
-  over the supply is refused, and a bound may read a spread as a value may.
-  `greatest` and `least` give their argument's unit and `peak_to_peak` its
-  differences', and the label names no key. Where the check is planned, before
-  anything simulates, the groups are of the conditions as they resolve, a supply
-  above the PDK's cap at the cap: two values equal in one unit are one point,
-  and a table of points' row is one by its columns' values. Every group covers
-  the same points of the collapsed axes, by their values, not their count, and
-  at least two, so that a spread over unlike sets is a test of its own each; and
-  a test whose resolved conditions hold one point twice holds no reduction over
-  conditions. An expectation whose value or a bound reads a reduction over
-  conditions, itself or through derived values, is held at each group of the
-  axes that its value and its bounds keep, a case of the check of its own after
-  its test's conditions' cases, which run the test's other expectations, if it
-  has any. Its measurement a group, of `each` one a key, records the group's
-  condition, of its test's axes those that it keeps, those that a reduction
-  collapsed absent, and of the condition's own axes that the test doesn't state
-  the nominal values, which every condition of it has; and its record
-  (`Measurement.group`): the axes that it keeps, its conditions by their
-  indices, and each reduction over conditions that it reads, each group of each
-  once, appended when it is first read, before its members are read, and reused
-  by its position when read again, so that a member names the records that it
-  reads by their positions, earlier or later ones, with the axes that it
-  collapses and keeps, its group's values, its value in its unit, and every
-  member, a point of the collapsed axes in the order of its first condition,
-  with the conditions that have it, its value in the members' unit, the first's
-  (`degC` of a spread in `K`), of a derived value of a collection's reduction
-  read alone the members that set that, and the earlier reductions that it
-  reads; the greatest and the least, of those that tie the first in the members'
-  order, or the first member that is no number, which makes the value none. A
-  member that gives no value, as of a call that failed, fails its group, which
-  records the test's error at the group's condition, naming the reduction's
-  group and the member's point, with the label of the expectation held at the
-  group, the group's conditions and the expectation's position among its test's
-  (`TestError.label`, `TestError.group_conditions`, `TestError.expectation`), by
-  which a reader tells it from another expectation's error at the same group; a
-  group's measurement records the expectation's position too, and of `each(...)`
-  its member's key, run-time keys too (`Group.expectation`, `Group.key`), as a
-  label is no expectation's identity. A report's words say a group's measurement
-  by its record, the axes that it keeps and then every axis that its reductions
+  of Monte Carlo samples or of the gradients' cases, as nothing reduces an
+  estimate. A derived value's reduction may read a figure of one population of
+  Monte Carlo samples, and no other measure of its test, as a statistic's
+  argument does: it is then a value of each sample, which a Monte Carlo
+  statistic alone reads,
+  `drift := peak_to_peak(offsets.offset, over = "temperature", per = "corner")`
+  held as `at_most(3 * sigma(drift), ...)`, the spread over the parts of each
+  part's drift, as sample k is one part at every condition. The statistic pairs
+  the samples by their numbers across its group's conditions; anywhere else, an
+  expectation's own value, a bound or another reduction, a value of each sample
+  is refused, as a population is. The axes are the condition's own, `corner`,
+  `passive_corner`, `temperature` and `supply`, which a test's conditions have
+  where any of their products states one, a product that states none being at
+  its nominal value; and the block's own, a `sweep(...)`'s name or a
+  `points(...)` table's, never a column, which they have where every product
+  sweeps it, so that a test in which only some products sweep one holds no
+  reduction over conditions. `over` and `per` name each axis that the argument
+  varies over once, in one of them, and no other: a measure's figure varies over
+  every axis of its test's conditions; a read of the condition over its axis,
+  where the test has it, `condition().vdd` and `condition().supply_scale` the
+  supply, `condition().temperature` the temperature and `condition()["iin"]` its
+  axis; a formula over what it reads; and a derived value that a reduction over
+  conditions gave over the axes of its `per`. So a test that later sweeps
+  another axis that the argument varies over, as a measure's figure varies over
+  every axis, makes the reduction an error until a list names it, a choice in
+  the spec's text; a reduction of what doesn't vary over the new axis, as of
+  `condition().temperature` beside an added supply, stays as it was. Each list
+  is an axis's name, `"temperature"`, a list of them, `["corner", "supply"]`, or
+  a spec's formula of a list of axes' names by its name ([Formulas](#formulas)).
+  `sum(...)` takes neither, as a sum over conditions is refused. What reads a
+  reduction's result reads nothing that varies over an axis that it collapsed,
+  itself or through a formula or a derived value: a derived value's operands,
+  and an expectation's value and its bounds together, so that
+  `at_most(spread, condition().vdd * ...)` of a spread over the supply is
+  refused, and a bound may read a spread as a value may. `greatest` and `least`
+  give their argument's unit and `peak_to_peak` its differences', and the label
+  names no key. Where the check is planned, before anything simulates, the
+  groups are of the conditions as they resolve, a supply above the PDK's cap at
+  the cap: two values equal in one unit are one point, and a table of points'
+  row is one by its columns' values. Every group covers the same points of the
+  collapsed axes, by their values, not their count, and at least two, so that a
+  spread over unlike sets is a test of its own each; and a test whose resolved
+  conditions hold one point twice holds no reduction over conditions. An
+  expectation whose value or a bound reads a reduction over conditions, itself
+  or through derived values, is held at each group of the axes that its value
+  and its bounds keep, a case of the check of its own after its test's
+  conditions' cases, which run the test's other expectations, if it has any. Its
+  measurement a group, of `each` one a key, records the group's condition, of
+  its test's axes those that it keeps, those that a reduction collapsed absent,
+  and of the condition's own axes that the test doesn't state the nominal
+  values, which every condition of it has; and its record (`Measurement.group`):
+  the axes that it keeps, its conditions by their indices, and each reduction
+  over conditions that it reads, each group of each once, appended when it is
+  first read, before its members are read, and reused by its position when read
+  again, so that a member names the records that it reads by their positions,
+  earlier or later ones, with the axes that it collapses and keeps, its group's
+  values, its value in its unit, and every member, a point of the collapsed axes
+  in the order of its first condition, with the conditions that have it, its
+  value in the members' unit, the first's (`degC` of a spread in `K`), of a
+  derived value of a collection's reduction read alone the members that set
+  that, and the earlier reductions that it reads; the greatest and the least, of
+  those that tie the first in the members' order, or the first member that is no
+  number, which makes the value none. Of a reduction of each sample, the record
+  keeps its kind, derived value, axes and group, marked `each_sample`, and no
+  value or member, as a sample's value isn't kept; a member that gives no value
+  at a sample fails the group, naming the sample too. A member that gives no
+  value, as of a call that failed, fails its group, which records the test's
+  error at the group's condition, naming the reduction's group and the member's
+  point, with the label of the expectation held at the group, the group's
+  conditions and the expectation's position among its test's (`TestError.label`,
+  `TestError.group_conditions`, `TestError.expectation`), by which a reader
+  tells it from another expectation's error at the same group; a group's
+  measurement records the expectation's position too, and of `each(...)` its
+  member's key, run-time keys too (`Group.expectation`, `Group.key`), as a label
+  is no expectation's identity. A report's words say a group's measurement by
+  its record, the axes that it keeps and then every axis that its reductions
   collapse, `ss, vdd 1.98 V, over temperature`, `over input`; an error at a
   group's condition, which holds no record, is said by the corner, the
   temperature and the supply that its condition lacks, as the datasheet and the
@@ -1051,7 +1064,8 @@ spec(
   sample's output over the supply. It reads one population of the statistic's
   kind, no other measure, no Monte Carlo estimate (directly or through a derived
   value) and no statistic, and is a quantity; it may read earlier non-estimate
-  derived values of the test.
+  derived values of the test, and a Monte Carlo statistic a derived value of
+  each sample of its population, a reduction over the conditions, as above.
 - The PDK's descriptor is `pdk()`, which a spec's expectations and formulas
   read, as `process()`, and the block's descriptors hold
   (`@ledare//ledare/pdk:pdk_proto`): its fields by name; a list of named
