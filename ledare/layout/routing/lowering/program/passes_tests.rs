@@ -13964,6 +13964,19 @@ mod construction_primitives {
             "{bad_err:?}"
         );
 
+        // A slot shadowing a placed object is refused before materialization.
+        let mut shadow_req = site_req.clone();
+        shadow_req
+            .objects
+            .get_or_insert_default()
+            .objects
+            .push(object("s0.via", rect(0, 0, 100, 100)));
+        let shadow_err = first_of(&shadow_req).expect_err("slot shadowing object refused");
+        assert!(
+            format!("{shadow_err:?}").contains("shadows placed object"),
+            "{shadow_err:?}"
+        );
+
         // Build a valid Drawing message for the plain graph, then attach
         // `site_choices` and verify both positive materialization on `site_req`
         // and refusal on `plain_req`.

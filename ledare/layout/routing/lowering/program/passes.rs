@@ -216,7 +216,10 @@ pub fn first(
     unreserved(&request.graph, &objects).map_err(refused)?;
     let tech = rules(request)?;
     if !request.graph.sites.is_empty() {
-        sites::checked(&request.graph).map_err(refused)?;
+        let checked = sites::checked(&request.graph).map_err(refused)?;
+        checked
+            .objects_checked(site_object_names(request, None))
+            .map_err(refused)?;
         return Err(refused(
             "construction sites are not yet supported in first requests; joint site lowering \
              lands in the next step"
@@ -681,12 +684,21 @@ pub fn drawing(
         }
         &request.first
     } else {
-        let (graph, stated) = sites::materialize(
-            &request.first.graph,
-            &request.first.stated,
-            &decision.site_choices,
-        )
-        .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        let checked = sites::checked(&request.first.graph)
+            .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        checked
+            .objects_checked(site_object_names(
+                &request.first,
+                Some(&request.native_rows),
+            ))
+            .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        let choices: Vec<(String, String)> = decision
+            .site_choices
+            .iter()
+            .map(|(s, a)| (s.clone(), a.clone()))
+            .collect();
+        let (graph, stated) = sites::materialized(&checked, &request.first.stated, &choices, true)
+            .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
         materialized = Request {
             graph,
             stated,
@@ -1017,7 +1029,10 @@ pub fn room_of(
     if !request.graph.sites.is_empty() {
         unreserved(&request.graph, &objects).map_err(refused)?;
         let _ = rules(request)?;
-        sites::checked(&request.graph).map_err(refused)?;
+        let checked = sites::checked(&request.graph).map_err(refused)?;
+        checked
+            .objects_checked(site_object_names(request, None))
+            .map_err(refused)?;
         return Err(refused(
             "construction sites are not yet supported in room_of requests; open-site rooms land \
              in step 2b-2"
@@ -1189,7 +1204,10 @@ pub fn needed_room(
     let native = request.placed.native_rows.as_ref();
     let tech = rules(request)?;
     if !request.graph.sites.is_empty() {
-        sites::checked(&request.graph).map_err(refused)?;
+        let checked = sites::checked(&request.graph).map_err(refused)?;
+        checked
+            .objects_checked(site_object_names(request, None))
+            .map_err(refused)?;
         return Err(refused(
             "construction sites are not yet supported in needed_room requests; open-site rooms \
              land in step 2b-2"
@@ -1604,6 +1622,31 @@ fn current(
         )),
         None => Ok(()),
     }
+}
+
+/// Every placed object name carried by `request` (its top-level `objects`,
+/// its `placed.native_rows` objects, and optionally a drawing request's
+/// re-placed `native_rows` objects) for site/slot shadowing checks.
+fn site_object_names<'a>(
+    request: &'a Request,
+    extra_rows: Option<&'a Rows>,
+) -> impl Iterator<Item = &'a str> {
+    request
+        .objects
+        .iter()
+        .flat_map(|os| os.iter().map(|(n, _)| n.as_str()))
+        .chain(
+            request
+                .placed
+                .native_rows
+                .iter()
+                .flat_map(|r| r.objects.iter().map(|(n, _)| n.as_str())),
+        )
+        .chain(
+            extra_rows
+                .into_iter()
+                .flat_map(|r| r.objects.iter().map(|(n, _)| n.as_str())),
+        )
 }
 
 /// Refuse a node, a segment or an object named `UNHELD`, the lowering's own

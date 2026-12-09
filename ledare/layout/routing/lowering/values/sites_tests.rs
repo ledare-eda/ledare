@@ -384,9 +384,10 @@ fn checked_refuses_images_that_arent_bijections_stated_both_ways() {
 }
 
 #[test]
-fn checked_refuses_images_that_choose_two_alternatives_of_one_site() {
-    // Under a second correspondence, `s` maps `aligned` onto `t`'s
-    // `two_vias` and back, so the two ways from `s` to `t` disagree.
+fn checked_filters_inconsistent_orbit_alternatives_and_refuses_when_none_remain() {
+    // Under a second correspondence `d` that swaps `aligned <-> two_vias` while
+    // fixing `direct`, only `direct` propagates consistently across both `c`
+    // and `d` (`aligned` and `two_vias` are filtered out of the orbit).
     let mut graph = two_sites();
     graph.correspondences.push(Correspondence {
         name: "d".into(),
@@ -417,10 +418,132 @@ fn checked_refuses_images_that_choose_two_alternatives_of_one_site() {
     };
     graph.sites[0].images.push(crossed("t"));
     graph.sites[1].images.push(crossed("s"));
+    let sites = checked(&graph).expect("direct remains consistent across c and d");
+    assert_eq!(sites.orbits.len(), 1);
+    assert_eq!(sites.orbits[0].alternatives, vec![vec![2, 2]]);
+
+    // When a second correspondence has zero fixed points against `c` (a 3-cycle),
+    // no alternative propagates consistently across the orbit and `checked` refuses.
+    let mut empty = two_sites();
+    empty.correspondences.push(Correspondence {
+        name: "d".into(),
+        about: MessageField::some(pair("su", "tl")),
+        ..Default::default()
+    });
+    let cycle_fwd = |onto: &str| SiteImage {
+        correspondence: "d".into(),
+        site: onto.into(),
+        alternatives: vec![
+            AlternativeImage {
+                alternative: "aligned".into(),
+                image: "two_vias".into(),
+                ..Default::default()
+            },
+            AlternativeImage {
+                alternative: "two_vias".into(),
+                image: "direct".into(),
+                ..Default::default()
+            },
+            AlternativeImage {
+                alternative: "direct".into(),
+                image: "aligned".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let cycle_back = |onto: &str| SiteImage {
+        correspondence: "d".into(),
+        site: onto.into(),
+        alternatives: vec![
+            AlternativeImage {
+                alternative: "two_vias".into(),
+                image: "aligned".into(),
+                ..Default::default()
+            },
+            AlternativeImage {
+                alternative: "direct".into(),
+                image: "two_vias".into(),
+                ..Default::default()
+            },
+            AlternativeImage {
+                alternative: "aligned".into(),
+                image: "direct".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    empty.sites[0].images.push(cycle_fwd("t"));
+    empty.sites[1].images.push(cycle_back("s"));
     assert_eq!(
-        checked(&graph).expect_err("a refusal"),
-        "site 's''s images map an alternative of 's' onto two of 't''s, where they choose one"
+        checked(&empty).expect_err("a refusal"),
+        "site 's''s images leave no consistent alternative across its orbit"
     );
+
+    // A self-mirrored site (e.g. sitting on a `mirror_y` axis) that fixes
+    // `aligned` and `two_vias` while swapping `reach_upper <-> reach_lower`
+    // keeps `[aligned, two_vias]` in its orbit and rejects choosing either
+    // swapped alternative during materialization.
+    let mut self_mirror = one_site();
+    self_mirror.sites[0].alternatives = vec![
+        self_mirror.sites[0].alternatives[0].clone(),
+        self_mirror.sites[0].alternatives[1].clone(),
+        Alternative {
+            name: "reach_upper".into(),
+            preference_tier: 2,
+            nodes: vec![via("s.ru", Some(("w0", "w1")))],
+            ..Default::default()
+        },
+        Alternative {
+            name: "reach_lower".into(),
+            preference_tier: 2,
+            nodes: vec![via("s.rl", Some(("w0", "w1")))],
+            ..Default::default()
+        },
+    ];
+    self_mirror.correspondences.push(Correspondence {
+        name: "my".into(),
+        pairs: vec![pair("su", "sl")],
+        ..Default::default()
+    });
+    self_mirror.sites[0].images.push(SiteImage {
+        correspondence: "my".into(),
+        site: "s".into(),
+        alternatives: vec![
+            AlternativeImage {
+                alternative: "aligned".into(),
+                image: "aligned".into(),
+                nodes: vec![pair("s.v", "s.v")],
+                ..Default::default()
+            },
+            AlternativeImage {
+                alternative: "two_vias".into(),
+                image: "two_vias".into(),
+                nodes: vec![pair("s.vu", "s.vl"), pair("s.vl", "s.vu")],
+                ..Default::default()
+            },
+            AlternativeImage {
+                alternative: "reach_upper".into(),
+                image: "reach_lower".into(),
+                nodes: vec![pair("s.ru", "s.rl")],
+                ..Default::default()
+            },
+            AlternativeImage {
+                alternative: "reach_lower".into(),
+                image: "reach_upper".into(),
+                nodes: vec![pair("s.rl", "s.ru")],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    let sm = checked(&self_mirror).expect("self-mirrored site keeps fixed alternatives");
+    assert_eq!(sm.orbits.len(), 1);
+    assert_eq!(sm.orbits[0].sites, vec![0]);
+    assert_eq!(sm.orbits[0].alternatives, vec![vec![0], vec![1]]);
+    assert!(materialized(&sm, &[], &[("s".into(), "aligned".into())], true).is_ok());
+    assert!(materialized(&sm, &[], &[("s".into(), "reach_upper".into())], true).is_err());
 }
 
 fn single(at: &[&str]) -> Stated {
@@ -878,8 +1001,8 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
     let graph = one_site();
     let sites = checked(&graph).expect("checked");
 
-    // Two distinct TwoCuts statements on the same slot must not overwrite the
-    // first axis before checking shared-node compatibility.
+    // Two distinct TwoCuts statements with conflicting axes on the same slot
+    // exclude EVERY alternative that binds that slot (both aligned and two_vias).
     let dup_axes = vec![
         two(&["s.upper_via"], Axis::X),
         two(&["s.upper_via"], Axis::Y),
@@ -890,7 +1013,12 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
             .expect("aligned excluded")
             .contains("conflicting cuts")
     );
-    assert!(sites.excluded(0, 1, &dup_axes).is_none());
+    assert!(
+        sites
+            .excluded(0, 1, &dup_axes)
+            .expect("two_vias also excluded on conflicting single-slot cuts")
+            .contains("conflicting cuts")
+    );
 
     // Asymmetric no_end_pads layers on two slots sharing one via exclude aligned
     // while keeping two_vias eligible; identical layers allow aligned.
@@ -1034,4 +1162,67 @@ fn materialized_drops_site_supplied_empty_correspondences_and_keeps_base_empty_o
     assert_eq!(plain_aligned.correspondences.len(), 2);
     assert_eq!(plain_aligned.correspondences[0].name, "c");
     assert_eq!(plain_aligned.correspondences[0].pairs.len(), 1);
+}
+
+#[test]
+fn checked_refuses_base_references_to_private_alternative_items_and_object_shadowing() {
+    // Base segment naming a private alternative node (`s.v`) directly must be
+    // rejected rather than becoming valid when that alternative is chosen.
+    let mut bad_seg = one_site();
+    bad_seg.segments.push(segment("sneaky", "su", "s.v"));
+    assert!(
+        checked(&bad_seg)
+            .expect_err("base segment naming private alternative node")
+            .contains("private item")
+    );
+
+    // Base order naming a private alternative node (`s.v`) directly must be
+    // rejected too (must reference slots instead).
+    let mut bad_order = one_site();
+    bad_order.orders.push(SpatialOrder {
+        name: "o".into(),
+        items: vec!["s.v".into(), "w0".into()],
+        ..Default::default()
+    });
+    assert!(
+        checked(&bad_order)
+            .expect_err("base order naming private alternative node")
+            .contains("private item")
+    );
+
+    // Statement naming a private alternative node directly is rejected at
+    // materialization.
+    let ok_graph = one_site();
+    let sites = checked(&ok_graph).expect("checked");
+    assert!(
+        materialized(
+            &sites,
+            &[single(&["s.v"])],
+            &[("s".into(), "aligned".into())],
+            true
+        )
+        .expect_err("statement naming private node")
+        .contains("private item")
+    );
+
+    // Placed object shadowing a slot, site, or private alternative item is rejected.
+    assert!(
+        sites
+            .objects_checked(["s.upper_via"])
+            .expect_err("slot shadowing object")
+            .contains("shadows placed object")
+    );
+    assert!(
+        sites
+            .objects_checked(["s"])
+            .expect_err("site shadowing object")
+            .contains("collides with placed object")
+    );
+    assert!(
+        sites
+            .objects_checked(["s.v"])
+            .expect_err("private item shadowing object")
+            .contains("collides with placed object")
+    );
+    assert!(sites.objects_checked(["row.m0"]).is_ok());
 }

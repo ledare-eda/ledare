@@ -66,6 +66,7 @@ pub struct Sites<'g> {
     pub graph: &'g Graph,
     index: HashMap<&'g str, usize>,
     slots: HashMap<&'g str, usize>,
+    private: HashSet<&'g str>,
     pub orbits: Vec<Orbit>,
 }
 
@@ -226,6 +227,16 @@ pub fn checked(graph: &Graph) -> Result<Sites<'_>, String> {
             }
         }
     }
+    let mut private: HashSet<&str> = HashSet::new();
+    for site in &graph.sites {
+        for alternative in &site.alternatives {
+            for (kind, name) in own_names(alternative) {
+                if matches!(kind, "node" | "segment") {
+                    private.insert(name);
+                }
+            }
+        }
+    }
     let base: HashSet<&str> = graph
         .nodes
         .iter()
@@ -237,13 +248,14 @@ pub fn checked(graph: &Graph) -> Result<Sites<'_>, String> {
             alternative_checked(site, alternative, &base, &slots)?;
         }
     }
-    unnamed_slots(graph, &slots)?;
+    base_refs_checked(graph, &slots, &private)?;
     images_checked(graph, &index)?;
     let orbits = orbits(graph, &index)?;
     Ok(Sites {
         graph,
         index,
         slots,
+        private,
         orbits,
     })
 }
@@ -376,21 +388,35 @@ fn alternative_checked(
     Ok(())
 }
 
-/// Refuse a slot that the graph names but in its orders, withins,
-/// distances and correspondences' pairs, the items whose names a slot may
-/// take (`unnamed_slots`): a segment's end, a via's node or track, an
-/// access's pin or landing, an export's segment or part, a copper group's
-/// member or cover, or a correspondence's centre.
-fn unnamed_slots(graph: &Graph, slots: &HashMap<&str, usize>) -> Result<(), String> {
-    let refused = |what: String, slot: &str| -> Result<(), String> {
-        if slots.contains_key(slot) {
+/// Refuse any base-graph reference to a private alternative item (which must
+/// be referenced only through a site's slots) or to a slot outside the
+/// allowed slot-bearing fields (`orders`, `withins.item`, `distances`, and
+/// `correspondences.pairs`).
+fn base_refs_checked(
+    graph: &Graph,
+    slots: &HashMap<&str, usize>,
+    private: &HashSet<&str>,
+) -> Result<(), String> {
+    let no_private = |what: &str, name: &str| -> Result<(), String> {
+        if private.contains(name) {
             Err(format!(
-                "{what} names the slot {}, which only the graph's orders, withins, distances and \
-                 correspondences and the statements may name",
-                quoted(slot)
+                "{what} names {}, which is a site alternative's private item; reference it \
+                 through a slot instead",
+                quoted(name)
             ))
         } else {
             Ok(())
+        }
+    };
+    let refused = |what: String, name: &str| -> Result<(), String> {
+        if slots.contains_key(name) {
+            Err(format!(
+                "{what} names the slot {}, which only the graph's orders, withins, distances and \
+                 correspondences and the statements may name",
+                quoted(name)
+            ))
+        } else {
+            no_private(&what, name)
         }
     };
     for (i, s) in graph.segments.iter().enumerate() {
@@ -456,6 +482,25 @@ fn unnamed_slots(graph: &Graph, slots: &HashMap<&str, usize>) -> Result<(), Stri
             for named in [&about.first, &about.second] {
                 refused(format!("graph.correspondences[{i}].about"), named)?;
             }
+        }
+        for p in &c.pairs {
+            for named in [&p.first, &p.second] {
+                no_private(&format!("graph.correspondences[{i}].pairs"), named)?;
+            }
+        }
+    }
+    for (i, o) in graph.orders.iter().enumerate() {
+        for item in &o.items {
+            no_private(&format!("graph.orders[{i}]"), item)?;
+        }
+    }
+    for (i, w) in graph.withins.iter().enumerate() {
+        no_private(&format!("graph.withins[{i}].item"), &w.item)?;
+        refused(format!("graph.withins[{i}].object"), &w.object)?;
+    }
+    for (i, d) in graph.distances.iter().enumerate() {
+        for named in [&d.first, &d.second] {
+            no_private(&format!("graph.distances[{i}]"), named)?;
         }
     }
     Ok(())
@@ -592,10 +637,12 @@ fn images_checked(graph: &Graph, index: &HashMap<&str, usize>) -> Result<(), Str
 }
 
 /// The orbits that the sites' images make (`orbits`), in the order of
-/// their first sites: each orbit's alternatives, the first site's mapped
-/// onto every other site through the images; refused where two ways
-/// through the images map one of the first site's alternatives onto two of
-/// another site's, as the images then choose no alternative of it.
+/// their first sites: each orbit holds the connected component of sites
+/// joined by `SiteImage`s and every alternative of the first site whose
+/// propagation along all images is single-valued across the component (so a
+/// self-mirrored site keeps its fixed alternatives while dropping swapped
+/// pairs). Refused only when no alternative of an orbit is consistent under
+/// its images.
 fn orbits(graph: &Graph, index: &HashMap<&str, usize>) -> Result<Vec<Orbit>, String> {
     let alternative_of = |site: usize, name: &str| -> usize {
         graph.sites[site]
@@ -610,53 +657,66 @@ fn orbits(graph: &Graph, index: &HashMap<&str, usize>) -> Result<Vec<Orbit>, Str
         if orbit_of[first].is_some() {
             continue;
         }
-        // Each site's alternative for each of the first site's, as the
-        // images reach it.
-        let count = graph.sites[first].alternatives.len();
-        let mut at: HashMap<usize, Vec<usize>> = HashMap::new();
-        at.insert(first, (0..count).collect());
-        let mut queue = vec![first];
-        while let Some(s) = queue.pop() {
+        // Discover the connected component of sites joined by images.
+        let mut seen: BTreeSet<usize> = BTreeSet::from([first]);
+        let mut comp_queue = vec![first];
+        while let Some(s) = comp_queue.pop() {
             for image in &graph.sites[s].images {
                 let t = index[image.site.as_str()];
-                let mapped: Vec<usize> = at[&s]
-                    .iter()
-                    .map(|&k| {
-                        let name = &graph.sites[s].alternatives[k].name;
-                        let onto = image
-                            .alternatives
-                            .iter()
-                            .find(|m| &m.alternative == name)
-                            .expect("a bijection, checked");
-                        alternative_of(t, &onto.image)
-                    })
-                    .collect();
-                match at.get(&t) {
-                    Some(known) if *known != mapped => {
-                        return Err(format!(
-                            "site {}'s images map an alternative of {} onto two of {}'s, where \
-                             they choose one",
-                            quoted(&graph.sites[s].name),
-                            quoted(&graph.sites[first].name),
-                            quoted(&graph.sites[t].name)
-                        ));
-                    }
-                    Some(_) => {}
-                    None => {
-                        at.insert(t, mapped);
-                        queue.push(t);
-                    }
+                if seen.insert(t) {
+                    comp_queue.push(t);
                 }
             }
         }
-        let mut sites: Vec<usize> = at.keys().copied().collect();
-        sites.sort_unstable();
+        let sites: Vec<usize> = seen.into_iter().collect();
         for &s in &sites {
             orbit_of[s] = Some(found.len());
         }
-        let alternatives = (0..count)
-            .map(|k| sites.iter().map(|s| at[s][k]).collect())
-            .collect();
+        // Keep every alternative `k` of `first` that propagates consistently
+        // across every image in the component.
+        let count = graph.sites[first].alternatives.len();
+        let mut alternatives: Vec<Vec<usize>> = Vec::new();
+        for k in 0..count {
+            let mut at: HashMap<usize, usize> = HashMap::from([(first, k)]);
+            let mut queue = vec![first];
+            let mut consistent = true;
+            while let Some(s) = queue.pop() {
+                let cur = at[&s];
+                let cur_name = &graph.sites[s].alternatives[cur].name;
+                for image in &graph.sites[s].images {
+                    let t = index[image.site.as_str()];
+                    let onto = image
+                        .alternatives
+                        .iter()
+                        .find(|m| &m.alternative == cur_name)
+                        .expect("a bijection, checked");
+                    let mapped = alternative_of(t, &onto.image);
+                    match at.get(&t) {
+                        Some(&known) if known != mapped => {
+                            consistent = false;
+                            break;
+                        }
+                        Some(_) => {}
+                        None => {
+                            at.insert(t, mapped);
+                            queue.push(t);
+                        }
+                    }
+                }
+                if !consistent {
+                    break;
+                }
+            }
+            if consistent {
+                alternatives.push(sites.iter().map(|s| at[s]).collect());
+            }
+        }
+        if alternatives.is_empty() {
+            return Err(format!(
+                "site {}'s images leave no consistent alternative across its orbit",
+                quoted(&graph.sites[first].name)
+            ));
+        }
         found.push(Orbit {
             sites,
             alternatives,
@@ -746,6 +806,40 @@ impl<'g> Sites<'g> {
         self.index.get(name).copied()
     }
 
+    /// Refuse any placed object name that collides with a site, a slot, or a
+    /// private alternative node or segment, so an order or statement naming a
+    /// placed object can never be shadowed by site slot substitution.
+    pub fn objects_checked<'a>(
+        &self,
+        objects: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), String> {
+        for obj in objects {
+            if let Some(&s) = self.slots.get(obj) {
+                return Err(format!(
+                    "site {}: its slot {} shadows placed object {}",
+                    quoted(&self.graph.sites[s].name),
+                    quoted(obj),
+                    quoted(obj)
+                ));
+            }
+            if self.index.contains_key(obj) {
+                return Err(format!(
+                    "site {} collides with placed object {}",
+                    quoted(obj),
+                    quoted(obj)
+                ));
+            }
+            if self.private.contains(obj) {
+                return Err(format!(
+                    "site alternative item {} collides with placed object {}",
+                    quoted(obj),
+                    quoted(obj)
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// The site whose slot is `name`, by its place, None where it is no
     /// slot.
     pub fn slot_site(&self, name: &str) -> Option<usize> {
@@ -816,7 +910,7 @@ impl<'g> Sites<'g> {
                 by_node.setdefault(node, Vec::new).push(slot);
             }
         }
-        for (node, shared) in by_node.iter().filter(|(_, v)| v.len() > 1) {
+        for (node, shared) in by_node.iter() {
             let empty = CutsAsked::default();
             let asked: Vec<&CutsAsked<'_>> = shared
                 .iter()
@@ -989,6 +1083,21 @@ pub fn materialized(
     choices: &[(String, String)],
     complete: bool,
 ) -> Result<(Graph, Vec<Stated>), String> {
+    let (cuts, via_only, other) = stated_names(stated);
+    for name in cuts
+        .keys()
+        .copied()
+        .chain(via_only.iter().copied())
+        .chain(other.iter().copied())
+    {
+        if sites.private.contains(name) {
+            return Err(format!(
+                "statement names {}, which is a site alternative's private item; reference it \
+                 through a slot instead",
+                quoted(name)
+            ));
+        }
+    }
     let graph = sites.graph;
     let mut chosen: Vec<Option<usize>> = vec![None; graph.sites.len()];
     for (site, alternative) in choices {
