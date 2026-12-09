@@ -147,22 +147,110 @@ pub fn refusal(name: &str, what: &str, key: Key, quoted: bool) -> Option<String>
     None
 }
 
-/// Why `label`, an expectation's, can't be one, if it can't: a label is
-/// ASCII letters, digits, `_` and `-`, and `{}` where `each(...)`'s key
-/// stands, so that a selector, `result:<test>/<label>@<condition>`, and a
-/// row's id, which name a line by its label, need no escape of an
-/// author's characters. An empty label is refused apart.
-pub fn label_refusal(label: &str) -> Option<String> {
+/// What an expectation's value measures, as its label's `{}` follows it
+/// (`label_refusal`): `each(...)`'s several measurements, each labelled by
+/// its key in the label's `{}`, or one measurement, of a form whose label
+/// holds none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measured {
+    /// `each(...)`'s several.
+    Each,
+    /// `worst(...)`'s one, which records the key of the figure nearest
+    /// failing.
+    Worst,
+    /// `is_true(worst(...))`'s one, which records the key of the first
+    /// condition that is false.
+    FirstFalse,
+    /// `sum(...)`'s one.
+    Sum,
+    /// `greatest(...)`, `least(...)` or `peak_to_peak(...)` over the test's
+    /// conditions, one a group: its word.
+    OverConditions(&'static str),
+    /// `greatest(...)`, `least(...)` or `peak_to_peak(...)` of a
+    /// collection's figures: its word and what it gives.
+    Reduced(&'static str, &'static str),
+    /// One value's, or `is_true(...)`'s.
+    One,
+}
+
+impl Measured {
+    /// Of `found`, by its forms, `each(...)`, `worst(...)`, `sum(...)`,
+    /// `greatest(...)`, `least(...)` and `peak_to_peak(...)`, whether a
+    /// reduction names `over`, and whether it holds a condition true.
+    pub fn of(found: &crate::model::Expectation) -> Measured {
+        let reduced = if found.greatest {
+            Some(("greatest", "greatest figure"))
+        } else if found.least {
+            Some(("least", "least figure"))
+        } else if found.peak_to_peak {
+            Some(("peak_to_peak", "peak-to-peak spread"))
+        } else {
+            None
+        };
+        let holds = matches!(
+            found.limit,
+            Some(crate::model::expectation::Limit::IsTrue(_))
+        );
+        match reduced {
+            _ if found.each => Measured::Each,
+            _ if found.every && holds => Measured::FirstFalse,
+            _ if found.every => Measured::Worst,
+            _ if found.sum => Measured::Sum,
+            Some((word, _)) if found.over.is_set() => Measured::OverConditions(word),
+            Some((word, what)) => Measured::Reduced(word, what),
+            None => Measured::One,
+        }
+    }
+}
+
+/// Why `label`, an expectation's whose value `measured` says, can't be
+/// one, if it can't: a label is ASCII letters, digits, `_` and `-`, so that
+/// a selector, `result:<test>/<label>@<condition>`, and a row's id, which
+/// name a line by its label, need no escape of an author's characters; and
+/// `{}` where `each(...)`'s key stands, once, in its label alone, as every
+/// other form is one measurement, held where `measured` is known, of a
+/// value of one form. An empty label is refused apart.
+pub fn label_refusal(label: &str, measured: Option<Measured>) -> Option<String> {
     let safe = label
         .replace("{}", "")
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    (!safe).then(|| {
-        format!(
+    if !safe {
+        return Some(format!(
             "{} is no label: a label is ASCII letters, digits, _ and -, with {{}} where each(...)'s key stands, as \"dc_gain_at_output_{{}}\"",
             crate::print::quote(label)
-        )
-    })
+        ));
+    }
+    let measured = measured?;
+    let braces = label.matches("{}").count();
+    let one = match measured {
+        Measured::Each if braces == 1 => return None,
+        Measured::Each => {
+            return Some(format!(
+                "{label}: each(...)'s expectations are each labelled by its key in the label's {{}}, once, as \"{{}}_voltage\""
+            ));
+        }
+        _ if braces == 0 => return None,
+        Measured::Worst => {
+            "worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\"".to_string()
+        }
+        Measured::FirstFalse => {
+            "worst(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {}".to_string()
+        }
+        Measured::Sum => {
+            "sum(...)'s expectation is one measurement, of its figures' sum: a label without {}, as \"ibias_coupling\"".to_string()
+        }
+        Measured::OverConditions(word) => format!(
+            "{word}(...)'s expectation over the test's conditions is one measurement a group, which records the group's condition beside its label: a label without {{}}, as \"spread\""
+        ),
+        Measured::Reduced(word, what) => format!(
+            "{word}(...)'s expectation is one measurement, of its figures' {what}: a label without {{}}, as \"spread\""
+        ),
+        Measured::One => {
+            "an expectation of one value is one measurement: a label without {}, which only each(...)'s label holds, where its key stands, as \"offset\"".to_string()
+        }
+    };
+    Some(format!("{label}: {one}"))
 }
 
 /// The keyword of an entry's doc: free text that describes it, literal,

@@ -1551,13 +1551,6 @@ impl Checker<'_> {
                 ),
             );
         }
-        if expectation.every && label.contains("{}") {
-            self.error(
-                file,
-                place,
-                format!("{label}: worst(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {{}}"),
-            );
-        }
         let Some(value) = expectation.value.as_option() else {
             return;
         };
@@ -4675,15 +4668,6 @@ impl Checker<'_> {
                 continue;
             }
             let valued = if expectation.each {
-                if label.matches("{}").count() != 1 {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: each(...)'s expectations are each labelled by its key in the label's {{}}, once, as \"{{}}_voltage\""
-                        ),
-                    );
-                }
                 if expectation.entries.is_empty() {
                     self.crossed_value(file, "each", &expectation.value, &scope, false)
                         .map(|v| (v.unit, v.sigma))
@@ -4693,28 +4677,10 @@ impl Checker<'_> {
             } else if expectation.every {
                 // One measurement, of the one nearest failing, whose key
                 // the measurement records apart (`ledare.Every`).
-                if label.contains("{}") {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {{}}, as \"current_budget\""
-                        ),
-                    );
-                }
                 self.crossed_value(file, "worst", &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma))
             } else if expectation.sum {
                 // One measurement, of the figures' sum.
-                if label.contains("{}") {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: sum(...)'s expectation is one measurement, of its figures' sum: a label without {{}}, as \"ibias_coupling\""
-                        ),
-                    );
-                }
                 self.crossed_value(file, "sum", &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma))
             } else if let Some(over) = expectation.over.as_option()
@@ -4728,15 +4694,6 @@ impl Checker<'_> {
                 } else {
                     "peak_to_peak"
                 };
-                if label.contains("{}") {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: {word}(...)'s expectation over the test's conditions is one measurement a group, which records the group's condition beside its label: a label without {{}}, as \"spread\""
-                        ),
-                    );
-                }
                 let reduced = self
                     .reduced_over(
                         word,
@@ -4758,22 +4715,13 @@ impl Checker<'_> {
                     reduced
                 }
             } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
-                let (word, what) = if expectation.greatest {
-                    ("greatest", "greatest figure")
+                let word = if expectation.greatest {
+                    "greatest"
                 } else if expectation.least {
-                    ("least", "least figure")
+                    "least"
                 } else {
-                    ("peak_to_peak", "peak-to-peak spread")
+                    "peak_to_peak"
                 };
-                if label.contains("{}") {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: {word}(...)'s expectation is one measurement, of its figures' {what}: a label without {{}}, as \"spread\""
-                        ),
-                    );
-                }
                 let valued = self
                     .crossed_value(file, word, &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma));

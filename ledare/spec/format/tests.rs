@@ -7788,6 +7788,68 @@ fn after_layout_read_check_and_refuse() {
 }
 
 #[test]
+fn the_reader_and_a_models_checker_hold_a_label_alike() {
+    // A label of a selector's delimiter, `{}` in a label of one value or
+    // twice in each(...)'s, and none in each(...)'s: the reader refuses
+    // each where it is written, as spec_fmt reads a file, and the checker
+    // of a model alike, as a GUI edits the model without a file.
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let each = "within(each({\"a\": levels.voltages[\"out\"]}), condition().vdd / 2, r().max_offset, label = \"level_{}\")";
+    let chars = |label: &str| {
+        format!(
+            "{} is no label: a label is ASCII letters, digits, _ and -, with {{}} where each(...)'s key stands, as \"dc_gain_at_output_{{}}\"",
+            crate::print::quote(label)
+        )
+    };
+    let one = |label: &str| {
+        format!(
+            "{label}: an expectation of one value is one measurement: a label without {{}}, which only each(...)'s label holds, where its key stands, as \"offset\""
+        )
+    };
+    let several = |label: &str| {
+        format!(
+            "{label}: each(...)'s expectations are each labelled by its key in the label's {{}}, once, as \"{{}}_voltage\""
+        )
+    };
+    for (written, label, why) in [
+        (level, "foo:bar", chars("foo:bar")),
+        (level, "foo_{}", one("foo_{}")),
+        (each, "foo_{}_{}", several("foo_{}_{}")),
+        (each, "foo", several("foo")),
+    ] {
+        // Its form's own label, which reads, and the label in its place.
+        let base = if written == each { "level_{}" } else { "level" };
+        let expectation = written.replace(
+            &format!("label = {}", crate::print::quote(base)),
+            &format!("label = {}", crate::print::quote(label)),
+        );
+        let spec = replaced(SPEC, level, &expectation);
+        // The reader, at the label.
+        let read = diagnostics(BENCH, &spec);
+        assert_eq!(read.len(), 1, "{label}: {read:?}");
+        assert!(read[0].ends_with(&why), "{label}: {read:?}");
+        assert!(crate::format(&spec, File::Spec).is_err(), "{label}");
+        // The checker of a model of the label, read of a spec of another.
+        let model_spec = replaced(SPEC, level, written);
+        let mut model = read_spec(&model_spec).expect("reads");
+        let found = model
+            .tests
+            .iter_mut()
+            .flat_map(|test| test.expectations.iter_mut())
+            .find(|e| e.label == base)
+            .expect("its expectation");
+        found.label = label.to_string();
+        let bench = read_bench(BENCH).expect("the bench reads");
+        let checked: Vec<String> = check(&bench, &model, &schema())
+            .into_iter()
+            .map(|d| d.message)
+            .collect();
+        assert_eq!(checked, std::slice::from_ref(&why), "{label}");
+    }
+}
+
+#[test]
 fn a_label_is_ascii_letters_digits_underscores_and_hyphens_with_a_keys_braces() {
     // The selectors and the view's row ids name a line by its label, so
     // that a label holds none of their delimiters, `/`, `@` and `:`, nor

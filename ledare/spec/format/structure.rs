@@ -1018,15 +1018,20 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
         }
         for expectation in &test.expectations {
             structure.doc(&expectation.place, &expectation.doc);
+            // Its forms, and its label: of a value of one form, its `{}`
+            // too, which a model of two forms says nothing of.
+            let before = structure.diagnostics.len();
+            structure.each(expectation);
+            let measured =
+                (structure.diagnostics.len() == before).then(|| names::Measured::of(expectation));
             if expectation.label.trim().is_empty() {
                 structure.error(
                     &expectation.place,
                     "a label names the expectation in its report: it is empty",
                 );
-            } else if let Some(why) = names::label_refusal(&expectation.label) {
+            } else if let Some(why) = names::label_refusal(&expectation.label, measured) {
                 structure.error(&expectation.place, why);
             }
-            structure.each(expectation);
             structure.over(
                 &expectation.place,
                 expectation.greatest || expectation.least || expectation.peak_to_peak,

@@ -3148,7 +3148,7 @@ impl<'t> Reader<'t> {
                 }
             }
         };
-        Some(Expectation {
+        let found = Expectation {
             label,
             place: self.place(label_range).into(),
             value: value.into(),
@@ -3165,7 +3165,13 @@ impl<'t> Reader<'t> {
             per: per.into(),
             entries,
             ..Default::default()
-        })
+        };
+        // Its label, of a label's characters, and `{}` in `each(...)`'s
+        // alone, once, as the model's structure holds it.
+        if let Some(why) = names::label_refusal(&found.label, Some(names::Measured::of(&found))) {
+            return self.fail(label_range, why);
+        }
+        Some(found)
     }
 
     /// The argument of a reduction, `greatest(...)`, `least(...)` or
