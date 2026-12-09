@@ -85,21 +85,29 @@ export function setResults(el) {
 }
 // Each measurement's account, which "How it is measured" shows.
 export const cards = sr && sr.querySelector(".shell > template.cards");
-// Where each line's limit comes from, by the line's key (live.rs,
-// `limits`).
+// Where each line's limit comes from (live.rs, `limits`): by a row's
+// key (`data-limit`), or by an expectation's key that is no label
+// (`data-limit-of`), apart, as a key that only the run knows may name a
+// row as such an expectation's key is.
 const limits = sr && sr.querySelector(".shell > template.limits");
-export const limitOfLine = (key) =>
+const limitBy = (field, key) =>
   (limits &&
-    Array.from(limits.content.children).find((c) => c.dataset.limit === key)) ||
+    Array.from(limits.content.children).find(
+      (c) => c.dataset[field] === key,
+    )) ||
   null;
+export const limitOfLine = (key) => limitBy("limit", key);
 // A row's account of its limit, as the server names it (live.rs,
 // `limit_names`): by its row's key, its own, or by its expectation's key,
-// which every row of it, of a collection's keys too, has.
-export const limitOfRow = (row) =>
-  (row &&
-    (limitOfLine(row.key) ||
-      (row.ekey ? limitOfLine(keyOf(row.test, row.ekey)) : null))) ||
-  null;
+// which every row of it, of a collection's keys too, has: `#` and its
+// position apart, else its label, which names its own row's account.
+export const limitOfRow = (row) => {
+  if (!row) return null;
+  const own = limitOfLine(row.key);
+  if (own || !row.ekey) return own;
+  const expectation = keyOf(row.test, row.ekey);
+  return limitBy("limitOf", expectation) || limitOfLine(expectation);
+};
 // The fixtures' views, of which the schematic view's script places
 // copies (schematic_view.js, `place`).
 const fixtureViews = root && root.querySelector(":scope > .schematic-views");

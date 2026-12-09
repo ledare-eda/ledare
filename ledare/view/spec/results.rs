@@ -421,13 +421,16 @@ pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
 
 /// Each reader's row names of `view` (`Reader.rows`), of a test whose
 /// expectations share a label or some of whose rows have ids, whose labels
-/// name no one row: of each expectation that reads its measure, its first
+/// name no one row, or of which one reads the measure in its limit alone
+/// (`Expectation.limit_only`), whose label, a template's, may name none:
+/// of each expectation that reads its measure, its first
 /// row that reads it, of the view's checks' rows, `rows` (`assign_rows`),
 /// else its first row that they hold, else of its bench's
 /// (`results_html::bench_rows`), where a member of `each(...)` is a row
 /// and reads its own measures, so that a link to it selects the row that
 /// reads the measure. A link of any other test stays
-/// its expectation's label, which names its row, or of a template none.
+/// its expectation's label, which names its row, or of a template none, as
+/// before.
 pub(crate) fn reader_rows(view: &mut proto::BenchView, rows: &[NamedRow]) {
     let tests = view.tests.clone();
     for measurement in &mut view.measurements {
@@ -446,7 +449,13 @@ pub(crate) fn reader_rows(view: &mut proto::BenchView, rows: &[NamedRow]) {
             });
             let ids = bench.iter().any(|row| row.name != row.label)
                 || lines.iter().any(|row| row.name != row.label);
-            if !shared && !ids {
+            // An expectation that reads the measure in its limit alone,
+            // which no link of the view's named before, a template's too.
+            let limit_only = test
+                .expectations
+                .iter()
+                .any(|e| e.limit_only.contains(&reader.measure));
+            if !shared && !ids && !limit_only {
                 continue;
             }
             // Whether the `at`th expectation's row of member `key` reads

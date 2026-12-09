@@ -5926,11 +5926,29 @@ mod groups {
         measurements: Vec<Measurement>,
         errors: Vec<TestError>,
     ) -> proto::BenchView {
+        coupled_reading(
+            "            derived = [bound := greatest(q(\"1 fF\") * condition().supply_scale, over = \"supply\")],\n",
+            expect,
+            aggressors,
+            measurements,
+            errors,
+        )
+    }
+
+    /// `coupled`, its test's measures and derived values `reads` in place
+    /// of its bound's.
+    fn coupled_reading(
+        reads: &str,
+        expect: &str,
+        aggressors: &[&str],
+        measurements: Vec<Measurement>,
+        errors: Vec<TestError>,
+    ) -> proto::BenchView {
         let spec: &'static str = Box::leak(
             SPEC.replace(
                 "        \"area\": test(",
                 &format!(
-                    "        \"coupled\": test(\n            conditions = supplies(1.0, 1.1),\n            derived = [bound := greatest(q(\"1 fF\") * condition().supply_scale, over = \"supply\")],\n            expect = [\n{expect}            ],\n        ),\n        \"area\": test("
+                    "        \"coupled\": test(\n            conditions = supplies(1.0, 1.1),\n{reads}            expect = [\n{expect}            ],\n        ),\n        \"area\": test("
                 ),
             )
             .into_boxed_str(),
@@ -5994,6 +6012,45 @@ mod groups {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn a_reader_of_a_grouped_each_s_limit_alone_opens_its_first_row() {
+        // A grouped each over the aggressors into inp, whose bound alone
+        // reads the gain, its one group erred: the gain's reader opens its
+        // first row, coupling_clk, though every row's label is its own.
+        let found = coupled_reading(
+            "            measures = [gain := bench().gain],\n            derived = [highest := greatest(gain.high, over = \"supply\"), bound := highest * q(\"1 fF/V\")],\n",
+            "                at_most(each(layout().coupling[\"inp\"]), bound, label = \"coupling_{}\"),\n",
+            &["clk", "out"],
+            Vec::new(),
+            vec![coupled_error("coupling_{}", 0)],
+        );
+        let rows: Vec<(String, String)> = coupled_rows(&found)
+            .into_iter()
+            .map(|(label, row, ..)| (label, row))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("coupling_clk".to_string(), String::new()),
+                ("coupling_out".to_string(), String::new())
+            ]
+        );
+        let test = found
+            .tests
+            .iter()
+            .find(|t| t.name == "coupled")
+            .expect("coupled");
+        assert_eq!(test.expectations[0].limit_only, ["gain"]);
+        let reader = found
+            .measurements
+            .iter()
+            .flat_map(|m| m.readers.iter())
+            .find(|r| r.test == "coupled" && r.measure == "gain")
+            .expect("the gain's reader");
+        assert_eq!(reader.expectations, ["coupling_{}"]);
+        assert_eq!(reader.rows, ["coupling_clk"]);
     }
 
     #[test]
@@ -6143,6 +6200,18 @@ mod groups {
         assert_eq!(names, ["gain", "#1", "#2"]);
         let keys = crate::results_html::keys(&found);
         assert!(keys.contains(&"result:response/#2".to_string()), "{keys:?}");
+        // Their limits' accounts by their expectations' keys, apart from
+        // rows' names, which a key that only the run knows may write so;
+        // the gain's by its label, its row's name.
+        let limits = crate::live::limits(&found).into_string();
+        for found in [
+            "data-limit=\"response/gain\"",
+            "data-limit-of=\"response/#1\"",
+            "data-limit-of=\"response/#2\"",
+        ] {
+            assert!(limits.contains(found), "{found} {limits}");
+        }
+        assert!(!limits.contains("data-limit=\"response/#"), "{limits}");
     }
 
     #[test]
@@ -6244,7 +6313,8 @@ mod groups {
     fn a_measure_that_a_limit_alone_reads_is_the_expectations_and_its_members() {
         // A floor of the gain's spread, which the limit alone reads, and
         // each({...}) of constants under the same limit: each, each member
-        // too, reads the gain, and the gain's reader links each.
+        // too, reads the gain, and the gain's reader links each, the
+        // template its first member, as its label names no row.
         let spec = two_measures(
             true,
             "                at_most(q(\"1 dB\"), spread, label = \"floor\"),\n                at_most(each({\"a\": q(\"1 dB\"), \"b\": q(\"2 dB\")}), spread, label = \"floor_{}\"),\n",
@@ -6266,7 +6336,7 @@ mod groups {
             links(&found, "gain"),
             [
                 ("floor".to_string(), "floor".to_string()),
-                ("floor_{}".to_string(), "floor_{}".to_string())
+                ("floor_{}".to_string(), "floor_a".to_string())
             ]
         );
     }

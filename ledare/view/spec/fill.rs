@@ -1123,6 +1123,11 @@ impl Filler<'_> {
         let bound_texts: Vec<&Expression> = bounds.iter().map(|(_, bound)| *bound).collect();
         let bounds_read = measures_of(&bound_texts);
         let mut read = measures_of(&read_texts);
+        let limit_only: Vec<String> = measures
+            .iter()
+            .filter(|name| bounds_read.contains(**name) && !read.contains(**name))
+            .map(|name| (*name).to_string())
+            .collect();
         read.extend(bounds_read.iter().cloned());
         let reads_layout = paths_through_derived(&read_texts, measures, derived)
             .iter()
@@ -1171,6 +1176,7 @@ impl Filler<'_> {
                 .map(|name| (*name).to_string())
                 .collect(),
             reads_layout,
+            limit_only,
             members: if found.each {
                 found
                     .entries

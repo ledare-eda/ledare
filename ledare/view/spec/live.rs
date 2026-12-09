@@ -767,15 +767,23 @@ fn fallback_child_forms(
 /// disclosure: each bound as written and its value, and the names that it
 /// reads, each with its formula and value, down to requirements,
 /// parameters and the condition; and the PDK's guideline that it holds.
-/// A `template.limits` of one element for each line, by its key.
+/// A `template.limits` of one element for each line, by its row's name
+/// (`data-limit`), or of an expectation whose label another of its test
+/// has by its key alone (`data-limit-of`), apart from the rows' names, as a
+/// key that only the run knows may name a row as an expectation's key is.
 pub fn limits(view: &BenchView) -> Markup {
     html! {
         template.limits {
             @for test in &view.tests {
                 @for (k, e) in test.expectations.iter().enumerate() {
                     @if !e.limits.is_empty() || !e.holds.is_empty() {
-                        @for name in limit_names(view, test, k) {
-                            dl.kv data-limit=(crate::select::line_key(&test.name, &name)) { (limit_account(e)) }
+                        @for (name, keyed) in limit_names(view, test, k) {
+                            @let at = crate::select::line_key(&test.name, &name);
+                            @if keyed {
+                                dl.kv data-limit-of=(at) { (limit_account(e)) }
+                            } @else {
+                                dl.kv data-limit=(at) { (limit_account(e)) }
+                            }
                         }
                     }
                 }
@@ -786,15 +794,20 @@ pub fn limits(view: &BenchView) -> Markup {
 
 /// The names under which `test`'s expectation at `index` gives its limit's
 /// account, by which the page finds a row's (`js/context.mjs`,
-/// `limitOfRow`): of an expectation, its key (`results::expectation_key`),
-/// which a row of it, its members' of a collection that only the run knows
-/// too, names it by; of `each({...})`, each member's row's name, its label,
-/// or of a label that several rows have its id, the lines' (`Line.row`) or
-/// of a view without results its row's (`results_html::bench_rows`).
-fn limit_names(view: &BenchView, test: &proto::Test, index: usize) -> Vec<String> {
+/// `limitOfRow`), each with whether it is an expectation's key that is no
+/// label, `#` and its position: of an expectation, its key
+/// (`results::expectation_key`), which a row of it, its members' of a
+/// collection that only the run knows too, names it by, its label where no
+/// other expectation of the test has it; of `each({...})`, each member's
+/// row's name, its label, or of a label that several rows have its id, the
+/// lines' (`Line.row`) or of a view without results its row's
+/// (`results_html::bench_rows`).
+fn limit_names(view: &BenchView, test: &proto::Test, index: usize) -> Vec<(String, bool)> {
     let e = &test.expectations[index];
     if e.members.is_empty() {
-        return vec![crate::results::expectation_key(test, index)];
+        let key = crate::results::expectation_key(test, index);
+        let keyed = key != e.label;
+        return vec![(key, keyed)];
     }
     let key = crate::results::expectation_key(test, index);
     let lines: Vec<&proto::Line> = [view.extracted.as_option(), view.schematic.as_option()]
@@ -804,7 +817,7 @@ fn limit_names(view: &BenchView, test: &proto::Test, index: usize) -> Vec<String
         .filter(|l| l.test == test.name && l.expectation == key)
         .collect();
     let bench = crate::results_html::bench_rows(test);
-    let mut names: Vec<String> = Vec::new();
+    let mut names: Vec<(String, bool)> = Vec::new();
     for member in &e.members {
         let name = lines
             .iter()
@@ -819,8 +832,8 @@ fn limit_names(view: &BenchView, test: &proto::Test, index: usize) -> Vec<String
                     .map(|row| row.name.clone())
             })
             .unwrap_or_else(|| member.label.clone());
-        if !names.contains(&name) {
-            names.push(name);
+        if !names.iter().any(|(found, _)| *found == name) {
+            names.push((name, false));
         }
     }
     names

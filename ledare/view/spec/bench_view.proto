@@ -698,6 +698,10 @@ message Expectation {
   // The test's measures that the value or its limit reads, by their names
   // there, through derived values too.
   repeated string measures = 7;
+  // Of `measures`, those that its limit alone reads, as a floor's of a
+  // spread derived from a measure, which a measurement's reader links to a
+  // row of it (results.rs, `reader_rows`).
+  repeated string limit_only = 10;
   // Whether the value reads the layout, `layout().area`.
   bool reads_layout = 8;
   // Of `each({...})` written as a dict, each of its entries, a line of its

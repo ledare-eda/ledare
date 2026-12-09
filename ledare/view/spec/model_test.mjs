@@ -381,6 +381,36 @@ test("a row's limit account is its own, by its row or its expectation's key", as
   assert.deepEqual(texts(whence(), "code"), ["runtime"]);
 });
 
+test("a row named as another expectation's key opens its own limit account", async () => {
+  // Two expectations labelled gain, keyed #0 and #1, their rows ##0 and
+  // ##1, beside a member of a collection that only the run knows, whose
+  // key names its row #0: each row's account is its own expectation's.
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    gain.r = "##0";
+    gain.e = "#0";
+    lines.push({ ...gain, r: "##1", e: "#1", rk: lines.length });
+    lines.push({ ...gain, l: "#0", r: "", e: "{}", rk: lines.length + 1 });
+  }
+  const limits =
+    '<template class="limits">' +
+    '<dl class="kv" data-limit-of="response/#0"><dt>limit</dt><dd><code>first</code></dd></dl>' +
+    '<dl class="kv" data-limit-of="response/#1"><dt>limit</dt><dd><code>second</code></dd></dl>' +
+    '<dl class="kv" data-limit="response/{}"><dt>limit</dt><dd><code>runtime</code></dd></dl>' +
+    "</template>";
+  const dom = await load(view("a", "response/#0", false, data, limits));
+  const root = viewOf(dom.window.document, "a");
+  const whence = () => pane(root).querySelector(".rdetail .dmore .whence");
+  assert.equal(chosen(root), "response/#0");
+  assert.deepEqual(texts(whence(), "code"), ["runtime"]);
+  await click(dom, cells(row(root, "response/##1"))[0]);
+  assert.deepEqual(texts(whence(), "code"), ["second"]);
+  await click(dom, cells(row(root, "response/##0"))[0]);
+  assert.deepEqual(texts(whence(), "code"), ["first"]);
+});
+
 test("a shared label's row and its worst open by its id, as the command line resolves them", async () => {
   const data = JSON.parse(JSON.stringify(FIGURES));
   for (const k of ["s", "x"]) {
