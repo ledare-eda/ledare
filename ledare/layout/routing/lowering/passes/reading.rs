@@ -222,6 +222,7 @@ pub fn read<'a>(
         .map(|(c, upright)| (c.name.as_str(), upright))
         .collect();
     check_parts(&graph, &nodes, &continued, &rail_names, &nets, &runs)?;
+    overhangs_checked(&graph, &nodes, &alias, &runs)?;
     let mut rails = BTreeSet::new();
     let mut upright = BTreeSet::new();
     for (name, n) in nodes.iter() {
@@ -480,6 +481,99 @@ fn check_parts(
                     "{member} runs on from {}, the end of no other member",
                     segment.start
                 ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a wire allowed past an end of its segment (graph.proto's
+/// `Segment.start_overhang`, `end_overhang`) anywhere but at a free end of
+/// its straight run (`overhangs_checked`), the first in the runs' order,
+/// each segment turned to run right or up as its run holds it: at its run's
+/// first segment's start or its last's end, of a segment that continues no
+/// rail, where a via or a junction ends the run that ends no other segment
+/// of its layer, at no pin, and that no boundary is, no reaching junction,
+/// which its counterparts hold, no joint's turn, which its region holds,
+/// and no access's landing or envelope, which its lane holds. So the wire's
+/// far end past it moves only with the run's own length, which the solve
+/// chooses (graph_footprints.rs, `overhang_end`).
+fn overhangs_checked(
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    alias: &Ordered<String, String>,
+    runs: &[Vec<Segment>],
+) -> Result<(), Error> {
+    let point = |name: &str| alias.get(name).expect("a node's alias").as_str();
+    for run in runs {
+        let last = run.len() - 1;
+        for (i, s) in run.iter().enumerate() {
+            for (flagged, node, end) in [
+                (s.start_overhang, &s.start, i == 0),
+                (s.end_overhang, &s.end, i == last),
+            ] {
+                if !flagged {
+                    continue;
+                }
+                let refused = |why: String| {
+                    Err(Error::Layout(format!(
+                        "{}: a wire stands past its end only at a free end of its straight run, \
+                         a via or a junction that ends no other segment of {} and that nothing \
+                         else holds; {why}",
+                        s.name, s.layer
+                    )))
+                };
+                if !end {
+                    return refused(format!("its run goes on past {node}"));
+                }
+                if s.continues {
+                    return refused(format!("{} continues a rail", s.name));
+                }
+                let at = point(node);
+                let standing = if at == node.as_str() {
+                    String::new()
+                } else {
+                    format!(", where {node} stands")
+                };
+                match nodes.get(at).and_then(|n| n.kind.as_ref()) {
+                    Some(Kind::Pin(_)) => return refused(format!("{at} is a pin{standing}")),
+                    Some(Kind::Boundary(_)) => {
+                        return refused(format!("{at} is a boundary, at the cell's edge"));
+                    }
+                    Some(Kind::Junction(j)) if j.reaching => {
+                        return refused(format!(
+                            "{at} is a reaching junction, which its counterparts hold"
+                        ));
+                    }
+                    Some(Kind::Junction(j)) if j.joint => {
+                        return refused(format!("{at} is a joint's turn, which its region holds"));
+                    }
+                    _ => {}
+                }
+                let meeting = graph
+                    .segments
+                    .iter()
+                    .filter(|t| {
+                        t.layer == s.layer && (point(&t.start) == at || point(&t.end) == at)
+                    })
+                    .count();
+                if meeting != 1 {
+                    return refused(format!(
+                        "{meeting} segments of {} meet at {at}{standing}",
+                        s.layer
+                    ));
+                }
+                let lane = graph.accesses.iter().find(|a| {
+                    std::iter::once(&a.landing)
+                        .chain(&a.envelope)
+                        .any(|n| point(n) == at)
+                });
+                if let Some(access) = lane {
+                    return refused(format!(
+                        "{at} stands in the lane of the access {}, which holds it",
+                        access.name
+                    ));
+                }
             }
         }
     }

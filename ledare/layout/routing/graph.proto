@@ -33,6 +33,11 @@ message Graph {
   // The rows' gate heads that each pairing pairs as mirror images, in the
   // order of the pairings (`HeadPairs`); the lowering reads none of it.
   repeated HeadPairs head_pairs = 12;
+  // Field 13 is kept for the construction sites that the lowering chooses
+  // among (proposals/lowering_construction_choices.md, step 2).
+  // Same-layer metal of one net that the lowering takes as one conductor,
+  // checked to be one in every placement (`CopperGroup`).
+  repeated CopperGroup copper_groups = 14;
 }
 
 // A node of the graph, by its kind.
@@ -99,10 +104,16 @@ message Via {
 }
 
 // The two nodes of a track that a via lands between, in either order
-// (Via.on).
+// (Via.on): vias, junctions or boundaries of the track's layer, or one via
+// alone, which is a track of no run. The via's pad on that layer is the
+// track's metal wherever along the track it stands.
 message Landing {
   string first = 1;
   string second = 2;
+  // The track's layer: the via's bottom or its top; empty for its bottom,
+  // as every landing was before a landing could name its layer. The
+  // lowering refuses any other.
+  string layer = 3;
 }
 
 // The end of one segment at an edge of the cell.
@@ -143,6 +154,15 @@ message Segment {
   // the same way from the end of a segment that continues one, past a via
   // there.
   bool continues = 7;
+  // Whether the wire may stand past its start, or its end, along its line
+  // by as much as its layer's minimum area asks of its straight run, which
+  // the solve chooses and the wire length keeps at 0 where the area holds
+  // without it. Only at a free end of a straight run: a via or a junction
+  // that ends no other segment of the layer and that no pin, boundary,
+  // access or correspondence's reach holds; the lowering refuses it
+  // elsewhere.
+  bool start_overhang = 8;
+  bool end_overhang = 9;
 }
 
 // Items in order along an axis (routing/orders.py).
@@ -364,4 +384,60 @@ message Distance {
   // before it. A bool rather than an enum, whose zero would be UNSPECIFIED,
   // which the graph refuses, as `Within.points` is.
   bool across_y = 6;
+}
+
+// Metal of one net on one layer that the lowering takes as one conductor
+// (`CopperGroup`): its members' shapes on the layer, a segment's straight
+// run and a via's pads, and its covers, which the lowering draws, each
+// shape joined to the others by a name of the lowering's own, so that the
+// separation proof keeps none of them apart and the fills close a gap
+// between two of them as they close one conductor's. The lowering refuses
+// a group whose shapes it can't prove to overlap one another into one
+// piece in every placement and with every way of the vias' cuts.
+message CopperGroup {
+  // Nonempty, without a `$`, and unique among the groups: the refusals name
+  // the group by it.
+  string name = 1;
+  // The members' net and layer, a metal.
+  string net = 2;
+  string layer = 3;
+  // Segments and vias of the graph, each once: a segment of the layer, the
+  // shape of its straight run; a via that reaches the layer, its pads there.
+  repeated string members = 4;
+  // Rectangles that the lowering draws on the layer between the members'
+  // shapes, which each edge of names.
+  repeated CoverRect covers = 5;
+  // Member segments whose straight runs take their minimum area from the
+  // group's other metal rather than their own length: granted where the
+  // lowering proves the group's metal meets the area without them, a run
+  // then at least a grid step long; else the run keeps its own.
+  repeated string area_waived = 6;
+}
+
+// A rectangle of a copper group's (`CoverRect`), owned by a node of the
+// group's net that reaches its layer, which the orders and their
+// completion read it among, and each of its edges a member's edge on the
+// group's layer, as the solve places it.
+message CoverRect {
+  string owner = 1;
+  CoverEdge left = 2;
+  CoverEdge bottom = 3;
+  CoverEdge right = 4;
+  CoverEdge top = 5;
+}
+
+// An edge of a member's shape on its copper group's layer (`CoverEdge`):
+// a segment's own wire, or a via's pad. A left or right edge of the cover
+// takes a left or right one, a bottom or top edge a bottom or top one.
+message CoverEdge {
+  enum Side {
+    SIDE_UNSPECIFIED = 0;
+    LEFT = 1;
+    BOTTOM = 2;
+    RIGHT = 3;
+    TOP = 4;
+  }
+
+  string member = 1;
+  Side side = 2;
 }

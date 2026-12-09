@@ -583,3 +583,70 @@ fn reading_binds_graph_nodes_tracks_and_native_geometry() {
         assert_eq!(read_text(&m), *expected, "{name}");
     }
 }
+
+/// The common graph's wire w, from v to u, on past u to the junction j,
+/// `stub`, each segment allowing its wire past its ends as `start` and
+/// `end` give, by name.
+fn overhung(pdk: &str, start: &[&str], end: &[&str]) -> lowering::Request {
+    let mut m = request_testing::first(pdk);
+    let g = graph(&mut m);
+    g.nodes.push(junction("j", "m2", false));
+    g.segments
+        .push(segment("stub", "m2", "u", "j", RIGHT, 0, false));
+    for s in &mut g.segments {
+        s.start_overhang = start.contains(&s.name.as_str());
+        s.end_overhang = end.contains(&s.name.as_str());
+    }
+    m
+}
+
+#[test]
+fn a_wire_stands_past_its_end_only_at_a_free_end_of_its_run() {
+    let words = |why: &str| {
+        format!(
+            "refused LayoutError: {}: a wire stands past its end only at a free end of its \
+             straight run, a via or a junction that ends no other segment of m2 and that nothing \
+             else holds; {}",
+            why.split_once(' ').expect("a segment and why").0,
+            why.split_once(' ').expect("a segment and why").1
+        )
+    };
+    // At j, which ends stub alone: read, as it is without.
+    let base = read_text(&overhung("sky130A", &[], &[]));
+    assert!(!base.starts_with("refused"), "{base}");
+    let found = read_text(&overhung("sky130A", &[], &["stub"]));
+    assert!(!found.starts_with("refused"), "{found}");
+    // Turned, its start is j: the wire stands past j as well.
+    let mut m = overhung("sky130A", &[], &[]);
+    let stub = graph(&mut m).segments.last_mut().expect("stub");
+    (stub.start, stub.end) = ("j".into(), "u".into());
+    stub.direction = buffa::EnumValue::from(request_testing::graph::segment::Direction::LEFT);
+    stub.start_overhang = true;
+    let found = read_text(&m);
+    assert!(!found.starts_with("refused"), "{found}");
+    for (start, end, refused) in [
+        (&["w"][..], &[][..], "w pa is a pin, where v stands"),
+        (&[][..], &["w"][..], "w its run goes on past u"),
+        (&["stub"][..], &[][..], "stub its run goes on past u"),
+    ] {
+        assert_eq!(read_text(&overhung("sky130A", start, end)), words(refused));
+    }
+    // Where another segment of m2 meets j, a turn, or j is the cell's edge.
+    let mut m = overhung("sky130A", &[], &["stub"]);
+    let g = graph(&mut m);
+    g.nodes.push(junction("k", "m2", false));
+    g.segments.push(segment("up", "m2", "j", "k", UP, 0, false));
+    assert_eq!(read_text(&m), words("stub 2 segments of m2 meet at j"));
+    let mut m = overhung("sky130A", &[], &["stub"]);
+    let g = graph(&mut m);
+    g.nodes.pop();
+    g.nodes.push(request_testing::boundary(
+        "j",
+        "m2",
+        request_testing::graph::boundary::Side::RIGHT,
+    ));
+    assert_eq!(
+        read_text(&m),
+        words("stub j is a boundary, at the cell's edge")
+    );
+}

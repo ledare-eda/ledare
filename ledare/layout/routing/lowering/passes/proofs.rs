@@ -32,7 +32,9 @@ use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::within::End as WithinEnd;
-use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
+use graph_rust_proto::ledare::routing::{
+    Boundary, CopperGroup, Graph, Junction, Node, Segment, Via,
+};
 use ledare_literals::quoted;
 use lowered_rows::Object;
 use metric::Solver;
@@ -42,6 +44,7 @@ use results::{Clusters, ClustersIndex, Drawn, Way};
 use routing_ir::horizontal;
 use shapes::Shape;
 use spacings::Asked;
+use straight_runs::landing_layer;
 use tech::{Tech, WideStubs};
 
 /// Why the graph doesn't hold together against its request: the
@@ -156,7 +159,8 @@ pub fn separated<S: Solver + Clone>(
 /// at a pin or a junction being at it; the landings on tracks; the
 /// segments that continue a rail, each with the rail's source; the
 /// boundaries and the reaching junctions, by name; the joints, by their
-/// turns' names; and each node's net.
+/// turns' names; and each node's net. Its graph's copper groups are those
+/// that `copper_groups_checked` holds together as the graph states them.
 #[derive(Clone, Debug)]
 pub struct Checked {
     pub graph: Graph,
@@ -213,9 +217,10 @@ impl Joint {
 /// layers and spaces of their own (`checked`); refused where it doesn't
 /// hold together, by the first of its checks that fails, in this order:
 /// the objects' own spaces, the names, the nodes, what the vias reach, the
-/// segments that continue a rail, the segments, the cuts that the pins'
-/// contacts refuse, the boundaries and the reaching junctions, the joints,
-/// the withins, the distances, and the nets.
+/// segments that continue a rail, the segments, the copper groups as the
+/// graph states them, the cuts that the pins' contacts refuse, the
+/// boundaries and the reaching junctions, the joints, the withins, the
+/// distances, the nets, and the copper groups' nets.
 pub fn checked(
     request: &Request,
     graph: &Graph,
@@ -254,12 +259,14 @@ pub fn checked(
     check_reaches(tech, graph, &layers)?;
     let (graph, continued) = continuing(request, graph, &nodes, &terminals, tech)?;
     check_segments(tech, &graph, &nodes, &layers, &mut links)?;
+    copper_groups_checked(tech, &graph, &nodes, &layers)?;
     no_cuts_checked(request, &graph, &nodes, &terminals, tech)?;
     let (boundaries, reaching) = ends_checked(&graph)?;
     let joints = joints_checked(request, &graph, &nodes)?;
     withins_checked(&graph, &nodes, objects)?;
     distances_checked(&graph, &nodes)?;
     let nets = nets(&graph, &nodes, &links, &terminals)?;
+    copper_group_nets_checked(&graph, &nets)?;
     Ok(Checked {
         graph,
         names,
@@ -317,7 +324,9 @@ type NodesChecked = (
 /// links to the nodes that it stands at or on, and each point's alias, a
 /// via at a pin or a junction being at it; refused for a pin of no
 /// terminal, a via's layers out of order, a via at what is no pin or
-/// junction, and a landing on no track.
+/// junction, a landing at a node or on ends that are no vias, junctions or
+/// boundaries, or one via alone that is another, and a landing on a layer
+/// that is neither its via's bottom nor its top.
 fn nodes_checked(
     tech: &Tech,
     graph: &Graph,
@@ -385,17 +394,32 @@ fn nodes_checked(
                     alias.insert(via.name.clone(), at.clone());
                 }
                 if let Some(on) = via.on.as_option() {
-                    let on_vias = [&on.first, &on.second].into_iter().all(|end| {
-                        matches!(
-                            nodes.get(end.as_str()).and_then(|n| n.kind.as_ref()),
-                            Some(Kind::Via(_))
-                        )
-                    });
-                    if via.at.is_some() || !on_vias {
+                    // A track's ends are the ends of its run on its layer, a
+                    // via's, a junction's or a boundary's; a track of no
+                    // run is one via's.
+                    let kind = |end: &str| nodes.get(end).and_then(|n| n.kind.as_ref());
+                    let on_ends = if on.first == on.second {
+                        matches!(kind(&on.first), Some(Kind::Via(_)))
+                    } else {
+                        [&on.first, &on.second].into_iter().all(|end| {
+                            matches!(
+                                kind(end),
+                                Some(Kind::Via(_) | Kind::Junction(_) | Kind::Boundary(_))
+                            )
+                        })
+                    };
+                    if via.at.is_some() || !on_ends {
                         return Err(Error::Layout(format!(
                             "{}: a landing stands on a track between two of its vias, at no \
                              pin or junction",
                             via.name
+                        )));
+                    }
+                    if !on.layer.is_empty() && on.layer != via.bottom && on.layer != via.top {
+                        return Err(Error::Layout(format!(
+                            "{}: lands on a track of {}, which is neither its bottom, {}, nor \
+                             its top, {}",
+                            via.name, on.layer, via.bottom, via.top
                         )));
                     }
                     link(&mut links, &via.name, &on.first);
@@ -414,8 +438,9 @@ fn ordered_layers(via: &Via) -> Error {
 }
 
 /// Refuse a via that doesn't reach the layer of what it stands at, a
-/// landing on a track of a layer that the track's ends don't reach, and a
-/// node off the metals.
+/// landing on a track of a layer that the track's ends don't reach, its
+/// bottom's or the one that it names (`landing_layer`), and a node off the
+/// metals.
 fn check_reaches(
     tech: &Tech,
     graph: &Graph,
@@ -438,12 +463,11 @@ fn check_reaches(
                     "{named}: via does not reach the layer of {at}"
                 )));
             }
-            if let Some(on) = via.on.as_option() {
+            if let (Some(on), Some(layer)) = (via.on.as_option(), landing_layer(via)) {
                 for end in [&on.first, &on.second] {
-                    if !layers[end.as_str()].contains(&via.bottom) {
+                    if !layers[end.as_str()].contains(layer) {
                         return Err(Error::Layout(format!(
-                            "{named}: lands on a track of {}, which {end} doesn't reach",
-                            via.bottom
+                            "{named}: lands on a track of {layer}, which {end} doesn't reach"
                         )));
                     }
                 }
@@ -522,8 +546,9 @@ fn check_segments(
 /// where the via joins the pin's metal on the pin's layer: at the pin, or
 /// on the routing's metal of that layer joined to it, through the segments
 /// of that layer, the vias at their ends, at the pin and at junctions of
-/// that layer, the landings on tracks of that layer and the accesses'
-/// landings, from node to node, so that a via at the end of a wire that
+/// that layer, the landings on tracks of that layer, the accesses'
+/// landings and the members of the copper groups of that layer, from node
+/// to node, so that a via at the end of a wire that
 /// runs on along the pin, within it, or of one that takes the pin's metal
 /// on beside the cell, as a wire joined to a gf180mcuD MIM capacitor's
 /// bottom plate on m4 is the plate to the decks (MIMTM.10), is refused as
@@ -586,9 +611,17 @@ fn no_cuts_checked(
         {
             pairs.push((&via.name, at, layer));
         }
-        if let Some(on) = via.on.as_option() {
-            pairs.push((&via.name, &on.first, &via.bottom));
-            pairs.push((&via.name, &on.second, &via.bottom));
+        if let (Some(on), Some(layer)) = (via.on.as_option(), landing_layer(via)) {
+            pairs.push((&via.name, &on.first, layer));
+            pairs.push((&via.name, &on.second, layer));
+        }
+    }
+    // A copper group's members are one conductor on its layer, which its
+    // covers may join where nothing else of the graph does.
+    for group in &graph.copper_groups {
+        let points = group_points(graph, group);
+        for pair in points.windows(2) {
+            pairs.push((pair[0], pair[1], &group.layer));
         }
     }
     for access in &graph.accesses {
@@ -1011,6 +1044,206 @@ fn joints_checked(
         );
     }
     Ok(joints)
+}
+
+/// The points at which `group`'s members stand on its layer, in its order
+/// (`group_points`): a segment's start, which the segment joins to its
+/// end, and a via itself; none of a name that names neither, which
+/// `copper_groups_checked` refuses.
+fn group_points<'g>(graph: &'g Graph, group: &'g CopperGroup) -> Vec<&'g str> {
+    group
+        .members
+        .iter()
+        .filter_map(|m| {
+            if let Some(s) = graph.segments.iter().find(|s| s.name == *m) {
+                return Some(s.start.as_str());
+            }
+            graph
+                .nodes
+                .iter()
+                .any(|n| matches!(&n.kind, Some(Kind::Via(v)) if v.name == *m))
+                .then_some(m.as_str())
+        })
+        .collect()
+}
+
+/// A node's kind as a refusal names it.
+fn kind_word(kind: &Kind) -> &'static str {
+    match kind {
+        Kind::Pin(_) => "a pin",
+        Kind::Junction(_) => "a junction",
+        Kind::Via(_) => "a via",
+        Kind::Boundary(_) => "a boundary",
+    }
+}
+
+/// Refuse a copper group of `graph`'s (graph.proto's `CopperGroup`), the
+/// first in its order, as it states itself, before the lowering joins its
+/// members' shapes by a name of its own, which the separation proof would
+/// take as one conductor whatever their nets and layers
+/// (`one_conductor`): one of an empty name, one with a `$`, or one that
+/// another group has; one whose layer is no metal, or that names no net;
+/// one of no members; a member named twice, one that is no segment or via
+/// of the graph, a segment of another layer, or a via that doesn't reach
+/// the layer; a waived run that names none of its member segments, or one
+/// twice; and a cover whose owner is no node that reaches the layer, or one
+/// of whose edges is unset, names no member, or takes a member's edge
+/// across the other axis. Its members' nets and the owners' are checked
+/// once the nets are known (`copper_group_nets_checked`), and the shapes'
+/// union in the solve (graph_footprints.rs, `copper_groups`).
+fn copper_groups_checked(
+    tech: &Tech,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    layers: &HashMap<String, BTreeSet<String>>,
+) -> Result<(), Error> {
+    use graph_rust_proto::ledare::routing::cover_edge::Side as EdgeSide;
+    let segments: HashMap<&str, &Segment> = graph
+        .segments
+        .iter()
+        .map(|s| (s.name.as_str(), s))
+        .collect();
+    let mut named: HashSet<&str> = HashSet::new();
+    for group in &graph.copper_groups {
+        let name = group.name.as_str();
+        if name.is_empty() || name.starts_with('$') || !named.insert(name) {
+            return Err(Error::Layout(format!(
+                "copper group {}: copper groups need unique, nonempty names without a $ prefix",
+                quoted(name)
+            )));
+        }
+        let layer = group.layer.as_str();
+        let refused = |why: String| Err(Error::Layout(format!("copper group {name}: {why}")));
+        if !is_metal(tech, layer) {
+            return refused(format!("its layer, {}, is no metal", quoted(layer)));
+        }
+        if group.net.is_empty() {
+            return refused("names no net".into());
+        }
+        if group.members.is_empty() {
+            return refused("has no members".into());
+        }
+        let mut members: HashSet<&str> = HashSet::new();
+        for member in &group.members {
+            let m = member.as_str();
+            if !members.insert(m) {
+                return refused(format!("names {m} among its members twice"));
+            }
+            if let Some(s) = segments.get(m) {
+                if s.layer != layer {
+                    return refused(format!(
+                        "its member {m} is a segment of {}, not of {layer}",
+                        s.layer
+                    ));
+                }
+                continue;
+            }
+            match nodes.get(m).and_then(|n| n.kind.as_ref()) {
+                Some(Kind::Via(_)) if layers[m].contains(layer) => {}
+                Some(Kind::Via(_)) => {
+                    return refused(format!(
+                        "its member {m} is a via that doesn't reach {layer}"
+                    ));
+                }
+                Some(kind) => {
+                    return refused(format!(
+                        "its member {m} is {}, where a member is a segment or a via",
+                        kind_word(kind)
+                    ));
+                }
+                None => {
+                    return refused(format!(
+                        "its member {} is no segment or via of the graph",
+                        quoted(m)
+                    ));
+                }
+            }
+        }
+        let mut waived: HashSet<&str> = HashSet::new();
+        for w in &group.area_waived {
+            if !segments.contains_key(w.as_str()) || !members.contains(w.as_str()) {
+                return refused(format!(
+                    "waives the area of {}, which is none of its member segments",
+                    quoted(w)
+                ));
+            }
+            if !waived.insert(w.as_str()) {
+                return refused(format!("waives the area of {w} twice"));
+            }
+        }
+        for (k, cover) in group.covers.iter().enumerate() {
+            let owner = cover.owner.as_str();
+            if !nodes.contains_key(owner) {
+                return refused(format!(
+                    "its cover {k} is owned by {}, which is no node of the graph",
+                    quoted(owner)
+                ));
+            }
+            if !layers[owner].contains(layer) {
+                return refused(format!(
+                    "its cover {k} is owned by {owner}, which doesn't reach {layer}"
+                ));
+            }
+            for (edge, field, across) in [
+                ("left", &cover.left, false),
+                ("bottom", &cover.bottom, true),
+                ("right", &cover.right, false),
+                ("top", &cover.top, true),
+            ] {
+                let Some(edge_of) = field.as_option() else {
+                    return refused(format!("its cover {k} has no {edge} edge"));
+                };
+                if !members.contains(edge_of.member.as_str()) {
+                    return refused(format!(
+                        "its cover {k}'s {edge} edge is of {}, which is none of its members",
+                        quoted(&edge_of.member)
+                    ));
+                }
+                let fits = match edge_of.side.as_known() {
+                    Some(EdgeSide::LEFT | EdgeSide::RIGHT) => !across,
+                    Some(EdgeSide::BOTTOM | EdgeSide::TOP) => across,
+                    _ => false,
+                };
+                if !fits {
+                    return refused(format!(
+                        "its cover {k}'s {edge} edge takes {}'s edge across the other axis, \
+                         where a left or right edge takes a left or right one and a bottom or \
+                         top edge a bottom or top one",
+                        edge_of.member
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a copper group whose member or cover's owner is on another net
+/// than the group names (`copper_group_nets_checked`), a segment by its
+/// start's net, the first in the groups' order, as a member of another net
+/// would short it to the group's by the lowering's join. The groups are
+/// checked as stated before (`copper_groups_checked`), so each member is a
+/// segment or a node of the graph, each with its net.
+fn copper_group_nets_checked(graph: &Graph, nets: &Ordered<String, String>) -> Result<(), Error> {
+    let segments: HashMap<&str, &Segment> = graph
+        .segments
+        .iter()
+        .map(|s| (s.name.as_str(), s))
+        .collect();
+    for group in &graph.copper_groups {
+        let owners = group.covers.iter().map(|c| c.owner.as_str());
+        for name in group.members.iter().map(String::as_str).chain(owners) {
+            let node = segments.get(name).map_or(name, |s| s.start.as_str());
+            let net = nets.get(node).expect("a node's net");
+            if *net != group.net {
+                return Err(Error::Layout(format!(
+                    "copper group {}: {name} is on {net}, not on the group's net, {}",
+                    group.name, group.net
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Refuse a within of `graph`'s, the first in its order: one whose name,

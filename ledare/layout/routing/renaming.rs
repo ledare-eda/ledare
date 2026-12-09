@@ -62,6 +62,7 @@ fn routing_names(graph: &graph::Graph, objects: &[placed::Object]) -> BTreeSet<S
     names.extend(graph.spacings.iter().map(|s| s.name.clone()));
     names.extend(graph.widths.iter().map(|w| w.name.clone()));
     names.extend(graph.same_metals.iter().map(|m| m.name.clone()));
+    names.extend(graph.copper_groups.iter().map(|g| g.name.clone()));
     for w in &graph.withins {
         names.extend([w.name.clone(), w.item.clone(), w.object.clone()]);
     }
@@ -77,9 +78,9 @@ fn routing_names(graph: &graph::Graph, objects: &[placed::Object]) -> BTreeSet<S
 /// The names that `reversing` gives `graph`'s objects and `objects`, by their
 /// original names, sorting in reverse (`renaming.py`'s `_reversed`): every
 /// name of a node, a segment, an object, a correspondence, an access, a
-/// spacing, a width, a statement of the same metal, a within (and its item
-/// and object), a distance (and its two items), and an order's item, the last
-/// in order `n000001`.
+/// spacing, a width, a statement of the same metal, a copper group, a within
+/// (and its item and object), a distance (and its two items), and an order's
+/// item, the last in order `n000001`.
 pub fn reversed_names(
     graph: &graph::Graph,
     objects: &[placed::Object],
@@ -199,6 +200,19 @@ fn apply_renaming(
     }
     for m in &mut renamed.same_metals {
         m.name = name(&m.name);
+    }
+    for g in &mut renamed.copper_groups {
+        g.name = name(&g.name);
+        g.members = g.members.iter().map(|m| name(m)).collect();
+        g.area_waived = g.area_waived.iter().map(|w| name(w)).collect();
+        for c in &mut g.covers {
+            c.owner = name(&c.owner);
+            for edge in [&mut c.left, &mut c.bottom, &mut c.right, &mut c.top] {
+                if let Some(edge) = edge.as_option_mut() {
+                    edge.member = name(&edge.member);
+                }
+            }
+        }
     }
     for w in &mut renamed.withins {
         w.name = name(&w.name);

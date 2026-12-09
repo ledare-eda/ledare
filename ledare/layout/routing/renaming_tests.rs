@@ -494,3 +494,83 @@ fn reversing_keeping_labels_preserves_diagnostic_labels() {
     assert_eq!(kept.distances[0].label, "keep distance");
     assert_eq!(renamed_objects[0].name, names["obj"]);
 }
+
+#[test]
+fn reversing_renames_a_copper_group_and_every_member_that_it_names() {
+    let edge = |member: &str, side: graph::cover_edge::Side| graph::CoverEdge {
+        member: member.into(),
+        side: side.into(),
+        ..Default::default()
+    };
+    let landing = {
+        let mut node = via_node("v", None, Some(("j", "k")));
+        if let Some(Node::Via(v)) = &mut node.kind {
+            v.on.get_or_insert_default().layer = "m2".into();
+        }
+        node
+    };
+    let graph = graph::Graph {
+        nodes: vec![
+            junction_node("j", "m2"),
+            junction_node("k", "m2"),
+            landing,
+            junction_node("t", "m1"),
+        ],
+        segments: vec![graph::Segment {
+            name: "w".into(),
+            layer: "m2".into(),
+            start: "j".into(),
+            end: "k".into(),
+            end_overhang: true,
+            ..Default::default()
+        }],
+        copper_groups: vec![graph::CopperGroup {
+            name: "g".into(),
+            net: "x".into(),
+            layer: "m2".into(),
+            members: vec!["w".into(), "v".into()],
+            covers: vec![graph::CoverRect {
+                owner: "t".into(),
+                left: MessageField::some(edge("w", graph::cover_edge::Side::LEFT)),
+                bottom: MessageField::some(edge("v", graph::cover_edge::Side::BOTTOM)),
+                right: MessageField::some(edge("v", graph::cover_edge::Side::RIGHT)),
+                top: MessageField::some(edge("w", graph::cover_edge::Side::TOP)),
+                ..Default::default()
+            }],
+            area_waived: vec!["w".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let names = reversed_names(&graph, &[]);
+    // The group's name is a routing name of its own; its members are the
+    // nodes' and segments'.
+    assert_eq!(
+        names.keys().cloned().collect::<Vec<_>>(),
+        ["g", "j", "k", "t", "v", "w"]
+    );
+    let name = |old: &str| names[old].clone();
+    let (renamed, _) = reversing(&graph, &[]);
+    let group = &renamed.copper_groups[0];
+    assert_eq!(group.name, name("g"));
+    assert_eq!((group.net.as_str(), group.layer.as_str()), ("x", "m2"));
+    assert_eq!(group.members, [name("w"), name("v")]);
+    assert_eq!(group.area_waived, [name("w")]);
+    let cover = &group.covers[0];
+    assert_eq!(cover.owner, name("t"));
+    let members: Vec<&str> = [&cover.left, &cover.bottom, &cover.right, &cover.top]
+        .iter()
+        .map(|e| e.as_option().expect("an edge").member.as_str())
+        .collect();
+    assert_eq!(members, [name("w"), name("v"), name("v"), name("w")]);
+    // A landing's layer and a segment's overhang are no names: kept.
+    let Some(Node::Via(v)) = &renamed.nodes[2].kind else {
+        panic!("a via");
+    };
+    let on = v.on.as_option().expect("a landing");
+    assert_eq!(
+        (on.first.as_str(), on.second.as_str(), on.layer.as_str()),
+        (name("j").as_str(), name("k").as_str(), "m2")
+    );
+    assert!(renamed.segments[0].end_overhang);
+}

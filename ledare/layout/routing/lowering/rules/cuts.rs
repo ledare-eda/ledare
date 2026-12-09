@@ -32,6 +32,7 @@ use request::Request;
 use shapes::Shape;
 use spacings::{Asked, asked};
 use statements::Shielded;
+use straight_runs::landing_layer;
 use tech::Tech;
 
 /// The first vias above a matched device's metal, as `primitives.via`'s
@@ -167,8 +168,9 @@ pub fn matched_vias(
 /// The vias of `graph` whose bottom's metal, on one of `layers`, joins a
 /// pin of one of `sources`, native metal, on its layer: through the
 /// segments on that layer, the accesses' escapes, the vias at a pin or on a
-/// track, and the pins of one native metal. A set, whose order reaches
-/// nothing, as what a walk reaches is the same in any order.
+/// track of their bottom (`landing_layer`), the members of a copper group
+/// of that layer, and the pins of one native metal. A set, whose order
+/// reaches nothing, as what a walk reaches is the same in any order.
 fn joined_vias<'g>(
     graph: &'g Graph,
     nodes: &Ordered<String, Node>,
@@ -205,7 +207,9 @@ fn joined_vias<'g>(
                 if let Some(at) = &via.at {
                     link(&via.name, at);
                 }
-                if let Some(on) = via.on.as_option() {
+                if let Some(on) = via.on.as_option()
+                    && landing_layer(via) == Some(via.bottom.as_str())
+                {
                     link(&via.name, &on.first);
                     link(&via.name, &on.second);
                 }
@@ -216,6 +220,27 @@ fn joined_vias<'g>(
     for (_, names) in by_source.iter() {
         for name in &names[1..] {
             link(names[0], name);
+        }
+    }
+    // A copper group's members are one conductor on its layer, a segment by
+    // its start and a via by itself, where that layer is the via's bottom.
+    for group in graph
+        .copper_groups
+        .iter()
+        .filter(|g| layers.contains(g.layer.as_str()))
+    {
+        let points: Vec<&str> = group
+            .members
+            .iter()
+            .filter_map(|m| match graph.segments.iter().find(|s| s.name == *m) {
+                Some(s) => Some(s.start.as_str()),
+                None => {
+                    (bottom_of(m).as_deref() == Some(group.layer.as_str())).then_some(m.as_str())
+                }
+            })
+            .collect();
+        for pair in points.windows(2) {
+            link(pair[0], pair[1]);
         }
     }
     let mut frontier: Vec<&str> = sources

@@ -12,10 +12,11 @@
 //! are found ([`stated_width`]), which the lowering's crate `widths` and
 //! Stick's expansion apply alike.
 //!
-//! A landing between two vias (`Via.on`) stands on the run that joins them
-//! ([`track`]), which the lowering reads (`graph_rows::tracks`) and the
-//! procedural layouts' host holds a script's landings to after its run, so
-//! that the two refuse the same landings, in the same words.
+//! A landing between two nodes (`Via.on`) stands on the run of its layer
+//! that joins them ([`track`], [`landing_layer`]), which the lowering reads
+//! (`graph_rows::tracks`) and the procedural layouts' host holds a script's
+//! landings to after its run, so that the two refuse the same landings, in
+//! the same words.
 //!
 //! A perpendicular branch or via may use an interior point. Ambiguous
 //! forks along the same direction stop a run. Endpoint spelling doesn't
@@ -28,7 +29,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::segment::Direction;
-use graph_rust_proto::ledare::routing::{Segment, Width};
+use graph_rust_proto::ledare::routing::{Segment, Via, Width};
 
 /// Why the graph's segments make no runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,13 +67,16 @@ pub fn turned(segment: &Segment) -> Option<Direction> {
 }
 
 /// `segment` as its run holds it: turned, its ends swapped, where it runs
-/// left or down.
+/// left or down, with what each end allows of its wire past it
+/// (`start_overhang`, `end_overhang`) swapped with them.
 pub fn as_run(segment: &Segment) -> Segment {
     match turned(segment) {
         Some(direction) => Segment {
             start: segment.end.clone(),
             end: segment.start.clone(),
             direction: EnumValue::from(direction),
+            start_overhang: segment.end_overhang,
+            end_overhang: segment.start_overhang,
             ..segment.clone()
         },
         None => segment.clone(),
@@ -152,6 +156,19 @@ pub fn chained<'a>(
         .collect())
 }
 
+/// The layer of the track that `via` lands on (`Via.on`), its bottom where
+/// the landing names none (`landing_layer`); None where it lands on no
+/// track. The reading refuses a layer that is neither the via's bottom nor
+/// its top.
+pub fn landing_layer(via: &Via) -> Option<&str> {
+    let on = via.on.as_option()?;
+    Some(if on.layer.is_empty() {
+        via.bottom.as_str()
+    } else {
+        on.layer.as_str()
+    })
+}
+
 /// The track that a landing (`Via.on`) stands on: its straight run, or
 /// None for a track of one via, which no run joins; and its two ends, the
 /// left one first.
@@ -161,15 +178,15 @@ pub struct Track {
     pub ends: (String, String),
 }
 
-/// The track of the landing `name`, a via from `bottom`, between `first`
-/// and `second`: the horizontal run of `runs`, as [`chained`] gives them,
-/// on `bottom` through both, by `alias` of their points, the two ordered
-/// along it, as the graph may name them either way round; or None where
-/// they are one via. Else the words of the lowering's LayoutError, as no
-/// run joins them.
+/// The track of the landing `name`, on `layer` ([`landing_layer`]), between
+/// `first` and `second`: the horizontal run of `runs`, as [`chained`] gives
+/// them, on `layer` through both, by `alias` of their points, the two
+/// ordered along it, as the graph may name them either way round; or None
+/// where they are one via. Else the words of the lowering's LayoutError, as
+/// no run joins them.
 pub fn track<'a>(
     name: &str,
-    bottom: &str,
+    layer: &str,
     (first, second): (&str, &str),
     runs: &[Vec<Segment>],
     alias: impl Fn(&str) -> &'a str,
@@ -190,13 +207,13 @@ pub fn track<'a>(
         matches!(
             r[0].direction.as_known(),
             Some(Direction::RIGHT | Direction::LEFT)
-        ) && r[0].layer == bottom
+        ) && r[0].layer == layer
             && ends.is_subset(&through)
     });
     let Some(run) = run else {
         return Err(format!(
-            "{name}: lands on a track of {bottom} from {first} to {last}, but no straight run \
-             of {bottom} joins them"
+            "{name}: lands on a track of {layer} from {first} to {last}, but no straight run \
+             of {layer} joins them"
         ));
     };
     // A run's segments run right, end to end ([`runs`]).

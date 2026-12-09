@@ -83,6 +83,56 @@ fn a_segment_that_runs_left_or_down_is_turned() {
 }
 
 #[test]
+fn a_turned_segment_s_overhangs_turn_with_its_ends() {
+    // The wire may stand past b, its authored start, which is the end of
+    // the turned segment that runs right from a to b.
+    let left = Segment {
+        start_overhang: true,
+        ..segment("w", "m2", "b", "a", Direction::LEFT)
+    };
+    let run = as_run(&left);
+    assert_eq!((run.start.as_str(), run.end.as_str()), ("a", "b"));
+    assert_eq!((run.start_overhang, run.end_overhang), (false, true));
+    let down = Segment {
+        end_overhang: true,
+        ..segment("d", "m3", "b", "a", Direction::DOWN)
+    };
+    let run = as_run(&down);
+    assert_eq!((run.start_overhang, run.end_overhang), (true, false));
+    // Unturned, its overhangs stay at its ends.
+    let right = Segment {
+        end_overhang: true,
+        ..segment("r", "m2", "a", "b", Direction::RIGHT)
+    };
+    assert_eq!(as_run(&right), right);
+}
+
+#[test]
+fn a_landing_s_layer_is_its_own_or_its_via_s_bottom() {
+    use graph_rust_proto::ledare::routing::Landing;
+    let landing = |layer: &str| Via {
+        name: "v".into(),
+        bottom: "m1".into(),
+        top: "m2".into(),
+        on: buffa::MessageField::some(Landing {
+            first: "a".into(),
+            second: "b".into(),
+            layer: layer.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(landing_layer(&landing("")), Some("m1"));
+    assert_eq!(landing_layer(&landing("m1")), Some("m1"));
+    assert_eq!(landing_layer(&landing("m2")), Some("m2"));
+    let unlanded = Via {
+        on: buffa::MessageField::none(),
+        ..landing("m2")
+    };
+    assert_eq!(landing_layer(&unlanded), None);
+}
+
+#[test]
 fn runs_in_a_cycle_are_refused() {
     let segments = [
         segment("c1", "m2", "a", "b", Direction::RIGHT),
