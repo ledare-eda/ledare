@@ -141,8 +141,8 @@ pub struct Expectation {
 impl Expectation {
     /// The expectation of `values`: each quantity checked whole, its value
     /// and its unit, which the registry reads, an error of one that isn't
-    /// naming it; then each value checked against what `holds` says that it
-    /// holds (`holding`).
+    /// naming it, and a difference of levels in dB; then each value checked
+    /// against what `holds` says that it holds (`holding`).
     pub fn new(
         label: &str,
         every: bool,
@@ -156,7 +156,20 @@ impl Expectation {
             holds,
         };
         for (key, given) in values {
-            let value = Value::of(given).map_err(|e| Refusal::of(&expectation.named(&key), e))?;
+            let named = expectation.named(&key);
+            let difference = matches!(given, Given::Difference(_));
+            let value = Value::of(given).map_err(|e| Refusal::of(&named, e))?;
+            // A difference of levels is given in dB, the level of a ratio,
+            // as a caller states one that it converted into another unit,
+            // so that no limit reads it otherwise.
+            if difference
+                && !quantity::unspecified_ratio_level(value.unit()).map_err(Refusal::unit)?
+            {
+                return Err(Refusal::Quantity(format!(
+                    "{named}: a difference of levels is given in dB, the level of a ratio, not in {}",
+                    value.unit()
+                )));
+            }
             expectation.values.push((key, value));
         }
         for (key, value) in &expectation.values {
@@ -229,8 +242,8 @@ impl Expectation {
 
     /// `limit`, in `unit`, and the values converted into it, where they are
     /// compared and recorded: refused for a value of another dimension, and
-    /// for a difference of levels held in another unit than its own, which
-    /// would read it as a level.
+    /// for a difference of levels held in another unit than dB, however
+    /// spelled, which would read it as a level.
     fn made(&self, limit: Limit, unit: String) -> Result<Made, Refusal> {
         let mut values = Vec::with_capacity(self.values.len());
         for (key, value) in &self.values {
@@ -241,7 +254,11 @@ impl Expectation {
                     value.unit()
                 )));
             }
-            if value.is_difference_of_levels().map_err(Refusal::unit)? && value.unit() != unit {
+            // Of the limit's dimension, a level is `dB` alone, however
+            // spelled, in which a difference of levels is held as itself.
+            if value.is_difference_of_levels().map_err(Refusal::unit)?
+                && !quantity::unspecified_ratio_level(&unit).map_err(Refusal::unit)?
+            {
                 let own = value.unit();
                 return Err(Refusal::Quantity(format!(
                     "{named}: a difference of levels, in {own}, as a spread of them is, is held \

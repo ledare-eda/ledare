@@ -67,16 +67,20 @@ pub fn spread_of_levels(unit: &str) -> bool {
     quantity::kind(unit) == Ok("level")
 }
 
-/// Whether `expr`, as `checked` types it in the units that the run gives
-/// its names, is a difference of levels: each name that `named` says is one
-/// so, and of `min` and `max` the argument that `chosen` gives of the call,
-/// or every argument where it gives none.
-pub fn found<L>(
+/// The node of `expr`, as `checked` types it in the units that the run
+/// gives its names, whose own value, in `dB`, is a difference of levels,
+/// where `expr` is one: each name that `named` says is one so, and of `min`
+/// and `max` the argument that `chosen` gives of the call, or every argument
+/// where it gives none. It is `checked` itself where `expr` is in `dB`; of a
+/// call of `min` or `max` in another unit, its first argument's, a linear one
+/// that the call converts the difference into, the argument's own node, in
+/// whose value the run gives the call's.
+pub fn found<'c, L>(
     expr: &Expr<L>,
-    checked: &Checked<L>,
+    checked: &'c Checked<L>,
     named: &dyn Fn(&[String]) -> bool,
     chosen: &dyn Fn(&Checked<L>) -> Option<usize>,
-) -> bool {
+) -> Option<&'c Checked<L>> {
     difference(expr, checked, named, &How::Run(chosen))
 }
 
@@ -92,7 +96,71 @@ pub fn certain<L>(
     named: &dyn Fn(&[String]) -> bool,
     exact: &dyn Fn(&Expr<L>) -> bool,
 ) -> bool {
-    difference(expr, checked, named, &How::Check(exact))
+    difference(expr, checked, named, &How::Check(exact)).is_some()
+}
+
+/// Of `expr`, as `checked` types it in the units that the run gives its
+/// names, a call of `min` or `max` that converts a difference of levels
+/// that it gives into another unit than `dB`, its first argument's, and
+/// whose value an operation reads as a value of that unit, a gain's, not
+/// the whole expression, `to(...)` or another `min` or `max`: where the
+/// call stands and why it is refused. Of `named` and `chosen` as `found`
+/// reads them.
+pub fn converted<'e, L>(
+    expr: &'e Expr<L>,
+    checked: &Checked<L>,
+    named: &dyn Fn(&[String]) -> bool,
+    chosen: &dyn Fn(&Checked<L>) -> Option<usize>,
+) -> Option<(&'e L, String)> {
+    read_converted(expr, checked, named, chosen, false)
+}
+
+/// `converted` of `expr`, whose value an operation reads as a value of its
+/// unit where `read` says.
+fn read_converted<'e, L>(
+    expr: &'e Expr<L>,
+    checked: &Checked<L>,
+    named: &dyn Fn(&[String]) -> bool,
+    chosen: &dyn Fn(&Checked<L>) -> Option<usize>,
+    read: bool,
+) -> Option<(&'e L, String)> {
+    let operands = checked.operands();
+    let within = |at: usize, operand: &'e Expr<L>, read: bool| {
+        operands
+            .get(at)
+            .and_then(|typed| read_converted(operand, typed, named, chosen, read))
+    };
+    match &expr.node {
+        Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => None,
+        // `+x` is typed as `x` itself.
+        Node::Unary(Unary::Plus, operand) => read_converted(operand, checked, named, chosen, read),
+        Node::Unary(Unary::Minus, operand) => within(0, operand, true),
+        Node::Convert(operand, _) => within(0, operand, false),
+        Node::Binary(_, left, right) => within(0, left, true).or_else(|| match operands.len() {
+            2 => within(1, right, true),
+            _ => None,
+        }),
+        Node::Call(function, args) => {
+            let several = matches!(function.as_str(), "min" | "max");
+            if several
+                && read
+                && !in_decibels(checked.unit())
+                && let Some(own) = found(expr, checked, named, chosen)
+            {
+                let unit = checked.unit();
+                let difference = own.unit();
+                return Some((
+                    &expr.at,
+                    format!(
+                        "{function}(...) gives a difference of levels, in {difference}, in {unit}, its first argument's unit, and an operation reads it as a value of {unit}, as a gain: hold the call alone, or state the difference in {unit}, to(..., \"{unit}\")"
+                    ),
+                ));
+            }
+            args.iter()
+                .enumerate()
+                .find_map(|(at, arg)| within(at, arg, !several))
+        }
+    }
 }
 
 /// What a reading knows beside an expression's units: at a run, the
@@ -122,46 +190,72 @@ impl<L> How<'_, L> {
     }
 }
 
-fn difference<L>(
+/// The node whose own value is the difference of levels that `expr` is,
+/// where it is one (`found`).
+fn difference<'c, L>(
     expr: &Expr<L>,
-    checked: &Checked<L>,
+    checked: &'c Checked<L>,
     named: &dyn Fn(&[String]) -> bool,
     how: &How<L>,
-) -> bool {
-    if !in_decibels(checked.unit()) {
-        return false;
-    }
+) -> Option<&'c Checked<L>> {
     let operands = checked.operands();
     let of = |at: usize, operand: &Expr<L>| {
         operands
             .get(at)
-            .is_some_and(|typed| difference(operand, typed, named, how))
+            .and_then(|typed| difference(operand, *typed, named, how))
     };
+    // `+x` is typed as `x` itself.
+    if let Node::Unary(Unary::Plus, operand) = &expr.node {
+        return difference(operand, checked, named, how);
+    }
+    let in_db = in_decibels(checked.unit());
+    // A call of `min` or `max` gives its argument's value in its first
+    // argument's unit, which may be a linear one that a difference of
+    // levels converts into: the argument is one, in its own unit, still.
+    if let Node::Call(function, args) = &expr.node
+        && matches!(function.as_str(), "min" | "max")
+    {
+        return match how.chosen(checked) {
+            Some(at) => args
+                .get(at)
+                .and_then(|arg| of(at, arg))
+                .map(|own| if in_db { checked } else { own }),
+            None => (in_db
+                && args
+                    .iter()
+                    .enumerate()
+                    .all(|(at, arg)| of(at, arg).is_some()))
+            .then_some(checked),
+        };
+    }
+    if !in_db {
+        return None;
+    }
     let slope = |at: usize| {
         operands
             .get(at)
             .is_some_and(|typed| quantity::kind(typed.unit()) == Ok("slope"))
     };
+    let is = |yes: bool| yes.then_some(checked);
     match &expr.node {
-        Node::Number(_) | Node::Quantity { .. } => false,
-        Node::Name(path) => named(path),
-        // `+x` is typed as `x` itself.
-        Node::Unary(Unary::Plus, operand) => difference(operand, checked, named, how),
-        Node::Unary(Unary::Minus, operand) | Node::Convert(operand, _) => of(0, operand),
-        Node::Binary(Binary::Subtract, left, _) => how.exact(left),
-        Node::Binary(Binary::Add, left, right) => of(0, left) || (of(1, right) && how.exact(left)),
-        Node::Binary(Binary::Multiply, left, right) => {
-            slope(0) || slope(1) || of(0, left) || of(1, right)
+        Node::Number(_) | Node::Quantity { .. } => None,
+        Node::Name(path) => is(named(path)),
+        Node::Unary(Unary::Plus, _) => unreachable!("read above"),
+        Node::Unary(Unary::Minus, operand) | Node::Convert(operand, _) => {
+            is(of(0, operand).is_some())
         }
-        Node::Binary(Binary::Divide, left, _) => of(0, left),
-        Node::Binary(Binary::Power, _, _) => false,
+        Node::Binary(Binary::Subtract, left, _) => is(how.exact(left)),
+        Node::Binary(Binary::Add, left, right) => {
+            is(of(0, left).is_some() || (of(1, right).is_some() && how.exact(left)))
+        }
+        Node::Binary(Binary::Multiply, left, right) => {
+            is(slope(0) || slope(1) || of(0, left).is_some() || of(1, right).is_some())
+        }
+        Node::Binary(Binary::Divide, left, _) => is(of(0, left).is_some()),
+        Node::Binary(Binary::Power, _, _) => None,
         Node::Call(function, args) => match function.as_str() {
-            "abs" => args.first().is_some_and(|arg| of(0, arg)),
-            "min" | "max" => match how.chosen(checked) {
-                Some(at) => args.get(at).is_some_and(|arg| of(at, arg)),
-                None => args.iter().enumerate().all(|(at, arg)| of(at, arg)),
-            },
-            _ => false,
+            "abs" => is(args.first().is_some_and(|arg| of(0, arg).is_some())),
+            _ => None,
         },
     }
 }

@@ -1398,7 +1398,8 @@ impl Checker<'_> {
 
     /// The unit of the figures of `each({...})`, `entries`, of the
     /// expectation `label`, in `scope`, a test's, whether each is a spread of
-    /// samples, and whether one is certainly a difference of levels: each
+    /// samples, and of the first that is certainly a difference of levels its
+    /// unit: each
     /// typed as an expectation's value is (`estimated_value`), all of one
     /// dimension, as one limit holds them; else none, each error a
     /// diagnostic.
@@ -1408,17 +1409,19 @@ impl Checker<'_> {
         label: &str,
         entries: &[Binding],
         scope: &Scope,
-    ) -> Option<(String, bool, bool)> {
+    ) -> Option<(String, bool, Option<String>)> {
         let mut found: Option<(&str, String, bool)> = None;
         let mut typed = true;
-        let mut difference = false;
+        let mut difference = None;
         for entry in entries {
             let Some(valued) = self.estimated_value(file, &entry.value, scope, false) else {
                 typed = false;
                 continue;
             };
+            if valued.difference && difference.is_none() {
+                difference = Some(valued.unit.clone());
+            }
             let (unit, sigma) = (valued.unit, valued.sigma);
-            difference |= valued.difference;
             match &mut found {
                 None => found = Some((&entry.name, unit, sigma)),
                 Some((first, first_unit, all_sigma)) => {
@@ -4819,11 +4822,14 @@ impl Checker<'_> {
                 continue;
             }
             // Its value's unit and whether it is a spread of samples, where
-            // it checks, and whether it is certainly a difference of levels,
-            // which a limit holds in its own unit alone.
+            // it checks, and of a value that is certainly a difference of
+            // levels, which a limit holds in dB alone, its unit.
             let split = |valued: Option<Valued>| match valued {
-                Some(valued) => (Some((valued.unit, valued.sigma)), valued.difference),
-                None => (None, false),
+                Some(valued) => {
+                    let difference = valued.difference.then(|| valued.unit.clone());
+                    (Some((valued.unit, valued.sigma)), difference)
+                }
+                None => (None, None),
             };
             // Of a reduction, its figure's unit, a peak to peak's the unit
             // of its differences.
@@ -4835,9 +4841,10 @@ impl Checker<'_> {
                     } else {
                         valued.unit
                     };
+                    let difference = difference.then(|| unit.clone());
                     (Some((unit, valued.sigma)), difference)
                 }
-                None => (None, false),
+                None => (None, None),
             };
             let (valued, difference) = if expectation.each {
                 if expectation.entries.is_empty() {
@@ -4845,7 +4852,7 @@ impl Checker<'_> {
                 } else {
                     match self.each_entries(file, label, &expectation.entries, &scope) {
                         Some((unit, sigma, difference)) => (Some((unit, sigma)), difference),
-                        None => (None, false),
+                        None => (None, None),
                     }
                 }
             } else if expectation.every {
@@ -5060,13 +5067,14 @@ impl Checker<'_> {
                     format!("{label} has no limit"),
                 ),
             }
-            // A difference of levels is held to a limit in its own unit
-            // alone, as the run holds it (ledare/spec/recording.rs), where
-            // it is certainly one and the limit is certainly in another
-            // unit; else the run refuses it where it is one.
-            if difference
-                && let (Some(own), Some((unit, true, place))) = (&value, &held_in)
-                && unit != own
+            // A difference of levels is held to a limit in dB alone, as the
+            // run holds it (ledare/spec/recording.rs), where it is certainly
+            // one and the limit is certainly in another unit, of its
+            // dimension, which `same` held it to; else the run refuses it
+            // where it is one. Of `each({...})`, of an entry that is one, in
+            // its own unit, whatever the first's.
+            if let (Some(own), Some((unit, true, place))) = (&difference, &held_in)
+                && quantity::unspecified_ratio_level(unit) == Ok(false)
             {
                 self.error(
                     file,

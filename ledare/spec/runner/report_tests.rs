@@ -7918,6 +7918,17 @@ fn checked_and_run(
     tests: &str,
     responses: &protocol::Responses,
 ) -> (Vec<String>, SpecReport) {
+    checked_and_run_with(formulas, tests, responses, &[])
+}
+
+/// As `checked_and_run`, the block's requirements stating `requirements`,
+/// each a field's value and unit, beside its load.
+fn checked_and_run_with(
+    formulas: &str,
+    tests: &str,
+    responses: &protocol::Responses,
+    requirements: &[(&str, f64, &str)],
+) -> (Vec<String>, SpecReport) {
     use crate::tests::{PARAMETERS, REQUIREMENTS, descriptors};
     let schema = spec_format::Schema::new(
         descriptors(),
@@ -7934,13 +7945,55 @@ fn checked_and_run(
         .into_iter()
         .map(|d| d.message)
         .collect();
-    let found = report_of(
-        &spec,
-        responses,
-        &reported(),
-        &Preparation::default(),
-        no_stages(),
-        Shard::WHOLE,
+    if requirements.is_empty() {
+        let found = report_of(
+            &spec,
+            responses,
+            &reported(),
+            &Preparation::default(),
+            no_stages(),
+            Shard::WHOLE,
+        )
+        .expect("a report");
+        return (diagnostics, found);
+    }
+    let pool = pool();
+    let parameters = message(
+        &pool,
+        PARAMETERS,
+        vec![
+            ("bias_current", quantity(&pool, 5.0, "uA")),
+            ("fraction", Field::F64(0.25)),
+        ],
+    );
+    let mut fields = vec![("load", quantity(&pool, 1e-12, "F"))];
+    for (name, value, unit) in requirements {
+        fields.push((name, quantity(&pool, *value, unit)));
+    }
+    let requirements = message(&pool, REQUIREMENTS, fields);
+    let messages = crate::scope::Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &parameters.encode_to_vec(),
+        REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the block's messages");
+    let expected = ExpectedResults::new(&spec, &bench(), &[probe(false)]);
+    let extracted = Extracted::new(pool, &expected, responses).expect("extractions");
+    let found = report(
+        &Check {
+            spec: &spec,
+            spec_file: "test.spec",
+            messages: &messages,
+            block: &reported(),
+            plan: &Preparation::default(),
+            extracted: &extracted,
+            unsimulated: &[],
+            shard: Shard::WHOLE,
+            defers_layout: false,
+        },
+        &no_stages(),
     )
     .expect("a report");
     (diagnostics, found)
@@ -8204,4 +8257,220 @@ fn a_difference_of_levels_is_refused_where_held_to_a_limit_not_in_db() {
     );
     assert_eq!(diagnostics, Vec::<String>::new());
     refused_at_run(&found, "x", "a spread");
+}
+
+#[test]
+fn a_difference_of_levels_keeps_its_kind_where_it_meets_a_gain() {
+    let pool = pool();
+    let mut responses = protocol::Responses::default();
+    for (index, gain) in [3.0, 4.0].into_iter().enumerate() {
+        responses
+            .responses
+            .push(result(&pool, &format!("d/{index}/gain/0"), Some(gain)));
+    }
+    let tested = |expectation: &str| {
+        format!(
+            r#"
+        "d": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [{expectation}],
+        ),
+"#
+        )
+    };
+    let refusal = |label: &str, unit: &str| {
+        format!(
+            "{label}: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in {unit}, which would read it as a level"
+        )
+    };
+    let refused_at_run = |found: &SpecReport, words: &str, case: &str| {
+        assert!(
+            found.measurements.is_empty(),
+            "{case}: {:?}",
+            found.measurements
+        );
+        assert!(!found.errors.is_empty(), "{case}: recorded no error");
+        for error in &found.errors {
+            assert!(error.message.ends_with(words), "{case}: {}", error.message);
+        }
+    };
+    let recorded = |found: &SpecReport, label: &str, expected: &[(f64, &str)], case: &str| {
+        assert_eq!(found.errors, Vec::new(), "{case}");
+        let first: Vec<(f64, &str)> = found
+            .measurements
+            .iter()
+            .filter(|m| m.label.ends_with(label))
+            .take(expected.len())
+            .map(|m| (m.value, m.unit.as_str()))
+            .collect();
+        assert_eq!(
+            first.len(),
+            expected.len(),
+            "{case}: {:?}",
+            found.measurements
+        );
+        for ((value, unit), (want, want_unit)) in first.iter().zip(expected) {
+            assert_eq!(unit, want_unit, "{case}");
+            assert!(
+                (value - want).abs() <= 1e-9 * want.abs(),
+                "{case}: {value} isn't {want}"
+            );
+        }
+    };
+    let differs = r#"q("12 dBV") - q("10 dBV")"#;
+    let in_db = 20.0 * 4f64.log10();
+
+    // each({...}) with a gain first: each entry held in its own unit, the
+    // difference to a limit in dB, which the checker accepts.
+    let each = |limit: &str| {
+        format!(
+            r#"at_least(each({{"nominal": q("4 V/V"), "drift": {differs}}}), {limit}, label = "{{}}_gain")"#
+        )
+    };
+    let (diagnostics, found) = checked_and_run("", &tested(&each(r#"q("1 dB")"#)), &responses);
+    assert_eq!(diagnostics, Vec::<String>::new());
+    recorded(&found, "_gain", &[(in_db, "dB"), (2.0, "dB")], "each in dB");
+    let (diagnostics, found) = checked_and_run("", &tested(&each(r#"q("1 V/V")"#)), &responses);
+    assert_eq!(diagnostics, [refusal("{}_gain", "V/V")]);
+    refused_at_run(&found, &refusal("drift_gain", "V/V"), "each in V/V");
+
+    // min and max that give a difference converted into V/V, their first
+    // argument's unit, in either order: the difference held to a limit in
+    // dB is recorded as itself, and refused held to V/V, by the run alone.
+    for (expectation, case) in [
+        (format!("min(q(\"4 V/V\"), {differs})"), "linear first"),
+        (format!("min({differs}, q(\"4 V/V\"))"), "difference first"),
+        (format!("max(q(\"1 V/V\"), {differs})"), "max"),
+    ] {
+        let held =
+            |limit: &str| tested(&format!(r#"at_least({expectation}, {limit}, label = "x")"#));
+        let (diagnostics, found) = checked_and_run("", &held(r#"q("1 dB")"#), &responses);
+        assert_eq!(diagnostics, Vec::<String>::new(), "{case}");
+        recorded(&found, "x", &[(2.0, "dB")], case);
+        let (diagnostics, found) = checked_and_run("", &held(r#"q("1 V/V")"#), &responses);
+        assert_eq!(diagnostics, Vec::<String>::new(), "{case}");
+        refused_at_run(&found, &refusal("x", "V/V"), case);
+    }
+    // Stated in V/V, its writer reads it as a gain.
+    let (diagnostics, found) = checked_and_run(
+        "",
+        &tested(&format!(
+            r#"at_least(to(min(q("4 V/V"), {differs}), "V/V"), q("1 V/V"), label = "x")"#
+        )),
+        &responses,
+    );
+    assert_eq!(diagnostics, Vec::<String>::new());
+    recorded(&found, "x", &[(10f64.powf(0.1), "V/V")], "stated in V/V");
+    // An operation that reads it in V/V, as a gain, is refused.
+    let (diagnostics, found) = checked_and_run(
+        "",
+        &tested(&format!(
+            r#"at_least(2 * min(q("4 V/V"), {differs}), q("1 V/V"), label = "x")"#
+        )),
+        &responses,
+    );
+    assert_eq!(diagnostics, Vec::<String>::new());
+    refused_at_run(
+        &found,
+        "min(...) gives a difference of levels, in dB, in V/V, its first argument's unit, and an operation reads it as a value of V/V, as a gain: hold the call alone, or state the difference in V/V, to(..., \"V/V\")",
+        "read in V/V",
+    );
+
+    // dB however spelled holds a difference as itself, recorded in the
+    // limit's unit.
+    let (diagnostics, found) = checked_and_run(
+        "",
+        &tested(r#"at_least(q("12 (dB)") - q("10 dB"), q("1 dB"), label = "x")"#),
+        &responses,
+    );
+    assert_eq!(diagnostics, Vec::<String>::new());
+    recorded(&found, "x", &[(2.0, "dB")], "spelled");
+
+    // Reductions whose first member is a gain, of a requirement declared in
+    // V/V and stated in dB, 20 dB, whose difference is a difference of
+    // levels, 2 dB, at one point of the axis that it reads.
+    let stated = [("min_dc_gain", 20.0, "dB")];
+    let over_mode = |gain: &str, expectation: &str| {
+        (
+            format!(
+                "picked = {{0: q(\"{gain} V/V\"), 1: r().min_dc_gain}}[condition()[\"mode\"]]\n\n"
+            ),
+            format!(
+                r#"
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            expect = [{expectation}],
+        ),
+"#
+            ),
+        )
+    };
+    let none = protocol::Responses::default();
+    // greatest gives the difference, 2 dB, over 0.2 V/V; least, of 2 V/V
+    // and 2 dB, the difference again; each held in dB as itself.
+    for (gain, word, case) in [("2", "greatest", "greatest"), ("20", "least", "least")] {
+        for (limit, refused) in [(r#"q("4 dB")"#, false), (r#"q("4 V/V")"#, true)] {
+            let (formulas, tests) = over_mode(
+                gain,
+                &format!(
+                    r#"at_most({word}(picked - 0.9 * picked, over = "mode"), {limit}, label = "drift")"#
+                ),
+            );
+            let (diagnostics, found) = checked_and_run_with(&formulas, &tests, &none, &stated);
+            assert_eq!(diagnostics, Vec::<String>::new(), "{case}");
+            if refused {
+                refused_at_run(&found, &refusal("drift", "V/V"), case);
+            } else {
+                recorded(&found, "drift", &[(2.0, "dB")], case);
+            }
+        }
+    }
+    // The gain chosen, it records as main does: least of 0.2 V/V and 2 dB.
+    let (formulas, tests) = over_mode(
+        "2",
+        r#"at_most(least(picked - 0.9 * picked, over = "mode"), q("4 V/V"), label = "drift")"#,
+    );
+    let (_, found) = checked_and_run_with(&formulas, &tests, &none, &stated);
+    recorded(&found, "drift", &[(0.2, "V/V")], "least of a gain");
+    // A peak to peak in V/V, its first member's unit, takes no difference.
+    let (formulas, tests) = over_mode(
+        "2",
+        r#"at_most(peak_to_peak(picked - 0.9 * picked, over = "mode"), q("4 dB"), label = "drift")"#,
+    );
+    let (diagnostics, found) = checked_and_run_with(&formulas, &tests, &none, &stated);
+    assert_eq!(diagnostics, Vec::<String>::new());
+    refused_at_run(
+        &found,
+        "peak_to_peak(...) takes its figures in V/V, its first's unit, and its member 1 is a difference of levels, in dB, which it would read as a value of V/V, as a gain: state every figure in dB, or the difference in V/V, to(..., \"V/V\")",
+        "peak to peak",
+    );
+    // A sum in V/V, its first figure's unit, adds no difference, whatever
+    // its limit.
+    let summed = |limit: &str| {
+        format!(
+            r#"
+        "s": test(
+            measures = [gain := bench().gain],
+            expect = [at_most(sum((weights - 0.9 * weights) * gain.fractions), {limit}, label = "total")],
+        ),
+"#
+        )
+    };
+    let mut one = protocol::Responses::default();
+    one.responses.push(result(&pool, "s/0/gain/0", Some(3.0)));
+    for limit in [r#"q("4 V/V")"#, r#"q("4 dB")"#] {
+        let (diagnostics, found) = checked_and_run_with(
+            "weights = {\"0\": q(\"2 V/V\"), \"1\": r().min_dc_gain}\n\n",
+            &summed(limit),
+            &one,
+            &stated,
+        );
+        assert_eq!(diagnostics, Vec::<String>::new(), "{limit}");
+        refused_at_run(
+            &found,
+            "sum(...) adds its figures in V/V, its first's unit, and its figure of 1 is a difference of levels, in dB, which it would read as a value of V/V, as a gain: state every figure in dB, or the difference in V/V, to(..., \"V/V\")",
+            limit,
+        );
+    }
 }

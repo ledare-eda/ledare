@@ -1237,10 +1237,16 @@ impl Reading<'_> {
             });
         }
         let total = builtin_sum(&values);
-        let difference = figures.iter().any(Figure::difference);
         Ok(match unit {
             None => Figure::Number(total),
-            Some(unit) => Figure::of(Value::new(total, &unit), difference),
+            Some(unit) => match combined("sum", "adds", &unit, &figures) {
+                Ok(difference) => Figure::of(Value::new(total, &unit), difference),
+                Err(mixed) => {
+                    return Err(at(
+                        mixed.words(&format!("its figure of {}", keys[mixed.member]))
+                    ));
+                }
+            },
         })
     }
 
@@ -1374,8 +1380,9 @@ impl Reading<'_> {
                 } else {
                     unit
                 };
-                let difference = reduced_difference(kind, &unit, &figures, named);
-                Figure::of(Value::new(reduced, &unit), difference)
+                reduced_figure(word, kind, reduced, &unit, &figures, named).map_err(|mixed| {
+                    at(mixed.words(&format!("its figure of {}", keys[mixed.member])))
+                })?
             }
         };
         Ok((figure, record))
@@ -2083,17 +2090,30 @@ impl Arithmetic<'_> {
             if found.operand == Operand::Number {
                 return Ok(Figure::Number(value.value));
             }
-            let difference = levels::found(
-                expr,
-                &checked,
-                &|path| self.differences.contains(path),
-                &|call| {
-                    chosen(call, &self.values, self.allow_nonfinite)
-                        .ok()
-                        .flatten()
-                },
-            );
-            return Ok(Figure::of(value, difference));
+            // A difference of levels that `min` or `max` converts into a
+            // linear unit is given in its own, in dB, and refused where an
+            // operation reads it in the linear unit (`levels::converted`).
+            let named = |path: &[String]| self.differences.contains(path);
+            let choose = |call: &quantity::evaluator::Checked<Location>| {
+                chosen(call, &self.values, self.allow_nonfinite)
+                    .ok()
+                    .flatten()
+            };
+            if let Some((at, why)) = levels::converted(expr, &checked, &named, &choose) {
+                return Err(placed(file, at, &why));
+            }
+            return Ok(match levels::found(expr, &checked, &named, &choose) {
+                None => Figure::Quantity(value),
+                Some(own) if std::ptr::eq(own, &checked) => Figure::Difference(value),
+                Some(own) => Figure::Difference(
+                    if self.allow_nonfinite {
+                        evaluate_allowing_nonfinite(own, &self.values)
+                    } else {
+                        evaluate(own, &self.values)
+                    }
+                    .map_err(|error| placed(file, &error.at, &error.message))?,
+                ),
+            });
         }
         let (step, estimate, other, unit) = match &expr.node {
             Node::Name(path) => {
@@ -2187,24 +2207,86 @@ fn each_sample<'t>(test: &'t Test, entry: &Derived) -> Option<&'t spec_format::m
         })
 }
 
-/// Whether a reduction of `kind` of `figures`, in `unit`, is a difference
-/// of levels: a peak to peak where its unit is in `dB`, a greatest less a
-/// least; a greatest or a least where the member that it names, `named`,
-/// is one, and where it names none, as of a member that is no number,
-/// where every member is (spec_format's `levels`, of `min` and `max`).
-fn reduced_difference(
+/// Why a reduction that combines its members, `word`'s, refuses one: a
+/// difference of levels among members in another unit than `dB`, its
+/// first's, which it would read as a value of that unit, a gain's; and the
+/// member's position, which the words that name it name.
+struct Mixed {
+    member: usize,
+    word: String,
+    verb: &'static str,
+    unit: String,
+    difference: String,
+}
+
+impl Mixed {
+    /// Its words, of the member that `named` names.
+    fn words(&self, named: &str) -> String {
+        let Mixed {
+            word,
+            verb,
+            unit,
+            difference,
+            ..
+        } = self;
+        format!(
+            "{word}(...) {verb} its figures in {unit}, its first's unit, and {named} is a difference of levels, in {difference}, which it would read as a value of {unit}, as a gain: state every figure in dB, or the difference in {unit}, to(..., \"{unit}\")"
+        )
+    }
+}
+
+/// Whether a reduction that combines its members, `word`'s, a sum or a peak
+/// to peak, in `unit`, its first member's (of a peak to peak, the unit of
+/// its differences), of `figures`, is a difference of levels: where it is
+/// in `dB`, where a member is one, as a sum and a difference of two are;
+/// in another unit, none, and refused where a member is one, which it would
+/// read as a value of that unit (spec_format's `levels`).
+fn combined(word: &str, verb: &'static str, unit: &str, figures: &[Figure]) -> Result<bool, Mixed> {
+    let member = figures.iter().position(Figure::difference);
+    if levels::in_decibels(unit) {
+        return Ok(member.is_some() || word == "peak_to_peak");
+    }
+    match member {
+        None => Ok(false),
+        Some(member) => Err(Mixed {
+            member,
+            word: word.to_string(),
+            verb,
+            unit: unit.to_string(),
+            difference: match &figures[member] {
+                Figure::Difference(value) => value.unit.clone(),
+                _ => unreachable!("the member is a difference of levels"),
+            },
+        }),
+    }
+}
+
+/// The figure of a reduction, `word` of `kind`, of `figures`, its value
+/// `reduced` in `unit`, its first member's, of a peak to peak the unit of
+/// its differences, and of a greatest or a least the member that it gives,
+/// `named`: of a peak to peak, `combined`'s; of a greatest or a least, the
+/// member's own value where it is a difference of levels, in its own unit,
+/// which the reduction converted into its first's, as of `min` and `max`
+/// (spec_format's `levels`), and where it gives none, as of a member that
+/// is no number, a difference where every member is one.
+fn reduced_figure(
+    word: &str,
     kind: ReductionKind,
+    reduced: f64,
     unit: &str,
     figures: &[Figure],
     named: Option<usize>,
-) -> bool {
+) -> Result<Figure, Mixed> {
+    let value = Value::new(reduced, unit);
     if kind == ReductionKind::PEAK_TO_PEAK {
-        return levels::in_decibels(unit);
+        return combined(word, "takes", unit, figures)
+            .map(|difference| Figure::of(value, difference));
     }
-    match named {
-        Some(member) => figures.get(member).is_some_and(Figure::difference),
-        None => figures.iter().all(Figure::difference),
-    }
+    Ok(match named.and_then(|member| figures.get(member)) {
+        Some(Figure::Difference(own)) => Figure::Difference(own.clone()),
+        Some(_) => Figure::Quantity(value),
+        None => Figure::of(value, figures.iter().all(Figure::difference)),
+    })
 }
 
 /// Which collection reduction `stated` names, if any.
@@ -2407,10 +2489,8 @@ fn reduced_over(
     reduction.unit = unit.clone().unwrap_or_default();
     Ok(match unit {
         None => Figure::Number(reduced),
-        Some(unit) => {
-            let difference = reduced_difference(kind, &unit, figures, named);
-            Figure::of(Value::new(reduced, &unit), difference)
-        }
+        Some(unit) => reduced_figure(word, kind, reduced, &unit, figures, named)
+            .map_err(|mixed| mixed.words(&format!("its member {}", mixed.member)))?,
     })
 }
 

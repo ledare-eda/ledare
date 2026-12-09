@@ -913,7 +913,9 @@ fn a_formula_is_a_difference_of_levels_where_its_expression_makes_one() {
          shifted = drop + q(\"1 dB\")\n\
          gain = to(r().ratio, \"dB\")\n\
          picked = {0: drop, 1: gain}[condition()[\"case\"]]\n\
-         weights = {\"a\": drop, \"b\": gain}\n\n",
+         weights = {\"a\": drop, \"b\": gain}\n\
+         capped = min(q(\"4 V/V\"), q(\"12 dBV\") - q(\"10 dBV\"))\n\
+         doubled = 2 * min(q(\"4 V/V\"), q(\"12 dBV\") - q(\"10 dBV\"))\n\n",
         &[],
     ))
     .expect("reads");
@@ -967,6 +969,25 @@ fn a_formula_is_a_difference_of_levels_where_its_expression_makes_one() {
     };
     assert!(entry("a"));
     assert!(!entry("b"));
+    // Of min, that converts the difference into its first argument's unit,
+    // its own value, in dB; and refused where an operation reads it in V/V.
+    let capped = values
+        .get("capped", &first)
+        .expect("a formula")
+        .expect("evaluates");
+    assert_eq!(
+        (capped.value.value, capped.value.unit.as_str()),
+        (2.0, "dB")
+    );
+    assert!(capped.difference);
+    let doubled = values
+        .get("doubled", &first)
+        .expect("a formula")
+        .unwrap_err();
+    assert!(
+        doubled.contains("min(...) gives a difference of levels, in dB, in V/V"),
+        "{doubled}"
+    );
 }
 
 /// The tests' spec with `table` bound as `limit`, the `level`

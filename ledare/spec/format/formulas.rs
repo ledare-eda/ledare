@@ -43,7 +43,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use quantity::evaluator::{Expr, Node, Value, check, chosen, evaluate};
+use quantity::evaluator::{Checked, Expr, Node, Value, check, chosen, evaluate};
 use quantity_from_python::Location;
 
 use crate::diagnostic::At;
@@ -954,12 +954,22 @@ impl<'f> Values<'f> {
             .map_err(|(location, why)| placed(file, &location, &why))?
             .operand
             == Operand::Number;
-        let difference = crate::levels::found(
-            tree,
-            &checked,
-            &|path| differences.contains(path),
-            &|call| chosen(call, &values, false).ok().flatten(),
-        );
+        // A difference of levels that `min` or `max` converts into a
+        // linear unit is given in its own, in dB, and refused where an
+        // operation reads it in the linear unit (`levels::converted`).
+        let named = |path: &[String]| differences.contains(path);
+        let choose = |call: &Checked<Location>| chosen(call, &values, false).ok().flatten();
+        if let Some((at, why)) = crate::levels::converted(tree, &checked, &named, &choose) {
+            return Err(placed(file, at, &why));
+        }
+        let (value, difference) = match crate::levels::found(tree, &checked, &named, &choose) {
+            None => (value, false),
+            Some(own) if std::ptr::eq(own, &checked) => (value, true),
+            Some(own) => (
+                evaluate(own, &values).map_err(|error| placed(file, &error.at, &error.message))?,
+                true,
+            ),
+        };
         Ok(Evaluated {
             value,
             number,

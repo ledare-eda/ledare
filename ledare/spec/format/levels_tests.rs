@@ -22,6 +22,13 @@ fn tree(text: &str) -> Expr<Location> {
 /// values `names` and those of `differences` differences of levels.
 #[track_caller]
 fn run(text: &str, names: &[(&str, f64, &str)], differences: &[&str]) -> bool {
+    own(text, names, differences).is_some()
+}
+
+/// Of `text`, as `run` reads it, the value and the unit of the node whose
+/// own value is the difference of levels that it is, where it is one.
+#[track_caller]
+fn own(text: &str, names: &[(&str, f64, &str)], differences: &[&str]) -> Option<Value> {
     let expr = tree(text);
     let units: BTreeMap<String, String> = names
         .iter()
@@ -39,6 +46,28 @@ fn run(text: &str, names: &[(&str, f64, &str)], differences: &[&str]) -> bool {
         &|path| differences.contains(&path.join(".").as_str()),
         &|call| chosen(call, &values, false).ok().flatten(),
     )
+    .map(|node| evaluate(node, &values).unwrap_or_else(|error| panic!("{text}: {error}")))
+}
+
+/// Of `text`, as `run` reads it, why the run refuses a difference of
+/// levels that `min` or `max` converts into a linear unit and an operation
+/// reads, where it does.
+#[track_caller]
+fn converted_of(text: &str, names: &[(&str, f64, &str)]) -> Option<String> {
+    let expr = tree(text);
+    let units: BTreeMap<String, String> = names
+        .iter()
+        .map(|(name, _, unit)| (name.to_string(), unit.to_string()))
+        .collect();
+    let values: BTreeMap<String, Value> = names
+        .iter()
+        .map(|(name, value, unit)| (name.to_string(), Value::new(*value, unit)))
+        .collect();
+    let checked = check(&expr, &units).unwrap_or_else(|errors| panic!("{text}: {errors:?}"));
+    converted(&expr, &checked, &|_| false, &|call| {
+        chosen(call, &values, false).ok().flatten()
+    })
+    .map(|(_, why)| why)
 }
 
 /// Whether a check finds `text` certainly a difference of levels, its
@@ -243,8 +272,8 @@ fn of_min_and_max_that_choose_no_argument_every_argument_is_read() {
         .into();
     let typed = check(&expr, &units).unwrap();
     let none = |_: &Checked<Location>| None;
-    assert!(found(&expr, &typed, &|_| true, &none));
-    assert!(!found(&expr, &typed, &|path| path[0] == "x", &none));
+    assert!(found(&expr, &typed, &|_| true, &none).is_some());
+    assert!(found(&expr, &typed, &|path| path[0] == "x", &none).is_none());
 }
 
 #[test]
@@ -327,4 +356,77 @@ fn a_check_finds_one_only_where_the_run_does() {
             );
         }
     }
+}
+
+#[test]
+fn min_and_max_carry_a_difference_that_they_convert_into_a_linear_unit() {
+    // The call is in its first argument's unit, V/V, and gives the
+    // difference, 2 dB, converted: the run reads it as the difference, its
+    // own value in dB, whichever argument comes first.
+    let differs = "q(\"12 dBV\") - q(\"10 dBV\")";
+    for text in [
+        format!("min(q(\"4 V/V\"), {differs})"),
+        format!("min({differs}, q(\"4 V/V\"))"),
+        format!("max(q(\"1 V/V\"), {differs})"),
+        format!("+min(q(\"4 V/V\"), {differs})"),
+        format!("max(q(\"1 V/V\"), min(q(\"4 V/V\"), {differs}))"),
+    ] {
+        let found = own(&text, &[], &[]).unwrap_or_else(|| panic!("{text}: none"));
+        assert_eq!((found.value, found.unit.as_str()), (2.0, "dB"), "{text}");
+        assert_eq!(converted_of(&text, &[]), None, "{text}");
+        // The check, where one argument isn't one, leaves it to the run.
+        assert!(!checked(&text, &[], &[], &[]), "{text}");
+    }
+    // The gain chosen, it is none.
+    assert_eq!(
+        own(&format!("max(q(\"4 V/V\"), {differs})"), &[], &[]),
+        None
+    );
+    assert_eq!(
+        own(&format!("min({differs}, q(\"1 V/V\"))"), &[], &[]),
+        None
+    );
+    // Stated in dB again, it is one; stated in V/V, its writer reads it as
+    // a gain.
+    let restated = own(
+        &format!("to(min(q(\"4 V/V\"), {differs}), \"dB\")"),
+        &[],
+        &[],
+    )
+    .expect("a difference");
+    assert_eq!(restated.unit, "dB");
+    assert!((restated.value - 2.0).abs() < 1e-12);
+    assert_eq!(
+        own(
+            &format!("to(min(q(\"4 V/V\"), {differs}), \"V/V\")"),
+            &[],
+            &[]
+        ),
+        None
+    );
+    assert_eq!(
+        converted_of(
+            &format!("to(min(q(\"4 V/V\"), {differs}), \"V/V\") * 2"),
+            &[]
+        ),
+        None
+    );
+    // An operation that reads it as a value of V/V, as a gain, is refused.
+    for text in [
+        format!("2 * min(q(\"4 V/V\"), {differs})"),
+        format!("min(q(\"4 V/V\"), {differs}) + q(\"1 V/V\")"),
+        format!("abs(min(q(\"4 V/V\"), {differs}))"),
+        format!("-max(q(\"1 V/V\"), {differs})"),
+    ] {
+        let why = converted_of(&text, &[]).unwrap_or_else(|| panic!("{text}: accepted"));
+        assert!(
+            why.contains("gives a difference of levels, in dB, in V/V, its first argument's unit"),
+            "{text}: {why}"
+        );
+    }
+    // Of a gain chosen, nothing is refused.
+    assert_eq!(
+        converted_of(&format!("2 * max(q(\"4 V/V\"), {differs})"), &[]),
+        None
+    );
 }

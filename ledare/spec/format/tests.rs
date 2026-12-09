@@ -7982,6 +7982,25 @@ fn a_difference_of_levels_is_held_to_a_limit_in_db_alone() {
     ] {
         assert_eq!(spec_with(gain, &accepted), Vec::<String>::new(), "{accepted}");
     }
+    // Of each({...}), each entry in its own unit: a gain first, and a
+    // difference held to a limit in dB, which holds it as itself.
+    let each = |limit: &str| {
+        format!(
+            "at_least(each({{\"nominal\": q(\"4 V/V\"), \"drift\": q(\"12 dBV\") - q(\"10 dBV\")}}), {limit}, label = \"{{}}_gain\")"
+        )
+    };
+    assert_eq!(spec_with(gain, &each("q(\"1 dB\")")), Vec::<String>::new());
+    let found = spec_with(gain, &each("q(\"1 V/V\")"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].ends_with(&refused("{}_gain", "V/V")), "{found:?}");
+    // dB however spelled holds a difference as itself.
+    assert_eq!(
+        spec_with(
+            gain,
+            "at_least(q(\"12 (dB)\") - q(\"10 dB\"), q(\"1 dB\"), label = \"gain\")"
+        ),
+        Vec::<String>::new()
+    );
     // A spread of levels, a statistic stated in dB, held to dB.
     assert_eq!(
         spec_with(
