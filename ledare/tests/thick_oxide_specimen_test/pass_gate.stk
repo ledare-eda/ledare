@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The core inverter, MP2 and MN2, in a frame of 3.3 V devices (`core`), beside the transmission
+    gate, MP1 and MN1, in a frame of 6 V devices (`thick_oxide`) under a band of Dualgate, with no
+    gap stated: the frames stand at the least spaces that the band's outside spaces and the 6 V
+    figures ask between their shapes. en and enb run between the frames on columns between them, and
+    the frames' rails are strapped on m2.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd2, pmos2, nmos2, vss2),
+                right_end(vdd2, pmos2, nmos2, vss2),
+                enb_col := column("enb"),
+                en_pin := column("en", to = "top", pin = True),
+            ],
+            rows = [
+                vdd2 := rail("vdd", contacts(pmos2, "vdd"), pin = True),
+                pmos2 := row(
+                    "MP2",
+                    below = [
+                        t_enb_p := track(
+                            wire("enb", contacts(pmos2, "enb"), enb_p := via(enb_col)),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+                t_en_d := track(
+                    wire("en", gate(pmos2, "en"), gate(nmos2, "en"), en_d := via(en_pin)),
+                ),
+                nmos2 := row(
+                    "MN2",
+                    below = [
+                        t_enb_n := track(
+                            wire("enb", contacts(nmos2, "enb"), enb_n := via(enb_col)),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                vss2 := rail("vss", contacts(nmos2, "vss"), pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                a_pin := column("a", to = "top", pin = True),
+                left_end(vdd1, pmos1, nmos1, vss1),
+                right_end(vdd1, pmos1, nmos1, vss1),
+                y_pin := column("y", to = "bottom", pin = True),
+            ],
+            rows = [
+                vdd1 := rail("vdd"),
+                pmos1 := row(
+                    "MP1",
+                    above = [t_a_p := track(wire("a", a_pin, contacts(pmos1, "a")))],
+                    below = [t_y_p := track(wire("y", contacts(pmos1, "y"), y_pin))],
+                    sd = "up",
+                ),
+                t_enb_g := track(wire("enb", enb_g := via(enb_col), gate(pmos1, "enb"))),
+                t_en_g := track(wire("en", en_g := via(en_pin), gate(nmos1, "en"))),
+                nmos1 := row(
+                    "MN1",
+                    above = [t_y_n := track(wire("y", contacts(nmos1, "y"), y_pin))],
+                    below = [t_a_n := track(wire("a", a_pin, contacts(nmos1, "a")))],
+                    sd = "down",
+                ),
+                vss1 := rail("vss"),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vdd", vdd2, vdd1, layer = "m2"),
+        strap("vss", vss2, vss1, layer = "m2"),
+    ],
+    statements = [
+        above(enb_p, enb_g),
+        above(enb_g, enb_n),
+        above(en_d, en_g),
+    ],
+)

@@ -1725,7 +1725,7 @@ room).
 **Rows draw the MOSFET classes whose `LayoutRules.mos_classes` entry the
 descriptor supplies: `core` on both shipped PDKs, and gf180mcuD's `thick_oxide`,
 its 6 V devices, under a band of Dualgate (proposals/mosfet_classes.md, steps 1,
-3 and 4).** `LayoutRules.mos_markers` and `LayoutRules.mos_classes` make the
+3, 4 and 5).** `LayoutRules.mos_markers` and `LayoutRules.mos_classes` make the
 drawable MOSFET classes a matter of descriptor data rather than a hardcoded
 `"core"` check, shared by the rows' refusal (`tech::draws_mos_class_entry`) and
 the rules ledger (`drawable_classes`). A class with markers is drawn at the
@@ -1739,13 +1739,17 @@ and its guidelines deck, both LVS and extraction, as first placed and after the
 lowering, beside a core frame or cell, and with fill inside a band and beside
 it, of a mirrored block and of frames each mirrored about its own axis; each
 band broken by moving or cutting it is refused by `finish`'s check and the
-foundry's deck under the same rule (ledare/tests/thick_oxide_test). Beside a
-core frame a thick-oxide frame stands 0.3 um further off than a core frame
-would, NW.2b's 1.7 um between their n-wells against 1.4; at a seam of cells,
-DF.16's 0.60 um from a core cell's n-well to the thick-oxide diffusion and taps
-sets the gap. *Rejected:* keeping `"core"` implicit in rows code and the ledger;
-the 6 V figures for every device on gf180mcuD (area in every core block, and
-every golden).
+foundry's deck under the same rule (ledare/tests/thick_oxide_test). A block that
+mixes the classes, a thick-oxide transmission gate beside the core inverter that
+drives it, passes its spec before and after layout and its sign-off, and each
+check whose figure varies by class holds each class's devices to that class's
+figure (ledare/tests/thick_oxide_specimen_test). Beside a core frame a
+thick-oxide frame stands 0.3 um further off than a core frame would, NW.2b's 1.7
+um between their n-wells against 1.4; at a seam of cells, DF.16's 0.60 um from a
+core cell's n-well to the thick-oxide diffusion and taps sets the gap.
+*Rejected:* keeping `"core"` implicit in rows code and the ledger; the 6 V
+figures for every device on gf180mcuD (area in every core block, and every
+golden).
 
 **Where the PDK keeps p+ implant off poly contacts, rows split that implant into
 full-width bands around every row's gate contacts and keep only bands with

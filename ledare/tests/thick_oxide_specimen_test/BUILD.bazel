@@ -1,0 +1,172 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# The specimen of a block that mixes MOSFET classes on gf180mcuD
+# (docs/proposals/mosfet_classes.md, step 5): a transmission gate of its 6 V
+# devices (`thick_oxide`) and the inverter of its 3.3 V devices (`core`) that
+# drives it, each class in a frame of its own, through its spec before and
+# after layout and its whole sign-off: the first ngspice run of a thick-oxide
+# device, and the first layout whose voltages, tap distance, device sizes, hot
+# carriers and stress estimate read `thick_oxide`.
+
+proto_library(
+    name = "pass_gate_proto",
+    srcs = ["pass_gate.proto"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "pass_gate_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":pass_gate_proto"],
+)
+
+ledare_verification(
+    name = "pass_gate_verification",
+    bench = "pass_gate.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:operating_point",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "ledare.tests.thick_oxide_specimen_test.PassGateParameters",
+    requirements_message = "ledare.tests.thick_oxide_specimen_test.PassGateRequirements",
+    spec = "pass_gate.spec",
+    deps = [
+        ":pass_gate_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# Each class at its least length, so that the hot carrier check holds
+# every device; each single finger, the switch's 6 V devices wider than
+# the core inverter's, as its NMOS conducts little at the input's level.
+fixture_block(
+    name = "pass_gate",
+    exceptions = "pass_gate_exceptions.txtpb",
+    layout = "pass_gate.stk",
+    parameters = {"gf180mcuD": {
+        "driver_n": {
+            "l": {"um": 0.28},
+            "w": {"um": 1.0},
+        },
+        "driver_p": {
+            "l": {"um": 0.28},
+            "w": {"um": 2.0},
+        },
+        "switch_n": {
+            "l": {"um": 0.7},
+            "w": {"um": 2.0},
+        },
+        "switch_p": {
+            "l": {"um": 0.55},
+            "w": {"um": 4.0},
+        },
+    }},
+    parameters_message = "ledare.tests.thick_oxide_specimen_test.PassGateParameters",
+    pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
+    # Its use: GlobalFoundries' supplies to 1.1 of the nominal, at 125 C, as
+    # the blocks' uses state where none states its own
+    # (blocks/inverter/requirements/gf180mcuD.txtpb).
+    requirements = {"gf180mcuD": {"lifetime": {
+        "supply_scales": [
+            0.9,
+            1.0,
+            1.1,
+        ],
+        "temperature": {
+            "unit": "degC",
+            "value": 125,
+        },
+    }}},
+    requirements_message = "ledare.tests.thick_oxide_specimen_test.PassGateRequirements",
+    schematic = "pass_gate.schi.star",
+    verification = ":pass_gate_verification",
+    deps = [":pass_gate_py_pb2"],
+)
+
+# What step 5 asks of the specimen's machine-readable reports: each hazard
+# whose figure varies by class holds its 6 V devices to `thick_oxide`'s
+# figure and its 3.3 V devices to `core`'s, as the PDK package's compiled
+# descriptor and estimates give them, and the narrow poly holds both to its
+# one figure (class_figures_test.py), with witness runs of the sign-off and
+# narrow-poly programs on the specimen's cells and circuit for the hazards
+# whose built reports emit no failing or current-carrying item. Small: it
+# reads built files and runs the programs on one cell in under a second.
+_GF180 = PDK_TARGETS["gf180mcuD"]
+
+_ESTIMATES = "//pdks/gf180mcuD:gf180mcuD_estimates_all_binpb"
+
+_SIGNOFF = "//ledare/toolbox/signoff/program:signoff"
+
+_NARROW_POLY = "//ledare/toolbox/signoff/poly_currents:narrow_poly_report_program"
+
+py_test(
+    name = "class_figures_test",
+    size = "small",
+    srcs = ["class_figures_test.py"],
+    data = [
+        ":pass_gate_block_under_test_files",
+        ":pass_gate_gf180mcuD_cells.binpb",
+        ":pass_gate_gf180mcuD_circuit.binpb",
+        ":pass_gate_gf180mcuD_postlayout_report",
+        ":pass_gate_gf180mcuD_signoff_reports",
+        _ESTIMATES,
+        _GF180.answers["pool"],
+        _GF180.descriptor_binpb,
+        _GF180.model_bins_binpb,
+        _GF180.narrow_poly_config,
+        _GF180.signoff_tool_config,
+        _NARROW_POLY,
+        _SIGNOFF,
+    ],
+    env = {
+        "BINS": "$(rlocationpath %s)" % _GF180.model_bins_binpb,
+        "BLOCKS_UNDER_TEST": "$(rlocationpaths :pass_gate_block_under_test_files)",
+        "CELLS": "$(rlocationpath :pass_gate_gf180mcuD_cells.binpb)",
+        "CIRCUIT": "$(rlocationpath :pass_gate_gf180mcuD_circuit.binpb)",
+        "CONFIG": "$(rlocationpath %s)" % _GF180.signoff_tool_config,
+        "DESCRIPTOR": "$(rlocationpath %s)" % _GF180.descriptor_binpb,
+        "ESTIMATES": "$(rlocationpath %s)" % _ESTIMATES,
+        "NARROW_POLY": "$(rlocationpath %s)" % _NARROW_POLY,
+        "NARROW_POLY_CONFIG": "$(rlocationpath %s)" % _GF180.narrow_poly_config,
+        "POOL_ANSWERS": "$(rlocationpath %s)" % _GF180.answers["pool"],
+        "POSTLAYOUT": "$(rlocationpath :pass_gate_gf180mcuD_postlayout_report)",
+        "REPORTS": "$(rlocationpaths :pass_gate_gf180mcuD_signoff_reports)",
+        "SIGNOFF": "$(rlocationpath %s)" % _SIGNOFF,
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")
