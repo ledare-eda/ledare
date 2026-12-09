@@ -5456,6 +5456,107 @@ mod groups {
     }
 
     #[test]
+    fn each_keys_line_says_the_reductions_that_its_value_reads() {
+        // Two keys of each({...}), each the statistic of its own reduction
+        // of each sample: each key's records are those that its value
+        // reads, which its line says back.
+        let spec: &'static str = Box::leak(
+            SPEC.replace(
+                "            measures = [gains := monte_carlo(bench().gain, samples = 5)],\n            expect = [at_most(3 * sigma(gains.gain), q(\"0.1 V/V\"), label = \"spread\")],",
+                "            conditions = pvt,\n            measures = [gains := monte_carlo(bench().gain, samples = 5)],\n            derived = [\n                drift := peak_to_peak(gains.gain, over = \"temperature\", per = \"corner\"),\n                top := greatest(gains.gain, over = \"temperature\", per = \"corner\"),\n            ],\n            expect = [at_most(each({\"drift\": 3 * sigma(drift), \"top\": 3 * sigma(top)}), q(\"0.1 V/V\"), label = \"spread_{}\")],",
+            )
+            .into_boxed_str(),
+        );
+        assert!(spec.contains("top := greatest"), "{spec}");
+        let at = |key: &str, kind: ReductionKind, corner: &str, conditions: &[i32]| {
+            let mut m = measured(
+                "mismatch",
+                &format!("spread_{key}"),
+                corner,
+                -40.0,
+                0.05,
+                0.0,
+            );
+            m.unit = "V/V".into();
+            m.condition
+                .as_option_mut()
+                .expect("a condition")
+                .temperature = MessageField::none();
+            m.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(0.1)),
+                ..Default::default()
+            });
+            m.margin = 0.05;
+            m.passed = true;
+            m.no_relative_margin = false;
+            m.relative_margin = 0.5;
+            m.sampled = MessageField::some(Sampled {
+                estimate: 0.04,
+                samples: 5,
+                confidence: 0.95,
+                ..Default::default()
+            });
+            m.group = MessageField::some(Group {
+                kept: vec!["corner".into()],
+                conditions: conditions.to_vec(),
+                key: key.into(),
+                reductions: vec![ConditionReduction {
+                    kind: EnumValue::from(kind),
+                    derived: key.into(),
+                    over: vec!["temperature".into()],
+                    per: vec!["corner".into()],
+                    each_sample: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            m
+        };
+        let drift = vec![
+            at("drift", ReductionKind::PEAK_TO_PEAK, "tt", &[0, 1]),
+            at("drift", ReductionKind::PEAK_TO_PEAK, "ss", &[2, 3]),
+        ];
+        let top = vec![
+            at("top", ReductionKind::GREATEST, "tt", &[0, 1]),
+            at("top", ReductionKind::GREATEST, "ss", &[2, 3]),
+        ];
+        let mut summaries = vec![summary("spread_drift", &drift), summary("spread_top", &top)];
+        for found in &mut summaries {
+            found.test = "test_mismatch".into();
+        }
+        let found = view(
+            spec,
+            drift.into_iter().chain(top).collect(),
+            summaries,
+            Vec::new(),
+            Vec::new(),
+        );
+        let lines = &found.schematic.as_option().expect("results").lines;
+        let reduced = |label: &str| -> Vec<String> {
+            lines
+                .iter()
+                .find(|l| l.test == "mismatch" && l.label == label)
+                .expect("the line")
+                .reduced
+                .clone()
+        };
+        assert_eq!(
+            reduced("spread_drift"),
+            [
+                "at each corner (2 groups)",
+                "drift, of each sample the peak-to-peak over temperature"
+            ]
+        );
+        assert_eq!(
+            reduced("spread_top"),
+            [
+                "at each corner (2 groups)",
+                "top, of each sample the greatest over temperature"
+            ]
+        );
+    }
+
+    #[test]
     fn a_line_of_groups_is_by_margin_where_its_groups_record_no_relative_margin() {
         // The greatest temperature of a test of two, against 150 °C: one
         // group, the whole test's, its margin in kelvin, no relative one.

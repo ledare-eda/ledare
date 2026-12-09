@@ -4093,53 +4093,58 @@ reused by its position when read again, so that a member names the records that
 it reads by their positions (`ConditionMember.reads`), an earlier record's or a
 later one's: `[widest, spread, spread, narrowest]` of
 `at_least(widest, narrowest, ...)` where both read the two groups of spread,
-narrowest's members naming spread's two records before it; and its calls follow
-from its conditions' indices; of each, its kind, the derived value that it gave,
-its `over` and `per`, its group's values of `per`, its value and unit, its
-members' unit, and every member, its point of the collapsed axes, each written,
-a nominal one too, the test's conditions that have it, its value, and, where its
-argument is a derived value of a collection's reduction read alone, that
-reduction's record (`CollectionReduction`), which a reading of the derived value
-keeps for it; the positions of the greatest and the least, or of the first that
-is no number. The measurement's condition is its group's first condition's as a
-report records one, but each axis of the test's that the group doesn't keep
-absent and a kept passive corner written, the typical one too
-(`group_condition`), so that of the condition's own axes that the test doesn't
-state it keeps the nominal values, which every condition of the test has. Its
-readers take it: summaries and merges by test and label, but a label of two
-kinds, which they refuse (below); the report's words say a group's measurement
-by its record (`describe_group_condition`), the axes that it keeps and then
-every axis that its reductions collapse, "ss, vdd 1.62 V, over temperature",
-"over input"; `describe_condition`, which an error at a group's condition, of no
-record, is said by in the report's words, the datasheet, the sign-off table and
-reading.py, writes the corner, the temperature and the supply that a condition
-lacks after the rest, and of a collapsed passive corner or axis of the block's
-own nothing, which the error's message names; the datasheet counts a group's
-evaluations as groups, "5 groups", and says what its worst is in a sentence of
-its legend where a row is a group's, and a sweep's table in a sentence of its
-legend where a column is, "'!n': fails at n groups", so that a table of none
-keeps its bytes; the spec test's summary counts them as groups, in its words of
-what it reduces, "at each corner (1 group): ...", beside its line of an
-`after_layout` subset's conditions, and its diagnostics too, "falls short at 1
-of 3 group(s)", "meets its limit at all its 3 group(s)", whose words of a label
-of conditions keep their bytes. A label's evaluations are of one kind, at each
-of its test's conditions or at groups of them: the checker refuses a label that
-an expectation held at conditions and one held at groups share, at the later,
-and keeps one that two of one kind share, so that a label's count is of one noun
-and its line in the view of one kind; of `each(...)` it holds each label that
-its keys give where they are known before a run, the keys of a dict that it
-writes or of a dict by key that it reads, whose keys are the collection's
-(`labels_known`), and of keys that only the measurements know the run refuses a
-label of two kinds before it summarizes it, its test's error and no summary, as
-it refuses one of two units (`summaries::unit_problems`), in every shard's
-report and every merge's. A refusal of either, whose line is its label's,
-records the label, and of one expectation held at groups alone that
-expectation's position (`TestError.label`, `TestError.expectation`), and is made
-again of a merge's measurements, keyed by test and label, its units in their
-sorted order, so that shards that each refused it, merged in any order, say it
-once and alike (`summaries::refuse_mixed_units`). A test's `after_layout` subset
-of its conditions, which the check after layout runs alone ("A test may narrow
-its post-layout conditions ..."), runs each group of each of its reductions over
+narrowest's members naming spread's two records before it; of a key of
+`each({...})`, of the records that the case read, those that its value and the
+bounds read, with those that their members read, in that order, each member's
+reads renumbered among them (`read_by`), as another key's value's are another
+measurement's (proposals/spec_reductions.md, step 6, of the mirror bank's four
+drifts, which each key read alone); and its calls follow from its conditions'
+indices; of each, its kind, the derived value that it gave, its `over` and
+`per`, its group's values of `per`, its value and unit, its members' unit, and
+every member, its point of the collapsed axes, each written, a nominal one too,
+the test's conditions that have it, its value, and, where its argument is a
+derived value of a collection's reduction read alone, that reduction's record
+(`CollectionReduction`), which a reading of the derived value keeps for it; the
+positions of the greatest and the least, or of the first that is no number. The
+measurement's condition is its group's first condition's as a report records
+one, but each axis of the test's that the group doesn't keep absent and a kept
+passive corner written, the typical one too (`group_condition`), so that of the
+condition's own axes that the test doesn't state it keeps the nominal values,
+which every condition of the test has. Its readers take it: summaries and merges
+by test and label, but a label of two kinds, which they refuse (below); the
+report's words say a group's measurement by its record
+(`describe_group_condition`), the axes that it keeps and then every axis that
+its reductions collapse, "ss, vdd 1.62 V, over temperature", "over input";
+`describe_condition`, which an error at a group's condition, of no record, is
+said by in the report's words, the datasheet, the sign-off table and reading.py,
+writes the corner, the temperature and the supply that a condition lacks after
+the rest, and of a collapsed passive corner or axis of the block's own nothing,
+which the error's message names; the datasheet counts a group's evaluations as
+groups, "5 groups", and says what its worst is in a sentence of its legend where
+a row is a group's, and a sweep's table in a sentence of its legend where a
+column is, "'!n': fails at n groups", so that a table of none keeps its bytes;
+the spec test's summary counts them as groups, in its words of what it reduces,
+"at each corner (1 group): ...", beside its line of an `after_layout` subset's
+conditions, and its diagnostics too, "falls short at 1 of 3 group(s)", "meets
+its limit at all its 3 group(s)", whose words of a label of conditions keep
+their bytes. A label's evaluations are of one kind, at each of its test's
+conditions or at groups of them: the checker refuses a label that an expectation
+held at conditions and one held at groups share, at the later, and keeps one
+that two of one kind share, so that a label's count is of one noun and its line
+in the view of one kind; of `each(...)` it holds each label that its keys give
+where they are known before a run, the keys of a dict that it writes or of a
+dict by key that it reads, whose keys are the collection's (`labels_known`), and
+of keys that only the measurements know the run refuses a label of two kinds
+before it summarizes it, its test's error and no summary, as it refuses one of
+two units (`summaries::unit_problems`), in every shard's report and every
+merge's. A refusal of either, whose line is its label's, records the label, and
+of one expectation held at groups alone that expectation's position
+(`TestError.label`, `TestError.expectation`), and is made again of a merge's
+measurements, keyed by test and label, its units in their sorted order, so that
+shards that each refused it, merged in any order, say it once and alike
+(`summaries::refuse_mixed_units`). A test's `after_layout` subset of its
+conditions, which the check after layout runs alone ("A test may narrow its
+post-layout conditions ..."), runs each group of each of its reductions over
 conditions whole or not at all, which the plan holds on both checks, as it holds
 the subset itself, before any solve (`groups::whole_after_layout`): after layout
 a group covers the points that it covers before layout, one claim under its
@@ -4201,13 +4206,15 @@ figures of that sample at their first conditions (`name`,
 `{test}/{index}/{measure}/{sample}`), each group of each once a sample
 (`GroupCase.found`, keyed by the sample too); a reading of no sample never
 evaluates one (`derived_get`). A member that gives no value at a sample fails
-its group, naming its point and the sample, as a member's failure does. Its
-record (`ConditionReduction.each_sample`) is one a group, whichever sample or
-key read it first (`GroupCase.sampled`): its kind, derived value, `over`, `per`
-and group, and no value, unit, members or their positions, as a sample's value
-isn't kept, its calls following from `Group.conditions`; the words say it by the
-axes that it collapses, "tt, over temperature", and `describe_group` "drift, of
-each sample the peak-to-peak over temperature". *Rejected:* no record of the
+its group, naming its point and the sample, as a member's failure does; and so
+does one whose value is no number or no finite one, which no statistic of the
+samples takes, as no record keeps the sample's members to name it. Its record
+(`ConditionReduction.each_sample`) is one a group, whichever sample or key read
+it first (`GroupCase.sampled`): its kind, derived value, `over`, `per` and
+group, and no value, unit, members or their positions, as a sample's value isn't
+kept, its calls following from `Group.conditions`; the words say it by the axes
+that it collapses, "tt, over temperature", and `describe_group` "drift, of each
+sample the peak-to-peak over temperature". *Rejected:* no record of the
 reduction (the measurement's words would say "tt" alone, which reads as a
 condition, and the view's line wouldn't say what it reduces); its members'
 points without values (a member's value field, 0, would read as a value, and the
@@ -4217,7 +4224,9 @@ which no requirement asks for, and what keeps samples is judged through `sigma`
 or `mean` alone); the statistic of each condition's samples and then the spread
 of the estimates (the spread of the conditions' spreads, not of each part's
 drift); the samples paired otherwise than by their numbers (sample k is one part
-only at its own number).
+only at its own number); every record that a case of `each({...})` read on every
+key's measurement (a key's line would say the reductions of other keys' values,
+the mirror bank's `outa` all four drifts).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's

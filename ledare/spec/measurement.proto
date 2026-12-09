@@ -157,7 +157,10 @@ message Group {
   // the records that it reads by their positions, an earlier record's or a
   // later one's. Of `at_least(widest, narrowest, ...)`, where both read the
   // two groups of `spread`: widest's, spread's two, then narrowest's, whose
-  // members name spread's two before it.
+  // members name spread's two before it. Of a key of `each({...})`, those
+  // that its value and the bounds read, with those that their members read,
+  // in that order, each member naming its records by their positions among
+  // them: another key's value's are another measurement's.
   repeated ConditionReduction reductions = 3;
   // The expectation that the measurement is of, by its position among its
   // test's expectations, as the spec lists them: a label is no

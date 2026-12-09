@@ -7764,3 +7764,70 @@ fn a_sample_that_gives_no_value_fails_its_group_naming_its_point_and_sample() {
     assert_eq!(error.label, "spread_3sigma");
     assert_eq!(error.group_conditions, [2, 3]);
 }
+
+#[test]
+fn each_keys_group_records_the_reductions_that_its_value_reads() {
+    let pool = pool();
+    // Two keys, each of its own reduction of each sample, and a reduction
+    // over conditions that the bound reads, which every key's record keeps.
+    let tests = of_each_sample(
+        r#"
+                spread := peak_to_peak(gains.gain, over = "supply", per = "corner"),
+                top := greatest(gains.gain, over = "supply", per = "corner"),
+                lowest := least(condition().vdd, over = "supply", per = "corner"),
+            "#,
+        r#"at_most(each({"spread": 3 * sigma(spread), "top": mean(top)}), q("9 V/V") * lowest / q("1 V"), label = "drift_{}")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &sampled_gains(DRIFTING)));
+    assert_eq!(found.errors, Vec::new());
+    let read = |label: &str| -> Vec<Vec<String>> {
+        labelled(&found, label)
+            .iter()
+            .map(|m| {
+                m.group
+                    .reductions
+                    .iter()
+                    .map(|r| format!("{}{}", r.derived, if r.each_sample { " each" } else { "" }))
+                    .collect()
+            })
+            .collect()
+    };
+    // Each key's own, then the bound's, in the order first read: the keys'
+    // values before the limit.
+    assert_eq!(
+        read("drift_spread"),
+        [["spread each", "lowest"], ["spread each", "lowest"]]
+    );
+    assert_eq!(
+        read("drift_top"),
+        [["top each", "lowest"], ["top each", "lowest"]]
+    );
+}
+
+#[test]
+fn a_samples_member_that_is_no_number_fails_its_group_naming_its_point_and_sample() {
+    let pool = pool();
+    let mut gains = sampled_gains(DRIFTING);
+    gains.insert("drift/1/gains/1".to_string(), f64::NAN);
+    let tests = of_each_sample(
+        r#"spread := peak_to_peak(gains.gain, over = "supply", per = "corner")"#,
+        r#"at_most(3 * sigma(spread), q("2 V/V"), label = "spread_3sigma")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &gains));
+    // ss's group holds; tt's fails, naming its member and the sample.
+    assert_eq!(
+        labelled(&found, "spread_3sigma")
+            .iter()
+            .map(|m| m.condition.corner.as_str())
+            .collect::<Vec<_>>(),
+        ["ss"]
+    );
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
+    };
+    assert_eq!(
+        error.message,
+        "test.spec:10:24: peak_to_peak(...) over supply at corner tt: its member at supply 1.08333 gives a value that is no number of sample 1, which a statistic of the samples doesn't take"
+    );
+    assert_eq!(error.condition.corner, "tt");
+}
