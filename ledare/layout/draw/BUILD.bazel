@@ -1921,6 +1921,7 @@ rust_test(
         "//ledare/layout/rows:rows_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/cells:cells_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",

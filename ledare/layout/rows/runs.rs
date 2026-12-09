@@ -673,14 +673,18 @@ pub fn pair_gap(tech: &Tech, least: LeastRows, lower: Side<'_>, upper: Side<'_>)
             }
             Ok(found)
         };
+    // Two rows in wells stacked as neighbours stand in one well, which
+    // crosses a band of one of them and keeps nothing from it; a well
+    // outside the other's band only where one of them stands outside wells.
+    let shared_well = in_well(&a.kind) && in_well(&b.kind);
     // Each contributor-layer shape's edge of `row` that faces the other
-    // row, its well's among them.
+    // row, its well's among them where the other stands outside it.
     let facing = |view: &Tech, row: &mos::Row, top: bool| -> Result<Vec<(String, i64)>> {
         let mut found: Vec<(String, i64)> = (row.shapes.iter())
             .filter(|s| kind_of(&s.layer).is_some())
             .map(|s| (s.layer.clone(), if top { s.rect.y1 } else { s.rect.y0 }))
             .collect();
-        if in_well(&row.kind) {
+        if in_well(&row.kind) && !shared_well {
             let enclosure = view.enclosure("nwell", active_layer(&row.kind))?.sides;
             found.push((
                 "nwell".to_string(),

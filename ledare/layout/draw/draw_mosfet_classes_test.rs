@@ -688,6 +688,9 @@ struct DrawnInverter {
     drawing: draw_rows::Drawing,
     inputs: Inputs,
     slacks: Vec<BoundSlack>,
+    // What `draw` writes of the finished cell, by its flag: `--cells`,
+    // `--circuit`, ....
+    files: Vec<(&'static str, Vec<u8>)>,
 }
 
 type FrameFacingData = (
@@ -1143,6 +1146,11 @@ fn draw_and_finish_frame(
         checked.refusal
     );
     let cell = drawing.cell.clone();
+    let files = checked
+        .written
+        .as_ref()
+        .map(|w| w.files.clone())
+        .unwrap_or_default();
     DrawnInverter {
         pre_rows,
         moved_rows,
@@ -1151,6 +1159,7 @@ fn draw_and_finish_frame(
         drawing,
         inputs,
         slacks,
+        files,
     }
 }
 
@@ -5404,10 +5413,109 @@ fn step6_a_mixed_frames_ring_is_drawn_by_the_view_that_sized_it() {
     let taps = layer_rects(rows, "tap");
     for column in [&ring.left, &ring.right] {
         let column = rect_of(column.as_option());
-        assert_eq!(column.x1 - column.x0, 1500, "the recorded column {column:?}");
+        assert_eq!(
+            column.x1 - column.x0,
+            1500,
+            "the recorded column {column:?}"
+        );
         assert!(
-            taps.iter().any(|t| t.x0 == column.x0 && t.x1 == column.x1 && t.y1 - t.y0 > 1500),
+            taps.iter()
+                .any(|t| t.x0 == column.x0 && t.x1 == column.x1 && t.y1 - t.y0 > 1500),
             "a drawn column at {column:?}: {taps:?}"
+        );
+    }
+}
+
+#[test]
+fn step6_the_source_taps_least_charges_no_outside_well_within_a_shared_well() {
+    // A class_l PMOS, its source off its body, above its well's core taps
+    // and a core PMOS, all in one well, drawn and finished, and read by the
+    // source taps' check (`signoff_cells`), whose least distance at which
+    // the rows stack a tap row beside a row reads the pair alone
+    // (`Redrawing::least`, `rows::runs::pair_gap`). mark_l, which keeps no
+    // wells of its own, given a space to n-wells, and then also a lowered
+    // enclosure of diffusion: the well that the two share crosses its band
+    // and keeps nothing from it, so the least is no more than where the
+    // rows stacked the taps, the source's distance to them.
+    for lowered in [false, true] {
+        let mut pdk = gf180_fixture_pdk(FixtureOptions {
+            with_step6_markers: true,
+            ..FixtureOptions::default()
+        });
+        let mark_l = pdk
+            .layout
+            .get_or_insert_default()
+            .mos_markers
+            .iter_mut()
+            .find(|m| m.layer == "mark_l")
+            .expect("mark_l");
+        mark_l.outside.push(MarkerSpace {
+            layer: "nwell".to_string(),
+            space_nm: 300,
+            ..Default::default()
+        });
+        if lowered {
+            mark_l.rules.push(Rule {
+                layer: "nwell".to_string(),
+                other: "diff".to_string(),
+                enclosure_nm: Some(200),
+                ..Default::default()
+            });
+        }
+        let descriptor = pdk.encode_to_vec();
+        let tech = Tech::new(pdk).expect("the fixture");
+        let p = |name: &str, class: &str, k: u8| {
+            mos_device(
+                &tech,
+                name,
+                class,
+                Polarity::PMOS,
+                [&format!("d{k}"), &format!("g{k}"), &format!("s{k}"), "vdd"],
+                1200,
+                1,
+            )
+        };
+        let tag = if lowered {
+            "shared_lowered"
+        } else {
+            "shared_well"
+        };
+        let (package, declarations) = frame_inputs(
+            tag,
+            vec![p("M1", "class_l", 1), p("M2", "core", 2)],
+            vec![
+                tx_decl("p_l", &["M1"], "down"),
+                tap_decl("vdd", "vdd", "", ""),
+                tx_decl("p_core", &["M2"], "up"),
+            ],
+            Vec::new(),
+        );
+        let drawn = draw_and_finish_frame(tag, tech.clone(), package, declarations, &|_| {
+            Graph::default()
+        });
+        let file = |flag: &str| {
+            drawn
+                .files
+                .iter()
+                .find(|(f, _)| *f == flag)
+                .map(|(_, bytes)| bytes.clone())
+                .unwrap_or_else(|| panic!("{tag}: no {flag}"))
+        };
+        let cells = signoff_cells::Cells::read(file("--cells"), file("--circuit"), &descriptor)
+            .unwrap_or_else(|e| panic!("{tag}: the cells read: {e:?}"));
+        let sources = cells
+            .sources()
+            .unwrap_or_else(|e| panic!("{tag}: the sources: {e:?}"));
+        let source = sources
+            .iter()
+            .find(|s| s.device == "M1")
+            .unwrap_or_else(|| panic!("{tag}: M1's source: {sources:?}"));
+        assert!(source.tap.is_some(), "{tag}: {source:?}");
+        assert!(
+            source.least as f64 <= source.distance + 1.0,
+            "{tag}: the least {} past the distance at which the rows stacked the taps, {}",
+            source.least,
+            source.distance
         );
     }
 }
