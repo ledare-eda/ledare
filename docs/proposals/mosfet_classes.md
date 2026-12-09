@@ -1774,7 +1774,15 @@ contacts a ring's column holds in each span) is on no layer that a band reads.
 view, and its columns, taps and annulus are contributors of the bands of that
 class's markers, which may reach past it over rows of the class above or below
 it. Rows of another class outside the ring keep the band's outside spaces from
-it, as from any band.
+it, as from any band. Where a ring's column and the rows beside it are one in a
+well and the other not (`rings::gap`: a ring of a well's taps around a ring of
+the substrate's, or the substrate's around a well's ring), the n-well's
+enclosure of the side in it and its space to the side outside it are the
+connected well's figures ([Wells](#wells-in-a-mixed-frame)), which rows outside
+the ring that share its well can raise: a `{A}` ring around a ring whose annulus
+joins the well of a `{A, B}` PMOS row outside it stands its columns where B's
+n-well figures put them, not A's alone. The rest of the column's placement reads
+the ring's class's view.
 
 **Passive rows and rows of cells** stay refused in a frame that holds a
 transistor of a class with markers, as [Left for later](#left-for-later) has it.
@@ -1895,13 +1903,19 @@ raising a row. Where one is given whole, that least placement stands its rows
 nearer than it allows: wells of rows 0 and 2 whose space asks 600 nm, a row
 outside wells between them and each neighbour's least 200 nm, stand 400 nm apart
 there, while a placement stands them 600 apart or more, its gaps 300 and 300, or
-400 and 200. The reaches measured at the least placement hold at every one of
-them: a reach bounds how far a row's tap rows stand from it, from its measure
-there, and every placement keeps each gap between them at least its least; and a
-well nearer than at any placement only lowers a step's limit (rows.md, "As a
-lowering spreads the rows, ..."). A frame of one class reads its wells and its
-least placement as now, its annuli no part of its tap distance's reading, which
-is left for later.
+400 and 200. That least placement is the same whatever the gaps stated, as
+`least_measured`'s cache key, which leaves the gaps out, has it. The reaches
+measured there are constraints that the lowering holds, and they suffice without
+being exact: each keeps a row within its limit of the tap rows that held it at
+the least placement, wherever the gaps stand, as every placement keeps each gap
+between them at least its least, and so within its limit of its nearest tap row
+too. A placement that spreads the gaps otherwise, 300 and 300 where another is
+400 and 200, may bring another tap row nearer than the one that held the row
+there; the module, measuring the rows again, reads the nearer, and the solve
+still holds the first reach. A well nearer than at any placement only lowers a
+step's limit (rows.md, "As a lowering spreads the rows, ..."). A frame of one
+class reads its wells and its least placement as now, its annuli no part of its
+tap distance's reading, which is left for later.
 
 **Markers without `own_wells`.** A class whose markers all lack `own_wells`, as
 SKY130's low- and high-threshold classes would, shares wells with `core`:
@@ -1996,7 +2010,7 @@ are a view" above:
 | -- | -- |
 | A transistor row's construction and checks: `devices/mos.rs`, `rows/building.rs`, `rows/uncontacted.rs`, native placement's `check_frame_widths` and its check of butted rows | the row's class's |
 | A tap row's drawing (`mos::tap_row`) | the view under the tap row's markers |
-| A ring's columns and annulus (`rows/rings.rs`, `stacking::seconds`) | its unit's class's; the annulus at its connected well's figures |
+| A ring's columns and annulus (`rows/rings.rs`, `stacking::seconds`) | its unit's class's; the n-well's enclosure and space between a column and the rows beside it (`rings::gap`), and the annulus, at its connected well's figures |
 | Two neighbouring rows' gap (`stacking::least_gap`: `rules_gap`, `active_gap`, `tap_array_gap`) | each figure of a rule between their shapes the larger of the two rows' views' (a row in a well reads its well's n-well figures); how far a row's implant reaches past its diffusion, its own |
 | A new well's space from the last below | the larger of the two connected wells' figures |
 | The wells' drawing (`stacking::wells`, `well_spans`, `stacking::seconds`), and in a mixed frame the tap distance's reading of it (`rows/taps.rs`, `drawing`; `native::least_measured`), annuli included | each connected well's figures, each span at its end rows and each annulus piece at its tap row; across, the largest of the frame's rows in wells |
@@ -2100,18 +2114,24 @@ So a mixed frame holds every bound beyond a neighbour by the one mechanism that
 the lowering already has for one, a passive row's:
 
 1. **`Rows.least` holds the rules between neighbours and the bounds between
-   neighbours alone.** `stacking::least_apart` stacks the rows with no gap
-   stated twice, as it does for a frame with a passive row's bound: once with
-   every bound beyond a neighbour raising a row (`found`), and once with none
-   (`alone`), whose gaps are the leasts. In a mixed frame, the bounds beyond a
+   neighbours alone, whatever the gaps stated.** In a mixed frame,
+   `stacking::least_apart` gives each gap's least as the rows stand with no gap
+   stated and no bound beyond a neighbour raising a row (its `alone`), always: a
+   function of the rows, as `least_measured`'s cache key (`native::least_key`,
+   what the rows are placed of but their gaps) has it. The bounds beyond a
    neighbour are those of the first, second, fourth and fifth kinds between rows
    further apart; the fifth among them is no longer folded into a gap.
-2. **Each bound beyond a neighbour that the leasts don't hold is given whole in
-   `Rows.beyond`**, its reason naming the marker or the wells, by
-   `least_apart`'s own rules: none where no bound raised a row (`found.beyond`
-   false), and none, each gap as placed, where the gaps' floors after the
-   discovery, each gap's stated least or as placed where pinned, hold every
-   bound (`floors_hold`).
+2. **Every bound beyond a neighbour that those leasts don't imply is given whole
+   in `Rows.beyond`**, its reason naming the marker or the wells: each whose two
+   rows, with every gap between them at its least, stand nearer than its least.
+   A mixed frame takes none of the shortcuts by which `least_apart` gives a
+   passive row's bounds: not `floors_hold`, which gives no bound and each gap as
+   placed where the stated gaps' floors hold every bound, which would make the
+   leasts depend on the gaps; nor the gaps as placed where they stand nearer
+   than the leasts, which no rule folded into a gap does in a mixed frame. A
+   bound that the final floors hold is given all the same, and the lowering
+   needs nothing of it there: `Rows::needed` leaves out of the objective's
+   levels each bound that the floors after the discovery hold.
 3. **The lowering holds them as it holds a passive row's**, with no change to
    its code: its discovery and room (`least_gaps.rs`) and its solve
    (`row_places.rs`'s `gap_rows`) add each as a constraint between its two rows'
@@ -2125,15 +2145,16 @@ the lowering already has for one, a passive row's:
    and it draws the solve's rows and the same bands.
 
 In the example, the request holds leasts of 200 and 200 and `beyond`'s bound of
-450 between rows 0 and 2. Gaps pinned at 250 and 200 hold it, and the floors
-hold it, so `least_apart` gives no bound and the leasts as placed. A gap stated
-at least 300 below the middle row leaves the upper gap at its least, 200. With
-no gap stated, the solve may stand the rows at 250 and 200, or 200 and 250, and
-holds 450 between rows 0 and 2 either way. For the wells' space, with rows 0 and
-2 in wells that must stand 600 nm apart and the row outside wells between them
-200 nm from each at least, a placement may stand them at (300, 300) or (400,
-200), and the least placement, from which the tap distance's reaches are
-measured, at (200, 200) ([Wells](#wells-in-a-mixed-frame)).
+450 between rows 0 and 2, whatever the gaps stated. Gaps pinned at 250 and 200
+hold the bound and their floors. A gap stated at least 300 below the middle row
+leaves the upper gap at its least, 200, and the bound, which the floors then
+hold, out of the objective's levels. With no gap stated, the solve may stand the
+rows 250 and 200 apart, or 200 and 250, and holds 450 between rows 0 and 2
+either way. For the wells' space, with rows 0 and 2 in wells that must stand 600
+nm apart and the row outside wells between them 200 nm from each at least, a
+placement may stand them 300 and 300 apart or 400 and 200, and the least
+placement, from which the tap distance's reaches are measured, 200 and 200
+([Wells](#wells-in-a-mixed-frame)).
 
 `Rows.marker_bounds` keeps step 3's meaning and no other: each run's
 contributors' bounds, run by run, by marker name, each marker's runs from the
@@ -2348,21 +2369,29 @@ under every band's marker, so each unit counts what it counts now.
   in the turned coordinates in which it reads them now, the tap above the row
   whichever side it stands on, a ring's column at its left or right as a tap
   above. Every figure that it reads comes of the pair's own two sets of markers,
-  the row's class's and the tap's: the rules between their shapes, the n-well's
-  among them, each figure the larger of the two views', and no connected well's
-  figures, which a third row of the well can raise. To them it adds, for each
-  marker over one of the two and not the other, the band that a run of that one
-  alone would have past it, by the marker's enclosures and the cap's growth of
-  its own shapes as drawn again, and without the least width's growth, kept at
-  the marker's spaces from the other's shapes; and, for a marker over each
-  alone, the two such bands' space. A marker over both gives nothing, though
-  their bands as drawn are of two runs. Nothing of a third row, of another cell,
-  of the routing or of where the drawn bands stand enters it, so it is never
-  more than the rows' stacking of the two as neighbours asks, and can't widen
-  the check's allowance. It is exactly that stacking's where no third row's
-  figure in a shared well and no band's least width binds between the two, and
-  less where one does. A butted tap of the row itself is 0, and a tap of another
-  part reads that part's bands, as now. One function of the rows' crate,
+  the row's class's and the tap's, and none of a connected well's figures, which
+  a third row of the well can raise. The rules between their shapes take each
+  figure at the larger of the two views'. The n-well's take each by the well
+  that the pair alone would stand in: its enclosure of whichever of the two
+  would stand in it, under that one's view, or under the larger of the two views
+  where both would; and its space to the one outside it under the larger of the
+  two views. So a core substrate tap outside the well, whose base view encloses
+  diffusion by more than a marker that lowers the figure does, never widens the
+  allowance of a marked PMOS row beside it. To them it adds, for each marker
+  over one of the two and not the other, the band that a run of that one alone
+  would have past it, by the marker's enclosures and the cap's growth of its own
+  shapes as drawn again, and without the least width's growth, kept at the
+  marker's spaces from the other's shapes; and, for a marker over each alone,
+  the two such bands' space. A marker over both gives nothing, though their
+  bands as drawn are of two runs. Nothing of a third row, of another cell, of
+  the routing or of where the drawn bands stand enters it, so it is never more
+  than the rows' stacking of the two as neighbours asks, and can't widen the
+  check's allowance. It is exactly that stacking's where nothing beyond the pair
+  binds between the two: no third row's figure in their connected well, no bound
+  of the fourth kind that holds a row inside its well span, which the stacking
+  can put between neighbours, and no band's least width. Where one does, it is
+  less. A butted tap of the row itself is 0, and a tap of another part reads
+  that part's bands, as now. One function of the rows' crate,
   `stacking::band_need`, gives a band's bound between two rows' shapes and
   edges; the stacking calls it for the first two kinds, and the sign-off for the
   pair.
@@ -2486,11 +2515,17 @@ each row in turn, and drawn again on the solved gaps (replayed):
 - **Wells' space beyond a neighbour.** Rows 0 and 2 in wells whose space asks
   600 nm between their offsets, a substrate tap row between them, each
   neighbour's least 200 nm: `Rows.least` holds 200 and 200 and `Rows.beyond` the
-  600, which a frame of one class would fold into one gap. Pinned at 300 and 300
-  the gaps are accepted, as at 400 and 200; the tap distance's least placement
-  stands the rows at 200 and 200, its wells 400 apart there, and the reaches
-  measured there hold the rows placed at 300 and 300 and after a solve, as the
-  module measuring them again finds.
+  600, which a frame of one class would fold into one gap, both the same with
+  the gaps stated at least 400 below the middle row and with none stated. Pinned
+  at 300 and 300 the gaps are accepted, as at 400 and 200; the tap distance's
+  least placement stands the rows 200 and 200 apart, its wells 400 apart there,
+  the same for every statement of the gaps; and the reaches measured there hold
+  the rows placed at 300 and 300 and after a solve, as the module measuring them
+  again finds. And a transistor row between two tap rows of its bulk, across
+  which a bound beyond a neighbour that the leasts don't imply lets the gaps
+  beside it be spread either way: one placement stands the row nearer the lower
+  tap row and another nearer the upper, the module reads the nearer at each, and
+  the solve holds the reach measured at the least placement at both.
 - **A run's height.** A run whose rows the frame's stack with no gap stated
   stands further apart than their own rules ask, by a new well's space from a
   well below the run, and whose bottom row a band's bound later raises: the band
@@ -2526,6 +2561,12 @@ each row in turn, and drawn again on the solved gaps (replayed):
   and below it: its columns and taps inside the band, the core rows at its
   outside spaces. A ring around a ring there. A ring around rows of two classes,
   a ring around tap rows alone and a ring around such a ring, each refused.
+  Rings around rings whose annulus shares its well with a PMOS row outside them,
+  with `mark_b`'s n-well figures (its enclosure of taps, its space to taps)
+  binding, both ways round: a `{A, B}` ring with a `{A}` row outside it, and a
+  `{A}` ring with a `{A, B}` row outside it, whose annulus's columns stand from
+  the inner ring's taps by B's figures, the connected well's, where the ring's
+  own view, A's, would stand them nearer.
 - **The lowering.** A request built by hand, as the lowering's tests build them,
   of a mixed frame with a free gap across a change of class: a solve asked to
   narrow the gap stops where its least holds the band's bound between
@@ -2548,10 +2589,14 @@ each row in turn, and drawn again on the solved gaps (replayed):
 - **Sign-off's redraw.** In a mixed frame, the source taps' check draws each row
   and tap row again by its view, and its least distance between a thick row and
   a core tap row is what the stacking asks of the two as neighbours, whatever
-  rows stand between them in the drawing, where no third row's figure in a
-  shared well and no band's least width binds; with `mark_b`'s figure binding
-  through a third row of a shared well, it is less, by that much. Two rows under
-  one marker in two runs give no band's bound.
+  rows stand between them in the drawing, where nothing beyond the pair binds
+  between them; with `mark_b`'s figure binding through a third row of a shared
+  well, or a bound of the fourth kind binding between them, it is less, by that
+  much. A marker that lowers the n-well's enclosure of diffusion (a fixture
+  figure below the base) over a PMOS row, beside a core substrate tap row
+  outside the well: its least distance takes the PMOS row's own enclosure, not
+  the base view's larger one. Two rows under one marker in two runs give no
+  band's bound.
 - **`finish`'s mirror groups.** A mirrored pair of G13's additions of which one
   member alone stands within a band's outside space: the pass proposes both,
   which the test asserts, declines the group, and draws neither.
