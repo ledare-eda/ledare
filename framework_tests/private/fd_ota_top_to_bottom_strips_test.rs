@@ -6,7 +6,7 @@
 //!
 //! - the top cell places `bias` directly (its `vss` rail `ground_b` on the
 //!   shared axis) beside seven `mirror_y`-only subcells (`input`, `loads`,
-//!   `output`, `resistors`, `compensation`, `cmfb`, `cmfb_loads`) aligned on
+//!   `output`, `resistors`, `cmfb`, `cmfb_loads`, `compensation`) aligned on
 //!   one horizontal axis with `align_axes(...)`;
 //! - `Cell.strips` lists those eight frames left to right, with `bias`
 //!   unmirrored (R3) and each of the other seven mirrored top to bottom about
@@ -37,9 +37,9 @@ const EXPECTED_STRIPS: &[(&str, Option<&str>, bool, bool)] = &[
     ("loads", Some("loads_stage"), false, true),
     ("output", Some("output_stage"), false, true),
     ("resistors", Some("resistors_stage"), false, true),
-    ("compensation", Some("compensation_stage"), false, true),
     ("cmfb", Some("cmfb_stage"), false, true),
     ("cmfb_loads", Some("cmfb_loads_stage"), false, true),
+    ("compensation", Some("compensation_stage"), false, true),
 ];
 
 type Square = ((u16, u16), (i64, i64, i64, i64));

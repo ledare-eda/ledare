@@ -14,7 +14,7 @@ target: "fd_ota_top_to_bottom"
 known_violation {
   check: "voltages"
   pdk: "sky130A"
-  why: "Each amplifying phase from the reset, which the slewing activity steps as the stage does, kicks a summing node, inp or inn, below vss through the sampling and feedback capacitors before the loop answers: at the lifetime's highest supply, 1.949 V, to 0.056 V below it at worst (sf, passives hh), and past Ledare's rough estimate of sky130A's |V_GB| for up to 2.9 ns of each 100 ns period, which puts the input pair's gate 2.005 V from its n-well on vdd, 1.03 of the estimate (V_GS's 1.95 V held to the body; SkyWater publishes none), while its |V_GS| stays at most 1.29 V; at 1.8 and 1.62 V it stays within. Where the stage idles the pair's gates already stand 1.852 V from vdd at that supply, so any kick more than 0.6 mV below vss passes the estimate. The excursion is the stage's, not the bench's: only a plate transition of 6 ns or slower keeps it within. Which way to settle it is for the block's design (README.md, \"The summing nodes' excursion\")."
+  why: "Each amplifying phase from the reset, which the slewing activity steps as the stage does, kicks a summing node, inp or inn, below vss through the sampling and feedback capacitors before the loop answers: at the lifetime's highest supply, 1.949 V, to 0.056 V below it at worst (sf, passives hh), and past Ledare's rough estimate of sky130A's |V_GB| for up to 3.09 ns of each 100 ns period, which puts the input pair's gate 2.005 V from its n-well on vdd, 1.03 of the estimate (V_GS's 1.95 V held to the body; SkyWater publishes none), while its |V_GS| stays at most 1.29 V; at 1.8 and 1.62 V it stays within. Where the stage idles the pair's gates already stand 1.852 V from vdd at that supply, so any kick more than 0.6 mV below vss passes the estimate. The excursion is the stage's, not the bench's: only a plate transition of 6 ns or slower keeps it within. Which way to settle it is for the block's design (README.md, \"The summing nodes' excursion\")."
   item { name: "inn: overshoot" at_most: 1.04 }
   item { name: "inp: overshoot" at_most: 1.04 }
 }
@@ -36,9 +36,9 @@ known_violation {
        "sides of every MIM plate within 2.4 um; Ledare has no layout-only "
        "capacitor dummy, so satisfying it takes six tied schematic dummy "
        "capacitors (2 left, 2 right, 1 above, 1 below) of 30.4 x 10.0 um at "
-       "32.8 x 12.4 um pitch, growing the drawn 234.4 x 89.2 um (20,912 um^2) "
-       "layout by +65.6 um (+28 %) in width to about 26,770 um^2 (+28 %, past "
-       "max_area's 26,140 um^2) and placing dummy plates within 2.4 um across "
+       "32.8 x 12.4 um pitch, growing the drawn 235.2 x 92.4 um (21,722 um^2) "
+       "layout by +65.6 um (+28 %) in width to about 27,780 um^2 (+28 %, past "
+       "max_area's 27,153 um^2) and placing dummy plates within 2.4 um across "
        "CCa/CCb's top/bottom straps to outp/outn and RZa/RZb"
   item { name: "CCa/CCb: end_dummies" }
 }
@@ -62,9 +62,9 @@ known_violation {
        "Ledare has no layout-only capacitor dummy, so satisfying it takes ten "
        "tied schematic dummy capacitors (2 left, 2 right, 3 above, 3 below) of "
        "16.4 x 10.5 um at 17.88 x 11.98 um pitch, growing the drawn "
-       "295.0 x 45.8 um (13,504 um^2) layout by +35.8 um (+12 %) in width and "
-       "+24.0 um in compensation_stage height (+22 % cell height to ~56 um) to "
-       "about 18,500 um^2 (+37 %, past max_area's 16,880 um^2) and placing "
+       "295.9 x 47.5 um (14,065 um^2) layout by +35.8 um (+12 %) in width and "
+       "+24.0 um in compensation_stage height (+22 % cell height to ~58 um) to "
+       "about 19,200 um^2 (+37 %, past max_area's 17,581 um^2) and placing "
        "dummy plates within 1.48 um across the live plates' top/bottom straps "
        "to outp/outn and RZa/RZb"
   item { name: "CCa/CCb: end_dummies" }

@@ -6,7 +6,7 @@
     one shared horizontal axis with `align_axes(...)`. The unmirrored `bias` frame holds M8, M9 and
     M10 directly with its `vss` rail `ground_b` on the shared axis, keeping the generator's own fill
     (R3). Each of the seven symmetric frames (`input`, `loads`, `output`, `resistors`,
-    `compensation`, `cmfb`, `cmfb_loads`) holds one `mirror_y`-only subcell (no `|`) mirrored top to
+    `cmfb`, `cmfb_loads`, `compensation`) holds one `mirror_y`-only subcell (no `|`) mirrored top to
     bottom about the shared axis (R2), with differential columns in the subcells and inter-frame
     gaps paired by `mirror_y(columns = {...})` and inter-frame wiring mirrored above and below the
     subcells (R4).
@@ -750,6 +750,36 @@ layout(
                 xb_i_c := column("xb"),
             ],
             rows = [
+                t_xa := track(
+                    wire(
+                        "xa",
+                        xa_i_c,
+                        xa_l_t := via(xa_l_c),
+                        xa_o_t := via(xa_o_c),
+                        xa_r_t := via(xa_r_c),
+                    ),
+                ),
+                t_outp := track(
+                    wire(
+                        "outp",
+                        outp_o_t := via(outp_o_c),
+                        outp_r_t := via(outp_r_c),
+                        outp_cc_t := via(outp_cc_c),
+                        pin = True,
+                    ),
+                ),
+                t_na := track(wire("na", na_r_t := via(na_r_c), na_cc_t := via(na_cc_c))),
+                t_vss_u := track(
+                    wire(
+                        "vss",
+                        vss_pin_u := via(vss_pin),
+                        vss_l1_u := via(vss_l1_c),
+                        vss_o_u := via(vss_o_c),
+                        vss_r_u := via(vss_r_c),
+                        vss_cm1_u := via(vss_cm1_c),
+                        vss_cc_u := via(vss_cc_c),
+                    ),
+                ),
                 t_vss_sh_u := track(
                     wire(
                         "vss",
@@ -759,19 +789,7 @@ layout(
                         vss_o_shu := via(vss_o_c),
                     ),
                 ),
-                t_ibias_u := track(
-                    wire("ibias", ibias_b_u := via(ibias_b), ib_i_c, ib_o_u := via(ib_o_c)),
-                ),
-                t_nbias_u := track(
-                    wire(
-                        "nbias",
-                        nbias_b_u := via(nbias_b),
-                        nb_l_u := via(nb_l_c),
-                        nb_cm_u := via(nb_cm_c),
-                    ),
-                ),
                 t_cmfb_u := track(wire("cmfb", cmfb_i_c, cmfb_cl_u := via(cmfb_cl_c))),
-                t_cm_u := track(wire("cm", cm_r_u := via(cm_r_c), cm_cm_u := via(cm_cm_c))),
                 t_vdd_sh_u := track(
                     wire(
                         "vdd",
@@ -781,24 +799,16 @@ layout(
                         vdd_o_shu := via(vdd_o_c),
                     ),
                 ),
-                t_vss_u := track(
-                    wire(
-                        "vss",
-                        vss_pin_u := via(vss_pin),
-                        vss_l1_u := via(vss_l1_c),
-                        vss_o_u := via(vss_o_c),
-                        vss_r_u := via(vss_r_c),
-                        vss_cc_u := via(vss_cc_c),
-                        vss_cm1_u := via(vss_cm1_c),
-                    ),
+                t_cm_u := track(wire("cm", cm_r_u := via(cm_r_c), cm_cm_u := via(cm_cm_c))),
+                t_ibias_u := track(
+                    wire("ibias", ibias_b_u := via(ibias_b), ib_i_c, ib_o_u := via(ib_o_c)),
                 ),
-                t_xa := track(
+                t_nbias_u := track(
                     wire(
-                        "xa",
-                        xa_i_c,
-                        xa_l_t := via(xa_l_c),
-                        xa_o_t := via(xa_o_c),
-                        xa_r_t := via(xa_r_c),
+                        "nbias",
+                        nbias_b_u := via(nbias_b),
+                        nb_l_u := via(nb_l_c),
+                        nb_cm_u := via(nb_cm_c),
                     ),
                 ),
                 t_vdd_u := track(
@@ -830,37 +840,6 @@ layout(
                         vdd_cl_l := via(vdd_cl_c),
                     ),
                 ),
-                t_xb := track(
-                    wire(
-                        "xb",
-                        xb_i_c,
-                        xb_l_t := via(xb_l_c),
-                        xb_o_t := via(xb_o_c),
-                        xb_r_t := via(xb_r_c),
-                    ),
-                ),
-                t_vss_l := track(
-                    wire(
-                        "vss",
-                        vss_pin_l := via(vss_pin),
-                        vss_l1_l := via(vss_l1_c),
-                        vss_o_l := via(vss_o_c),
-                        vss_r_l := via(vss_r_c),
-                        vss_cc_l := via(vss_cc_c),
-                        vss_cm1_l := via(vss_cm1_c),
-                    ),
-                ),
-                t_vdd_sh_l := track(
-                    wire(
-                        "vdd",
-                        vdd_pin_shl := via(vdd_pin),
-                        vdd_b_shl := via(vdd_b),
-                        vdd_il_c,
-                        vdd_o_shl := via(vdd_o_c),
-                    ),
-                ),
-                t_cm_l := track(wire("cm", cm_r_l := via(cm_r_c), end())),
-                t_cmfb_l := track(wire("cmfb", cmfb_i_c, end())),
                 t_nbias_l := track(
                     wire(
                         "nbias",
@@ -872,6 +851,17 @@ layout(
                 t_ibias_l := track(
                     wire("ibias", ibias_b_l := via(ibias_b), ib_i_c, ib_o_l := via(ib_o_c)),
                 ),
+                t_cm_l := track(wire("cm", cm_r_l := via(cm_r_c), end())),
+                t_vdd_sh_l := track(
+                    wire(
+                        "vdd",
+                        vdd_pin_shl := via(vdd_pin),
+                        vdd_b_shl := via(vdd_b),
+                        vdd_il_c,
+                        vdd_o_shl := via(vdd_o_c),
+                    ),
+                ),
+                t_cmfb_l := track(wire("cmfb", cmfb_i_c, end())),
                 t_vss_sh_l := track(
                     wire(
                         "vss",
@@ -879,6 +869,36 @@ layout(
                         vss_b_shl := via(vss_b),
                         vss_l1_shl := via(vss_l1_c),
                         vss_o_shl := via(vss_o_c),
+                    ),
+                ),
+                t_vss_l := track(
+                    wire(
+                        "vss",
+                        vss_pin_l := via(vss_pin),
+                        vss_l1_l := via(vss_l1_c),
+                        vss_o_l := via(vss_o_c),
+                        vss_r_l := via(vss_r_c),
+                        vss_cm1_l := via(vss_cm1_c),
+                        vss_cc_l := via(vss_cc_c),
+                    ),
+                ),
+                t_nb := track(wire("nb", nb_r_t := via(nb_r_c), nb_cc_t := via(nb_cc_c))),
+                t_outn := track(
+                    wire(
+                        "outn",
+                        outn_o_t := via(outn_o_c),
+                        outn_r_t := via(outn_r_c),
+                        outn_cc_t := via(outn_cc_c),
+                        pin = True,
+                    ),
+                ),
+                t_xb := track(
+                    wire(
+                        "xb",
+                        xb_i_c,
+                        xb_l_t := via(xb_l_c),
+                        xb_o_t := via(xb_o_c),
+                        xb_r_t := via(xb_r_c),
                     ),
                 ),
             ],
@@ -946,15 +966,6 @@ layout(
                 outn_o_c := column("outn", width = 600 if gf180 else None),
             ],
             rows = [
-                t_outp := track(
-                    wire(
-                        "outp",
-                        outp_o_c,
-                        outp_r_t := via(outp_r_c),
-                        outp_cc_t := via(outp_cc_c),
-                        pin = True,
-                    ),
-                ),
                 output_c := cells(
                     output_stage(),
                     above = [
@@ -965,7 +976,12 @@ layout(
                                 contacts(output_c, "xa"),
                                 layer = "m4",
                             ),
-                            wire("outp", contacts(output_c, "outp"), outp_o_c, layer = "m4"),
+                            wire(
+                                "outp",
+                                contacts(output_c, "outp"),
+                                outp_o_p := via(outp_o_c),
+                                layer = "m4",
+                            ),
                         ),
                     ],
                     below = [
@@ -976,18 +992,14 @@ layout(
                                 contacts(output_c, "xb"),
                                 layer = "m4",
                             ),
-                            wire("outn", contacts(output_c, "outn"), outn_o_c, layer = "m4"),
+                            wire(
+                                "outn",
+                                contacts(output_c, "outn"),
+                                outn_o_p := via(outn_o_c),
+                                layer = "m4",
+                            ),
                         ),
                     ],
-                ),
-                t_outn := track(
-                    wire(
-                        "outn",
-                        outn_o_c,
-                        outn_r_t := via(outn_r_c),
-                        outn_cc_t := via(outn_cc_c),
-                        pin = True,
-                    ),
                 ),
             ],
             straps = [
@@ -1058,56 +1070,6 @@ layout(
                     nets = schematic(),
                     columns = {outp_r_c: outn_r_c, xa_r_c: xb_r_c, na_r_c: nb_r_c},
                     axis = res_c,
-                ),
-            ],
-        ),
-        compensation := frame(
-            columns = [
-                na_cc_c := column("na"),
-                nb_cc_c := column("nb"),
-                left_end(comp_c),
-                vss_cc_c := column("vss"),
-                right_end(comp_c),
-                outp_cc_c := column("outp"),
-                outn_cc_c := column("outn"),
-            ],
-            rows = [
-                t_na := track(wire("na", na_r_t := via(na_r_c), na_cc_c)),
-                comp_c := cells(
-                    compensation_stage(),
-                    above = [
-                        t_cc_u := track(
-                            wire("na", na_cc_c, contacts(comp_c, "na"), layer = "m4"),
-                            wire(
-                                "outp",
-                                contacts(comp_c, "outp"),
-                                outp_cc_p := via(outp_cc_c),
-                                layer = "m4",
-                            ),
-                        ),
-                    ],
-                    below = [
-                        t_cc_l := track(
-                            wire("nb", nb_cc_c, contacts(comp_c, "nb"), layer = "m4"),
-                            wire(
-                                "outn",
-                                contacts(comp_c, "outn"),
-                                outn_cc_p := via(outn_cc_c),
-                                layer = "m4",
-                            ),
-                        ),
-                    ],
-                ),
-                t_nb := track(wire("nb", nb_r_t := via(nb_r_c), nb_cc_c)),
-            ],
-            straps = [
-                strap("vss", [contacts(comp_c, "vss"), vss_cc_p := via(vss_cc_c)], layer = "m3"),
-            ],
-            symmetry = [
-                mirror_y(
-                    nets = schematic(),
-                    columns = {na_cc_c: nb_cc_c, outp_cc_c: outn_cc_c},
-                    axis = comp_c,
                 ),
             ],
         ),
@@ -1199,9 +1161,67 @@ layout(
                 ),
             ],
         ),
+        compensation := frame(
+            columns = [
+                na_cc_c := column("na"),
+                nb_cc_c := column("nb"),
+                left_end(comp_c),
+                vss_cc_c := column("vss"),
+                right_end(comp_c),
+                outp_cc_c := column("outp"),
+                outn_cc_c := column("outn"),
+            ],
+            rows = [
+                comp_c := cells(
+                    compensation_stage(),
+                    above = [
+                        t_cc_u := track(
+                            wire(
+                                "na",
+                                na_cc_p := via(na_cc_c),
+                                contacts(comp_c, "na"),
+                                layer = "m4",
+                            ),
+                            wire(
+                                "outp",
+                                contacts(comp_c, "outp"),
+                                outp_cc_p := via(outp_cc_c),
+                                layer = "m4",
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_cc_l := track(
+                            wire(
+                                "nb",
+                                nb_cc_p := via(nb_cc_c),
+                                contacts(comp_c, "nb"),
+                                layer = "m4",
+                            ),
+                            wire(
+                                "outn",
+                                contacts(comp_c, "outn"),
+                                outn_cc_p := via(outn_cc_c),
+                                layer = "m4",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            straps = [
+                strap("vss", [contacts(comp_c, "vss"), vss_cc_p := via(vss_cc_c)], layer = "m3"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = schematic(),
+                    columns = {na_cc_c: nb_cc_c, outp_cc_c: outn_cc_c},
+                    axis = comp_c,
+                ),
+            ],
+        ),
     ],
     statements = [
-        align_axes(ground_b, input, loads, output, resistors, compensation, cmfb, cmfb_loads),
+        align_axes(ground_b, input, loads, output, resistors, cmfb, cmfb_loads, compensation),
         pass_through(input_c, cmfb_c),
         width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
         width(["outp", "outn"], 600 if gf180 else 300, layers = ["m2"]),
@@ -1209,13 +1229,13 @@ layout(
         least_gap(input, loads, 6000),
         least_gap(loads, output, 6000),
         least_gap(output, resistors, 6000),
-        least_gap(resistors, compensation, 6000),
-        least_gap(compensation, cmfb, 6000),
+        least_gap(resistors, cmfb, 6000),
         least_gap(cmfb, cmfb_loads, 6000),
-        above(vss_pin_shu, vss_pin_u),
-        above(vss_pin_u, vss_pin_g),
-        above(vss_pin_g, vss_pin_l),
-        above(vss_pin_l, vss_pin_shl),
+        least_gap(cmfb_loads, compensation, 6000),
+        above(vss_pin_u, vss_pin_shu),
+        above(vss_pin_shu, vss_pin_g),
+        above(vss_pin_g, vss_pin_shl),
+        above(vss_pin_shl, vss_pin_l),
         above(vdd_pin_shu, vdd_pin_u),
         above(vdd_pin_u, vdd_pin_l),
         above(vdd_pin_l, vdd_pin_shl),
@@ -1229,24 +1249,26 @@ layout(
         above(ibias_b_g, ibias_b_l),
         above(nbias_b_u, nbias_b_d),
         above(nbias_b_dn, nbias_b_l),
-        above(vss_l1_shu, vss_l1_u),
-        above(vss_l1_u, vss_l1_p),
-        above(vss_l1_p, vss_l1_l),
-        above(vss_l1_l, vss_l1_shl),
+        above(vss_l1_u, vss_l1_shu),
+        above(vss_l1_shu, vss_l1_p),
+        above(vss_l1_p, vss_l1_shl),
+        above(vss_l1_shl, vss_l1_l),
         above(xa_l_t, xa_l_p),
         above(xb_l_p, xb_l_t),
         above(nb_l_u, nb_l_p),
         above(nb_l_p, nb_l_l),
-        above(vss_o_shu, vss_o_u),
-        above(vss_o_u, vss_o_p),
-        above(vss_o_p, vss_o_l),
-        above(vss_o_l, vss_o_shl),
+        above(vss_o_u, vss_o_shu),
+        above(vss_o_shu, vss_o_p),
+        above(vss_o_p, vss_o_shl),
+        above(vss_o_shl, vss_o_l),
         above(vdd_o_shu, vdd_o_u),
         above(vdd_o_u, vdd_o_p),
         above(vdd_o_p, vdd_o_l),
         above(vdd_o_l, vdd_o_shl),
         above(xa_o_t, xa_o_p),
         above(xb_o_p, xb_o_t),
+        above(outp_o_t, outp_o_p),
+        above(outn_o_p, outn_o_t),
         above(ib_o_u, ib_o_p),
         above(ib_o_p, ib_o_l),
         above(vss_r_u, vss_r_p),
@@ -1259,10 +1281,6 @@ layout(
         above(nb_r_p, nb_r_t),
         above(cm_r_u, cm_r_p),
         above(cm_r_p, cm_r_l),
-        above(outp_cc_t, outp_cc_p),
-        above(outn_cc_p, outn_cc_t),
-        above(vss_cc_u, vss_cc_p),
-        above(vss_cc_p, vss_cc_l),
         above(nb_cm_u, nb_cm_p),
         above(nb_cm_p, nb_cm_l),
         above(vss_cm1_u, vss_cm1_p),
@@ -1273,5 +1291,11 @@ layout(
         above(cmr_cl_p, cmr_cl_pair),
         above(vdd_cl_u, vdd_cl_p),
         above(vdd_cl_p, vdd_cl_l),
+        above(na_cc_t, na_cc_p),
+        above(nb_cc_p, nb_cc_t),
+        above(outp_cc_t, outp_cc_p),
+        above(outn_cc_p, outn_cc_t),
+        above(vss_cc_u, vss_cc_p),
+        above(vss_cc_p, vss_cc_l),
     ],
 )

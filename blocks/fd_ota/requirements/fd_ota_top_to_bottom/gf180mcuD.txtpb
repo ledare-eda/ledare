@@ -13,9 +13,9 @@ common_mode_per_supply { value: 0.5 unit: "1" }
 max_output_3sigma { value: 48.3e-3 unit: "V" }
 max_supply_current { value: 792e-6 unit: "A" }
 
-# No floorplan gives the stage its room: 1.25 times the 20911.8 um^2
-# (234.385 x 89.220 um) that its top-to-bottom framed subcell layout took
+# No floorplan gives the stage its room: 1.25 times the 21722.2 um^2
+# (235.165 x 92.370 um) that its top-to-bottom framed subcell layout took
 # when the limit was set, a quarter more, so that a search pays for the
 # area that it adds, and a change of the layout that makes the cell a
 # little larger passes.
-max_area { value: 26140e-12 unit: "m^2" }
+max_area { value: 27153e-12 unit: "m^2" }
