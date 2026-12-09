@@ -415,10 +415,11 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
 
 /// The tables over the axis `axis`, `over`, as one way to retype the reads
 /// (`check`), where they have two: at the first typing's cases, each
-/// table's first, and at each key of any of them, each table at its case
-/// of the key, or its first where it has none, as a test that sweeps the
-/// axis there doesn't read it; a key that reads every table as an earlier
-/// one does, each case of one unit or the same dependent case, is the
+/// table's first, and at each key of any of them, whether or not a test
+/// sweeps the axis there, as a table means the same at each use, each table
+/// at its case of the key, or its first where it has none, as a test that
+/// sweeps the axis there doesn't read it; a key that reads every table as an
+/// earlier one does, each case of one unit or the same dependent case, is the
 /// earlier's.
 fn tables_dimension(axis: &str, over: &[&TableUnits]) -> Option<Dimension> {
     let read = |indices: &[usize]| -> Vec<CaseUnit> {
@@ -797,27 +798,50 @@ fn column_unit_fault(
     }
 }
 
+/// Where a read stands in a table's case: at the conditions whose value of
+/// `axis`, the table's key, in `1`, is one of `keys`, as the runner reads a
+/// case only where its key's value chooses it.
+#[derive(Clone, Debug, PartialEq)]
+struct Guard {
+    axis: String,
+    keys: Vec<f64>,
+}
+
+/// An axis of the block's own that a formula reads, itself or through the
+/// formulas above it: at every condition, or, read in a table's case, at
+/// those that its guards allow.
+#[derive(Clone, Debug, PartialEq)]
+struct AxisUse {
+    axis: String,
+    guards: Vec<Guard>,
+}
+
 /// A read of an axis of the block's own, `condition()["iin"]`: the axis's
-/// name, the file and the place of the read, and the formula through which
-/// it reads it, where it reads it through one.
+/// name, the file and the place of the read, the formula through which it
+/// reads it, where it reads it through one, and the cases of tables that it
+/// stands in, which a test reads where its conditions reach them alone.
 #[derive(Clone, Debug)]
 struct AxisRead {
     axis: String,
     file: File,
     at: Option<At>,
     via: Option<String>,
-    /// Of a table's key, the table's keys, which a test that reads it
-    /// sweeps the axis to exactly; `via` names the table.
+    /// Of a table's key, the table's keys, among which is each value that
+    /// the axis takes at a test's conditions that reach the read; `via`
+    /// names the table.
     keys: Option<Vec<f64>>,
+    guards: Vec<Guard>,
 }
 
 /// A read of an axis of the block's own by a table's key, which its uses
-/// read through it: the axis, the table's keys and the table.
+/// read through it: the axis, the table's keys, the table, and the cases of
+/// other tables that it stands in.
 #[derive(Clone, Debug)]
 struct TableRead {
     axis: String,
     keys: Vec<f64>,
     table: String,
+    guards: Vec<Guard>,
 }
 
 impl AxisRead {
@@ -917,7 +941,7 @@ enum Kind {
         number: bool,
         process: Option<&'static str>,
         constant: Option<Value>,
-        axes: Vec<String>,
+        axes: Vec<AxisUse>,
         fixed: bool,
         /// The tables that it reads, itself or through formulas above it.
         tables: Vec<TableRead>,
@@ -930,7 +954,7 @@ enum Kind {
     Keyed {
         unit: String,
         process: Option<&'static str>,
-        axes: Vec<String>,
+        axes: Vec<AxisUse>,
         tables: Vec<TableRead>,
     },
     /// A product of conditions.
@@ -973,7 +997,7 @@ struct Named {
     sigma: bool,
     process: Option<&'static str>,
     constant: Option<Value>,
-    axes: Vec<String>,
+    axes: Vec<AxisUse>,
     via: Option<String>,
     fixed: bool,
     /// The tables that it reads, through the formula that it is.
@@ -1886,7 +1910,10 @@ impl Checker<'_> {
             Some(Swept::Typed(units)) => {
                 let unit = self.choice.units.get(name).unwrap_or(&units[0].0);
                 return Ok(Named {
-                    axes: vec![name.to_string()],
+                    axes: vec![AxisUse {
+                        axis: name.to_string(),
+                        guards: Vec::new(),
+                    }],
                     ..Named::figure(unit.clone(), false)
                 });
             }
@@ -1934,13 +1961,14 @@ impl Checker<'_> {
     /// `named`'s reads of axes of the block's own, read at `at` of `file`,
     /// kept for the entry that holds them.
     fn read_axes(&mut self, file: File, at: Option<At>, named: &Named) {
-        for axis in &named.axes {
+        for used in &named.axes {
             self.reads.push(AxisRead {
-                axis: axis.clone(),
+                axis: used.axis.clone(),
                 file,
                 at,
                 via: named.via.clone(),
                 keys: None,
+                guards: used.guards.clone(),
             });
         }
         for table in &named.tables {
@@ -1950,6 +1978,7 @@ impl Checker<'_> {
                 at,
                 via: Some(table.table.clone()),
                 keys: Some(table.keys.clone()),
+                guards: table.guards.clone(),
             });
         }
     }
@@ -2561,10 +2590,10 @@ impl Checker<'_> {
                     // it read through it.
                     let reads = self.take_reads();
                     let tables = table_reads(&reads);
-                    let axes: BTreeSet<String> = reads.into_iter().map(|read| read.axis).collect();
+                    let axes = axis_uses(&reads);
                     match checked {
                         Some(typed) => Kind::Value {
-                            axes: axes.into_iter().collect(),
+                            axes,
                             tables,
                             fixed: typed.fixed,
                             unit: typed.checked.unit().to_string(),
@@ -2680,7 +2709,7 @@ impl Checker<'_> {
             reads.extend(read);
         }
         let tables = table_reads(&reads);
-        let axes: BTreeSet<String> = reads.into_iter().map(|read| read.axis).collect();
+        let axes = axis_uses(&reads);
         if !typed {
             return Kind::Unknown;
         }
@@ -2706,7 +2735,7 @@ impl Checker<'_> {
         Kind::Keyed {
             unit,
             process,
-            axes: axes.into_iter().collect(),
+            axes,
             tables,
         }
     }
@@ -2721,9 +2750,11 @@ impl Checker<'_> {
     /// its unit its first case's, or, as `check` retypes its uses, the
     /// case's that the choice names (`Choice`), of its cases' units, which
     /// it records, each with whether it depends on another choice
-    /// (`TableUnits`), so that a use is typed at every case's unit; and its
-    /// read of the axis, by its keys, which each test that reads it sweeps
-    /// the axis to exactly (`TableRead`).
+    /// (`TableUnits`), so that a use is typed at every case's unit; its
+    /// read of the axis, by its keys, among which is each value that the
+    /// axis takes at a test's conditions that reach it (`TableRead`); and what each
+    /// case reads, in its case (`in_cases`), which a test reads where its
+    /// conditions reach the case alone.
     fn table(&mut self, file: File, index: usize, name: &str, table: &Table) -> Kind {
         const KEY: &str = "a table's key is an axis of the block's own swept in 1, read alone, as condition()[\"output_case\"] of sweep(\"output_case\", q(\"0 1\"), q(\"1 1\"))";
         self.reads.clear();
@@ -2782,6 +2813,8 @@ impl Checker<'_> {
         let mut found: Vec<(f64, String, bool, bool)> = Vec::new();
         let mut dependent: Vec<bool> = Vec::new();
         let mut reads = self.take_reads();
+        // Each case's key and what it reads, which a use reads in its case.
+        let mut in_case: Vec<(f64, Vec<AxisRead>)> = Vec::new();
         let mut process = None;
         let mut typed = axis.is_some();
         let what = |number: bool, unit: &str| {
@@ -2846,13 +2879,14 @@ impl Checker<'_> {
                 read.keys.is_some()
                     || matches!(self.axes.get(&read.axis), Some(Swept::Typed(units)) if units.len() > 1)
             }));
-            reads.extend(read);
+            in_case.push((case.key, read));
         }
-        let mut tables = table_reads(&reads);
-        let mut axes: BTreeSet<String> = reads.into_iter().map(|read| read.axis).collect();
         let (Some(axis), true) = (axis, typed) else {
             return Kind::Unknown;
         };
+        reads.extend(in_cases(&axis, in_case));
+        let mut tables = table_reads(&reads);
+        let mut axes = axis_uses(&reads);
         let chosen = self
             .choice
             .cases
@@ -2876,18 +2910,23 @@ impl Checker<'_> {
                 .map(|((key, unit, _, _), dependent)| (*key, unit.clone(), *dependent))
                 .collect(),
         });
-        axes.insert(axis.clone());
+        axes.push(AxisUse {
+            axis: axis.clone(),
+            guards: Vec::new(),
+        });
+        tidy(&mut axes);
         tables.push(TableRead {
             axis,
             keys: table.cases.iter().map(|case| case.key).collect(),
             table: name.to_string(),
+            guards: Vec::new(),
         });
         Kind::Value {
             unit,
             number,
             process,
             constant: None,
-            axes: axes.into_iter().collect(),
+            axes,
             fixed,
             tables,
         }
@@ -4337,27 +4376,20 @@ impl Checker<'_> {
         if let Some(Err(Some((at, why)))) = &expanded {
             self.error(file, *at, why.clone());
         }
-        // The axes and `points` columns of the block's own that its
-        // conditions assign, each once, where they expand; else none known,
-        // as a diagnostic says why.
-        let (swept, values, from_points) = match expanded {
-            Some(Ok(expanded)) => {
-                let all = expanded.axes();
-                (
-                    Some(self.swept_once(&test.name, &expanded)),
-                    swept_values(&all),
-                    points_assigned(&all),
-                )
-            }
-            _ => (None, BTreeMap::new(), BTreeMap::new()),
+        // The axes and `points` columns of the block's own that every one
+        // of its conditions assigns, each once, and its conditions, where
+        // they expand; else none known, as a diagnostic says why.
+        let (swept, conditions) = match expanded {
+            Some(Ok(expanded)) => (Some(self.swept_once(&test.name, &expanded)), Some(expanded)),
+            _ => (None, None),
         };
         let mut measures = BTreeMap::new();
         for measure in &test.measures {
             let instance = facts.instances.get(&measure.instance.name);
-            if let (Some(instance), Some(swept)) = (instance, &swept) {
-                self.unswept_measure(test, measure, instance, swept);
+            if let (Some(instance), Some(conditions)) = (instance, &conditions) {
+                self.unswept_measure(test, measure, instance, conditions);
                 for read in &instance.axes {
-                    self.table_keys(test, read, &values, &from_points, Some(&*measure.instance));
+                    self.table_keys(test, read, conditions, Some(&*measure.instance));
                 }
             }
             if instance.is_none() {
@@ -4539,18 +4571,9 @@ impl Checker<'_> {
                     None => DerivedKind::Unknown,
                 }
             };
-            if let Some(swept) = &swept {
+            if let Some(conditions) = &conditions {
                 for read in self.take_reads() {
-                    self.table_keys(test, &read, &values, &from_points, None);
-                    if !swept.contains(&read.axis) {
-                        let message = format!(
-                            "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
-                            read.reader(),
-                            test.name,
-                            crate::print::quote(&read.axis)
-                        );
-                        self.error(read.file, read.at, message);
-                    }
+                    self.swept_where_read(test, &read, conditions);
                 }
             }
             derived_facts.push(kind);
@@ -4793,18 +4816,9 @@ impl Checker<'_> {
                     format!("{label} has no limit"),
                 ),
             }
-            if let Some(swept) = &swept {
+            if let Some(conditions) = &conditions {
                 for read in self.take_reads() {
-                    self.table_keys(test, &read, &values, &from_points, None);
-                    if !swept.contains(&read.axis) {
-                        let message = format!(
-                            "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
-                            read.reader(),
-                            test.name,
-                            crate::print::quote(&read.axis)
-                        );
-                        self.error(read.file, read.at, message);
-                    }
+                    self.swept_where_read(test, &read, conditions);
                 }
             }
             // A check before layout leaves a test that reads the drawn
@@ -4839,18 +4853,37 @@ impl Checker<'_> {
         }
     }
 
-    /// That `read`, of `test`, by a table's key, reads it at keys that are
-    /// exactly the values that the test's conditions sweep its axis to,
-    /// `values`, each in `1`, and never a column assigned by `points(...)`,
-    /// `from_points`: a value that it has no case of, or a case of a value
-    /// that it isn't swept to, refused where it is read, or at the measure
-    /// `measured`, whose instance reads it.
+    /// That `read`, of a derived value or an expectation of `test`, whose
+    /// conditions are `conditions`, reads an axis that each condition at
+    /// which it is read assigns, and, of a table's key, values that the
+    /// table has cases of (`table_keys`): each refused where it is read.
+    fn swept_where_read(&mut self, test: &Test, read: &AxisRead, conditions: &Expanded) {
+        self.table_keys(test, read, conditions, None);
+        if lacks(conditions, &allowed(&read.guards), &read.axis) {
+            let message = format!(
+                "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
+                read.reader(),
+                test.name,
+                crate::print::quote(&read.axis)
+            );
+            self.error(read.file, read.at, message);
+        }
+    }
+
+    /// That `read`, of `test`, by a table's key, has a case of each value
+    /// that the test's conditions, `conditions`, sweep its axis to where
+    /// they read it, each in `1`, and is never a column assigned by
+    /// `points(...)` there: a value that it has no case of, or a column,
+    /// refused where it is read, or at the measure `measured`, whose
+    /// instance reads it. A case of a value that the test doesn't sweep the
+    /// axis to is one that the test doesn't read, and so is what that case
+    /// reads: a read in a table's case is held to the conditions that
+    /// choose the case alone.
     fn table_keys(
         &mut self,
         test: &Test,
         read: &AxisRead,
-        values: &BTreeMap<String, Vec<f64>>,
-        from_points: &BTreeMap<String, String>,
+        conditions: &Expanded,
         measured: Option<&crate::model::Reference>,
     ) {
         let Some(keys) = &read.keys else {
@@ -4861,7 +4894,10 @@ impl Checker<'_> {
             Some(measure) => (File::Spec, at(&measure.place)),
             None => (read.file, read.at),
         };
-        if let Some(points_name) = from_points.get(&read.axis) {
+        let Some(reached) = reached(conditions, &allowed(&read.guards), &read.axis) else {
+            return;
+        };
+        if let Some(points_name) = &reached.points {
             self.error(
                 file,
                 place,
@@ -4875,9 +4911,6 @@ impl Checker<'_> {
             );
             return;
         }
-        let Some(swept) = values.get(&read.axis) else {
-            return;
-        };
         let shown = |values: &[f64]| {
             listed(
                 &values
@@ -4886,15 +4919,11 @@ impl Checker<'_> {
                     .collect::<Vec<_>>(),
             )
         };
-        let missing: Vec<f64> = swept
+        let missing: Vec<f64> = reached
+            .values
             .iter()
             .copied()
             .filter(|value| !keys.contains(value))
-            .collect();
-        let extra: Vec<f64> = keys
-            .iter()
-            .copied()
-            .filter(|key| !swept.contains(key))
             .collect();
         if !missing.is_empty() {
             self.error(
@@ -4905,19 +4934,6 @@ impl Checker<'_> {
                     read.axis,
                     shown(&missing),
                     test.name
-                ),
-            );
-        }
-        if !extra.is_empty() {
-            self.error(
-                file,
-                place,
-                format!(
-                    "{table}, a table of {}, has cases of {}, to which test {}'s conditions don't sweep it: a table's keys are exactly its axis's values, {}",
-                    read.axis,
-                    shown(&extra),
-                    test.name,
-                    shown(swept)
                 ),
             );
         }
@@ -4992,19 +5008,22 @@ impl Checker<'_> {
     }
 
     /// That `measure` of `test`, of `instance`, reads no axis of the block's
-    /// own that `swept`, the test's conditions', lacks, through its instance
-    /// in the bench: each refused at the measure, saying where the bench
-    /// reads it, as its instance has no value of it at the test's conditions.
+    /// own that a condition of the test's, `conditions`, at which it reads it
+    /// lacks, through its instance in the bench: each refused at the measure,
+    /// saying where the bench reads it, as its instance has no value of it at
+    /// that condition.
     fn unswept_measure(
         &mut self,
         test: &Test,
         measure: &crate::model::Measure,
         instance: &InstanceFacts,
-        swept: &BTreeSet<String>,
+        conditions: &Expanded,
     ) {
         let mut refused = BTreeSet::new();
         for read in &instance.axes {
-            if swept.contains(&read.axis) || !refused.insert(read.axis.clone()) {
+            if !lacks(conditions, &allowed(&read.guards), &read.axis)
+                || !refused.insert(read.axis.clone())
+            {
                 continue;
             }
             self.error(
@@ -5160,57 +5179,319 @@ fn exponent_reads<'t>(
 }
 
 /// The reads of tables' keys among `reads`, as the formula that reads
-/// them reads them through it (`TableRead`).
+/// them reads them through it (`TableRead`), each under the guards that it
+/// needs (`tidied`).
 fn table_reads(reads: &[AxisRead]) -> Vec<TableRead> {
-    reads
+    let found = reads
         .iter()
         .filter_map(|read| {
             Some(TableRead {
                 axis: read.axis.clone(),
                 keys: read.keys.clone()?,
                 table: read.via.clone()?,
+                guards: read.guards.clone(),
             })
         })
+        .collect();
+    tidied(
+        found,
+        |a, b| a.table == b.table && a.axis == b.axis && a.keys == b.keys,
+        |read| &read.guards,
+        |read, guards| TableRead { guards, ..read },
+    )
+}
+
+/// The axes of the block's own that `reads` read, as the formula that
+/// reads them reads them through it, each where it reads it (`AxisUse`),
+/// sorted by their names, each under the guards that it needs (`tidied`).
+fn axis_uses(reads: &[AxisRead]) -> Vec<AxisUse> {
+    let mut uses: Vec<AxisUse> = reads
+        .iter()
+        .map(|read| AxisUse {
+            axis: read.axis.clone(),
+            guards: read.guards.clone(),
+        })
+        .collect();
+    tidy(&mut uses);
+    uses
+}
+
+/// `uses` sorted by their axes' names, each under the guards that it needs
+/// (`tidied`).
+fn tidy(uses: &mut Vec<AxisUse>) {
+    uses.sort_by(|a, b| a.axis.cmp(&b.axis));
+    *uses = tidied(
+        std::mem::take(uses),
+        |a, b| a.axis == b.axis,
+        |used| &used.guards,
+        |used, guards| AxisUse { guards, ..used },
+    );
+}
+
+/// `items`, reads that a formula keeps, each `same` read under the sets of
+/// guards that it needs, in the order of its first: of two sets of one read,
+/// one that allows every condition that the other allows kept alone (`covers`),
+/// two that differ in one axis's keys alone joined, as their conditions
+/// together are that axis's keys together (`joined`), and the rest kept, each
+/// checked on its own, as a read in the cases of `(mode, profile)` at `(0, 0)`
+/// and at `(1, 1)`, whose join would allow `(0, 1)` and `(1, 0)` too; so that
+/// a formula reads each of a chain of tables over one axis once, not once for
+/// each path through their cases.
+fn tidied<T>(
+    items: Vec<T>,
+    same: impl Fn(&T, &T) -> bool,
+    guards: impl Fn(&T) -> &[Guard],
+    with: impl Fn(T, Vec<Guard>) -> T,
+) -> Vec<T> {
+    let mut kept: Vec<T> = Vec::with_capacity(items.len());
+    for item in items {
+        let mut item = item;
+        // Where the read that joins earlier ones stands: at the first's.
+        let mut place: Option<usize> = None;
+        let mut absorbed = false;
+        'scan: loop {
+            for index in 0..kept.len() {
+                if !same(&kept[index], &item) {
+                    continue;
+                }
+                if covers(guards(&kept[index]), guards(&item)) {
+                    absorbed = true;
+                    break 'scan;
+                }
+                if let Some(both) = joined(guards(&kept[index]), guards(&item)) {
+                    kept.remove(index);
+                    item = with(item, both);
+                    place = Some(place.map_or(index, |earlier| earlier.min(index)));
+                    continue 'scan;
+                }
+            }
+            break;
+        }
+        if !absorbed {
+            let at = place.unwrap_or(kept.len()).min(kept.len());
+            kept.insert(at, item);
+        }
+    }
+    kept
+}
+
+/// `guards`, each axis's once, sorted by its name, and its keys sorted,
+/// with `axis` held to `keys` too: its keys that both allow, where one of
+/// `guards` is of `axis`; none where none is, as a read that stands there
+/// is read at no condition.
+fn narrowed(guards: &[Guard], axis: &str, keys: &[f64]) -> Option<Vec<Guard>> {
+    let mut narrowed = guards.to_vec();
+    match narrowed.binary_search_by(|guard| guard.axis.as_str().cmp(axis)) {
+        Ok(index) => {
+            narrowed[index].keys.retain(|key| keys.contains(key));
+            if narrowed[index].keys.is_empty() {
+                return None;
+            }
+        }
+        Err(index) => {
+            let mut keys = keys.to_vec();
+            keys.sort_by(f64::total_cmp);
+            keys.dedup();
+            narrowed.insert(
+                index,
+                Guard {
+                    axis: axis.to_string(),
+                    keys,
+                },
+            );
+        }
+    }
+    Some(narrowed)
+}
+
+/// Whether `wide` allows every condition that `narrow` does: each of its
+/// guards' axes guarded in `narrow` too, to keys of its own.
+fn covers(wide: &[Guard], narrow: &[Guard]) -> bool {
+    wide.iter().all(|guard| {
+        narrow.iter().any(|other| {
+            other.axis == guard.axis && other.keys.iter().all(|key| guard.keys.contains(key))
+        })
+    })
+}
+
+/// The guards that allow the conditions of `a` and of `b` and no other,
+/// where one allows the other's (`covers`) or they guard the same axes and
+/// differ in one's keys alone; none where they don't.
+fn joined(a: &[Guard], b: &[Guard]) -> Option<Vec<Guard>> {
+    if covers(a, b) {
+        return Some(a.to_vec());
+    }
+    if covers(b, a) {
+        return Some(b.to_vec());
+    }
+    if a.len() != b.len() || a.iter().zip(b).any(|(x, y)| x.axis != y.axis) {
+        return None;
+    }
+    let mut differing = a
+        .iter()
+        .zip(b)
+        .enumerate()
+        .filter(|(_, (x, y))| x.keys != y.keys);
+    let (index, (x, y)) = differing.next()?;
+    if differing.next().is_some() {
+        return None;
+    }
+    let mut keys: Vec<f64> = x.keys.iter().chain(&y.keys).copied().collect();
+    keys.sort_by(f64::total_cmp);
+    keys.dedup();
+    let mut both = a.to_vec();
+    both[index].keys = keys;
+    Some(both)
+}
+
+/// The reads of a table's cases, `cases`, each case's key and what it
+/// reads, as the table's uses read them: each in its case, where the
+/// table's key, `axis`, is the case's key (`Guard`), as the runner reads the
+/// case that the key's value chooses and no other; a read whose guards then
+/// allow no condition, as of a case of another key of a table over the same
+/// axis, left out, as it is read at none.
+fn in_cases(axis: &str, cases: Vec<(f64, Vec<AxisRead>)>) -> Vec<AxisRead> {
+    let mut found: Vec<AxisRead> = Vec::new();
+    for (key, reads) in cases {
+        for read in reads {
+            if let Some(guards) = narrowed(&read.guards, axis, &[key]) {
+                found.push(AxisRead { guards, ..read });
+            }
+        }
+    }
+    found
+}
+
+/// What the guards of a read, `guards`, allow: of each axis that they
+/// name, the values in `1` that its guard allows.
+fn allowed(guards: &[Guard]) -> BTreeMap<&str, Vec<f64>> {
+    guards
+        .iter()
+        .map(|guard| (guard.axis.as_str(), guard.keys.clone()))
         .collect()
 }
 
-/// The values that `axes`, a test's conditions, expanded, sweep each axis
-/// of the block's own to, each in `1` where it is of that dimension, as a
-/// table's key reads it.
-fn swept_values(axes: &[&crate::model::Axis]) -> BTreeMap<String, Vec<f64>> {
-    let mut values: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    for found in axes {
-        if let Some(axis::Kind::Sweep(sweep)) = &found.kind {
-            let numbers = sweep.values.iter().filter_map(|value| {
-                let (value, unit) = expression::written_quantity(value).ok()?;
-                quantity::convert(value, &unit, "1").ok()
-            });
-            // Of a sum, each product's values, each once.
-            let held = values.entry(sweep.name.name.clone()).or_default();
-            for number in numbers {
-                if !held.contains(&number) {
-                    held.push(number);
-                }
-            }
-        }
-    }
-    values
+/// The values in `1` that `sweep` sweeps its axis to, where each converts;
+/// none where one doesn't.
+fn values_in_one(sweep: &crate::model::Sweep) -> Option<Vec<f64>> {
+    let values = values_of_one(sweep);
+    (values.len() == sweep.values.len()).then_some(values)
 }
 
-/// The column names assigned by any `points(...)` axis in `axes`, mapped
-/// to the first `points` axis name that assigns each.
-fn points_assigned(axes: &[&crate::model::Axis]) -> BTreeMap<String, String> {
-    let mut assigned = BTreeMap::new();
-    for found in axes {
-        if let Some(axis::Kind::Points(points)) = &found.kind {
-            for col in &points.columns {
-                assigned
-                    .entry(col.name.clone())
-                    .or_insert_with(|| points.name.name.clone());
+/// Whether `found`, an axis of a test's conditions, has a condition that
+/// `allowed` allows: a sweep of a guarded axis to a value that its guards
+/// allow, or of a value that isn't in `1`, whose read a diagnostic refuses;
+/// any other axis, which no guard names, or a column of `points(...)`,
+/// whose read by a table's key a diagnostic refuses.
+fn allows(found: &crate::model::Axis, allowed: &BTreeMap<&str, Vec<f64>>) -> bool {
+    let Some(axis::Kind::Sweep(sweep)) = &found.kind else {
+        return true;
+    };
+    let Some(keys) = allowed.get(sweep.name.name.as_str()) else {
+        return true;
+    };
+    values_in_one(sweep).is_none_or(|values| values.iter().any(|value| keys.contains(value)))
+}
+
+/// Whether `found`, an axis of a test's conditions, assigns `name`: a
+/// sweep of it, or a column of `points(...)`.
+fn assigns(found: &crate::model::Axis, name: &str) -> bool {
+    match &found.kind {
+        Some(axis::Kind::Sweep(sweep)) => sweep.name.name == name,
+        Some(axis::Kind::Points(points)) => points.columns.iter().any(|col| col.name == name),
+        _ => false,
+    }
+}
+
+/// Whether a condition of `expanded`, a test's conditions, that `allowed`
+/// allows assigns no `name`, as a read of it that stands there has no
+/// value of it: of a sum, whether one of its products has one; of a
+/// product, whether each of its factors does, as a condition of a product
+/// is one of each factor's, each assigning its own axes.
+fn lacks(expanded: &Expanded, allowed: &BTreeMap<&str, Vec<f64>>, name: &str) -> bool {
+    expanded.products.iter().any(|product| {
+        product.iter().all(|factor| match factor {
+            Factor::Axis(found) => allows(found, allowed) && !assigns(found, name),
+            Factor::Sum(sum) => lacks(sum, allowed, name),
+        })
+    })
+}
+
+/// What a table's key that stands where `allowed` allows reads of `name`
+/// at the conditions of `expanded`, a test's conditions, that `allowed`
+/// allows, where one is.
+struct Reached {
+    /// The values in `1` that they sweep `name` to, each once, in their
+    /// order, of those that `allowed` allows of `name` itself.
+    values: Vec<f64>,
+    /// The first `points(...)` axis whose column assigns `name` there.
+    points: Option<String>,
+}
+
+/// What a table's key of `name` that stands where `allowed` allows reads
+/// at the conditions of `expanded`, a test's conditions (`Reached`); none
+/// where no condition is allowed, as such a read is read at none: of a
+/// sum, its products' that are; of a product whose every factor has a
+/// condition that is, theirs, as a condition of a product is one of each
+/// factor's.
+fn reached(expanded: &Expanded, allowed: &BTreeMap<&str, Vec<f64>>, name: &str) -> Option<Reached> {
+    let mut found: Option<Reached> = None;
+    'products: for product in &expanded.products {
+        let mut values: Vec<f64> = Vec::new();
+        let mut points: Option<String> = None;
+        for factor in product {
+            match factor {
+                Factor::Axis(each) => {
+                    if !allows(each, allowed) {
+                        continue 'products;
+                    }
+                    match &each.kind {
+                        Some(axis::Kind::Sweep(sweep)) if sweep.name.name == name => {
+                            values.extend(values_of_one(sweep));
+                        }
+                        Some(axis::Kind::Points(assigned))
+                            if assigned.columns.iter().any(|col| col.name == name) =>
+                        {
+                            points = points.or_else(|| Some(assigned.name.name.clone()));
+                        }
+                        _ => {}
+                    }
+                }
+                Factor::Sum(sum) => match reached(sum, allowed, name) {
+                    Some(more) => {
+                        values.extend(more.values);
+                        points = points.or(more.points);
+                    }
+                    None => continue 'products,
+                },
             }
         }
+        let held = found.get_or_insert(Reached {
+            values: Vec::new(),
+            points: None,
+        });
+        for value in values {
+            let kept = allowed.get(name).is_none_or(|keys| keys.contains(&value));
+            if kept && !held.values.contains(&value) {
+                held.values.push(value);
+            }
+        }
+        held.points = held.points.take().or(points);
     }
-    assigned
+    found
+}
+
+/// The values in `1` that `sweep` sweeps its axis to, of those that
+/// convert, in their order.
+fn values_of_one(sweep: &crate::model::Sweep) -> Vec<f64> {
+    sweep
+        .values
+        .iter()
+        .filter_map(|value| {
+            let (value, unit) = expression::written_quantity(value).ok()?;
+            quantity::convert(value, &unit, "1").ok()
+        })
+        .collect()
 }
 
 fn kind(element: &Element) -> Option<ElementKind> {

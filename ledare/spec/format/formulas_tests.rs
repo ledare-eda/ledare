@@ -919,12 +919,17 @@ fn tabled(table: &str, values: &str) -> String {
 fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
     let table = "{0: r().max_offset, 1: r().max_offset / 2}[condition()[\"case\"]]";
     let both = "q(\"0 1\"), q(\"1 1\")";
-    assert_eq!(
-        diagnostics(BENCH, &tabled(table, both)),
-        Vec::<String>::new()
-    );
+    // A test that sweeps the axis to some of its keys reads their cases
+    // alone, and leaves the others unread.
+    for values in [both, "q(\"0 1\")", "q(\"1 1\")"] {
+        assert_eq!(
+            diagnostics(BENCH, &tabled(table, values)),
+            Vec::<String>::new(),
+            "{values}"
+        );
+    }
     for (table, values, why) in [
-        // Its keys are exactly the swept values, with no default.
+        // It has a case of each swept value, with no default.
         (
             table,
             "q(\"0 1\"), q(\"1 1\"), q(\"2 1\")",
@@ -932,8 +937,8 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
         ),
         (
             table,
-            "q(\"0 1\")",
-            "spec:25:69: limit, a table of case, has cases of 1, to which test response's conditions don't sweep it: a table's keys are exactly its axis's values, 0",
+            "q(\"1 1\"), q(\"2 1\"), q(\"3 1\")",
+            "spec:25:69: limit, a table of case, has no case of 2 and 3, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default",
         ),
         // Its key is an axis of the block's own, in 1, that a test sweeps.
         (
@@ -1029,8 +1034,12 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
     assert_eq!(diagnostics(&bench, &measured(both)), Vec::<String>::new());
     assert_eq!(
         diagnostics(&bench, &measured("q(\"1 1\")")),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        diagnostics(&bench, &measured("q(\"1 1\"), q(\"2 1\")")),
         [
-            "spec:8:98: held, a table of case, has cases of 0, to which test response's conditions don't sweep it: a table's keys are exactly its axis's values, 1"
+            "spec:8:98: held, a table of case, has no case of 2, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default"
         ]
     );
     // It prints as its file writes it, whole keys without a point, broken
@@ -1079,6 +1088,264 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
         [
             "a table has a case for each value of its axis, at least one, as {0: lowest, 1: middle}[condition()[\"output_case\"]]: it is empty"
         ]
+    );
+}
+
+#[test]
+fn a_test_reads_a_table_at_some_of_its_cases() {
+    // The bench's table, which the swing's instance reads, and the response
+    // test, which measures it at `conditions` alone.
+    let read = |table: &str, conditions: &str| {
+        let bench = bench_of(
+            &format!("{table}\n\n"),
+            &[(
+                "biased, level = condition().vdd / 2",
+                "biased, level = condition().vdd * (1 + chosen) / 4",
+            )],
+        );
+        let spec = spec_of(
+            "",
+            &[
+                (
+                    "corners(\"tt\", \"ss\") * temperatures(-40, 125) * supplies(0.9, 1.1) * passive_corners(),",
+                    &format!("{conditions},"),
+                ),
+                (
+                    "levels := bench().levels]",
+                    "levels := bench().levels, swing := bench().swing]",
+                ),
+            ],
+        );
+        diagnostics(&bench, &spec)
+    };
+    // A table of two cases, which a test sweeps to one of.
+    let two = "chosen = {0: 0, 1: 1}[condition()[\"k\"]]";
+    assert_eq!(read(two, "sweep(\"k\", q(\"1 1\"))"), Vec::<String>::new());
+    // A bit of a code of eight, at the top code alone, at four of them, and
+    // at some of them in each product of a sum.
+    let bit = "chosen = {0: 0, 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 1, 7: 1}[condition()[\"code\"]]";
+    for conditions in [
+        "sweep(\"code\", q(\"7 1\"))",
+        "sweep(\"code\", q(\"3 1\"), q(\"4 1\"), q(\"5 1\"), q(\"7 1\"))",
+        "corners(\"tt\") * sweep(\"code\", q(\"3 1\"), q(\"4 1\")) + corners(\"ss\") * sweep(\"code\", q(\"7 1\"))",
+    ] {
+        assert_eq!(read(bit, conditions), Vec::<String>::new(), "{conditions}");
+    }
+    // A value that it has no case of is refused all the same, at the
+    // measure whose instance reads it, of a sum where any of its products
+    // sweeps it there.
+    for conditions in [
+        "sweep(\"code\", q(\"7 1\"), q(\"8 1\"))",
+        "corners(\"tt\") * sweep(\"code\", q(\"3 1\")) + corners(\"ss\") * sweep(\"code\", q(\"8 1\"))",
+    ] {
+        assert_eq!(
+            read(bit, conditions),
+            [
+                "spec:8:98: chosen, a table of code, has no case of 8, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default"
+            ],
+            "{conditions}"
+        );
+    }
+}
+
+/// A spec of `formulas` and `tests`, of a bench that measures nothing, each
+/// test reading `bias`, at `conditions`.
+fn calibrated(formulas: &str, tests: &[(&str, &str)]) -> Vec<String> {
+    let tests: String = tests
+        .iter()
+        .map(|(name, conditions)| {
+            format!(
+                "        \"{name}\": test(\n            conditions = {conditions},\n            expect = [at_most(bias, q(\"2 V\"), label = \"value\")],\n        ),\n"
+            )
+        })
+        .collect();
+    let spec = format!(
+        "{formulas}\nspec(\n    no_dc_state = \"probe\",\n    no_activity = \"probe\",\n    no_steering = \"probe\",\n    tests = {{\n{tests}    }},\n)\n"
+    );
+    diagnostics("bench(measurements = {})\n", &spec)
+}
+
+#[test]
+fn a_test_reads_what_a_tables_case_reads_where_it_reaches_the_case() {
+    // The trimmed case reads trim, which the calibration alone sweeps: a
+    // test whose conditions don't reach the case doesn't read it.
+    let bias = "bias = {0: q(\"100 mV\"), 1: condition()[\"trim\"]}[condition()[\"mode\"]]\n";
+    let normal = "sweep(\"mode\", q(\"0 1\"))";
+    let calibration = "sweep(\"mode\", q(\"1 1\")) * sweep(\"trim\", q(\"80 mV\"), q(\"120 mV\"))";
+    assert_eq!(
+        calibrated(bias, &[("normal", normal), ("calibration", calibration)]),
+        Vec::<String>::new()
+    );
+    // Both modes as products of one test, of which the calibration's alone
+    // reaches the case.
+    assert_eq!(
+        calibrated(bias, &[("both", &format!("{normal} + {calibration}"))]),
+        Vec::<String>::new()
+    );
+    // A condition that reaches the case and doesn't sweep trim is refused,
+    // of a test alone or of a product of a sum.
+    let refused = |test: &str| {
+        [format!(
+            "spec:10:31: bias, which reads condition()[\"trim\"], reads an axis of the block's own that test {test}'s conditions don't sweep, which they do as sweep(\"trim\", ...)"
+        )]
+    };
+    assert_eq!(
+        calibrated(
+            bias,
+            &[
+                ("normal", "sweep(\"mode\", q(\"0 1\"), q(\"1 1\"))"),
+                ("calibration", calibration)
+            ]
+        ),
+        refused("normal")
+    );
+    assert_eq!(
+        calibrated(
+            bias,
+            &[(
+                "both",
+                &format!("{calibration} + corners(\"ss\") * sweep(\"mode\", q(\"1 1\"))")
+            )]
+        ),
+        refused("both")
+    );
+    // A table in the case, whose keys are held to the trim codes of the
+    // conditions that reach the case alone.
+    let nested = "trim_bias = {0: q(\"80 mV\"), 1: q(\"120 mV\")}[condition()[\"trim_code\"]]\nbias = {0: q(\"100 mV\"), 1: trim_bias}[condition()[\"mode\"]]\n";
+    let trimmed = "sweep(\"mode\", q(\"1 1\")) * sweep(\"trim_code\", q(\"0 1\"), q(\"1 1\"))";
+    assert_eq!(
+        calibrated(
+            nested,
+            &[
+                (
+                    "normal",
+                    "sweep(\"mode\", q(\"0 1\")) * sweep(\"trim_code\", q(\"2 1\"))"
+                ),
+                ("calibration", trimmed)
+            ]
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        calibrated(
+            nested,
+            &[
+                (
+                    "normal",
+                    "sweep(\"mode\", q(\"1 1\")) * sweep(\"trim_code\", q(\"2 1\"))"
+                ),
+                ("calibration", trimmed)
+            ]
+        ),
+        [
+            "spec:11:31: trim_bias, a table of trim_code, has no case of 2, to which test normal's conditions sweep it: a table has a case of each value of its axis, and no default"
+        ]
+    );
+    // A bench's table, which an instance reads, held at the measure to the
+    // conditions of the test that reach its case alone.
+    let bench = bench_of(
+        "held = {0: condition().vdd / 2, 1: condition()[\"trim\"]}[condition()[\"mode\"]]\n\n",
+        &[(
+            "biased, level = condition().vdd / 2",
+            "biased, level = held",
+        )],
+    );
+    let measured = |conditions: &str| {
+        let spec = spec_of(
+            "",
+            &[
+                (
+                    "corners(\"tt\", \"ss\") * temperatures(-40, 125) * supplies(0.9, 1.1) * passive_corners(),",
+                    &format!("{conditions},"),
+                ),
+                (
+                    "levels := bench().levels]",
+                    "levels := bench().levels, swing := bench().swing]",
+                ),
+            ],
+        );
+        diagnostics(&bench, &spec)
+    };
+    let trimmed = "corners(\"ss\") * sweep(\"mode\", q(\"1 1\")) * sweep(\"trim\", q(\"0.4 V\"), q(\"0.6 V\"))";
+    assert_eq!(
+        measured(&format!(
+            "corners(\"tt\") * sweep(\"mode\", q(\"0 1\")) + {trimmed}"
+        )),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        measured(&format!(
+            "corners(\"tt\") * sweep(\"mode\", q(\"1 1\")) + {trimmed}"
+        )),
+        [
+            "spec:8:98: test response measures bench().swing, which reads held, which reads condition()[\"trim\"], at the bench's 61:39, and its conditions don't sweep trim: sweep it in them, as sweep(\"trim\", ...), or measure an instance that reads none"
+        ]
+    );
+}
+
+#[test]
+fn a_column_of_points_is_refused_as_a_key_where_its_conditions_reach_the_table() {
+    // The trim codes' table, in the trimmed case alone, and a normal mode
+    // whose conditions assign trim_code as a column of points.
+    let nested = "trim_bias = {0: q(\"80 mV\"), 1: q(\"120 mV\")}[condition()[\"trim_code\"]]\nbias = {0: q(\"100 mV\"), 1: trim_bias}[condition()[\"mode\"]]\n";
+    let pointed = |mode: &str| {
+        format!(
+            "sweep(\"mode\", q(\"{mode} 1\")) * points(\"transition\", columns = [\"trim_code\", \"after\"], rows = [[q(\"2 1\"), q(\"3 1\")]])"
+        )
+    };
+    let trimmed = "sweep(\"mode\", q(\"1 1\")) * sweep(\"trim_code\", q(\"0 1\"))";
+    // A condition that doesn't reach the table, of a test of its own or of a
+    // product of a sum.
+    assert_eq!(
+        calibrated(nested, &[("normal", &pointed("0")), ("trimmed", trimmed)]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        calibrated(
+            nested,
+            &[("both", &format!("{} + {trimmed}", pointed("0")))]
+        ),
+        Vec::<String>::new()
+    );
+    // One that reaches it is refused.
+    assert_eq!(
+        calibrated(
+            nested,
+            &[("both", &format!("{} + {trimmed}", pointed("1")))]
+        ),
+        [
+            "spec:11:31: trim_bias, a table of trim_code, is read by test both, whose conditions assign trim_code as a column of points(\"transition\", ...): a table's key is an axis swept with sweep(...), not a column of points"
+        ]
+    );
+}
+
+#[test]
+fn a_chain_of_tables_over_one_axis_reads_each_once() {
+    // Each stage a table over mode of two formulas of the stage before it:
+    // a read through the chain stands in a case of each stage, and the
+    // checker keeps it once for all of them, not once for each of the
+    // chain's 2^16 paths through their cases, which it took over 30 s of an
+    // optimized build to check.
+    let mut formulas = String::from("stage_0 = condition()[\"trim\"]\n");
+    for stage in 1..=16 {
+        let before = stage - 1;
+        formulas.push_str(&format!(
+            "low_{stage} = stage_{before} + q(\"1 mV\")\nhigh_{stage} = stage_{before} + q(\"2 mV\")\nstage_{stage} = {{0: low_{stage}, 1: high_{stage}}}[condition()[\"mode\"]]\n"
+        ));
+    }
+    let tests = "        \"probe\": test(\n            conditions = sweep(\"mode\", q(\"0 1\"), q(\"1 1\")) * sweep(\"trim\", q(\"80 mV\")),\n            expect = [at_most(stage_16, q(\"2 V\"), label = \"value\")],\n        ),\n";
+    let spec = format!(
+        "{formulas}\nspec(\n    no_dc_state = \"probe\",\n    no_activity = \"probe\",\n    no_steering = \"probe\",\n    tests = {{\n{tests}    }},\n)\n"
+    );
+    let started = std::time::Instant::now();
+    assert_eq!(
+        diagnostics("bench(measurements = {})\n", &spec),
+        Vec::<String>::new()
+    );
+    let took = started.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(10),
+        "the chain took {took:?}"
     );
 }
 

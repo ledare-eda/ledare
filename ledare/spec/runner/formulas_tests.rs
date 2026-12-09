@@ -392,6 +392,19 @@ fn a_table_reads_the_case_of_its_axis_value_at_each_condition() {
         error.contains("limit has no case of 2, its key's value here: its keys are 0, 1"),
         "{error}"
     );
+    // A test that sweeps the axis to one of its keys checks, and reads that
+    // case alone.
+    let one = spec.replace(
+        "sweep(\"case\", q(\"0 1\"), q(\"1 1\"))",
+        "sweep(\"case\", q(\"1 1\"))",
+    );
+    assert_ne!(one, spec);
+    let found = recorded(&one, &[at(1.0)]).expect("the spec checks");
+    let measurement = &found[0].measurements[0];
+    assert_eq!(
+        (measurement.value, measurement.unit.as_str()),
+        (vdd * 2.0, "V")
+    );
 }
 
 #[test]

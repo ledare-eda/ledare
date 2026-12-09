@@ -181,14 +181,24 @@ spec(
   ([stick_format.md, Tables](stick_format.md#tables)):
   `outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`.
   Its key is an axis swept with `sweep(...)` in `1`, read alone, never a column
-  of `points(...)`; its keys are number literals, the axis's values in `1`,
-  exactly those to which each test that reads it sweeps the axis, each once, and
-  there is no default; its values are expressions all numbers or all quantities,
-  each two of one dimension and one kind, as an axis's units are, so that `dB`
-  stands beside no `V/V` or `W/W`, and a use reads the one that the condition
-  chooses, typed at each case's unit, as a read of an axis is at each of its
-  units: a table of a case in `V` and one in `yV` can't be raised to the 20th
-  power. An axis's value is read as an index nowhere else: there is no
+  of `points(...)`; its keys are number literals, the axis's values in `1`, each
+  once, and there is no default: a test that reads it, through a formula, an
+  instance that it measures or an expectation, is refused at a value of the axis
+  that the table has no case of at a condition that reaches the table, which is
+  every condition of the test where it reads the table outright, and those that
+  choose the case where another table's case reads it. A table may have cases of
+  other values, which no such condition reads, so a block states its mapping
+  once, `bit2 = {0: 0, 1: 0, ..., 7: 1}[condition()["code"]]`, and a test sweeps
+  the codes that it needs, its top one alone or four of eight. Its values are
+  expressions all numbers or all quantities, each two of one dimension and one
+  kind, as an axis's units are, so that `dB` stands beside no `V/V` or `W/W`,
+  and a use reads the one that the condition chooses, typed at each case's unit,
+  whether or not its test reaches the case, as a read of an axis is at each of
+  its units: a table of a case in `V` and one in `yV` can't be raised to the
+  20th power. What a case reads is read where its case is chosen alone: a test
+  sweeps an axis that a case reads where its conditions reach the case, and a
+  table that a case reads has a case of each value that its axis takes at those
+  conditions. An axis's value is read as an index nowhere else: there is no
   `int(...)`.
 - A spec's formula may be a dict by key, which weighs each element of a
   collection by its own key's value, as pandas multiplies two Series aligned by
@@ -1153,8 +1163,9 @@ in its written unit, with no record of the table's axis name.
   the same name through `sweep(...)` and `points(...)`, or through two
   `points(...)`, is refused.
 - A column of `points(...)` does not choose a table of cases: a table's key is
-  an axis swept with `sweep(...)` in `1`. Use `points(...)` where each point's
-  values are quantities written in place (such as the current DAC's
+  an axis swept with `sweep(...)` in `1`, and a test whose conditions assign the
+  key as a column where they reach the table is refused. Use `points(...)` where
+  each point's values are quantities written in place (such as the current DAC's
   `transition`), and a table of cases where a case's values are computed
   formulas (such as its `output_case`, whose levels compute from `r()` and
   `condition().vdd`).
