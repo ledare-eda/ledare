@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use estimates::Resting;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
 use measurement_rust_proto::ledare::{
-    CollectionReduction, Condition, Limit, Measurement, ReductionKind,
+    CollectionReduction, Condition, Group, Limit, Measurement, ReductionKind,
 };
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
@@ -166,16 +166,34 @@ pub fn describe_limit(limit: &Limit) -> String {
 /// iin=2e-05 A", its swept dimensions each in its recorded unit, no unit of
 /// a number's, with its passive corner where it isn't the typical one, and
 /// its Monte Carlo sample's number, if any; refused where its temperature
-/// or its supply lacks its value or its unit, or doesn't convert.
+/// or its supply lacks its value or its unit, or doesn't convert. A group's
+/// condition of a reduction over conditions lacks the axes that it
+/// collapsed, of which its corner, its temperature and its supply are said
+/// after the rest, "ss, vdd 1.62 V, over temperature", "over corner,
+/// temperature and supply".
 pub fn describe_condition(condition: &Condition) -> Result<String, Fault> {
-    let mut parts = vec![condition.corner.clone()];
+    let mut parts = Vec::new();
+    let mut over = Vec::new();
+    if condition.corner.is_empty() {
+        over.push("corner");
+    } else {
+        parts.push(condition.corner.clone());
+    }
     if !condition.passive_corner.is_empty() {
         parts.push(format!("passives {}", condition.passive_corner));
     }
-    let temperature = quantity::value_in(&condition.temperature, "degC")?;
-    let vdd = quantity::value_in(&condition.vdd, "V")?;
-    parts.push(format!("{} °C", format_g(temperature)));
-    parts.push(format!("vdd {} V", format_general(vdd, 4)));
+    if condition.temperature.is_set() {
+        let temperature = quantity::value_in(&condition.temperature, "degC")?;
+        parts.push(format!("{} °C", format_g(temperature)));
+    } else {
+        over.push("temperature");
+    }
+    if condition.vdd.is_set() {
+        let vdd = quantity::value_in(&condition.vdd, "V")?;
+        parts.push(format!("vdd {} V", format_general(vdd, 4)));
+    } else {
+        over.push("supply");
+    }
     for swept in &condition.swept {
         let quantity = &*swept.quantity;
         let value = format_g(quantity.value.unwrap_or(0.0));
@@ -184,6 +202,67 @@ pub fn describe_condition(condition: &Condition) -> Result<String, Fault> {
     }
     if condition.sample != 0 {
         parts.push(format!("sample {}", condition.sample));
+    }
+    match over.as_slice() {
+        [] => {}
+        [one] => parts.push(format!("over {one}")),
+        [rest @ .., last] => parts.push(format!("over {} and {last}", rest.join(", "))),
+    }
+    Ok(parts.join(", "))
+}
+
+/// A group's condition of a reduction over conditions, `condition`, as its
+/// record `group` says it: the axes that it keeps, by their values, as
+/// `describe_condition` writes them, then every axis that its reductions
+/// collapse, "ss, vdd 1.98 V, over temperature", "over input", the
+/// condition's own first; and nothing of the nominal values of the axes
+/// that its test doesn't state, which every condition of the test has.
+pub fn describe_group_condition(condition: &Condition, group: &Group) -> Result<String, Fault> {
+    let mut parts = Vec::new();
+    let mut swept = false;
+    for axis in &group.kept {
+        match axis.as_str() {
+            "corner" => parts.push(condition.corner.clone()),
+            "passive_corner" => parts.push(format!("passives {}", condition.passive_corner)),
+            "temperature" => {
+                let temperature = quantity::value_in(&condition.temperature, "degC")?;
+                parts.push(format!("{} °C", format_g(temperature)));
+            }
+            "supply" => {
+                let vdd = quantity::value_in(&condition.vdd, "V")?;
+                parts.push(format!("vdd {} V", format_general(vdd, 4)));
+            }
+            // The block's own axes that it keeps are its condition's swept
+            // values alone, a table of points' each column.
+            _ => swept = true,
+        }
+    }
+    if swept {
+        for named in &condition.swept {
+            let quantity = &*named.quantity;
+            let value = format_g(quantity.value.unwrap_or(0.0));
+            let unit = quantity.unit.as_deref().unwrap_or_default();
+            parts.push(format!("{}={}", named.name, joined(value, unit)));
+        }
+    }
+    let own = ["corner", "passive_corner", "temperature", "supply"];
+    let mut collapsed: Vec<&str> = Vec::new();
+    for reduction in &group.reductions {
+        for axis in &reduction.over {
+            if !collapsed.contains(&axis.as_str()) {
+                collapsed.push(axis);
+            }
+        }
+    }
+    collapsed.sort_by_key(|axis| own.iter().position(|o| o == axis).unwrap_or(own.len()));
+    let collapsed: Vec<String> = collapsed
+        .iter()
+        .map(|axis| axis.replace('_', " "))
+        .collect();
+    match collapsed.as_slice() {
+        [] => {}
+        [one] => parts.push(format!("over {one}")),
+        [rest @ .., last] => parts.push(format!("over {} and {last}", rest.join(", "))),
     }
     Ok(parts.join(", "))
 }
@@ -904,11 +983,24 @@ fn place(test: &str, condition: Option<&Condition>) -> Result<String, Fault> {
     })
 }
 
-/// A failed measurement, with its condition, value and limit.
+/// A failed measurement, with its condition, value and limit: of a
+/// group's, its condition as its group's record says it
+/// (`describe_group_condition`).
 fn failed(measurement: &Measurement) -> Result<String, Fault> {
+    let place = match (
+        measurement.condition.as_option(),
+        measurement.group.as_option(),
+    ) {
+        (Some(condition), Some(group)) => format!(
+            "{} [{}]",
+            measurement.test,
+            describe_group_condition(condition, group)?
+        ),
+        (condition, _) => place(&measurement.test, condition)?,
+    };
     Ok(format!(
         "{} {} = {}, limit {}",
-        place(&measurement.test, measurement.condition.as_option())?,
+        place,
         measurement.label,
         describe_value(measurement),
         describe_limit(&measurement.limit)
@@ -948,6 +1040,18 @@ pub fn failures(report: &SpecReport) -> Result<Vec<String>, Fault> {
 /// `test_`, and its label, "delay: energy".
 pub fn item(test: &str, label: &str) -> String {
     format!("{}: {label}", test.strip_prefix("test_").unwrap_or(test))
+}
+
+/// What `summary`'s evaluations are of, the noun that counts them: of an
+/// expectation held at groups of its test's conditions, whose worst is a
+/// group's, as every evaluation of its label is (the checker holds a label
+/// to one kind), its groups; else its conditions.
+fn evaluated(summary: &ExpectationSummary) -> &'static str {
+    if summary.worst.group.is_set() {
+        "group"
+    } else {
+        "condition"
+    }
 }
 
 /// What fails `report`, a check's merged and summarized, by the
@@ -990,11 +1094,12 @@ pub fn problems(
             .filter(|s| after && !s.passed && !listed.contains_key(&key(&s.test, &s.label)))
             .map(|s| {
                 format!(
-                    "{} falls short at {} of {} condition(s), which the target's exceptions file \
+                    "{} falls short at {} of {} {}(s), which the target's exceptions file \
                      doesn't list for {POSTLAYOUT} on {}",
                     item(&s.test, &s.label),
                     s.failures,
                     s.evaluations,
+                    evaluated(s),
                     report.pdk
                 )
             }),
@@ -1032,9 +1137,9 @@ pub fn problems(
                 ));
             }
             Some(summary) if summary.passed => found.push(format!(
-                "{lists}, which meets its limit at all its {} condition(s): remove it from the \
-                 list",
-                summary.evaluations
+                "{lists}, which meets its limit at all its {} {}(s): remove it from the list",
+                summary.evaluations,
+                evaluated(summary)
             )),
             Some(_) => {}
         }
@@ -1096,12 +1201,17 @@ pub fn print_summary(
             .get(&(summary.test.clone(), summary.label.clone()))
             .map(|why| format!("; known: {why}"))
             .unwrap_or_default();
-        let conditions = match subset_full.get(summary.test.as_str()) {
-            Some(&full) => format!("{}/{full}", summary.evaluations),
-            None => summary.evaluations.to_string(),
+        // Of a label held at groups, its groups, each whole after layout,
+        // as the subset's line says the conditions that it ran; else its
+        // conditions, of a subset of the conditions that it ran.
+        let counted = match (evaluated(summary), subset_full.get(summary.test.as_str())) {
+            ("group", _) if summary.evaluations == 1 => "1 group".to_owned(),
+            ("group", _) => format!("{} groups", summary.evaluations),
+            (_, Some(&full)) => format!("{}/{full} conditions", summary.evaluations),
+            (_, None) => format!("{} conditions", summary.evaluations),
         };
         out(format!(
-            "  {status} {}/{}: worst {} ({}, margin {}) over {conditions} conditions{known}",
+            "  {status} {}/{}: worst {} ({}, margin {}) over {counted}{known}",
             summary.test,
             summary.label,
             describe_value(worst),

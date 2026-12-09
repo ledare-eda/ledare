@@ -36,17 +36,24 @@ use expectations::several::{
 use expectations::statistics::{builtin_sum, mean, samples, sigma};
 use expectations::values::Given;
 use holds_rust_proto::ledare::Holds;
-use measurement_rust_proto::ledare::{CollectionReduction, Measurement, ReductionKind};
+use measurement_rust_proto::ledare::{
+    CollectionReduction, Condition as RecordedCondition, ConditionMember, ConditionReduction,
+    Group, Measurement, NamedQuantity, ReductionKind,
+};
 use quantity::evaluator::{Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite};
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
+use spec_format::axes::{self, TestAxes};
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
-use spec_format::model::{Derived, Expectation, Expression, Place, Test, expectation, measure};
+use spec_format::model::{
+    AxisNames, Derived, Expectation, Expression, Place, Test, expectation, measure,
+};
 use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, Values};
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
 use crate::figures::Extracted;
+use crate::groups::Points;
 use crate::plan::{effective_samples, is_extracted};
 use crate::scope::{Crossing, Messages, Scope, placed, value_in};
 
@@ -187,10 +194,114 @@ impl Evaluation<'_> {
             scope: &scope,
             derived: RefCell::new(std::mem::take(&mut cache.0)),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
+            collections: RefCell::new(vec![None; test.derived.len()]),
+            grouped: None,
         };
         let result = at.derived_get(derived_index);
         cache.0 = at.derived.into_inner();
         result
+    }
+
+    /// `test`'s expectation `stated`, which reads a reduction over
+    /// conditions, at the group of its conditions `conditions`, by their
+    /// indices, alike in the axes that the expectation keeps, `kept`, of
+    /// `grouping`, the test's: its measurements, each with the test and the
+    /// group's condition, of `kept` alone, and the group's record
+    /// (`Measurement.group`); and its error, where it failed. What it reads
+    /// beside its reductions it reads at the group's first condition; a
+    /// reduction over conditions reads its members' at the first condition
+    /// of each, and an earlier reduction at the group of it that the member
+    /// is of.
+    pub fn group(
+        &self,
+        test: &Test,
+        index: usize,
+        stated: &Expectation,
+        kept: &[String],
+        conditions: &[usize],
+        grouping: &Grouping,
+    ) -> Recorded {
+        let case = GroupCase {
+            grouping,
+            records: RefCell::new(Vec::new()),
+            found: RefCell::new(BTreeMap::new()),
+            reads: RefCell::new(vec![Vec::new()]),
+        };
+        let first = conditions[0];
+        let condition = &grouping.conditions[first];
+        let vdd = grouping.vdds[first];
+        let found = self.reading(test, first, condition, vdd, Some(&case), |at| {
+            at.expectation(stated)
+        });
+        let (measurements, stopped) = match found {
+            Ok(measurements) => (measurements, None),
+            Err(Stopped { recorded, why }) => (recorded, Some(why)),
+        };
+        let group = Group {
+            kept: kept.to_vec(),
+            conditions: conditions.iter().map(|&index| index_of(index)).collect(),
+            reductions: case.records.into_inner(),
+            expectation: index_of(index),
+            ..Default::default()
+        };
+        let recorded_condition = group_condition(condition, vdd, &grouping.points.axes, kept);
+        let mut recorded = Recorded::default();
+        for mut measurement in measurements {
+            measurement.test = format!("test_{}", test.name);
+            measurement.condition = MessageField::some(recorded_condition.clone());
+            let mut of = group.clone();
+            // Of each(...), its member's key, which its label has in its
+            // `{}`, once: of a dict that it writes, or of the collection's
+            // keys that only the run knows.
+            if stated.each
+                && let Some((before, after)) = stated.label.split_once("{}")
+                && let Some(key) = measurement
+                    .label
+                    .strip_prefix(before)
+                    .and_then(|rest| rest.strip_suffix(after))
+            {
+                of.key = key.to_owned();
+            }
+            measurement.group = MessageField::some(of);
+            recorded.measurements.push(measurement);
+        }
+        recorded.error = stopped;
+        recorded
+    }
+
+    /// What `read` gives of `test` at its condition `index`, `condition`,
+    /// whose supply is `vdd`, of the group case `grouped`, if any.
+    fn reading<'r, R>(
+        &'r self,
+        test: &'r Test,
+        index: usize,
+        condition: &'r Condition,
+        vdd: f64,
+        grouped: Option<&'r GroupCase<'r>>,
+        read: impl FnOnce(&Reading) -> R,
+    ) -> R {
+        let none = BTreeMap::new();
+        let formulas = Values::new(self.formulas, self.spec_file);
+        let scope = Scope {
+            messages: self.messages,
+            condition,
+            vdd,
+            local: &none,
+            formulas: &formulas,
+            block: Some(self.block),
+        };
+        let at = Reading {
+            evaluation: self,
+            test,
+            index,
+            condition,
+            scope: &scope,
+            derived: RefCell::new(vec![None; test.derived.len()]),
+            derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
+            collections: RefCell::new(vec![None; test.derived.len()]),
+            grouped,
+        };
+        read(&at)
     }
 
     #[cfg(test)]
@@ -241,8 +352,15 @@ impl Evaluation<'_> {
             scope: &scope,
             derived: RefCell::new(vec![None; test.derived.len()]),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
+            collections: RefCell::new(vec![None; test.derived.len()]),
+            grouped: None,
         };
         for stated in &test.expectations {
+            // An expectation that reads a reduction over conditions is held
+            // at its groups, in cases of their own (`group`).
+            if axes::reads_over_conditions(test, stated) {
+                continue;
+            }
             let (measurements, stopped) = match at.expectation(stated) {
                 Ok(measurements) => (measurements, None),
                 Err(Stopped { recorded, why }) => (recorded, Some(why)),
@@ -296,6 +414,54 @@ struct Reading<'a> {
     derived: RefCell<Vec<Option<Result<Figure, String>>>>,
     /// Number of times each derived entry was evaluated at this condition.
     derived_evaluations: RefCell<Vec<usize>>,
+    /// Of each derived value that reduces a collection, the member or
+    /// members that set it at this condition, once evaluated, which a member
+    /// of a reduction over conditions that reads it alone records.
+    collections: RefCell<Vec<Option<CollectionReduction>>>,
+    /// Of a group case, its reductions over conditions as they are read;
+    /// none at a condition's case.
+    grouped: Option<&'a GroupCase<'a>>,
+}
+
+/// What a test's group cases read beside a condition's: its resolved
+/// conditions, each's supply, in V, and their points of its axes
+/// (`groups::Points`).
+pub struct Grouping<'a> {
+    pub conditions: &'a [Condition],
+    pub vdds: &'a [f64],
+    pub points: &'a Points,
+}
+
+/// A group case's reductions over conditions, as its expectation reads
+/// them: each group of each once, by the reduction, its derived value's
+/// index or none of the expectation's own value, and the group's first
+/// condition; their records in the order that they are first read, each
+/// before those that its members read; and the records that each
+/// evaluation under way reads, the innermost last.
+struct GroupCase<'a> {
+    grouping: &'a Grouping<'a>,
+    records: RefCell<Vec<ConditionReduction>>,
+    found: RefCell<BTreeMap<ReductionAt, Reduced>>,
+    reads: RefCell<Vec<Vec<usize>>>,
+}
+
+/// A reduction over conditions at one of its groups: its derived value's
+/// index, none of an expectation's own value, and its group's first
+/// condition.
+type ReductionAt = (Option<usize>, usize);
+
+/// A reduction's figure and its record's position, or why it has none.
+type Reduced = Result<(Figure, usize), String>;
+
+impl GroupCase<'_> {
+    /// That the evaluation under way reads the record at `record`, once.
+    fn read(&self, record: usize) {
+        if let Some(top) = self.reads.borrow_mut().last_mut()
+            && !top.contains(&record)
+        {
+            top.push(record);
+        }
+    }
 }
 
 impl Reading<'_> {
@@ -327,6 +493,11 @@ impl Reading<'_> {
         let mut stack = vec![index];
         while let Some(next) = stack.pop() {
             if self.derived.borrow()[next].is_some() || !needed.insert(next) {
+                continue;
+            }
+            // A reduction over conditions reads its argument at its
+            // members' conditions, not at this one.
+            if self.test.derived[next].over.is_set() {
                 continue;
             }
             if let Some(expr) = self.test.derived[next].value.as_option()
@@ -377,14 +548,28 @@ impl Reading<'_> {
                 ),
             ));
         }
-        if entry.sum {
+        if let Some(over) = entry.over.as_option()
+            && let Some((kind, word)) = derived_collection_reduction(entry)
+        {
+            self.over_conditions(
+                &entry.place,
+                expr,
+                kind,
+                word,
+                over,
+                entry.per.as_option(),
+                Some(index),
+            )
+        } else if entry.sum {
             self.sum_of(&entry.place, expr, index)
         } else if let Some((kind, word)) = derived_collection_reduction(entry) {
-            // Step 5 (condition reductions) will retain the `CollectionReduction`
-            // member keys returned here so step 7 can attach them to its group
-            // members; step 4 only needs the scalar figure.
+            // Its members that set it, which a member of a reduction over
+            // conditions that reads it alone records.
             self.reduce_of(&entry.place, expr, kind, word, index)
-                .map(|(figure, _)| figure)
+                .map(|(figure, record)| {
+                    self.collections.borrow_mut()[index] = Some(record);
+                    figure
+                })
         } else {
             self.figure_with(expr, index)
         }
@@ -432,7 +617,21 @@ impl Reading<'_> {
         } else {
             // One figure, the sum of several (`sum(...)`), or a collection
             // reduction (`greatest(...)`, `least(...)`, `peak_to_peak(...)`).
-            let (figure, record) = if stated.sum {
+            let (figure, record) = if let Some(over) = stated.over.as_option()
+                && let Some((kind, word)) = collection_reduction(stated)
+            {
+                // Its record is the group's (`Measurement.group`).
+                let figure = self.over_conditions(
+                    &stated.place,
+                    &stated.value,
+                    kind,
+                    word,
+                    over,
+                    stated.per.as_option(),
+                    None,
+                )?;
+                (figure, None)
+            } else if stated.sum {
                 (self.sum(stated)?, None)
             } else if let Some((kind, word)) = collection_reduction(stated) {
                 let (figure, record) = self.reduce(stated, kind, word)?;
@@ -1077,6 +1276,174 @@ impl Reading<'_> {
         Ok((figure, record))
     }
 
+    /// The figure of a reduction over the test's conditions, `word` of kind
+    /// `kind`, at `place`, of `argument`, collapsing `over` and keeping
+    /// `per`, at the group of this reading's condition, the derived value of
+    /// index `derived` or the expectation's own value: each member's figure,
+    /// the argument at the member's first condition, each in the first's
+    /// unit, a number where they are, reduced in the members' order, as a
+    /// collection's are (`reduce_of`), its record in the group case's. Each
+    /// group of each reduction is evaluated once a case. A member that gives
+    /// no figure fails the reduction, naming its point and why.
+    #[allow(clippy::too_many_arguments)]
+    fn over_conditions(
+        &self,
+        place: &Place,
+        argument: &Expression,
+        kind: ReductionKind,
+        word: &str,
+        over: &AxisNames,
+        per: Option<&AxisNames>,
+        derived: Option<usize>,
+    ) -> Result<Figure, String> {
+        let at = |why: String| self.at_place(place, &why);
+        let Some(case) = self.grouped else {
+            return Err(at(format!(
+                "{word}(...) over the test's conditions is read at a group of them, and this reads it at one condition"
+            )));
+        };
+        let formulas = self.evaluation.formulas;
+        let over = axes::names(over, formulas);
+        let per = per
+            .map(|per| axes::names(per, formulas))
+            .unwrap_or_default();
+        let grouping = case.grouping;
+        let Some(group) = grouping
+            .points
+            .groups(&over, &per)
+            .into_iter()
+            .find(|group| {
+                group
+                    .members
+                    .iter()
+                    .any(|member| member.conditions.contains(&self.index))
+            })
+        else {
+            return Err(at(format!(
+                "{word}(...) over the test's conditions: condition {} is in none of its groups",
+                self.index
+            )));
+        };
+        let key = (derived, group.members[0].conditions[0]);
+        if let Some(found) = case.found.borrow().get(&key) {
+            return found.clone().map(|(figure, record)| {
+                case.read(record);
+                figure
+            });
+        }
+        // Its record's place, before those that its members read.
+        let record = {
+            let mut records = case.records.borrow_mut();
+            records.push(ConditionReduction::default());
+            records.len() - 1
+        };
+        case.read(record);
+        let representative = group.members[0].conditions[0];
+        let (condition, vdd) = (
+            &grouping.conditions[representative],
+            grouping.vdds[representative],
+        );
+        let mut reduction = ConditionReduction {
+            kind: EnumValue::from(kind),
+            derived: derived
+                .map(|index| self.test.derived[index].name.clone())
+                .unwrap_or_default(),
+            over: over.clone(),
+            per: per.clone(),
+            group: MessageField::some(point_condition(condition, vdd, &per, &grouping.points.axes)),
+            value: f64::NAN,
+            ..Default::default()
+        };
+        let mut figures = Vec::with_capacity(group.members.len());
+        let mut failed = None;
+        for member in &group.members {
+            let first = member.conditions[0];
+            let (condition, vdd) = (&grouping.conditions[first], grouping.vdds[first]);
+            case.reads.borrow_mut().push(Vec::new());
+            let found =
+                self.evaluation
+                    .reading(self.test, first, condition, vdd, Some(case), |reading| {
+                        reading.member(argument)
+                    });
+            let reads = case.reads.borrow_mut().pop().unwrap_or_default();
+            reduction.members.push(ConditionMember {
+                point: MessageField::some(point_condition(
+                    condition,
+                    vdd,
+                    &over,
+                    &grouping.points.axes,
+                )),
+                conditions: member
+                    .conditions
+                    .iter()
+                    .map(|&index| index_of(index))
+                    .collect(),
+                reads: reads.into_iter().map(index_of).collect(),
+                ..Default::default()
+            });
+            match found {
+                Ok((figure, collection)) => {
+                    if let Some(collection) = collection {
+                        reduction
+                            .members
+                            .last_mut()
+                            .expect("just pushed")
+                            .collection = MessageField::some(collection);
+                    }
+                    figures.push(figure);
+                }
+                Err(why) => {
+                    failed = Some(format!(
+                        "{word}(...) over {} at {}: its member at {} gives no value: {why}",
+                        over.join(", "),
+                        crate::groups::words(&self.group_point(&group, &per)),
+                        crate::groups::words(&grouping.points.on(first, &over)),
+                    ));
+                    break;
+                }
+            }
+        }
+        let result = match failed {
+            Some(why) => Err(at(why)),
+            None => reduced_over(&mut reduction, &figures, kind, word).map_err(at),
+        };
+        case.records.borrow_mut()[record] = reduction;
+        let found = result.map(|figure| (figure, record));
+        case.found.borrow_mut().insert(key, found.clone());
+        found.map(|(figure, _)| figure)
+    }
+
+    /// `group`'s point of the axes `per` that it keeps.
+    fn group_point(&self, group: &crate::groups::Group, per: &[String]) -> crate::groups::Point {
+        let Some(case) = self.grouped else {
+            return Vec::new();
+        };
+        case.grouping.points.on(group.members[0].conditions[0], per)
+    }
+
+    /// A member's figure of a reduction over conditions, `argument` at this
+    /// reading's condition, a value that is no number kept, and of a
+    /// derived value of a collection's reduction read alone the member or
+    /// members that set it.
+    fn member(
+        &self,
+        argument: &Expression,
+    ) -> Result<(Figure, Option<CollectionReduction>), String> {
+        let mut converted = self.converted(argument)?;
+        self.inline_literals(&mut converted);
+        let alone = match &converted.tree.node {
+            Node::Name(path) if path.len() == 1 && converted.statistics.is_empty() => self
+                .test
+                .derived
+                .iter()
+                .position(|entry| entry.name == path[0]),
+            _ => None,
+        };
+        let figure = self.figure_of_with(converted, true, self.test.derived.len())?;
+        let collection = alone.and_then(|index| self.collections.borrow()[index].clone());
+        Ok((figure, collection))
+    }
+
     /// A limit's bound, `expression`, a quantity.
     fn limit(&self, expression: &Expression) -> Result<Quantity, String> {
         self.figure(expression)?.quantity().ok_or_else(|| {
@@ -1596,4 +1963,181 @@ fn read_at(tree: &mut Expr<Location>, path: &[String], element: &[String]) {
             Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
         }
     }
+}
+
+/// `index`, a condition's or a record's, as a report records it.
+fn index_of(index: usize) -> i32 {
+    i32::try_from(index).unwrap_or(i32::MAX)
+}
+
+/// `reduction`'s value, unit and the members that set it, of `figures`, its
+/// members' in their order, each in the first's unit, a number where they
+/// are; and its figure: on a tie the first in the members' order, of a
+/// member that is no number the first such and the value no number, and of
+/// `peak_to_peak` of one infinity the first member at both ends and the
+/// value no number, as a collection's reduction (`Reading::reduce_of`).
+fn reduced_over(
+    reduction: &mut ConditionReduction,
+    figures: &[Figure],
+    kind: ReductionKind,
+    word: &str,
+) -> Result<Figure, String> {
+    let Some(first) = figures.first() else {
+        return Err(format!(
+            "{word}(...) over the test's conditions has no member"
+        ));
+    };
+    let unit = match first {
+        Figure::Number(_) => None,
+        Figure::Quantity(value) => Some(value.unit.clone()),
+        Figure::Estimate(_) => {
+            return Err(format!(
+                "{word}(...) reduces quantities, not statistics of Monte Carlo samples"
+            ));
+        }
+    };
+    let mut values = Vec::with_capacity(figures.len());
+    for (position, figure) in figures.iter().enumerate() {
+        let value = match (figure, &unit) {
+            (Figure::Number(number), None) => *number,
+            (Figure::Quantity(value), Some(unit)) => {
+                value_in(value, unit, &format!("{word}(...)'s member {position}"))?
+            }
+            _ => {
+                return Err(format!(
+                    "{word}(...) reduces figures of one kind, and its member {position} is a number or a quantity where the first's isn't"
+                ));
+            }
+        };
+        values.push(value);
+    }
+    for (member, value) in reduction.members.iter_mut().zip(&values) {
+        member.value = *value;
+    }
+    reduction.member_unit = unit.clone().unwrap_or_default();
+    let reduced = if let Some(nan) = values.iter().position(|value| value.is_nan()) {
+        reduction.nan = Some(index_of(nan));
+        f64::NAN
+    } else {
+        let (mut greatest, mut least) = (0, 0);
+        for (position, &value) in values.iter().enumerate().skip(1) {
+            if value > values[greatest] {
+                greatest = position;
+            }
+            if value < values[least] {
+                least = position;
+            }
+        }
+        match kind {
+            ReductionKind::GREATEST => {
+                reduction.greatest = Some(index_of(greatest));
+                values[greatest]
+            }
+            ReductionKind::LEAST => {
+                reduction.least = Some(index_of(least));
+                values[least]
+            }
+            ReductionKind::PEAK_TO_PEAK => {
+                reduction.greatest = Some(index_of(greatest));
+                reduction.least = Some(index_of(least));
+                values[greatest] - values[least]
+            }
+            ReductionKind::REDUCTION_KIND_UNSPECIFIED => {
+                unreachable!("a reduction over conditions is of a known kind")
+            }
+        }
+    };
+    let unit = match unit {
+        Some(unit) if kind == ReductionKind::PEAK_TO_PEAK => {
+            Some(quantity::difference_unit(&unit).map_err(|error| error.to_string())?)
+        }
+        other => other,
+    };
+    reduction.value = reduced;
+    reduction.unit = unit.clone().unwrap_or_default();
+    Ok(match unit {
+        None => Figure::Number(reduced),
+        Some(unit) => Figure::Quantity(Value::new(reduced, &unit)),
+    })
+}
+
+/// `condition`'s values of `axes`, of a test's axes `test`, those alone,
+/// each written, a nominal one too: as a reduction over conditions records a
+/// member's point and a group's, its supply `vdd`, in V.
+fn point_condition(
+    condition: &Condition,
+    vdd: f64,
+    axes: &[String],
+    test: &TestAxes,
+) -> RecordedCondition {
+    let mut found = RecordedCondition::default();
+    for axis in axes {
+        match axis.as_str() {
+            "corner" => found.corner = condition.corner.clone(),
+            "passive_corner" => found.passive_corner = condition.passive_corner.clone(),
+            "temperature" => {
+                found.temperature =
+                    MessageField::some(quantity(&Value::new(condition.temperature_c, "degC")));
+            }
+            "supply" => found.vdd = MessageField::some(quantity(&Value::new(vdd, "V"))),
+            own => found.swept.extend(assigned_by(condition, own, test)),
+        }
+    }
+    found.swept.sort_by(|a, b| a.name.cmp(&b.name));
+    found
+}
+
+/// The values that the axis of the block's own `axis` assigns at
+/// `condition`, of a test's axes `test`, by their names.
+fn assigned_by<'c>(
+    condition: &'c Condition,
+    axis: &'c str,
+    test: &'c TestAxes,
+) -> impl Iterator<Item = NamedQuantity> + 'c {
+    condition
+        .values
+        .iter()
+        .filter(move |(name, _, _)| test.assigned.get(name).map(String::as_str) == Some(axis))
+        .map(|(name, value, unit)| NamedQuantity {
+            name: name.clone(),
+            quantity: MessageField::some(quantity(&Value::new(*value, unit))),
+            ..Default::default()
+        })
+}
+
+/// The condition that a group's measurement records, of its first
+/// condition `condition`, whose supply is `vdd`, in V, of the test's axes
+/// `test`, the group keeping `kept`: as a condition records itself, but
+/// each axis of the test's that the group doesn't keep absent, and a kept
+/// passive corner written, the typical one too.
+pub fn group_condition(
+    condition: &Condition,
+    vdd: f64,
+    test: &TestAxes,
+    kept: &[String],
+) -> RecordedCondition {
+    let mut found = condition.recorded(vdd);
+    let dropped =
+        |axis: &str| test.axes.iter().any(|a| a == axis) && !kept.iter().any(|k| k == axis);
+    if dropped("corner") {
+        found.corner = String::new();
+    }
+    if dropped("passive_corner") {
+        found.passive_corner = String::new();
+    } else if kept.iter().any(|k| k == "passive_corner") {
+        found.passive_corner = condition.passive_corner.clone();
+    }
+    if dropped("temperature") {
+        found.temperature = MessageField::none();
+    }
+    if dropped("supply") {
+        found.vdd = MessageField::none();
+    }
+    found
+        .swept
+        .retain(|swept| match test.assigned.get(&swept.name) {
+            Some(axis) => !dropped(axis),
+            None => true,
+        });
+    found
 }

@@ -269,6 +269,76 @@ fn a_label_in_two_units_is_its_error_once_through_merges() {
 }
 
 #[test]
+fn a_label_of_two_kinds_that_each_shard_refused_is_its_error_once_with_its_label() {
+    // Each shard holds a gain at a condition and a group's under one label,
+    // and refuses it; their merge says it once, of that label.
+    let grouped = |corner: &str| {
+        let mut m = gain(corner, 1.0, None);
+        m.group = MessageField::some(measurement_rust_proto::ledare::Group {
+            kept: vec!["corner".to_owned()],
+            conditions: vec![0, 1],
+            ..Default::default()
+        });
+        m
+    };
+    let shards = [
+        shard(vec![gain("ss", 1.0, None), grouped("ss")]),
+        shard(vec![gain("ff", 1.0, None), grouped("ff")]),
+    ];
+    assert!(
+        shards
+            .iter()
+            .all(|s| s.errors.len() == 1 && s.expectations.is_empty())
+    );
+    let merged = merged_one(&shards);
+    assert!(merged.expectations.is_empty());
+    let errors: Vec<(&str, &str)> = merged
+        .errors
+        .iter()
+        .map(|e| (e.test.as_str(), e.label.as_str()))
+        .collect();
+    assert_eq!(errors, [("test_gain", "gain")]);
+    let mut again = merged_one(&[merged]);
+    summarize(&mut again).unwrap();
+    assert_eq!(again.errors.len(), 1);
+}
+
+#[test]
+fn a_label_in_two_units_that_shards_refused_is_its_error_once_however_they_came() {
+    // Three shards of one label, two of them each in two units, merged in
+    // either order: one error, of the label, in the units' sorted order.
+    let in_unit = |corner: &str, unit: &str| {
+        let mut m = gain(corner, 1.0, None);
+        m.unit = unit.to_owned();
+        m
+    };
+    let shards = [
+        shard(vec![in_unit("ss", "mA"), in_unit("tt", "uA")]),
+        shard(vec![in_unit("ff", "uA"), in_unit("sf", "mA")]),
+        shard(vec![in_unit("fs", "uA")]),
+    ];
+    let errors = |merged: &SpecReport| -> Vec<(String, String, String)> {
+        merged
+            .errors
+            .iter()
+            .map(|e| (e.test.clone(), e.label.clone(), e.message.clone()))
+            .collect()
+    };
+    let forward = merged_one(&shards);
+    let backward = merged_one(&[shards[2].clone(), shards[1].clone(), shards[0].clone()]);
+    let expected = [(
+        "test_gain".to_owned(),
+        "gain".to_owned(),
+        "test_gain/gain is recorded in mA and in uA: a label's measurements are in one \
+         unit at every condition, its limit's"
+            .to_owned(),
+    )];
+    assert_eq!(errors(&forward), expected);
+    assert_eq!(errors(&backward), expected);
+    assert!(forward.expectations.is_empty());
+}
+
+#[test]
 fn no_shards_merge_to_no_reports() {
     assert!(merge(&[]).unwrap().is_empty());
     assert_eq!(

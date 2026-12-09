@@ -471,7 +471,17 @@ the field then fail).
 
 **A report's condition records its temperature, its supply and the block's own
 dimensions as quantities, and prints each as recorded, its unit after its value;
-a sweep takes quantities, which a test reads through `value_in`.**
+a sweep takes quantities, which a test reads through `value_in`.** A group's
+measurement of a reduction over conditions, which `Measurement.group` marks and
+identifies, the axes that it keeps and its conditions, records of its test's
+axes those that the group keeps, those that a reduction collapsed absent, its
+passive corner where it keeps it, the typical one too, and of the condition's
+own axes that the test doesn't state the nominal values, which every condition
+of the test has, as a corner of tt and 27 degC of a test that states neither;
+the report's words say it by its record, "ss, vdd 1.62 V, over temperature", and
+`describe_condition` says an error at its condition, which has no record, by the
+corner, the temperature and the supply that it lacks ("A reduction over a test's
+conditions is held at each group of the axes that its expectation keeps, ...").
 measurement.proto's `Condition` holds `temperature`, of dimension `degC`, `vdd`,
 of `V`, and `swept`, a `NamedQuantity` of each block-specific dimension, a name
 and a quantity of dimension `any`, each in the unit that its sweep states; the
@@ -650,10 +660,13 @@ kept in a product (`1*V` is `V`, spelled longer).
 
 ## Expectations
 
-**Specs record expectations at declared conditions.** A check uses
-Arrange-Act-Assert code; expectations record values, limits and margins without
-aborting at the first failure. Its `SpecReport` supports qualification, sweeps
-and optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
+**Specs record expectations at declared conditions, or at groups of them.** A
+check uses Arrange-Act-Assert code; expectations record values, limits and
+margins without aborting at the first failure; an expectation that reads a
+reduction over its test's conditions records one measurement a group of them ("A
+reduction over a test's conditions is held at each group of the axes that its
+expectation keeps, ..."). Its `SpecReport` supports qualification, sweeps and
+optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
 specs as lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
@@ -4024,6 +4037,135 @@ value names its own); a reduction over conditions of a path across a collection
 read as each element's reduction (two reductions in one expression, which the
 proposal reads as a derived value's and then the spread's).
 
+**A reduction over a test's conditions is held at each group of the axes that
+its expectation keeps, a case of the check of its own, evaluated from the
+planned inputs of the group, and its measurement records the group's condition,
+with the kept test axes and the nominal values of undeclared built-in axes, and
+the record of every reduction over conditions that it reads
+(`Measurement.group`) (proposals/spec_reductions.md, step 5).** An expectation
+whose value or a bound reads a reduction over conditions, itself or through
+derived values (`axes::reads_over_conditions`), is held at each group of the
+axes that its value and its bounds keep, the operands of one comparison: a case
+each, named by its test, its label and the group's index,
+`<class>.test_<name>.<label>[<index>]`, which the report action deals with the
+conditions' cases by their sorted names, each case by its position in the
+check's list of them, so that two expectations' groups of one label, two cases
+of one name, are dealt and run apart (`Shard::dealt`); its test's conditions'
+cases keep their names and their order and run its other expectations, and a
+test whose expectations all read one has none. A shard's report holds a test's
+groups' measurements after its conditions', of each such expectation in its
+order, each group in the order of its first condition. A case
+(`Evaluation::group`) reads at the group's first condition what its expectation
+reads beside its reductions, which varies over none of the axes that they
+collapsed; a reduction reads its argument at each member's first condition, the
+calls of the test's condition index, its measures and samples, and an earlier
+reduction at the group that the member is of, each group of each once a case,
+cached by the derived value and its group's first condition. A member's value
+keeps a value that is no number, as a collection's member does; one that has
+none, of a call that failed or a figure that its type left unset, fails the
+reduction and with it the case, which records the test's error at the group's
+condition, naming the reduction's group and the member's point, as an
+expectation's error at a condition does, as the proposal's "Its plan" allows,
+and with the label of the expectation held at the group, the group's conditions
+and the expectation's position among its test's (`TestError.label`,
+`TestError.group_conditions`, `TestError.expectation`), as two expectations'
+errors at one group have one condition, which a reader would take one for the
+other by; a group's measurement records the expectation's position too, and of
+`each(...)` its member's key, of a dict that it writes or of the collection's
+keys that only the run knows (`Group.expectation`, `Group.key`), as a label is
+no expectation's identity, two expectations sharing one or a `{}` template
+having its keys at a run alone, so that a reader tells a group's expectation,
+its groups and its errors by the record and never by a label's words; the
+members' values are of one kind, each in the first's unit, which the record
+keeps apart from its value's (`member_unit`), as a spread of a temperature is in
+K and its members in degC. The members' order, which names a tie and the first
+that is no number, is that of their first conditions in the test's resolved
+conditions, the order in which conditions.py lists them, as a collection's is
+its keys'; the value and its greatest, least and no-number member are a
+collection's reduction's (`reduced_over`, as `reduce_of`). `Measurement.group`
+(`Group`) holds the kept axes, in the order of the condition's own and then the
+block's by name, the group's conditions by their indices, and each reduction
+over conditions that the expectation reads (`ConditionReduction`), each group of
+each once, appended when it is first read, before its members are read, and
+reused by its position when read again, so that a member names the records that
+it reads by their positions (`ConditionMember.reads`), an earlier record's or a
+later one's: `[widest, spread, spread, narrowest]` of
+`at_least(widest, narrowest, ...)` where both read the two groups of spread,
+narrowest's members naming spread's two records before it; and its calls follow
+from its conditions' indices; of each, its kind, the derived value that it gave,
+its `over` and `per`, its group's values of `per`, its value and unit, its
+members' unit, and every member, its point of the collapsed axes, each written,
+a nominal one too, the test's conditions that have it, its value, and, where its
+argument is a derived value of a collection's reduction read alone, that
+reduction's record (`CollectionReduction`), which a reading of the derived value
+keeps for it; the positions of the greatest and the least, or of the first that
+is no number. The measurement's condition is its group's first condition's as a
+report records one, but each axis of the test's that the group doesn't keep
+absent and a kept passive corner written, the typical one too
+(`group_condition`), so that of the condition's own axes that the test doesn't
+state it keeps the nominal values, which every condition of the test has. Its
+readers take it: summaries and merges by test and label, but a label of two
+kinds, which they refuse (below); the report's words say a group's measurement
+by its record (`describe_group_condition`), the axes that it keeps and then
+every axis that its reductions collapse, "ss, vdd 1.62 V, over temperature",
+"over input"; `describe_condition`, which an error at a group's condition, of no
+record, is said by in the report's words, the datasheet, the sign-off table and
+reading.py, writes the corner, the temperature and the supply that a condition
+lacks after the rest, and of a collapsed passive corner or axis of the block's
+own nothing, which the error's message names; the datasheet counts a group's
+evaluations as groups, "5 groups", and says what its worst is in a sentence of
+its legend where a row is a group's, and a sweep's table in a sentence of its
+legend where a column is, "'!n': fails at n groups", so that a table of none
+keeps its bytes; the spec test's summary counts them as groups, "over 1 group",
+beside its line of an `after_layout` subset's conditions, and its diagnostics
+too, "falls short at 1 of 3 group(s)", "meets its limit at all its 3 group(s)",
+whose words of a label of conditions keep their bytes. A label's evaluations are
+of one kind, at each of its test's conditions or at groups of them: the checker
+refuses a label that an expectation held at conditions and one held at groups
+share, at the later, and keeps one that two of one kind share, so that a label's
+count is of one noun and its line in the view of one kind; of `each(...)` it
+holds each label that its keys give where they are known before a run, the keys
+of a dict that it writes or of a dict by key that it reads, whose keys are the
+collection's (`labels_known`), and of keys that only the measurements know the
+run refuses a label of two kinds before it summarizes it, its test's error and
+no summary, as it refuses one of two units (`summaries::unit_problems`), in
+every shard's report and every merge's. A refusal of either, whose line is its
+label's, records the label, and of one expectation held at groups alone that
+expectation's position (`TestError.label`, `TestError.expectation`), and is made
+again of a merge's measurements, keyed by test and label, its units in their
+sorted order, so that shards that each refused it, merged in any order, say it
+once and alike (`summaries::refuse_mixed_units`). A test's `after_layout` subset
+of its conditions, which the check after layout runs alone ("A test may narrow
+its post-layout conditions ..."), runs each group of each of its reductions over
+conditions whole or not at all, which the plan holds on both checks, as it holds
+the subset itself, before any solve (`groups::whole_after_layout`): after layout
+a group covers the points that it covers before layout, one claim under its
+label at both stages, the subset dropping whole groups alone; the check after
+layout deals and runs the group cases of the groups that it runs, their
+conditions by their indices in the full list, beside the subset's conditions'
+cases. *Rejected:* a group of an `after_layout` subset over the points that the
+subset keeps (a spread over fewer points after layout would be another claim
+under its label, which its value could only shrink); a label of mixed kinds
+counted as evaluations (each reader would tell the kinds apart by every
+measurement, where the summary's worst tells them by one, and the view's line
+would hold conditions' cells and groups both, which it shows apart); an
+`each(...)` over keys known only to the run refused beside any expectation held
+at groups (it would refuse what no key collides in), or its collision left to
+the readers (the rule would not hold); a merge's refusals told apart by their
+words (two shards in two orders of units would say one refusal two ways); the
+expectation evaluated at each of its group's conditions and the worst kept (a
+group gives one value, which its conditions share); a group's error recorded as
+a measurement of no value (a value of no unit, which the expectation core
+refuses, where the test's error names the member's point); a failed member's
+record kept in the group's record beside a value (a measurement that the error
+leaves unrecorded would hold it nowhere); the records nested, each reduction's
+members holding their earlier reductions' records (a record read by several
+members would be repeated); the members ordered by their values or by their
+points' words (a tie and the first value that is no number would be named by
+what no reader sees in the conditions' order); a group's condition with its
+collapsed axes at their first condition's values (a reader would take it for one
+of its test's, as the proposal's "What a report keeps" refuses).
+
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
 value across a collection reads by its bare name, each element's figure times
@@ -6710,18 +6852,22 @@ plan's sessions; what its sessions simulated and read back of a finger's stress,
 each distinct session once; each test's measurements at each condition, the
 tests in their names' order, each named `test_<name>`, and so in the chosen
 mismatches' tests, where the plan's ids name the spec's tests without the
-prefix; and the summaries and text of the crate `reports`.** So a sharded
-check's report, its shards' merged in their indices' order by the merge that the
-reading has (`reading.merge`), was the Python check's, the errors', the
-summaries' and which of the worst cases that tie is kept among them, which no
-global order of the measurements would keep
-(`//ledare/spec/runner:runner_test`). Each expectation is evaluated natively
-(`evaluation.rs`): its value, then its limit, each an expression typed in the
-units of its names' values and evaluated by the quantity crate, a measure's
-figures read from its call's extraction by its id, and a statistic of a
-population from its samples' or cases' figures in their order: `sigma` and
-`mean` as the crate's estimates, with the estimate's arithmetic ("An expression
-of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
+prefix; and the summaries and text of the crate `reports`.** A test's
+expectation that reads a reduction over its conditions is a case of each group
+of them that it keeps, `<class>.test_<name>.<label>[<index>]`, dealt with the
+conditions' cases by the sorted names, its measurements after those of its
+test's conditions ("A reduction over a test's conditions is held at each group
+of the axes that its expectation keeps, ..."). So a sharded check's report, its
+shards' merged in their indices' order by the merge that the reading has
+(`reading.merge`), was the Python check's, the errors', the summaries' and which
+of the worst cases that tie is kept among them, which no global order of the
+measurements would keep (`//ledare/spec/runner:runner_test`). Each expectation
+is evaluated natively (`evaluation.rs`): its value, then its limit, each an
+expression typed in the units of its names' values and evaluated by the quantity
+crate, a measure's figures read from its call's extraction by its id, and a
+statistic of a population from its samples' or cases' figures in their order:
+`sigma` and `mean` as the crate's estimates, with the estimate's arithmetic ("An
+expression of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
 stated, made and recorded by the crate `expectations`. Every expression of an
 expectation — its value and every bound of its limit, `within_relative`'s
@@ -7943,19 +8089,23 @@ condition counts, any reduced sample counts, and `why` (leaving
 `signoff/table/spec_held.rs`, `view/signoff`, `view/spec`, and `sweep/render.rs`
 (marking affected post-layout cells with keyed footnotes, naming variants when
 not all share a note, and switching the legend to `"checked conditions"`) all
-surface it (staying byte-identical when empty). When cross-condition reductions
-(`over`/`per`, `docs/proposals/spec_reductions.md`) land,
-`after_layout.conditions` must keep the complete `over` slice for every `per`
-group it includes or be refused at plan time. *Rejected:* dynamic worst-K
-selection from the pre-layout report (serializes post-layout behind pre-layout
-in Bazel, busts caches on margin ties, and misses parasitic-only failures);
-seeded random condition sampling (can miss known extremes and shuffles caches);
-spec-wide post-layout overrides (weakens fast AC/OP tests); flat `postlayout_*`
-keywords or per-measure `monte_carlo(..., after_layout = N)` (splits coupled
-settings and `why`); PDK-agnostic-only subsets without `pdks` (would narrow fast
-PDKs like `gf180mcuD`); and per-test matrix solver overrides
-(`transient_solver`, dropped after extraction pruning and tuned KLU made KLU
-faster than SPARSE on `fd_ota`, ~43 s vs ~68 s per deck).
+surface it (staying byte-identical when empty). Of a test that reduces over its
+conditions (`over`/`per`, proposals/spec_reductions.md, step 5),
+`after_layout.conditions` keeps the complete `over` slice of every `per` group
+that it includes, each group run whole or not at all, or the plan refuses it on
+both checks (`groups::whole_after_layout`), and the post-layout check runs and
+reports those whole groups' cases alone ("A reduction over a test's conditions
+is held at each group of the axes that its expectation keeps, ..."). *Rejected:*
+dynamic worst-K selection from the pre-layout report (serializes post-layout
+behind pre-layout in Bazel, busts caches on margin ties, and misses
+parasitic-only failures); seeded random condition sampling (can miss known
+extremes and shuffles caches); spec-wide post-layout overrides (weakens fast
+AC/OP tests); flat `postlayout_*` keywords or per-measure
+`monte_carlo(..., after_layout = N)` (splits coupled settings and `why`);
+PDK-agnostic-only subsets without `pdks` (would narrow fast PDKs like
+`gf180mcuD`); and per-test matrix solver overrides (`transient_solver`, dropped
+after extraction pruning and tuned KLU made KLU faster than SPARSE on `fd_ota`,
+~43 s vs ~68 s per deck).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the

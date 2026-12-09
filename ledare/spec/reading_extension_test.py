@@ -115,8 +115,21 @@ class ReadingExtensionTest(unittest.TestCase):
     def test_a_quantity_that_cant_be_written_raises_the_callers_error(self) -> None:
         condition = spec_report_pb2.TestError().condition
         condition.corner = "ss"
+        condition.temperature.unit = "degC"
         with self.assertRaisesRegex(_Refused, "^a quantity without its value$"):
             _reading.describe_condition(condition.SerializeToString(), _Refused)
+
+    def test_a_groups_condition_says_the_axes_that_it_lacks(self) -> None:
+        # A group of a reduction over conditions records the axes that it
+        # keeps alone, which reading.py's words say as the runner's do.
+        condition = spec_report_pb2.TestError().condition
+        condition.corner = "ss"
+        condition.vdd.value = 1.98
+        condition.vdd.unit = "V"
+        self.assertEqual(
+            _reading.describe_condition(condition.SerializeToString(), _Refused),
+            "ss, vdd 1.98 V, over temperature",
+        )
 
     def test_an_empty_lists_last_and_an_unknown_kind_raise_as_python(self) -> None:
         report = _report("p", 0.5)

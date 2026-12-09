@@ -269,6 +269,10 @@ pub struct EffectiveTest {
     pub sample_subsets: Vec<(String, u32, u32)>,
     /// Why `after_layout` narrowed this check (empty when no subset applies).
     pub subset_why: String,
+    /// Indices into `full_conditions` of `after_layout.conditions` where it
+    /// applies to `pdk`, on both checks, so that what holds of the subset is
+    /// held before layout too; none where it doesn't.
+    pub after_layout_indices: Option<Vec<usize>>,
 }
 
 /// Resolves `test`'s full conditions, validates any `after_layout.conditions`
@@ -288,6 +292,7 @@ pub fn effective_test(
     let mut subset_conditions = None;
     let mut sample_subsets = Vec::new();
     let mut subset_why = String::new();
+    let mut after_layout_indices = None;
 
     if let Some(after) = test.after_layout.as_option()
         && pdk_matches(&after.pdks, &pdk.name)
@@ -342,6 +347,7 @@ pub fn effective_test(
                     pdk.name
                 ));
             }
+            after_layout_indices = Some(subset_indices.clone());
             if extracted {
                 let full_len = u32::try_from(full_conditions.len()).expect("conditions fit in u32");
                 let sub_len = u32::try_from(subset_indices.len()).expect("conditions fit in u32");
@@ -371,6 +377,7 @@ pub fn effective_test(
         subset_conditions,
         sample_subsets,
         subset_why,
+        after_layout_indices,
     })
 }
 
@@ -430,18 +437,20 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
                 .map_err(|why| vec![why])?;
             let points = groups::Points::of(TestAxes::of(&expanded), &effective.full_conditions)
                 .map_err(|why| vec![format!("{}: test {}: {why}", check.spec_file, test.name)])?;
-            let refused = groups::held(test, &points, &spec_formulas);
-            if refused.is_empty() {
-                grouped.push(format!(
-                    "{}: test {} reduces over its conditions, which this runner doesn't evaluate yet",
-                    check.spec_file, test.name
-                ));
-            }
             grouped.extend(
-                refused
+                groups::held(test, &points, &spec_formulas)
                     .into_iter()
                     .map(|why| format!("{}: {why}", check.spec_file)),
             );
+            // A subset after layout runs each group whole or not at all,
+            // held on both checks, as after_layout's subset is.
+            if let Some(subset) = &effective.after_layout_indices {
+                grouped.extend(
+                    groups::whole_after_layout(test, &points, &spec_formulas, subset)
+                        .into_iter()
+                        .map(|why| format!("{}: {why}", check.spec_file)),
+                );
+            }
         }
         planned_tests.push((test, effective));
     }

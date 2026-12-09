@@ -188,6 +188,30 @@ class DatasheetTest(unittest.TestCase):
             datasheet.render([report]),
         )
 
+    def test_a_reduction_over_conditions_counts_its_groups(self) -> None:
+        # Of an expectation held at groups of its test's conditions, its
+        # evaluations are groups, which the legend says; an error at a
+        # group's condition says the axes that it lacks.
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        plain = datasheet.render([report])
+        self.assertNotIn("groups", plain)
+        worst = report.expectations[0].worst
+        worst.condition.corner = "ss"
+        worst.group.kept.append("corner")
+        text = datasheet.render([report])
+        self.assertIn("| delay | delay | 44 ps (≤ 100 ps; pass, 5 groups) |", text)
+        self.assertIn(
+            "Of an expectation that reduces over its test's conditions, the worst "
+            "of its groups: each of the conditions alike in the axes that it keeps.",
+            text,
+        )
+        error = report.errors.add(test="test_delay", message="why")
+        error.condition.corner = "ss"
+        self.assertIn(
+            "- sky130A, test_delay [ss, over temperature and supply]: why",
+            datasheet.render([report]),
+        )
+
     def test_post_layout_column(self) -> None:
         schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         extracted = spec_report_pb2.SpecReport()
@@ -668,7 +692,7 @@ class DatasheetTest(unittest.TestCase):
         sweep's report, whose summary its run dropped, or in two shards,
         each with its summary, shows its error, once, and no pass."""
         problem = (
-            "test_offset/offset is recorded in mV and in V: a label's "
+            "test_offset/offset is recorded in V and in mV: a label's "
             "measurements are in one unit at every condition, its limit's"
         )
 

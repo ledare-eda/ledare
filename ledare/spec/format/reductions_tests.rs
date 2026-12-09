@@ -533,3 +533,79 @@ fn the_reader_reads_over_and_per_on_the_three_words_alone() {
         .derived[0];
     assert!(entry.least && entry.over.is_set() && !entry.per.is_set());
 }
+
+#[test]
+fn a_label_is_held_at_conditions_or_at_groups_never_both() {
+    // The supply current's bound at each condition and its drift at each
+    // corner and supply, under one label: the report would count two
+    // conditions' evaluations and a group's as one label's, which a reader
+    // can't count or show as either; two of one kind keep sharing it.
+    let bound = "at_most(levels.currents[\"VDD\"], q(\"600 uA\"), label = \"current\")";
+    let drift_bound = "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"5 uA\"), label = \"current\")";
+    let mixed = drift(PVT, &format!("{bound},\n                {drift_bound}"));
+    assert_eq!(
+        diagnostics(BENCH, &mixed),
+        [
+            "spec:46:132: current labels an expectation of test drift held at each of its conditions and one held at groups of them, of a reduction over conditions: a label's evaluations are of one kind, which a report counts and a view shows as one, so give each kind a label of its own"
+        ]
+    );
+    let conditions = drift(
+        PVT,
+        &format!("{bound},\n                {}", bound.replace("600", "700")),
+    );
+    assert_eq!(diagnostics(BENCH, &conditions), Vec::<String>::new());
+    let groups = drift(
+        PVT,
+        &format!(
+            "{drift_bound},\n                {}",
+            drift_bound.replace(
+                "over = \"temperature\", per = [\"corner\", \"supply\"]",
+                "over = [\"temperature\", \"supply\"], per = \"corner\""
+            )
+        ),
+    );
+    assert_eq!(diagnostics(BENCH, &groups), Vec::<String>::new());
+    // An each(...)'s labels are its keys in its label's {}: of a dict that
+    // it writes, or of a dict by key that it reads, whose keys are the
+    // collection's, known before a run, and held so too.
+    let refused = |label: &str| {
+        format!(
+            "{label} labels an expectation of test drift held at each of its conditions and one held at groups of them, of a reduction over conditions: a label's evaluations are of one kind, which a report counts and a view shows as one, so give each kind a label of its own"
+        )
+    };
+    let spread =
+        |label: &str| drift_bound.replace("label = \"current\"", &format!("label = \"{label}\""));
+    let written = drift(
+        PVT,
+        &format!(
+            "{},\n                at_most(each({{\"vdd\": levels.currents[\"VDD\"]}}), q(\"600 uA\"), label = \"{{}}\")",
+            spread("vdd")
+        ),
+    );
+    let found = diagnostics(BENCH, &written);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].ends_with(&refused("vdd")), "{found:?}");
+    let keyed = |each: &str| {
+        let spec = drift(PVT, &format!("{},\n                {each}", spread("VDD")));
+        format!("scales = {{\"VDD\": q(\"1 1\")}}\n\n{spec}")
+    };
+    let found = diagnostics(
+        BENCH,
+        &keyed("at_most(each(levels.currents * scales), q(\"600 uA\"), label = \"{}\")"),
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].ends_with(&refused("VDD")), "{found:?}");
+    // Of keys that only the run knows, the checker can't tell; the run
+    // refuses the label (summaries::unit_problems).
+    let found = diagnostics(
+        BENCH,
+        &drift(
+            PVT,
+            &format!(
+                "{},\n                at_most(each(levels.currents), q(\"600 uA\"), label = \"{{}}\")",
+                spread("VDD")
+            ),
+        ),
+    );
+    assert_eq!(found, Vec::<String>::new());
+}

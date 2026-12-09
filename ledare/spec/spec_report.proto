@@ -344,4 +344,19 @@ message TestError {
   string test = 1;
   Condition condition = 2;
   string message = 3;
+  // Of the error of a group of the test's conditions, of an expectation that
+  // reads a reduction over them (`Measurement.group`): the label of the
+  // expectation held at the group, as the spec writes it, and the group's own
+  // conditions by the runner's indices (`Group.conditions`), and the
+  // expectation by its position among the test's (`Group.expectation`), by
+  // which a reader tells it from another expectation's error at the same
+  // group, whose condition is the same, as a label is no expectation's
+  // identity. Of a label that a run refused, of measurements in two units,
+  // of quantities and numbers, or of two kinds, at the test's conditions and
+  // at groups of them, that label, and of one expectation held at groups
+  // alone that expectation's position (`summaries::refuse_mixed_units`).
+  // Empty and unset of any other error.
+  string label = 4;
+  repeated int32 group_conditions = 5;
+  optional int32 expectation = 6;
 }

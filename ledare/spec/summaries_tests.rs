@@ -128,7 +128,7 @@ fn a_label_in_two_units_or_of_quantities_and_numbers_is_a_problem() {
             ),
             (
                 ("t", "w"),
-                "t/w is recorded in V, mV and in no unit: a label's measurements are in \
+                "t/w is recorded in no unit, V and in mV: a label's measurements are in \
                  one unit at every condition, its limit's"
                     .to_owned()
             ),
@@ -154,7 +154,7 @@ fn a_refused_label_is_its_tests_error_once_in_the_order_of_labels() {
     assert_eq!(
         errors,
         [
-            "t/x is recorded in V and in A: a label's measurements are in one unit at \
+            "t/x is recorded in A and in V: a label's measurements are in one unit at \
              every condition, its limit's",
             "t/y is recorded in V and in mV: a label's measurements are in one unit at \
              every condition, its limit's",
@@ -249,4 +249,97 @@ fn a_report_of_no_measurements_has_no_summaries() {
     let mut report = SpecReport::default();
     summarize(&mut report).unwrap();
     assert_eq!(report, SpecReport::default());
+}
+
+#[test]
+fn a_label_of_conditions_and_of_groups_is_refused_before_it_is_summarized() {
+    // An each(...) over keys that only the run knows, whose key names a
+    // spread over conditions' label: two conditions' measurements and a
+    // group's under `span`, which no reader could count as one kind.
+    let grouped = || {
+        let mut m = in_unit("span", "K", true);
+        m.group = MessageField::some(measurement_rust_proto::ledare::Group {
+            kept: vec!["corner".to_owned()],
+            conditions: vec![0, 1],
+            ..Default::default()
+        });
+        m
+    };
+    let mut report = SpecReport {
+        measurements: vec![
+            in_unit("span", "K", true),
+            in_unit("span", "K", true),
+            grouped(),
+            grouped(),
+            in_unit("ok", "V", true),
+        ],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(labels(&report), [("t", "ok")]);
+    let errors: Vec<&str> = report.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        errors,
+        [
+            "t/span is recorded at the test's conditions and at groups of them, of a \
+          reduction over conditions: a label's measurements are of one kind, so give each \
+          kind a label of its own, as of an each(...) whose key names another \
+          expectation's label"
+        ]
+    );
+    // Its error names the label, whose line alone it is of; a label of two
+    // units names none, as before.
+    let labelled: Vec<&str> = report.errors.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labelled, ["span"]);
+    // Groups alone, or conditions alone, keep their summary.
+    let mut alone = SpecReport {
+        measurements: vec![grouped(), grouped()],
+        ..Default::default()
+    };
+    summarize(&mut alone).unwrap();
+    assert_eq!(labels(&alone), [("t", "span")]);
+    assert!(alone.errors.is_empty());
+}
+
+#[test]
+fn a_refusal_names_its_label_and_its_one_expectation_held_at_groups() {
+    // Two grouped bounds of one label in two units: refused, of the label
+    // alone; of one expectation's groups alone, that expectation too.
+    let grouped = |unit: &str, expectation: i32| {
+        let mut m = in_unit("span", unit, true);
+        m.group = MessageField::some(measurement_rust_proto::ledare::Group {
+            kept: vec!["corner".to_owned()],
+            conditions: vec![0, 1],
+            expectation,
+            ..Default::default()
+        });
+        m
+    };
+    let owned = |measurements: Vec<Measurement>| {
+        let mut report = SpecReport {
+            measurements,
+            ..Default::default()
+        };
+        summarize(&mut report).unwrap();
+        report
+            .errors
+            .iter()
+            .map(|e| (e.label.clone(), e.expectation))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        owned(vec![grouped("uA", 2), grouped("mA", 3)]),
+        [("span".to_owned(), None)]
+    );
+    assert_eq!(
+        owned(vec![grouped("uA", 2), grouped("mA", 2)]),
+        [("span".to_owned(), Some(2))]
+    );
+    assert_eq!(
+        owned(vec![
+            in_unit("span", "uA", true),
+            in_unit("span", "mA", true)
+        ]),
+        [("span".to_owned(), None)]
+    );
 }

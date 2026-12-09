@@ -846,7 +846,21 @@ pub fn table(
             cells.join("  ").trim_end_matches(is_space).to_owned()
         })
         .collect();
-    let legend = format!(
+    // Whether a column is of an expectation held at groups of its test's
+    // conditions, a reduction over them, whose failures are of groups.
+    let grouped = report.variants.iter().any(|variant| {
+        [&*variant.schematic, &*variant.extracted]
+            .into_iter()
+            .any(|found| {
+                found.expectations.iter().any(|summary| {
+                    summary.worst.group.is_set()
+                        && expectations
+                            .iter()
+                            .any(|(test, label)| *test == summary.test && *label == summary.label)
+                })
+            })
+    });
+    let mut legend = format!(
         "Worst value over {}: {}; of a statistic of Monte Carlo samples, its \
          one-sided confidence bound, which its limit is checked against. '!n': fails at n \
          conditions.",
@@ -861,6 +875,12 @@ pub fn table(
             "schematic, as no layout is drawn"
         }
     );
+    if grouped {
+        legend.push_str(
+            " Of an expectation that reduces over its test's conditions, its worst group's \
+             value, and '!n': fails at n groups.",
+        );
+    }
     let fault = |fault: words::Fault| Error(format!("{fault:?}"));
     // Each variant's cap, of its checks before and after layout merged, so
     // that a test that only the check after layout runs, as it needs the

@@ -4718,12 +4718,10 @@ fn a_reductions_groups_are_of_the_resolved_conditions_held_before_any_solve() {
             expect = [at_most(peak_to_peak(gain.gain, over = "supply", per = "corner"), q("1 V/V"), label = "spread")],
         ),
 "#;
-    assert_eq!(
-        grouped(capped),
-        [
-            "test.spec: test response reduces over its conditions, which this runner doesn't evaluate yet"
-        ]
-    );
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found = planned(capped, &types, 1, &unsimulated).expect("its groups hold");
+    assert_eq!(found["probe"].requests.requests.len(), 4);
     // A group of one point, and groups of unlike points, are refused, of a
     // derived value's reduction as of an expectation's.
     let one = r#"
@@ -4785,4 +4783,63 @@ fn a_reductions_groups_are_of_the_resolved_conditions_held_before_any_solve() {
             "test.spec: test response's conditions 0 and 1 are one point, corner tt, iin 20 uA, and a test that reduces over its conditions holds each once, as a group has one member a point: state it once"
         ]
     );
+}
+
+#[test]
+fn after_layout_runs_a_reductions_groups_whole_or_not_at_all() {
+    use buffa::EnumValue;
+    use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
+    let pool = pool();
+    let bench = read_bench(BENCH).expect("bench");
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+    let spec_of = |subset: &str| {
+        read_spec(&spec_text(&format!(
+            r#"
+        "response": test(
+            conditions = corners("tt", "ss") * temperatures(-40, 125),
+            measures = [gain := bench().gain],
+            after_layout = after_layout(conditions = {subset}, why = "fewer after layout"),
+            expect = [at_most(peak_to_peak(gain.gain, over = "temperature", per = "corner"), q("1 V/V"), label = "spread")],
+        ),
+"#
+        )))
+        .expect("the spec reads")
+    };
+    let planned = |spec: &spec_format::model::Spec, netlist: Netlist| {
+        let mut blk = block();
+        blk.report = MessageField::some(SpecReport {
+            netlist: EnumValue::from(netlist),
+            ..Default::default()
+        });
+        plan(&Check {
+            bench: &bench,
+            spec,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool: pool.clone(),
+            types: &types,
+            block: &blk,
+            messages: &msgs,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+    };
+    // ss's whole group after layout: both checks plan.
+    let whole = spec_of(r#"corners("ss") * temperatures(-40, 125)"#);
+    for netlist in [Netlist::SCHEMATIC, Netlist::EXTRACTED] {
+        assert!(planned(&whole, netlist).is_ok(), "{netlist:?}");
+    }
+    // One of ss's two points: refused on both checks, before any solve.
+    let partial = spec_of(r#"corners("ss") * temperatures(125)"#);
+    for netlist in [Netlist::SCHEMATIC, Netlist::EXTRACTED] {
+        assert_eq!(
+            planned(&partial, netlist).expect_err("a partial group"),
+            [
+                "test.spec: test response's spread: after_layout runs 1 of the 2 conditions of its group at corner ss and not the rest, and a reduction over conditions after layout covers the points that it covers before layout: narrow after layout by whole groups, the axes that it keeps, or give the reduction a test of its own"
+            ],
+            "{netlist:?}"
+        );
+    }
 }

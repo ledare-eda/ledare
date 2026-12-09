@@ -366,3 +366,44 @@ pub fn reduces_over_conditions(test: &Test) -> bool {
     test.derived.iter().any(|entry| entry.over.is_set())
         || test.expectations.iter().any(|found| found.over.is_set())
 }
+
+/// Whether `found`, an expectation of `test`, reads a reduction over
+/// conditions, its value itself or its value or a bound through the
+/// derived values that they read: an expectation held at the groups that it
+/// keeps, not at its test's conditions.
+pub fn reads_over_conditions(test: &Test, found: &Expectation) -> bool {
+    if found.over.is_set() {
+        return true;
+    }
+    let mut stack: Vec<&Expression> = found.value.as_option().into_iter().collect();
+    stack.extend(
+        found
+            .entries
+            .iter()
+            .filter_map(|entry| entry.value.as_option()),
+    );
+    stack.extend(bounds(found));
+    let mut seen = BTreeSet::new();
+    while let Some(next) = stack.pop() {
+        let Ok(converted) = expression::tree(next, true) else {
+            continue;
+        };
+        for (path, _) in converted.names() {
+            if test.measures.iter().any(|m| m.name == path[0]) {
+                continue;
+            }
+            let Some(index) = test.derived.iter().position(|d| d.name == path[0]) else {
+                continue;
+            };
+            if !seen.insert(index) {
+                continue;
+            }
+            let entry = &test.derived[index];
+            if entry.over.is_set() {
+                return true;
+            }
+            stack.extend(entry.value.as_option());
+        }
+    }
+    false
+}

@@ -6,10 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a spec holds figures across its conditions
 
 Status: proposed on 2026-12-07, with its [steps](#steps); steps 1 to 4 are
-built, and of step 5 its format. [Down to the waveform](#down-to-the-waveform)
-states two other problems that meet this one, exploring a circuit's simulations
-and the size of the cache, and what they ask of this design; each is a proposal
-of its own to write.
+built, and of step 5 its format and its runner and report.
+[Down to the waveform](#down-to-the-waveform) states two other problems that
+meet this one, exploring a circuit's simulations and the size of the cache, and
+what they ask of this design; each is a proposal of its own to write.
 
 A downstream converter's comparator asked for it: its contract bounds the
 kickback at every input, which its spec holds, and the kickback's
@@ -884,9 +884,17 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
      `Measurement` gains what [a report keeps](#what-a-report-keeps), and its
      condition lacks the collapsed axes, a temperature or a supply among them,
      which `describe_condition` and what shows its words must then take: the
-     datasheet, the sign-off table and the Python's reading. Summaries and
-     merges need no change. The datasheet's and the sweep's words of a summary's
-     evaluations, which are groups there, do.
+     datasheet, the sign-off table and the Python's reading. A group's
+     measurement and its error record the expectation that they are of, by its
+     position among its test's, and of `each({...})` its member's key, as a
+     label is no expectation's identity: two expectations may share one.
+     Summaries and merges keep summarizing by test and label, but refuse a label
+     whose measurements are of two kinds, at the test's conditions and at groups
+     of them, which only a run can find of an `each(...)` over keys that its
+     measurements alone know: its test's error, with its label, once however its
+     shards came, and no summary, as a label of two units is refused. The
+     datasheet's and the sweep's words of a summary's evaluations, which are
+     groups there, change too.
    - *The views.* The verification view tells a group's measurement by its mark
      before it joins a condition, and gives it a place of its own: a line's
      cells are indexed by its test's conditions and its worst found by a
