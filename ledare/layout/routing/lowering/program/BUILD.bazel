@@ -306,6 +306,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:request_rust",
         "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/routing/lowering/values:sites_rust",
         "//ledare/layout/routing/lowering/values:work_rust",
     ],
 )

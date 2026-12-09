@@ -68,6 +68,8 @@
 //!       `"implicit-frame"` when `frames` is empty).
 //!     - `frame_gaps`: `left` and `right` verified against declared frame
 //!       names.
+//!     - `sites`: each `site` strictly unmapped as a site alias; each
+//!       `alternative` kept, as the renaming keeps alternatives' names.
 //!   - `cuts_kept[*].choice`: validated against the room / decision choices
 //!     and mapped through the exact same choice-key bijection.
 //! - **What `--rename=reversed` does not hold identical:** besides the
@@ -165,6 +167,8 @@ struct UnmapContext {
     /// Generated aliases of routing items that may appear in spatial orders
     /// or via-side pairs: graph nodes, graph segments, and placed objects.
     order_item_aliases: HashSet<String>,
+    /// Generated aliases of `graph.sites[*].name`, valid in `choices.sites`.
+    site_aliases: HashSet<String>,
     kept_rows: HashSet<String>,
     /// Declared frame names (`rows.frames[*].name`), valid in `frame_gaps` and
     /// `gaps[*].frame`.
@@ -355,35 +359,70 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
     }
 
     if let Some(graph) = request.graph.as_option() {
-        for n in &graph.nodes {
+        let avoid_node = |avoid: &mut BTreeSet<String>,
+                          n: &graph_rust_proto::ledare::routing::Node| {
             match &n.kind {
                 Some(node::Kind::Pin(p)) => {
-                    avoid_nonempty(&mut avoid, &p.name);
-                    avoid_nonempty(&mut avoid, &p.source);
+                    avoid_nonempty(avoid, &p.name);
+                    avoid_nonempty(avoid, &p.source);
                 }
                 Some(node::Kind::Junction(j)) => {
-                    avoid_nonempty(&mut avoid, &j.name);
+                    avoid_nonempty(avoid, &j.name);
                 }
                 Some(node::Kind::Boundary(b)) => {
-                    avoid_nonempty(&mut avoid, &b.name);
+                    avoid_nonempty(avoid, &b.name);
                 }
                 Some(node::Kind::Via(v)) => {
-                    avoid_nonempty(&mut avoid, &v.name);
+                    avoid_nonempty(avoid, &v.name);
                     if let Some(at) = &v.at {
-                        avoid_nonempty(&mut avoid, at);
+                        avoid_nonempty(avoid, at);
                     }
                     if let Some(on) = v.on.as_option() {
-                        avoid_nonempty(&mut avoid, &on.first);
-                        avoid_nonempty(&mut avoid, &on.second);
+                        avoid_nonempty(avoid, &on.first);
+                        avoid_nonempty(avoid, &on.second);
                     }
                 }
                 None => {}
             }
+        };
+        let avoid_segment =
+            |avoid: &mut BTreeSet<String>, s: &graph_rust_proto::ledare::routing::Segment| {
+                avoid_nonempty(avoid, &s.name);
+                avoid_nonempty(avoid, &s.start);
+                avoid_nonempty(avoid, &s.end);
+            };
+        let avoid_access =
+            |avoid: &mut BTreeSet<String>, a: &graph_rust_proto::ledare::routing::NativeAccess| {
+                avoid_nonempty(avoid, &a.name);
+                avoid_nonempty(avoid, &a.pin);
+                avoid_nonempty(avoid, &a.landing);
+                for e in &a.envelope {
+                    avoid_nonempty(avoid, e);
+                }
+            };
+        let avoid_copper_group =
+            |avoid: &mut BTreeSet<String>, g: &graph_rust_proto::ledare::routing::CopperGroup| {
+                avoid_nonempty(avoid, &g.name);
+                for m in &g.members {
+                    avoid_nonempty(avoid, m);
+                }
+                for w in &g.area_waived {
+                    avoid_nonempty(avoid, w);
+                }
+                for c in &g.covers {
+                    avoid_nonempty(avoid, &c.owner);
+                    for edge in [&c.left, &c.bottom, &c.right, &c.top] {
+                        if let Some(e) = edge.as_option() {
+                            avoid_nonempty(avoid, &e.member);
+                        }
+                    }
+                }
+            };
+        for n in &graph.nodes {
+            avoid_node(&mut avoid, n);
         }
         for s in &graph.segments {
-            avoid_nonempty(&mut avoid, &s.name);
-            avoid_nonempty(&mut avoid, &s.start);
-            avoid_nonempty(&mut avoid, &s.end);
+            avoid_segment(&mut avoid, s);
         }
         for o in &graph.orders {
             for item in &o.items {
@@ -409,12 +448,7 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
             }
         }
         for a in &graph.accesses {
-            avoid_nonempty(&mut avoid, &a.name);
-            avoid_nonempty(&mut avoid, &a.pin);
-            avoid_nonempty(&mut avoid, &a.landing);
-            for e in &a.envelope {
-                avoid_nonempty(&mut avoid, e);
-            }
+            avoid_access(&mut avoid, a);
         }
         for s in &graph.spacings {
             avoid_nonempty(&mut avoid, &s.name);
@@ -424,6 +458,53 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
         }
         for m in &graph.same_metals {
             avoid_nonempty(&mut avoid, &m.name);
+            for member in &m.members {
+                avoid_nonempty(&mut avoid, member);
+            }
+        }
+        for h in &graph.head_pairs {
+            avoid_nonempty(&mut avoid, &h.name);
+            for p in &h.heads {
+                avoid_nonempty(&mut avoid, &p.first);
+                avoid_nonempty(&mut avoid, &p.second);
+            }
+        }
+        for g in &graph.copper_groups {
+            avoid_copper_group(&mut avoid, g);
+        }
+        for site in &graph.sites {
+            avoid_nonempty(&mut avoid, &site.name);
+            for slot in &site.slots {
+                avoid_nonempty(&mut avoid, slot);
+            }
+            for alt in &site.alternatives {
+                for n in &alt.nodes {
+                    avoid_node(&mut avoid, n);
+                }
+                for s in &alt.segments {
+                    avoid_segment(&mut avoid, s);
+                }
+                for a in &alt.accesses {
+                    avoid_access(&mut avoid, a);
+                }
+                for g in &alt.copper_groups {
+                    avoid_copper_group(&mut avoid, g);
+                }
+                for b in &alt.bindings {
+                    avoid_nonempty(&mut avoid, &b.slot);
+                    avoid_nonempty(&mut avoid, &b.node);
+                }
+            }
+            for image in &site.images {
+                avoid_nonempty(&mut avoid, &image.correspondence);
+                avoid_nonempty(&mut avoid, &image.site);
+                for mapped in &image.alternatives {
+                    for p in &mapped.nodes {
+                        avoid_nonempty(&mut avoid, &p.first);
+                        avoid_nonempty(&mut avoid, &p.second);
+                    }
+                }
+            }
         }
         for w in &graph.withins {
             avoid_nonempty(&mut avoid, &w.name);
@@ -481,6 +562,7 @@ fn build_unmap_context(
     let mut via_aliases = HashSet::new();
     let mut segment_aliases = HashSet::new();
     let mut order_item_aliases = HashSet::new();
+    let mut site_aliases = HashSet::new();
 
     if let Some(graph) = original_first.graph.as_option() {
         for n in &graph.nodes {
@@ -496,6 +578,31 @@ fn build_unmap_context(
             if let Some(alias) = names.get(&s.name) {
                 segment_aliases.insert(alias.clone());
                 order_item_aliases.insert(alias.clone());
+            }
+        }
+        // A site's alternatives' nodes and segments are the graph's where the
+        // lowering chooses them, which a drawing reports as it reports the
+        // graph's own.
+        for alternative in graph.sites.iter().flat_map(|s| &s.alternatives) {
+            for n in &alternative.nodes {
+                let orig = renaming::node_name(n);
+                if let Some(alias) = names.get(orig) {
+                    order_item_aliases.insert(alias.clone());
+                    if matches!(n.kind, Some(node::Kind::Via(_))) {
+                        via_aliases.insert(alias.clone());
+                    }
+                }
+            }
+            for s in &alternative.segments {
+                if let Some(alias) = names.get(&s.name) {
+                    segment_aliases.insert(alias.clone());
+                    order_item_aliases.insert(alias.clone());
+                }
+            }
+        }
+        for site in &graph.sites {
+            if let Some(alias) = names.get(&site.name) {
+                site_aliases.insert(alias.clone());
             }
         }
     }
@@ -568,6 +675,7 @@ fn build_unmap_context(
         via_aliases,
         segment_aliases,
         order_item_aliases,
+        site_aliases,
         kept_rows,
         kept_declared_frames,
         kept_gap_frames,
@@ -903,6 +1011,7 @@ fn unmap_choices(
         sides,
         gaps,
         frame_gaps,
+        sites,
         __buffa_unknown_fields: _,
     } = choices;
 
@@ -1241,6 +1350,23 @@ fn unmap_choices(
                 "choices.frame_gaps[{i}].right: {right:?} is not a declared frame"
             ));
         }
+    }
+
+    // 7. Unmap each site's name; an alternative's name is the site's own,
+    //    which the renaming keeps.
+    for (i, choice) in sites.iter_mut().enumerate() {
+        let lowering::SiteChoice {
+            site,
+            alternative: _,
+            __buffa_unknown_fields: _,
+        } = choice;
+        unmap_kinded_alias(
+            back,
+            &ctx.site_aliases,
+            site,
+            &format!("choices.sites[{i}].site"),
+            "site",
+        )?;
     }
 
     Ok(choice_map)

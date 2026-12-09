@@ -384,6 +384,8 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
     name repeats where the lowering asks for unique ones."""
     if message.copper_groups:
         raise ValueError("graph.copper_groups: Python's Graph holds no copper_groups")
+    if message.sites:
+        raise ValueError("graph.sites: Python's Graph holds no construction sites")
     nodes = tuple(_node_of(n, f"graph.nodes[{i}]") for i, n in enumerate(message.nodes))
     segments_list: list[Segment] = []
     for i, s in enumerate(message.segments):

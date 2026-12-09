@@ -527,7 +527,11 @@ impl Discovery {
 /// coordinates determine. The drawing request draws that point, checking it
 /// against every row of its model, and solves nothing
 /// (docs/proposals/done/lowering_objective.md, "The drawing request draws the
-/// decided point").
+/// decided point"). Of a graph with sites, the alternative that the first
+/// request chose of each site, by the site's name, in the sites' order
+/// (`site_choices`), every other value being of the graph that those make
+/// (`sites::materialize`), which the drawing request draws; none of a graph
+/// without sites.
 #[derive(Clone, Debug)]
 pub struct Decision {
     pub chosen: Ordered<String, i64>,
@@ -547,6 +551,7 @@ pub struct Decision {
     pub bounds: DecidedBounds,
     pub sides: Vec<SideDecided>,
     pub point: Ordered<String, i64>,
+    pub site_choices: Ordered<String, String>,
 }
 
 /// The bounds that a decide pass read before its solve, at the options
@@ -893,9 +898,11 @@ pub struct FrameGapTaken {
 /// the solve stated or chose of those that the graph leaves open, in its
 /// order; the sides that the solve chose of the pads that their rooms
 /// bring near other shapes, each key once, in the graph's order of the
-/// pads and the shapes; and the gaps
+/// pads and the shapes; the gaps
 /// between the native rows, each frame's in turn, top to bottom, and
-/// between frames side by side, left to right.
+/// between frames side by side, left to right; and the alternative that the
+/// lowering chose of each of its graph's sites, by the site's name, in the
+/// sites' order, none of a graph without sites.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Choices {
     pub rooms: Vec<RoomTaken>,
@@ -903,6 +910,7 @@ pub struct Choices {
     pub sides: Vec<SideTaken>,
     pub gaps: Vec<GapTaken>,
     pub frame_gaps: Vec<FrameGapTaken>,
+    pub sites: Vec<(String, String)>,
 }
 
 impl Choices {

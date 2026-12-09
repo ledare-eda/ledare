@@ -574,3 +574,146 @@ fn reversing_renames_a_copper_group_and_every_member_that_it_names() {
     );
     assert!(renamed.segments[0].end_overhang);
 }
+
+#[test]
+fn reversing_renames_a_site_its_slots_and_its_alternatives_names_but_not_theirs() {
+    let pin = |name: &str| graph::Node {
+        kind: Some(Node::Pin(Box::new(graph::Pin {
+            name: name.into(),
+            source: format!("{name}.source"),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let segment = |name: &str, start: &str, end: &str| graph::Segment {
+        name: name.into(),
+        layer: "m1".into(),
+        start: start.into(),
+        end: end.into(),
+        ..Default::default()
+    };
+    let pair = |first: &str, second: &str| graph::Pair {
+        first: first.into(),
+        second: second.into(),
+        ..Default::default()
+    };
+    let alternative = |prefix: &str| graph::Alternative {
+        name: "shared".into(),
+        nodes: vec![via_node(&format!("{prefix}v"), None, Some(("j", "k")))],
+        segments: vec![segment(&format!("{prefix}e"), "p", &format!("{prefix}v"))],
+        accesses: vec![graph::NativeAccess {
+            name: format!("{prefix}a"),
+            pin: "p".into(),
+            landing: format!("{prefix}v"),
+            envelope: vec!["o".into()],
+            ..Default::default()
+        }],
+        copper_groups: vec![graph::CopperGroup {
+            name: format!("{prefix}g"),
+            members: vec![format!("{prefix}e"), format!("{prefix}v")],
+            area_waived: vec![format!("{prefix}e")],
+            ..Default::default()
+        }],
+        bindings: vec![graph::SlotBinding {
+            slot: format!("{prefix}slot"),
+            node: format!("{prefix}v"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let site = |name: &str, prefix: &str, image: &str, other: &str| graph::Site {
+        name: name.into(),
+        family: "family".into(),
+        slots: vec![format!("{prefix}slot")],
+        alternatives: vec![alternative(prefix)],
+        images: vec![graph::SiteImage {
+            correspondence: "c".into(),
+            site: image.into(),
+            alternatives: vec![graph::AlternativeImage {
+                alternative: "shared".into(),
+                image: "shared".into(),
+                nodes: vec![pair(&format!("{prefix}v"), &format!("{other}v"))],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let graph = graph::Graph {
+        nodes: vec![pin("p"), junction_node("j", "m2"), junction_node("k", "m2")],
+        segments: vec![segment("w", "j", "k")],
+        correspondences: vec![graph::Correspondence {
+            name: "c".into(),
+            ..Default::default()
+        }],
+        sites: vec![site("s", "a", "t", "b"), site("t", "b", "s", "a")],
+        orders: vec![graph::SpatialOrder {
+            items: vec!["aslot".into(), "w".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let names = reversed_names(&graph, &[]);
+    // Each site, slot and alternative's node, segment, access and group is
+    // a routing name; the alternatives' own names are not.
+    for kept in [
+        "s", "t", "aslot", "bslot", "av", "bv", "ae", "be", "aa", "ba", "ag", "bg",
+    ] {
+        assert!(names.contains_key(kept), "{kept} renamed");
+    }
+    assert!(!names.contains_key("shared"));
+    let name = |old: &str| names[old].clone();
+    let (renamed, _) = reversing(&graph, &[]);
+    let site = &renamed.sites[0];
+    assert_eq!(site.name, name("s"));
+    assert_eq!(site.family, "family");
+    assert_eq!(site.slots, [name("aslot")]);
+    let alternative = &site.alternatives[0];
+    assert_eq!(alternative.name, "shared");
+    let Some(Node::Via(v)) = &alternative.nodes[0].kind else {
+        panic!("a via");
+    };
+    let on = v.on.as_option().expect("a landing");
+    assert_eq!(
+        (v.name.as_str(), on.first.as_str(), on.second.as_str()),
+        (name("av").as_str(), name("j").as_str(), name("k").as_str())
+    );
+    let s = &alternative.segments[0];
+    assert_eq!(
+        (s.name.as_str(), s.start.as_str(), s.end.as_str()),
+        (name("ae").as_str(), name("p").as_str(), name("av").as_str())
+    );
+    let a = &alternative.accesses[0];
+    assert_eq!(
+        (a.name.as_str(), a.pin.as_str(), a.landing.as_str()),
+        (name("aa").as_str(), name("p").as_str(), name("av").as_str())
+    );
+    let g = &alternative.copper_groups[0];
+    assert_eq!(g.name, name("ag"));
+    assert_eq!(g.members, [name("ae"), name("av")]);
+    assert_eq!(g.area_waived, [name("ae")]);
+    let b = &alternative.bindings[0];
+    assert_eq!(
+        (b.slot.clone(), b.node.clone()),
+        (name("aslot"), name("av"))
+    );
+    let image = &site.images[0];
+    assert_eq!(
+        (image.correspondence.as_str(), image.site.as_str()),
+        (name("c").as_str(), name("t").as_str())
+    );
+    let mapped = &image.alternatives[0];
+    assert_eq!(
+        (mapped.alternative.as_str(), mapped.image.as_str()),
+        ("shared", "shared")
+    );
+    assert_eq!(
+        (
+            mapped.nodes[0].first.clone(),
+            mapped.nodes[0].second.clone()
+        ),
+        (name("av"), name("bv"))
+    );
+    // An order may name a slot, which is renamed as the slot is.
+    assert_eq!(renamed.orders[0].items, [name("aslot"), name("w")]);
+}

@@ -5158,6 +5158,60 @@ the bottom alone, with a via stacked below another to reach a wire above (a node
 and a cut where one via lands); a landing's layer inferred from the run that its
 ends share (two runs of two layers may join the same two nodes).
 
+**A graph's sites are places where the lowering chooses one of several
+constructions, each an alternative subgraph, which the rest of the graph and the
+statements name through the site's slots.** A site (graph.proto's `Site`, field
+13 of `Graph`;
+[lowering_construction_choices.md](../../proposals/lowering_construction_choices.md),
+§1 and step 2) holds its alternatives, each with nodes, segments, accesses and
+copper groups of its own, a tier (lower preferred) and the node of its own that
+it binds to each of the site's slots (`SlotBinding`), and its images under the
+graph's correspondences (`SiteImage`), each alternative mapped onto one of the
+image's with the pairs of their nodes. A slot is a name in the graph's namespace
+that the graph's orders, withins, distances and correspondences' pairs and the
+statements (`single_cuts(at = ...)`, `two_cuts`, `no_end_pads(at = ...)`,
+`order`, `side`) may give in place of a node, so that nothing else of the graph
+changes with the choice; the slots are generic, a family's words (`upper_via`,
+`wire_run`) its writer's. The crate `sites` (values/sites.rs) refuses sites that
+don't hold together as stated (`checked`, `objects_checked`): names plain and
+unique among the sites, the slots, the nodes, the segments, placed objects, and
+every alternative's items; an alternative's items naming only the graph's or its
+own; the base graph and statements never referencing a site alternative's
+private item directly; a slot named only where a slot may be; an access landing
+on a via of its own; each image a bijection of a correspondence of the graph,
+stated back by its image as its inverse; and the orbits that images join, each
+keeping every alternative that propagates consistently across all images in the
+component (`Orbit`, so a self-mirrored site keeps its fixed alternatives while
+dropping swapped pairs) and refusing an orbit that leaves none. It makes the
+graph that a choice of alternatives draws (`materialized`, `materialize`): the
+chosen alternatives' items after the graph's own, each slot resolved to the node
+that its alternative binds, each correspondence with the images' pairs (dropping
+any site-supplied correspondence whose pairs become empty once via-free
+alternatives leave no internal node pairs, while preserving base-empty
+correspondences for refusal), no site; a partial choice drops what names
+unchosen sites' slots and keeps those sites. An alternative that the statements
+leave no choice is one that binds no node to a slot that something names, binds
+a non-via node to a via-only statement slot (`single_cuts`, `two_cuts`,
+`no_end_pads`, `sided.via`), binds a node to slot(s) of which statements ask
+conflicting cuts (one and two, or two along both axes) or binds one node to
+multiple slots of which they release the end pads of some alone or with
+different net or layer scopes, or collapses an order, distance or stated side of
+two distinct items onto one node (`Sites::excluded`); one statement's cuts at
+one slot are the cuts of the node that it binds, a via that two slots share.
+`Decision.site_choices` (field 19 of `Decision`) and `Choices.sites` (field 6 of
+`Choices`) carry the chosen alternative of each site so `passes::drawing`
+materializes the graph before its unchanged `draw_pass` and reports the choices;
+`renaming.rs` and `lower_proxy.rs` map sites, slots and alternatives' items
+consistently, while Python's records hold no site and its decoding refuses one
+rather than drop it (graph_messages.py), as it refuses copper groups.
+*Rejected:* slots named by the catalogue's family (a lowering that reads
+`upper_via` depends on Stick's construction words); alternatives as edits of the
+graph's own items (an alternative would have to say what it removes, and two
+sites' edits could clash); symmetry as a table of the lowering's own beside the
+correspondences (the correspondence already says the transform, and
+materialization pairs the chosen alternatives' nodes in it, which every pass
+reads).
+
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
 diagnosis. Each constraint carries its reason and the names of the routing

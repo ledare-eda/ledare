@@ -11,7 +11,15 @@ Status: proposed on 2026-12-07 (decided on 2026-12-08) against `main`, following
 propagation landed in PR #312 (`bfad44e52`), and the `cpsat.cc` exact
 simplification landed in PR #330 (`2acd0bf36`). Design choices are recorded in
 [Decided](#decided); with PR #320 and PR #330 on `main`, Step 0 is ready to
-start.
+start. Step 1 (PR #382) and step 2a, the rows' enforcement literals (PR #379),
+are on `main`; step 2b-1a adds `Graph.sites`, `Decision.site_choices`,
+`Choices.sites`, site validation, symmetry orbits, renaming, and pure
+materialization into `passes::drawing`
+([decisions/routing.md](../internal/decisions/routing.md), "A graph's sites are
+places where the lowering chooses ..."); step 2b-1b wires the single-pass joint
+`decide` solve; step 2b-2 opens sites in `room_of` / `needed_room` and explains
+disjunctive failures across alternatives (§2, "Cleaner, better `room_of`", and
+§4).
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules

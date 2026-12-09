@@ -215,6 +215,19 @@ pub fn first(
     current(request, &request.pins, &objects).map_err(refused)?;
     unreserved(&request.graph, &objects).map_err(refused)?;
     let tech = rules(request)?;
+    if !request.graph.sites.is_empty() {
+        let objects = request.objects.clone().unwrap_or_default();
+        unreserved(&request.graph, &objects).map_err(refused)?;
+        let checked = sites::checked(&request.graph).map_err(refused)?;
+        checked
+            .objects_checked(site_object_names(request, None))
+            .map_err(refused)?;
+        return Err(refused(
+            "construction sites are not yet supported in first requests; joint site lowering \
+             lands in the next step"
+                .into(),
+        ));
+    }
     let (stated, used) = open_orders::stated_orders(request, &request.graph, &objects);
     let alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
@@ -623,6 +636,7 @@ fn decision(decided: assembly::Decided, found: &Choices, work: Work) -> Result<D
         bounds: decided.bounds,
         sides: decided.sides,
         point: decided.point,
+        site_choices: Ordered::new(),
     })
 }
 
@@ -657,8 +671,46 @@ pub fn drawing(
     limits: Limits,
     events: &mut dyn Events,
 ) -> Result<Lowered, Stopped> {
-    let given = &request.first;
     let decision = &request.decision;
+    let first_objects = request.first.objects.clone().unwrap_or_default();
+    unreserved(&request.first.graph, &first_objects)
+        .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+    // A graph of sites is drawn as the alternatives that the decision chose
+    // make it, every value of the decision being of that graph's.
+    let materialized: Request;
+    let given = if request.first.graph.sites.is_empty() {
+        if let Some((site, _)) = decision.site_choices.iter().next() {
+            return Err(refused(format!(
+                "{}: the decision chooses an alternative of site {}, of a graph with no sites: \
+                 a decision of another request's",
+                request.first.circuit.name,
+                quoted(site)
+            )));
+        }
+        &request.first
+    } else {
+        let checked = sites::checked(&request.first.graph)
+            .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        checked
+            .objects_checked(site_object_names(
+                &request.first,
+                Some(&request.native_rows),
+            ))
+            .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        let choices: Vec<(String, String)> = decision
+            .site_choices
+            .iter()
+            .map(|(s, a)| (s.clone(), a.clone()))
+            .collect();
+        let (graph, stated) = sites::materialized(&checked, &request.first.stated, &choices, true)
+            .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        materialized = Request {
+            graph,
+            stated,
+            ..request.first.clone()
+        };
+        &materialized
+    };
     let objects = given.objects.clone().unwrap_or_default();
     let mut placed = given.clone();
     placed.placed.native_rows = Some(request.native_rows.clone());
@@ -745,7 +797,7 @@ pub fn drawing(
         rows_between: row_places::between_at(first_rows, &request.native_rows),
         ..drawn.objective.clone()
     };
-    let drawn = Drawn {
+    let mut drawn = Drawn {
         objective,
         orders_found: used,
         discovery: decision.discovery.clone(),
@@ -754,6 +806,11 @@ pub fn drawing(
         work: Work::of(passes),
         ..drawn
     };
+    drawn.choices.sites = decision
+        .site_choices
+        .iter()
+        .map(|(s, a)| (s.clone(), a.clone()))
+        .collect();
     Ok(Lowered::Drawn(Box::new(with_choices(
         drawn,
         Some((first_rows, &request.native_rows)),
@@ -973,10 +1030,23 @@ pub fn room_of(
     events: &mut dyn Events,
 ) -> Result<Lowered, Stopped> {
     let request = &room.request;
+    let objects = request.objects.clone().unwrap_or_default();
+    if !request.graph.sites.is_empty() {
+        unreserved(&request.graph, &objects).map_err(refused)?;
+        let _ = rules(request)?;
+        let checked = sites::checked(&request.graph).map_err(refused)?;
+        checked
+            .objects_checked(site_object_names(request, None))
+            .map_err(refused)?;
+        return Err(refused(
+            "construction sites are not yet supported in room_of requests; open-site rooms land \
+             in step 2b-2"
+                .into(),
+        ));
+    }
     let Some(native) = &request.placed.native_rows else {
         return Ok(Lowered::NoRoom);
     };
-    let objects = request.objects.clone().unwrap_or_default();
     unreserved(&request.graph, &objects).map_err(refused)?;
     let tech = rules(request)?;
     let alike = least_gaps::stated_alike(Some(native), &request.stated).map_err(refused)?;
@@ -1138,6 +1208,19 @@ pub fn needed_room(
 ) -> Result<Lowered, Stopped> {
     let native = request.placed.native_rows.as_ref();
     let tech = rules(request)?;
+    if !request.graph.sites.is_empty() {
+        let objects = request.objects.clone().unwrap_or_default();
+        unreserved(&request.graph, &objects).map_err(refused)?;
+        let checked = sites::checked(&request.graph).map_err(refused)?;
+        checked
+            .objects_checked(site_object_names(request, None))
+            .map_err(refused)?;
+        return Err(refused(
+            "construction sites are not yet supported in needed_room requests; open-site rooms \
+             land in step 2b-2"
+                .into(),
+        ));
+    }
     let alike = least_gaps::stated_alike(native, &request.stated).map_err(refused)?;
     let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
     let made = built(
@@ -1548,6 +1631,31 @@ fn current(
     }
 }
 
+/// Every placed object name carried by `request` (its top-level `objects`,
+/// its `placed.native_rows` objects, and optionally a drawing request's
+/// re-placed `native_rows` objects) for site/slot shadowing checks.
+fn site_object_names<'a>(
+    request: &'a Request,
+    extra_rows: Option<&'a Rows>,
+) -> impl Iterator<Item = &'a str> {
+    request
+        .objects
+        .iter()
+        .flat_map(|os| os.iter().map(|(n, _)| n.as_str()))
+        .chain(
+            request
+                .placed
+                .native_rows
+                .iter()
+                .flat_map(|r| r.objects.iter().map(|(n, _)| n.as_str())),
+        )
+        .chain(
+            extra_rows
+                .into_iter()
+                .flat_map(|r| r.objects.iter().map(|(n, _)| n.as_str())),
+        )
+}
+
 /// Refuse a node, a segment or an object named `UNHELD`, the lowering's own
 /// name for the shapes drawn before the routing that no object holds: the
 /// owners of shapes, of lacks and of the cuts that an array holds apart are
@@ -1561,11 +1669,33 @@ fn unreserved(graph: &Graph, objects: &Ordered<String, Object>) -> Result<(), St
             quoted(UNHELD)
         )
     };
-    if graph.nodes.iter().any(|n| proofs::name(n) == UNHELD) {
+    let alternatives = graph.sites.iter().flat_map(|s| &s.alternatives);
+    if graph
+        .nodes
+        .iter()
+        .chain(alternatives.clone().flat_map(|a| &a.nodes))
+        .any(|n| proofs::name(n) == UNHELD)
+    {
         return Err(reserved("node"));
     }
-    if graph.segments.iter().any(|s| s.name == UNHELD) {
+    if graph
+        .segments
+        .iter()
+        .chain(alternatives.flat_map(|a| &a.segments))
+        .any(|s| s.name == UNHELD)
+    {
         return Err(reserved("segment"));
+    }
+    if graph.sites.iter().any(|s| s.name == UNHELD) {
+        return Err(reserved("site"));
+    }
+    if graph
+        .sites
+        .iter()
+        .flat_map(|s| &s.slots)
+        .any(|slot| slot == UNHELD)
+    {
+        return Err(reserved("slot"));
     }
     if objects.iter().any(|(n, _)| n == UNHELD) {
         return Err(reserved("object"));

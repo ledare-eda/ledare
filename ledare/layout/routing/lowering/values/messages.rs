@@ -416,6 +416,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
             .map(|c| Ok((c.variable.clone(), c.value))),
         |k| quoted(k),
     )?;
+    let site_choices = site_choices_of(&message.site_choices, &format!("{field}.site_choices"))?;
     Ok(Decision {
         chosen,
         row_offsets,
@@ -434,7 +435,29 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
         bounds,
         sides,
         point,
+        site_choices,
     })
+}
+
+/// Each site's chosen alternative, by the site's name, in their order
+/// (`site_choices_of`): refused where a site comes twice, or a site's or an
+/// alternative's name is empty, which names no site of any graph.
+fn site_choices_of(
+    message: &[lowering::SiteChoice],
+    field: &str,
+) -> Result<Ordered<String, String>, String> {
+    unique(
+        field,
+        message.iter().enumerate().map(|(i, c)| {
+            if c.site.is_empty() || c.alternative.is_empty() {
+                return Err(format!(
+                    "{field}[{i}]: a site's choice needs the site's and the alternative's names"
+                ));
+            }
+            Ok((c.site.clone(), c.alternative.clone()))
+        }),
+        |k| quoted(k),
+    )
 }
 
 /// A reported side's key: its via, its pads' layer, its item and the
@@ -1498,12 +1521,14 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
             })
         })
         .collect::<Result<Vec<FrameGapTaken>, String>>()?;
+    let sites = site_choices_of(&message.sites, &format!("{field}.sites"))?;
     Ok(Choices {
         rooms: rooms.iter().map(|(_, r)| r.clone()).collect(),
         orders,
         sides: sides.iter().map(|(_, s)| s.clone()).collect(),
         gaps,
         frame_gaps,
+        sites: sites.iter().map(|(s, a)| (s.clone(), a.clone())).collect(),
     })
 }
 

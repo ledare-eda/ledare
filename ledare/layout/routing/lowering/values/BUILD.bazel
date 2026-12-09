@@ -291,6 +291,42 @@ rust_library(
     ],
 )
 
+# A routing graph's construction sites (graph.proto's `Site`;
+# proposals/lowering_construction_choices.md, step 2): their checks as
+# stated, their images' orbits, the alternatives that the graph and the
+# statements leave no choice, and the graph and statements that a choice of
+# alternatives makes, the crate `sites`, which the passes and the drawing
+# request read.
+rust_library(
+    name = "sites_rust",
+    srcs = [
+        "sites.rs",
+        "sites_tests.rs",
+    ],
+    crate_name = "sites",
+    crate_root = "sites.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":conflicts_rust",
+        ":exact_rust",
+        "//ledare:literals_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/statements:statements_rust",
+    ],
+)
+
+# The sites' checks, orbits, exclusions and materialized graphs.
+rust_test(
+    name = "sites_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":sites_rust",
+    edition = RUST_EDITION,
+    deps = ["@crates//:buffa"],
+)
+
 # The lowering's requests and results from their messages
 # (`request_of_message`, `drawing_of_message`,
 # `decision_of_message` and the rest), with the native rows' decoding and

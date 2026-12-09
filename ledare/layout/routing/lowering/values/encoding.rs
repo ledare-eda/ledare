@@ -143,8 +143,23 @@ pub fn decision_message(decision: &Decision) -> lowering::Decision {
                 ..Default::default()
             })
             .collect(),
+        site_choices: site_choices_message(decision.site_choices.iter()),
         ..Default::default()
     }
+}
+
+/// Each site's chosen alternative, `(site, alternative)` in their order, as
+/// its message (`SiteChoice`).
+fn site_choices_message<'a>(
+    choices: impl Iterator<Item = (&'a String, &'a String)>,
+) -> Vec<lowering::SiteChoice> {
+    choices
+        .map(|(site, alternative)| lowering::SiteChoice {
+            site: site.clone(),
+            alternative: alternative.clone(),
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// The bounds that a decide pass read, which its decision carries, as their
@@ -555,6 +570,7 @@ pub fn choices_message(choices: &Choices) -> lowering::Choices {
                 ..Default::default()
             })
             .collect(),
+        sites: site_choices_message(choices.sites.iter().map(|(s, a)| (s, a))),
         ..Default::default()
     }
 }

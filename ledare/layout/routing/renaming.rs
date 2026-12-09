@@ -63,6 +63,22 @@ fn routing_names(graph: &graph::Graph, objects: &[placed::Object]) -> BTreeSet<S
     names.extend(graph.widths.iter().map(|w| w.name.clone()));
     names.extend(graph.same_metals.iter().map(|m| m.name.clone()));
     names.extend(graph.copper_groups.iter().map(|g| g.name.clone()));
+    for site in &graph.sites {
+        names.insert(site.name.clone());
+        names.extend(site.slots.iter().cloned());
+        for alternative in &site.alternatives {
+            names.extend(
+                alternative
+                    .nodes
+                    .iter()
+                    .filter_map(opt_node_name)
+                    .map(str::to_string),
+            );
+            names.extend(alternative.segments.iter().map(|s| s.name.clone()));
+            names.extend(alternative.accesses.iter().map(|a| a.name.clone()));
+            names.extend(alternative.copper_groups.iter().map(|g| g.name.clone()));
+        }
+    }
     for w in &graph.withins {
         names.extend([w.name.clone(), w.item.clone(), w.object.clone()]);
     }
@@ -78,9 +94,11 @@ fn routing_names(graph: &graph::Graph, objects: &[placed::Object]) -> BTreeSet<S
 /// The names that `reversing` gives `graph`'s objects and `objects`, by their
 /// original names, sorting in reverse (`renaming.py`'s `_reversed`): every
 /// name of a node, a segment, an object, a correspondence, an access, a
-/// spacing, a width, a statement of the same metal, a copper group, a within
-/// (and its item and object), a distance (and its two items), and an order's
-/// item, the last in order `n000001`.
+/// spacing, a width, a statement of the same metal, a copper group, a site
+/// (and its slots, and its alternatives' nodes, segments, accesses and copper
+/// groups, but not the alternatives' own names, which only the site's
+/// alternatives share), a within (and its item and object), a distance (and
+/// its two items), and an order's item, the last in order `n000001`.
 pub fn reversed_names(
     graph: &graph::Graph,
     objects: &[placed::Object],
@@ -133,6 +151,93 @@ pub fn reversed_names_avoiding(
     }
 }
 
+/// `node` with its name, and the nodes that a via stands at or lands
+/// between, renamed by `name`.
+fn rename_node(node: &mut graph::Node, name: &dyn Fn(&str) -> String) {
+    match node.kind.as_mut() {
+        Some(Node::Pin(p)) => p.name = name(&p.name),
+        Some(Node::Junction(j)) => j.name = name(&j.name),
+        Some(Node::Boundary(b)) => b.name = name(&b.name),
+        Some(Node::Via(v)) => {
+            v.name = name(&v.name);
+            v.at = v.at.as_deref().map(name);
+            if let Some(on) = v.on.as_option_mut() {
+                on.first = name(&on.first);
+                on.second = name(&on.second);
+            }
+        }
+        None => {}
+    }
+}
+
+/// `s` with its name and its ends renamed by `name`.
+fn rename_segment(s: &mut graph::Segment, name: &dyn Fn(&str) -> String) {
+    s.name = name(&s.name);
+    s.start = name(&s.start);
+    s.end = name(&s.end);
+}
+
+/// `a` with its name, its pin, its landing and its envelope renamed by
+/// `name`.
+fn rename_access(a: &mut graph::NativeAccess, name: &dyn Fn(&str) -> String) {
+    a.name = name(&a.name);
+    a.pin = name(&a.pin);
+    a.landing = name(&a.landing);
+    a.envelope = a.envelope.iter().map(|e| name(e)).collect();
+}
+
+/// `g` with its name, its members, its waived runs and its covers' owners
+/// and edges' members renamed by `name`.
+fn rename_copper_group(g: &mut graph::CopperGroup, name: &dyn Fn(&str) -> String) {
+    g.name = name(&g.name);
+    g.members = g.members.iter().map(|m| name(m)).collect();
+    g.area_waived = g.area_waived.iter().map(|w| name(w)).collect();
+    for c in &mut g.covers {
+        c.owner = name(&c.owner);
+        for edge in [&mut c.left, &mut c.bottom, &mut c.right, &mut c.top] {
+            if let Some(edge) = edge.as_option_mut() {
+                edge.member = name(&edge.member);
+            }
+        }
+    }
+}
+
+/// `site` with its name, its slots, each alternative's nodes, segments,
+/// accesses, copper groups and bindings, and its images' correspondences,
+/// sites and nodes renamed by `name`; the alternatives' own names kept.
+fn rename_site(site: &mut graph::Site, name: &dyn Fn(&str) -> String) {
+    site.name = name(&site.name);
+    site.slots = site.slots.iter().map(|s| name(s)).collect();
+    for alternative in &mut site.alternatives {
+        for node in &mut alternative.nodes {
+            rename_node(node, name);
+        }
+        for s in &mut alternative.segments {
+            rename_segment(s, name);
+        }
+        for a in &mut alternative.accesses {
+            rename_access(a, name);
+        }
+        for g in &mut alternative.copper_groups {
+            rename_copper_group(g, name);
+        }
+        for b in &mut alternative.bindings {
+            b.slot = name(&b.slot);
+            b.node = name(&b.node);
+        }
+    }
+    for image in &mut site.images {
+        image.correspondence = name(&image.correspondence);
+        image.site = name(&image.site);
+        for alternative in &mut image.alternatives {
+            for pair in &mut alternative.nodes {
+                pair.first = name(&pair.first);
+                pair.second = name(&pair.second);
+            }
+        }
+    }
+}
+
 fn apply_renaming(
     graph: &graph::Graph,
     objects: &[placed::Object],
@@ -142,25 +247,10 @@ fn apply_renaming(
     let name = |old: &str| -> String { names.get(old).cloned().unwrap_or_else(|| old.to_string()) };
     let mut renamed = graph.clone();
     for node in &mut renamed.nodes {
-        match node.kind.as_mut() {
-            Some(Node::Pin(p)) => p.name = name(&p.name),
-            Some(Node::Junction(j)) => j.name = name(&j.name),
-            Some(Node::Boundary(b)) => b.name = name(&b.name),
-            Some(Node::Via(v)) => {
-                v.name = name(&v.name);
-                v.at = v.at.as_deref().map(name);
-                if let Some(on) = v.on.as_option_mut() {
-                    on.first = name(&on.first);
-                    on.second = name(&on.second);
-                }
-            }
-            None => {}
-        }
+        rename_node(node, &name);
     }
     for s in &mut renamed.segments {
-        s.name = name(&s.name);
-        s.start = name(&s.start);
-        s.end = name(&s.end);
+        rename_segment(s, &name);
     }
     for o in &mut renamed.orders {
         o.items = o.items.iter().map(|i| name(i)).collect();
@@ -181,10 +271,7 @@ fn apply_renaming(
         }
     }
     for a in &mut renamed.accesses {
-        a.name = name(&a.name);
-        a.pin = name(&a.pin);
-        a.landing = name(&a.landing);
-        a.envelope = a.envelope.iter().map(|e| name(e)).collect();
+        rename_access(a, &name);
     }
     for s in &mut renamed.spacings {
         s.name = name(&s.name);
@@ -202,17 +289,10 @@ fn apply_renaming(
         m.name = name(&m.name);
     }
     for g in &mut renamed.copper_groups {
-        g.name = name(&g.name);
-        g.members = g.members.iter().map(|m| name(m)).collect();
-        g.area_waived = g.area_waived.iter().map(|w| name(w)).collect();
-        for c in &mut g.covers {
-            c.owner = name(&c.owner);
-            for edge in [&mut c.left, &mut c.bottom, &mut c.right, &mut c.top] {
-                if let Some(edge) = edge.as_option_mut() {
-                    edge.member = name(&edge.member);
-                }
-            }
-        }
+        rename_copper_group(g, &name);
+    }
+    for site in &mut renamed.sites {
+        rename_site(site, &name);
     }
     for w in &mut renamed.withins {
         w.name = name(&w.name);

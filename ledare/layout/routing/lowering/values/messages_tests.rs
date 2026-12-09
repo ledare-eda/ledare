@@ -3034,6 +3034,7 @@ fn what_a_drawing_drew_gives_its_every_value() {
                 across("f", "g", 900, Gap::AtLeast(0)),
                 across("g", "h", 1200, Gap::Pinned(1200)),
             ],
+            sites: Vec::new(),
         }
     );
     // What the way back takes of the choices: names that aren't keys, a
@@ -5130,4 +5131,63 @@ fn descriptor_module_graph_and_orders_are_copied_as_nested_messages() {
     assert_eq!(taken.first.graph, *message.first.graph);
     assert_eq!(taken.decision.orders, message.decision.orders);
     assert_eq!(taken.first.graph.orders, message.first.graph.orders);
+}
+
+#[test]
+fn a_decision_and_a_drawing_carry_each_sites_chosen_alternative_both_ways() {
+    let site = |site: &str, alternative: &str| lowering::SiteChoice {
+        site: site.into(),
+        alternative: alternative.into(),
+        ..Default::default()
+    };
+    // The decision's, by site, in their order, and back as they were.
+    let mut message = written().decision.as_option().expect("a decision").clone();
+    message.site_choices = vec![site("t", "two_vias"), site("s", "aligned")];
+    let decision = decision_of_message(&message).expect("a decision");
+    assert_eq!(
+        decision
+            .site_choices
+            .iter()
+            .map(|(s, a)| (s.as_str(), a.as_str()))
+            .collect::<Vec<_>>(),
+        [("t", "two_vias"), ("s", "aligned")]
+    );
+    assert_eq!(
+        decision_message(&decision).site_choices,
+        message.site_choices
+    );
+    // A site twice, or a choice without a name, names no graph's choice.
+    let mut twice = message.clone();
+    twice.site_choices.push(site("t", "aligned"));
+    assert_eq!(
+        decision_of_message(&twice).expect_err("refused"),
+        "decision.site_choices: 't' comes twice"
+    );
+    let mut nameless = message.clone();
+    nameless.site_choices[1].alternative.clear();
+    assert_eq!(
+        decision_of_message(&nameless).expect_err("refused"),
+        "decision.site_choices[1]: a site's choice needs the site's and the alternative's names"
+    );
+    // A drawing's choices report them alike.
+    let mut drawn = written_drawn();
+    choices(&mut drawn).sites = vec![site("s", "reach_upper")];
+    let taken = drawn_of_message(&drawn).expect("a drawing");
+    assert_eq!(
+        taken.choices.sites,
+        [("s".to_string(), "reach_upper".to_string())]
+    );
+    assert_eq!(
+        drawn_message(&taken)
+            .choices
+            .as_option()
+            .expect("choices")
+            .sites,
+        choices(&mut drawn).sites
+    );
+    choices(&mut drawn).sites.push(site("s", "aligned"));
+    assert_eq!(
+        drawn_of_message(&drawn).expect_err("refused"),
+        "drawn.choices.sites: 's' comes twice"
+    );
 }
