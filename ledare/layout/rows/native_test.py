@@ -1692,10 +1692,6 @@ class RingArraysTest(unittest.TestCase):
                     )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MixedFrameTest(unittest.TestCase):
     def test_a_mixed_frames_markers_and_views_read_back(self) -> None:
         # A frame of gf180mcuD's core and 6 V devices (proposals/
@@ -1735,3 +1731,7 @@ class MixedFrameTest(unittest.TestCase):
         self.assertEqual([r.markers for r in result.rows], [(), (), (), ("dualgate",)])
         wells = {s.layer: rows for s, rows in result.viewed.items()}
         self.assertEqual(wells, {"nwell": ("p_core", "vdd")})
+
+
+if __name__ == "__main__":
+    unittest.main()

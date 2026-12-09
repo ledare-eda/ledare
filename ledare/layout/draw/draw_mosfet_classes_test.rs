@@ -5611,3 +5611,115 @@ fn step6_rows_beside_an_annulus_keep_from_its_edge_as_drawn() {
         );
     }
 }
+
+#[test]
+fn step6_rows_beside_a_shared_well_annulus_keep_from_its_grown_cap() {
+    // Same-well PMOS row outside a ring-around-a-ring's lower cap (`outer_bot`)
+    // when the annulus grows to a 5.4 um minimum well width: both an exterior
+    // core NMOS below the shared-well PMOS row and a separate core well below
+    // that (at base 1.4 um and raised 3.5 um well space) must keep full
+    // clearance from the annulus cap's actual bottom edge.
+    for well_space in [1400, 3500] {
+        let mut pdk = gf180_fixture_pdk(FixtureOptions {
+            allow_nwell_holes: true,
+            ..FixtureOptions::default()
+        });
+        let least = 5400;
+        let nwell = pdk
+            .layout
+            .get_or_insert_default()
+            .layers
+            .iter_mut()
+            .find(|l| l.name == "nwell")
+            .expect("nwell");
+        nwell.min_width_nm = least;
+        nwell.min_space_nm = well_space;
+        let tech = Tech::new(pdk).expect("the fixture");
+        let placed = place_frame(
+            "annulus_shared_well",
+            &tech,
+            vec![
+                nmos_of(&tech, "M0", "thick_oxide", "d0", "g0"),
+                nmos_of(&tech, "M1", "core", "d1", "g1"),
+                pmos_of(&tech, "M4", "core", "d4"),
+                nmos_of(&tech, "M2", "core", "d2", "g2"),
+                pmos_of(&tech, "M3", "core", "d3"),
+            ],
+            vec![
+                tx_decl("n_t", &["M0"], "down"),
+                tap_decl("vss_t", "vss", "", ""),
+                tap_decl("outer_top", "vdd", "outer", "inner"),
+                tap_decl("inner_top", "vss", "inner", ""),
+                tx_decl("n_c1", &["M1"], "down"),
+                tap_decl("inner_bot", "vss", "inner", ""),
+                tap_decl("outer_bot", "vdd", "outer", "inner"),
+                tx_decl("p_share", &["M4"], "up"),
+                tx_decl("n_core", &["M2"], "down"),
+                tap_decl("vss2", "vss", "", ""),
+                tx_decl("p_core", &["M3"], "up"),
+                tap_decl("vdd2", "vdd", "", ""),
+            ],
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("shared-well annulus (space={well_space}) places: {e:?}"));
+        let rows = placed.placed.rows.as_option().expect("rows");
+        let wells = layer_rects(rows, "nwell");
+        let lowest = wells.iter().map(|w| w.y0).min().expect("wells");
+        let separate: Vec<Rect> = wells.iter().copied().filter(|w| w.y0 == lowest).collect();
+        let annulus: Vec<Rect> = wells.iter().copied().filter(|w| w.y0 != lowest).collect();
+        assert!(annulus.len() >= 4, "{wells:?}");
+        let cap = annulus.iter().map(|w| w.y0).min().expect("a cap");
+        let to_diff = tech.space("nwell", Some("diff")).expect("space");
+        let core_diff: Vec<Rect> = layer_rects(rows, "diff")
+            .into_iter()
+            .filter(|d| d.y1 <= cap && separate.iter().all(|w| rect_distance(*w, *d) > 0))
+            .collect();
+        assert!(!core_diff.is_empty(), "core NMOS diffusion below cap");
+        for d in &core_diff {
+            assert!(
+                to_wells(*d, &annulus) >= to_diff,
+                "space={well_space}: core diffusion {d:?} {} nm from grown cap, below {to_diff}",
+                to_wells(*d, &annulus)
+            );
+        }
+        for w in &separate {
+            assert!(
+                to_wells(*w, &annulus) >= well_space,
+                "space={well_space}: separate well {} nm from grown cap, below {well_space}",
+                to_wells(*w, &annulus)
+            );
+        }
+    }
+}
+
+#[test]
+fn step6_ringless_mixed_frame_places_without_nwell_min_width() {
+    // A ringless mixed all-NMOS frame draws no n-well annulus, so it must not
+    // require `nwell.min_width_nm` to be set.
+    let mut pdk = gf180_fixture_pdk(FixtureOptions::default());
+    pdk.layout
+        .get_or_insert_default()
+        .layers
+        .iter_mut()
+        .find(|l| l.name == "nwell")
+        .expect("nwell")
+        .min_width_nm = 0;
+    let tech = Tech::new(pdk).expect("fixture without nwell min_width_nm");
+    let placed = place_frame(
+        "ringless_no_nwell_width",
+        &tech,
+        vec![
+            nmos_of(&tech, "M0", "thick_oxide", "d0", "g0"),
+            nmos_of(&tech, "M1", "core", "d1", "g1"),
+        ],
+        vec![
+            tx_decl("n_thick", &["M0"], "down"),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("n_core", &["M1"], "down"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("ringless mixed frame places without nwell width: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(layer_rects(rows, "dualgate").len(), 1);
+}

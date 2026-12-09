@@ -2320,10 +2320,13 @@ space before they pair, and each must not fall short of any pair:
   pair.
 - The lowering's guard (`within_reach`) refuses two frames whose shapes, as far
   as the widest space between them reaches across, would pass the 64 bits in
-  which `facing` computes, before `facing` reads them. Its widest space is the
-  largest of each frame's figures under every distinct view of its shapes, the
-  base view among them where any stands under no marker. A widest space short of
-  a pair's would let `facing` overflow where the guard should refuse.
+  which `facing` computes, before `facing` reads them. For each pair of layers
+  present in the two frames, it takes the largest space under the distinct views
+  of shapes on those two layers, the base view among them only where a shape on
+  one of those layers stands under no marker, so an unrelated layer (such as a
+  metal) does not import the base figure into a layer whose shapes all carry an
+  override. A widest space short of a pair's would let `facing` overflow where
+  the guard should refuse.
 
 Neither reads the view under the union of a frame's markers, which can ask less
 of a core shape than the base view does where a marker's figure is below the
@@ -2465,13 +2468,13 @@ under every band's marker, so each unit counts what it counts now.
   gf180mcuD fixtures measured, and this note's rejected alternatives.
 - `docs/internal/decisions/routing.md`: frames side by side read each shape by
   its own views, the rows of a shape that no row owns from `Rows.viewed`, and
-  `facing`'s search and the lowering's guard reach by the largest of every
-  distinct view; a band's bounds and a shared well's between neighbours are in
-  the gaps' leasts; and "A passive row's bound beyond its neighbour is the
-  lowering's, ..." becomes a bound beyond a row's neighbour, a passive row's or,
-  in a mixed frame, a band's, a well span's or two wells', each given whole in
-  `Rows.beyond` where the leasts don't hold it, its gaps trading in the final
-  solve.
+  `facing`'s search and the lowering's guard reach for each layer pair by the
+  largest of the distinct views of shapes on those two layers; a band's bounds
+  and a shared well's between neighbours are in the gaps' leasts; and "A passive
+  row's bound beyond its neighbour is the lowering's, ..." becomes a bound
+  beyond a row's neighbour, a passive row's or, in a mixed frame, a band's, a
+  well span's or two wells', each given whole in `Rows.beyond` where the leasts
+  don't hold it, its gaps trading in the final solve.
 - [pdks_and_tools.md](../internal/decisions/pdks_and_tools.md): a marker's space
   to n-wells is required only with `own_wells`; a well's figures are the largest
   of its rows' views'; lvtn.10 is the SKY130 step's.

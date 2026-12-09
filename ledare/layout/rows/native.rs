@@ -4300,7 +4300,6 @@ fn plan_mixed<'a>(
     // Each ring around a ring of a well's taps draws an annulus whose caps
     // reach past its outer tap rows to the n-well's least width, which may
     // be further than the well's enclosure of its taps (`stacking::annulus`).
-    let least_width = tech.width("nwell")?;
     for (_, (top, bottom)) in ring_taps(cells) {
         let CellRow::Taps(declaration) = cells[top] else {
             continue;
@@ -4309,6 +4308,7 @@ fn plan_mixed<'a>(
         if declaration.around.is_empty() || !crate::checking::in_well(&plan.rows[low].kind) {
             continue;
         }
+        let least_width = tech.width("nwell")?;
         let enclosure = plan.annulus(tech, (low, high))?;
         let reach = |r: &mos::Row| {
             stacking::annulus_reach(enclosure, least_width, r.active.y1 - r.active.y0)

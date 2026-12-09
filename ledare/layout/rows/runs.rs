@@ -23,7 +23,9 @@ use python_format::{format_g, true_divide};
 use tech::{LeastRows, Tech};
 
 use crate::checking::in_well;
-use crate::stacking::{self, Bound, Mixed, Outward, Stacked, well_enclosure, well_space};
+use crate::stacking::{
+    self, Bound, Mixed, Outward, Stacked, well_enclosure, well_space, well_space_to,
+};
 use crate::{Error, Result};
 
 /// What a band reads of a shape's layer: diffusion and taps, which it
@@ -339,7 +341,10 @@ impl MarkedRows<'_> {
             }
         }
         // A well's edge as drawn: an annulus's where it grows past the
-        // well's enclosure.
+        // well's enclosure. When a same-well row stands outside a ring's
+        // cap tap, the annulus cap can still reach past that boundary row,
+        // so both exterior outside-well rows and the neighbouring well span
+        // keep clearance from every grown cap edge inside the span too.
         let up = |k: usize| -> Result<i64> {
             let grown = self.outward.get(k).and_then(|o| o.1);
             Ok(self.reach(k)?.max(grown.unwrap_or(i64::MIN)))
@@ -348,25 +353,109 @@ impl MarkedRows<'_> {
             let grown = self.outward.get(k).and_then(|o| o.0);
             Ok(self.reach(k)?.max(grown.unwrap_or(i64::MIN)))
         };
+        for &(first, last) in &spans {
+            for k in first..=last {
+                if let Some(reach_down) = self.outward.get(k).and_then(|o| o.0) {
+                    let mut out = first;
+                    while out > 0 {
+                        out -= 1;
+                        if welled(out) {
+                            break;
+                        }
+                        if k == first && out + 1 == first {
+                            continue;
+                        }
+                        let outside = active_layer(&self.rows[out].kind);
+                        let space = well_space_to(&self.wells[k], outside)?
+                            .max(well_space_to(&[self.views[out]], outside)?);
+                        let least =
+                            self.rows[out].active.y1 + space + reach_down - self.rows[k].active.y0;
+                        found.push((
+                            Bound {
+                                lower: out,
+                                upper: k,
+                                least,
+                            },
+                            format!(
+                                "row {} at least {} um above row {}: keep {} {} um from the \
+                                 n-well's annulus",
+                                self.names[k],
+                                format_g(true_divide(least, 1000)),
+                                self.names[out],
+                                outside,
+                                format_g(true_divide(space, 1000)),
+                            ),
+                        ));
+                    }
+                }
+                if let Some(reach_up) = self.outward.get(k).and_then(|o| o.1) {
+                    for out in (last + 1)..n {
+                        if welled(out) {
+                            break;
+                        }
+                        if k == last && out == last + 1 {
+                            continue;
+                        }
+                        let outside = active_layer(&self.rows[out].kind);
+                        let space = well_space_to(&self.wells[k], outside)?
+                            .max(well_space_to(&[self.views[out]], outside)?);
+                        let least =
+                            self.rows[k].active.y1 + reach_up + space - self.rows[out].active.y0;
+                        found.push((
+                            Bound {
+                                lower: k,
+                                upper: out,
+                                least,
+                            },
+                            format!(
+                                "row {} at least {} um above row {}: keep {} {} um from the \
+                                 n-well's annulus",
+                                self.names[out],
+                                format_g(true_divide(least, 1000)),
+                                self.names[k],
+                                outside,
+                                format_g(true_divide(space, 1000)),
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
         for w in spans.windows(2) {
-            let ((_, j), (i, _)) = (w[0], w[1]);
-            let (c, b) = (&self.rows[j], &self.rows[i]);
+            let ((f0, j), (i, l1)) = (w[0], w[1]);
             let space = well_space(&self.wells[j])?.max(well_space(&self.wells[i])?);
-            let least = c.active.y1 + up(j)? + space + down(i)? - b.active.y0;
-            found.push((
-                Bound {
-                    lower: j,
-                    upper: i,
-                    least,
-                },
-                format!(
-                    "row {} at least {} um above row {}: keep two n-wells {} um apart",
-                    self.names[i],
-                    format_g(true_divide(least, 1000)),
-                    self.names[j],
-                    format_g(true_divide(space, 1000)),
-                ),
-            ));
+            let mut lower_edges = vec![(j, up(j)?)];
+            for k in f0..j {
+                if let Some(reach_up) = self.outward.get(k).and_then(|o| o.1) {
+                    lower_edges.push((k, reach_up));
+                }
+            }
+            let mut upper_edges = vec![(i, down(i)?)];
+            for k in (i + 1)..=l1 {
+                if let Some(reach_down) = self.outward.get(k).and_then(|o| o.0) {
+                    upper_edges.push((k, reach_down));
+                }
+            }
+            for &(lo, lo_reach) in &lower_edges {
+                for &(hi, hi_reach) in &upper_edges {
+                    let (c, b) = (&self.rows[lo], &self.rows[hi]);
+                    let least = c.active.y1 + lo_reach + space + hi_reach - b.active.y0;
+                    found.push((
+                        Bound {
+                            lower: lo,
+                            upper: hi,
+                            least,
+                        },
+                        format!(
+                            "row {} at least {} um above row {}: keep two n-wells {} um apart",
+                            self.names[hi],
+                            format_g(true_divide(least, 1000)),
+                            self.names[lo],
+                            format_g(true_divide(space, 1000)),
+                        ),
+                    ));
+                }
+            }
         }
         Ok(found)
     }
