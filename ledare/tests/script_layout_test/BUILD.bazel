@@ -627,11 +627,12 @@ ledare_block(
 
 # `placing` with the child's pin outn left open with `no_connect()`, on a
 # net of its own, XA.outn, that the parent draws nothing of: its flat
-# extraction names the net at the child's pin, so its symmetry and
-# post-layout tests, which read the extraction's names, pass
+# extraction names the net at the child's pin, with no naming problem
 # (decisions/signoff.md, "A parent's net that the parent's cell doesn't
-# label is named at its blocks' pins on it"). Its parameters and
-# verification are placing's.
+# label is named at its blocks' pins on it"), which open_pin_names_test
+# checks. Its symmetry plans, which look nets up by their schematic names,
+# build; placing's spec simulates nothing, so the report records a skip.
+# Its parameters and verification are placing's.
 ledare_block(
     name = "open_pin",
     children = {"drawn": ":drawn"},
