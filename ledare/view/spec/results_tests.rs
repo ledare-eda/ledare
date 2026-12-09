@@ -5889,11 +5889,11 @@ mod groups {
 
     #[test]
     fn an_expectations_key_is_none_of_its_tests_labels() {
-        // Two each({...}) of "{}_budget" and a third of "{}_budget#0": three
-        // keys, none another's, as a label is any text.
+        // Two each({...}) of "{}_budget" and a third of "{}_budget-0":
+        // three keys, none another's, as no label holds `#`.
         let spec = derived_spec(
             "swing := greatest(gain.gain, over = \"temperature\", per = \"corner\")",
-            "                at_most(each({\"first\": q(\"1 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"second\": q(\"2 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"third\": q(\"3 dB\")}), swing, label = \"{}_budget#0\"),\n",
+            "                at_most(each({\"first\": q(\"1 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"second\": q(\"2 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"third\": q(\"3 dB\")}), swing, label = \"{}_budget-0\"),\n",
         );
         let found = view(spec, Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let test = found
@@ -5904,7 +5904,7 @@ mod groups {
         let keys: Vec<String> = (0..3)
             .map(|i| crate::results::expectation_key(test, i))
             .collect();
-        assert_eq!(keys, ["#0", "#1", "{}_budget#0"]);
+        assert_eq!(keys, ["#0", "#1", "{}_budget-0"]);
         let mut data = String::new();
         crate::results_html::json(&found, &mut data, false);
         for key in &keys {
@@ -6238,6 +6238,37 @@ mod groups {
             .enumerate()
             .map(|(j, label)| (label.clone(), reader.rows.get(j).unwrap_or(label).clone()))
             .collect()
+    }
+
+    #[test]
+    fn a_measure_that_a_limit_alone_reads_is_the_expectations_and_its_members() {
+        // A floor of the gain's spread, which the limit alone reads, and
+        // each({...}) of constants under the same limit: each, each member
+        // too, reads the gain, and the gain's reader links each.
+        let spec = two_measures(
+            true,
+            "                at_most(q(\"1 dB\"), spread, label = \"floor\"),\n                at_most(each({\"a\": q(\"1 dB\"), \"b\": q(\"2 dB\")}), spread, label = \"floor_{}\"),\n",
+        );
+        let found = made_of(spec, None, None).expect("a view");
+        let test = found
+            .tests
+            .iter()
+            .find(|t| t.name == "response")
+            .expect("response");
+        let floor = &test.expectations[0];
+        assert_eq!(floor.measures, ["gain"]);
+        let each = &test.expectations[1];
+        assert_eq!(each.measures, ["gain"]);
+        for member in &each.members {
+            assert_eq!(member.measures, ["gain"], "{}", member.key);
+        }
+        assert_eq!(
+            links(&found, "gain"),
+            [
+                ("floor".to_string(), "floor".to_string()),
+                ("floor_{}".to_string(), "floor_{}".to_string())
+            ]
+        );
     }
 
     #[test]

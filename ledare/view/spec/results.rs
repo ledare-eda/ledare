@@ -387,7 +387,8 @@ pub(crate) fn expectation_of<'t>(
 
 /// A prefix of `#`s longer than any that one of `labels` begins with, so
 /// that an id that it begins, of a position and of `each(...)` a key, is
-/// none of them, whatever an author's labels say: a label is any text.
+/// none of them: no label holds `#`, but a key that only the run knows,
+/// which a label's `{}` expands, may begin a row's label with it.
 pub(crate) fn id_prefix<'l>(labels: impl IntoIterator<Item = &'l str>) -> String {
     let longest = labels
         .into_iter()
@@ -400,8 +401,9 @@ pub(crate) fn id_prefix<'l>(labels: impl IntoIterator<Item = &'l str>) -> String
 /// The key of `test`'s expectation at `index` by which the view's lines
 /// and its page's data name it (`Line.expectation`): its label, as the spec
 /// writes it, where no other expectation of the test has that label, else
-/// an id of its position, which no label of the test is (`id_prefix`), as
-/// a label is no expectation's identity; its label shows apart.
+/// `#` and its position, which no label is, as no label holds `#`
+/// (decisions/specs.md, "An expectation's label is ASCII letters, ..."),
+/// as a label is no expectation's identity; its label shows apart.
 pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
     let label = &test.expectations[index].label;
     if test
@@ -411,10 +413,7 @@ pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
         .count()
         > 1
     {
-        let labels = test.expectations.iter().flat_map(|e| {
-            std::iter::once(e.label.as_str()).chain(e.members.iter().map(|m| m.label.as_str()))
-        });
-        format!("{}{index}", id_prefix(labels))
+        format!("#{index}")
     } else {
         label.clone()
     }

@@ -5745,41 +5745,54 @@ measurements. A row whose label another row of its test has, in either check, or
 whose label's rows in the two checks are of different expectations, has an id
 (`Line.row`, the page's `r`), of its expectations' positions and keys, so that
 one row has one id in both checks, by which their lines pair (`same_row`), and
-two rows of one label never pair, and an expectation whose label another of its
-test has a key of its position (`Line.expectation`, the page's expectations'
-key, its label to show, `lb`), each begun with more `#`s than any label of the
-test begins with (`id_prefix`), so that no label is one, whatever an author
-writes; the server alone makes a row's identity, which everything else reads: a
-line carries its row's id (`Line.row`, the page's `r`), and of a view without
-results, where its expectations' keys in a map's order would say other names or
-another order, the page's data lists the rows, their names and order
-(`bench_rows`, the page's `br`); the page's rows, lookups, pairing and
-selection, the command line's selectors, `@worst` too, and a row's limit
-account, named by its row's name or its expectation's key and found so
-(`limit_names`, `limitOfRow`), name a row by its id, else its label (`rowKey`,
-`row_name`), and none computes an id of its own; a measurement's readers' links,
-of a test whose expectations share a label or some of whose rows have ids, name
-each reading expectation's first row that reads the measure, a member of
-`each(...)` reading its own measures, of the checks' rows with their owners as
-the server made them, else its first row that the checks hold, else its bench
-row (`Reader.rows`, `reader_rows`), as its label names no one row, and of any
-other test its label, which names its row, or of a template none, as before; a
-row's disclosure says its test and its label, never its id. A label may hold any
-character: a name in a selector or a key, a test's, a row's, a measurement's or
-a fixture's, writes each `%`, `/`, `@` and `:` of it percent-encoded (`escape`,
-`escapeName`), and a selector is split at its delimiters as written, a leading
-`#`, its prefix's `:`, its line's `/` and its condition's `@`, then each part
-percent-decoded as `decodeURIComponent` does, a malformed part as written, alike
-on the command line and the page (`select::resolve`, `selectors.mjs` `resolve`);
-restricting the characters of a label was rejected, as labels serve display and
-an author writes what reads well, and decoding a selector whole before splitting
-it, as the page did, was rejected, as a label's `@` then reads as a condition. A
-row that erred, at a condition or at a group, is checked and failed, in its
-verdict and in the headline, as the page shows it; and every refusal of a label,
-of two units or of two kinds, errs the report's row of its label alone. Labels
-serve display, the report's own key of a summary and its measurements, and a
-line of conditions' identity, `owner`'s. What a line of several expectations
-reduces is said of each grouping by its own count,What a line of several
+two rows of one label never pair, begun with more `#`s than any of the test's
+lines' labels begins with (`id_prefix`), as a key that only the run knows may
+begin one with `#`; and an expectation whose label another of its test has a key
+of its position (`Line.expectation`, the page's expectations' key, its label to
+show, `lb`), and a row of a view without results whose label another has an id
+of its position (`bench_rows`), each begun with `#`, which no label holds ("An
+expectation's label is ASCII letters, ..."), so that no label is one; the server
+alone makes a row's identity, which everything else reads: a line carries its
+row's id (`Line.row`, the page's `r`), and of a view without results, where its
+expectations' keys in a map's order would say other names or another order, the
+page's data lists the rows, their names and order (`bench_rows`, the page's
+`br`); the page's rows, lookups, pairing and selection, the command line's
+selectors, `@worst` too, and a row's limit account, named by its row's name or
+its expectation's key and found so (`limit_names`, `limitOfRow`), name a row by
+its id, else its label (`rowKey`, `row_name`), and none computes an id of its
+own; a measurement's readers' links, of a test whose expectations share a label
+or some of whose rows have ids, name each reading expectation's first row that
+reads the measure, a member of `each(...)` reading its own measures, of the
+checks' rows with their owners as the server made them, else its first row that
+the checks hold, else its bench row (`Reader.rows`, `reader_rows`), as its label
+names no one row, and of any other test its label, which names its row, or of a
+template none, as before; an expectation reads, and so a measurement's reader
+links, each measure that its value, its entries or its limit's bounds read,
+through derived values too, each member of `each(...)` its own value's and its
+limit's (`Expectation.measures`), as a floor of a spread derived from a measure
+reads the measure; a row's disclosure says its test and its label, never its id.
+No label holds a selector's delimiters, but a key that only the run knows, of a
+result's map or a repeated named message's name, may put any character in a
+row's name, so a row's name in a selector or a key writes percent-encoded, as
+`encodeURIComponent` does, each `%`, `/`, `@` and `:` of it and each whitespace
+or control character, which a selector's ends are trimmed of (`escape`,
+`escapeName`); a test's, a measurement's and a fixture's names are the format's,
+written as they are. A selector is trimmed as the script's `trim()` trims, split
+at its delimiters as written, a leading `#`, its prefix's `:`, its line's `/`
+and its condition's `@`, then its row's name and its condition percent-decoded
+as `decodeURIComponent` does, a malformed part as written; a condition is its
+index, digits alone, or words split at `,`, trimmed and in small letters, a
+temperature a number (digits, signed, a point and an exponent, and nothing else)
+and `°c`, `c`, `°` or nothing after it, a supply's scale a number and `x`; alike
+on the command line and the page (`select::resolve`, `selectors.mjs` `resolve`,
+tested on one view's selectors in both, `select_parity_test.mjs`). *Rejected:*
+decoding a selector whole before splitting it, as the page did, as a key's `@`
+then reads as a condition; an escape of every name, which the label rule made
+needless. A row that erred, at a condition or at a group, is checked and failed,
+in its verdict and in the headline, as the page shows it; and every refusal of a
+label, of two units or of two kinds, errs the report's row of its label alone.
+Labels serve display, the report's own key of a summary and its measurements,
+and a line of conditions' identity, `owner`'s. What a line of several
 expectations reduces is said of each grouping by its own count, or of several
 "several groupings: ...", in the view and in the spec test's summary alike, each
 as its expectation's records say it. The text summary, the page's fallback and

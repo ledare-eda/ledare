@@ -88,10 +88,18 @@ fn a_line_of_the_results_is_its_selector_where_the_view_has_them() {
 }
 
 #[test]
-fn a_name_writes_the_selectors_delimiters_escaped_and_reads_back_whole() {
+fn a_rows_name_writes_what_a_selector_reads_otherwise_escaped_and_reads_back_whole() {
     assert_eq!(select::escape("a%/@:b"), "a%25%2F%40%3Ab");
-    assert_eq!(select::escape("δ, 1x"), "δ, 1x");
-    for name in ["a%/@:b", "p%25q", "δ/2", "#0"] {
+    assert_eq!(
+        select::escape(" a\tb\u{a0}c\u{feff}\u{85}"),
+        "%20a%09b%C2%A0c%EF%BB%BF%C2%85"
+    );
+    // A label's characters, an id's and a net's are as written.
+    assert_eq!(
+        select::escape("dc_gain-at_{}#0.3.x[1]δ"),
+        "dc_gain-at_{}#0.3.x[1]δ"
+    );
+    for name in ["a%/@:b", "p%25q", "δ/2", "#0", " held ", "a\tb"] {
         assert_eq!(select::unescape(&select::escape(name)), name);
     }
     // Small letters too, and of what is no percent-encoding of UTF-8 text,
@@ -103,55 +111,103 @@ fn a_name_writes_the_selectors_delimiters_escaped_and_reads_back_whole() {
 }
 
 #[test]
-fn a_label_that_holds_a_delimiter_is_named_by_it_escaped() {
-    // Labels that hold `@`, `/`, `:` and `%`, beside one that the first
-    // two begin with: each is its own line, by its escaped name, and a
-    // raw `@` names a condition.
-    let spec: &'static str = Box::leak(
-        SPEC.replace(
-            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_least(gain.high, r().high_per_supply * condition().vdd, label = \"high\"),\n",
-            "                at_least(gain.gain, r().min_gain, label = \"offset\"),\n                at_least(gain.gain, r().min_gain, label = \"offset@hot\"),\n                at_least(gain.gain, r().min_gain, label = \"offset@1\"),\n                at_least(gain.gain, r().min_gain, label = \"a/b\"),\n                at_least(gain.gain, r().min_gain, label = \"x:y\"),\n                at_least(gain.gain, r().min_gain, label = \"p%q\"),\n",
-        )
-        .into_boxed_str(),
+fn a_conditions_number_is_digits_signed_with_a_point_and_an_exponent() {
+    for (written, value) in [
+        ("125", 125.0),
+        ("-40", -40.0),
+        ("+1.", 1.0),
+        (".5", 0.5),
+        ("1.25e2", 125.0),
+        ("1E-1", 0.1),
+    ] {
+        assert_eq!(select::number(written), Some(value), "{written}");
+    }
+    for written in [
+        "", ".", "+", "1e", "0x7d", "inf", "NaN", "Infinity", " 1", "1 ", "1_0",
+    ] {
+        assert_eq!(select::number(written), None, "{written}");
+    }
+}
+
+#[test]
+fn a_row_whose_key_holds_a_delimiter_is_named_by_it_escaped() {
+    // Rows of a key that only the run knows, which holds `@`, `/`, `:`,
+    // `%` or space, beside one that the first two begin with: each is its
+    // own line, by its escaped name, and a raw `@` names a condition.
+    let mut view = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
     );
-    let view = made_of(spec, None, None).expect("a view");
+    let results = view.schematic.as_option_mut().expect("results");
+    let gain = results
+        .lines
+        .iter()
+        .find(|l| l.test == "response" && l.label == "gain")
+        .expect("gain")
+        .clone();
+    for label in [
+        "gain@hot",
+        "gain@1",
+        "gain_a/b",
+        "gain_x:y",
+        "gain_p%q",
+        "gain_ held ",
+    ] {
+        results.lines.push(crate::proto::Line {
+            label: label.into(),
+            ..gain.clone()
+        });
+    }
     let resolve = |selector: &str| select::resolve(&view, selector);
     let ok = |key: &str| Ok(key.to_string());
     let keys = select::keys(&view);
     for key in [
-        "result:response/offset%40hot",
-        "result:response/offset%401@2",
-        "result:response/a%2Fb",
-        "result:response/x%3Ay",
-        "result:response/p%25q",
-        "how:response/a%2Fb",
+        "result:response/gain%40hot",
+        "result:response/gain%401@2",
+        "result:response/gain_a%2Fb",
+        "result:response/gain_x%3Ay",
+        "result:response/gain_p%25q",
+        "result:response/gain_%20held%20",
+        "how:response/gain_a%2Fb",
+        "test:response",
     ] {
         assert!(keys.contains(&key.to_string()), "{key} {keys:?}");
     }
     assert_eq!(
-        resolve("response/offset%40hot"),
-        ok("result:response/offset%40hot")
+        resolve("response/gain%40hot"),
+        ok("result:response/gain%40hot")
     );
-    assert!(resolve("response/offset@hot").is_err());
-    assert_eq!(resolve("response/offset@1"), ok("result:response/offset@1"));
+    assert!(resolve("response/gain@hot").is_err());
+    assert_eq!(resolve("response/gain@1"), ok("result:response/gain@1"));
     assert_eq!(
-        resolve("#result:response/offset%401@1"),
-        ok("result:response/offset%401@1")
+        resolve("#result:response/gain%401@1"),
+        ok("result:response/gain%401@1")
     );
-    assert_eq!(resolve("response/a%2fb"), ok("result:response/a%2Fb"));
-    assert_eq!(resolve("how:response/x%3Ay"), ok("how:response/x%3Ay"));
-    assert_eq!(resolve("response/p%25q"), ok("result:response/p%25q"));
-    assert_eq!(resolve("response/p%q"), ok("result:response/p%25q"));
+    assert_eq!(
+        resolve("response/gain_a%2fb"),
+        ok("result:response/gain_a%2Fb")
+    );
+    assert_eq!(
+        resolve("how:response/gain_x%3Ay"),
+        ok("how:response/gain_x%3Ay")
+    );
+    assert_eq!(
+        resolve("response/gain_p%25q"),
+        ok("result:response/gain_p%25q")
+    );
+    assert_eq!(
+        resolve("response/gain_p%q"),
+        ok("result:response/gain_p%25q")
+    );
+    assert_eq!(
+        resolve(" result:response/gain_%20held%20 "),
+        ok("result:response/gain_%20held%20")
+    );
     // Encoded, the delimiters are a name's.
-    assert!(resolve("result%3Aresponse%2Fa%2Fb").is_err());
-    // A measure's readers link each line by its escaped name.
-    let page = crate::html::render(&view, &crate::html::Options::default(), true, "");
-    assert!(
-        page.contains("data-go=\"result:response/a%2Fb\""),
-        "a reader's link"
-    );
-    assert!(
-        page.contains("data-limit=\"response/x%3Ay\""),
-        "a limit's account"
+    assert!(resolve("result%3Aresponse%2Fgain_a%2Fb").is_err());
+    // A condition's words decoded, as a URL's hash encodes them.
+    assert_eq!(
+        resolve("response/gain@ss,%20-40%20%C2%B0C"),
+        ok("result:response/gain@2")
     );
 }

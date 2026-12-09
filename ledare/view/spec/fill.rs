@@ -1109,18 +1109,24 @@ impl Filler<'_> {
         };
         let mut read_texts: Vec<&Expression> = found.value.as_option().into_iter().collect();
         read_texts.extend(found.entries.iter().filter_map(|e| e.value.as_option()));
-        let mut read: BTreeSet<&str> = BTreeSet::new();
-        let mut reads_layout = false;
-        for path in paths_through_derived(&read_texts, measures, derived) {
-            if let Some(root) = path.first() {
-                if root == LAYOUT {
-                    reads_layout = true;
-                }
-                if let Some(name) = measures.iter().find(|name| **name == root.as_str()) {
-                    read.insert(name);
-                }
-            }
-        }
+        // The measures that `texts` read, through derived values too.
+        let measures_of = |texts: &[&Expression]| -> BTreeSet<String> {
+            paths_through_derived(texts, measures, derived)
+                .iter()
+                .filter_map(|path| path.first())
+                .filter(|root| measures.contains(&root.as_str()))
+                .cloned()
+                .collect()
+        };
+        // A measure that its limit's bounds alone read, as a floor's of a
+        // spread derived from it, is one that it reads too, each member's.
+        let bound_texts: Vec<&Expression> = bounds.iter().map(|(_, bound)| *bound).collect();
+        let bounds_read = measures_of(&bound_texts);
+        let mut read = measures_of(&read_texts);
+        read.extend(bounds_read.iter().cloned());
+        let reads_layout = paths_through_derived(&read_texts, measures, derived)
+            .iter()
+            .any(|path| path.first().is_some_and(|root| root == LAYOUT));
         let derived_names: Vec<&str> = derived.iter().map(|d| d.name.as_str()).collect();
         let limits = bounds
             .into_iter()
@@ -1178,17 +1184,11 @@ impl Filler<'_> {
                             label: found.label.replacen("{}", &entry.name, 1),
                             value: value.map(written).unwrap_or_default(),
                             measures: value
-                                .map(|v| {
-                                    paths_through_derived(&[v], measures, derived)
-                                        .iter()
-                                        .filter_map(|path| path.first())
-                                        .filter(|root| measures.contains(&root.as_str()))
-                                        .map(String::clone)
-                                        .collect::<BTreeSet<String>>()
-                                        .into_iter()
-                                        .collect()
-                                })
-                                .unwrap_or_default(),
+                                .map(|v| measures_of(&[v]))
+                                .unwrap_or_default()
+                                .union(&bounds_read)
+                                .cloned()
+                                .collect(),
                             ..Default::default()
                         }
                     })

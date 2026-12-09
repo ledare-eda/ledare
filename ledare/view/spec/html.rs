@@ -694,7 +694,7 @@ fn measurement_card(m: &proto::Measurement) -> Markup {
                 }
                 @for (i, r) in m.readers.iter().enumerate() {
                     @if i > 0 { "; " }
-                    (go(&format!("test:{}", crate::select::escape(&r.test)), &r.test))
+                    (go(&format!("test:{}", r.test), &r.test))
                     @if !r.population.is_empty() { span.note { " (" (r.population.replace('_', " ")) ")" } }
                     @if !r.expectations.is_empty() {
                         ": "

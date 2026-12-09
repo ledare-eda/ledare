@@ -13,15 +13,15 @@ import {
   findMountHost,
 } from "../../common/js/shadow.mjs";
 
-// A name as a selector and a row's key write it: each `%`, `/`, `@` and
-// `:` of it, the selectors' delimiters and their escape, percent-encoded,
-// in capitals, so that a label may hold any of them (select.rs, `escape`).
+// A row's name as a selector and a key write it: each of its characters
+// that a selector reads otherwise, its delimiters `/`, `@` and `:`, the
+// escape's `%`, and whitespace and control characters, which a selector's
+// ends are trimmed of, percent-encoded as `encodeURIComponent` writes it.
+// A label holds none of them, but a key that only the run knows, which
+// `{}` expands, may (select.rs, `escape`).
 export const escapeName = (name) =>
-  String(name).replace(
-    /[%/@:]/g,
-    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
-  );
-// A part of a selector between its delimiters, percent-decoded, or as
+  String(name).replace(/[%/@:\s\p{Cc}]/gu, (c) => encodeURIComponent(c));
+// A row's name or a condition of a selector, percent-decoded, or as
 // written where it is no percent-encoding of UTF-8 text (select.rs,
 // `unescape`).
 export function unescapeName(part) {
@@ -31,9 +31,9 @@ export function unescapeName(part) {
     return part;
   }
 }
-// The key of the row `name` of `test`, each escaped (select.rs,
+// The key of the row `name` of `test`, its name escaped (select.rs,
 // `line_key`).
-export const keyOf = (test, name) => escapeName(test) + "/" + escapeName(name);
+export const keyOf = (test, name) => test + "/" + escapeName(name);
 // A line's row's key, of its test and its row's name: its row id where a
 // label is several rows' (`r`, results.rs `assign_rows`), else its label.
 export const rowKey = (line) => keyOf(line.t, line.r || line.l);

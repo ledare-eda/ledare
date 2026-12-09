@@ -109,9 +109,10 @@ pub(crate) struct BenchRow<'t> {
 
 /// `test`'s rows of a view without results, in the spec's order, each
 /// named by its label, or of a label that several rows have by the id of
-/// its expectation's position and of a member its index, begun with `#`s
-/// that no label of the test begins with (`results::id_prefix`), as the
-/// page's `benchRows` names them, as a label is no row's identity.
+/// its expectation's position and of a member its index, begun with `#`,
+/// which no label holds (decisions/specs.md, "An expectation's label is
+/// ASCII letters, ..."), as the page's `benchRows` names them, as a label
+/// is no row's identity.
 pub(crate) fn bench_rows(test: &proto::Test) -> Vec<BenchRow<'_>> {
     let mut rows: Vec<(BenchRow<'_>, String)> = Vec::new();
     for (k, e) in test.expectations.iter().enumerate() {
@@ -137,16 +138,12 @@ pub(crate) fn bench_rows(test: &proto::Test) -> Vec<BenchRow<'_>> {
             }
         }
     }
-    let labels = test.expectations.iter().flat_map(|e| {
-        std::iter::once(e.label.as_str()).chain(e.members.iter().map(|m| m.label.as_str()))
-    });
-    let prefix = crate::results::id_prefix(labels);
     let shared = |label: &str| rows.iter().filter(|(r, _)| r.label == label).count() > 1;
     let names: Vec<String> = rows
         .iter()
         .map(|(row, id)| {
             if shared(row.label) {
-                format!("{prefix}{id}")
+                format!("#{id}")
             } else {
                 row.label.to_owned()
             }
@@ -1679,7 +1676,8 @@ pub(crate) fn expected_limit(e: &proto::Expectation) -> String {
 
 /// The keys of the results, which a selector may name: `results`, each line,
 /// `result:<test>/<label>`, and each of its cells,
-/// `result:<test>/<label>@<index>`, each name escaped (`select::line_key`).
+/// `result:<test>/<label>@<index>`, its row's name escaped
+/// (`select::line_key`).
 pub fn keys(view: &BenchView) -> Vec<String> {
     let mut keys = Vec::new();
     let checks: Vec<&proto::Results> = [view.extracted.as_option(), view.schematic.as_option()]

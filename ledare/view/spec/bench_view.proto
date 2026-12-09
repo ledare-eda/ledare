@@ -695,7 +695,8 @@ message Expectation {
   repeated Limit limits = 5;
   // The PDK's guideline that the limit holds, by its name, or empty.
   string holds = 6;
-  // The test's measures that the value reads, by their names there.
+  // The test's measures that the value or its limit reads, by their names
+  // there, through derived values too.
   repeated string measures = 7;
   // Whether the value reads the layout, `layout().area`.
   bool reads_layout = 8;

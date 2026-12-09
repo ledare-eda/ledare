@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The page and the command line read a selector alike: on a Rust-encoded
-// view whose labels hold each of the selectors' delimiters
+// view whose rows' names hold each character that a selector reads
+// otherwise, as a key that only the run knows may put in a label
 // (select_fixture.rs), every selector names on the page the key that
-// select.rs's `resolve` gives it, and the page opens, keeps and follows
-// such a line by its escaped name.
+// select.rs's `resolve` gives it, its condition's words too, and the page
+// opens, keeps and follows such a line by its escaped name.
 // Of js/selectors.mjs and js/context.mjs, in jsdom (testing.mjs).
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,6 +33,12 @@ const matches = Array.from(
   html.matchAll(/<script type="application\/json">([\s\S]*?)<\/script>/g),
 );
 const DATA = JSON.parse(matches[matches.length - 1][1]);
+// A field of the table as select_fixture.rs writes it on one line
+// (`line_safe`).
+const field = (text) =>
+  text.replace(/\\(\\|t|n)/g, (_, c) =>
+    c === "t" ? "\t" : c === "n" ? "\n" : "\\",
+  );
 // Each selector and the key that the command line resolves it to, or
 // none.
 const TABLE = read("select_fixture.txt")
@@ -39,47 +46,55 @@ const TABLE = read("select_fixture.txt")
   .filter(Boolean)
   .map((line) => {
     const [selector, key] = line.split("\t");
-    return [selector, key || null];
+    return [field(selector), key ? field(key) : null];
   });
 
-test("the page's rows are the labels' escaped names", async () => {
+test("the page's rows are their names escaped", async () => {
   const dom = await load(view("p", "", true, DATA));
   const root = viewOf(dom.window.document, "p");
   assert.deepEqual(rows(root).sort(), [
-    "odd%3Aname/gain",
-    "offsets/a%2Fb",
-    "offsets/p%2525q",
-    "offsets/p%25q",
-    "offsets/systematic_offset",
-    "offsets/systematic_offset%401",
-    "offsets/systematic_offset%40hot",
-    "offsets/x%3Ay",
-    "offsets/δ%2F2",
+    "offsets/offset_",
+    "offsets/offset_#1.x",
+    "offsets/offset_%20held%20",
+    "offsets/offset_%401",
+    "offsets/offset_%40hot",
+    "offsets/offset_a%2Fb",
+    "offsets/offset_bom%EF%BB%BF",
+    "offsets/offset_nbsp%C2%A0",
+    "offsets/offset_p%2525q",
+    "offsets/offset_p%25q",
+    "offsets/offset_tab%09here",
+    "offsets/offset_x%3Ay",
+    "offsets/offset_δ%2F2",
   ]);
 });
 
-test("a focus on a label that holds @ opens its own line, and the hash keeps it escaped", async () => {
+test("a focus on a row whose key holds @ or space opens its own line, and the hash keeps it escaped", async () => {
   {
     const dom = await load(
-      view("p", "result:offsets/systematic_offset%40hot", true, DATA),
+      view("p", "result:offsets/offset_%40hot", true, DATA),
     );
     const root = viewOf(dom.window.document, "p");
-    assert.equal(chosen(root), "offsets/systematic_offset%40hot");
-    assert.equal(
-      dom.window.location.hash,
-      "#result:offsets/systematic_offset%40hot",
-    );
+    assert.equal(chosen(root), "offsets/offset_%40hot");
+    assert.equal(dom.window.location.hash, "#result:offsets/offset_%40hot");
   }
   {
-    // The label systematic_offset@1, at its first condition, beside the
-    // line systematic_offset, whose second condition its words would be
-    // written raw.
+    // A key with spaces at its ends, which a focus's ends are trimmed of.
     const dom = await load(
-      view("p", "", true, DATA),
-      "#result:offsets/systematic_offset%401@0",
+      view("p", "result:offsets/offset_%20held%20", true, DATA),
     );
     const root = viewOf(dom.window.document, "p");
-    assert.equal(chosen(root), "offsets/systematic_offset%401");
+    assert.equal(chosen(root), "offsets/offset_%20held%20");
+  }
+  {
+    // The row offset_@1, at its first condition, beside the row offset_,
+    // whose second condition its words would be written raw.
+    const dom = await load(
+      view("p", "", true, DATA),
+      "#result:offsets/offset_%401@0",
+    );
+    const root = viewOf(dom.window.document, "p");
+    assert.equal(chosen(root), "offsets/offset_%401");
     assert.equal(
       pane(root).querySelector(".rdetail .pick[data-cond]").dataset.cond,
       "0",
@@ -88,10 +103,27 @@ test("a focus on a label that holds @ opens its own line, and the hash keeps it 
   {
     const dom = await load(
       view("p", "", true, DATA),
-      "#result:offsets/systematic_offset@1",
+      "#result:offsets/offset_@1",
     );
     const root = viewOf(dom.window.document, "p");
-    assert.equal(chosen(root), "offsets/systematic_offset");
+    assert.equal(chosen(root), "offsets/offset_");
+    assert.equal(
+      pane(root).querySelector(".rdetail .pick[data-cond]").dataset.cond,
+      "1",
+    );
+  }
+  {
+    // A condition by its words as a URL's hash encodes them.
+    const dom = await load(
+      view("p", "", true, DATA),
+      "#result:offsets/offset_@125%20%C2%B0C",
+    );
+    const root = viewOf(dom.window.document, "p");
+    assert.equal(chosen(root), "offsets/offset_");
+    assert.equal(
+      pane(root).querySelector(".rdetail .pick[data-cond]").dataset.cond,
+      "1",
+    );
   }
   {
     // A line chosen by its row: the hash names it escaped, and a hash
@@ -99,17 +131,17 @@ test("a focus on a label that holds @ opens its own line, and the hash keeps it 
     // opens it again.
     const dom = await load(view("p", "", true, DATA));
     const root = viewOf(dom.window.document, "p");
-    await click(dom, cells(row(root, "offsets/δ%2F2"))[0]);
-    assert.equal(chosen(root), "offsets/δ%2F2");
+    await click(dom, cells(row(root, "offsets/offset_δ%2F2"))[0]);
+    assert.equal(chosen(root), "offsets/offset_δ%2F2");
     assert.equal(
       decodeURIComponent(dom.window.location.hash),
-      "#result:offsets/δ/2",
+      "#result:offsets/offset_δ/2",
     );
-    await click(dom, cells(row(root, "offsets/a%2Fb"))[0]);
-    assert.equal(dom.window.location.hash, "#result:offsets/a%2Fb");
-    dom.window.location.hash = "#result:offsets/%CE%B4%2F2";
+    await click(dom, cells(row(root, "offsets/offset_a%2Fb"))[0]);
+    assert.equal(dom.window.location.hash, "#result:offsets/offset_a%2Fb");
+    dom.window.location.hash = "#result:offsets/offset_%CE%B4%2F2";
     await tick(dom);
-    assert.equal(chosen(root), "offsets/δ%2F2");
+    assert.equal(chosen(root), "offsets/offset_δ%2F2");
   }
 });
 
@@ -118,21 +150,30 @@ unitView(DATA);
 const { resolve } = await import("./js/selectors.mjs");
 
 test("every selector names on the page the key that the command line gives it", () => {
-  assert.ok(TABLE.length > 200, String(TABLE.length));
-  // Of the labels' lines, every one named.
-  for (const label of [
-    "systematic_offset%40hot",
-    "systematic_offset%401",
-    "a%2Fb",
-    "x%3Ay",
-    "p%25q",
-    "p%2525q",
-    "δ%2F2",
+  assert.ok(TABLE.length > 400, String(TABLE.length));
+  // Of the rows, every one named, and conditions by their words.
+  for (const key of [
+    "result:offsets/offset_%40hot",
+    "result:offsets/offset_%401",
+    "result:offsets/offset_a%2Fb",
+    "result:offsets/offset_x%3Ay",
+    "result:offsets/offset_p%25q",
+    "result:offsets/offset_p%2525q",
+    "result:offsets/offset_δ%2F2",
+    "result:offsets/offset_%20held%20",
+    "result:offsets/offset_tab%09here",
+    "result:offsets/offset_nbsp%C2%A0",
+    "result:offsets/offset_bom%EF%BB%BF",
   ])
     assert.ok(
-      TABLE.some(([, key]) => key === "result:offsets/" + label),
-      label,
+      TABLE.some(([, found]) => found === key),
+      key,
     );
+  const of = (selector) => TABLE.find(([s]) => s === selector)[1];
+  assert.equal(of("offsets/offset_@125%20%C2%B0C"), "result:offsets/offset_@1");
+  assert.equal(of("offsets/offset_@1.1 x"), "result:offsets/offset_@1");
+  assert.equal(of("offsets/offset_@iin=5%20uA"), "result:offsets/offset_@0");
+  assert.equal(of("offsets/offset_@0x7d"), null);
   for (const [selector, key] of TABLE)
     assert.equal(resolve(selector), key, JSON.stringify(selector));
 });

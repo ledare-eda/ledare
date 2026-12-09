@@ -8,7 +8,6 @@
 import { probeGroupOf } from "../../common/js/probe.mjs";
 import {
   data,
-  escapeName,
   judged,
   keyOf,
   lineOf,
@@ -24,8 +23,18 @@ import { model, rows } from "./model.mjs";
 import { R } from "./state.mjs";
 import { wholeSoon } from "./whole_pixels.mjs";
 
-// The index of the condition of `test` that `named` names, as select.rs
-// resolves it: its index, `worst`, or words that it alone has.
+// The number that `text` writes, as a selector's condition writes one:
+// digits, signed, with a point and an exponent or without, and nothing
+// else; else null (select.rs, `number`).
+const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+const number = (text) => (NUMBER.test(text) ? Number(text) : null);
+
+// The index of the condition of `test` that `named` names, as select.rs's
+// `condition_index` reads it: its index, digits alone, `worst`, or words,
+// split at `,`, trimmed and in small letters, that it alone has: a corner,
+// a passive corner, a temperature in °C, a number and `°c`, `c`, `°` or
+// nothing after it, a supply as a scale, a number and `x`, and an axis of
+// the block's own as `name=value`.
 function conditionIndex(test, named, line) {
   const conditions = (data.tests[test] || {}).c || [];
   if (/^\d+$/.test(named)) {
@@ -42,13 +51,14 @@ function conditionIndex(test, named, line) {
     .map((w) => w.trim())
     .filter(Boolean);
   const matches = (c, word) => {
-    const degrees = word.replace(/°?c$/, "").replace(/°$/, "");
+    const degrees = number(word.replace(/(°c|c|°)$/, "").trim());
+    const scale = /x$/.test(word) ? number(word.slice(0, -1).trim()) : null;
     const swept = c[6].toLowerCase().split(", ").filter(Boolean);
     return (
       word === c[1] ||
-      (c[2] && word === c[2]) ||
-      (degrees !== "" && Number(degrees) === c[3]) ||
-      (/x$/.test(word) && Math.abs(Number(word.slice(0, -1)) - c[4]) < 1e-9) ||
+      (c[2] !== "" && word === c[2]) ||
+      (degrees !== null && degrees === c[3]) ||
+      (scale !== null && Math.abs(scale - c[4]) < 1e-9) ||
       swept.some((s) => s === word || s.replace(/ /g, "") === word)
     );
   };
@@ -73,22 +83,26 @@ function firstLine(reads) {
 }
 
 // The test and the key of the line that `written`, `test/row` of a
-// selector, names, its parts decoded, or null of no test (select.rs,
+// selector, names, its row's name decoded, or null of no test (select.rs,
 // `line_of`).
 function lineNamed(written) {
   const slash = written.indexOf("/");
   if (slash <= 0) return null;
-  const test = unescapeName(written.slice(0, slash));
+  const test = written.slice(0, slash);
   return { test, key: keyOf(test, unescapeName(written.slice(slash + 1))) };
 }
+
+// Whether `map`, of the page's data, has its own `key`, as no inherited
+// property of an object is a name of the view.
+const has = (map, key) => Object.prototype.hasOwnProperty.call(map || {}, key);
 
 // The key that `selector` names, as select.rs resolves it, or null:
 // `results`, `rest`, `test:<name>`, a line `result:<test>/<label>` and
 // its condition, `@<index>`, or `how:<test>/<label>`; and of the
 // sections that the view no longer has, the nearest thing. It is split at
 // its delimiters as written, a leading `#`, its prefix's `:`, its line's
-// `/` and its condition's `@`, then each part decoded, as a name writes
-// each of them escaped (`escapeName`).
+// `/` and its condition's `@`, then its row's name and its condition
+// decoded, as a row's name writes them escaped (`escapeName`).
 export function resolve(selector) {
   let s = (selector || "").trim();
   if (s[0] === "#") s = s.slice(1);
@@ -129,25 +143,21 @@ export function resolve(selector) {
   };
   if (prefix === "result" || prefix === "expect") return line("result");
   if (prefix === "how") return line("how");
-  if (prefix === "test") {
-    const test = unescapeName(name);
-    return data.tests[test] ? "test:" + escapeName(test) : null;
-  }
-  if (prefix === "measurement") return measured(unescapeName(name));
-  if (prefix === "fixture") return fixtured(unescapeName(name));
+  if (prefix === "test") return has(data.tests, name) ? s : null;
+  if (prefix === "measurement") return measured(name);
+  if (prefix === "fixture") return fixtured(name);
   if (prefix === "state" || prefix === "activity") return "rest";
   if (prefix === "list")
     return name === "spec" || name === "bench" ? "results" : null;
   if (prefix) return null;
   if (name === "overview") return "rest";
   if (name.indexOf("/") >= 0) return line("result");
-  const bare = unescapeName(name);
-  if (data.tests[bare]) return "test:" + escapeName(bare);
-  if (data.measurements[bare]) return measured(bare);
-  if (data.fixtures[bare]) return fixtured(bare);
+  if (has(data.tests, name)) return "test:" + name;
+  if (has(data.measurements, name)) return measured(name);
+  if (has(data.fixtures, name)) return fixtured(name);
   // A DC state's or an activity's name, as `--focus` takes it
   // (select.rs): what the results rest on.
-  if ((data.hk || []).indexOf(bare) >= 0) return "rest";
+  if ((data.hk || []).indexOf(name) >= 0) return "rest";
   return null;
 }
 
@@ -289,7 +299,7 @@ export function show(key, user = false) {
   } else if (key.indexOf("test:") === 0) {
     // Its heading, in the spec's order, where heading rows are.
     R.sort = "spec";
-    R.open.add(unescapeName(key.slice(5)));
+    R.open.add(key.slice(5));
   } else if ((match = /^how:(.+)$/.exec(key))) {
     openLine(match[1], { tab: "how", user });
   } else if ((match = /^result:(.+?)(?:@(\d+))?$/.exec(key))) {

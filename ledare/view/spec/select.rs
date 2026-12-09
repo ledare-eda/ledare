@@ -25,30 +25,47 @@
 //! measurement, a fixture, a DC state and an activity of that name. The
 //! script resolves the hash by the same rule (js/selectors.mjs, `resolve`).
 //!
-//! A name in a selector, a test's, a row's, a measurement's or a fixture's,
-//! writes each `%`, `/`, `@` and `:` of it percent-encoded (`escape`), as
-//! the view's keys do, so that a label may hold any of them: a selector is
-//! split at its delimiters as written, then each part percent-decoded
-//! (`unescape`), as the script's `decodeURIComponent` does.
+//! A row's name in a selector writes percent-encoded each character of it
+//! that a selector reads otherwise (`escape`), as the view's keys do: a
+//! label holds none (decisions/specs.md, "An expectation's label is ASCII
+//! letters, ..."), but a key that only the run knows, which `{}` expands,
+//! may. A selector is split at its delimiters as written, then its row's
+//! name and its condition percent-decoded (`unescape`), as the script's
+//! `decodeURIComponent` does; a test's, a measurement's and a fixture's
+//! names are the format's, which hold none of them.
+
+use std::fmt::Write as _;
 
 use crate::proto::BenchView;
 
-/// `name` as a selector and a key write it: each `%`, `/`, `@` and `:` of
-/// it, the selectors' delimiters and their escape, percent-encoded, in
-/// capitals (js/context.mjs, `escapeName`).
+/// Whether a row's name writes `c` escaped (`escape`): a selector's
+/// delimiters, `/`, `@` and `:`, the escape's `%`, and whitespace and
+/// control characters, which a selector's ends are trimmed of, as the
+/// script's `\s` and `\p{Cc}` read them (js/context.mjs, `escapeName`).
+fn escaped(c: char) -> bool {
+    matches!(c, '%' | '/' | '@' | ':') || c.is_whitespace() || c.is_control() || c == '\u{feff}'
+}
+
+/// A row's name as a selector and a key write it: each character that it
+/// escapes (`escaped`) percent-encoded, its UTF-8 bytes in capitals, as the
+/// script's `encodeURIComponent` writes it (js/context.mjs, `escapeName`).
 pub fn escape(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for c in name.chars() {
-        match c {
-            '%' | '/' | '@' | ':' => out.push_str(&format!("%{:02X}", u32::from(c))),
-            _ => out.push(c),
+        if escaped(c) {
+            let mut bytes = [0u8; 4];
+            for byte in c.encode_utf8(&mut bytes).bytes() {
+                let _ = write!(out, "%{byte:02X}");
+            }
+        } else {
+            out.push(c);
         }
     }
     out
 }
 
-/// `part`, a part of a selector between its delimiters, percent-decoded,
-/// or as written where it is no percent-encoding of UTF-8 text, as the
+/// `part`, a row's name or a condition of a selector, percent-decoded, or
+/// as written where it is no percent-encoding of UTF-8 text, as the
 /// script's `decodeURIComponent` leaves it (js/context.mjs,
 /// `unescapeName`).
 fn unescape(part: &str) -> String {
@@ -75,20 +92,51 @@ fn unescape(part: &str) -> String {
 }
 
 /// The key of the row `name` of `test`, as the view's keys and the page's
-/// rows have it (js/context.mjs, `keyOf`): each escaped.
+/// rows have it (js/context.mjs, `keyOf`): its name escaped.
 pub(crate) fn line_key(test: &str, name: &str) -> String {
-    format!("{}/{}", escape(test), escape(name))
+    format!("{test}/{}", escape(name))
 }
 
 /// The test and the key of the line that `written`, `test/row` of a
-/// selector, names, its parts decoded, or none of no test.
-fn line_of(written: &str) -> Option<(String, String)> {
+/// selector, names, its row's name decoded, or none of no test.
+fn line_of(written: &str) -> Option<(&str, String)> {
     let (test, row) = written
         .split_once('/')
         .filter(|(test, _)| !test.is_empty())?;
-    let test = unescape(test);
-    let key = line_key(&test, &unescape(row));
-    Some((test, key))
+    Some((test, line_key(test, &unescape(row))))
+}
+
+/// The number that `text` writes, as a selector's condition writes one:
+/// digits, signed, with a point and an exponent or without, and nothing
+/// else (js/selectors.mjs, `number`).
+pub(crate) fn number(text: &str) -> Option<f64> {
+    let bytes = text.as_bytes();
+    let digits = |at: usize| {
+        bytes[at..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count()
+    };
+    let mut at = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let whole = digits(at);
+    at += whole;
+    let mut fraction = 0;
+    if bytes.get(at) == Some(&b'.') {
+        fraction = digits(at + 1);
+        at += 1 + fraction;
+    }
+    if whole + fraction == 0 {
+        return None;
+    }
+    if matches!(bytes.get(at), Some(b'e' | b'E')) {
+        at += 1 + usize::from(matches!(bytes.get(at + 1), Some(b'+' | b'-')));
+        let exponent = digits(at);
+        if exponent == 0 {
+            return None;
+        }
+        at += exponent;
+    }
+    (at == bytes.len()).then(|| text.parse().ok()).flatten()
 }
 
 /// Every key of `view`: `results`, `rest`, each test's, and each line's,
@@ -97,7 +145,7 @@ pub fn keys(view: &BenchView) -> Vec<String> {
     let mut keys = crate::results_html::keys(view);
     keys.push("rest".to_string());
     for test in &view.tests {
-        keys.push(format!("test:{}", escape(&test.name)));
+        keys.push(format!("test:{}", test.name));
     }
     let lines: Vec<String> = keys
         .iter()
@@ -148,31 +196,42 @@ fn first_line_of(view: &BenchView, reads: &dyn Fn(&str) -> bool) -> Option<Strin
 }
 
 /// The index of the condition of `test` that `named` names: its index,
-/// `3`, or words that one condition alone has each of, `ss,125`: a corner,
-/// a passive corner, a temperature in °C (`125`, `-40C`), a supply as a
-/// scale of the nominal (`1.1x`) and an axis of the block's own as
-/// `name=value` with the value as the view writes it (`iin=5 uA`).
+/// digits alone, `3`, or words, split at `,`, trimmed and in small letters,
+/// that one condition alone has each of, `ss,125`: a corner, a passive
+/// corner, a temperature in °C, a number (`number`) and `°c`, `c`, `°` or
+/// nothing after it (`125`, `-40C`, `27 °C`), a supply as a scale of the
+/// nominal, a number and `x` (`1.1x`), and an axis of the block's own as
+/// `name=value` with the value as the view writes it (`iin=5 uA`), as the
+/// script reads them (js/selectors.mjs, `conditionIndex`).
 fn condition_index(view: &BenchView, test: &str, named: &str) -> Option<usize> {
     let conditions = crate::summary::conditions_of(view, test);
-    if let Ok(index) = named.parse::<usize>() {
-        return (index < conditions.len()).then_some(index);
+    if !named.is_empty() && named.bytes().all(|b| b.is_ascii_digit()) {
+        return named
+            .parse::<usize>()
+            .ok()
+            .filter(|index| *index < conditions.len());
     }
     let words: Vec<String> = named
+        .to_lowercase()
         .split(',')
-        .map(|w| w.trim().to_lowercase())
+        .map(|w| w.trim().to_string())
         .filter(|w| !w.is_empty())
         .collect();
     let matches = |c: &crate::proto::Condition, word: &str| {
+        // A temperature in °C, its unit or none after it, `125`, `-40c`
+        // or `27 °c`; a supply as a scale, `1.1x`.
         let degrees = word
-            .trim_end_matches("°c")
-            .trim_end_matches('c')
-            .trim_end_matches('°');
+            .strip_suffix("°c")
+            .or_else(|| word.strip_suffix('c'))
+            .or_else(|| word.strip_suffix('°'))
+            .unwrap_or(word)
+            .trim();
         word == c.corner
             || (!c.passive_corner.is_empty() && word == c.passive_corner)
-            || degrees.parse::<f64>().is_ok_and(|t| t == c.temperature_c)
+            || number(degrees).is_some_and(|t| t == c.temperature_c)
             || word
                 .strip_suffix('x')
-                .and_then(|s| s.parse::<f64>().ok())
+                .and_then(|s| number(s.trim()))
                 .is_some_and(|s| (s - c.supply_scale).abs() < 1e-9)
             || c.swept.iter().any(|swept| {
                 let value = swept
@@ -198,10 +257,14 @@ fn condition_index(view: &BenchView, test: &str, named: &str) -> Option<usize> {
 
 /// The key that `selector` names in `view`, or why it names none: split
 /// at its delimiters as written, a leading `#`, its prefix's `:`, its
-/// line's `/` and its condition's `@`, then each part decoded.
+/// line's `/` and its condition's `@`, then its row's name and its
+/// condition decoded.
 pub fn resolve(view: &BenchView, selector: &str) -> Result<String, String> {
     let keys = keys(view);
-    let selector = selector.trim();
+    // Its ends trimmed of whitespace, as the script's `trim()` reads it:
+    // Unicode's, but for U+0085, and U+FEFF.
+    let selector =
+        selector.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}');
     let selector = selector.strip_prefix('#').unwrap_or(selector);
     if keys.iter().any(|key| key == selector) {
         return Ok(selector.to_string());
@@ -224,7 +287,7 @@ pub fn resolve(view: &BenchView, selector: &str) -> Result<String, String> {
                     .find(|l| line_key(&l.test, crate::results_html::row_name(l)) == line)
                     .and_then(|l| usize::try_from(l.worst).ok())
             } else {
-                condition_index(view, &test, &named)
+                condition_index(view, test, &named)
             };
             if let Some(index) = index {
                 let key = format!("result:{line}@{index}");
@@ -257,16 +320,15 @@ pub fn resolve(view: &BenchView, selector: &str) -> Result<String, String> {
     let found = match prefix {
         "result" | "expect" => line("result"),
         "how" => line("how"),
-        "test" => Some(format!("test:{}", escape(&unescape(name)))).filter(|k| keys.contains(k)),
-        "measurement" => measurement(&unescape(name)),
-        "fixture" => fixture(&unescape(name)),
+        "test" => Some(format!("test:{name}")).filter(|k| keys.contains(k)),
+        "measurement" => measurement(name),
+        "fixture" => fixture(name),
         "state" | "activity" => Some("rest".to_string()),
         "list" if name == "spec" || name == "bench" => Some("results".to_string()),
         "" if name == "overview" => Some("rest".to_string()),
         "" if name.contains('/') => line("result"),
         "" => {
-            let name = unescape(name);
-            let test = format!("test:{}", escape(&name));
+            let test = format!("test:{name}");
             if keys.contains(&test) {
                 Some(test)
             } else if view.measurements.iter().any(|m| m.name == name) {
