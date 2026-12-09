@@ -3646,6 +3646,23 @@ fn a_permanent_enforced_row_cannot_keep_a_settled_choice_or_auxiliary_binary() {
         matches!(&settled, Err(Error::Fault(text)) if text.contains("settle removes")),
         "{settled:?}"
     );
+
+    // Same late auxiliary registration dropped via release must also refuse
+    // cleanly rather than leaving a dangling guard.
+    let mut c3 = constraints(5, &[]);
+    add(&mut c3, "$zero", "x", 0, "x");
+    c3.add_enforced("$zero", "x", 10, (SITE_A, false), "guarded x", &[], "")
+        .expect("enforced");
+    let ids = c3.transient(
+        vec![Row::new(&[(SITE_A, 1)], 0, Some(1), "aux bound")],
+        &[s(SITE_A)],
+        &[],
+    );
+    let released = c3.release(&ids, &[s(SITE_A)], &[]);
+    assert!(
+        matches!(&released, Err(Error::Fault(text)) if text.contains("release removes")),
+        "{released:?}"
+    );
 }
 
 #[test]

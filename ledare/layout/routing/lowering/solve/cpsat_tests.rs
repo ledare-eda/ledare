@@ -3092,4 +3092,52 @@ fn singleton_guard_domains_fold_before_emitting_rows() {
     let conflict = narrow(&active_empty.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Infeasible);
     assert_eq!(conflict.rows, [0]);
+
+    // Guard b (col 0) in [1, 1] with negated guard !b => 0 >= 1 (fixed false):
+    // Narrow must report Optimal (feasible) rather than filling omitted b = 0
+    // and failing Broken.
+    let negated_inactive = bounded(
+        enforced(rows(&[(&[], Some(1), None)], 1, 1), &[Some((0, true))]),
+        0,
+        1,
+        1,
+    );
+    let feasible = narrow(&negated_inactive.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(feasible.outcome, Outcome::Optimal);
+
+    // Part deletion trial with b (col 1) in [1, 1], row 0 `b => 0 >= 1`
+    // (part 0), row 1 `x >= 0` (part 1): unguarded part trial sees the
+    // constant contradiction and drops part 1.
+    let (starts, parts, counts) = parts_arrays(&[(&[&[0][..], &[1][..]], 2)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let parted = narrow_by(&active_empty.rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(parted.outcome, Outcome::Infeasible);
+    assert_eq!(parted.kept, [vec![0]]);
+    assert_eq!(parted.rows, [0]);
+
+    // Guard b (col 1) in [1, 1] with crossed bounds b => 5 <= x <= 4:
+    // Minimize returns Infeasible and Narrow returns core [0] without passing
+    // an invalid [5, 4] domain to OR-Tools.
+    let active_crossed = bounded(
+        enforced(
+            rows(
+                &[(&[(0, 1)], Some(5), Some(4)), (&[(0, 1)], Some(0), None)],
+                2,
+                1,
+            ),
+            &[Some((1, false)), None],
+        ),
+        1,
+        1,
+        1,
+    );
+    let sol = minimized(&active_crossed, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(sol.outcome, Outcome::Infeasible);
+    let conflict = narrow(&active_crossed.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0]);
 }

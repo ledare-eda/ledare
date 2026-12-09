@@ -446,9 +446,9 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
         open = true;
       }
     }
-    if (enforcer.has_value() &&
-        (open ? row.lower > row.upper
-              : shift < row.lower || shift > row.upper)) {
+    const bool impossible =
+        open ? row.lower > row.upper : (shift < row.lower || shift > row.upper);
+    if (enforcer.has_value() && impossible) {
       // No point meets its bounds, or its constant breaks them, wherever its
       // literal holds: the clause that its literal, and its assumption where
       // guarded, isn't true.
@@ -457,9 +457,8 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
       if (guarded) clause->add_literals(Not(assumed()));
       continue;
     }
-    if (!open) {
-      const bool broken = shift < row.lower || shift > row.upper;
-      if (broken) {
+    if (!open || impossible) {
+      if (impossible) {
         if (guarded) {
           built.model.add_constraints()->mutable_bool_or()->add_literals(
               Not(assumed()));
@@ -2533,6 +2532,15 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
   }
   Conflict conflict;
   enum class Holds { kYes, kNo, kStopped };
+  std::vector<int64_t> default_point(rows.num_columns(), 0);
+  for (int c = 0; c < rows.num_columns(); ++c) {
+    const int64_t lo = ColumnLower(rows, c);
+    const int64_t hi = ColumnUpper(rows, c);
+    if (lo <= hi) {
+      if (default_point[c] < lo) default_point[c] = lo;
+      if (default_point[c] > hi) default_point[c] = hi;
+    }
+  }
   // Whether `chosen` rows can hold, by a solve that assumes a literal that
   // enforces each, the narrowing's own form, in which its first solve finds a
   // core, so that each of its solves takes the same path; or, not `guarded`,
@@ -2553,8 +2561,13 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
     for (const int32_t r : chosen) subset.push_back((*all)[r]);
     const Built built = Build(subset, rows, /*fixed=*/nullptr, /*point=*/{},
                               /*only_used=*/true, guarded);
+    if (built.infeasible) {
+      if (core != nullptr) core->clear();
+      return Holds::kNo;
+    }
     absl::StatusOr<Result> result =
-        Run(built, {}, rows.num_columns(), *limit, /*parallel=*/false);
+        Run(built, default_point, rows.num_columns(), *limit,
+            /*parallel=*/false);
     if (!result.ok()) return result.status();
     ++conflict.solves;
     conflict.work += result->work;

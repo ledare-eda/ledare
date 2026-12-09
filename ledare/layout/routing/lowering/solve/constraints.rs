@@ -2081,9 +2081,21 @@ impl<S: Solver + Clone> Constraints<S> {
         held: &[Wide],
     ) -> Result<(), Error> {
         let dropped: BTreeSet<usize> = rows.iter().copied().collect();
+        let gone: BTreeSet<&String> = auxiliary.iter().collect();
+        for (row, id) in self.sums.iter().zip(&self.sum_ids) {
+            if !dropped.contains(id)
+                && let Some((variable, _)) = &row.enforcement
+                && gone.contains(variable)
+            {
+                return Err(Error::Fault(format!(
+                    "{}: a surviving row is enforced by {variable}, which release removes: a \
+                     fault of the lowering's own, not of the request",
+                    row.reason
+                )));
+            }
+        }
         self.retain_sums(|id| !dropped.contains(&id));
         self.transient.retain(|id| !dropped.contains(id));
-        let gone: BTreeSet<&String> = auxiliary.iter().collect();
         for n in &gone {
             self.auxiliary.remove(*n);
             if self.variables.remove(*n) {
