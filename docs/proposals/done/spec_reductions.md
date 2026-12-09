@@ -62,10 +62,10 @@ citations of the code as they stood then.
     solve. It added the rule that an expectation's label is ASCII letters,
     digits, `_` and `-`, with `{}` only where `each(...)`'s key stands, as the
     view's selectors name a line by its label (the owner's decision of
-    2026-12-09); the repository's 145 labels already were. Rebased onto #377, of
-    no step here, which lets a table have cases that a test doesn't sweep its
-    axis to, its axes read a table's case only where a test's conditions reach
-    it, as #377 holds what a case reads;
+    2026-12-09); all 145 labels of the repository's specs already held to it. It
+    was rebased onto #377, no step of this proposal, by which a table may have
+    cases that a test doesn't sweep its axis to, so its axes read a table's case
+    only where a test's conditions reach it, as #377 holds what a case reads;
   - *the runner and the report* (#356, `55e5a3227`): a case a group, its
     measurement's `Measurement.group` and the records of the reductions that it
     reads, a label's measurements all of one kind, at conditions or at groups,

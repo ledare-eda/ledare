@@ -913,17 +913,19 @@ reductions leave. The table leaves out a sum or a mean over conditions, as
 corners are no population ("A reduction over a test's conditions is
 `greatest(...)`, ..."), a range over samples, whose spread is `sigma`'s to
 estimate, and a reduction over conditions of a gradient's cases; a fit, a
-spectrum or a crossing stays a type's figure. One rule decides the defaults:
-what is implicit may only make a check stricter, and what can weaken it is
-written. Holding a figure at every point is strict, and combining points can
-hide one, so every reduction is a word in the file, and a reduction over
-conditions writes both the axes that it collapses and those that it keeps; what
-a test's conditions are is no default but part of what its spec states, which a
-review reads as it reads a limit. An expression holds one reduction: a second
-reads a derived value that the first gave ("A test's intermediate figures are
-`derived = [name := expression, ...]` ..."), and a statistic of samples is the
-last, of a reduction of each sample ("A statistic reads a derived value of each
-sample, ..."). *Rejected:* one word for the request,
+spectrum or a crossing stays a type's figure. A collection keeps its positions,
+slices and keys; the conditions have none, a subset of them being stated as a
+test's `conditions`, and nothing selects by a figure's value. One rule decides
+the defaults: what is implicit may only make a check stricter, and what can
+weaken it is written. Holding a figure at every point is strict, and combining
+points can hide one, so every reduction is a word in the file, and a reduction
+over conditions writes both the axes that it collapses and those that it keeps;
+what a test's conditions are is no default but part of what its spec states,
+which a review reads as it reads a limit. An expression holds one reduction: a
+second reads a derived value that the first gave ("A test's intermediate figures
+are `derived = [name := expression, ...]` ..."), and a statistic of samples is
+the last, of a reduction of each sample ("A statistic reads a derived value of
+each sample, ..."). *Rejected:* one word for the request,
 `variation(value, over = [...])` (it closes one request and adds one more
 pairing of a reduction with what it reduces, with a record of its own);
 reductions nested in one expression,
