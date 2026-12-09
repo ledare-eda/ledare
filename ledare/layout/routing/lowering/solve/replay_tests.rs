@@ -559,3 +559,34 @@ fn parallel_trace_replay_accepts_alternate_optimal_witnesses_and_checks_proven_r
     );
     assert!(tally.differing > 0);
 }
+
+#[test]
+fn a_rows_enforcement_literal_reads_back_as_written() {
+    // Each row, with a literal, negated or not, or without one, reads back
+    // from its message as it was.
+    let plain = Row::new(&[("x", 1)], 5, None, "x past 5");
+    for row in [
+        plain.clone(),
+        plain.clone().with_enforcement("$site.s.a", false),
+        plain.with_enforcement("$site.s.a", true),
+    ] {
+        assert_eq!(row_of(&row_message(&row)), row);
+    }
+}
+
+#[test]
+fn a_witness_that_breaks_only_rows_that_it_doesnt_enforce_is_feasible() {
+    // a => x >= 5 over a binary and x: x at 0 meets it where a is 0, and
+    // breaks it where a is 1.
+    let metric: Metric = IntegerMetric::new(
+        &["$site.s.a".to_string(), "x".to_string()],
+        vec![Row::new(&[("x", 1)], 5, None, "a's x").with_enforcement("$site.s.a", false)],
+        1,
+        BTreeSet::new(),
+        Vec::new(),
+        Traced::default(),
+    );
+    let at = |a: i64| HashMap::from([("$site.s.a", a), ("x", 0)]);
+    assert!(feasible(&metric, &at(0)));
+    assert!(!feasible(&metric, &at(1)));
+}

@@ -22,6 +22,12 @@ pub const CENTRE: &str = "$centre.";
 /// The prefix of a choice's binaries (`CHOICE`).
 pub const CHOICE: &str = "$choice.";
 
+/// The prefix of a construction site's binaries, one for each of its
+/// alternatives (`SITE`; proposals/lowering_construction_choices.md,
+/// "Conditional encoding: ..."), which enforce the rows of their
+/// alternatives ([`Row::enforcement`]).
+pub const SITE: &str = "$site.";
+
 /// How many rows a conflict's text shows where the narrowing stopped
 /// (`_SHOWN`).
 pub const SHOWN: usize = 30;
@@ -69,7 +75,12 @@ pub fn edge_of(variable: &str) -> &'static str {
 
 /// A row of the solve (metric.py's `Row`): `lower <= terms <= upper`, no
 /// upper where None, its reason, the routing objects that it names, its unit
-/// and its source.
+/// and its source; and its enforcement literal, None where it always holds,
+/// else a binary's variable and whether it is negated, the row holding only
+/// where the binary is 1, or 0 where negated, and holding whatever its terms
+/// are where not (cpsat.h's `Rows`). A row with a literal may have no terms:
+/// where its bounds hold 0 it always holds, and where not its literal is
+/// false.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub terms: Vec<(String, i64)>,
@@ -79,10 +90,11 @@ pub struct Row {
     pub names: Vec<String>,
     pub unit: String,
     pub source: String,
+    pub enforcement: Option<(String, bool)>,
 }
 
 impl Row {
-    /// A row with no names, unit or source.
+    /// A row with no names, unit, source or enforcement literal.
     pub fn new(terms: &[(&str, i64)], lower: i64, upper: Option<i64>, reason: &str) -> Row {
         Row {
             terms: terms.iter().map(|&(n, k)| (n.to_string(), k)).collect(),
@@ -92,7 +104,24 @@ impl Row {
             names: Vec::new(),
             unit: String::new(),
             source: String::new(),
+            enforcement: None,
         }
+    }
+
+    /// The row, enforced by the binary `variable`: holding only where it is
+    /// 1, or 0 where `negated`.
+    pub fn with_enforcement(mut self, variable: impl Into<String>, negated: bool) -> Row {
+        self.enforcement = Some((variable.into(), negated));
+        self
+    }
+
+    /// Whether its literal enforces it where its variable has the value that
+    /// `value_of` gives it, 1 or 0 where negated: always, without one, as a
+    /// row that its literal doesn't enforce holds whatever its terms are.
+    pub fn is_enforced(&self, value_of: impl FnOnce(&str) -> i128) -> bool {
+        self.enforcement
+            .as_ref()
+            .is_none_or(|(variable, negated)| value_of(variable) == i128::from(!negated))
     }
 
     /// Of each term, by its place, the axis of the point's coordinate that
@@ -158,17 +187,20 @@ pub struct Members<'p>(HashMap<&'p str, Vec<usize>>);
 impl Members<'_> {
     /// The parts of the level that `row` is of, ascending, each once: each
     /// part that has among its members a routing object that the row names
-    /// or the point of one of its terms' variables (`point_of`), so that a
-    /// row of a node's coordinate is of the node's parts, and one of
-    /// `$row.<band>` or `$frame.<name>` of the parts that list those. The
-    /// lowering's narrowing drops a part's rows by it (metric.rs's
-    /// `PartArrays`), and a drawing counts a conflict's rows by it.
+    /// or the point of one of its terms' variables (`point_of`), or of its
+    /// enforcement literal's, so that a row of a node's coordinate is of the
+    /// node's parts, one of `$row.<band>` or `$frame.<name>` of the parts
+    /// that list those, and one that a site's binary enforces of the parts
+    /// that list it. The lowering's narrowing drops a part's rows by it
+    /// (metric.rs's `PartArrays`), and a drawing counts a conflict's rows by
+    /// it.
     pub fn of_row(&self, row: &Row) -> Vec<usize> {
         let mut found: Vec<usize> = row
             .names
             .iter()
             .map(String::as_str)
             .chain(row.terms.iter().map(|(n, _)| point_of(n).0))
+            .chain(row.enforcement.iter().map(|(n, _)| point_of(n).0))
             .flat_map(|name| self.0.get(name).into_iter().flatten().copied())
             .collect();
         found.sort_unstable();

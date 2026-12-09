@@ -266,3 +266,44 @@ fn a_choices_binary_that_the_text_reads_without_its_number_is_found() {
     assert_eq!(conflict(rows.clone(), "the budget").unnumbered(), None);
     assert_eq!(conflict(rows, "").unnumbered(), Some((SHOWN, 0)));
 }
+
+#[test]
+fn a_rows_literal_enforces_it_at_its_binarys_value() {
+    // Without a literal a row is enforced wherever its variables stand; with
+    // one, where its binary is 1, or 0 where negated.
+    let plain = Row::new(&[("x", 1)], 1, None, "x past 1");
+    assert_eq!(plain.enforcement, None);
+    assert!(plain.is_enforced(|_| unreachable!("no literal's variable")));
+    let row = plain.clone().with_enforcement("$site.s.a", false);
+    assert_eq!(row.enforcement, Some(("$site.s.a".to_string(), false)));
+    assert!(row.is_enforced(|v| i128::from(v == "$site.s.a")));
+    assert!(!row.is_enforced(|_| 0));
+    let negated = plain.with_enforcement(format!("{SITE}s.a"), true);
+    assert!(negated.is_enforced(|_| 0));
+    assert!(!negated.is_enforced(|_| 1));
+}
+
+#[test]
+fn a_row_is_of_the_parts_that_list_its_literals_binary() {
+    // A site's part lists its binary: a row of p.x that the binary
+    // enforces is of it and of p's; without the literal, of p's alone.
+    let parts = Parts {
+        levels: vec![vec![
+            Part {
+                name: "site s".into(),
+                members: vec!["$site.s.a".into()],
+            },
+            Part {
+                name: "p".into(),
+                members: vec!["p".into()],
+            },
+        ]],
+    };
+    let members = parts.members();
+    let row = Row::new(&[("p.x", 1)], 0, None, "p past 0");
+    assert_eq!(members[0].of_row(&row), [1]);
+    assert_eq!(
+        members[0].of_row(&row.with_enforcement("$site.s.a", false)),
+        [0, 1]
+    );
+}

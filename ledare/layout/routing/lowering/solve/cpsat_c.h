@@ -34,8 +34,10 @@ struct LedareCpsatInt32s {
   size_t size;
 };
 
-// cpsat.h's Rows: integer rows in compressed sparse rows, their bounds and the
-// columns' bounds.
+// cpsat.h's Rows: integer rows in compressed sparse rows, their bounds, the
+// columns' bounds, and each row's enforcement literal, its column (-1 for
+// none) and whether 0 enforces it (1) rather than 1 (0), both empty where no
+// row has one.
 struct LedareCpsatRows {
   struct LedareCpsatInt64s starts;
   struct LedareCpsatInt32s columns;
@@ -44,6 +46,8 @@ struct LedareCpsatRows {
   struct LedareCpsatInt64s upper;
   struct LedareCpsatInt64s column_lower;
   struct LedareCpsatInt64s column_upper;
+  struct LedareCpsatInt32s enforcement_column;
+  struct LedareCpsatInt32s enforcement_negated;
 };
 
 // cpsat.h's Levels: the objectives in compressed sparse rows, the ties, and

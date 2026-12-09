@@ -74,6 +74,8 @@ Rows RowsOf(const LedareCpsatRows& rows) {
       .upper = SpanOf(rows.upper),
       .column_lower = SpanOf(rows.column_lower),
       .column_upper = SpanOf(rows.column_upper),
+      .enforcement_column = SpanOf(rows.enforcement_column),
+      .enforcement_negated = SpanOf(rows.enforcement_negated),
   };
 }
 

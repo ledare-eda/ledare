@@ -69,8 +69,13 @@ pub fn terms<'t>(terms: impl IntoIterator<Item = (&'t String, &'t i64)>) -> Vec<
 }
 
 /// A row of the metric solve as the trace holds it: its terms, bounds,
-/// reason, names, unit and source, and each term's axis and edge.
+/// reason, names, unit and source, each term's axis and edge, and its
+/// enforcement literal, an empty variable where it has none.
 pub fn row(row: &Row) -> trace::Row {
+    let (enforcement_variable, enforcement_negated) = row
+        .enforcement
+        .clone()
+        .unwrap_or_else(|| (String::new(), false));
     trace::Row {
         terms: terms(row.terms.iter().map(|(n, k)| (n, k))),
         lower: row.lower,
@@ -81,6 +86,8 @@ pub fn row(row: &Row) -> trace::Row {
         source: row.source.clone(),
         axes: row.axes().iter().map(|a| a.to_string()).collect(),
         edges: row.edges().iter().map(|e| e.to_string()).collect(),
+        enforcement_variable,
+        enforcement_negated,
         ..Default::default()
     }
 }

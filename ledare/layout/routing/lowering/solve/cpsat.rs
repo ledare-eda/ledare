@@ -66,7 +66,11 @@ impl Default for SolveLimits {
 /// `Rows`): row r has the coefficients `coefficients[starts[r]..starts[r +
 /// 1]]` on the columns `columns[starts[r]..starts[r + 1]]`, and holds where
 /// `lower[r] <= a.x <= upper[r]`; each column within its bounds,
-/// [`NO_LOWER`] or [`NO_UPPER`] where it has none.
+/// [`NO_LOWER`] or [`NO_UPPER`] where it has none. Each row's enforcement
+/// literal: both empty where no row has one, a plain model; else one of
+/// each per row, `enforcement_column[r]` -1 where row r always holds, or
+/// the column, its own bounds within [0, 1], whose value enforces it, 1, or
+/// 0 where `enforcement_negated[r]` is 1, which the C++ checks.
 #[derive(Clone, Copy, Debug)]
 pub struct Rows<'a> {
     pub starts: &'a [i64],
@@ -76,6 +80,8 @@ pub struct Rows<'a> {
     pub upper: &'a [i64],
     pub column_lower: &'a [i64],
     pub column_upper: &'a [i64],
+    pub enforcement_column: &'a [i32],
+    pub enforcement_negated: &'a [i32],
 }
 
 /// The sum of `costs[i]` times column `columns[i]` (cpsat.h's `Objective`).
@@ -490,6 +496,8 @@ mod ffi {
         upper: Int64s,
         column_lower: Int64s,
         column_upper: Int64s,
+        enforcement_column: Int32s,
+        enforcement_negated: Int32s,
     }
 
     impl Rows {
@@ -502,6 +510,8 @@ mod ffi {
                 upper: Int64s::of(rows.upper),
                 column_lower: Int64s::of(rows.column_lower),
                 column_upper: Int64s::of(rows.column_upper),
+                enforcement_column: Int32s::of(rows.enforcement_column),
+                enforcement_negated: Int32s::of(rows.enforcement_negated),
             }
         }
     }

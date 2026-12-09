@@ -3390,3 +3390,203 @@ fn tied_grow_budget_exhaustion_preserves_proved_feasibility() {
         Err(Error::Constraint { .. })
     ));
 }
+
+// ---------------------------------------------------------------------------
+// Rows with enforcement literals (`enforced`).
+
+const SITE_A: &str = "$site.s.a";
+const SITE_B: &str = "$site.s.b";
+
+#[test]
+fn an_enforced_row_holds_grid_steps_with_pinned_variables_at_their_values() {
+    // 12 <= x + p + 2 y - 2 y <= 23 where a is 1, p pinned at 10, on a 5 nm
+    // grid: y cancels, p stands at 10, and 2 <= x <= 13 holds 1 <= x <= 2 in
+    // grid steps, the lower bound rounded up and the upper down. It is a row,
+    // never a difference.
+    let mut c = constraints(5, &[("p", 10)]);
+    c.enforced(
+        &terms(&[("x", 1), ("p", 1), ("y", 2), ("y", -2)]),
+        12,
+        Some(23),
+        (SITE_A, false),
+        "x within a's window",
+        &names(&["w"]),
+        "a",
+    )
+    .expect("a row of 64 bits");
+    assert_eq!(
+        c.sums(),
+        [Row {
+            terms: terms(&[("x", 1)]),
+            lower: 1,
+            upper: Some(2),
+            reason: s("x within a's window"),
+            names: names(&["w"]),
+            unit: String::new(),
+            source: s("a"),
+            enforcement: Some((s(SITE_A), false)),
+        }]
+    );
+    assert!(c.edges.is_empty());
+    assert!(c.variables.contains("x") && c.variables.contains(SITE_A));
+    assert!(!c.variables.contains("y") && !c.variables.contains("p"));
+}
+
+#[test]
+fn an_enforced_row_whose_terms_cancel_is_none_or_forces_its_literal_false() {
+    // x - x = 0 holds wherever a is: no row. x - x >= 5 holds nowhere: a
+    // row of no terms, which holds only where a is 0. x = 3 off the 5 nm
+    // grid: bounds of 1 and 0 grid steps, which no point meets, so too.
+    let mut c = constraints(5, &[]);
+    let lit = (SITE_A, false);
+    c.enforced(
+        &terms(&[("x", 1), ("x", -1)]),
+        0,
+        Some(0),
+        lit,
+        "r",
+        &[],
+        "",
+    )
+    .expect("a row");
+    assert!(c.sums().is_empty());
+    c.enforced(&terms(&[("x", 1), ("x", -1)]), 5, None, lit, "r", &[], "")
+        .expect("a row");
+    c.enforced(&terms(&[("x", 1)]), 3, Some(3), lit, "x at 3", &[], "")
+        .expect("a row");
+    let bounds: Vec<(i64, Option<i64>)> = c.sums().iter().map(|r| (r.lower, r.upper)).collect();
+    assert_eq!(bounds, [(1, None), (1, Some(0))]);
+    assert_eq!(c.sums()[0].terms, terms(&[]));
+    assert_eq!(c.sums()[1].terms, terms(&[("x", 1)]));
+    assert!(
+        c.sums()
+            .iter()
+            .all(|r| r.enforcement == Some((s(SITE_A), false)))
+    );
+}
+
+#[test]
+fn a_row_enforced_by_a_variable_that_isnt_an_open_binary_is_a_fault() {
+    for (pinned, variable) in [(&[][..], "x"), (&[(SITE_A, 1)][..], SITE_A)] {
+        let mut c = constraints(5, pinned);
+        let found = c.enforced(
+            &terms(&[("y", 1)]),
+            0,
+            None,
+            (variable, false),
+            "r",
+            &[],
+            "",
+        );
+        assert!(
+            matches!(&found, Err(Error::Fault(text)) if text.contains("isn't an open binary's")),
+            "{found:?}"
+        );
+        assert!(c.sums().is_empty());
+    }
+}
+
+#[test]
+fn enforced_differences_and_equalities_are_rows_not_differences() {
+    // b >= a + 12 where a is 1, on a 5 nm grid: b - a >= 3 steps; a = b
+    // where a is 0: b - a = 0.
+    let mut c = constraints(5, &[]);
+    c.add_enforced("a", "b", 12, (SITE_A, false), "b past a", &[], "")
+        .expect("a row");
+    c.equal_enforced("a", "b", (SITE_A, true), "a at b", &[], "")
+        .expect("a row");
+    let found: Vec<_> = c
+        .sums()
+        .iter()
+        .map(|r| (r.terms.clone(), r.lower, r.upper, r.enforcement.clone()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                terms(&[("b", 1), ("a", -1)]),
+                3,
+                None,
+                Some((s(SITE_A), false))
+            ),
+            (
+                terms(&[("b", 1), ("a", -1)]),
+                0,
+                Some(0),
+                Some((s(SITE_A), true))
+            ),
+        ]
+    );
+    assert!(c.edges.is_empty());
+    assert_eq!(c.distance("a", "b"), Ok(None));
+}
+
+#[test]
+fn an_enforced_row_is_replayed_freed() {
+    // Freed, p is a term of its own.
+    let mut c = constraints(5, &[("p", 10)]);
+    c.enforced(
+        &terms(&[("x", 1), ("p", -1)]),
+        0,
+        None,
+        (SITE_A, true),
+        "x past p",
+        &[],
+        "",
+    )
+    .expect("a row");
+    assert_eq!(c.sums()[0].terms, terms(&[("x", 1)]));
+    let freed = c.freed(&names(&["p"]), None).expect("freed");
+    assert_eq!(freed.sums()[0].terms, terms(&[("x", 1), ("p", -1)]));
+    assert_eq!(freed.sums()[0].enforcement, Some((s(SITE_A), true)));
+    assert_eq!(freed.added(), c.added());
+}
+
+/// A site's two alternatives on a 5 nm grid: one of a and b; x past 50 nm
+/// where a is 1, past 20 where b is; and x past 0, which the wire length
+/// asks the least of.
+fn sited() -> Constraints<Native> {
+    let mut c = constraints(5, &[]);
+    c.transient(
+        vec![Row::new(
+            &[(SITE_A, 1), (SITE_B, 1)],
+            1,
+            Some(1),
+            "one alternative",
+        )],
+        &[],
+        &[],
+    );
+    c.add_enforced("$zero", "x", 50, (SITE_A, false), "a's x", &[], "")
+        .expect("a row");
+    c.add_enforced("$zero", "x", 20, (SITE_B, false), "b's x", &[], "")
+        .expect("a row");
+    add(&mut c, "$zero", "x", 0, "x past 0");
+    c.objective.insert(s("x"), 1);
+    c
+}
+
+#[test]
+fn a_solve_holds_each_enforced_row_where_its_literal_does() {
+    // b is chosen, x at 20 nm; each binary's value is in grid steps times
+    // the grid, as the solve gives its own.
+    let mut c = sited();
+    let found = named(c.solve(), &[SITE_A, SITE_B, "x"]);
+    assert_eq!(found, Ok(wide(&[(SITE_A, 0), (SITE_B, 5), ("x", 20)])));
+}
+
+#[test]
+fn a_drawings_check_reads_a_row_only_where_its_literal_enforces_it() {
+    // x at 20 nm with b chosen breaks a's row's terms, which a at 0 leaves
+    // unenforced; with a chosen, the point breaks it.
+    let mut c = sited();
+    let held = c.check(&point(&[(SITE_A, 0), (SITE_B, 5), ("x", 20)]));
+    assert!(held.is_ok(), "{held:?}");
+    let broken = c.check(&point(&[(SITE_A, 5), (SITE_B, 0), ("x", 20)]));
+    assert!(
+        matches!(&broken, Err(Error::Fault(text)) if text.starts_with("a's x: the decision's \
+             point breaks it on the rows as placed, its sum is 4 grid steps, where it holds at \
+             least 10")),
+        "{broken:?}"
+    );
+}

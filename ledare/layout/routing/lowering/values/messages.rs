@@ -1072,6 +1072,9 @@ fn row_of(message: &lowering::ConflictRow, field: &str) -> Result<Row, String> {
         names: message.names.clone(),
         unit: message.unit.clone(),
         source: message.source.clone(),
+        // A conflict's row as lowering.proto gives it holds no enforcement
+        // literal.
+        enforcement: None,
     };
     let axes = message
         .axes

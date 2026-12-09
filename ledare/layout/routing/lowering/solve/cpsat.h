@@ -6,7 +6,8 @@
 // "The metric solve runs CP-SAT, ...").
 //
 // A model is rows lower <= a.x <= upper over integer columns, each within its
-// own bounds. Columns that have none stand within the box, [-kBox, kBox], in
+// own bounds, a row with an enforcement literal holding only where its literal
+// does (Rows). Columns that have none stand within the box, [-kBox, kBox], in
 // every solve and every query: every point that a solve returns, and so every
 // drawing, lies in it, so that a minimum over the box bounds every drawing. A
 // solve whose result puts such a column beyond half the box is a fault of the
@@ -80,6 +81,18 @@ struct Rows {
   // Each column's bounds, kNoLower or kNoUpper where it has none.
   absl::Span<const int64_t> column_lower;
   absl::Span<const int64_t> column_upper;
+  // Each row's enforcement literal (proposals/lowering_construction_choices.md,
+  // "Conditional encoding: ..."): both empty where no row has one, a plain
+  // model, which every call solves as it did before rows had them; else one
+  // of each per row. `enforcement_column[r]` is -1 where row r always holds,
+  // `enforcement_negated[r]` then 0; else the column, whose own bounds lie
+  // within [0, 1], whose value enforces the row: 1, or 0 where
+  // `enforcement_negated[r]` is 1. A row that its literal doesn't enforce
+  // holds whatever its terms are, and a row that its terms break wherever its
+  // literal holds forces its literal false, never the whole model infeasible.
+  // A row with a literal may have no terms.
+  absl::Span<const int32_t> enforcement_column;
+  absl::Span<const int32_t> enforcement_negated;
 
   int num_rows() const { return static_cast<int>(lower.size()); }
   int num_columns() const { return static_cast<int>(column_lower.size()); }
@@ -227,11 +240,14 @@ struct Parts {
 // that CP-SAT's assumptions single out of it, then a deletion filter, which
 // keeps what it can't drop in the order that it tries them, all within
 // `budget` of deterministic time, each solve within `limits`. Every solve of
-// the rows' narrowing enforces each row by a literal that the solve assumes. A
-// budget that runs out stops the rows' narrowing at once, with the rows of the
-// parts kept. Returns InvalidArgument and Internal as Minimize does, and
-// InvalidArgument for a row without terms or parts whose arrays disagree with
-// the rows or each other.
+// the rows' narrowing enforces each row by a literal that the solve assumes,
+// and a row with an enforcement literal (Rows) by both, so that it holds where
+// it is assumed and its own literal holds; a group shares an enforcement
+// column as it shares a term's. A budget that runs out stops the rows'
+// narrowing at once, with the rows of the parts kept. Returns InvalidArgument
+// and Internal as Minimize does, and InvalidArgument for a row without terms
+// or an enforcement literal, or parts whose arrays disagree with the rows or
+// each other.
 absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
                                 double budget, const SolveLimits& limits);
 

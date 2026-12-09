@@ -767,6 +767,7 @@ fn kept_rows(rows: Vec<WideRow>) -> Result<Vec<Row>, Error> {
             names: row.names,
             unit: row.unit,
             source: String::new(),
+            enforcement: None,
         });
     }
     Ok(kept)
@@ -2154,6 +2155,7 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
                             names: d.names.clone(),
                             unit: String::new(),
                             source: String::new(),
+                            enforcement: None,
                         },
                         lower,
                     ));
@@ -2201,6 +2203,7 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
                             names: edge.names.clone(),
                             unit: String::new(),
                             source: edge.source.clone(),
+                            enforcement: None,
                         },
                         lower.into(),
                     ));
@@ -2215,6 +2218,7 @@ impl<'a, S: Solver + Clone> Rounds<'a, S> {
                     names: vec![owner.clone()],
                     unit: String::new(),
                     source: String::new(),
+                    enforcement: None,
                 },
                 1,
             ));

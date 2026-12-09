@@ -49,13 +49,37 @@ constexpr size_t kTieRun = 24;
 // well within it; one over many items stops at it, its level's parts kept.
 constexpr int kPartTrials = 32;
 
-// A row of a model: the original rows' and the levels' held optima alike.
+// A row of a model: the original rows' and the levels' held optima alike;
+// with its enforcement literal (Rows), the column whose value enforces it, -1
+// where it always holds, and whether 0 enforces it rather than 1.
 struct Row {
   absl::Span<const int32_t> columns;
   absl::Span<const int64_t> coefficients;
   int64_t lower;
   int64_t upper;
+  int32_t enforcement = -1;
+  bool negated = false;
 };
+
+// The value of an enforcement column at which its row holds: 1, or 0 where
+// its literal is negated. Its other value, of [0, 1], is its literal's false.
+int64_t Enforcing(bool negated) { return negated ? 0 : 1; }
+
+// Whether `row`'s literal enforces it at `point`, one value per column: always
+// without one.
+bool Enforced(const Row& row, absl::Span<const int64_t> point) {
+  return row.enforcement < 0 ||
+         point[row.enforcement] == Enforcing(row.negated);
+}
+
+// CP-SAT's negation of `literal`, a reference to a Boolean variable.
+int32_t Not(int32_t literal) { return -literal - 1; }
+
+// CP-SAT's literal of `variable`, a Boolean variable, true where its value
+// enforces a row: the variable, or its negation where `negated`.
+int32_t LiteralOf(int32_t variable, bool negated) {
+  return negated ? Not(variable) : variable;
+}
 
 // A row's bound less `shift`, the fixed columns' part of its activity: a
 // sentinel stays one, and a bound beyond what the row's other terms can add up
@@ -220,6 +244,47 @@ absl::Status CheckLimits(const SolveLimits& limits) {
   return absl::OkStatus();
 }
 
+// Refuses enforcement literals (Rows) that disagree with the rows: arrays of
+// another length than the rows', where either isn't empty; a negation that
+// isn't 0 or 1, or of no literal; a column that isn't one of the rows', or
+// whose own bounds don't lie within [0, 1].
+absl::Status CheckEnforcement(const Rows& rows) {
+  if (rows.enforcement_column.empty() && rows.enforcement_negated.empty()) {
+    return absl::OkStatus();
+  }
+  if (rows.enforcement_column.size() != rows.lower.size() ||
+      rows.enforcement_negated.size() != rows.lower.size()) {
+    return absl::InvalidArgumentError(
+        "the rows' enforcement literals aren't one for each row");
+  }
+  for (int r = 0; r < rows.num_rows(); ++r) {
+    const int32_t column = rows.enforcement_column[r];
+    const int32_t negated = rows.enforcement_negated[r];
+    if (negated != 0 && negated != 1) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("row ", r, "'s enforcement literal is negated by ",
+                       negated, ", neither 0 nor 1"));
+    }
+    if (column == -1) {
+      if (negated != 0) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("row ", r, " negates no enforcement literal"));
+      }
+      continue;
+    }
+    if (column < 0 || column >= rows.num_columns()) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("row ", r, " is enforced by no column ", column));
+    }
+    if (rows.column_lower[column] < 0 || rows.column_upper[column] > 1) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("row ", r, " is enforced by column ", column,
+                       ", whose bounds don't lie within [0, 1]"));
+    }
+  }
+  return absl::OkStatus();
+}
+
 // The rows as Row, after checking that the arrays agree and that the box can't
 // overflow a row.
 absl::StatusOr<std::vector<Row>> RowsOf(const Rows& rows) {
@@ -244,6 +309,10 @@ absl::StatusOr<std::vector<Row>> RowsOf(const Rows& rows) {
       !status.ok()) {
     return status;
   }
+  if (absl::Status status = CheckEnforcement(rows); !status.ok()) {
+    return status;
+  }
+  const bool enforced = !rows.enforcement_column.empty();
   std::vector<Row> out;
   out.reserve(rows.num_rows());
   for (int r = 0; r < rows.num_rows(); ++r) {
@@ -252,6 +321,10 @@ absl::StatusOr<std::vector<Row>> RowsOf(const Rows& rows) {
     Row row{rows.columns.subspan(begin, size),
             rows.coefficients.subspan(begin, size), rows.lower[r],
             rows.upper[r]};
+    if (enforced) {
+      row.enforcement = rows.enforcement_column[r];
+      row.negated = rows.enforcement_negated[r] != 0;
+    }
     if (ExceedsMostActivity(row.columns, row.coefficients, rows)) {
       return absl::InvalidArgumentError(absl::StrCat(
           "row ", r, "'s terms could overflow at the box's corners"));
@@ -272,9 +345,11 @@ absl::int128 Value(absl::Span<const int32_t> columns,
 }
 
 // The first row that `point`, one value per column, breaks, in exact integers;
-// -1 where it meets every row.
+// -1 where it meets every row. A row that its literal doesn't enforce at
+// `point` holds there.
 int Broken(absl::Span<const Row> rows, absl::Span<const int64_t> point) {
   for (size_t r = 0; r < rows.size(); ++r) {
+    if (!Enforced(rows[r], point)) continue;
     const absl::int128 value =
         Value(rows[r].columns, rows[r].coefficients, point);
     if (value < rows[r].lower || value > rows[r].upper) {
@@ -291,7 +366,13 @@ int Broken(absl::Span<const Row> rows, absl::Span<const int64_t> point) {
 // (`infeasible`). With `only_used`, only the columns that the rows use are
 // variables; else every open one is. Each row of `guarded` is
 // enforced by a literal that the model assumes. `variable_of` gets each
-// column's variable, or -1.
+// column's variable, or -1. A row with an enforcement literal (Rows) is left
+// out where `fixed` fixes its column at its literal's false, and is a plain
+// row where at its enforcing value; else its constraint is enforced by its
+// literal too, and where its terms are its constant alone, it is left out
+// where that meets its bounds, and is else the clause that its literal (and,
+// where guarded, its assumption) isn't true: its literal false, never the
+// model infeasible.
 struct Built {
   CpModelProto model;
   bool infeasible = false;
@@ -322,7 +403,29 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
       if (!is_fixed(column)) variable(column);
     }
   }
+  // A literal that the model assumes, which enforces a guarded row.
+  auto assumed = [&]() {
+    const int32_t literal = built.model.variables_size();
+    auto* proto = built.model.add_variables();
+    proto->add_domain(0);
+    proto->add_domain(1);
+    built.model.add_assumptions(literal);
+    built.literals.push_back(literal);
+    return literal;
+  };
   for (const Row& row : rows) {
+    // The literal that enforces the row where its column is open, a
+    // reference that is negative where negated; none where the row holds as
+    // a plain one.
+    std::optional<int32_t> enforcer;
+    if (row.enforcement >= 0) {
+      if (!is_fixed(row.enforcement)) {
+        enforcer = LiteralOf(variable(row.enforcement), row.negated);
+      } else if (point[row.enforcement] != Enforcing(row.negated)) {
+        if (guarded) built.literals.push_back(-1);
+        continue;
+      }
+    }
     absl::int128 shift = 0;
     bool open = false;
     for (size_t i = 0; i < row.columns.size(); ++i) {
@@ -332,21 +435,26 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
         open = true;
       }
     }
+    if (enforcer.has_value() &&
+        (open ? row.lower > row.upper
+              : shift < row.lower || shift > row.upper)) {
+      // No point meets its bounds, or its constant breaks them, wherever its
+      // literal holds: the clause that its literal, and its assumption where
+      // guarded, isn't true.
+      auto* clause = built.model.add_constraints()->mutable_bool_or();
+      clause->add_literals(Not(*enforcer));
+      if (guarded) clause->add_literals(Not(assumed()));
+      continue;
+    }
     if (!open) {
-      if (shift < row.lower || shift > row.upper) built.infeasible = true;
+      const bool broken = shift < row.lower || shift > row.upper;
+      if (broken) built.infeasible = true;
       if (guarded) built.literals.push_back(-1);
       continue;
     }
     auto* constraint = built.model.add_constraints();
-    if (guarded) {
-      const int32_t literal = built.model.variables_size();
-      auto* proto = built.model.add_variables();
-      proto->add_domain(0);
-      proto->add_domain(1);
-      constraint->add_enforcement_literal(literal);
-      built.model.add_assumptions(literal);
-      built.literals.push_back(literal);
-    }
+    if (enforcer.has_value()) constraint->add_enforcement_literal(*enforcer);
+    if (guarded) constraint->add_enforcement_literal(assumed());
     auto* linear = constraint->mutable_linear();
     for (size_t i = 0; i < row.columns.size(); ++i) {
       if (is_fixed(row.columns[i]) || row.coefficients[i] == 0) continue;
@@ -601,7 +709,13 @@ absl::StatusOr<Minimized> MinimizeRows(
 // high-degree columns, wide rows, or creeping nearly-parallel bounds; if the
 // budget runs out, propagation stops cleanly (leaving bounds looser, never
 // unsound or falsely infeasible) while fixed columns and determined groups
-// continue to be tracked and remaining open levels fall back to CP-SAT.
+// continue to be tracked and remaining open levels fall back to CP-SAT. A row
+// with an enforcement literal (Rows) propagates as a plain row once its column
+// is fixed at its enforcing value, and not at all once at the other; while its
+// column is open, it tightens no term, but where its terms can't meet its
+// bounds with its column at its enforcing value, it fixes its column at the
+// other, its literal false. Fixing or tightening the column queues the row
+// again.
 class Settled {
  public:
   Settled(absl::Span<const Row> rows, const Rows& bounds, const Levels& levels)
@@ -621,7 +735,8 @@ class Settled {
     uint64_t total_terms = 0;
     for (const Row& row : rows) {
       AppendRow(row.columns, row.coefficients, row.lower, row.upper,
-                /*expand_budget=*/false, &total_terms);
+                row.enforcement, row.negated, /*expand_budget=*/false,
+                &total_terms);
     }
     const uint64_t units =
         static_cast<uint64_t>(rows_.size()) + total_terms + 1;
@@ -714,8 +829,9 @@ class Settled {
                       absl::Span<const int64_t> coefficients, int64_t lower,
                       int64_t upper, absl::Span<const int64_t> point) {
     if (infeasible_) return absl::OkStatus();
-    if (AppendRow(columns, coefficients, lower, upper,
-                  /*expand_budget=*/true, /*total_terms=*/nullptr)) {
+    if (AppendRow(columns, coefficients, lower, upper, /*enforcement=*/-1,
+                  /*negated=*/false, /*expand_budget=*/true,
+                  /*total_terms=*/nullptr)) {
       Enqueue(static_cast<int>(rows_.size()) - 1);
       return Propagate(point);
     }
@@ -747,14 +863,55 @@ class Settled {
     std::vector<Term> terms;
     int64_t lower;
     int64_t upper;
+    // Its enforcement literal (Row's): its column, -1 where it always holds.
+    int32_t enforcement = -1;
+    bool negated = false;
   };
+
+  // Fixes `column` at its literal's false, the value other than Enforcing's,
+  // where a row that it enforces can't hold; infeasible where its bounds
+  // leave no such value.
+  void Unenforce(int32_t column, bool negated) {
+    const int64_t value = 1 - Enforcing(negated);
+    if (value < lower_[column] || value > upper_[column]) {
+      infeasible_ = true;
+      return;
+    }
+    lower_[column] = value;
+    upper_[column] = value;
+  }
+
+  // Whether `row`'s terms can meet its bounds within the current bounds with
+  // its enforcement column, where among them, at its enforcing value, in
+  // exact 128-bit arithmetic.
+  bool CanHold(const CanonicalRow& row) const {
+    absl::int128 max_act = 0;
+    absl::int128 min_act = 0;
+    for (const Term& term : row.terms) {
+      const int32_t c = term.column;
+      const absl::int128 a = term.coefficient;
+      const absl::int128 lo =
+          c == row.enforcement ? Enforcing(row.negated) : lower_[c];
+      const absl::int128 hi =
+          c == row.enforcement ? Enforcing(row.negated) : upper_[c];
+      max_act += a > 0 ? a * hi : a * lo;
+      min_act += a > 0 ? a * lo : a * hi;
+    }
+    return !((row.lower != kNoLower && max_act < absl::int128{row.lower}) ||
+             (row.upper != kNoUpper && min_act > absl::int128{row.upper}));
+  }
 
   bool AppendRow(absl::Span<const int32_t> columns,
                  absl::Span<const int64_t> coefficients, int64_t lower,
-                 int64_t upper, bool expand_budget, uint64_t* total_terms) {
+                 int64_t upper, int32_t enforcement, bool negated,
+                 bool expand_budget, uint64_t* total_terms) {
     if (lower == kNoLower && upper == kNoUpper) return false;
     if (lower != kNoLower && upper != kNoUpper && lower > upper) {
-      infeasible_ = true;
+      if (enforcement >= 0) {
+        Unenforce(enforcement, negated);
+      } else {
+        infeasible_ = true;
+      }
       return false;
     }
     // Combine duplicate columns in 128 bits and drop zeroed terms: a column
@@ -779,7 +936,11 @@ class Settled {
     if (terms.empty()) {
       if ((lower != kNoLower && 0 < lower) ||
           (upper != kNoUpper && 0 > upper)) {
-        infeasible_ = true;
+        if (enforcement >= 0) {
+          Unenforce(enforcement, negated);
+        } else {
+          infeasible_ = true;
+        }
       }
       return false;
     }
@@ -787,7 +948,15 @@ class Settled {
     for (const Term& term : terms) {
       rows_of_[term.column].push_back(row_index);
     }
-    const uint64_t term_count = static_cast<uint64_t>(terms.size());
+    // A row is queued again where its enforcement column is fixed or
+    // tightened, as where a term's is.
+    const bool apart =
+        enforcement >= 0 &&
+        std::none_of(terms.begin(), terms.end(),
+                     [&](const Term& t) { return t.column == enforcement; });
+    if (apart) rows_of_[enforcement].push_back(row_index);
+    const uint64_t term_count =
+        static_cast<uint64_t>(terms.size()) + (apart ? 1 : 0);
     if (expand_budget) {
       const uint64_t base = std::max(step_limit_, steps_);
       const uint64_t add_units = 1 + term_count;
@@ -801,7 +970,8 @@ class Settled {
     } else if (total_terms != nullptr) {
       *total_terms += term_count;
     }
-    rows_.push_back(CanonicalRow{std::move(terms), lower, upper});
+    rows_.push_back(
+        CanonicalRow{std::move(terms), lower, upper, enforcement, negated});
     in_queue_.push_back(false);
     return true;
   }
@@ -897,6 +1067,33 @@ class Settled {
       queue_.pop_front();
       in_queue_[row_index] = false;
       const CanonicalRow& row = rows_[row_index];
+      if (row.enforcement >= 0) {
+        const int32_t e = row.enforcement;
+        if (lower_[e] == upper_[e] && lower_[e] != Enforcing(row.negated)) {
+          // Not enforced: it holds whatever its terms are.
+          steps_ += 1;
+          continue;
+        }
+        if (lower_[e] != upper_[e]) {
+          // Open: it tightens no term, but where it can't hold with its
+          // literal true, its literal is false.
+          steps_ += 1 + static_cast<uint64_t>(row.terms.size());
+          if (CanHold(row)) continue;
+          Unenforce(e, row.negated);
+          if (infeasible_) {
+            ClearQueue();
+            return absl::OkStatus();
+          }
+          if (absl::Status status =
+                  MarkFixedFromBounds(absl::MakeConstSpan(&e, 1), point);
+              !status.ok()) {
+            ClearQueue();
+            return status;
+          }
+          continue;
+        }
+        // Enforced: a plain row.
+      }
       const uint64_t passes =
           1 + (row.lower != kNoLower ? 1 : 0) + (row.upper != kNoUpper ? 1 : 0);
       steps_ += 1 + passes * static_cast<uint64_t>(row.terms.size());
@@ -1067,6 +1264,15 @@ struct ExactRow {
   absl::int128 upper = 0;
 };
 
+// A row whose enforcement literal the domains leave open (BuildForSolve): its
+// exact terms and bounds, and its literal, the column whose value enforces it
+// and whether 0 does rather than 1.
+struct GuardedRow {
+  ExactRow row;
+  int32_t enforcement;
+  bool negated;
+};
+
 // Sorts `terms` by column, combines duplicates in exact 128-bit arithmetic,
 // and drops zeroed terms. Returns false if any combined coefficient exceeds
 // kSafeInt128Limit.
@@ -1195,6 +1401,9 @@ struct SolveBuilt {
   CpModelProto model;
   bool infeasible = false;
   bool overflow = false;
+  // An enforcement literal whose column the elimination substituted by a root
+  // that no literal is (LiteralAt): the build without elimination keeps it.
+  bool unsupported_literal = false;
   bool all_singleton_fixed = false;
   bool has_open_binary = false;
   std::vector<int32_t> variable_of;
@@ -1206,6 +1415,172 @@ struct SolveBuilt {
   absl::int128 obj_constant = 0;
 };
 
+// What an enforcement literal is over a build's domains and its elimination
+// (LiteralAt).
+enum class LiteralState { kTrue, kFalse, kOpen, kUnsupported };
+
+struct MappedLiteral {
+  LiteralState state;
+  // Where open: the root whose value enforces the row, a column of domain
+  // [0, 1], and whether 0 does rather than 1.
+  int32_t column = -1;
+  bool negated = false;
+};
+
+// The literal of `column`, which enforces a row at its value Enforcing(
+// `negated`), as the elimination substitutes it, `sign * root + offset`:
+// true or false where its root is fixed; open where its root's domain is
+// [0, 1], its column then the root or `1 - root`, the root's literal or its
+// negation; unsupported where its root is another column, as an elimination
+// by an equality of a Boolean column and a wider one can leave it, which a
+// build without elimination never does, its columns their own roots.
+MappedLiteral LiteralAt(const SolveBuilt& built, int32_t column, bool negated) {
+  const int32_t root = built.root_of[column];
+  const absl::int128 sign = built.sign_of[column];
+  const absl::int128 offset = built.offset_of[column];
+  if (built.dom_lo[root] == built.dom_hi[root]) {
+    const absl::int128 value = sign * built.dom_lo[root] + offset;
+    return {value == Enforcing(negated) ? LiteralState::kTrue
+                                        : LiteralState::kFalse};
+  }
+  if (built.dom_lo[root] == 0 && built.dom_hi[root] == 1) {
+    if (sign == 1 && offset == 0) return {LiteralState::kOpen, root, negated};
+    if (sign == -1 && offset == 1) return {LiteralState::kOpen, root, !negated};
+  }
+  return {LiteralState::kUnsupported};
+}
+
+// Fixes `column`, an open literal's root of domain [0, 1], at its literal's
+// false, where a row that it enforces can't hold; false where its domain
+// leaves no such value.
+bool Unenforce(SolveBuilt& built, int32_t column, bool negated) {
+  const int64_t value = 1 - Enforcing(negated);
+  if (value < built.dom_lo[column] || value > built.dom_hi[column]) {
+    return false;
+  }
+  built.dom_lo[column] = value;
+  built.dom_hi[column] = value;
+  return true;
+}
+
+// Whether a row's constant alone, its terms none, meets its bounds.
+bool ConstantHolds(const ExactRow& row) {
+  return !((row.has_lower && 0 < row.lower) ||
+           (row.has_upper && 0 > row.upper));
+}
+
+// `row` over `built`'s roots (BuildForSolve's Stage 3) in `out`: each term's
+// column by its root, at its value where the root is fixed, the constants moved
+// into its bounds, in exact 128-bit arithmetic; false where a product or a sum
+// could pass kSafeInt128Limit.
+bool Substituted(const SolveBuilt& built, const ExactRow& row, ExactRow& out) {
+  absl::int128 shift = 0;
+  out.terms.clear();
+  out.terms.reserve(row.terms.size());
+  for (const ExactTerm& term : row.terms) {
+    const int32_t r = built.root_of[term.col];
+    const absl::int128 a = term.coeff;
+    if (built.dom_lo[r] == built.dom_hi[r]) {
+      const absl::int128 val = absl::int128{built.sign_of[term.col]} *
+                                   absl::int128{built.dom_lo[r]} +
+                               built.offset_of[term.col];
+      if (MulExceedsSafe128(a, val)) return false;
+      shift += a * val;
+      if (AbsU128(shift) > kSafeInt128Limit) return false;
+    } else {
+      if (built.offset_of[term.col] != 0) {
+        if (MulExceedsSafe128(a, built.offset_of[term.col])) return false;
+        shift += a * built.offset_of[term.col];
+        if (AbsU128(shift) > kSafeInt128Limit) return false;
+      }
+      out.terms.push_back({r, a * absl::int128{built.sign_of[term.col]}});
+    }
+  }
+  if (!CoalesceExactTerms(out.terms)) return false;
+  out.has_lower = row.has_lower;
+  out.lower = row.has_lower ? row.lower - shift : 0;
+  out.has_upper = row.has_upper;
+  out.upper = row.has_upper ? row.upper - shift : 0;
+  return !((row.has_lower && AbsU128(out.lower) > kSafeInt128Limit) ||
+           (row.has_upper && AbsU128(out.upper) > kSafeInt128Limit));
+}
+
+// What BuildForSolve's Stage 5 makes of a row over the roots (Prune).
+enum class Pruned { kKept, kRedundant, kInfeasible, kOverflow };
+
+// `row`, its terms roots, over `built`'s domains (BuildForSolve's Stage 5),
+// in `out`: its fixed roots' part moved into its bounds, its open terms, and
+// those of its bounds that its open terms don't meet everywhere (kKept);
+// kRedundant where they meet both, or where it has no open terms and its
+// constant meets them; kInfeasible where nothing meets them; kOverflow where a
+// product or a sum could pass kSafeInt128Limit, or its constraint OR-Tools'
+// activity check.
+Pruned Prune(const SolveBuilt& built, const ExactRow& row, ExactRow& out) {
+  absl::int128 shift = 0;
+  std::vector<ExactTerm> open_terms;
+  open_terms.reserve(row.terms.size());
+  for (const ExactTerm& term : row.terms) {
+    const int32_t r = term.col;
+    if (built.dom_lo[r] == built.dom_hi[r]) {
+      if (MulExceedsSafe128(term.coeff, built.dom_lo[r])) {
+        return Pruned::kOverflow;
+      }
+      shift += term.coeff * absl::int128{built.dom_lo[r]};
+      if (AbsU128(shift) > kSafeInt128Limit) return Pruned::kOverflow;
+    } else {
+      open_terms.push_back(term);
+    }
+  }
+  const absl::int128 lo = row.has_lower ? row.lower - shift : 0;
+  const absl::int128 hi = row.has_upper ? row.upper - shift : 0;
+  if (open_terms.empty()) {
+    if ((row.has_lower && 0 < lo) || (row.has_upper && 0 > hi)) {
+      return Pruned::kInfeasible;
+    }
+    return Pruned::kRedundant;
+  }
+  absl::int128 min_act = 0;
+  absl::int128 max_act = 0;
+  for (const ExactTerm& term : open_terms) {
+    const int32_t r = term.col;
+    if (MulExceedsSafe128(term.coeff, built.dom_lo[r]) ||
+        MulExceedsSafe128(term.coeff, built.dom_hi[r])) {
+      return Pruned::kOverflow;
+    }
+    if (term.coeff > 0) {
+      min_act += term.coeff * absl::int128{built.dom_lo[r]};
+      max_act += term.coeff * absl::int128{built.dom_hi[r]};
+    } else {
+      min_act += term.coeff * absl::int128{built.dom_hi[r]};
+      max_act += term.coeff * absl::int128{built.dom_lo[r]};
+    }
+    if (AbsU128(min_act) > kSafeInt128Limit ||
+        AbsU128(max_act) > kSafeInt128Limit) {
+      return Pruned::kOverflow;
+    }
+  }
+  if ((row.has_lower && lo > max_act) || (row.has_upper && hi < min_act)) {
+    return Pruned::kInfeasible;
+  }
+  const bool keep_lo = row.has_lower && lo > min_act;
+  const bool keep_hi = row.has_upper && hi < max_act;
+  if (!keep_lo && !keep_hi) return Pruned::kRedundant;
+  if (ExceedsValidatorActivity(open_terms, built.dom_lo, built.dom_hi)) {
+    return Pruned::kOverflow;
+  }
+  out = {std::move(open_terms), keep_lo, lo, keep_hi, hi};
+  return Pruned::kKept;
+}
+
+// A row with an open enforcement literal (GuardedRow) takes no part in Stage
+// 1's deduplication or its 1-term tightening, nor in Stage 2's elimination:
+// while its literal is open, it bounds nothing. Its terms and its literal are
+// substituted as the elimination and the domains substitute every row's: it is
+// dropped where its literal is false, and is a plain row from the stage where
+// its literal is true. Where it can't hold with its literal open, its literal
+// is false: its root fixed so in Stages 1 and 3, and a row that fixes it so in
+// Stage 5, never the model infeasible. In Stage 6 its constraint is enforced
+// by its literal, CP-SAT's half-reification.
 SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
                          const Objective& objective, const Settled& settled,
                          absl::Span<const int64_t> point, bool hinted,
@@ -1228,15 +1603,32 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
   }
 
   // Stage 1: Canonicalize all rows in exact 128-bit arithmetic, tightening
-  // local domains from 1-term rows and deduplicating identical term vectors.
+  // local domains from 1-term rows and deduplicating identical term vectors;
+  // a row whose literal the domains leave open is set apart (`guarded`), a row
+  // whose literal they fix false dropped, and one whose literal they fix true
+  // a plain row.
   std::vector<ExactRow> deduped;
   deduped.reserve(rows.size());
   absl::flat_hash_map<std::vector<ExactTerm>, size_t> index_of;
   index_of.reserve(rows.size());
+  std::vector<GuardedRow> guarded;
   for (const Row& row : rows) {
+    // The row's enforcement column where the domains leave it open, else -1.
+    int32_t enforcement = -1;
+    if (row.enforcement >= 0) {
+      const int32_t e = row.enforcement;
+      if (built.dom_lo[e] != built.dom_hi[e]) {
+        enforcement = e;
+      } else if (built.dom_lo[e] != Enforcing(row.negated)) {
+        continue;
+      }
+    }
     if (row.lower == kNoLower && row.upper == kNoUpper) continue;
     if (row.lower != kNoLower && row.upper != kNoUpper &&
         row.lower > row.upper) {
+      if (enforcement >= 0 && Unenforce(built, enforcement, row.negated)) {
+        continue;
+      }
       built.infeasible = true;
       return built;
     }
@@ -1263,9 +1655,18 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
     const absl::int128 hi = has_hi ? absl::int128{row.upper} - shift : 0;
     if (terms.empty()) {
       if ((has_lo && 0 < lo) || (has_hi && 0 > hi)) {
+        if (enforcement >= 0 && Unenforce(built, enforcement, row.negated)) {
+          continue;
+        }
         built.infeasible = true;
         return built;
       }
+      continue;
+    }
+    if (enforcement >= 0) {
+      guarded.push_back({{std::move(terms), has_lo, lo, has_hi, hi},
+                         enforcement,
+                         row.negated});
       continue;
     }
     if (terms.size() == 1) {
@@ -1380,7 +1781,9 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
   }
 
   // Stage 3: Substitute roots and newly-fixed singletons into all rows,
-  // tightening newly 1-term rows and re-deduplicating deterministically.
+  // tightening newly 1-term rows and re-deduplicating deterministically; each
+  // guarded row's literal too, the row dropped, a plain row, or set apart again
+  // over the roots as its literal is false, true or open.
   std::vector<ExactRow> current = std::move(deduped);
   constexpr int kMaxSubstPasses = 4;
   for (int pass = 0; pass < kMaxSubstPasses; ++pass) {
@@ -1389,80 +1792,73 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
     next.reserve(current.size());
     absl::flat_hash_map<std::vector<ExactTerm>, size_t> next_index;
     next_index.reserve(current.size());
-    for (const ExactRow& row : current) {
-      absl::int128 shift = 0;
-      std::vector<ExactTerm> terms;
-      terms.reserve(row.terms.size());
-      for (const ExactTerm& term : row.terms) {
-        const int32_t r = built.root_of[term.col];
-        const absl::int128 a = term.coeff;
-        if (built.dom_lo[r] == built.dom_hi[r]) {
-          const absl::int128 val = absl::int128{built.sign_of[term.col]} *
-                                       absl::int128{built.dom_lo[r]} +
-                                   built.offset_of[term.col];
-          if (MulExceedsSafe128(a, val)) {
-            built.overflow = true;
-            return built;
-          }
-          shift += a * val;
-          if (AbsU128(shift) > kSafeInt128Limit) {
-            built.overflow = true;
-            return built;
-          }
-        } else {
-          if (built.offset_of[term.col] != 0) {
-            if (MulExceedsSafe128(a, built.offset_of[term.col])) {
-              built.overflow = true;
-              return built;
-            }
-            shift += a * built.offset_of[term.col];
-            if (AbsU128(shift) > kSafeInt128Limit) {
-              built.overflow = true;
-              return built;
-            }
-          }
-          terms.push_back({r, a * absl::int128{built.sign_of[term.col]}});
-        }
-      }
-      if (!CoalesceExactTerms(terms)) {
-        built.overflow = true;
-        return built;
-      }
-      const absl::int128 lo = row.has_lower ? row.lower - shift : 0;
-      const absl::int128 hi = row.has_upper ? row.upper - shift : 0;
-      if ((row.has_lower && AbsU128(lo) > kSafeInt128Limit) ||
-          (row.has_upper && AbsU128(hi) > kSafeInt128Limit)) {
-        built.overflow = true;
-        return built;
-      }
-      if (terms.empty()) {
-        if ((row.has_lower && 0 < lo) || (row.has_upper && 0 > hi)) {
-          built.infeasible = true;
-          return built;
-        }
-        continue;
-      }
-      if (terms.size() == 1) {
-        const int32_t r = terms[0].col;
+    // Places `row`, a plain row over the roots: its constant checked, a
+    // 1-term row's domain tightened, any other kept in `next`; false where it
+    // can't hold.
+    auto place = [&](ExactRow&& row) {
+      if (row.terms.empty()) return ConstantHolds(row);
+      if (row.terms.size() == 1) {
+        const int32_t r = row.terms[0].col;
         const bool was_fixed = built.dom_lo[r] == built.dom_hi[r];
-        if (!TightenDomain1Term(r, terms[0].coeff, row.has_lower, lo,
-                                row.has_upper, hi, built.dom_lo,
+        if (!TightenDomain1Term(r, row.terms[0].coeff, row.has_lower, row.lower,
+                                row.has_upper, row.upper, built.dom_lo,
                                 built.dom_hi)) {
-          built.infeasible = true;
-          return built;
+          return false;
         }
         if (!was_fixed && built.dom_lo[r] == built.dom_hi[r]) {
           newly_fixed = true;
         }
-        continue;
+        return true;
       }
-      if (!NormalizeAndInsertRow(
-              {std::move(terms), row.has_lower, lo, row.has_upper, hi}, next,
-              next_index)) {
+      return NormalizeAndInsertRow(std::move(row), next, next_index);
+    };
+    for (const ExactRow& row : current) {
+      ExactRow substituted;
+      if (!Substituted(built, row, substituted)) {
+        built.overflow = true;
+        return built;
+      }
+      if (!place(std::move(substituted))) {
         built.infeasible = true;
         return built;
       }
     }
+    std::vector<GuardedRow> still;
+    still.reserve(guarded.size());
+    for (const GuardedRow& row : guarded) {
+      const MappedLiteral literal =
+          LiteralAt(built, row.enforcement, row.negated);
+      if (literal.state == LiteralState::kUnsupported) {
+        built.unsupported_literal = true;
+        return built;
+      }
+      if (literal.state == LiteralState::kFalse) continue;
+      ExactRow substituted;
+      if (!Substituted(built, row.row, substituted)) {
+        built.overflow = true;
+        return built;
+      }
+      if (literal.state == LiteralState::kTrue) {
+        if (!place(std::move(substituted))) {
+          built.infeasible = true;
+          return built;
+        }
+        continue;
+      }
+      if (substituted.terms.empty()) {
+        if (!ConstantHolds(substituted)) {
+          if (!Unenforce(built, literal.column, literal.negated)) {
+            built.infeasible = true;
+            return built;
+          }
+          newly_fixed = true;
+        }
+        continue;
+      }
+      still.push_back(
+          {std::move(substituted), literal.column, literal.negated});
+    }
+    guarded = std::move(still);
     current = std::move(next);
     if (!newly_fixed) break;
   }
@@ -1515,72 +1911,64 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
   built.obj_constant = obj_const;
 
   // Stage 5: Prune algebraically redundant bounds/rows and verify the
-  // validator activity guard on every surviving constraint.
+  // validator activity guard on every surviving constraint; a guarded row
+  // that can't hold, its literal open, the row that fixes its literal false.
   std::vector<ExactRow> surviving;
   surviving.reserve(current.size());
-  for (ExactRow& row : current) {
-    absl::int128 shift = 0;
-    std::vector<ExactTerm> open_terms;
-    open_terms.reserve(row.terms.size());
-    for (const ExactTerm& term : row.terms) {
-      const int32_t r = term.col;
-      if (built.dom_lo[r] == built.dom_hi[r]) {
-        if (MulExceedsSafe128(term.coeff, built.dom_lo[r])) {
-          built.overflow = true;
-          return built;
-        }
-        shift += term.coeff * absl::int128{built.dom_lo[r]};
-        if (AbsU128(shift) > kSafeInt128Limit) {
-          built.overflow = true;
-          return built;
-        }
-      } else {
-        open_terms.push_back(term);
-      }
-    }
-    const absl::int128 lo = row.has_lower ? row.lower - shift : 0;
-    const absl::int128 hi = row.has_upper ? row.upper - shift : 0;
-    if (open_terms.empty()) {
-      if ((row.has_lower && 0 < lo) || (row.has_upper && 0 > hi)) {
+  for (const ExactRow& row : current) {
+    ExactRow kept;
+    switch (Prune(built, row, kept)) {
+      case Pruned::kOverflow:
+        built.overflow = true;
+        return built;
+      case Pruned::kInfeasible:
         built.infeasible = true;
         return built;
-      }
-      continue;
+      case Pruned::kRedundant:
+        continue;
+      case Pruned::kKept:
+        surviving.push_back(std::move(kept));
+        continue;
     }
-    absl::int128 min_act = 0;
-    absl::int128 max_act = 0;
-    for (const ExactTerm& term : open_terms) {
-      const int32_t r = term.col;
-      if (MulExceedsSafe128(term.coeff, built.dom_lo[r]) ||
-          MulExceedsSafe128(term.coeff, built.dom_hi[r])) {
-        built.overflow = true;
-        return built;
-      }
-      if (term.coeff > 0) {
-        min_act += term.coeff * absl::int128{built.dom_lo[r]};
-        max_act += term.coeff * absl::int128{built.dom_hi[r]};
-      } else {
-        min_act += term.coeff * absl::int128{built.dom_hi[r]};
-        max_act += term.coeff * absl::int128{built.dom_lo[r]};
-      }
-      if (AbsU128(min_act) > kSafeInt128Limit ||
-          AbsU128(max_act) > kSafeInt128Limit) {
-        built.overflow = true;
-        return built;
-      }
-    }
-    if ((row.has_lower && lo > max_act) || (row.has_upper && hi < min_act)) {
-      built.infeasible = true;
+  }
+  std::vector<GuardedRow> surviving_guarded;
+  surviving_guarded.reserve(guarded.size());
+  for (const GuardedRow& row : guarded) {
+    const MappedLiteral literal =
+        LiteralAt(built, row.enforcement, row.negated);
+    if (literal.state == LiteralState::kUnsupported) {
+      built.unsupported_literal = true;
       return built;
     }
-    const bool keep_lo = row.has_lower && lo > min_act;
-    const bool keep_hi = row.has_upper && hi < max_act;
-    if (!keep_lo && !keep_hi) continue;
-    if (ExceedsValidatorActivity(open_terms, built.dom_lo, built.dom_hi)) {
-      built.overflow = true;
-      return built;
+    if (literal.state == LiteralState::kFalse) continue;
+    const bool open = literal.state == LiteralState::kOpen;
+    ExactRow kept;
+    switch (Prune(built, row.row, kept)) {
+      case Pruned::kOverflow:
+        built.overflow = true;
+        return built;
+      case Pruned::kInfeasible:
+        if (!open) {
+          built.infeasible = true;
+          return built;
+        }
+        {
+          const absl::int128 value = 1 - Enforcing(literal.negated);
+          surviving.push_back(
+              {{{literal.column, 1}}, true, value, true, value});
+        }
+        continue;
+      case Pruned::kRedundant:
+        continue;
+      case Pruned::kKept:
+        if (open) {
+          surviving_guarded.push_back(
+              {std::move(kept), literal.column, literal.negated});
+        } else {
+          surviving.push_back(std::move(kept));
+        }
+        continue;
     }
-    surviving.push_back({std::move(open_terms), keep_lo, lo, keep_hi, hi});
   }
 
   // Stage 6: Emit CpModelProto.
@@ -1609,7 +1997,7 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
         break;
       }
     }
-    if (surviving.empty() && !any_open_root) {
+    if (surviving.empty() && surviving_guarded.empty() && !any_open_root) {
       built.all_singleton_fixed = true;
       return built;
     }
@@ -1630,6 +2018,21 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
                                      : kNoLower);
     linear->add_domain(row.has_upper ? static_cast<int64_t>(row.upper)
                                      : kNoUpper);
+  }
+
+  for (const GuardedRow& row : surviving_guarded) {
+    auto* constraint = built.model.add_constraints();
+    constraint->add_enforcement_literal(
+        LiteralOf(variable(row.enforcement), row.negated));
+    auto* linear = constraint->mutable_linear();
+    for (const ExactTerm& term : row.row.terms) {
+      linear->add_vars(variable(term.col));
+      linear->add_coeffs(static_cast<int64_t>(term.coeff));
+    }
+    linear->add_domain(row.row.has_lower ? static_cast<int64_t>(row.row.lower)
+                                         : kNoLower);
+    linear->add_domain(row.row.has_upper ? static_cast<int64_t>(row.row.upper)
+                                         : kNoUpper);
   }
 
   auto* proto_obj = built.model.mutable_objective();
@@ -1671,6 +2074,12 @@ absl::StatusOr<Minimized> MinimizeRowsForSolve(
       return absl::InternalError(
           "simplified model exceeded CP-SAT activity bounds without "
           "elimination");
+    }
+    if (built.unsupported_literal) {
+      if (allow_elim) continue;
+      return absl::InternalError(
+          "an enforcement literal that the simplified model can't hold "
+          "without elimination");
     }
     if (built.infeasible) {
       minimized.outcome = Outcome::kInfeasible;
@@ -2156,7 +2565,7 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
     }
   };
   for (int r = 0; r < rows.num_rows(); ++r) {
-    if ((*all)[r].columns.empty()) {
+    if ((*all)[r].columns.empty() && (*all)[r].enforcement < 0) {
       return absl::InvalidArgumentError(
           absl::StrCat("row ", r, " has no terms"));
     }
@@ -2253,9 +2662,12 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
     conflict.kept.push_back(std::move(current));
     conflict.needed.push_back(clean);
   }
-  // The groups of the rows that the parts keep that share columns, each in
-  // the rows' order, the smallest first, and of those as large, the first to
-  // begin.
+  // The groups of the rows that the parts keep that share columns, a row's
+  // enforcement column among its own, each in the rows' order, the smallest
+  // first, and of those as large, the first to begin.
+  const auto first_of = [&](const Row& row) {
+    return row.columns.empty() ? row.enforcement : row.columns[0];
+  };
   std::vector<int32_t> parent(rows.num_columns());
   for (int column = 0; column < rows.num_columns(); ++column) {
     parent[column] = column;
@@ -2272,11 +2684,14 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
     for (size_t i = 1; i < row.columns.size(); ++i) {
       parent[find(row.columns[i])] = find(row.columns[0]);
     }
+    if (row.enforcement >= 0) {
+      parent[find(row.enforcement)] = find(first_of(row));
+    }
   }
   std::vector<std::vector<int32_t>> groups;
   absl::flat_hash_map<int32_t, int> group_of;
   for (const int32_t r : base) {
-    const int32_t root = find((*all)[r].columns[0]);
+    const int32_t root = find(first_of((*all)[r]));
     const auto [it, added] =
         group_of.emplace(root, static_cast<int>(groups.size()));
     if (added) groups.emplace_back();

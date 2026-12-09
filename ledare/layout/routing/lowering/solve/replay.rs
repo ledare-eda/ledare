@@ -78,6 +78,8 @@ fn term_messages(given: &[(String, i64)]) -> Vec<trace::Term> {
         .collect()
 }
 
+/// A trace's row, its enforcement literal none where its variable is empty,
+/// as a trace written before rows had them gives every row.
 fn row_of(row: &trace::Row) -> Row {
     Row {
         terms: terms(&row.terms),
@@ -87,10 +89,18 @@ fn row_of(row: &trace::Row) -> Row {
         names: row.names.clone(),
         unit: row.unit.clone(),
         source: row.source.clone(),
+        enforcement: (!row.enforcement_variable.is_empty())
+            .then(|| (row.enforcement_variable.clone(), row.enforcement_negated)),
     }
 }
 
+/// A row as a trace holds it (the crate `traces`' `row`), its enforcement
+/// literal an empty variable where it has none.
 fn row_message(row: &Row) -> trace::Row {
+    let (enforcement_variable, enforcement_negated) = row
+        .enforcement
+        .clone()
+        .unwrap_or_else(|| (String::new(), false));
     trace::Row {
         terms: term_messages(&row.terms),
         lower: row.lower,
@@ -101,6 +111,8 @@ fn row_message(row: &Row) -> trace::Row {
         source: row.source.clone(),
         axes: row.axes().iter().map(|a| a.to_string()).collect(),
         edges: row.edges().iter().map(|e| e.to_string()).collect(),
+        enforcement_variable,
+        enforcement_negated,
         ..Default::default()
     }
 }
@@ -254,7 +266,7 @@ fn comparable(native: &trace::Native, parallel: bool) -> trace::Native {
 }
 
 /// Whether `at`, a value for every name in `metric.names`, satisfies every
-/// column bound and every row of `metric`.
+/// column bound and every row of `metric` that its literal enforces at `at`.
 fn feasible(metric: &Metric, at: &HashMap<&str, i64>) -> bool {
     for name in &metric.names {
         let Some(&value) = at.get(name.as_str()) else {
@@ -270,6 +282,10 @@ fn feasible(metric: &Metric, at: &HashMap<&str, i64>) -> bool {
         }
     }
     for row in &metric.rows {
+        // Every name has its value, which the loop above checks.
+        if !row.is_enforced(|name| i128::from(at[name])) {
+            continue;
+        }
         let mut total: i128 = 0;
         for (name, coeff) in &row.terms {
             let Some(&value) = at.get(name.as_str()) else {

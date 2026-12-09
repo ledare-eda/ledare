@@ -826,6 +826,7 @@ fn ruling<S: Solver + Clone>(
                 names: e.names,
                 unit: String::new(),
                 source: e.source,
+                enforcement: None,
             });
         }
     }
