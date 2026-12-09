@@ -1499,33 +1499,58 @@ against a row of cells may stand over the cells, as a track does, kept its space
 from the cells' own shapes on its layer; on a pin of the row, on the pin's own
 layer, the pin holds it, as above.
 
-Two statements of the layout's `statements` speak of rows of cells alone, and
+Three statements of the layout's `statements` speak of rows of cells alone, and
 `exclude_fill` takes rows of cells, of resistors, of a capacitor and of
 capacitor units (see [Other statements](#other-statements)):
 
 ```
+line_up(a: ContactSet, b: ContactSet) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
 exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
 ```
 
-- **`meet(a, b)`** joins two sets of pins by touching, where no wire joins them:
-  the pins of `a` and those of `b` stand at one place across, and the metal of
-  each pin of one touches a pin of the other. `a` and `b` are whole sets,
-  `contact_set(of, net)`, of a row of cells or a half of one, of one net, and
-  `a`'s row stands right above `b`'s, the two neighbours in their frame's `rows`
-  with no track or band between them, their own tracks aside. The rows abut
-  there, which the diagram writes out beside the meet,
-  `exact_gap(upper, lower, 0)`: a meet without its rows' gap pinned at 0 is
-  refused, and the refusal says what to write. `b` is a half where its row has
-  an axis, `left(arrays)` or `right(arrays)`, never the whole row, as the rows'
-  placement moves a mirrored row's half with its image. The rows' placement
-  moves `b`'s cells so that their pins stand under `a`'s, as Python's
-  `_place_under` placed the DAC comparator's arrays under its comparator, and
-  the drawing step checks that they touch. A set meets one other. A meet joins
-  two rows of one frame, of a layout of one frame or of several: frames side by
-  side stand as far apart as the rules between their shapes ask, their cells'
-  among them, so a meet whose rows stand in two frames is refused.
+- **`line_up(a, b)`** moves `b`'s row across so that the middle of its pins of a
+  net stands at the middle of `a`'s, and joins nothing: a wire that the diagram
+  writes on the net joins the pins, now near each other. `a` and `b` are whole
+  sets, `contact_set(of, net)`, of a row of cells or a half of one, of one net,
+  of two rows of one frame; `a`'s row stands, and `b`'s moves. Either may stand
+  above the other, other rows may stand between them, their gap is any gap,
+  written or not, and a set may stand in several statements. A set's middle is
+  halfway between the middle of its leftmost pin and the middle of its
+  rightmost, pins on every layer counted, so a set of two pins lines up with a
+  set of one; the move is rounded towards zero to the PDK's grid, as the two
+  middles may stand a fraction of a step apart. `b` is a half where its row has
+  an axis, `left(arrays)` or `right(arrays)`, never the whole row: the rows'
+  placement moves the half by the move and its image the other way, so that the
+  halves spread apart or close up as mirror images and the row stays on the
+  axis. A lone cell that stands with its own axis on the frame's is moved by
+  none, so the other row is lined up with it, the cell's set as `a`. The rows
+  stack by the rules between their shapes, as any two rows of cells do. A frame
+  of rows of cells and no transistors spans its tap rows over its rows of cells
+  where they stand once lined up, and the frame's box covers a row lined up past
+  the others. The rows' placement refuses, after the statement's line, a row
+  that two statements, a `line_up` and a `meet` among them, move by different
+  amounts, naming both, and rows that place each other through either word.
+- **`meet(a, b)`** is a `line_up` whose pins touch, and joins its two sets of
+  pins by touching, where no wire joins them: the pins of `a` and those of `b`
+  stand at one place across, and the metal of each pin of one touches a pin of
+  the other. `a` and `b` are whole sets, `contact_set(of, net)`, of a row of
+  cells or a half of one, of one net, and `a`'s row stands right above `b`'s,
+  the two neighbours in their frame's `rows` with no track or band between them,
+  their own tracks aside. The rows abut there, which the diagram writes out
+  beside the meet, `exact_gap(upper, lower, 0)`: a meet without its rows' gap
+  pinned at 0 is refused, and the refusal says what to write. `b` is a half
+  where its row has an axis, `left(arrays)` or `right(arrays)`, never the whole
+  row, as the rows' placement moves a mirrored row's half with its image. The
+  rows' placement moves `b`'s cells so that their pins stand under `a`'s, as
+  Python's `_place_under` placed the DAC comparator's arrays under its
+  comparator, each pin of `b`'s at one of `a`'s, pin for pin, as `line_up` moves
+  a row where the two sets' pins pair so; and the drawing step checks that they
+  touch. A set meets one other. A meet joins two rows of one frame, of a layout
+  of one frame or of several: frames side by side stand as far apart as the
+  rules between their shapes ask, their cells' among them, so a meet whose rows
+  stand in two frames is refused.
 - **`pass_through(row, ...)`** gives each port of this block that nothing in the
   diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
   the rows' cells, where they stand, as its own; but of a port that the
@@ -1573,6 +1598,7 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
 
 | Written | Says |
 | -- | -- |
+| `line_up(contact_set(upper, "bot11"), contact_set(lower, "bot11"))` | The lower row stands across so that the middle of its pins of `bot11` is at the middle of the upper row's, which a wire of `bot11` joins. |
 | `meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))` | The left array's top plate pins stand under the comparator's `topp` pins, touching them. |
 | `pass_through(comparator, arrays)` | Every port that the diagram doesn't pin takes its pins in those rows' cells. |
 | `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
@@ -1583,16 +1609,18 @@ and the build gives each one's cells, as its own layout action drew them, to the
 diagram's rows' step and its drawing
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
 
-The drawing step draws what the three statements say once the graph is lowered,
-where the rows stand then: a copy of each passed pin's metal, on its port's net,
-pinned as the port; a check of each meet on the drawn cell, each pin of one set
-touching a pin of the other on its layer, on the meet's net, refused at the
-meet's place where one doesn't; and each `exclude_fill`, which merges each
-cluster of its cells' stated areas where a statement names rows of cells alone
-(and where the PDK asks it), or draws one bounding box over its named passive
-rows' drawn bounds and any named cells' stated areas, refusing a cell that
-states none and any statement area overlapping or touching another statement's
-exclusion or an unnamed placed block's stated exclusion.
+A `line_up` has placed its row by the time the graph is lowered, and the drawing
+step's placing again of the rows, where the lowering widens a gap, lines the row
+up again. The drawing step draws what the other three statements say once the
+graph is lowered, where the rows stand then: a copy of each passed pin's metal,
+on its port's net, pinned as the port; a check of each meet on the drawn cell,
+each pin of one set touching a pin of the other on its layer, on the meet's net,
+refused at the meet's place where one doesn't; and each `exclude_fill`, which
+merges each cluster of its cells' stated areas where a statement names rows of
+cells alone (and where the PDK asks it), or draws one bounding box over its
+named passive rows' drawn bounds and any named cells' stated areas, refusing a
+cell that states none and any statement area overlapping or touching another
+statement's exclusion or an unnamed placed block's stated exclusion.
 
 A tool such as a sweep draws a diagram parent by running the Rust steps as
 subprocesses through `DiagramLayout`, drawing its children first and giving
@@ -2867,6 +2895,7 @@ allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
 abut(*edges: F<Edge>) -> Statement
 pins_at(pins: F<Pins>) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
+line_up(a: ContactSet, b: ContactSet) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
 exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
@@ -2887,7 +2916,8 @@ align_axes(*items: Ref<Frame | Rail>) -> Statement
 | `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
 | `pins_at(p().pins)` | The layout's `pins_at`: the parameters say where each pin stands along its edge. |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
-| `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
+| `line_up(contact_set(a, net), contact_set(b, net))` | Two whole sets of pins of one net, of two rows of cells of one frame, in either order: `b`'s row, or its half with its image, moves across so that the middle of its pins stands at the middle of `a`'s, rounded towards zero to the grid; it joins nothing (see [Rows of cells](#rows-of-cells)). |
+| `meet(contact_set(upper, net), contact_set(lower, net))` | A `line_up` whose pins touch: two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows: their areas, kept from the fill. |
 | `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. A `Rail` argument places an unmirrored frame: in a frame with a whole-frame `mirror_y`, an off-axis rail is refused (telling the author to name the frame instead), while the frame's own axis rail is accepted as an alias. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
@@ -3457,9 +3487,23 @@ rows or the drawn cell, as below.
   lowering: it states `pins_at`, which refuses a place off the grid, and ends
   each port's exported wire there. `finish`: a pin of each port centred there.
 - **`require(test, why = ...)`.** `resolve` alone.
+- **`line_up(a, b)`.** Reading: whole sets. `resolve`: each set of a row of
+  cells or a half of one, and each exists; `b` a half of a row with an axis; one
+  net; two rows, standing in one frame. The rows' declarations: a `LineUp` of
+  the layout's (`Declarations.line_ups`), its sets its rows' labels, halves and
+  nets, and its source its line. The rows' placement, `place_rows` and the
+  drawing program's placing again (`draw/draw_rows.rs`) alike, placing the meets
+  and the line-ups in one order: `b`'s row, or its half with its image, moved so
+  that the middle of its pins stands at the middle of `a`'s, rounded towards
+  zero to the grid, or refused, after the line-up's source, where a set has no
+  pins, where a lone cell on its own axis would move off it, where two
+  statements move one row or half by different amounts, a mirrored row's halves
+  other than as images or nearer than the rules allow, and where rows place each
+  other through a `meet` or a `line_up`. The expansion writes nothing of it, and
+  the drawing step checks nothing of it.
 - **`meet(a, b)`.** Reading: whole sets. `resolve`: each set of a row of cells
   or a half of one, and each exists; `b` a half of a row with an axis; one net;
-  a layout of one frame; the rows neighbours in it, `a`'s above, their gap
+  its rows standing in one frame, neighbours in it, `a`'s above, their gap
   pinned at 0 by an `exact_gap`; each set in one meet. The rows' declarations: a
   `Meet` of the layout's (`Declarations.meets`), its sets its rows' labels,
   halves and nets, and its source its line. The rows' placement, `place_rows`
@@ -3526,7 +3570,10 @@ refused, as a point without an image is the construction's, not an intent's
 shortfall; nor is a listed free end. A row of cells' pin that a statement gives
 no image as the rows place it, which the front end can't see, is listed so by
 the expansion, by the pin and the statement, at the join or `pass_through` that
-takes it (`Expanded.unpaired`).
+takes it (`Expanded.unpaired`). So is the pin of a whole row that a `line_up` or
+a `meet` moves off the axis under a `mirror_x`: the row draws, its pins listed
+as having no image, and nothing refuses the statement, whose move the front end,
+knowing no child's pins, can't tell from 0.
 
 A statement that compares points but pairs none, which would hold nothing, is
 refused at its place, with why:
@@ -3651,8 +3698,8 @@ those checks in some variants.
   but `contact_set`, `contacts`, `gate` or a part, and a part among a rail's or
   a strap's joins; an `above` that names contacts; a `left_of` between two sets
   of contacts, or with `layers` and a set;
-- a `meet` of other than two whole sets, `contact_set(of, net)`; a
-  `pass_through` that names no row, or names other than rows of cells; an
+- a `meet` or a `line_up` of other than two whole sets, `contact_set(of, net)`;
+  a `pass_through` that names no row, or names other than rows of cells; an
   `exclude_fill` that names no row, or names other than rows of cells, of
   resistors or of a capacitor; an `align_axes` that names fewer than two items,
   or names other than frames and rails; a symmetry statement's `nets` that is
@@ -3757,16 +3804,18 @@ schematic; a row of cells that calls a subcell places no instance, and its
   rail that the column joins, one that lists it or that a strap joins to it (see
   [Row ends](#row-ends)). A band that doesn't exist in the variant counts for
   nothing, as in a `left_end`.
-- **Rows of cells' and fill statements:** a `meet`'s sets are of rows of cells
-  or halves of them, each of which exists, of one net, `b` a half where its row
-  has an axis, the layout of one frame, `a`'s row right above `b`'s in its
-  `rows`, with nothing between but their own tracks, the two rows' gap pinned at
-  0 by an `exact_gap(upper, lower, 0)`, and each set is in one `meet`; a row is
-  passed through once, and each `pass_through` passes a port, one that the
-  diagram pins nowhere and that a cell of its rows joins; a row is named by one
-  `exclude_fill`, once, across rows of cells and passive rows alike, and a
-  statement's named passive rows do not span another statement's passive row in
-  one frame.
+- **Rows of cells' and fill statements:** a `line_up`'s sets are of rows of
+  cells or halves of them, each of which exists, of one net, `b` a half where
+  its row has an axis, of two rows standing in one frame, in either order, with
+  any rows between and their gap any gap, a set in as many line-ups as the
+  diagram writes; a `meet`'s sets are so too, its rows in one frame, `a`'s row
+  right above `b`'s in its `rows`, with nothing between but their own tracks,
+  the two rows' gap pinned at 0 by an `exact_gap(upper, lower, 0)`, and each set
+  is in one `meet`; a row is passed through once, and each `pass_through` passes
+  a port, one that the diagram pins nowhere and that a cell of its rows joins; a
+  row is named by one `exclude_fill`, once, across rows of cells and passive
+  rows alike, and a statement's named passive rows do not span another
+  statement's passive row in one frame.
 - **The schematic's nets:** a symmetry statement's `nets = schematic()` gives a
   pair of which either net is its frame's, the other's net standing in its frame
   or not.

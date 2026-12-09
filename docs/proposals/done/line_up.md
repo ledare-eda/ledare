@@ -5,11 +5,14 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: `line_up` places a row of cells across by its pins
 
-Status: proposed on 2026-12-08, from a feature request of the downstream SAR ADC
-project and a discussion with the user, whose decisions are recorded in
-[The user's decisions](#the-users-decisions). Step 1, the placement, is in PR
-#381; step 2, the words, isn't built. Its questions of symmetry and of the rows
-that span a frame were answered by reading the code; nothing was run for them.
+Status: implemented. Step 1, the placement, is in PR #381, and step 2, the
+words, in PR #STEP2. Proposed on 2026-12-08, from a feature request of the
+downstream SAR ADC project and a discussion with the user, whose decisions are
+recorded in [The user's decisions](#the-users-decisions). Its questions of
+symmetry and of the rows that span a frame were answered by reading the code;
+nothing was run for them. The block fixtures' track between the rows widens
+their gap on gf180mcuD alone, where the drawing places the rows again; on
+sky130A the rows stand as placed, as `placing`'s do.
 
 ## What
 
@@ -86,7 +89,7 @@ Out of scope:
   each pair on one layer; then it recomputes the row's bound (`bounded`). It
   refuses where twice that `dx` is an odd number of grid steps, so the middles
   stand half a step apart. Its refusals are listed in
-  [routing.md, "A meet places its `b` row, ..."](../internal/decisions/routing.md#native-rows-and-frames).
+  [routing.md, "A meet places its `b` row, ..."](../../internal/decisions/routing.md#native-rows-and-frames).
 - **The touching.** Everything after the move is about touching: `met_no_cuts`
   carries a pin's refused cuts to the pins it meets; `neighbours`
   (rows/native.rs) refuses rows that aren't neighbours, in either order, or
@@ -343,16 +346,16 @@ of this proposal.
 
 | Where | Change |
 | -- | -- |
-| [layout.md, Rows of cells](../layout.md#rows-of-cells) | "the row's middle on the axis" gains "unless a `meet` or a `line_up` moves it"; the sentence on a meet's move gains `line_up`'s |
-| [stick_format.md, Rows of cells](../stick_format.md#rows-of-cells) | `line_up` among the statements that speak of rows of cells, with its signature and checks; `meet` described as a `line_up` whose pins touch, its own rules unchanged |
-| [stick_format.md, Other statements](../stick_format.md#other-statements) | A row of the statements' table |
-| [stick_format.md, Each statement's checks](../stick_format.md#each-statements-checks) | A `line_up` bullet: what reading, `resolve`, the declarations and the placement check of it; the drawing step checks nothing. `meet`'s bullet says its rows stand in one frame, not "a layout of one frame", as `checks.rs` allows a meet within one frame of several |
-| [stick_format.md, Each variant checks](../stick_format.md#each-variant-checks) | `line_up` beside `meet` under "Rows of cells' and fill statements"; `meet`'s "the layout of one frame" becomes its rows in one frame, as above |
-| [stick_format.md, The symmetry statements and their listed points](../stick_format.md#the-symmetry-statements-and-their-listed-points) | A row lined up off the axis under a `mirror_x` has its pins listed, as a meet-moved row's are |
-| [procedural_layouts.md, Rows of cells](../procedural_layouts.md#rows-of-cells) | A row of the words' table and a bullet beside `meet`'s, which is described as a `line_up` whose pins touch |
-| [routing.md, Native rows and frames](../internal/decisions/routing.md#native-rows-and-frames) | A new entry beside the meet's: "A `line_up` places its `b` row across by the middles of two sets of pins, and joins nothing; ...", with its reasons and the alternatives below |
-| [routing.md, Stick diagrams](../internal/decisions/routing.md#stick-diagrams): "A row of cells has two statements of its own, ..." | Three: `line_up` beside `meet` and `pass_through` |
-| [routing.md, Procedural layouts](../internal/decisions/routing.md#procedural-layouts): "A script places its rows once, by the rows' crate, ..." | The request carries the line-ups that `line_up` stated before `place_rows`, beside the meets |
+| [layout.md, Rows of cells](../../layout.md#rows-of-cells) | "the row's middle on the axis" gains "unless a `meet` or a `line_up` moves it"; the sentence on a meet's move gains `line_up`'s |
+| [stick_format.md, Rows of cells](../../stick_format.md#rows-of-cells) | `line_up` among the statements that speak of rows of cells, with its signature and checks; `meet` described as a `line_up` whose pins touch, its own rules unchanged |
+| [stick_format.md, Other statements](../../stick_format.md#other-statements) | A row of the statements' table |
+| [stick_format.md, Each statement's checks](../../stick_format.md#each-statements-checks) | A `line_up` bullet: what reading, `resolve`, the declarations and the placement check of it; the drawing step checks nothing. `meet`'s bullet says its rows stand in one frame, not "a layout of one frame", as `checks.rs` allows a meet within one frame of several |
+| [stick_format.md, Each variant checks](../../stick_format.md#each-variant-checks) | `line_up` beside `meet` under "Rows of cells' and fill statements"; `meet`'s "the layout of one frame" becomes its rows in one frame, as above |
+| [stick_format.md, The symmetry statements and their listed points](../../stick_format.md#the-symmetry-statements-and-their-listed-points) | A row lined up off the axis under a `mirror_x` has its pins listed, as a meet-moved row's are |
+| [procedural_layouts.md, Rows of cells](../../procedural_layouts.md#rows-of-cells) | A row of the words' table and a bullet beside `meet`'s, which is described as a `line_up` whose pins touch |
+| [routing.md, Native rows and frames](../../internal/decisions/routing.md#native-rows-and-frames) | A new entry beside the meet's: "A `line_up` places its `b` row across by the middles of two sets of pins, and joins nothing; ...", with its reasons and the alternatives below |
+| [routing.md, Stick diagrams](../../internal/decisions/routing.md#stick-diagrams): "A row of cells has two statements of its own, ..." | Three: `line_up` beside `meet` and `pass_through` |
+| [routing.md, Procedural layouts](../../internal/decisions/routing.md#procedural-layouts): "A script places its rows once, by the rows' crate, ..." | The request carries the line-ups that `line_up` stated before `place_rows`, beside the meets |
 
 ## Risks
 

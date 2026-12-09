@@ -184,7 +184,11 @@ fn a_line_up_writes_the_declarations_and_moves_the_row_as_a_meet_does() {
     let b = line_ups[0].b.as_option().cloned().unwrap_or_default();
     assert_eq!((b.row.as_str(), b.net.as_str()), ("arrays", "topp"));
     assert!(lined.declarations.meets.is_empty());
-    assert!(lined.expanded.meets.is_empty(), "{:?}", lined.expanded.meets);
+    assert!(
+        lined.expanded.meets.is_empty(),
+        "{:?}",
+        lined.expanded.meets
+    );
     for (moved, stands) in [
         ("arrays.XP.top", "comparator.XC.inp"),
         ("arrays.XN.top", "comparator.XC.inn"),

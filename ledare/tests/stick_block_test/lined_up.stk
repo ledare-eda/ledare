@@ -18,7 +18,13 @@ layout(
                     turned = ["X1", "X2"],
                     above = [
                         t_ug := track(
-                            wire("g", contacts(upper, "g"), layer = "m4", to = "right", pin = "right"),
+                            wire(
+                                "g",
+                                contacts(upper, "g"),
+                                layer = "m4",
+                                to = "right",
+                                pin = "right",
+                            ),
                         ),
                     ],
                     below = [
