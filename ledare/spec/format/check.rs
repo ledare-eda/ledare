@@ -1399,8 +1399,9 @@ impl Checker<'_> {
     /// The unit of the figures of `each({...})`, `entries`, of the
     /// expectation `label`, in `scope`, a test's, whether each is a spread of
     /// samples, and whether one is certainly a difference of levels: each
-    /// typed as an expectation's value is (`estimated_value`), all of one dimension,
-    /// as one limit holds them; else none, each error a diagnostic.
+    /// typed as an expectation's value is (`estimated_value`), all of one
+    /// dimension, as one limit holds them; else none, each error a
+    /// diagnostic.
     fn each_entries(
         &mut self,
         file: File,
@@ -1444,8 +1445,8 @@ impl Checker<'_> {
     /// `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
     /// `peak_to_peak(...)` of `expression`, in `scope`, a test's, and
     /// whether each is a spread of samples: typed as an expectation's value
-    /// is (`estimated_value`), with one path that reads across a collection, a map or
-    /// a list, every element's figure, of a measure's result
+    /// is (`estimated_value`), with one path that reads across a collection,
+    /// a map or a list, every element's figure, of a measure's result
     /// (`schema::Crossed`) or of the layout's coupling into a net
     /// (`coupling`), in its statistics too, each element's in turn, the
     /// path written whole, its slices and its fields after the crossing
