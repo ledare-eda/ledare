@@ -37,6 +37,10 @@ design:
 - a gate's end cap is a continuation of its gate, not field poly beside its own
   diffusion.
 
+Steps 1 to 5 had landed by 2026-12-09. Step 6's design note, written then,
+closes the proposal:
+[Step 6 design](#step-6-design-runs-of-classes-within-a-frame).
+
 ## Summary
 
 A schematic may place a MOSFET of any device class that the PDK's descriptor
@@ -1247,7 +1251,8 @@ layout drawing as it did.
    knows of, and the first layout whose voltage, tap distance, device sizes and
    stress lines read `thick_oxide`.
 
-6. **Runs of classes within a frame.** Its own design note first, as above.
+6. **Runs of classes within a frame.** Its own design note first, as above:
+   [Step 6 design](#step-6-design-runs-of-classes-within-a-frame), below.
 
 ## Acceptance
 
@@ -1624,3 +1629,671 @@ implicit and given a class one marker of its own:
     whose absence for its 5 V one).
 - **Passive rows and rows of cells in a frame with a marker**, and **merging two
   bands** nearer than the marker's space.
+
+## Step 6 design: runs of classes within a frame
+
+Written on 2026-12-09 against main `5cb16d20f`, once steps 1 to 5 had landed,
+for review before any of it is built. It settles what
+[Later, runs of classes within a frame](#a-row-is-of-one-class-and-a-band-stands-over-a-run)
+left to this step: which band a tap row between two classes belongs to, how a
+class whose markers keep no wells of their own shares a well, and what holds the
+gaps between runs through the lowering. Where it departs from that paragraph it
+says so. The rest of the design above stands.
+
+### In brief
+
+- A transistor row stays of one class. A frame may hold rows of several.
+- Every row stands under a set of markers: a transistor row under its class's, a
+  tap row under those that the transistors on both sides of it share. A marker's
+  band stands over each run of consecutive rows under it, so a band is a
+  marker's, not a class's.
+- The rows of one well stand under the same markers with `own_wells`. Two PMOS
+  rows that differ in them need a row outside wells between them, as two bulk
+  nets do today.
+- Each row is drawn by the view under its markers. Two rows that face each
+  other, in one frame or in two, keep the larger of their two views' figures.
+- What a band keeps from the rows outside its run raises those rows in the
+  stacking, as a new well's space from the last well below raises a row today,
+  and reaches the lowering through the gaps' leasts. What keeps a run's own
+  shapes inside its band is step 3's `Rows.marker_bounds`, run by run.
+- A frame of one class records it as now. A frame of two or more records each
+  row's markers.
+- `finish` changes in one check: an n-well that crosses a band's edge is refused
+  only where the band's marker has `own_wells`.
+- No descriptor changes. A frame of one class places as it does now, byte for
+  byte, so every layout, golden and stored request in the tree stays as it is.
+
+### Rows, their markers and their runs
+
+**A row's markers.** The rows of a frame, from the top down, form units:
+
+1. A ring that no other ring surrounds, from its top tap row to its bottom tap
+   row, with the ring that it surrounds where it is a ring around a ring, is one
+   unit. Every other row is a unit of its own.
+2. A unit that holds transistor rows stands under their class's markers
+   (`MosClassLayout.markers`, sorted; none for the class whose entry names
+   none). A ring whose transistor rows are of two classes is refused
+   ([Refusals](#refusals-in-step-6)).
+3. Any other unit, a tap row outside rings or a ring around tap rows alone,
+   stands under the markers that the nearest transistor units above and below it
+   both stand under, or under those of the one where it has one only. For a tap
+   row in a well (`ntap`), these are the nearest transistor units with a row in
+   its own well, the run of consecutive rows in wells that holds it; for one
+   outside wells (`ptap`), the nearest in the frame.
+4. Every row of a unit stands under the unit's markers.
+
+A tap row is thus under a marker only where the transistors beside it are, and
+never splits a run of one class: thick NMOS, `vss` taps, thick NMOS is one run.
+In a frame of one class every row stands under its class's markers, and every
+band is step 3's.
+
+Rule 3's "in its own well" matters at a well's edge. Thick PMOS, `vdd` taps,
+core NMOS gives the taps Dualgate, from the PMOS in their well, where the
+nearest transistors on both sides share no marker. Their well is Dualgate's to
+the decks (DV.9), and so must its taps be.
+
+**Runs.** A marker's runs are the longest sequences of consecutive rows of the
+frame that stand under it. Each run gets one band of the marker. The runs of two
+markers may coincide (a class of two markers, as in step 3), nest, overlap in
+part, or stand apart:
+
+| Rows, top down | Bands |
+| -- | -- |
+| `{A}`, `{A, B}` | A over both rows, B over the second |
+| `{A}`, `{A, B}`, `{B}` | A over the first two, B over the last two, overlapping over the middle row |
+| thick, core, thick | two Dualgate bands, DV.2's 0.44 µm apart or more, the core row DV.3's 0.24 µm from each |
+| `{A}`, `{C}` | A over the first, C over the second, `Tech::marker_space(A, C)` apart |
+
+A band over each marker's run is chosen over a band over each class's run. By
+class, `{A}` beside `{A, B}` would give two bands of A edge to edge, which must
+merge (left for later) or stand A's own space apart. On gf180mcuD that would
+stand a 5 V row (Dualgate with V5_XTOR) two of Dualgate's enclosures and DV.2
+from a 6 V one, 0.92 µm of diffusion at least, where the deck asks one Dualgate
+over both: the decks select a rule's column by the markers over a shape, not by
+a class. By marker, each gate still stands under its class's markers, since a
+row outside a run keeps the marker's outside spaces from its band, so `finish`'s
+check that a gate's markers are some entry's holds as before.
+
+**A band's contributors** are its run's, as step 3 has them for a frame's:
+
+- the run's diffusion, with butted taps, and its taps, by the marker's diffusion
+  enclosure;
+- their poly, by the poly enclosure and the relaxed end cap's growth, each poly
+  shape's growth by its own row's view;
+- the columns, taps and annulus of a ring unit in the run, by nothing more;
+- each n-well that lies within the run, all of whose rows are the run's, by
+  nothing more.
+
+A well that holds rows of the run and rows outside it is no contributor and
+crosses the band. Only a marker without `own_wells` can have one
+([Wells](#wells-in-a-mixed-frame)). Implants are not contributors, as before.
+
+**A band's edges** are step 3's with the run in place of the frame. The bottom
+edge is set by the run's bottom row and the top edge by its top row, each at the
+constant that reaches past the contributors whose edge that row sets, rounded
+outwards to the grid. Across, the band spans its run's contributors and is
+widened about them to the marker's least width. Up and down, it is made tall
+enough at the run's least span: the distance between its outer rows when the
+frame's rows stand with no gap stated, by the rows' own rules and a new well's
+space, and without any band's needs
+([The stacking](#the-stacking-of-a-mixed-frame)). A band's needs only move rows
+apart, so the band is at least its least width wherever the rows stand. The span
+reads no band's edges, so the edges and the needs that they set don't depend on
+each other. In a frame of one class it is step 3's span.
+
+Each edge is a function of its row, and its constant a function of the rows: a
+contributor's edges are each a row and a constant, which no gap changes. So
+native placement, run again after a solve, computes the same bands.
+
+**Rings** are units. A ring around rows of one class is drawn by that class's
+view, and its columns, taps and annulus are contributors of the bands of that
+class's markers, which may reach past it over rows of the class above or below
+it. Rows of another class outside the ring keep the band's outside spaces from
+it, as from any band. A ring around rows of two classes is refused.
+
+**Passive rows and rows of cells** stay refused in a frame that holds a
+transistor of a class with markers, as [Left for later](#left-for-later) has it.
+Allowing them outside the marked runs would bring a passive row's bounds beyond
+its neighbours (`stacking::beyond_passives`, `least_apart`'s `alone`) and a row
+of cells' facing of every row below it (`faced`) into the stacking with the
+bands' needs, which neither was designed against. gf180mcuD's resistors under
+Dualgate are other devices to its LVS. And a block puts its passives and cells
+in a frame of their own beside the frame of its transistors.
+
+### Wells in a mixed frame
+
+**The rows of one well stand under the same markers with `own_wells`.** A well
+here is what `checking` and `stacking` already take for one: a run of
+consecutive rows in wells, PMOS rows and well tap rows, a ring of a well's taps
+around a ring among them. Where two of its transistor units (rule 1) differ in
+the markers with `own_wells` that they stand under, the rows' checks refuse the
+upper of the first such pair, naming both, their classes and the markers that
+differ:
+
+> MP1 is a thick_oxide device and MP2 a core device, whose rows would share an
+> n-well, and dualgate keeps its PMOS in wells of their own; put a row outside
+> wells between them, an NMOS row or a substrate tap row, and give each well its
+> taps
+
+So thick PMOS, `vdd` taps, core PMOS is refused. Thick PMOS, `vdd` taps, `vss`
+taps, core PMOS, `vdd` taps places two wells, each with its taps: the upper
+`vdd` taps under Dualgate (rule 3, from the PMOS in their well), the `vss` taps
+and the lower `vdd` taps under none. `{A}` PMOS beside `{A, B}` PMOS, where B
+has no `own_wells`, share a well. A well's tap rows take their markers from its
+transistor units (rule 3), so they agree with them by construction.
+
+This is how the rows already treat two bulk nets in one run of wells
+(`checking::bodies`, "put a row that isn't in a well between them"), and the
+same reasons hold. The two wells must stand the larger view's well space apart
+(NW.2b's 1.7 µm on gf180mcuD), room in which a row outside wells costs nothing.
+A break in a run of wells with nothing in it would leave a well tap row beside
+it in either well by no rule that the block states. And the rows would have a
+second way of ending a well beside the row outside wells. So the rows' checks of
+wells and taps (`bodies`, `reach`, a well's taps needing a PMOS row in their
+well) and `stacking::wells` are unchanged: no class ends a run of wells, only a
+row outside wells does, as now.
+
+**A well's view** is the view under every marker of the rows in it; in a frame
+of one class, its class's. It serves where a well meets another shape:
+
+- a new well keeps from the last well below the larger of the two wells' views'
+  n-well space (`stacking::stacked`, where it reads `tech.space("nwell", None)`
+  today);
+- a well reaches past each row's diffusion by that row's own view's enclosure
+  (`well_spans`, `active_gap`), as the row is drawn; across, a frame's wells
+  reach by the largest enclosure of any of its rows in wells, each under its own
+  view, as they reach by the frame's largest today;
+- the n-well's space to a row outside it is the larger of the two rows' views'
+  (`active_gap`).
+
+**Markers without `own_wells`.** A class whose markers all lack `own_wells`, as
+SKY130's low- and high-threshold classes would, shares wells with `core`:
+
+- A PMOS row of such a class and a core PMOS row on one body net may stand in
+  one well, drawn across both as today, its view the larger of theirs.
+- Such a marker's band takes an n-well as a contributor only where the well lies
+  within its run. In a frame of that class alone, as in step 3's frames of the
+  fixture's class of A and B, the wells are the band's and inside it. A well
+  shared with rows outside the run crosses the band, and is neither inside it
+  nor outside.
+- `Tech` requires a space outside a marker to n-wells only where the marker has
+  `own_wells`. One without may give one, which is then held from every well that
+  does not cross its band, the only kind that can stand outside it. Its n-well
+  figures, where it changes any, reach the wells through their views.
+- `finish`'s check of an n-well that crosses a band's edge, the third of
+  `mos_markers`', reads markers with `own_wells` alone. DV.9's check, its
+  seventh, reads them alone already. The check of outside spaces (check 4)
+  passes a shape that overlaps a band of the marker, as it passes every such
+  shape, a crossing well among them, and holds a well that does not to the
+  space, where the marker gives one.
+- `facing`, the lowering's guard and the seam table read
+  `Tech::marker_space(m, "nwell")`, which is 0 where a marker gives no space to
+  n-wells, and keep nothing between such a band and a well.
+  `Tech::marker_affects_layer(m, "nwell")` is false unless the marker changes an
+  n-well figure, so a well at a seam asks no more for it.
+  `relaxed_room::marker_blocked` holds an enclosure of poly, diffusion and taps
+  alone, and keeps a shape outside a band by `marker_space`; no pass of `finish`
+  grows a well.
+
+Where a marker has `own_wells`, every row of a well with a row under it stands
+under it too (the rule above, and rule 3), so its wells lie within its runs and
+are its band's contributors, the check of crossing holds as in step 3, and
+DV.9's check is unchanged.
+
+**What SKY130's markers ask of this.** The DRC package's own deck codes them
+(`third_party/drc/sky130A/sections/magic_lvtn.drc`, `magic_hvtp.drc`):
+
+- lvtn.3a and hvtp.4 keep LVTN and HVTP 0.18 µm from a gate of another class,
+  and lvtn.3b LVTN 0.235 µm from a PMOS gate in its source and drain direction:
+  a space outside the marker to poly, which Ledare holds in every direction and
+  from all poly;
+- lvtn.4b: LVTN encloses its gate by 0.18 µm, a poly enclosure;
+- lvtn.9: LVTN stands 0.38 µm from HVTP and doesn't overlap it, each one's space
+  outside it to the other;
+- no rule relates either to an n-well but lvtn.10, below, and none keeps 1.8 V
+  PMOS of two thresholds out of one well: so neither has `own_wells`, and
+  neither needs a space to n-wells.
+
+lvtn.10 asks an LVTN that lies inside an n-well to stand 0.38 µm within the
+well's edges that it doesn't coincide with. That is a rule between a band and a
+well that holds it, which the format does not describe. A frame of the
+low-threshold class alone never meets it, as its band covers its wells. A band
+in a well that it shares with core rows lies inside it. The SKY130 step adds the
+figure with its reader in the band's assembly (the band widened across to its
+well's edges, say, and its ends at the well's or 0.38 µm within it) before
+sky130A's descriptor names `lvtn`. Until then step 6 draws classes without
+`own_wells` on the fixture descriptor alone, as step 3 drew every class with
+markers.
+
+### Tap rows between classes
+
+Each tap row is drawn by the view under its markers (rule 3). Its gap to each
+neighbour is the pair's ([The stacking](#the-stacking-of-a-mixed-frame)): the
+larger of their two views' rules, and the space that each band holding one of
+them and not the other keeps from the other's shapes.
+
+| Rows, top down | The tap row's markers | What sets its gaps |
+| -- | -- | -- |
+| thick NMOS, `vss`, thick NMOS | Dualgate | the 6 V figures, inside the band, as in step 3 |
+| thick NMOS, `vss`, the frame's bottom | Dualgate, from its one neighbour | as in step 3 |
+| thick NMOS, `vss`, core NMOS | none | above, the band's bottom edge (the thick row's diffusion past it by DV.6, or its poly by DV.8 and the cap's growth, whichever reaches further) DV.3's 0.24 µm from the tap, and the larger view's DF.3a, 0.36 µm, from the thick diffusion; below, the 3.3 V figures |
+| A NMOS, `vss`, C NMOS | none | above, A's spaces outside it; below, C's; and the two bands `Tech::marker_space(A, C)` apart |
+| thick PMOS, `vss`, core NMOS | none | above, the band's bottom edge (the thick well's, which is its contributor, or the poly's past it) 0.24 µm from the tap, and the larger view's DF.17, 0.16 µm, from the well; below, the 3.3 V figures |
+| thick PMOS, `vdd`, core PMOS | refused | the two PMOS rows would share a well |
+| thick PMOS, `vdd`, `vss`, core PMOS, `vdd` | the first `vdd`: Dualgate; `vss` and the second `vdd`: none | the first `vdd` inside the band, which ends at the thick well's edge; the `vss` taps the band's 0.24 µm and the well's DF.17 from them; the core well the larger view's 1.7 µm from the thick well |
+| core PMOS, `vdd`, low-threshold PMOS, in one well | none | below, the low-threshold marker's space to taps; the well crosses its band |
+
+### Views in the rows' code
+
+The frame's class gives way to each row's in the table under "A class's rules
+are a view" above:
+
+| Code | View |
+| -- | -- |
+| A transistor row's construction and checks: `devices/mos.rs`, `rows/building.rs`, `rows/uncontacted.rs`, native placement's `check_frame_widths` and its check of butted rows | the row's class's |
+| A tap row's drawing (`mos::tap_row`) | the view under the tap row's markers |
+| A ring's columns and annulus (`rows/rings.rs`, `stacking::seconds`) | its unit's class's |
+| Two neighbouring rows' gap (`stacking::least_gap`: `rules_gap`, `active_gap`, `tap_array_gap`) | for a rule between their shapes, the larger of the two rows' views; for how far a row's own implant and well reach past its diffusion, its own |
+| A new well's space from the last below | the larger of the two wells' views |
+| The wells' drawing (`stacking::wells`, `well_spans`), and the tap distance's reading of it (`rows/taps.rs`, `drawing`) | each row's own; across, the largest of the frame's rows in wells |
+| The tap distance (`rows/taps.rs`, `Tech::tap_distance`, `tap_limits`) | the transistor row's class, as now |
+| A band's assembly, needs and bounds | its marker's enclosures and spaces; a poly contributor's cap growth by its row's view |
+| Frames side by side, the guard, the seam table | [Frames side by side](#a-mixed-frame-beside-others) |
+
+A frame of one class gives every row its class's view, so each of these reads
+what it reads now. `marker_figures_inventory_test.py`'s entries for
+`rows/stacking.rs`, `rows/rings.rs`, `rows/native.rs`, `rows/facing.rs` and
+`routing/lowering/passes/row_places.rs` say which view each now takes.
+
+### The stacking of a mixed frame
+
+**What a band asks of the rows around it.** Number the frame's rows bottom up,
+and let `o` be their offsets. A run R of marker m, from row `b` to row `t`, has
+its band from `o[b] + βb` to `o[t] + βt`, `βb` and `βt` the constants of its
+edges. Three kinds of bound follow, each "row `u`'s offset at least `n` above
+row `ℓ`'s" (`ℓ < u`), each a function of the rows alone:
+
+1. **A shape outside the band.** Every shape that is neither R's nor a band (the
+   second kind), on a layer `L` to which m gives a space
+   `σ = Tech::marker_space(m, L)` above 0, keeps `σ` from the band. Above it, a
+   shape whose bottom edge row `k` sets at `o[k] + c` gives
+   `o[k] − o[t] ≥ βt + σ − c`. Below it, a shape whose top edge row `k` sets at
+   `o[k] + c` gives `o[b] − o[k] ≥ c + σ − βb`. A shape is R's where it is a
+   contributor of R or a well that crosses R's band. Every other shape that the
+   frame draws on such a layer stands above R's rows or below them, so the edge
+   that faces the band is set by a row outside R.
+2. **Another band.** The band of a marker m′, m itself included, over a run R′
+   that shares no row with R keeps `Tech::marker_space(m, m′)` from R's band:
+   m's own least space where m′ is m (DV.2's 0.44 µm), and otherwise the space
+   that either gives of the other, or the larger of their least spaces. With R′
+   above R, `o[b′] − o[t] ≥ βt + space − β′b`. Two bands whose runs share a row
+   overlap by construction and keep nothing.
+3. **A contributor inside the band**: step 3's bounds, run by run, each between
+   the run's outer row and the row that sets the contributor's edge.
+
+As the rows' own spacing does, the first two read edges, not rectangles: a shape
+outside the band keeps its space up and down even where it stands clear of the
+band across, as `rules_gap` keeps two rows' shapes apart whatever their x.
+
+**How placement meets them.** Native placement (`native::finish_frame`) places a
+frame in this order:
+
+1. Its rows' markers (rules 1 to 4, `checking::row_markers`) and the views under
+   them, one `Tech` for each set of markers in the frame.
+2. Each row built by its view.
+3. The rows stacked without any band's bounds, once with no gap stated, which
+   gives each run's least span, and once with the gaps stated.
+4. The implants, wells, rings and their pieces assembled where the second of
+   those stands them, each shape with its edges.
+5. Each run's contributors, the constants of its band's edges and the three
+   kinds of bound, from those shapes and edges. None of them depends on the
+   offsets that 3 stood the rows at.
+6. The rows stacked again with the gaps stated, `stacked` raising the upper row
+   of each bound of the first two kinds where it places it, after the rows'
+   rules and a new well's space, as it raises a new well's row today: its offset
+   at least the lower row's and `n`, then on the grid. The bounds are held
+   bottom up, the larger of two on one pair of rows.
+7. The shapes assembled again where the rows now stand, the bands added with
+   their edges, and the bounds checked: a contributor outside its band is
+   refused in step 3's words, and a bound of the first two kinds that fails is
+   an assertion, since the stacking holds them.
+
+A frame whose rows all stand under one set of markers has no bound of the first
+two kinds. Its second stacking is its first, which the code can skip, and its
+placement is step 3's.
+
+Every stacking of the frame raises alike: the one that gives the gaps' leasts
+(`stacking::least_apart`, with no gap stated), placement with the gaps stated,
+and placement again after a solve on the solved gaps. A gap stated narrower than
+a band asks is widened, as one stated narrower than a rule asks is.
+
+**How the lowering holds them.** The bounds of the first two kinds reach the
+lowering through the gaps' leasts, and need no entry of their own:
+
+1. A frame that holds a marked row holds no passive row and no row of cells, so
+   `least_apart` gives each gap's least as the frame's rows stand with no gap
+   stated.
+2. That stacking raises every such bound, so the rows with every gap at its
+   least hold each one.
+3. The lowering holds every gap at least its least, for a single stack and for
+   frames side by side alike (`row_places.rs`'s `gap_rows`, `least_gaps.rs`).
+4. A bound between rows `ℓ` and `u` spans the gaps between them, each at least
+   its least, so the two rows stand at least as far apart as with no gap stated,
+   which is at least `n`.
+5. Placed again on the solved gaps, every gap is at least its least, no raise
+   binds, and native placement draws the solve's rows and the same bands.
+
+This is how a new well's space from the last well below reaches the lowering
+today.
+
+`Rows.marker_bounds` keeps step 3's meaning, run by run: each bound that keeps a
+contributor inside its band, between the run's outer row and the row that sets
+the contributor's edge, the larger of two on one pair of rows. They are listed
+by marker name, each marker's runs from the top down, and each run's bounds in
+the order in which step 3 records a frame's. A frame of one class has one run of
+each marker and records step 3's list.
+
+Not chosen: the first two kinds as entries of `marker_bounds` too, which would
+hold each twice and mix a run's own bounds with the clearances between runs,
+which a reader of the list would have to tell apart; and refusing a frame where
+one binds, as step 3 refuses a contributor's bound that binds, since one binds
+at nearly every change of class.
+
+### A mixed frame beside others
+
+**What the frame records.** `placed.proto`'s `Row` gains its markers:
+
+```proto
+message Row {
+  ...
+  // The MOSFET markers over the row, sorted, where its frame's transistor
+  // rows are of two classes or more and `Frame.device_class` is empty:
+  // its class's for a row of transistors, those that its neighbours give
+  // a tap row (proposals/mosfet_classes.md, "Step 6 design"). Empty for a
+  // row under none, and in every other frame, whose rows stand under its
+  // class's markers.
+  repeated string markers = 9;
+}
+```
+
+A row's markers are its frame's class's where `Frame.device_class` names one,
+and its own otherwise. Native placement writes `Frame.device_class` where a
+frame's transistor rows are of one class with markers, as step 3 does; each
+row's `markers` where they are of two classes or more; and neither otherwise. A
+frame of one class therefore writes what it writes today, and every stored
+request in the tree reads as it does. The rows' placed record (`native::Row`),
+`lowered_rows::Row`, `lowering_request.rs` and the Python mirror of the
+lowering's rows (`routing/lowering/rows.py`, `rows_messages.py`, for the
+messages' round trip alone) carry the field. `facing::Row` gains `markers`,
+filled by the same reading. `rows/facing.py`'s `clearance`, whose callers are
+tests, passes no class today, as step 3 left it, and passes none still.
+
+**A shape's view.** `facing` reads each shape of a frame by a view of its own:
+
+- a shape that a row owns, by the view under that row's markers;
+- a shape that no row owns (an implant, a well, a ring's tap, a band), whose
+  edges rows `ℓ` and `h` set, by the view under the markers of every row of its
+  frame from `ℓ` to `h`: a well's rows, a ring's unit;
+- in a frame of one class, every shape by its class's view, today's
+  `frame_view`.
+
+Each view is built once for a frame, by its set of markers (`Tech::under`).
+
+**The lookup** between a shape `s` of one frame and a shape `t` of another, on
+layers `a` and `b`:
+
+- where `a` or `b` is a MOSFET marker, `Tech::marker_space`, as now;
+- otherwise the larger of `layer_space(view(s), a, b)` and
+  `layer_space(view(t), a, b)`;
+- each shape's own space (`spacing::obstacles_of`'s) by its own view;
+- where either is a cell's, the seam table too, the layers present those of the
+  two shapes' units.
+
+`frame_layer_space` takes the two shapes' views in place of the two frames', and
+`facing`, native placement's `clearance` and `checked_apart`, and the lowering's
+`frames_apart` pass them. So a core shape of a mixed frame keeps the 3.3 V
+figures from a core frame, and the mixed frame's thick-oxide well keeps 1.7 µm
+from the core frame's well.
+
+**The guard** (`within_reach`) reads each frame by its widest view, under every
+marker over any of its rows, an upper bound of what any of its shapes asks; a
+frame of one class by its class's view, as now.
+
+**The seam table's units** (`facing::sides`). A row counts among the layers that
+it draws the markers over it; the shapes that no row owns count every marker
+that the frame's bands draw, as every unit does today. In a frame of one class
+every row stands under every band's marker, so each unit counts what it counts
+now.
+
+### What else reads a mixed frame
+
+- **`finish/mos_markers.rs`.** Its checks read flat shapes and each marker's
+  components (`geometry::regions`), so they hold any number of bands of one
+  marker in a cell: two runs' bands are two components, and a shape is excused
+  only by the components that it touches. Check 3 reads markers with `own_wells`
+  alone; the others are unchanged. Two bands of one marker nearer than its space
+  are DV.2's to the deck, and two bands of compatible markers over two runs are
+  placement's, as [`finish`](#finish) can't tell runs apart.
+- **`finish/relaxed_room.rs`, `relaxed_caps.rs`, `relaxed_fill.rs` and
+  `relaxed_pads.rs`.** Every view there is a shape's, by the bands that cover it
+  (`markers_covering`, `view_under`, `pair_layer_space`, `inside_markers`,
+  `marker_blocked`), and every search's reach reads every marker's view
+  (`max_layer_space`, `reach`): unchanged. A core gate's end cap that G13 would
+  grow towards a band of its own frame stops short of the marker's space, as one
+  beside a neighbouring frame's band does (step 3). The stacking reserves no
+  room for that growth outside a band, as frames side by side reserve none.
+- **`signoff/cells/sources.rs`.** A row is drawn again by its class's view
+  (`row_view`), a tap row and a ring's column by the bands that contain it
+  (`tap_view`), which are those of its markers: a band of another run keeps its
+  space from the tap, so contains no part of it. Both are unchanged.
+  `Redrawing::least`, the least distance at which the rows stack a tap row
+  beside a row, takes the pair's view as the stacking does, the larger of the
+  row's and the tap's, and the bands as drawn: where a band holds one of the two
+  and not the other, the band's edge past the row that it holds, and the
+  marker's space to the other's shapes. One function of the rows' crate gives
+  that distance (`stacking::band_need`, of two rows' shapes and the band edges
+  between them, each relative to its row's offset), which the stacking calls for
+  the bounds of the first two kinds and the sign-off for the row and the tap.
+- **`draw/check_placed_rows.rs` and `draw/finishing_techniques.rs`.**
+  `techniques::unmarked_sharing` reads a diffusion end's length and poly's space
+  to diffusion once for a stack, by its first transistor's class. It reads them
+  for each row instead: its `figures` is called with the class of each stated
+  row's first device, and each caller builds that class's view once.
+  `mos_markers::problems` there is `finish`'s, with check 3's change.
+- **`model/tech.rs`.** A marker gives a space outside it to diffusion, taps and
+  poly, and to n-wells where it has `own_wells`, refused otherwise as "{pdk}'s
+  MOSFET marker {m} keeps its PMOS in wells of their own (own_wells), so it must
+  give a positive outside space for nwell". No other check of the two lists
+  changes.
+
+### Refusals in step 6
+
+- A row of two classes, as now, with new advice (`checking::row_devices`,
+  `planning.rs`, `devices/mos.rs`): "a row's transistors are all of one class;
+  give each class a row of its own".
+- A frame of two classes is no longer refused.
+- A ring around rows of two classes, at its top tap row: "ring 'g' surrounds M1,
+  a thick_oxide device, and M2, a core device", with "a ring's rows are of one
+  class: give each class a ring of its own, or put one class's rows outside it".
+- Two units of one well under different markers with `own_wells`
+  ([Wells](#wells-in-a-mixed-frame)).
+- A passive row or a row of cells in a frame with a transistor of a class with
+  markers, naming the first such class and its markers, in step 3's words for a
+  frame of that class.
+- A contributor outside its band, in step 3's words.
+
+`checking.rs` gives each as a finding with its advice, as now.
+
+### Docs in step 6
+
+- [layout.md](../layout.md)'s limits under Rows: a row's transistors are of one
+  class; a frame may hold rows of several, each run of rows of a class with
+  markers under its bands; a tap row stands under the markers of the transistors
+  on both sides of it, in its well for a well's taps; PMOS rows of classes whose
+  markers keep wells of their own stand in wells of their own, with a row
+  outside wells between; a ring's rows are of one class; and a frame with a
+  class with markers holds transistor and tap rows alone. A short subsection,
+  "Classes in one frame", shows the step's gf180mcuD frame.
+- [layout_coverage.md](../layout_coverage.md)'s row for device classes: a frame
+  may mix classes, and "mixing classes within one frame" leaves the list of what
+  is missing.
+- [writing_a_block.md](../writing_a_block.md),
+  [schematic_format.md](../schematic_format.md) and
+  [schematic_scripts.md](../schematic_scripts.md): "each class in frames of its
+  own, side by side; ... mixing classes within one frame are refused" becomes
+  classes mixed by rows within a frame, or in frames side by side.
+
+### What step 6 changes of the decisions
+
+- [rows.md](../internal/decisions/rows.md): "Rows draw the MOSFET classes ..."
+  loses "a frame is of one class ... until runs of classes within a frame" and
+  gains a band over each marker's run, a row's and a tap row's markers, a ring
+  of one class, the rule of one well's markers with `own_wells` beside "Taps are
+  rows.", what the step's gf180mcuD fixtures measured, and this note's rejected
+  alternatives.
+- `docs/internal/decisions/routing.md`: frames side by side read each shape by
+  its own view; a band's needs raise rows in the stacking and reach the lowering
+  through the gaps' leasts; `Rows.marker_bounds` run by run.
+- [pdks_and_tools.md](../internal/decisions/pdks_and_tools.md): a marker's space
+  to n-wells is required only with `own_wells`; a well's view is the larger of
+  its rows'; lvtn.10 is the SKY130 step's.
+- `docs/internal/decisions/signoff.md`: `finish`'s check of a well crossing a
+  band reads markers with `own_wells` alone; the source taps' least distance
+  reads the pair's views and bands.
+
+### Acceptance of step 6
+
+**Compatibility.**
+
+- No descriptor changes. Every layout golden in the tree, every stored request
+  and every recorded identity is byte-identical. The rows' and the lowering's
+  actions run again on the new code and give the same outputs, so what is
+  downstream of them comes from the cache; the step reports it.
+- Every fixture of steps 3, 4 and 5 draws as before. The tests that refused a
+  frame of two classes place it instead, and say what it draws.
+
+**On the fixture descriptor.** Step 3's, with a class `class_l` of one marker
+`mark_l` without `own_wells`, which changes no figure and gives spaces outside
+it to diffusion, taps and poly and to `mark_c`, and none to n-wells (SKY130's
+`lvtn` as the package's deck codes it). The fixture's `mark_b`, also without
+`own_wells`, keeps its space to n-wells, so that both kinds are drawn.
+
+- **Markers and runs.** Frames of `{A}`, `{A, B}`, `{C}` and core rows in
+  several orders, as placed and after a solve that moves each row in turn: each
+  row's markers as rules 1 to 4 give them; each run's band at its edges, each
+  contributor at its enclosure, with step 3's bounds and their slack recorded;
+  each outside shape and each other band at the space computed, exactly where a
+  raise binds; native placement run again on the solved gaps reproduces the
+  bands.
+- **Runs of one marker apart.** Thick, core, thick: two Dualgate bands at least
+  DV.2 apart, the core row at DV.3 from each. And with a fixture marker whose
+  own space exceeds what the rows between leave, the raise that holds it, shown
+  binding.
+- **Own wells.** Thick PMOS next to core PMOS, and thick PMOS, `vdd` taps, core
+  PMOS, refused in the words above. With a substrate tap row between, two wells
+  at the larger view's space, exactly where it binds. `{A}` PMOS beside `{A, B}`
+  PMOS in one well. A well built by hand that holds PMOS under two sets of
+  own-wells markers refused by `finish`'s check 7.
+- **Shared wells.** Core PMOS, `vdd` taps, `class_l` PMOS: one well across all
+  three; `mark_l`'s band over the `class_l` row alone, crossing the well; the
+  taps outside it at its space; `finish` passing. The same with `class_ab`
+  beside `class_a`, whose `mark_b` keeps its space to n-wells from a well that
+  doesn't cross its band. `Tech` accepting `mark_l` without a space to n-wells
+  and refusing a marker with `own_wells` without one.
+- **Tap rows**: each case of the table above, with the tap row's markers, its
+  width by its view, and its gap to each neighbour equal to what the pair's
+  rules and bands ask.
+- **Rings.** A ring around the thick rows of a mixed frame, with core rows above
+  and below it: its columns and taps inside the band, the core rows at its
+  outside spaces. A ring around a ring there. A ring around rows of two classes
+  refused.
+- **The lowering.** A request built by hand, as the lowering's tests build them,
+  of a mixed frame with a free gap across a change of class: a solve asked to
+  narrow the gap stops where its least holds the band's need; with that least
+  lowered by the need in the request, the same solve narrows past it. Native
+  placement on the solved gaps reproduces the solve's rows and bands. Each run's
+  `marker_bounds` held alike, as step 3 showed a frame's.
+- **Frames side by side.** A mixed frame beside a core frame, a thick frame and
+  another mixed frame, with no gap stated: each stands at the largest need of
+  its facing pairs, computed shape by shape, by native placement and after a
+  solve; in one of them a core row of the mixed frame sets the gap, at the 3.3 V
+  figure, where one view for the frame would ask the 6 V one. The guard keeps
+  every pair that the lookup keeps.
+- **Sign-off's redraw.** In a mixed frame, the source taps' check draws each row
+  and tap row again by its view, and its least distance between a thick row and
+  a core tap row is the stacking's gap between them.
+- **The placed rows' checks.** A stepped shared region in a thick row and one in
+  a core row of one frame, each held to its own class's figures by
+  `unmarked_sharing`.
+
+**On gf180mcuD.** New fixtures beside `ledare/tests/thick_oxide_test`'s, each
+drawn by the rows with no gap stated, as first placed and after the lowering's
+solve, and each passing the foundry's deck, the package's own deck and its
+guidelines deck with no finding accepted, both LVS, and Magic's extraction
+(`nfet_06v0` and `pfet_06v0` under the band, the 3.3 V cells elsewhere):
+
+- **One frame**: step 5's core inverter and thick-oxide transmission gate in one
+  frame, the core rows above, a `vss` tap row between, and the thick-oxide rows
+  and their `vdd` taps below.
+- **Taps between classes**: thick NMOS, `vss`, core NMOS; thick PMOS, `vss`,
+  core NMOS; thick PMOS, `vdd`, `vss`, core PMOS, `vdd`.
+- **Runs apart**: thick, core, thick in one frame.
+- **A ring** around the thick rows of a mixed frame.
+- **Side by side**: a mixed frame beside a core frame and beside a thick frame.
+- **Fill**: a mixed frame with room for the fill between a band and the core
+  rows, its fill mirrored and not, passing the decks after fill.
+- **Negatives**, each refused by `finish` and by the foundry's deck under the
+  rule that it names, or by both LVS where no deck rule reads it: a core PMOS
+  forced into the thick well (the rows' check overridden; DV.9 and check 7); a
+  band grown across the next core row's diffusion (DV.7 and check 2); a band
+  grown over a core gate whole (both LVS, which extract a 6 V cell for a core
+  device); and the frame placed with the bands' needs left out (the test's
+  override; DV.3 and check 4).
+- **The specimen in one frame**, through its spec before and after layout and
+  its sign-off table, each class's figure where step 5 has it. Its area, and
+  what the bands' needs add to its height, against step 5's two frames, are
+  recorded in the step's decision entry.
+
+### Order of work in step 6
+
+One pull request or a short series, each leaving the tree green:
+
+1. The rows' markers and refusals (`checking.rs`, `planning.rs`, the wording in
+   `devices/mos.rs`) and `Tech`'s space to n-wells by `own_wells`. A frame of
+   two classes stays refused, in native placement, until 2 lands.
+2. Views by row, the runs' bands, their three kinds of bound and the second
+   stacking (`native.rs`, `stacking.rs`, `rings.rs`, `rows/taps.rs`), on the
+   fixture descriptor, with the refusal of a frame of two classes removed.
+3. The record and frames side by side (`placed.proto` and its mirrors,
+   `facing.rs`, `row_places.rs`).
+4. `finish`'s check 3, `sources.rs` and `unmarked_sharing`.
+5. gf180mcuD's fixtures, the specimen in one frame, the docs and the decisions.
+
+### Not chosen in step 6
+
+- **A band over each class's run** ([Runs](#rows-their-markers-and-their-runs)).
+- **A well broken where its rows' own-wells markers differ**
+  ([Wells](#wells-in-a-mixed-frame)).
+- **A tap row between two classes under one of their bands**, by a rule of which
+  neighbour wins. A substrate tap may stand either way to gf180mcuD's deck (DV.6
+  and DV.7 except it), a well's tap not. A winner would need a rule of its own
+  for every pair of classes; the markers that both neighbours share need none,
+  and keep a frame of one class as it is.
+- **One view for a mixed frame**, the larger of all its classes', in its
+  stacking and beside other frames. It is simpler, and it would stand every 3.3
+  V row of a mixed frame at the 6 V figures from its neighbours and from other
+  frames.
+- **Each deck's own selector between rows**, as DF.16 and DF.17 measure within
+  one column. Two rows take the larger view, as frames side by side do, and the
+  fixtures record what it costs.
+- **Passive rows and rows of cells outside the marked runs**
+  ([Runs](#rows-their-markers-and-their-runs)).
+
+### Left for later after step 6
+
+- lvtn.10's rule between a band and the well that holds it, and the rest of
+  SKY130's low- and high-threshold classes ([Wells](#wells-in-a-mixed-frame)).
+- Passive rows and rows of cells in a frame with a marked row, and merging two
+  bands nearer than their marker's space, as before.
+- Room for the relaxed end cap's growth outside a band, which neither frames
+  side by side nor runs within a frame reserve.
