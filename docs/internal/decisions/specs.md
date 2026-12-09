@@ -3708,6 +3708,29 @@ user's choice: a length as a quantity, which its dimension types); `.nm` read as
 its whole nanometres (a path of the message's own field that would mean more
 than the field).
 
+**An expectation's label is ASCII letters, digits, `_` and `-`, with `{}` where
+`each(...)`'s key stands, by the owner's decision of 2026-12-09.** The view's
+selectors, `result:<test>/<label>@<condition>` in `--focus`, a link and a page's
+hash, and its row ids name a line by its label, and a label that held their
+delimiters, `/`, `@` and `:`, or space, which a selector is trimmed of, made the
+command line and the page read one selector apart (`offset@hot` a row to one and
+`offset`'s condition to the other), and every name need an escape. `{}` stands
+in `each(...)`'s label alone, once, as every other form is one measurement, so
+that a label of one value, `foo_{}`, reads as no template of rows. The reader,
+as `spec_fmt` reads a file, and the checker of a model, as a GUI edits it
+without one, refuse any other label alike, naming it and the characters or the
+form (`names::label_refusal`, `Measured`); every label of the repository's specs
+was of them. A key that only the run knows, of a result's map or a repeated
+named message's name, is any string that a measurement type writes, so a label
+that `{}` expands at run time may hold any character, which the view escapes in
+that row's name alone ("A spec check's results are shown by
+`<block>_<pdk>_verification_view`, ..."); a net's name, an aggressor's key,
+holds `.`, `[` and `]` beside a label's characters, and no delimiter.
+*Rejected:* any characters, with an escape of every name (what the view did:
+each parser of a selector, the command line's and the page's, held to one escape
+of any text); a run-time key held to the same characters (a measurement type's
+keys are its own, which the spec names none of).
+
 **An expectation's value of several figures is `each(...)`, each figure held to
 the limit as a measurement of its own, labelled by its key in the label's `{}`,
 once, `label = "{}_voltage"`, or `worst(...)`, every figure held to it as one
@@ -3915,6 +3938,92 @@ reduction record for a reduction's own expectation); refusing framework words as
 derived names (breaks Stick's rule that called framework words stay outside the
 value namespace).
 
+**A reduction over a test's conditions is `greatest(...)`, `least(...)` or
+`peak_to_peak(...)` with `over`, the axes that it collapses, and `per`, those
+that it keeps,
+`peak_to_peak(op.currents["VDD"], over = "temperature", per = ["corner", "supply"])`,
+which name each axis that its argument varies over once, and no other; what
+reads its result varies over none of the axes that it collapsed; and the runner
+holds its groups to cover the same points of the collapsed axes, at least two,
+where it plans, before any solve (proposals/spec_reductions.md, step 5).** The
+comparator's kickback asked for a spread over its input, and the proposal
+answers a class: a declared set of a test's points reduced to a figure. What is
+implicit may only make a check stricter, so both lists are written and a test
+that later sweeps another axis that the argument varies over, as a measure's
+figure varies over every axis of its test's, makes the reduction an error until
+its author says which list the axis is in; a reduction of what doesn't vary over
+the new axis, as of `condition().temperature` beside an added supply, stays as
+it was. The model holds `AxisNames over` and `AxisNames per` on `Expectation`
+and `Derived` beside the three words' flags (format.proto), each its names
+written in place, `Reference`s, or a spec's formula of a list of axes' names by
+its name, a formula's kind of its own (`Formula.axes`,
+`kept = ["corner", "temperature"]`), which `over` and `per` alone read; the
+printer writes one name as a string and several as a list, so a list of one
+prints as its string, and `over = []` and `per = []` are refused, so that each
+reduction has one canonical text; and `per` stands beside `over` alone.
+`sum(...)` takes neither, as corners are no population. The axes are computed
+once, in `spec_format::axes`, which the checker and the runner share: of the
+condition's own, `corner`, `passive_corner`, `temperature` and `supply`, each
+that any product of a test's conditions states, a product that states none at
+its nominal value; of the block's own, each that every product sweeps, a sweep's
+name or a table of points', whose columns are read and are no axes (`TestAxes`);
+a test in which only some products sweep one holds no reduction over conditions,
+refused at the reduction. A measure's figure varies over every axis of its
+test's, a read of the condition over the axis that it reads where the test has
+it (`condition().vdd` and `.supply_scale` the supply, `.temperature` the
+temperature, `condition()["x"]` the axis that assigns `x`), a formula over what
+it reads, itself or through the formulas above it (`Formulas::condition_reads`),
+and a derived value that a reduction over conditions gave over its `per`, with
+its `over` and what its argument collapsed collapsed (`Reach`). The checker
+holds each name that an expression reads, a derived value's, and an
+expectation's value and its bounds together, as operands of one comparison, to
+vary over no axis that a reduction among them collapsed, refusing each at its
+place; of a value that is a reduction over conditions the reduction stands as
+one operand of its `per`. A reduction's argument is a figure at each condition:
+a path across a collection is refused in words that point to a derived value,
+`kick := greatest(...)`, as an expression holds one reduction; a statistic of
+Monte Carlo samples, itself or through a derived value, is refused until a
+statistic reads a reduction of each sample (step 6), and one of the gradients'
+cases for good. Each refusal stands at the name or the formula that it is about,
+and one that names nothing, an axis named in neither list, at the argument; a
+derived value refused so is read by what reads it as one that didn't check, so
+that one fault is one diagnostic. `supply` joins `names::CONDITION_OWN`, so that
+no axis of a block's, a sweep or a table of points by its name, is named as one
+of the condition's own, which `over` and `per` name; a column of points, which
+they never name, as a table is an axis by its own name alone, takes `supply` as
+it did before (`names::column_refusal`), so that a spec that main read reads the
+same; beside the condition's own supply of `supplies(...)`, `over` and `per`
+name the axis, which the checker resolves before a column of its name, and
+`condition()["supply"]` reads the column. *Rejected:* `supply` refused of a
+column too (a spec that read its column so would break, for no name that a
+reduction reads); a column named `supply` refused only where a reduction names
+the supply (no reduction reads a column, so there is nothing to tell apart). The
+groups' rules need the resolved conditions, the PDK's cap among them, so the
+runner holds them in `plan::plan`, after each test's conditions resolve and
+before any call is made (`groups.rs`): a point of an axis is its value as
+resolved, a supply above the cap at the cap, a corner by its name, a temperature
+in degC, a sweep's value converted into the unit of the test's first
+condition's, so that two values equal in one unit are one point, and a table of
+points' row by its columns'; groups stand in the order of their first conditions
+and a group's members in theirs, the order by which a tie and a value that is no
+number are named; a test whose resolved conditions hold one point twice holds no
+reduction over conditions, as a group has one member a point; and every group of
+a reduction covers the same points of the axes that it collapses, by their
+values, and at least two, each refusal naming the groups and their points.
+*Rejected:* `over` alone, or the kept axes alone (a test that later sweeps
+another axis would change the reduction without a word, as the proposal's "Not
+proposed" says); a list of one kept as written beside a string (two canonical
+texts of one reduction); `per = []` for a reduction that keeps nothing (a second
+spelling of leaving `per` out); the groups' rules in the checker (the checker
+doesn't resolve conditions on a PDK, whose cap makes two supplies one point);
+the runner's own computation of what an expression varies over (two
+implementations of one rule, which the plan and the report would read apart from
+the checker's); a refusal of each operand that varies over a collapsed axis by
+the operand's whole expression (a name is where the author looks, and a derived
+value names its own); a reduction over conditions of a path across a collection
+read as each element's reduction (two reductions in one expression, which the
+proposal reads as a derived value's and then the spread's).
+
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
 value across a collection reads by its bare name, each element's figure times
@@ -4027,35 +4136,36 @@ The spec of data writes the Python's names (proposals/done/measurements.md, the
 user's decision 11): the word `sweep` among a product's axes, alone, with the
 condition's or in a formula of conditions; its first argument the axis's name, a
 string, as a map's key is, named as a test is and none of the condition's own,
-conditions.py's reserved names and the fields that `condition()` reads, `vdd`
-and `temperature` (`names::CONDITION_OWN`); its values `q("...")` each, as
-Python's `sweep` takes quantities, a fraction or an index in `1`, `q("0.5 1")`,
-`q("-1 1")`, each kept as written, in its unit, which a report records it in, so
-the mirror's are recorded as its Python's were, `iin=5e-06 A`; a number, a name
-or a computed value is refused at it, as an axis's other values are numbers
-written in place. The model holds it as an `Axis` of kind `Sweep`, its name and
-its values' expressions, which the printer writes as they read, and the
-structure's rules hold a GUI's model to as the reader holds a file. The
-subscript keeps a block's axes apart from the condition's own fields,
-`condition().vdd`, `.temperature`, `.supply_scale`, as Python's
-`condition[name]` keeps them apart from its attributes: a key of the condition's
-word is an axis's, which no field is. A bench is shared by its spec's tests, and
-an axis is of some tests' conditions alone: the mirror's ratio test sweeps its
-input, its current test measures it at 20 uA, its mismatch test and its DC state
-at 10 uA. So each is an instance of the bench, as the proposal's decision 7
-makes every variant one, `swept_input`, of the fixture given
-`input_current = condition()["iin"]`, `highest_input` and `typical_input`, given
-`q("20e-6 A")` and `q("10e-6 A")`: the bench's expressions see the condition and
-its axes as they see `condition().vdd`, and a test names the instance that
-measures at its conditions. The checker knows what each reads of the axes, each
-fixture's elements' values, each instance's fixture's parameters' values and
-arguments and its fixture's, each expectation and each formula, directly or
-through the formulas that it reads, and types each read in the unit of the
-spec's first sweep of the name, so that a bench, which a spec's check reads
-whole, types with its spec, and then again at each other combination of its
-axes' units and of its tables' cases ("A table of cases chosen by an axis of the
-block's own is a formula, ..."), at most 16 (`MOST_UNIT_CHOICES`), the bench and
-the spec typed whole at each, so that a read through a formula is too: two
+conditions.py's reserved names, the fields that `condition()` reads, `vdd` and
+`temperature`, and `supply`, which a reduction over conditions names beside
+`corner`, `passive_corner` and `temperature` (`names::CONDITION_OWN`); its
+values `q("...")` each, as Python's `sweep` takes quantities, a fraction or an
+index in `1`, `q("0.5 1")`, `q("-1 1")`, each kept as written, in its unit,
+which a report records it in, so the mirror's are recorded as its Python's were,
+`iin=5e-06 A`; a number, a name or a computed value is refused at it, as an
+axis's other values are numbers written in place. The model holds it as an
+`Axis` of kind `Sweep`, its name and its values' expressions, which the printer
+writes as they read, and the structure's rules hold a GUI's model to as the
+reader holds a file. The subscript keeps a block's axes apart from the
+condition's own fields, `condition().vdd`, `.temperature`, `.supply_scale`, as
+Python's `condition[name]` keeps them apart from its attributes: a key of the
+condition's word is an axis's, which no field is. A bench is shared by its
+spec's tests, and an axis is of some tests' conditions alone: the mirror's ratio
+test sweeps its input, its current test measures it at 20 uA, its mismatch test
+and its DC state at 10 uA. So each is an instance of the bench, as the
+proposal's decision 7 makes every variant one, `swept_input`, of the fixture
+given `input_current = condition()["iin"]`, `highest_input` and `typical_input`,
+given `q("20e-6 A")` and `q("10e-6 A")`: the bench's expressions see the
+condition and its axes as they see `condition().vdd`, and a test names the
+instance that measures at its conditions. The checker knows what each reads of
+the axes, each fixture's elements' values, each instance's fixture's parameters'
+values and arguments and its fixture's, each expectation and each formula,
+directly or through the formulas that it reads, and types each read in the unit
+of the spec's first sweep of the name, so that a bench, which a spec's check
+reads whole, types with its spec, and then again at each other combination of
+its axes' units and of its tables' cases ("A table of cases chosen by an axis of
+the block's own is a formula, ..."), at most 16 (`MOST_UNIT_CHOICES`), the bench
+and the spec typed whole at each, so that a read through a formula is too: two
 linear units of one dimension type alike but where an operation takes one past
 the bounds of a unit's expression, as `(yV/V)^20` is past its powers of ten
 where `(V/V)^20` isn't, which a diagnostic of a later typing names, where the
@@ -4145,9 +4255,15 @@ block's own to every condition: a test sweeps it where each of its products that
 reads it does, a table has a case of each value that it takes at a condition of
 any of them that reaches the table, and a condition that would sweep it twice,
 in two factors of a product, is refused at the second sweep; the count of axes
-is the whole sum's (`MOST_AXES`). *Rejected:* splitting the Python test in two,
-tt's and the fast corners' (the port would rename records, the reports' tests
-and their tables); widening the matching to a product,
+is the whole sum's (`MOST_AXES`). Of a reduction over the test's conditions
+(proposals/spec_reductions.md, step 5), a sum's conditions have each of the
+condition's own axes that any product states, the others' at its nominal value,
+and each of the block's that every product sweeps; one that only some sweep
+leaves the test no reduction over conditions, and its resolved conditions hold
+each point once ("A reduction over a test's conditions is `greatest(...)`,
+..."). *Rejected:* splitting the Python test in two, tt's and the fast corners'
+(the port would rename records, the reports' tests and their tables); widening
+the matching to a product,
 `corners("tt", "ff", "fs") * temperatures(-40, 27, 125)` (400 more Monte Carlo
 samples a check); a sum at a test's conditions alone (a formula of conditions is
 a value of the same kind, which refusing a sum would make an arbitrary edge, and
@@ -4740,7 +4856,10 @@ simply gone, while the model's and report's proto field names
 are a closed table (`sum`, `greatest`, `least`, `peak_to_peak`;
 proposals/spec_reductions.md, step 3) rather than ad-hoc per-block words, each
 standing as an expectation's or derived value's whole value (step 4) and refused
-inside arithmetic, another reduction, a statistic, a limit or a formula.
+inside arithmetic, another reduction, a statistic, a limit or a formula; over a
+test's conditions, `greatest`, `least` and `peak_to_peak` take `over` and `per`
+(step 5), and a spec's formula may be a list of axes' names, which those two
+alone read ("A reduction over a test's conditions is `greatest(...)`, ...").
 
 ## The runner
 

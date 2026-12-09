@@ -33,13 +33,13 @@ use crate::elements::SWITCH_VALUES;
 use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
-    Activity, AfterLayout, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions,
-    Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions,
-    Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed,
-    Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow,
-    Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep,
-    Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula,
-    label, measure, source, wire_step,
+    Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
+    Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
+    Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
+    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place,
+    PointRow, Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
+    Sweep, Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation,
+    formula, label, measure, source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -483,6 +483,21 @@ impl<'t> Reader<'t> {
                 return self.fail(value.range(), names::keyed_in_bench(&name));
             }
             formula::Value::Keyed(Box::new(self.keyed(value)?))
+        } else if let Py::List(list) = value {
+            if self.file == File::Bench {
+                return self.fail(value.range(), names::axes_in_bench(&name));
+            }
+            if list.elts.is_empty() {
+                return self.fail(list.range, names::AXES_FORMULA_EMPTY);
+            }
+            let mut found = Vec::new();
+            for item in &list.elts {
+                found.push(self.axis_name(item, names::AXES_FORMULA)?);
+            }
+            formula::Value::Axes(Box::new(Names {
+                names: found,
+                ..Default::default()
+            }))
         } else {
             formula::Value::Expression(Box::new(self.expression(value, false)?))
         };
@@ -2902,6 +2917,7 @@ impl<'t> Reader<'t> {
         let mut greatest = false;
         let mut least = false;
         let mut peak_to_peak = false;
+        let (mut over, mut per) = (None, None);
         let inner = match expr {
             Py::Call(call) if word_of(call) == Some(EACH) => {
                 return self.fail(
@@ -2917,6 +2933,7 @@ impl<'t> Reader<'t> {
             }
             Py::Call(call) if word_of(call) == Some(SUM) => {
                 let read = &call.arguments;
+                self.no_sum_over(call)?;
                 let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
                     return self.fail(call.range(), SUM_READS);
                 };
@@ -2927,35 +2944,20 @@ impl<'t> Reader<'t> {
                 path
             }
             Py::Call(call) if word_of(call) == Some(GREATEST) => {
-                let read = &call.arguments;
-                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                    return self.fail(call.range(), GREATEST_READS);
-                };
-                if let Py::Dict(_) = path {
-                    return self.fail(call.range(), GREATEST_READS);
-                }
+                let (path, axes) = self.reduction(call, GREATEST, GREATEST_READS)?;
+                (over, per) = axes;
                 greatest = true;
                 path
             }
             Py::Call(call) if word_of(call) == Some(LEAST) => {
-                let read = &call.arguments;
-                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                    return self.fail(call.range(), LEAST_READS);
-                };
-                if let Py::Dict(_) = path {
-                    return self.fail(call.range(), LEAST_READS);
-                }
+                let (path, axes) = self.reduction(call, LEAST, LEAST_READS)?;
+                (over, per) = axes;
                 least = true;
                 path
             }
             Py::Call(call) if word_of(call) == Some(PEAK_TO_PEAK) => {
-                let read = &call.arguments;
-                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                    return self.fail(call.range(), PEAK_TO_PEAK_READS);
-                };
-                if let Py::Dict(_) = path {
-                    return self.fail(call.range(), PEAK_TO_PEAK_READS);
-                }
+                let (path, axes) = self.reduction(call, PEAK_TO_PEAK, PEAK_TO_PEAK_READS)?;
+                (over, per) = axes;
                 peak_to_peak = true;
                 path
             }
@@ -2970,6 +2972,8 @@ impl<'t> Reader<'t> {
             greatest,
             least,
             peak_to_peak,
+            over: over.into(),
+            per: per.into(),
             ..Default::default()
         })
     }
@@ -3033,6 +3037,7 @@ impl<'t> Reader<'t> {
         let mut greatest = false;
         let mut least = false;
         let mut peak_to_peak = false;
+        let (mut over, mut per) = (None, None);
         let mut entries = Some(Vec::new());
         let mut operands = Vec::new();
         for (index, arg) in bound.positional.iter().enumerate() {
@@ -3065,6 +3070,7 @@ impl<'t> Reader<'t> {
                 }
                 Py::Call(call) if index == 0 && word_of(call) == Some(SUM) => {
                     let read = &call.arguments;
+                    self.no_sum_over(call)?;
                     let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
                         return self.fail(call.range(), SUM_READS);
                     };
@@ -3075,35 +3081,20 @@ impl<'t> Reader<'t> {
                     path
                 }
                 Py::Call(call) if index == 0 && word_of(call) == Some(GREATEST) => {
-                    let read = &call.arguments;
-                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                        return self.fail(call.range(), GREATEST_READS);
-                    };
-                    if let Py::Dict(_) = path {
-                        return self.fail(call.range(), GREATEST_READS);
-                    }
+                    let (path, axes) = self.reduction(call, GREATEST, GREATEST_READS)?;
+                    (over, per) = axes;
                     greatest = true;
                     path
                 }
                 Py::Call(call) if index == 0 && word_of(call) == Some(LEAST) => {
-                    let read = &call.arguments;
-                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                        return self.fail(call.range(), LEAST_READS);
-                    };
-                    if let Py::Dict(_) = path {
-                        return self.fail(call.range(), LEAST_READS);
-                    }
+                    let (path, axes) = self.reduction(call, LEAST, LEAST_READS)?;
+                    (over, per) = axes;
                     least = true;
                     path
                 }
                 Py::Call(call) if index == 0 && word_of(call) == Some(PEAK_TO_PEAK) => {
-                    let read = &call.arguments;
-                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                        return self.fail(call.range(), PEAK_TO_PEAK_READS);
-                    };
-                    if let Py::Dict(_) = path {
-                        return self.fail(call.range(), PEAK_TO_PEAK_READS);
-                    }
+                    let (path, axes) = self.reduction(call, PEAK_TO_PEAK, PEAK_TO_PEAK_READS)?;
+                    (over, per) = axes;
                     peak_to_peak = true;
                     path
                 }
@@ -3157,7 +3148,7 @@ impl<'t> Reader<'t> {
                 }
             }
         };
-        Some(Expectation {
+        let found = Expectation {
             label,
             place: self.place(label_range).into(),
             value: value.into(),
@@ -3170,9 +3161,135 @@ impl<'t> Reader<'t> {
             greatest,
             least,
             peak_to_peak,
+            over: over.into(),
+            per: per.into(),
             entries,
             ..Default::default()
-        })
+        };
+        // Its label, of a label's characters, and `{}` in `each(...)`'s
+        // alone, once, as the model's structure holds it.
+        if let Some(why) = names::label_refusal(&found.label, Some(names::Measured::of(&found))) {
+            return self.fail(label_range, why);
+        }
+        Some(found)
+    }
+
+    /// The argument of a reduction, `greatest(...)`, `least(...)` or
+    /// `peak_to_peak(...)`, `call` of `word`, one by position, and, of a
+    /// reduction over the test's conditions, its `over` and `per`, the axes
+    /// that it collapses and those that it keeps (`axis_names`): `per`
+    /// beside `over` alone, each given once.
+    #[allow(clippy::type_complexity)]
+    fn reduction<'e>(
+        &mut self,
+        call: &'e ExprCall,
+        word: &str,
+        reads: &str,
+    ) -> Option<(&'e Py, (Option<AxisNames>, Option<AxisNames>))> {
+        let read = &call.arguments;
+        let [path] = read.args.as_ref() else {
+            return self.fail(call.range(), reads);
+        };
+        if let Py::Dict(_) = path {
+            return self.fail(call.range(), reads);
+        }
+        let (mut over, mut per) = (None, None);
+        for keyword in &read.keywords {
+            let Some(arg) = &keyword.arg else {
+                return self.fail(
+                    keyword.range,
+                    format!("`**` in {word}(...): write each keyword"),
+                );
+            };
+            let name = arg.id.as_str();
+            let slot = match name {
+                OVER => &mut over,
+                PER => &mut per,
+                _ => {
+                    return self.fail(
+                        arg.range,
+                        format!("{word} has no keyword {name}: {}", names::OVER_PER),
+                    );
+                }
+            };
+            if slot.is_some() {
+                return self.fail(arg.range, names::given_twice(name));
+            }
+            *slot = Some(self.axis_names(&keyword.value, name)?);
+        }
+        if per.is_some() && over.is_none() {
+            return self.fail(call.range(), names::PER_ALONE);
+        }
+        Some((path, (over, per)))
+    }
+
+    /// The axes that a reduction over conditions names in `keyword`, `over`
+    /// or `per`, `expr`: an axis's name, `"temperature"`, a list of them,
+    /// `["corner", "supply"]`, of one or more, or a spec's formula of a list
+    /// of axes' names, by its name, `kept`.
+    fn axis_names(&mut self, expr: &Py, keyword: &str) -> Option<AxisNames> {
+        let what = names::axis_names_are(keyword);
+        match expr {
+            Py::Name(name) => {
+                let id = name.id.to_string();
+                if let Some(why) = self.identifier_refusal(&id, name.range) {
+                    return self.fail(name.range, why);
+                }
+                Some(AxisNames {
+                    formula: Reference {
+                        name: id,
+                        place: self.place(name.range).into(),
+                        ..Default::default()
+                    }
+                    .into(),
+                    ..Default::default()
+                })
+            }
+            Py::List(list) => {
+                if list.elts.is_empty() {
+                    return self.fail(list.range, names::axis_names_empty(keyword));
+                }
+                let mut found = Vec::new();
+                for item in &list.elts {
+                    found.push(self.axis_name(item, &what)?);
+                }
+                Some(AxisNames {
+                    names: found,
+                    ..Default::default()
+                })
+            }
+            Py::StringLiteral(_) => Some(AxisNames {
+                names: vec![self.axis_name(expr, &what)?],
+                ..Default::default()
+            }),
+            other => self.fail(other.range(), what),
+        }
+    }
+
+    /// An axis's name, a string, `expr`, as `what` says it is written.
+    fn axis_name(&mut self, expr: &Py, what: &str) -> Option<Reference> {
+        let Py::StringLiteral(_) = expr else {
+            return self.fail(expr.range(), what);
+        };
+        let found = self.reference(expr, "an axis's name")?;
+        if let Some(why) = names::refusal(&found.name, "an axis", Key::Name, true) {
+            let range = expr.range();
+            return self.fail(range, why);
+        }
+        Some(found)
+    }
+
+    /// That `call`, `sum(...)`, takes no `over` or `per`: a sum over the
+    /// conditions is refused, as corners are no population.
+    fn no_sum_over(&mut self, call: &ExprCall) -> Option<()> {
+        for keyword in &call.arguments.keywords {
+            if let Some(arg) = &keyword.arg
+                && matches!(arg.id.as_str(), OVER | PER)
+            {
+                return self.fail(arg.range, names::NO_SUM_OVER);
+            }
+        }
+        Some(())
     }
 
     /// The figures of `each({...})`, its dict `map`: each key a name, once,
@@ -3225,6 +3342,14 @@ pub(crate) const LEAST: &str = "least";
 /// The word of an expectation's value of the greatest less the least of
 /// several figures, one measurement: `peak_to_peak(cycles.cycles[1:].kickback)`.
 pub(crate) const PEAK_TO_PEAK: &str = "peak_to_peak";
+
+/// The keyword of a reduction over the test's conditions that names the
+/// axes that it collapses.
+pub(crate) const OVER: &str = "over";
+
+/// The keyword of a reduction over the test's conditions that names the
+/// axes that it keeps.
+pub(crate) const PER: &str = "per";
 
 /// What `sum(...)` reads, as its refusals say.
 const SUM_READS: &str = "sum(...) adds the figures of one path across a collection's elements, or of an expression of it, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget)";

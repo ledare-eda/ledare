@@ -183,7 +183,10 @@ fn the_stepped_ammeter_is_one_of_the_fixtures_sources() {
 #[test]
 fn each_outputs_centre_is_its_own_of_each_outputs_ratio() {
     one_saying(
-        &spec_with("each(point.ratios),", "point.ratios[\"outa\"],"),
+        &spec_with(
+            "each(point.ratios),\n                    each(point.weights),\n                    r().max_ratio_error,\n                    label = \"ratio_{}\",",
+            "point.ratios[\"outa\"],\n                    each(point.weights),\n                    r().max_ratio_error,\n                    label = \"ratio_outa\",",
+        ),
         "a limit of each key's own, each(...), is the limit of an expectation whose value is each(...)",
     );
 }
@@ -192,8 +195,8 @@ fn each_outputs_centre_is_its_own_of_each_outputs_ratio() {
 fn the_spread_reads_across_each_samples_map() {
     one_saying(
         &spec_with(
-            "each(3 * sigma(points.normalized_ratios))",
-            "3 * sigma(points.normalized_ratios)",
+            "each(3 * sigma(points.normalized_ratios)),\n                    r().max_ratio_3sigma,\n                    label = \"ratio_3sigma_{}\",",
+            "3 * sigma(points.normalized_ratios),\n                    r().max_ratio_3sigma,\n                    label = \"ratio_3sigma\",",
         ),
         "points.normalized_ratios is a map",
     );

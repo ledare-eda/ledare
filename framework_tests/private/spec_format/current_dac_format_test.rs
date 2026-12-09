@@ -175,8 +175,8 @@ fn every_codes_current_is_one_measurement() {
 #[test]
 fn the_spread_reads_across_each_samples_map() {
     let refused = spec_with(
-        "each(3 * sigma(curves.linearity))",
-        "3 * sigma(curves.linearity)",
+        "each(3 * sigma(curves.linearity)),\n                    r().max_matching_3sigma,\n                    label = \"{}_3sigma\",",
+        "3 * sigma(curves.linearity),\n                    r().max_matching_3sigma,\n                    label = \"linearity_3sigma\",",
     );
     assert_eq!(
         refused,

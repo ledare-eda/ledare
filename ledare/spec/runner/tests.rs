@@ -878,7 +878,7 @@ pub(crate) fn block() -> BlockUnderTest {
 }
 
 /// The calls and compile inputs that `tests` plans, by the type's name; or why it can't.
-fn planned(
+pub(crate) fn planned(
     tests: &str,
     types: &[MeasurementType],
     stages: u32,
@@ -4697,4 +4697,92 @@ fn after_layout_rejects_repeated_authored_condition_at_supply_cap_but_merges_dis
     // Pre-layout resolved order for `tt` is [0.9 (0), 1.0 (1), cap (2)], so the
     // single capped condition keeps full-list index 2.
     assert_eq!(calls[0].id, "slewing/2/m/0");
+}
+
+/// What planning `test`, a test's entry of the tests' spec, gives of its
+/// reductions over conditions: every reason that it can't plan.
+fn grouped(test: &str) -> Vec<String> {
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    planned(test, &types, 1, &unsimulated).expect_err("a reduction over conditions is held")
+}
+
+#[test]
+fn a_reductions_groups_are_of_the_resolved_conditions_held_before_any_solve() {
+    // Of the resolved conditions, the PDK's cap among them: 1.1 and 1.2 are
+    // one supply at the cap, so each corner's group has two points.
+    let capped = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = [gain := bench().gain],
+            expect = [at_most(peak_to_peak(gain.gain, over = "supply", per = "corner"), q("1 V/V"), label = "spread")],
+        ),
+"#;
+    assert_eq!(
+        grouped(capped),
+        [
+            "test.spec: test response reduces over its conditions, which this runner doesn't evaluate yet"
+        ]
+    );
+    // A group of one point, and groups of unlike points, are refused, of a
+    // derived value's reduction as of an expectation's.
+    let one = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0),
+            measures = [gain := bench().gain],
+            derived = [spread := peak_to_peak(gain.gain, over = "supply", per = "corner")],
+            expect = [at_most(spread, q("1 V/V"), label = "spread")],
+        ),
+"#;
+    assert_eq!(
+        grouped(one),
+        [
+            "test.spec: test response's derived value spread: its group at corner tt has one point of supply, 1, and a reduction over conditions takes at least two",
+            "test.spec: test response's derived value spread: its group at corner ss has one point of supply, 1, and a reduction over conditions takes at least two",
+        ]
+    );
+    let unlike = r#"
+        "response": test(
+            conditions = corners("tt") * temperatures(-40, 27, 125) + corners("ss") * temperatures(-40, 125),
+            measures = [gain := bench().gain],
+            expect = [at_most(greatest(gain.gain, over = "temperature", per = "corner"), q("1 V/V"), label = "most")],
+        ),
+"#;
+    assert_eq!(
+        grouped(unlike),
+        [
+            "test.spec: test response's most: its groups cover unlike points of temperature, -40 degC, 27 degC and 125 degC at corner tt but -40 degC and 125 degC at corner ss, and every group covers the same points of the axes that it collapses, as one claim: a spec that reduces over unlike sets states each as a test of its own"
+        ]
+    );
+    // The comparator's request read over the common mode within each gain
+    // code: each code's inputs are other inputs, so its groups are unlike.
+    let within = r#"
+        "kickback": test(
+            conditions = sweep("g2", q("0 1")) * sweep("common_mode", q("0 1"), q("0.5 1"))
+            + sweep("g2", q("1 1")) * sweep("common_mode", q("0.25 1"), q("0.75 1")),
+            measures = [gain := bench().gain],
+            expect = [at_most(peak_to_peak(gain.gain, over = "common_mode", per = "g2"), q("1 V/V"), label = "variation")],
+        ),
+"#;
+    assert_eq!(
+        grouped(within),
+        [
+            "test.spec: test kickback's variation: its groups cover unlike points of common_mode, 0 1 and 0.5 1 at g2 0 1 but 0.25 1 and 0.75 1 at g2 1 1, and every group covers the same points of the axes that it collapses, as one claim: a spec that reduces over unlike sets states each as a test of its own"
+        ]
+    );
+    // Two values equal in one unit are one point, and a test whose resolved
+    // conditions hold one twice holds no reduction over conditions.
+    let twice = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * sweep("iin", q("20 uA"), q("2e-05 A")),
+            measures = [gain := bench().gain],
+            expect = [at_most(peak_to_peak(gain.gain, over = "corner", per = "iin"), q("1 V/V"), label = "spread")],
+        ),
+"#;
+    assert_eq!(
+        grouped(twice),
+        [
+            "test.spec: test response's conditions 0 and 1 are one point, corner tt, iin 20 uA, and a test that reduces over its conditions holds each once, as a group has one member a point: state it once"
+        ]
+    );
 }

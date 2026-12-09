@@ -2118,6 +2118,14 @@ fn formula_text(formula: &Formula) -> String {
                 .collect();
             format!("{{{}}}", entries.join(", "))
         }
+        Some(formula::Value::Axes(axes)) => {
+            let names: Vec<String> = axes
+                .names
+                .iter()
+                .map(|name| spec_format::quote(&name.name))
+                .collect();
+            format!("[{}]", names.join(", "))
+        }
         None => String::new(),
     }
 }

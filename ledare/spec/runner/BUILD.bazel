@@ -214,6 +214,7 @@ rust_library(
         "evaluation.rs",
         "figures.rs",
         "formulas_tests.rs",
+        "groups.rs",
         "hooks_tests.rs",
         "lib.rs",
         "limit_units.rs",

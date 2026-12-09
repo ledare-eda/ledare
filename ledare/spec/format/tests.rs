@@ -3947,7 +3947,7 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         ),
         (
             "at_most(peak_to_peak(step.levels, over = \"temperature\"), r().max_offset, label = \"kick\")",
-            "spec:48:31: peak_to_peak(...) takes the greatest less the least of the figures of one path across a collection's elements, or of an expression of it, as peak_to_peak(cycles.cycles[1:].kickback) or peak_to_peak(curve.current_budget)",
+            "spec:48:44: peak_to_peak(...) over the test's conditions reduces one figure at each condition, and step.levels reads across a collection: reduce the collection first, in a derived value, as kick := greatest(step.levels), and reduce that over the conditions, one reduction an expression",
         ),
         (
             "at_most(greatest(3 * sigma(steps.levels)), r().max_offset, label = \"levels\")",
@@ -6250,7 +6250,7 @@ fn an_axis_is_named_as_a_test_is_and_its_values_are_quantities_written_in_place(
     assert_eq!(
         swept("sweep(\"vdd\", q(\"1 V\"))"),
         [
-            "spec:7:48: \"vdd\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd and temperature"
+            "spec:7:48: \"vdd\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd, temperature and supply"
         ]
     );
     assert_eq!(
@@ -6340,7 +6340,7 @@ fn a_model_s_axis_is_held_to_the_reader_s_rules() {
         [
             "condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))",
             "an axis's value is a quantity written in place, as q(\"5 uA\"): levels is a name, and a formula stands where an expression does, which this isn't",
-            "\"sample\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd and temperature",
+            "\"sample\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd, temperature and supply",
             "an axis's value is a quantity written in place, as q(\"5 uA\") or q(\"-1 1\"), which nothing computes",
             "condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))",
         ]
@@ -7785,4 +7785,109 @@ fn after_layout_read_check_and_refuse() {
             .any(|e| e.contains("needs the drawn layout and runs only after layout")),
         "{errs:?}"
     );
+}
+
+#[test]
+fn the_reader_and_a_models_checker_hold_a_label_alike() {
+    // A label of a selector's delimiter, `{}` in a label of one value or
+    // twice in each(...)'s, and none in each(...)'s: the reader refuses
+    // each where it is written, as spec_fmt reads a file, and the checker
+    // of a model alike, as a GUI edits the model without a file.
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let each = "within(each({\"a\": levels.voltages[\"out\"]}), condition().vdd / 2, r().max_offset, label = \"level_{}\")";
+    let chars = |label: &str| {
+        format!(
+            "{} is no label: a label is ASCII letters, digits, _ and -, with {{}} where each(...)'s key stands, as \"dc_gain_at_output_{{}}\"",
+            crate::print::quote(label)
+        )
+    };
+    let one = |label: &str| {
+        format!(
+            "{label}: an expectation of one value is one measurement: a label without {{}}, which only each(...)'s label holds, where its key stands, as \"offset\""
+        )
+    };
+    let several = |label: &str| {
+        format!(
+            "{label}: each(...)'s expectations are each labelled by its key in the label's {{}}, once, as \"{{}}_voltage\""
+        )
+    };
+    for (written, label, why) in [
+        (level, "foo:bar", chars("foo:bar")),
+        (level, "foo_{}", one("foo_{}")),
+        (each, "foo_{}_{}", several("foo_{}_{}")),
+        (each, "foo", several("foo")),
+    ] {
+        // Its form's own label, which reads, and the label in its place.
+        let base = if written == each { "level_{}" } else { "level" };
+        let expectation = written.replace(
+            &format!("label = {}", crate::print::quote(base)),
+            &format!("label = {}", crate::print::quote(label)),
+        );
+        let spec = replaced(SPEC, level, &expectation);
+        // The reader, at the label.
+        let read = diagnostics(BENCH, &spec);
+        assert_eq!(read.len(), 1, "{label}: {read:?}");
+        assert!(read[0].ends_with(&why), "{label}: {read:?}");
+        assert!(crate::format(&spec, File::Spec).is_err(), "{label}");
+        // The checker of a model of the label, read of a spec of another.
+        let model_spec = replaced(SPEC, level, written);
+        let mut model = read_spec(&model_spec).expect("reads");
+        let found = model
+            .tests
+            .iter_mut()
+            .flat_map(|test| test.expectations.iter_mut())
+            .find(|e| e.label == base)
+            .expect("its expectation");
+        found.label = label.to_string();
+        let bench = read_bench(BENCH).expect("the bench reads");
+        let checked: Vec<String> = check(&bench, &model, &schema())
+            .into_iter()
+            .map(|d| d.message)
+            .collect();
+        assert_eq!(checked, std::slice::from_ref(&why), "{label}");
+    }
+}
+
+#[test]
+fn a_label_is_ascii_letters_digits_underscores_and_hyphens_with_a_keys_braces() {
+    // The selectors and the view's row ids name a line by its label, so
+    // that a label holds none of their delimiters, `/`, `@` and `:`, nor
+    // space, which they trim.
+    let spec = |label: &str| {
+        replaced(
+            SPEC,
+            "label = \"level\"",
+            &format!("label = {}", crate::print::quote(label)),
+        )
+    };
+    for label in ["level-2_B", "Level"] {
+        assert_eq!(
+            diagnostics(BENCH, &spec(label)),
+            Vec::<String>::new(),
+            "{label}"
+        );
+    }
+    for label in [
+        "offset:nominal",
+        "offset@hot@low_vdd",
+        "held_offset ",
+        "a/b",
+        "x.y",
+        "#1",
+        "p%q",
+        "Δv",
+        "x{y}",
+        "{{}}",
+    ] {
+        let found = diagnostics(BENCH, &spec(label));
+        assert_eq!(
+            found,
+            [format!(
+                "spec:23:93: {} is no label: a label is ASCII letters, digits, _ and -, with {{}} where each(...)'s key stands, as \"dc_gain_at_output_{{}}\"",
+                crate::print::quote(label)
+            )],
+            "{label}"
+        );
+    }
 }

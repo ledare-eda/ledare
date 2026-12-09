@@ -35,9 +35,9 @@ use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::elements;
 use crate::expression;
 use crate::model::{
-    Activity, AfterLayout, Axis, Bench, ConditionOverride, Conditions, DcState, Derived, Element,
-    Expectation, Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label, LabelSide,
-    Measure, Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element,
+    Activity, AfterLayout, Axis, AxisNames, Bench, ConditionOverride, Conditions, DcState, Derived,
+    Element, Expectation, Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label,
+    LabelSide, Measure, Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element,
     expectation, formula, label, measure, source, wire_step,
 };
 use crate::prose;
@@ -104,6 +104,11 @@ fn formula_part(bound: &Formula, close: bool) -> Part {
                 false,
             )),
             Box::new(expression(&table.key)),
+        ),
+        // A list of axes' names, each a string.
+        Some(formula::Value::Axes(axes)) => list(
+            axes.names.iter().map(|name| string(&name.name)).collect(),
+            false,
         ),
         // Its entries as a dict, keyed by strings, in their order.
         Some(formula::Value::Keyed(keyed)) => dict(
@@ -1516,16 +1521,42 @@ fn test(test: &Test) -> P {
 
 fn derived_value(entry: &Derived) -> P {
     let inner = expression(&entry.value);
+    let over = reduced_over(entry.over.as_option(), entry.per.as_option());
     if entry.sum {
         call("sum", vec![inner], Vec::new())
     } else if entry.greatest {
-        call("greatest", vec![inner], Vec::new())
+        call("greatest", vec![inner], over)
     } else if entry.least {
-        call("least", vec![inner], Vec::new())
+        call("least", vec![inner], over)
     } else if entry.peak_to_peak {
-        call("peak_to_peak", vec![inner], Vec::new())
+        call("peak_to_peak", vec![inner], over)
     } else {
         inner
+    }
+}
+
+/// A reduction over conditions' keywords, `over` and then `per`, each set
+/// one written as `axis_names` writes it; none of a reduction across a
+/// collection.
+fn reduced_over(over: Option<&AxisNames>, per: Option<&AxisNames>) -> Vec<(String, P)> {
+    Keywords::new()
+        .some("over", over.map(axis_names))
+        .some("per", per.map(axis_names))
+        .done()
+}
+
+/// Axes' names as `over` or `per` writes them: a formula of them by its
+/// name, one name as a string, several as a list of strings.
+fn axis_names(axes: &AxisNames) -> P {
+    if let Some(formula) = axes.formula.as_option() {
+        return P::Text(formula.name.clone());
+    }
+    match axes.names.as_slice() {
+        [one] => string(&one.name),
+        several => list(
+            several.iter().map(|name| string(&name.name)).collect(),
+            false,
+        ),
     }
 }
 
@@ -1665,14 +1696,22 @@ fn expectation(expectation: &Expectation) -> P {
     } else if expectation.sum {
         call("sum", vec![expression(&expectation.value)], Vec::new())
     } else if expectation.greatest {
-        call("greatest", vec![expression(&expectation.value)], Vec::new())
+        call(
+            "greatest",
+            vec![expression(&expectation.value)],
+            reduced_over(expectation.over.as_option(), expectation.per.as_option()),
+        )
     } else if expectation.least {
-        call("least", vec![expression(&expectation.value)], Vec::new())
+        call(
+            "least",
+            vec![expression(&expectation.value)],
+            reduced_over(expectation.over.as_option(), expectation.per.as_option()),
+        )
     } else if expectation.peak_to_peak {
         call(
             "peak_to_peak",
             vec![expression(&expectation.value)],
-            Vec::new(),
+            reduced_over(expectation.over.as_option(), expectation.per.as_option()),
         )
     } else {
         expression(&expectation.value)

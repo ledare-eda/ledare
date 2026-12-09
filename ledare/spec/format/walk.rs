@@ -11,8 +11,8 @@
 use buffa::{MessageField, ProtoBox};
 
 use crate::model::{
-    Axis, Bench, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis,
-    element, expectation, formula, label, measure, source, wire_step,
+    Axis, AxisNames, Bench, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec,
+    argument, axis, element, expectation, formula, label, measure, source, wire_step,
 };
 
 fn unplace<P: ProtoBox<Place>>(place: &mut MessageField<Place, P>) {
@@ -38,6 +38,15 @@ impl Walk<'_> {
     fn reference<P: ProtoBox<Reference>>(&mut self, reference: &mut MessageField<Reference, P>) {
         if let Some(reference) = reference.as_option_mut() {
             unplace(&mut reference.place);
+        }
+    }
+
+    fn axis_names<P: ProtoBox<AxisNames>>(&mut self, axes: &mut MessageField<AxisNames, P>) {
+        if let Some(axes) = axes.as_option_mut() {
+            self.reference(&mut axes.formula);
+            for name in &mut axes.names {
+                unplace(&mut name.place);
+            }
         }
     }
 
@@ -114,6 +123,11 @@ impl Walk<'_> {
                     for entry in &mut keyed.entries {
                         unplace(&mut entry.place);
                         self.field(&mut entry.value);
+                    }
+                }
+                Some(formula::Value::Axes(axes)) => {
+                    for name in &mut axes.names {
+                        unplace(&mut name.place);
                     }
                 }
                 None => {}
@@ -278,6 +292,8 @@ impl Walk<'_> {
             for derived in &mut test.derived {
                 unplace(&mut derived.place);
                 self.field(&mut derived.value);
+                self.axis_names(&mut derived.over);
+                self.axis_names(&mut derived.per);
             }
             if let Some(after) = test.after_layout.as_option_mut() {
                 unplace(&mut after.place);
@@ -294,6 +310,8 @@ impl Walk<'_> {
             for expected in &mut test.expectations {
                 unplace(&mut expected.place);
                 self.reference(&mut expected.holds);
+                self.axis_names(&mut expected.over);
+                self.axis_names(&mut expected.per);
                 self.field(&mut expected.value);
                 for entry in &mut expected.entries {
                     unplace(&mut entry.place);

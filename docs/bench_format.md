@@ -217,6 +217,10 @@ spec(
   as at a table's cases. Nothing else reads it: no expression outside a value
   across a collection, no field of it, `swings["clk"]`, no other formula, and no
   bench, which has no expectations.
+- A spec's formula may be a list of axes' names,
+  `kept = ["corner", "temperature"]`, which a reduction over a test's
+  conditions' `over` and `per` alone read by its bare name, `per = kept`
+  ([A spec](#a-spec)): no expression and no bench reads one.
 - Where a number is written in place, an axis's values, `pvt(...)`'s and
   `samples`, no formula stands, as no expression does.
 - A formula is bound once, a bench's apart from its fixtures, reads neither
@@ -856,8 +860,10 @@ spec(
   `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
   functional check of a bool of a measure's result or every one across a
   collection, `is_true(worst(cycles.cycles.decided), ...)` (never a derived
-  value), of no limit, each with its `label`, and, where its limit holds a
-  guideline of the PDK's, the guideline by its name in `ledare.Holds`,
+  value), of no limit, each with its `label`, of ASCII letters, digits, `_` and
+  `-`, with `{}` where `each(...)`'s key stands, once, in its label alone, as
+  the selectors and the view's row ids name a line by it, and, where its limit
+  holds a guideline of the PDK's, the guideline by its name in `ledare.Holds`,
   `holds = "RESISTOR_SIZE"`: resistors' size by a spread of Monte Carlo samples,
   `sigma`, a supply's wiring by a drop in V. A value reads a measure's result by
   its fields, `loop.phase_margin`, and a map by its key,
@@ -941,6 +947,50 @@ spec(
   `Measurement.collection_reduction` unset.) A formula's dict by key weighs each
   element by its own key's value, `sum(abs(layout().coupling["inp"]) * swings)`
   ([Formulas](#formulas)).
+- A reduction over the test's conditions is `greatest(...)`, `least(...)` or
+  `peak_to_peak(...)` with `over`, the axes of the conditions that it collapses,
+  and `per`, those that it keeps, left out where it keeps none, as an
+  expectation's or a derived value's whole value:
+  `peak_to_peak(op.currents["VDD"], over = "temperature", per = ["corner", "supply"])`
+  is, at each corner and supply, the spread over the temperatures. The
+  conditions alike in every axis of `per` form a group, which gives one value.
+  Its argument is a figure at each condition: it crosses no collection, which a
+  derived value reduces first,
+  `kick := greatest(abs(run.comparisons[1:].kickback))`, and reads no statistic
+  of Monte Carlo samples or of the gradients' cases. The axes are the
+  condition's own, `corner`, `passive_corner`, `temperature` and `supply`, which
+  a test's conditions have where any of their products states one, a product
+  that states none being at its nominal value; and the block's own, a
+  `sweep(...)`'s name or a `points(...)` table's, never a column, which they
+  have where every product sweeps it, so that a test in which only some products
+  sweep one holds no reduction over conditions. `over` and `per` name each axis
+  that the argument varies over once, in one of them, and no other: a measure's
+  figure varies over every axis of its test's conditions; a read of the
+  condition over its axis, where the test has it, `condition().vdd` and
+  `condition().supply_scale` the supply, `condition().temperature` the
+  temperature and `condition()["iin"]` its axis; a formula over what it reads;
+  and a derived value that a reduction over conditions gave over the axes of its
+  `per`. So a test that later sweeps another axis that the argument varies over,
+  as a measure's figure varies over every axis, makes the reduction an error
+  until a list names it, a choice in the spec's text; a reduction of what
+  doesn't vary over the new axis, as of `condition().temperature` beside an
+  added supply, stays as it was. Each list is an axis's name, `"temperature"`, a
+  list of them, `["corner", "supply"]`, or a spec's formula of a list of axes'
+  names by its name ([Formulas](#formulas)). `sum(...)` takes neither, as a sum
+  over conditions is refused. What reads a reduction's result reads nothing that
+  varies over an axis that it collapsed, itself or through a formula or a
+  derived value: a derived value's operands, and an expectation's value and its
+  bounds together, so that `at_most(spread, condition().vdd * ...)` of a spread
+  over the supply is refused, and a bound may read a spread as a value may.
+  `greatest` and `least` give their argument's unit and `peak_to_peak` its
+  differences', and the label names no key. Where the check is planned, before
+  anything simulates, the groups are of the conditions as they resolve, a supply
+  above the PDK's cap at the cap: two values equal in one unit are one point,
+  and a table of points' row is one by its columns' values. Every group covers
+  the same points of the collapsed axes, by their values, not their count, and
+  at least two, so that a spread over unlike sets is a test of its own each; and
+  a test whose resolved conditions hold one point twice holds no reduction over
+  conditions.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each
@@ -1069,8 +1119,11 @@ spec(
 ```
 
 - The name is a string, named as a test is, and none of the condition's own,
-  conditions.py's (`corner`, `temperature_c`, `supply_scale`, `sample`, ...) and
-  its fields that `condition()` reads (`vdd`, `temperature`).
+  conditions.py's (`corner`, `temperature_c`, `supply_scale`, `sample`, ...),
+  its fields that `condition()` reads (`vdd`, `temperature`), and `supply`, the
+  condition's own axis that a reduction over conditions names (`over`, `per`),
+  which a sweep can't name: a spec that sweeps an axis named `supply` is
+  refused.
 - Its values are quantities written in place, `q("5e-6 A")`, a fraction or an
   index in `1`, `q("0.5 1")`, `q("-1 1")`; never a number, a name or a computed
   value. A report records each in its own unit, as written, `iin=5e-06 A`, and
@@ -1146,10 +1199,11 @@ and `after` are). A report records each column of the row in `Condition.swept`
 in its written unit, with no record of the table's axis name.
 
 - The axis's name and each column's name follow the same naming rules as
-  `sweep(...)`: named as a test is, and none of the condition's own. `columns`
-  lists at least one distinct column name, and `rows` lists at least one row,
-  each with one written quantity (`q(...)`) per column. `points(...)` takes no
-  `doc`.
+  `sweep(...)`: named as a test is, and none of the condition's own, but a
+  column may be named `supply`, which names an axis alone, as `over` and `per`
+  read a table by its axis's name, never by a column. `columns` lists at least
+  one distinct column name, and `rows` lists at least one row, each with one
+  written quantity (`q(...)`) per column. `points(...)` takes no `doc`.
 - A column is read, and the axis's name is not: `condition()["transition"]` is
   refused, naming the table's columns, and a column may not share a `points`
   axis's name.

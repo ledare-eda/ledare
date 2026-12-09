@@ -20,13 +20,13 @@ use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
-    Activity, AfterLayout, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions,
-    Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions,
-    Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed,
-    Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow,
-    Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep,
-    Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula,
-    label, measure, source, wire_step,
+    Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
+    Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
+    Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
+    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place,
+    PointRow, Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
+    Sweep, Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation,
+    formula, label, measure, source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -566,14 +566,14 @@ fn strings_print_as_json_writes_them() {
         quote("a\"b\\c\nd\r\t\u{8}\u{c}\u{1}\u{1f}é😀'\u{7f}"),
         "\"a\\\"b\\\\c\\nd\\r\\t\\b\\f\\u0001\\u001fé😀'\u{7f}\""
     );
-    // A doc, a net and a label, each read from a string of escapes in
-    // single quotes, print in double quotes with JSON's escapes alone.
+    // A doc and a label, each read from a string of escapes in single
+    // quotes, print in double quotes with JSON's escapes alone.
     let spec = spec_expecting(
-        r#"at_most(q("1 V"), q("1 V"), label = '\x41é\'"\\', doc = 'it\'s "q" \\ \n\t\x01 é 😀')"#,
+        r#"at_most(q("1 V"), q("1 V"), label = '\x41b\x2d', doc = 'it\'s "q" \\ \n\t\x01 é 😀')"#,
     );
     let text = round_trips_spec(&read_spec(&spec).expect("reads"));
     assert!(
-        text.contains(r#"label = "Aé'\"\\""#),
+        text.contains(r#"label = "Ab-""#),
         "the label prints in JSON's escapes:\n{text}"
     );
     assert!(
@@ -1512,6 +1512,20 @@ impl Maker {
                 } else {
                     value
                 };
+                // And after it, now and then a list of axes' names in place
+                // of its value, a spec's, and rarely a bench's, which its
+                // structure refuses, as it refuses one of none.
+                let value = if !matches!(value, formula::Value::Conditions(_))
+                    && self.chance(if conditions { 10 } else { 0 })
+                {
+                    let count = if self.chance(2) { 0 } else { self.below(3) + 1 };
+                    formula::Value::Axes(Box::new(Names {
+                        names: (0..count).map(|_| self.axis_name()).collect(),
+                        ..Default::default()
+                    }))
+                } else {
+                    value
+                };
                 Formula {
                     name,
                     place: self.place(),
@@ -1937,6 +1951,71 @@ impl Maker {
         }
     }
 
+    /// An axis's name of a reduction over conditions: of the condition's
+    /// own, or of the block's, as the models' sweeps name them.
+    fn axis_name(&mut self) -> Reference {
+        let name = self
+            .random
+            .pick(&[
+                "corner",
+                "passive_corner",
+                "temperature",
+                "supply",
+                "case",
+                "input",
+            ])
+            .to_string();
+        self.reference(name)
+    }
+
+    /// The axes' names of a reduction over conditions' `over` or `per`: one
+    /// or several written in place, now and then a formula's name, of
+    /// `formulas`, and rarely none, which the structure refuses.
+    fn axis_names(&mut self, formulas: &[String]) -> AxisNames {
+        if !formulas.is_empty() && self.chance(20) {
+            let name = self.random.pick(formulas).clone();
+            return AxisNames {
+                formula: self.reference(name).into(),
+                ..Default::default()
+            };
+        }
+        let count = if self.chance(2) { 0 } else { self.below(3) + 1 };
+        AxisNames {
+            names: (0..count).map(|_| self.axis_name()).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Of a reduction, where `reduced`, now and then its `over` and then
+    /// now and then its `per`; and where `misused`, rarely of no
+    /// reduction, or `per` alone, which the structure refuses.
+    fn over_per(
+        &mut self,
+        reduced: bool,
+        misused: bool,
+        formulas: &[String],
+    ) -> (Option<AxisNames>, Option<AxisNames>) {
+        if !reduced {
+            // Rarely, of no reduction, `over` or `per` alone.
+            if !(misused && self.chance(1)) {
+                return (None, None);
+            }
+            let names = self.axis_names(formulas);
+            return if self.chance(50) {
+                (Some(names), None)
+            } else {
+                (None, Some(names))
+            };
+        }
+        let over = self.chance(40).then(|| self.axis_names(formulas));
+        let per = if over.is_some() && self.chance(50) {
+            Some(self.axis_names(formulas))
+        } else {
+            None
+        };
+        (over, per)
+    }
+
     fn test(&mut self, names: &mut Vec<String>, formulas: &[String]) -> Test {
         let count = self.below(4);
         let conditions = self.axes(count, formulas);
@@ -2004,7 +2083,19 @@ impl Maker {
                 } else {
                     MessageField::none()
                 };
-                let label = self.words();
+                // Of the words drawn, the characters that a label may hold
+                // (`names::label_refusal`), so that the draws are as they
+                // were.
+                let label: String = self
+                    .words()
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                    .collect();
+                let label = if label.is_empty() {
+                    "x".to_string()
+                } else {
+                    label
+                };
                 let place = self.place();
                 let value = self.expression(true);
                 let doc = self.doc();
@@ -2072,6 +2163,9 @@ impl Maker {
                 } else {
                     (false, false, false)
                 };
+                // And after them, of a reduction, now and then one over the
+                // test's conditions, its over and, now and then, its per.
+                let (over, per) = self.over_per(greatest || least || peak_to_peak, true, formulas);
                 Expectation {
                     label,
                     place,
@@ -2089,6 +2183,8 @@ impl Maker {
                     greatest,
                     least,
                     peak_to_peak,
+                    over: over.into(),
+                    per: per.into(),
                     entries,
                     ..Default::default()
                 }
@@ -2135,14 +2231,21 @@ impl Maker {
                     } else {
                         (false, false, false, false)
                     };
+                    let name = self.name(&mut derived_names, &[]);
+                    let place = self.place();
+                    let value = self.expression(true).into();
+                    let (over, per) =
+                        self.over_per(greatest || least || peak_to_peak, false, formulas);
                     Derived {
-                        name: self.name(&mut derived_names, &[]),
-                        place: self.place(),
-                        value: self.expression(true).into(),
+                        name,
+                        place,
+                        value,
                         sum,
                         greatest,
                         least,
                         peak_to_peak,
+                        over: over.into(),
+                        per: per.into(),
                         ..Default::default()
                     }
                 })
@@ -2269,6 +2372,9 @@ fn models_made_at_random_print_and_read_back() {
     // key, and those whose formulas the printer parenthesizes; of the
     // texts, those refused as a formula's charge as the format writes it.
     let (mut with_formulas, mut with_conditions, mut with_keyed) = (0, 0, 0);
+    let mut with_axes = 0;
+    // Of the specs taken, those with a reduction over conditions.
+    let mut over_conditions = 0;
     let (mut parenthesized, mut charged) = (0, 0);
     // Of the specs taken, those that sweep an axis of the block's own, or
     // state a table of points.
@@ -2296,6 +2402,8 @@ fn models_made_at_random_print_and_read_back() {
                     .flatten()
                     .any(|found| matches!(found.kind, Some(axis::Kind::Points(_)))),
             );
+            over_conditions +=
+                usize::from(spec.tests.iter().any(crate::axes::reduces_over_conditions));
         }
         for (held, formulas, printed) in [
             (bench_taken, &bench.formulas, print_bench(&bench)),
@@ -2312,6 +2420,11 @@ fn models_made_at_random_print_and_read_back() {
                     formulas
                         .iter()
                         .any(|f| matches!(f.value, Some(formula::Value::Keyed(_)))),
+                );
+                with_axes += usize::from(
+                    formulas
+                        .iter()
+                        .any(|f| matches!(f.value, Some(formula::Value::Axes(_)))),
                 );
                 parenthesized += usize::from(printed.contains(" = (\n"));
             }
@@ -2373,9 +2486,9 @@ fn models_made_at_random_print_and_read_back() {
     assert_eq!(missed, Vec::<String>::new(), "fields that no model set");
     // Prose of every kind, which the models taken print in both forms: at
     // this seed, of 1200 strings, 622 wrap-safe and 49 to 87 of each other
-    // kind; of the models taken, 201 blocks, 73 of paragraphs, and 204
+    // kind; of the models taken, 216 blocks, 73 of paragraphs, and 166
     // wrap-safe strings that fit on their line, and of those that aren't
-    // wrap-safe, each on one line, 177 past it and 225 within it; and 342
+    // wrap-safe, each on one line, 156 past it and 226 within it; and 311
     // texts as written, of untidy blocks, formatted.
     let kinds: Vec<(&str, usize)> = PROSE_KINDS
         .iter()
@@ -2395,7 +2508,7 @@ fn models_made_at_random_print_and_read_back() {
     );
     // Formulas are taken, of values, of conditions and of dicts by key,
     // broken in their parentheses, and refused at the guard's charge that
-    // the parentheses raise: 154, 24, 23 and 13 models, and 18 texts, at
+    // the parentheses raise: 157, 13, 23 and 14 models, and 16 texts, at
     // this seed.
     assert!(
         with_formulas > MODELS / 2
@@ -2404,6 +2517,12 @@ fn models_made_at_random_print_and_read_back() {
             && parenthesized > 5
             && charged > 5,
         "{with_formulas} models taken with formulas, {with_conditions} of conditions, {with_keyed} of dicts by key, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
+    );
+    // Formulas of lists of axes' names, and reductions over conditions, are
+    // taken, which print and read back: 12 and 11 at this seed.
+    assert!(
+        with_axes > 5 && over_conditions > 5,
+        "{with_axes} models taken with a formula of axes' names, {over_conditions} specs with a reduction over conditions"
     );
     // Specs that sweep an axis of the block's own or state a table of points,
     // in any product of their conditions, are taken, which print and read back.
@@ -2414,7 +2533,7 @@ fn models_made_at_random_print_and_read_back() {
     );
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
-    // bound twice: 226 of 400 and 496 of 800 at this seed.
+    // bound twice: 228 of 400 and 508 of 800 at this seed.
     assert!(
         (MODELS..2 * MODELS).contains(&taken),
         "{taken} of {} models taken",

@@ -177,6 +177,9 @@ enum Held {
     /// Conditions, a sum of products, expanded where they expand, and how
     /// many axes they expand to.
     Conditions(Option<(Expanded, usize)>),
+    /// A list of axes' names, which a reduction over conditions' `over` and
+    /// `per` read.
+    Axes(Vec<String>),
     /// Nothing, as a model may leave a formula, which its structure refuses.
     Unset,
 }
@@ -304,6 +307,9 @@ impl Formulas {
                         }
                     }
                 }
+                Some(formula::Value::Axes(axes)) => {
+                    Held::Axes(axes.names.iter().map(|name| name.name.clone()).collect())
+                }
                 None => Held::Unset,
             };
             found.entries.push(Entry {
@@ -377,6 +383,94 @@ impl Formulas {
             }
             _ => None,
         }
+    }
+
+    /// The axes' names of the formula of a list of them named `name`, in
+    /// their written order, where the file binds one (`Held::Axes`).
+    pub fn axes(&self, name: &str) -> Option<Vec<String>> {
+        match &self.entries[self.index(name)?].held {
+            Held::Axes(names) => Some(names.clone()),
+            _ => None,
+        }
+    }
+
+    /// What the formula named `name` reads of the condition, itself or
+    /// through the formulas that it reads, each read as `axes::read` names
+    /// it, an axis of the condition's own or a name that a block's axis
+    /// assigns (`axes::Read`), where a test's conditions reach it: a read in
+    /// a table's case stands where the table's axis is the case's key, as
+    /// the runner reads a case there alone, and a case that no condition
+    /// reaches, under the cases that it stands in, each its table's axis
+    /// and its key in `1`, as `reaches` says, reads nothing (decisions/
+    /// specs.md, "A table of cases chosen by an axis of the block's own is
+    /// a formula, ..."); none where the file binds no formula of a value, a
+    /// table or a dict by key of that name.
+    pub fn condition_reads(
+        &self,
+        name: &str,
+        reaches: &dyn Fn(&[Guard]) -> bool,
+    ) -> BTreeSet<crate::axes::Read> {
+        let mut found = BTreeSet::new();
+        let Some(at) = self.index(name) else {
+            return found;
+        };
+        // Each formula reached, with the cases that it stands in.
+        let mut seen: Vec<(usize, Vec<Guard>)> = Vec::new();
+        let mut stack = vec![(at, Vec::new())];
+        while let Some((next, guards)) = stack.pop() {
+            if seen.iter().any(|(at, held)| *at == next && *held == guards) {
+                continue;
+            }
+            seen.push((next, guards.clone()));
+            let trees: Vec<(&Expr<Location>, Vec<Guard>)> = match &self.entries[next].held {
+                Held::Value { tree, .. } => {
+                    tree.iter().map(|tree| (tree, guards.clone())).collect()
+                }
+                Held::Table { key, cases, .. } => {
+                    let axis = key.as_ref().and_then(table_axis);
+                    let mut trees: Vec<_> = key.iter().map(|tree| (tree, guards.clone())).collect();
+                    for (case, tree) in cases {
+                        let Some(tree) = tree else {
+                            continue;
+                        };
+                        let mut within = guards.clone();
+                        if let Some(axis) = &axis {
+                            match within.iter().find(|(held, _)| held == axis) {
+                                Some((_, key)) if key != case => continue,
+                                Some(_) => {}
+                                None => within.push((axis.clone(), *case)),
+                            }
+                            if !reaches(&within) {
+                                continue;
+                            }
+                        }
+                        trees.push((tree, within));
+                    }
+                    trees
+                }
+                Held::Keyed { entries, .. } => entries
+                    .iter()
+                    .filter_map(|(_, tree)| tree.as_ref())
+                    .map(|tree| (tree, guards.clone()))
+                    .collect(),
+                Held::Conditions(_) | Held::Axes(_) | Held::Unset => Vec::new(),
+            };
+            let above = self.reads(next);
+            for (tree, within) in trees {
+                for (path, _) in names(tree) {
+                    if let Some(read) = crate::axes::read(path) {
+                        found.insert(read);
+                    } else if let Some(index) = path
+                        .first()
+                        .and_then(|root| self.index(root))
+                        .filter(|index| above.contains(index))
+                    {
+                        stack.push((index, within.clone()));
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// Whether the formula of index `at` stands for a literal.
@@ -524,6 +618,14 @@ impl Formulas {
                         ),
                     )));
                 }
+                Held::Axes(_) => {
+                    return Err(Some((
+                        at,
+                        format!(
+                            "{name} is a formula of a list of axes' names, not of conditions: a product of conditions reads formulas of conditions, as pvt = corners() * temperatures(-40, 27, 125)"
+                        ),
+                    )));
+                }
                 Held::Value { .. } | Held::Table { .. } => {
                     return Err(Some((
                         at,
@@ -546,6 +648,21 @@ impl Formulas {
             _ => &[],
         }
     }
+}
+
+/// A case of a table that a read in it stands in: the table's axis, by its
+/// name, and the case's key in `1` (`Formulas::condition_reads`).
+pub type Guard = (String, f64);
+
+/// The axis of the block's own that a table's key, `key`, reads, its
+/// name, `condition()["output_case"]`'s `output_case`.
+fn table_axis(key: &Expr<Location>) -> Option<String> {
+    names(key)
+        .into_iter()
+        .find_map(|(path, _)| match crate::axes::read(path)? {
+            crate::axes::Read::Assigned(name) => Some(name),
+            crate::axes::Read::Own(_) => None,
+        })
 }
 
 /// Why a product of conditions of `count` axes, expanded, is refused.
@@ -680,6 +797,9 @@ impl<'f> Values<'f> {
             }
             Held::Keyed { .. } => {
                 return Err(placed(file, &place, &crate::names::keyed_read(&entry.name)));
+            }
+            Held::Axes(_) => {
+                return Err(placed(file, &place, &crate::names::axes_read(&entry.name)));
             }
             Held::Value { .. } | Held::Table { .. } | Held::Unset => {
                 return Err(placed(
@@ -848,6 +968,24 @@ pub(crate) fn read_in_spec(spec: &Spec) -> BTreeSet<String> {
         for found in axes {
             if let Some(axis::Kind::Formula(name)) = &found.kind {
                 read.insert(name.name.clone());
+            }
+        }
+    }
+    // The formulas of lists of axes' names that reductions over conditions
+    // name as their `over` or `per`.
+    for test in &spec.tests {
+        let named = test
+            .derived
+            .iter()
+            .flat_map(|entry| [&entry.over, &entry.per])
+            .chain(
+                test.expectations
+                    .iter()
+                    .flat_map(|expectation| [&expectation.over, &expectation.per]),
+            );
+        for axes in named {
+            if let Some(formula) = axes.as_option().and_then(|axes| axes.formula.as_option()) {
+                read.insert(formula.name.clone());
             }
         }
     }

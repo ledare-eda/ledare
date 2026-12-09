@@ -37,6 +37,8 @@
 //! - [`figures`] reads each call's extraction by its id;
 //! - [`encode`] writes bounded protobuf messages, failing with the whole
 //!   encoded size rather than panicking past 2 GiB;
+//! - [`groups`] groups a test's resolved conditions by a reduction over
+//!   them, and holds their rules where the plan is made;
 //! - [`evaluation`] evaluates a spec's tests at their conditions through the
 //!   expectation core, each expectation recorded as its measurement;
 //! - [`report`] writes a spec check's report.
@@ -48,6 +50,7 @@
 pub mod encode;
 pub mod evaluation;
 pub mod figures;
+pub mod groups;
 pub mod limit_units;
 pub mod plan;
 pub mod readback;
