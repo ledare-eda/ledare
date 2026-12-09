@@ -216,6 +216,8 @@ pub fn first(
     unreserved(&request.graph, &objects).map_err(refused)?;
     let tech = rules(request)?;
     if !request.graph.sites.is_empty() {
+        let objects = request.objects.clone().unwrap_or_default();
+        unreserved(&request.graph, &objects).map_err(refused)?;
         let checked = sites::checked(&request.graph).map_err(refused)?;
         checked
             .objects_checked(site_object_names(request, None))
@@ -670,6 +672,9 @@ pub fn drawing(
     events: &mut dyn Events,
 ) -> Result<Lowered, Stopped> {
     let decision = &request.decision;
+    let first_objects = request.first.objects.clone().unwrap_or_default();
+    unreserved(&request.first.graph, &first_objects)
+        .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
     // A graph of sites is drawn as the alternatives that the decision chose
     // make it, every value of the decision being of that graph's.
     let materialized: Request;
@@ -1204,6 +1209,8 @@ pub fn needed_room(
     let native = request.placed.native_rows.as_ref();
     let tech = rules(request)?;
     if !request.graph.sites.is_empty() {
+        let objects = request.objects.clone().unwrap_or_default();
+        unreserved(&request.graph, &objects).map_err(refused)?;
         let checked = sites::checked(&request.graph).map_err(refused)?;
         checked
             .objects_checked(site_object_names(request, None))
@@ -1678,6 +1685,17 @@ fn unreserved(graph: &Graph, objects: &Ordered<String, Object>) -> Result<(), St
         .any(|s| s.name == UNHELD)
     {
         return Err(reserved("segment"));
+    }
+    if graph.sites.iter().any(|s| s.name == UNHELD) {
+        return Err(reserved("site"));
+    }
+    if graph
+        .sites
+        .iter()
+        .flat_map(|s| &s.slots)
+        .any(|slot| slot == UNHELD)
+    {
+        return Err(reserved("slot"));
     }
     if objects.iter().any(|(n, _)| n == UNHELD) {
         return Err(reserved("object"));

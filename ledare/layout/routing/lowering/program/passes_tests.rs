@@ -14021,6 +14021,19 @@ mod construction_primitives {
             "{siteless_err:?}"
         );
 
+        let mut unheld_draw = base_draw.clone();
+        graph(unheld_draw.first.get_or_insert_default())
+            .nodes
+            .push(junction("existing geometry", "m1", false));
+        let unheld_asked =
+            messages::drawing_of_message(&unheld_draw).expect("decode unheld drawing");
+        let unheld_err = drawing(&unheld_asked, Limits::DEFAULT, &mut Vec::new())
+            .expect_err("existing geometry node on drawing path rejected");
+        assert!(
+            format!("{unheld_err:?}").contains("node 'existing geometry'"),
+            "{unheld_err:?}"
+        );
+
         let mut site_draw = base_draw;
         site_draw.first = buffa::MessageField::some(site_req);
         site_draw

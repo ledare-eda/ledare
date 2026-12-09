@@ -926,7 +926,7 @@ fn materialized_refuses_choices_that_draw_no_graph() {
 }
 
 #[test]
-fn checked_validates_envelopes_cover_edges_and_disallows_slots_in_same_metals_and_head_pairs() {
+fn checked_validates_envelopes_cover_edges_head_pairs_same_metals_and_unheld() {
     // An alternative's NativeAccess.envelope and CoverEdge.member must name
     // the graph's or the alternative's own items (never unknown or a slot).
     let mut bad_env = one_site();
@@ -969,19 +969,16 @@ fn checked_validates_envelopes_cover_edges_and_disallows_slots_in_same_metals_an
             .contains("cover edge names the slot 's.upper_via'")
     );
 
-    // Slots are also refused in graph.same_metals, graph.head_pairs,
-    // graph.accesses[*].envelope, and graph.copper_groups[*].covers[*].edges.
+    // SameMetal.members live in the schematic device namespace, not the routing
+    // namespace, so a private alternative item or slot sharing a device name
+    // does not conflict with SameMetal.
     let mut in_sm = one_site();
     in_sm.same_metals.push(SameMetal {
         name: "sm".into(),
-        members: vec!["s.upper_via".into()],
+        members: vec!["s.v".into(), "s.upper_via".into()],
         ..Default::default()
     });
-    assert!(
-        checked(&in_sm)
-            .expect_err("slot in same_metals")
-            .contains("graph.same_metals[0] names the slot 's.upper_via'")
-    );
+    checked(&in_sm).expect("SameMetal members are device names");
 
     let mut in_hp = one_site();
     in_hp.head_pairs.push(HeadPairs {
@@ -993,6 +990,40 @@ fn checked_validates_envelopes_cover_edges_and_disallows_slots_in_same_metals_an
         checked(&in_hp)
             .expect_err("slot in head_pairs")
             .contains("graph.head_pairs[0] names the slot 's.upper_via'")
+    );
+
+    // "existing geometry" (`UNHELD`) is reserved across sites, slots, and
+    // private alternative nodes and segments.
+    let mut unheld_site = one_site();
+    unheld_site.sites[0].name = "existing geometry".into();
+    assert!(
+        checked(&unheld_site)
+            .expect_err("site named existing geometry")
+            .contains("site 'existing geometry': the name is the lowering's own")
+    );
+
+    let mut unheld_slot = one_site();
+    unheld_slot.sites[0].slots[0] = "existing geometry".into();
+    assert!(
+        checked(&unheld_slot)
+            .expect_err("slot named existing geometry")
+            .contains("slot 'existing geometry': the name is the lowering's own")
+    );
+
+    let mut unheld_node = one_site();
+    unheld_node.sites[0].alternatives[0].nodes[0] = via("existing geometry", None);
+    assert!(
+        checked(&unheld_node)
+            .expect_err("alt node named existing geometry")
+            .contains("node 'existing geometry': the name is the lowering's own")
+    );
+
+    let mut unheld_seg = one_site();
+    unheld_seg.sites[0].alternatives[0].segments[0].name = "existing geometry".into();
+    assert!(
+        checked(&unheld_seg)
+            .expect_err("alt segment named existing geometry")
+            .contains("segment 'existing geometry': the name is the lowering's own")
     );
 }
 

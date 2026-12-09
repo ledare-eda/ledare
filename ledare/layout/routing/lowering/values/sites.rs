@@ -98,6 +98,26 @@ fn own_names(alternative: &Alternative) -> impl Iterator<Item = (&'static str, &
         )
 }
 
+/// The lowering's own name for shapes drawn before the routing that no placed
+/// object holds (`graph_order::UNHELD`), refused on sites, slots, and
+/// alternative nodes and segments so a site or slot can never shadow or
+/// retarget `Sided.other = "existing geometry"` or the proxy's unaliased
+/// reserved sentinel.
+const UNHELD: &str = "existing geometry";
+
+/// Refuse `name` when it equals `UNHELD`.
+fn unreserved(kind: &str, name: &str) -> Result<(), String> {
+    if name == UNHELD {
+        Err(format!(
+            "{kind} {}: the name is the lowering's own, for the shapes drawn before the routing \
+             that no object holds; name it otherwise",
+            quoted(UNHELD)
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 /// `name`, refused where it is empty or starts with `$`, the lowering's own
 /// names' mark, in the words of `what`.
 fn plain(name: &str, what: &dyn Fn() -> String) -> Result<(), String> {
@@ -145,6 +165,7 @@ pub fn checked(graph: &Graph) -> Result<Sites<'_>, String> {
     for (i, site) in graph.sites.iter().enumerate() {
         let field = || format!("graph.sites[{i}]");
         plain(&site.name, &|| format!("{}: a site", field()))?;
+        unreserved("site", &site.name)?;
         if !taken.insert(site.name.as_str()) || index.insert(site.name.as_str(), i).is_some() {
             return Err(format!(
                 "{}: the site {} is named as another site, node or segment is",
@@ -154,6 +175,7 @@ pub fn checked(graph: &Graph) -> Result<Sites<'_>, String> {
         }
         for slot in &site.slots {
             plain(slot, &|| format!("site {}: a slot", quoted(&site.name)))?;
+            unreserved("slot", slot)?;
             if !taken.insert(slot.as_str()) || slots.insert(slot.as_str(), i).is_some() {
                 return Err(format!(
                     "site {}: its slot {} is named as another slot, site, node or segment is",
@@ -211,6 +233,9 @@ pub fn checked(graph: &Graph) -> Result<Sites<'_>, String> {
             }
             for (kind, name) in own_names(alternative) {
                 plain(name, &|| format!("{}: a {kind}", of()))?;
+                if matches!(kind, "node" | "segment") {
+                    unreserved(kind, name)?;
+                }
                 let fresh = match kind {
                     "node" | "segment" => taken.insert(name),
                     "access" => accesses.insert(name),
@@ -463,11 +488,6 @@ fn base_refs_checked(
             )
         {
             refused(format!("graph.copper_groups[{i}]"), named)?;
-        }
-    }
-    for (i, m) in graph.same_metals.iter().enumerate() {
-        for named in &m.members {
-            refused(format!("graph.same_metals[{i}]"), named)?;
         }
     }
     for (i, h) in graph.head_pairs.iter().enumerate() {
