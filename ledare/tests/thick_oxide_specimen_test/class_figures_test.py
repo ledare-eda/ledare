@@ -30,12 +30,19 @@ The sign-off report records a check that holds a figure by its worst item
 where none falls short, and a rule's check, the device sizes', by what falls
 short alone (decisions/signoff.md, "A sign-off report's findings are flat,
 ..."), so the report of this specimen, which falls short of neither, names
-one device of the tap distance and none of the device sizes. The witness
-run holds every device to them: the build's own sign-off program, on the
-specimen's own cells and circuit, with the descriptor's tap distances a
-thousandth of the PDK's and bins that hold no finger of the specimen's, so
-that each device's finding records the figure, scaled, and the cell's bins
-that hold it.
+one device of the tap distance and none of the device sizes. Likewise, pure
+MOSFET gates carry no DC current in the specimen's own operating points, so
+its narrow-poly report records no measured net. Witness runs of the build's
+own programs on the specimen's own cells and circuit exercise every device
+and frame directly:
+- scaled tap distances (a thousandth of the PDK's) so every device reports
+  its class's tap-distance rule;
+- two selective model-bin runs (one rejecting only `thick_oxide` cells and
+  one rejecting only `core` cells) so any `thick_oxide` -> `core` bin
+  fallback fails;
+- a narrow-poly run with DC gate current through a core poly run (`en`,
+  outside Dualgate) and a thick-oxide poly run (`enb`, inside Dualgate),
+  verifying both frames are measured against the same 0.36 um limit.
 
 Usage: class_figures_test.py, with the files that its target gives in the
 environment.
@@ -48,7 +55,7 @@ import os
 import subprocess
 import tempfile
 import unittest
-from collections.abc import Iterable
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,7 +65,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import estimates_pb2, model_bins_pb2, pdk_pb2
-from ledare.signoff import report_pb2
+from ledare.signoff import readings_pb2, report_pb2
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2
 from ledare.signoff.poly_currents import poly_currents_report_pb2
 from ledare.signoff.voltages import voltages_report_pb2
@@ -79,6 +86,9 @@ GATE_AND_CHANNEL = {
     "V_GB": "gate_body",
     "V_DS": "drain_source",
 }
+JUNCTION_FORWARD = {"forward V_SB", "forward V_DB"}
+JUNCTION_REVERSE = {"reverse V_SB", "reverse V_DB"}
+VOLTAGE_QUANTITIES = set(GATE_AND_CHANNEL) | JUNCTION_FORWARD | JUNCTION_REVERSE
 
 
 def _runfile(path: str) -> Path:
@@ -164,7 +174,9 @@ class ClassFiguresTest(unittest.TestCase):
     estimates: dict[str, estimates_pb2.PdkEstimate]
     mosfets: dict[str, _Mosfet]
     signoff: report_pb2.SignoffReport
-    witness: report_pb2.SignoffReport
+    witness_thick: report_pb2.SignoffReport
+    witness_core: report_pb2.SignoffReport
+    narrow_poly_witness: poly_currents_report_pb2.PolyCurrentsReport
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -177,7 +189,11 @@ class ClassFiguresTest(unittest.TestCase):
         cls.signoff = report_pb2.SignoffReport.FromString(
             _among("REPORTS", "pass_gate_gf180mcuD_signoff_report.binpb").read_bytes()
         )
-        cls.witness = _witness()
+        thick_cells = {m.cell for m in cls.mosfets.values() if m.device_class == THICK}
+        core_cells = {m.cell for m in cls.mosfets.values() if m.device_class == CORE}
+        cls.witness_thick = _witness(reject_cells=thick_cells, scale_taps=True)
+        cls.witness_core = _witness(reject_cells=core_cells, scale_taps=False)
+        cls.narrow_poly_witness = _narrow_poly_witness()
 
     # The specimen and the PDK's classes.
 
@@ -236,30 +252,45 @@ class ClassFiguresTest(unittest.TestCase):
         )
         self.assertEqual("", report.error)
         self.assertEqual("", report.unchecked)
-        held: dict[str, set[str]] = {}
-        for finding in list(report.terminals) + list(report.transients):
-            m = self.mosfets[finding.device]
-            self.assertEqual(m.device_class, finding.device_class, finding.item)
-            held.setdefault(m.name, set()).add(finding.quantity)
-            if finding.quantity in GATE_AND_CHANNEL:
-                figure = self._gate_and_channel(
-                    m.device_class, m.polarity, finding.quantity
+        # Every device's eight quantities, independently in both phases (DC
+        # operating points and transient activity).
+        for phase, findings in (
+            ("terminals", list(report.terminals)),
+            ("transients", list(report.transients)),
+        ):
+            held: dict[str, set[str]] = {}
+            for finding in findings:
+                m = self.mosfets[finding.device]
+                self.assertEqual(
+                    m.device_class, finding.device_class, (phase, finding.item)
                 )
-                self.assertEqual(figure, finding.limit_v, finding.item)
-            elif finding.quantity.startswith("forward "):
-                figure = self._forward_bias(m.device_class, m.polarity)
-                self.assertEqual(figure, finding.limit_v, finding.item)
-                self.assertEqual("estimated_forward_bias", finding.estimate)
-            else:
-                # A junction's reverse bias, of which the manual gives no
-                # figure for either class.
-                self.assertTrue(finding.quantity.startswith("reverse "), finding.item)
-                self.assertNotEqual("", finding.unchecked, finding.item)
-        # Every device's gate and channel, at the DC state and over the
-        # activity.
-        for name, quantities in held.items():
-            self.assertLessEqual(set(GATE_AND_CHANNEL), quantities, name)
-        self.assertEqual(set(self.mosfets), set(held))
+                seen = held.setdefault(m.name, set())
+                self.assertNotIn(finding.quantity, seen, (phase, finding.item))
+                seen.add(finding.quantity)
+                if finding.quantity in GATE_AND_CHANNEL:
+                    figure = self._gate_and_channel(
+                        m.device_class, m.polarity, finding.quantity
+                    )
+                    self.assertEqual(figure, finding.limit_v, (phase, finding.item))
+                    self.assertEqual("", finding.unchecked, (phase, finding.item))
+                elif finding.quantity in JUNCTION_FORWARD:
+                    figure = self._forward_bias(m.device_class, m.polarity)
+                    self.assertEqual(figure, finding.limit_v, (phase, finding.item))
+                    self.assertEqual(
+                        "estimated_forward_bias",
+                        finding.estimate,
+                        (phase, finding.item),
+                    )
+                    self.assertEqual("", finding.unchecked, (phase, finding.item))
+                elif finding.quantity in JUNCTION_REVERSE:
+                    # A junction's reverse bias, of which the manual gives no
+                    # figure for either class.
+                    self.assertNotEqual("", finding.unchecked, (phase, finding.item))
+                else:
+                    self.fail(f"{phase}: unexpected quantity {finding.quantity!r}")
+            self.assertEqual(set(self.mosfets), set(held), phase)
+            for name, quantities in held.items():
+                self.assertEqual(VOLTAGE_QUANTITIES, quantities, (phase, name))
         # The 6 V figures are not the 3.3 V ones, polarity by polarity.
         for polarity in ("nmos", "pmos"):
             for quantity in GATE_AND_CHANNEL:
@@ -317,7 +348,9 @@ class ClassFiguresTest(unittest.TestCase):
         self.assertFalse(worst.HasField("well_space_um"))
         self.assertLessEqual(worst.ratio, 1.0)
         # The witness run: every device, each by its class's rules.
-        found = {f.item: f for f in self.witness.findings if f.hazard == "tap_distance"}
+        found = {
+            f.item: f for f in self.witness_thick.findings if f.hazard == "tap_distance"
+        }
         self.assertEqual(set(self.mosfets), set(found))
         core_nm: set[int] = set()
         for name, finding in found.items():
@@ -358,19 +391,31 @@ class ClassFiguresTest(unittest.TestCase):
         )
         for m in self.mosfets.values():
             self.assertTrue(holds(m.cell, m), m.name)
-        # A core device's least length is in no bin of a 6 V cell's, so that
-        # a core device held to its 6 V counterpart's bins would have been a
-        # finding.
+        # A core device's least length is in no bin of a 6 V cell's, while
+        # the 6 V fingers also fit inside the core cells' bins — so a witness
+        # that rejects every cell at once could miss a thick_oxide -> core
+        # fallback in bin containment.
         for m in self._of(CORE):
             counterpart = getattr(self._class(THICK), m.polarity).cell
             self.assertFalse(holds(counterpart, m), m.name)
-        # The witness run, whose bins hold none of the fingers: each device's
-        # finding names the cell whose bins held it, its own class's.
-        found = {f.item: f for f in self.witness.findings if f.hazard == "device_sizes"}
-        self.assertEqual(set(self.mosfets), set(found))
-        for name, finding in found.items():
-            cell = self.mosfets[name].cell
-            self.assertIn(f"in no bin of {cell}'s models", finding.context, name)
+        for m in self._of(THICK):
+            counterpart = getattr(self._class(CORE), m.polarity).cell
+            self.assertTrue(holds(counterpart, m), m.name)
+        # Two selective witness runs: rejecting only thick_oxide cells fails
+        # only thick_oxide devices, and rejecting only core cells fails only
+        # core devices, each naming its own class's cell.
+        for label, report, expected_class in (
+            ("reject_thick", self.witness_thick, THICK),
+            ("reject_core", self.witness_core, CORE),
+        ):
+            found = {f.item: f for f in report.findings if f.hazard == "device_sizes"}
+            expected = {m.name for m in self._of(expected_class)}
+            self.assertEqual(expected, set(found), label)
+            for name, finding in found.items():
+                cell = self.mosfets[name].cell
+                self.assertIn(
+                    f"in no bin of {cell}'s models", finding.context, (label, name)
+                )
 
     # Hot carriers.
 
@@ -512,8 +557,9 @@ class ClassFiguresTest(unittest.TestCase):
         multiple = estimate.signoff.narrow_poly.limits.figure.least_width_multiple
         self.assertEqual(2, multiple)
         self.assertIn("estimated_narrow_poly", [e.estimate for e in report.estimated])
-        for net in report.nets:
-            self.assertAlmostEqual(multiple * report.least_um, net.limit, 9, net.item)
+        shared_limit_um = multiple * report.least_um
+        marked_limit_um = multiple * marked.min_width_nm / 1000
+        self.assertGreater(marked_limit_um, shared_limit_um)
         # The cell's poly, which the check counts whole, both frames' gates:
         # under the Dualgate band and outside it.
         library = cell_pb2.Library.FromString(_file("CELLS").read_bytes())
@@ -526,6 +572,46 @@ class ClassFiguresTest(unittest.TestCase):
         inside = [r for r in polys if _within(r, band)]
         self.assertTrue(inside)
         self.assertTrue(len(inside) < len(polys))
+        # The specimen's own operating points carry no DC gate current, so
+        # its report measures no net; the witness run puts DC gate current
+        # through a core poly run (`en`, outside Dualgate) and a thick-oxide
+        # poly run (`enb`, inside Dualgate) on the specimen's real cells.
+        witness = self.narrow_poly_witness
+        self.assertEqual("", witness.error)
+        self.assertEqual("", witness.unchecked)
+        self.assertEqual(report.least_um, witness.least_um)
+        self.assertEqual(len(polys), witness.poly_shapes)
+        nets = {n.item: n for n in witness.nets}
+        self.assertEqual({"en", "enb"}, set(nets))
+        for name, net in nets.items():
+            self.assertAlmostEqual(shared_limit_um, net.limit, 9, name)
+            self.assertTrue(net.runs, name)
+            critical = [r for r in net.runs if r.critical]
+            self.assertTrue(critical, name)
+            rects = [rect for r in net.runs for rect in r.local_shapes]
+            self.assertTrue(rects, name)
+            if name == "en":
+                self.assertTrue(
+                    all(not _overlaps(rect, band) for rect in rects),
+                    (name, rects, band),
+                )
+                # Core gate (0.28 um) is narrower than the 0.36 um limit.
+                narrowest = min(r.narrowest_um for r in critical)
+                self.assertLess(narrowest, shared_limit_um, name)
+                self.assertAlmostEqual(shared_limit_um / narrowest, net.ratio, 6, name)
+                self.assertTrue(net.over, name)
+            else:
+                self.assertTrue(
+                    all(_within(rect, band) for rect in rects),
+                    (name, rects, band),
+                )
+                # Thick-oxide gate (0.55 um) stands above the shared 0.36 um
+                # limit (not Dualgate's 2 * 0.20 = 0.40 um), and its ratio
+                # uses 0.36 / 0.55 rather than 0.40 / 0.55.
+                narrowest = min(r.narrowest_um for r in critical)
+                self.assertGreater(narrowest, shared_limit_um, name)
+                self.assertAlmostEqual(shared_limit_um / narrowest, net.ratio, 6, name)
+                self.assertFalse(net.over, name)
 
 
 def _within(inner: cell_pb2.Rect, outer: cell_pb2.Rect) -> bool:
@@ -535,6 +621,10 @@ def _within(inner: cell_pb2.Rect, outer: cell_pb2.Rect) -> bool:
         and inner.x1 <= outer.x1
         and inner.y1 <= outer.y1
     )
+
+
+def _overlaps(a: cell_pb2.Rect, b: cell_pb2.Rect) -> bool:
+    return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
 
 
 def _scaled(descriptor: pdk_pb2.Pdk) -> pdk_pb2.Pdk:
@@ -548,31 +638,41 @@ def _scaled(descriptor: pdk_pb2.Pdk) -> pdk_pb2.Pdk:
     return witness
 
 
-def _holding_none(cells: Iterable[str]) -> model_bins_pb2.ModelBins:
-    """Bins of each of `cells` that hold no finger of the specimen's: one,
-    100 um wide and 50 um long."""
+def _bins_rejecting(
+    bins: model_bins_pb2.ModelBins, reject_cells: Collection[str]
+) -> model_bins_pb2.ModelBins:
+    """Copy of `bins` keeping every cell's real bins except `reject_cells`,
+    which are replaced with one 100 um x 50 um bin holding no specimen
+    finger."""
     witness = model_bins_pb2.ModelBins()
-    for cell in cells:
-        found = witness.cells.add(cell=cell)
-        found.bins.add(
-            min_width_nm=100000,
-            max_width_nm=100001,
-            min_length_nm=50000,
-            max_length_nm=50001,
-        )
+    for cell in bins.cells:
+        if cell.cell in reject_cells:
+            found = witness.cells.add(cell=cell.cell)
+            found.bins.add(
+                min_width_nm=100000,
+                max_width_nm=100001,
+                min_length_nm=50000,
+                max_length_nm=50001,
+            )
+        else:
+            witness.cells.add().CopyFrom(cell)
     return witness
 
 
-def _witness() -> report_pb2.SignoffReport:
+def _witness(
+    *, reject_cells: Collection[str], scale_taps: bool
+) -> report_pb2.SignoffReport:
     """The sign-off program's report of the specimen's cells and circuit by
-    the witness's descriptor and bins."""
+    selective witness bins and optionally scaled tap distances."""
     descriptor = pdk_pb2.Pdk.FromString(_file("DESCRIPTOR").read_bytes())
     bins = model_bins_pb2.ModelBins.FromString(_file("BINS").read_bytes())
     with tempfile.TemporaryDirectory() as directory:
         here = Path(directory)
-        (here / "descriptor.binpb").write_bytes(_scaled(descriptor).SerializeToString())
+        (here / "descriptor.binpb").write_bytes(
+            (_scaled(descriptor) if scale_taps else descriptor).SerializeToString()
+        )
         (here / "bins.binpb").write_bytes(
-            _holding_none(c.cell for c in bins.cells).SerializeToString()
+            _bins_rejecting(bins, reject_cells).SerializeToString()
         )
         subprocess.run(
             [
@@ -588,6 +688,93 @@ def _witness() -> report_pb2.SignoffReport:
             check=True,
         )
         return report_pb2.SignoffReport.FromString((here / "report.binpb").read_bytes())
+
+
+def _narrow_poly_witness() -> poly_currents_report_pb2.PolyCurrentsReport:
+    """Run `narrow_poly_report_program` on the specimen's real cells and
+    circuit with synthetic DC gate currents in both frames: `MN2.g` on `en`
+    (core frame, outside Dualgate) and `MP1.g` on `enb` (thick-oxide frame,
+    inside Dualgate, balanced by `MP2.d`/`MP2.s`)."""
+    circuit = circuit_pb2.Package.FromString(_file("CIRCUIT").read_bytes())
+    condition = "tt, passives typical, 125 \u00b0C, vdd 3.3 V"
+    readings = readings_pb2.PoolReadings(
+        spec=True,
+        kind="narrow_poly",
+        read=True,
+        declared=readings_pb2.PoolReadings.Declared(
+            states=[readings_pb2.PoolReadings.State(name="witness")],
+            no_activity="synthetic DC witness for narrow_poly",
+        ),
+        use=readings_pb2.PoolReadings.Use(
+            temperature_c=125.0,
+            conditions=[
+                readings_pb2.PoolReadings.Condition(
+                    corner="tt",
+                    passive_corner="typical",
+                    temperature_c=125.0,
+                    supply_scale=1.0,
+                    supply_class="core",
+                    vdd=3.3,
+                    described=condition,
+                )
+            ],
+        ),
+        dut=circuit,
+        currents=[
+            readings_pb2.PoolReadings.Reading(
+                state="witness",
+                condition=condition,
+                held=readings_pb2.PoolReadings.Held(
+                    devices=[
+                        readings_pb2.PoolReadings.HeldDevice(
+                            name="MN1",
+                            terminals=["d", "g", "s", "b"],
+                            values=[0.0, 0.0, 0.0, 0.0],
+                        ),
+                        readings_pb2.PoolReadings.HeldDevice(
+                            name="MP1",
+                            terminals=["d", "g", "s", "b"],
+                            values=[0.0, 1e-3, 0.0, 0.0],
+                        ),
+                        readings_pb2.PoolReadings.HeldDevice(
+                            name="MN2",
+                            terminals=["d", "g", "s", "b"],
+                            values=[0.0, 1e-3, 0.0, 0.0],
+                        ),
+                        readings_pb2.PoolReadings.HeldDevice(
+                            name="MP2",
+                            terminals=["d", "g", "s", "b"],
+                            values=[-1e-3, 0.0, 1e-3, 0.0],
+                        ),
+                    ]
+                ),
+            )
+        ],
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        here = Path(directory)
+        readings_path = here / "readings.binpb"
+        report_path = here / "report.binpb"
+        readings_path.write_bytes(readings.SerializeToString(deterministic=True))
+        subprocess.run(
+            [
+                str(_file("NARROW_POLY")),
+                "report",
+                f"--cells={_file('CELLS')}",
+                f"--circuit={_file('CIRCUIT')}",
+                "--pdk=gf180mcuD",
+                f"--descriptor={_file('DESCRIPTOR')}",
+                f"--config={_file('NARROW_POLY_CONFIG')}",
+                "--block=//ledare/tests/thick_oxide_specimen_test:pass_gate",
+                f"--readings={readings_path}",
+                f"--pool-answers={_file('POOL_ANSWERS')}",
+                f"--report={report_path}",
+            ],
+            check=True,
+        )
+        return poly_currents_report_pb2.PolyCurrentsReport.FromString(
+            report_path.read_bytes()
+        )
 
 
 if __name__ == "__main__":

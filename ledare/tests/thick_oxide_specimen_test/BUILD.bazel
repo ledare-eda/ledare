@@ -104,16 +104,17 @@ fixture_block(
 # whose figure varies by class holds its 6 V devices to `thick_oxide`'s
 # figure and its 3.3 V devices to `core`'s, as the PDK package's compiled
 # descriptor and estimates give them, and the narrow poly holds both to its
-# one figure (class_figures_test.py), with a witness run of the sign-off
-# program on the specimen's cells and circuit for the two hazards whose
-# report names no device of a block that falls short of neither. Small: it
-# reads built files and runs the program once, on one cell, in under a
-# second.
+# one figure (class_figures_test.py), with witness runs of the sign-off and
+# narrow-poly programs on the specimen's cells and circuit for the hazards
+# whose built reports emit no failing or current-carrying item. Small: it
+# reads built files and runs the programs on one cell in under a second.
 _GF180 = PDK_TARGETS["gf180mcuD"]
 
 _ESTIMATES = "//pdks/gf180mcuD:gf180mcuD_estimates_all_binpb"
 
 _SIGNOFF = "//ledare/toolbox/signoff/program:signoff"
+
+_NARROW_POLY = "//ledare/toolbox/signoff/poly_currents:narrow_poly_report_program"
 
 py_test(
     name = "class_figures_test",
@@ -126,9 +127,12 @@ py_test(
         ":pass_gate_gf180mcuD_postlayout_report",
         ":pass_gate_gf180mcuD_signoff_reports",
         _ESTIMATES,
+        _GF180.answers["pool"],
         _GF180.descriptor_binpb,
         _GF180.model_bins_binpb,
+        _GF180.narrow_poly_config,
         _GF180.signoff_tool_config,
+        _NARROW_POLY,
         _SIGNOFF,
     ],
     env = {
@@ -139,6 +143,9 @@ py_test(
         "CONFIG": "$(rlocationpath %s)" % _GF180.signoff_tool_config,
         "DESCRIPTOR": "$(rlocationpath %s)" % _GF180.descriptor_binpb,
         "ESTIMATES": "$(rlocationpath %s)" % _ESTIMATES,
+        "NARROW_POLY": "$(rlocationpath %s)" % _NARROW_POLY,
+        "NARROW_POLY_CONFIG": "$(rlocationpath %s)" % _GF180.narrow_poly_config,
+        "POOL_ANSWERS": "$(rlocationpath %s)" % _GF180.answers["pool"],
         "POSTLAYOUT": "$(rlocationpath :pass_gate_gf180mcuD_postlayout_report)",
         "REPORTS": "$(rlocationpaths :pass_gate_gf180mcuD_signoff_reports)",
         "SIGNOFF": "$(rlocationpath %s)" % _SIGNOFF,
@@ -150,6 +157,7 @@ py_test(
         "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
         "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
