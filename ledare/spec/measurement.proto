@@ -157,7 +157,10 @@ message Group {
   // the records that it reads by their positions, an earlier record's or a
   // later one's. Of `at_least(widest, narrowest, ...)`, where both read the
   // two groups of `spread`: widest's, spread's two, then narrowest's, whose
-  // members name spread's two before it.
+  // members name spread's two before it. Of a key of `each({...})`, those
+  // that its value and the bounds read, with those that their members read,
+  // in that order, each member naming its records by their positions among
+  // them: another key's value's are another measurement's.
   repeated ConditionReduction reductions = 3;
   // The expectation that the measurement is of, by its position among its
   // test's expectations, as the spec lists them: a label is no
@@ -207,6 +210,14 @@ message ConditionReduction {
   // other's converts: of `peak_to_peak` another than `unit`, `degC` beside
   // `K` and a level beside `dB`; empty of numbers.
   string member_unit = 12;
+  // Of a reduction of each sample of a population of Monte Carlo samples,
+  // a derived value that a statistic reads, which pairs the samples by
+  // their numbers across the group's conditions: set, and of what a
+  // sample's value gives nothing, neither its value nor its unit, its
+  // members nor their positions, as a sample's value isn't kept
+  // (proposals/spec_reductions.md, "What a report keeps"); the group's
+  // conditions are `Group.conditions`'s.
+  bool each_sample = 13;
 }
 
 // A member of a reduction over conditions: a point of the axes that it

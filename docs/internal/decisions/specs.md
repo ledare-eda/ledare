@@ -3995,18 +3995,20 @@ place; of a value that is a reduction over conditions the reduction stands as
 one operand of its `per`. A reduction's argument is a figure at each condition:
 a path across a collection is refused in words that point to a derived value,
 `kick := greatest(...)`, as an expression holds one reduction; a statistic of
-Monte Carlo samples, itself or through a derived value, is refused until a
-statistic reads a reduction of each sample (step 6), and one of the gradients'
-cases for good. Each refusal stands at the name or the formula that it is about,
-and one that names nothing, an axis named in neither list, at the argument; a
-derived value refused so is read by what reads it as one that didn't check, so
-that one fault is one diagnostic. `supply` joins `names::CONDITION_OWN`, so that
-no axis of a block's, a sweep or a table of points by its name, is named as one
-of the condition's own, which `over` and `per` name; a column of points, which
-they never name, as a table is an axis by its own name alone, takes `supply` as
-it did before (`names::column_refusal`), so that a spec that main read reads the
-same; beside the condition's own supply of `supplies(...)`, `over` and `per`
-name the axis, which the checker resolves before a column of its name, and
+Monte Carlo samples, itself or through a derived value, is refused, as nothing
+reduces an estimate, in words that point to a reduction of each sample in a
+derived value, which a statistic reads ("A statistic reads a derived value of
+each sample, ..."), and one of the gradients' cases for good. Each refusal
+stands at the name or the formula that it is about, and one that names nothing,
+an axis named in neither list, at the argument; a derived value refused so is
+read by what reads it as one that didn't check, so that one fault is one
+diagnostic. `supply` joins `names::CONDITION_OWN`, so that no axis of a block's,
+a sweep or a table of points by its name, is named as one of the condition's
+own, which `over` and `per` name; a column of points, which they never name, as
+a table is an axis by its own name alone, takes `supply` as it did before
+(`names::column_refusal`), so that a spec that main read reads the same; beside
+the condition's own supply of `supplies(...)`, `over` and `per` name the axis,
+which the checker resolves before a column of its name, and
 `condition()["supply"]` reads the column. *Rejected:* `supply` refused of a
 column too (a spec that read its column so would break, for no name that a
 reduction reads); a column named `supply` refused only where a reduction names
@@ -4091,53 +4093,61 @@ reused by its position when read again, so that a member names the records that
 it reads by their positions (`ConditionMember.reads`), an earlier record's or a
 later one's: `[widest, spread, spread, narrowest]` of
 `at_least(widest, narrowest, ...)` where both read the two groups of spread,
-narrowest's members naming spread's two records before it; and its calls follow
-from its conditions' indices; of each, its kind, the derived value that it gave,
-its `over` and `per`, its group's values of `per`, its value and unit, its
-members' unit, and every member, its point of the collapsed axes, each written,
-a nominal one too, the test's conditions that have it, its value, and, where its
-argument is a derived value of a collection's reduction read alone, that
-reduction's record (`CollectionReduction`), which a reading of the derived value
-keeps for it; the positions of the greatest and the least, or of the first that
-is no number. The measurement's condition is its group's first condition's as a
-report records one, but each axis of the test's that the group doesn't keep
-absent and a kept passive corner written, the typical one too
-(`group_condition`), so that of the condition's own axes that the test doesn't
-state it keeps the nominal values, which every condition of the test has. Its
-readers take it: summaries and merges by test and label, but a label of two
-kinds, which they refuse (below); the report's words say a group's measurement
-by its record (`describe_group_condition`), the axes that it keeps and then
-every axis that its reductions collapse, "ss, vdd 1.62 V, over temperature",
-"over input"; `describe_condition`, which an error at a group's condition, of no
-record, is said by in the report's words, the datasheet, the sign-off table and
-reading.py, writes the corner, the temperature and the supply that a condition
-lacks after the rest, and of a collapsed passive corner or axis of the block's
-own nothing, which the error's message names; the datasheet counts a group's
-evaluations as groups, "5 groups", and says what its worst is in a sentence of
-its legend where a row is a group's, and a sweep's table in a sentence of its
-legend where a column is, "'!n': fails at n groups", so that a table of none
-keeps its bytes; the spec test's summary counts them as groups, in its words of
-what it reduces, "at each corner (1 group): ...", beside its line of an
-`after_layout` subset's conditions, and its diagnostics too, "falls short at 1
-of 3 group(s)", "meets its limit at all its 3 group(s)", whose words of a label
-of conditions keep their bytes. A label's evaluations are of one kind, at each
-of its test's conditions or at groups of them: the checker refuses a label that
-an expectation held at conditions and one held at groups share, at the later,
-and keeps one that two of one kind share, so that a label's count is of one noun
-and its line in the view of one kind; of `each(...)` it holds each label that
-its keys give where they are known before a run, the keys of a dict that it
-writes or of a dict by key that it reads, whose keys are the collection's
-(`labels_known`), and of keys that only the measurements know the run refuses a
-label of two kinds before it summarizes it, its test's error and no summary, as
-it refuses one of two units (`summaries::unit_problems`), in every shard's
-report and every merge's. A refusal of either, whose line is its label's,
-records the label, and of one expectation held at groups alone that
-expectation's position (`TestError.label`, `TestError.expectation`), and is made
-again of a merge's measurements, keyed by test and label, its units in their
-sorted order, so that shards that each refused it, merged in any order, say it
-once and alike (`summaries::refuse_mixed_units`). A test's `after_layout` subset
-of its conditions, which the check after layout runs alone ("A test may narrow
-its post-layout conditions ..."), runs each group of each of its reductions over
+narrowest's members naming spread's two records before it; of a key of
+`each({...})`, of the records that the case read, those that its value and the
+bounds read, with those that their members read, in that order, each member's
+reads renumbered among them (`read_by`), as another key's value's are another
+measurement's (proposals/spec_reductions.md, step 6, of the mirror bank's four
+drifts, which each key read alone); a derived value, evaluated once a reading,
+reads again the records that its evaluation read each time that it is read
+(`Reading::read_again`), so that a second key or a bound that reads it from the
+cache keeps them too; and its calls follow from its conditions' indices; of
+each, its kind, the derived value that it gave, its `over` and `per`, its
+group's values of `per`, its value and unit, its members' unit, and every
+member, its point of the collapsed axes, each written, a nominal one too, the
+test's conditions that have it, its value, and, where its argument is a derived
+value of a collection's reduction read alone, that reduction's record
+(`CollectionReduction`), which a reading of the derived value keeps for it; the
+positions of the greatest and the least, or of the first that is no number. The
+measurement's condition is its group's first condition's as a report records
+one, but each axis of the test's that the group doesn't keep absent and a kept
+passive corner written, the typical one too (`group_condition`), so that of the
+condition's own axes that the test doesn't state it keeps the nominal values,
+which every condition of the test has. Its readers take it: summaries and merges
+by test and label, but a label of two kinds, which they refuse (below); the
+report's words say a group's measurement by its record
+(`describe_group_condition`), the axes that it keeps and then every axis that
+its reductions collapse, "ss, vdd 1.62 V, over temperature", "over input";
+`describe_condition`, which an error at a group's condition, of no record, is
+said by in the report's words, the datasheet, the sign-off table and reading.py,
+writes the corner, the temperature and the supply that a condition lacks after
+the rest, and of a collapsed passive corner or axis of the block's own nothing,
+which the error's message names; the datasheet counts a group's evaluations as
+groups, "5 groups", and says what its worst is in a sentence of its legend where
+a row is a group's, and a sweep's table in a sentence of its legend where a
+column is, "'!n': fails at n groups", so that a table of none keeps its bytes;
+the spec test's summary counts them as groups, in its words of what it reduces,
+"at each corner (1 group): ...", beside its line of an `after_layout` subset's
+conditions, and its diagnostics too, "falls short at 1 of 3 group(s)", "meets
+its limit at all its 3 group(s)", whose words of a label of conditions keep
+their bytes. A label's evaluations are of one kind, at each of its test's
+conditions or at groups of them: the checker refuses a label that an expectation
+held at conditions and one held at groups share, at the later, and keeps one
+that two of one kind share, so that a label's count is of one noun and its line
+in the view of one kind; of `each(...)` it holds each label that its keys give
+where they are known before a run, the keys of a dict that it writes or of a
+dict by key that it reads, whose keys are the collection's (`labels_known`), and
+of keys that only the measurements know the run refuses a label of two kinds
+before it summarizes it, its test's error and no summary, as it refuses one of
+two units (`summaries::unit_problems`), in every shard's report and every
+merge's. A refusal of either, whose line is its label's, records the label, and
+of one expectation held at groups alone that expectation's position
+(`TestError.label`, `TestError.expectation`), and is made again of a merge's
+measurements, keyed by test and label, its units in their sorted order, so that
+shards that each refused it, merged in any order, say it once and alike
+(`summaries::refuse_mixed_units`). A test's `after_layout` subset of its
+conditions, which the check after layout runs alone ("A test may narrow its
+post-layout conditions ..."), runs each group of each of its reductions over
 conditions whole or not at all, which the plan holds on both checks, as it holds
 the subset itself, before any solve (`groups::whole_after_layout`): after layout
 a group covers the points that it covers before layout, one claim under its
@@ -4166,6 +4176,67 @@ points' words (a tie and the first value that is no number would be named by
 what no reader sees in the conditions' order); a group's condition with its
 collapsed axes at their first condition's values (a reader would take it for one
 of its test's, as the proposal's "What a report keeps" refuses).
+
+**A statistic reads a derived value of each sample, a reduction over its test's
+conditions of one population of Monte Carlo samples' figure,
+`drift := peak_to_peak(offsets.offset, over = "temperature", per = "corner")`
+read as `3 * sigma(drift)`, its samples paired by their numbers across its
+group's conditions; and the reduction's record keeps its shape, marked as of
+each sample, and nothing of a sample's value (proposals/spec_reductions.md, step
+6).** A sample is one part at every condition, sample k dealing its mismatch
+from k and each device's identity, so each part's own drift over temperature is
+the reduction of its sample's figures, and its spread over the parts the
+statistic of those; the proposal's rule, one reduction an expression and a
+statistic of samples the last, stages the reduction of each sample in a derived
+value. The checker types the argument of a derived value's reduction over
+conditions as each sample's figure where it reads a population of Monte Carlo
+samples (`Checker::sampled`, in `measured`), of one population and no other
+measure of its test, itself or through the derived values that it reads
+(`other_measure`), as the proposal's rule of a reduction's argument reads that
+measure alone, and marks the derived value with its population
+(`DerivedFacts.samples`); a statistic of the Monte Carlo kind alone reads it, as
+its population, beside other such values of that population and of no other
+(`Checker::in_statistic`), and beside nothing that varies over an axis that it
+collapsed, the population's own figures among them, as what reads a reduction's
+result reads; anywhere else it is refused at its name, "drift is a value of each
+Monte Carlo sample of offsets, which an expression reads through a statistic",
+as a population is, and so is an expectation's own value of the reduction, which
+a statistic can't read. A statistic in a reduction's argument is refused for
+good, as nothing reduces an estimate, in words that point to the derived value.
+The runner reads such a statistic at its group case's reading
+(`Reading::statistic`): for each sample number of the population, in a reading
+of that sample (`Reading::sample`), each derived value of each sample that it
+reads, whose reduction reads its members' figures of that sample at their first
+conditions (`name`, `{test}/{index}/{measure}/{sample}`), each group of each
+once a sample (`GroupCase.found`, keyed by the sample too); a reading of no
+sample never evaluates one (`derived_get`). A member that gives no value at a
+sample fails its group, naming its point and the sample, as a member's failure
+does; and so does one whose value is no number or no finite one, which no
+statistic of the samples takes, found among the members before their greatest
+and least are taken, so that an infinity that the extreme would pass over fails
+too, naming its value, its point and the sample, as no record keeps the sample's
+members to name it. Its record (`ConditionReduction.each_sample`) is one a
+group, whichever sample or key read it first (`GroupCase.sampled`): its kind,
+derived value, `over`, `per` and group, and no value, unit, members or their
+positions, as a sample's value isn't kept, its calls following from
+`Group.conditions`; the words say it by the axes that it collapses, "tt, over
+temperature", and `describe_group` "drift, of each sample the peak-to-peak over
+temperature". *Rejected:* no record of the reduction (the measurement's words
+would say "tt" alone, which reads as a condition, and the view's line wouldn't
+say what it reduces); its members' points without values (a member's value
+field, 0, would read as a value, and the proposal keeps no member); a value of
+each sample read by another reduction over conditions, or by a derived value's
+arithmetic (two reductions of each sample, which no requirement asks for, and
+what keeps samples is judged through `sigma` or `mean` alone); the statistic of
+each condition's samples and then the spread of the estimates (the spread of the
+conditions' spreads, not of each part's drift); the samples paired otherwise
+than by their numbers (sample k is one part only at its own number); a reference
+of no samples, a nominal measure's figure, read at each member's condition
+beside the population, directly or through a derived value (the runner could
+read it, but the proposal's argument reads its population alone, and the two
+forms would be held alike only by refusing both); every record that a case of
+`each({...})` read on every key's measurement (a key's line would say the
+reductions of other keys' values, the mirror bank's `outa` all four drifts).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
@@ -4253,14 +4324,16 @@ output's voltage over the supply, which its Python bench gave each sample, where
 OperatingPoint gives the voltage alone. An argument reads one population of the
 statistic's kind and no other measure of its test, at least one figure of it, no
 statistic, and is a quantity, as a statistic's samples are; each refusal stands
-at its name. The statistic of the voltages divided by the supply after it would
-be another double, as a standard deviation's arithmetic doesn't commute with a
-division. *Rejected:* a statistic of a figure alone and the arithmetic after it
-(other figures, in their last bits); a comprehension's syntax,
-`sigma(d.voltages["out"] / condition().vdd for d in dividers)` (a name bound
-inside an expression, which the format's names don't have); a figure that a
-custom type gives (a type for a division, against the proposal's OperatingPoint
-and expressions).
+at its name. A Monte Carlo statistic reads a derived value of each sample of its
+population as it reads the population's figures ("A statistic reads a derived
+value of each sample, ..."). The statistic of the voltages divided by the supply
+after it would be another double, as a standard deviation's arithmetic doesn't
+commute with a division. *Rejected:* a statistic of a figure alone and the
+arithmetic after it (other figures, in their last bits); a comprehension's
+syntax, `sigma(d.voltages["out"] / condition().vdd for d in dividers)` (a name
+bound inside an expression, which the format's names don't have); a figure that
+a custom type gives (a type for a division, against the proposal's
+OperatingPoint and expressions).
 
 **An axis of the block's own is `sweep("iin", q("5e-6 A"), q("20e-6 A"))` among
 a product of conditions, as conditions.py's `sweep` is, its values quantities

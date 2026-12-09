@@ -3443,6 +3443,28 @@ block would then exercise a layout's shield); a spacing instead (nothing on
 sky130A, as little as the shield on gf180mcuD in a larger cell, and the
 StrongARM's picture already exercises `spacing`).
 
+**The bank holds each output's ratio's drift over temperature of each part, a
+test of the matching test's tt conditions alone, whose calls the pool simulates
+once (proposals/spec_reductions.md, step 6).** Its `drift` test measures the
+matching test's instance, 100 Monte Carlo samples at tt and -40, 27 and 125 C,
+derives each output's ratio's spread over the temperatures of each sample, one a
+key of `normalized_ratios`, as a derived value keeps no collection, and holds
+`each` of a dict of their 3-sigma spreads, as the fully differential OTA holds
+its outputs', one group, a measurement a key. Its calls are the matching test's
+at tt again: with it, the four pools' session requests are byte for byte the
+ones without it, so no solver action runs again and the reports gain its
+measurements alone. `max_ratio_drift_3sigma` is a regression ceiling, as no use
+gives the bank a drift budget, whose value and reason its requirement files
+state; like the matching test's, it bounds the population's spread, not each
+part, and its 95 % bound is nominal, as the chi-square bound assumes normal
+samples and a part's range over temperature need not be. *Rejected:* the
+matching test's own conditions (its ff and fs at -40 C would make groups of one
+point, unlike tt's three, which a reduction over conditions refuses); more
+temperatures or corners (new calls, which the step adds none of); a share of the
+6 % budget (that budget's 3.5 % is the population's spread at each condition,
+and how far the parts' errors move between temperatures is no share of it that
+any use states).
+
 ## Miller OTA
 
 **The SKY130 Miller OTA is sized against independent passive model corners.**

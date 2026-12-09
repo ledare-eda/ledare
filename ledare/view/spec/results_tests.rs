@@ -4990,7 +4990,8 @@ mod stated_alike {
 mod groups {
     use buffa::{EnumValue, MessageField};
     use measurement_rust_proto::ledare::{
-        ConditionMember, ConditionReduction, Group, Limit, Measurement, ReductionKind, limit,
+        ConditionMember, ConditionReduction, Group, Limit, Measurement, ReductionKind, Sampled,
+        limit,
     };
     use spec_report_rust_proto::ledare::{ExpectationSummary, LeftToLayout, TestError};
 
@@ -5346,6 +5347,212 @@ mod groups {
         assert!(
             shown.contains("<td>≤ 1.8 at the worst group</td>"),
             "{shown}"
+        );
+    }
+
+    #[test]
+    fn a_statistic_of_a_reduction_of_each_sample_is_a_line_of_its_groups() {
+        // The proposal's drift of each part (step 6): each sample's spread
+        // of the gain over temperature at each corner, and its 3 sigma,
+        // whose record keeps the reduction's shape and no sample's value.
+        let spec: &'static str = Box::leak(
+            SPEC.replace(
+                "            measures = [gains := monte_carlo(bench().gain, samples = 5)],\n            expect = [at_most(3 * sigma(gains.gain), q(\"0.1 V/V\"), label = \"spread\")],",
+                "            conditions = pvt,\n            measures = [gains := monte_carlo(bench().gain, samples = 5)],\n            derived = [drift := peak_to_peak(gains.gain, over = \"temperature\", per = \"corner\")],\n            expect = [at_most(3 * sigma(drift), q(\"0.1 V/V\"), label = \"spread\")],",
+            )
+            .into_boxed_str(),
+        );
+        assert!(spec.contains("derived = [drift"), "{spec}");
+        let at = |corner: &str, conditions: &[i32], bound: f64| {
+            let mut m = measured("mismatch", "spread", corner, -40.0, bound, 0.0);
+            m.unit = "V/V".into();
+            let condition = m.condition.as_option_mut().expect("a condition");
+            condition.temperature = MessageField::none();
+            m.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(0.1)),
+                ..Default::default()
+            });
+            m.margin = 0.1 - bound;
+            m.passed = m.margin >= 0.0;
+            m.no_relative_margin = false;
+            m.relative_margin = m.margin / 0.1;
+            m.sampled = MessageField::some(Sampled {
+                estimate: bound * 0.8,
+                samples: 5,
+                confidence: 0.95,
+                ..Default::default()
+            });
+            m.group = MessageField::some(Group {
+                kept: vec!["corner".into()],
+                conditions: conditions.to_vec(),
+                reductions: vec![ConditionReduction {
+                    kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+                    derived: "drift".into(),
+                    over: vec!["temperature".into()],
+                    per: vec!["corner".into()],
+                    group: MessageField::some(measurement_rust_proto::ledare::Condition {
+                        corner: corner.into(),
+                        ..Default::default()
+                    }),
+                    each_sample: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            m
+        };
+        let measurements = vec![at("tt", &[0, 1], 0.05), at("ss", &[2, 3], 0.08)];
+        let mut summarized = summary("spread", &measurements);
+        summarized.test = "test_mismatch".into();
+        let found = view(spec, measurements, vec![summarized], Vec::new(), Vec::new());
+        let lines = &found.schematic.as_option().expect("results").lines;
+        let of = lines
+            .iter()
+            .find(|l| l.test == "mismatch" && l.label == "spread")
+            .expect("the line");
+        assert_eq!(
+            of.reduced,
+            [
+                "at each corner (2 groups)",
+                "drift, of each sample the peak-to-peak over temperature"
+            ]
+        );
+        let groups: Vec<(&str, &[u32], &[u32])> = of
+            .groups
+            .iter()
+            .map(|g| {
+                (
+                    g.name.as_str(),
+                    g.indices.as_slice(),
+                    g.conditions.as_slice(),
+                )
+            })
+            .collect();
+        // Each group by its kept corner and the axis that its reduction of
+        // each sample collapsed, and the calls that it reads, its own
+        // conditions'.
+        assert_eq!(
+            groups,
+            [
+                ("tt, over temperature", &[0, 1][..], &[0, 1][..]),
+                ("ss, over temperature", &[2, 3][..], &[2, 3][..]),
+            ]
+        );
+        assert_eq!(of.worst_group, Some(1));
+        // Each a statistic's cell: its bound, its estimate and its samples.
+        for (group, bound) in of.groups.iter().zip([0.05, 0.08]) {
+            let cell = group.cell.as_option().expect("a cell");
+            assert!(cell.measured);
+            assert_eq!(cell.estimate, Some(bound * 0.8));
+            assert_eq!((cell.samples, cell.confidence), (5, 0.95));
+            assert!(!cell.sampled.is_empty(), "{cell:?}");
+        }
+        let words = crate::summary::render(&found);
+        let line = words
+            .lines()
+            .find(|l| l.starts_with("  mismatch/spread: "))
+            .expect("the summary's line");
+        assert!(line.contains("at ss, over temperature"), "{words}");
+    }
+
+    #[test]
+    fn each_keys_line_says_the_reductions_that_its_value_reads() {
+        // Two keys of each({...}), each the statistic of its own reduction
+        // of each sample: each key's records are those that its value
+        // reads, which its line says back.
+        let spec: &'static str = Box::leak(
+            SPEC.replace(
+                "            measures = [gains := monte_carlo(bench().gain, samples = 5)],\n            expect = [at_most(3 * sigma(gains.gain), q(\"0.1 V/V\"), label = \"spread\")],",
+                "            conditions = pvt,\n            measures = [gains := monte_carlo(bench().gain, samples = 5)],\n            derived = [\n                drift := peak_to_peak(gains.gain, over = \"temperature\", per = \"corner\"),\n                top := greatest(gains.gain, over = \"temperature\", per = \"corner\"),\n            ],\n            expect = [at_most(each({\"drift\": 3 * sigma(drift), \"top\": 3 * sigma(top)}), q(\"0.1 V/V\"), label = \"spread_{}\")],",
+            )
+            .into_boxed_str(),
+        );
+        assert!(spec.contains("top := greatest"), "{spec}");
+        let at = |key: &str, kind: ReductionKind, corner: &str, conditions: &[i32]| {
+            let mut m = measured(
+                "mismatch",
+                &format!("spread_{key}"),
+                corner,
+                -40.0,
+                0.05,
+                0.0,
+            );
+            m.unit = "V/V".into();
+            m.condition
+                .as_option_mut()
+                .expect("a condition")
+                .temperature = MessageField::none();
+            m.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(0.1)),
+                ..Default::default()
+            });
+            m.margin = 0.05;
+            m.passed = true;
+            m.no_relative_margin = false;
+            m.relative_margin = 0.5;
+            m.sampled = MessageField::some(Sampled {
+                estimate: 0.04,
+                samples: 5,
+                confidence: 0.95,
+                ..Default::default()
+            });
+            m.group = MessageField::some(Group {
+                kept: vec!["corner".into()],
+                conditions: conditions.to_vec(),
+                key: key.into(),
+                reductions: vec![ConditionReduction {
+                    kind: EnumValue::from(kind),
+                    derived: key.into(),
+                    over: vec!["temperature".into()],
+                    per: vec!["corner".into()],
+                    each_sample: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            m
+        };
+        let drift = vec![
+            at("drift", ReductionKind::PEAK_TO_PEAK, "tt", &[0, 1]),
+            at("drift", ReductionKind::PEAK_TO_PEAK, "ss", &[2, 3]),
+        ];
+        let top = vec![
+            at("top", ReductionKind::GREATEST, "tt", &[0, 1]),
+            at("top", ReductionKind::GREATEST, "ss", &[2, 3]),
+        ];
+        let mut summaries = vec![summary("spread_drift", &drift), summary("spread_top", &top)];
+        for found in &mut summaries {
+            found.test = "test_mismatch".into();
+        }
+        let found = view(
+            spec,
+            drift.into_iter().chain(top).collect(),
+            summaries,
+            Vec::new(),
+            Vec::new(),
+        );
+        let lines = &found.schematic.as_option().expect("results").lines;
+        let reduced = |label: &str| -> Vec<String> {
+            lines
+                .iter()
+                .find(|l| l.test == "mismatch" && l.label == label)
+                .expect("the line")
+                .reduced
+                .clone()
+        };
+        assert_eq!(
+            reduced("spread_drift"),
+            [
+                "at each corner (2 groups)",
+                "drift, of each sample the peak-to-peak over temperature"
+            ]
+        );
+        assert_eq!(
+            reduced("spread_top"),
+            [
+                "at each corner (2 groups)",
+                "top, of each sample the greatest over temperature"
+            ]
         );
     }
 

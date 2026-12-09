@@ -757,6 +757,27 @@ fn a_groups_expectation_says_its_reductions_back_in_words() {
             "the peak-to-peak over 3 points of corner and temperature"
         ]
     );
+    // Of a reduction of each sample, which a statistic reads, the record
+    // keeps no member: the axes that it collapses alone.
+    let sampled = Group {
+        kept: vec!["corner".to_owned()],
+        reductions: vec![ConditionReduction {
+            kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+            derived: "drift".to_owned(),
+            over: vec!["temperature".to_owned()],
+            per: vec!["corner".to_owned()],
+            each_sample: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_group(&sampled, 1),
+        [
+            "at each corner (1 group)",
+            "drift, of each sample the peak-to-peak over temperature"
+        ]
+    );
     // The spec test's summary says it in place of its conditions' count.
     let mut found = report(Netlist::SCHEMATIC);
     found.errors.clear();

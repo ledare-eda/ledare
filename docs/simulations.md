@@ -69,12 +69,14 @@ A test measures a population of an instance:
 Its expectations read the population through a statistic,
 `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))` or
 `threshold_sensitivity(cases.offset)`
-([bench_format.md](bench_format.md#a-spec)). A statistic of samples is checked
-by its one-sided bound at 95 % towards the limit, not by its estimate: a
-standard deviation of 50 samples is held to its limit at 1.2 times the estimate.
-The report gives both. A statistic of samples that don't spread, which measure
-no mismatch, is refused: leave out what is the same in every sample, such as an
-endpoint line's errors at its own codes.
+([bench_format.md](bench_format.md#a-spec)), or a value of each sample that a
+derived value reduces over the test's conditions, each part's drift over
+temperature, `3 * sigma(drift)`, its samples paired by their numbers. A
+statistic of samples is checked by its one-sided bound at 95 % towards the
+limit, not by its estimate: a standard deviation of 50 samples is held to its
+limit at 1.2 times the estimate. The report gives both. A statistic of samples
+that don't spread, which measure no mismatch, is refused: leave out what is the
+same in every sample, such as an endpoint line's errors at its own codes.
 
 Every sample is planned once and supplied in sample order. Sample k has seed k,
 and deals mismatch and no process variation. Each device's mismatch is dealt

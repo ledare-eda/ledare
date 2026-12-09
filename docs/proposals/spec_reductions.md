@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a spec holds figures across its conditions
 
-Status: proposed on 2026-12-07, with its [steps](#steps); steps 1 to 5 and 7 are
+Status: proposed on 2026-12-07, with its [steps](#steps); steps 1 to 7 are
 built. [Down to the waveform](#down-to-the-waveform) states two other problems
 that meet this one, exploring a circuit's simulations and the size of the cache,
 and what they ask of this design; each is a proposal of its own to write.
@@ -376,12 +376,14 @@ follow from their test, condition index, measure and sample. Calls read through
 earlier reductions follow through their group records. An expression that reads
 only condition fields needs no calls. Step 5 designs how the records nest.
 
-Where its argument keeps samples, a reduction is of each sample and records
-nothing of its own. A statistic reads its values, and the statistic's
-measurement records what one records today, its estimate, its count and its
-confidence, at its group's condition, with the axes that were collapsed before
-it. A sample's value isn't kept, as it isn't today, so neither are its members
-or the points that set it, which may be other points of each sample.
+Where its argument keeps samples, a reduction is of each sample, and its group
+keeps one record of its shape, its kind, its derived value, the axes that it
+collapsed and kept, and its group's values, marked as of each sample. A
+statistic reads its values, and the statistic's measurement records what one
+records today, its estimate, its count and its confidence, at its group's
+condition, with the axes that were collapsed before it. A sample's value isn't
+kept, as it isn't today, so the record omits the samples' values and its
+members, and the points that set it, which may be other points of each sample.
 
 A check's case is a test at a condition today, which runs the test's
 expectations in their order. Those cases stay, by their names and in their

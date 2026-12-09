@@ -195,7 +195,9 @@ impl Evaluation<'_> {
             derived: RefCell::new(std::mem::take(&mut cache.0)),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
             collections: RefCell::new(vec![None; test.derived.len()]),
+            derived_reads: RefCell::new(vec![Vec::new(); test.derived.len()]),
             grouped: None,
+            sample: None,
         };
         let result = at.derived_get(derived_index);
         cache.0 = at.derived.into_inner();
@@ -225,22 +227,33 @@ impl Evaluation<'_> {
             grouping,
             records: RefCell::new(Vec::new()),
             found: RefCell::new(BTreeMap::new()),
+            sampled: RefCell::new(BTreeMap::new()),
             reads: RefCell::new(vec![Vec::new()]),
+            keyed: RefCell::new(Vec::new()),
         };
         let first = conditions[0];
         let condition = &grouping.conditions[first];
         let vdd = grouping.vdds[first];
-        let found = self.reading(test, first, condition, vdd, Some(&case), |at| {
+        let found = self.reading(test, first, condition, vdd, Some(&case), None, |at| {
             at.expectation(stated)
         });
         let (measurements, stopped) = match found {
             Ok(measurements) => (measurements, None),
             Err(Stopped { recorded, why }) => (recorded, Some(why)),
         };
+        let records = case.records.into_inner();
+        // What the expectation reads beside its keys' own values, its
+        // bounds among them, and what each key's value of each({...}) reads.
+        let beside = case
+            .reads
+            .into_inner()
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        let keyed = case.keyed.into_inner();
         let group = Group {
             kept: kept.to_vec(),
             conditions: conditions.iter().map(|&index| index_of(index)).collect(),
-            reductions: case.records.into_inner(),
             expectation: index_of(index),
             ..Default::default()
         };
@@ -262,6 +275,12 @@ impl Evaluation<'_> {
             {
                 of.key = key.to_owned();
             }
+            // Its records: of a key of each({...}), those that its value and
+            // the bounds read; of any other, every one that it reads.
+            of.reductions = match keyed.iter().find(|(key, _)| *key == of.key) {
+                Some((_, read)) => read_by(&records, beside.iter().chain(read)),
+                None => records.clone(),
+            };
             measurement.group = MessageField::some(of);
             recorded.measurements.push(measurement);
         }
@@ -270,7 +289,9 @@ impl Evaluation<'_> {
     }
 
     /// What `read` gives of `test` at its condition `index`, `condition`,
-    /// whose supply is `vdd`, of the group case `grouped`, if any.
+    /// whose supply is `vdd`, of the group case `grouped`, if any, and of
+    /// its populations' Monte Carlo sample `sample`, if any.
+    #[allow(clippy::too_many_arguments)]
     fn reading<'r, R>(
         &'r self,
         test: &'r Test,
@@ -278,6 +299,7 @@ impl Evaluation<'_> {
         condition: &'r Condition,
         vdd: f64,
         grouped: Option<&'r GroupCase<'r>>,
+        sample: Option<usize>,
         read: impl FnOnce(&Reading) -> R,
     ) -> R {
         let none = BTreeMap::new();
@@ -299,7 +321,9 @@ impl Evaluation<'_> {
             derived: RefCell::new(vec![None; test.derived.len()]),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
             collections: RefCell::new(vec![None; test.derived.len()]),
+            derived_reads: RefCell::new(vec![Vec::new(); test.derived.len()]),
             grouped,
+            sample,
         };
         read(&at)
     }
@@ -353,7 +377,9 @@ impl Evaluation<'_> {
             derived: RefCell::new(vec![None; test.derived.len()]),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
             collections: RefCell::new(vec![None; test.derived.len()]),
+            derived_reads: RefCell::new(vec![Vec::new(); test.derived.len()]),
             grouped: None,
+            sample: None,
         };
         for stated in &test.expectations {
             // An expectation that reads a reduction over conditions is held
@@ -418,9 +444,19 @@ struct Reading<'a> {
     /// members that set it at this condition, once evaluated, which a member
     /// of a reduction over conditions that reads it alone records.
     collections: RefCell<Vec<Option<CollectionReduction>>>,
+    /// Of each derived value of `test` once evaluated at this condition,
+    /// the records of the group case's reductions over conditions that it
+    /// read, itself or through the derived values that it read, which each
+    /// read of it reads again, as a cached value reads nothing.
+    derived_reads: RefCell<Vec<Vec<usize>>>,
     /// Of a group case, its reductions over conditions as they are read;
     /// none at a condition's case.
     grouped: Option<&'a GroupCase<'a>>,
+    /// Of a statistic's reading of a derived value of each sample, the
+    /// sample whose figures its populations' reads give, paired by its
+    /// number across the conditions (proposals/spec_reductions.md, step
+    /// 6); none elsewhere, where a population is read through a statistic.
+    sample: Option<usize>,
 }
 
 /// What a test's group cases read beside a condition's: its resolved
@@ -433,22 +469,28 @@ pub struct Grouping<'a> {
 }
 
 /// A group case's reductions over conditions, as its expectation reads
-/// them: each group of each once, by the reduction, its derived value's
-/// index or none of the expectation's own value, and the group's first
-/// condition; their records in the order that they are first read, each
-/// before those that its members read; and the records that each
+/// them: each group of each once, of each sample once of a reduction of
+/// each sample, by the reduction, its derived value's index or none of the
+/// expectation's own value, and the group's first condition; their records
+/// in the order that they are first read, each before those that its
+/// members read, one a group of a reduction of each sample, by the
+/// reduction and the group (`sampled`); and the records that each
 /// evaluation under way reads, the innermost last.
 struct GroupCase<'a> {
     grouping: &'a Grouping<'a>,
     records: RefCell<Vec<ConditionReduction>>,
     found: RefCell<BTreeMap<ReductionAt, Reduced>>,
+    sampled: RefCell<BTreeMap<(Option<usize>, usize), usize>>,
     reads: RefCell<Vec<Vec<usize>>>,
+    /// Of each({...}), the records that each key's value reads itself, by
+    /// its key, in its order.
+    keyed: RefCell<Vec<(String, Vec<usize>)>>,
 }
 
 /// A reduction over conditions at one of its groups: its derived value's
-/// index, none of an expectation's own value, and its group's first
-/// condition.
-type ReductionAt = (Option<usize>, usize);
+/// index, none of an expectation's own value, its group's first condition,
+/// and of a reduction of each sample the sample.
+type ReductionAt = (Option<usize>, usize, Option<usize>);
 
 /// A reduction's figure and its record's position, or why it has none.
 type Reduced = Result<(Figure, usize), String>;
@@ -487,6 +529,7 @@ impl Reading<'_> {
     /// across derived values.
     fn derived_get(&self, index: usize) -> Result<Figure, String> {
         if let Some(cached) = self.derived.borrow()[index].clone() {
+            self.read_again(index);
             return cached;
         }
         let mut needed = BTreeSet::new();
@@ -509,6 +552,10 @@ impl Reading<'_> {
                         && let Some(dep) = self.test.derived[..next]
                             .iter()
                             .position(|d| d.name == *root)
+                        // A value of each sample is read of each sample,
+                        // by its statistic (`statistic`).
+                        && (self.sample.is_some()
+                            || each_sample(self.test, &self.test.derived[dep]).is_none())
                     {
                         stack.push(dep);
                     }
@@ -517,12 +564,32 @@ impl Reading<'_> {
         }
         for next in needed {
             self.derived_evaluations.borrow_mut()[next] += 1;
+            // The records that it reads, kept for each read of it.
+            if let Some(case) = self.grouped {
+                case.reads.borrow_mut().push(Vec::new());
+            }
             let value = self.eval_derived(next);
+            if let Some(case) = self.grouped {
+                self.derived_reads.borrow_mut()[next] =
+                    case.reads.borrow_mut().pop().unwrap_or_default();
+            }
             self.derived.borrow_mut()[next] = Some(value);
         }
+        self.read_again(index);
         self.derived.borrow()[index]
             .clone()
             .expect("derived value was just evaluated")
+    }
+
+    /// That the evaluation under way reads the records that the derived
+    /// value of `index` read when it was evaluated, as each consumer of it
+    /// does, a key's value of each({...}) and a bound alike.
+    fn read_again(&self, index: usize) {
+        if let Some(case) = self.grouped {
+            for &record in &self.derived_reads.borrow()[index] {
+                case.read(record);
+            }
+        }
     }
 
     /// Evaluates `self.test.derived[index]`, assuming every earlier derived
@@ -779,7 +846,16 @@ impl Reading<'_> {
             let mut keys = Vec::new();
             let mut values = Vec::new();
             for entry in &stated.entries {
-                let given = given(self.figure(&entry.value)?);
+                // Of a group case, the records that this key's value reads.
+                if let Some(case) = self.grouped {
+                    case.reads.borrow_mut().push(Vec::new());
+                }
+                let figure = self.figure(&entry.value);
+                if let Some(case) = self.grouped {
+                    let read = case.reads.borrow_mut().pop().unwrap_or_default();
+                    case.keyed.borrow_mut().push((entry.name.clone(), read));
+                }
+                let given = given(figure?);
                 keys.push(entry.name.clone());
                 values.push(Several::One(Offered::Given(given)));
             }
@@ -1324,21 +1400,24 @@ impl Reading<'_> {
                 self.index
             )));
         };
-        let key = (derived, group.members[0].conditions[0]);
+        // Of a derived value of each sample, its value at this reading's
+        // sample, its members' figures of that sample (`statistic`).
+        let of_each = derived.and_then(|index| each_sample(self.test, &self.test.derived[index]));
+        if of_each.is_some() && self.sample.is_none() {
+            return Err(at(format!(
+                "{word}(...) over the test's conditions is of each Monte Carlo sample, which a statistic reads, and this reads it as one value"
+            )));
+        }
+        let sample = of_each.and(self.sample);
+        let first = group.members[0].conditions[0];
+        let key = (derived, first, sample);
         if let Some(found) = case.found.borrow().get(&key) {
             return found.clone().map(|(figure, record)| {
                 case.read(record);
                 figure
             });
         }
-        // Its record's place, before those that its members read.
-        let record = {
-            let mut records = case.records.borrow_mut();
-            records.push(ConditionReduction::default());
-            records.len() - 1
-        };
-        case.read(record);
-        let representative = group.members[0].conditions[0];
+        let representative = first;
         let (condition, vdd) = (
             &grouping.conditions[representative],
             grouping.vdds[representative],
@@ -1354,17 +1433,46 @@ impl Reading<'_> {
             value: f64::NAN,
             ..Default::default()
         };
+        // Its record's place, before those that its members read: of a
+        // reduction of each sample, one of the group, whatever its sample,
+        // which keeps none of a sample's values.
+        let record = match of_each {
+            Some(_) => {
+                let shape = (derived, first);
+                let known = case.sampled.borrow().get(&shape).copied();
+                known.unwrap_or_else(|| {
+                    let mut records = case.records.borrow_mut();
+                    records.push(ConditionReduction {
+                        value: 0.0,
+                        each_sample: true,
+                        ..reduction.clone()
+                    });
+                    case.sampled.borrow_mut().insert(shape, records.len() - 1);
+                    records.len() - 1
+                })
+            }
+            None => {
+                let mut records = case.records.borrow_mut();
+                records.push(ConditionReduction::default());
+                records.len() - 1
+            }
+        };
+        case.read(record);
         let mut figures = Vec::with_capacity(group.members.len());
         let mut failed = None;
         for member in &group.members {
             let first = member.conditions[0];
             let (condition, vdd) = (&grouping.conditions[first], grouping.vdds[first]);
             case.reads.borrow_mut().push(Vec::new());
-            let found =
-                self.evaluation
-                    .reading(self.test, first, condition, vdd, Some(case), |reading| {
-                        reading.member(argument)
-                    });
+            let found = self.evaluation.reading(
+                self.test,
+                first,
+                condition,
+                vdd,
+                Some(case),
+                sample,
+                |reading| reading.member(argument),
+            );
             let reads = case.reads.borrow_mut().pop().unwrap_or_default();
             reduction.members.push(ConditionMember {
                 point: MessageField::some(point_condition(
@@ -1394,20 +1502,59 @@ impl Reading<'_> {
                 }
                 Err(why) => {
                     failed = Some(format!(
-                        "{word}(...) over {} at {}: its member at {} gives no value: {why}",
+                        "{word}(...) over {} at {}: its member at {} gives no value{}: {why}",
                         over.join(", "),
                         crate::groups::words(&self.group_point(&group, &per)),
                         crate::groups::words(&grouping.points.on(first, &over)),
+                        match sample {
+                            Some(sample) => format!(" of sample {sample}"),
+                            None => String::new(),
+                        }
                     ));
                     break;
                 }
             }
         }
+        // Of each sample, a member that is no number or no finite one, which
+        // would set or hide the group's value, fails the group before its
+        // greatest and least are taken, naming the member's value, its point
+        // and the sample, as no record keeps them.
+        if failed.is_none()
+            && let Some(sample) = sample
+            && let Some((member, value)) =
+                group
+                    .members
+                    .iter()
+                    .zip(&figures)
+                    .find_map(|(member, figure)| {
+                        let value = match figure {
+                            Figure::Number(value) => *value,
+                            Figure::Quantity(value) => value.value,
+                            Figure::Estimate(_) => return None,
+                        };
+                        (!value.is_finite()).then_some((member, value))
+                    })
+        {
+            failed = Some(format!(
+                "{word}(...) over {} at {}: its member at {} is {} of sample {sample}, which a statistic of the samples doesn't take",
+                over.join(", "),
+                crate::groups::words(&self.group_point(&group, &per)),
+                crate::groups::words(&grouping.points.on(member.conditions[0], &over)),
+                if value.is_nan() {
+                    "no number".to_string()
+                } else {
+                    format!("{value}")
+                }
+            ));
+        }
         let result = match failed {
             Some(why) => Err(at(why)),
             None => reduced_over(&mut reduction, &figures, kind, word).map_err(at),
         };
-        case.records.borrow_mut()[record] = reduction;
+        // A sample's values are kept nowhere.
+        if of_each.is_none() {
+            case.records.borrow_mut()[record] = reduction;
+        }
         let found = result.map(|figure| (figure, record));
         case.found.borrow_mut().insert(key, found.clone());
         found.map(|(figure, _)| figure)
@@ -1548,8 +1695,15 @@ impl Reading<'_> {
             return Err(placed(file, location, "a name is empty"));
         };
         if let Some(found) = self.test.measures.iter().find(|found| &found.name == root) {
-            return if found.population.is_none() {
-                let id = format!("{}/{}/{root}/0", self.test.name, self.index);
+            // Of a statistic's reading of a value of each sample, its
+            // sample's figure, as the plan made its call.
+            let sample = match (&found.population, self.sample) {
+                (None, _) => Some(0),
+                (Some(measure::Population::MonteCarlo(_)), Some(sample)) => Some(sample),
+                (Some(_), _) => None,
+            };
+            return if let Some(sample) = sample {
+                let id = format!("{}/{}/{root}/{sample}", self.test.name, self.index);
                 let (value, number) = self
                     .evaluation
                     .extracted
@@ -1620,14 +1774,33 @@ impl Reading<'_> {
             None => format!("{file}: {why}"),
         };
         let names = spec_format::names(&read.argument);
+        // The derived values of each sample of a population that it reads,
+        // by their indices (proposals/spec_reductions.md, step 6).
+        let sampled: Vec<(&[String], usize)> = names
+            .iter()
+            .filter(|(path, _)| !self.test.measures.iter().any(|m| m.name == path[0]))
+            .filter_map(|(path, _)| {
+                let index = self.test.derived.iter().position(|d| d.name == path[0])?;
+                each_sample(self.test, &self.test.derived[index]).map(|_| (*path, index))
+            })
+            .collect();
         // The population that it reads, the measure of the test whose
-        // figures its names read, which the checker held to one.
-        let Some(found) = names.iter().find_map(|(path, _)| {
-            self.test
-                .measures
-                .iter()
-                .find(|found| found.name == path[0] && found.population.is_some())
-        }) else {
+        // figures its names read, itself or through its derived values of
+        // each sample, which the checker held to one.
+        let Some(found) = names
+            .iter()
+            .find_map(|(path, _)| {
+                self.test
+                    .measures
+                    .iter()
+                    .find(|found| found.name == path[0] && found.population.is_some())
+            })
+            .or_else(|| {
+                sampled
+                    .first()
+                    .and_then(|(_, index)| each_sample(self.test, &self.test.derived[*index]))
+            })
+        else {
             return Err(fail(format!(
                 "{} reads no population of its test",
                 read.marker
@@ -1638,7 +1811,7 @@ impl Reading<'_> {
         let mut values = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         for (path, location) in &names {
-            if &path[0] != measure {
+            if &path[0] != measure && !sampled.iter().any(|(read, _)| read == path) {
                 match self.name(path, location, derived_limit)? {
                     Figure::Quantity(value) => {
                         values.insert(path.to_vec(), value);
@@ -1662,15 +1835,56 @@ impl Reading<'_> {
         }
         let Statistic { name, .. } = read.statistic;
         let mut figures = Vec::new();
-        for id in ids(
+        for (sample, id) in ids(
             self.test,
             self.index,
             self.condition,
             found,
             self.evaluation.block,
-        ) {
+        )
+        .into_iter()
+        .enumerate()
+        {
             let mut values = values.clone();
             let mut numbers = numbers.clone();
+            // Each derived value of each sample at this sample, its
+            // members' figures of it at its group's conditions, the
+            // samples paired by their numbers.
+            if !sampled.is_empty() {
+                let found = self.evaluation.reading(
+                    self.test,
+                    self.index,
+                    self.condition,
+                    self.scope.vdd,
+                    self.grouped,
+                    Some(sample),
+                    |reading| {
+                        sampled
+                            .iter()
+                            .map(|(path, index)| {
+                                reading.derived_get(*index).map(|figure| (*path, figure))
+                            })
+                            .collect::<Result<Vec<_>, String>>()
+                    },
+                )?;
+                for (path, figure) in found {
+                    match figure {
+                        Figure::Quantity(value) => {
+                            values.insert(path.to_vec(), value);
+                        }
+                        Figure::Number(number) => {
+                            numbers.insert(path.to_vec());
+                            values.insert(path.to_vec(), Value::new(number, "1"));
+                        }
+                        Figure::Estimate(_) => {
+                            return Err(fail(format!(
+                                "nothing reduces an estimate: {} is a statistic of Monte Carlo samples",
+                                path[0]
+                            )));
+                        }
+                    }
+                }
+            }
             for (path, _) in &names {
                 if &path[0] == measure {
                     let (value, number) = self
@@ -1904,6 +2118,25 @@ fn given(figure: Figure) -> Given {
     }
 }
 
+/// The population of Monte Carlo samples of `test` of which `entry`, a
+/// derived value of it, is a reduction over conditions of each sample: the
+/// measure whose figures its argument reads, beside no statistic, which
+/// the checker held to one; none of any other derived value.
+fn each_sample<'t>(test: &'t Test, entry: &Derived) -> Option<&'t spec_format::model::Measure> {
+    if !entry.over.is_set() {
+        return None;
+    }
+    let converted = spec_format::tree(entry.value.as_option()?, true).ok()?;
+    spec_format::names(&converted.tree)
+        .into_iter()
+        .find_map(|(path, _)| {
+            test.measures.iter().find(|found| {
+                found.name == path[0]
+                    && matches!(found.population, Some(measure::Population::MonteCarlo(_)))
+            })
+        })
+}
+
 /// Which collection reduction `stated` names, if any.
 fn collection_reduction(stated: &Expectation) -> Option<(ReductionKind, &'static str)> {
     if stated.greatest {
@@ -1963,6 +2196,49 @@ fn read_at(tree: &mut Expr<Location>, path: &[String], element: &[String]) {
             Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
         }
     }
+}
+
+/// The records of `records` that `read` reads, by their positions, with
+/// those that their members read, itself or through others, in their
+/// order, each member's reads its record's position among them.
+fn read_by<'r>(
+    records: &[ConditionReduction],
+    read: impl Iterator<Item = &'r usize>,
+) -> Vec<ConditionReduction> {
+    let mut kept = BTreeSet::new();
+    let mut stack: Vec<usize> = read.copied().collect();
+    while let Some(at) = stack.pop() {
+        if at < records.len() && kept.insert(at) {
+            stack.extend(
+                records[at]
+                    .members
+                    .iter()
+                    .flat_map(|member| member.reads.iter())
+                    .filter_map(|&read| usize::try_from(read).ok()),
+            );
+        }
+    }
+    let positions: BTreeMap<usize, i32> = kept
+        .iter()
+        .enumerate()
+        .map(|(position, &at)| (at, index_of(position)))
+        .collect();
+    kept.iter()
+        .map(|&at| {
+            let mut record = records[at].clone();
+            for member in &mut record.members {
+                for read in &mut member.reads {
+                    if let Some(position) = usize::try_from(*read)
+                        .ok()
+                        .and_then(|read| positions.get(&read))
+                    {
+                        *read = *position;
+                    }
+                }
+            }
+            record
+        })
+        .collect()
 }
 
 /// `index`, a condition's or a record's, as a report records it.

@@ -120,4 +120,11 @@ message MirrorBankRequirements {
   // and cuts to (ledare/signoff/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
   ledare.Lifetime lifetime = 14;
+  // The most 3-sigma spread, over mismatch, of each output's ratio's drift
+  // over the matching test's temperatures at tt, the most less the least of
+  // each part's ratio, as a fraction of its weight.
+  ledare.Quantity max_ratio_drift_3sigma = 15 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
 }

@@ -109,6 +109,11 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   `Group.key`; spec_reductions step 5): the hooks' spec keeps the spec's
 #   descriptors, which include measurement.proto. The manifest and the planned
 #   operating_point requests kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when `ConditionReduction`
+#   gained its mark of a reduction of each sample
+#   (`ConditionReduction.each_sample`; spec_reductions step 6), for the same
+#   reason. The manifest and the planned operating_point requests kept their
+#   bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
@@ -116,7 +121,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "27252698d4c58cfea66ba1fa593f7818fe9afaf988773a074533ff93143d71bd"
+    "20efd06eb7ba0d6186a235306a8be2cbf013cc22ca6078ded9a0cc03a490133e"
 )
 
 

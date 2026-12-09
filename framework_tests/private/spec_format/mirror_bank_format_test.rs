@@ -8,8 +8,9 @@
 //! that what its port holds is refused where it would fail: a weight of a
 //! MOSFET that the schematic doesn't have, a stepped ammeter that the
 //! fixture doesn't have, a centre of each output's own beside one ratio,
-//! the spread read outside each sample's map, and the coupling into ibias
-//! read without adding its aggressors'.
+//! the spread read outside each sample's map, each part's drift read but
+//! through its statistic, and the coupling into ibias read without adding
+//! its aggressors'.
 
 use std::path::PathBuf;
 
@@ -199,6 +200,20 @@ fn the_spread_reads_across_each_samples_map() {
             "3 * sigma(points.normalized_ratios),\n                    r().max_ratio_3sigma,\n                    label = \"ratio_3sigma\",",
         ),
         "points.normalized_ratios is a map",
+    );
+}
+
+#[test]
+fn each_parts_drift_is_read_through_its_statistic() {
+    // Each sample's spread over the temperatures, which a statistic alone
+    // reads, the samples paired by their numbers (proposals/spec_reductions.md,
+    // step 6).
+    one_saying(
+        &spec_with(
+            "\"outa\": 3 * sigma(drift_outa),",
+            "\"outa\": 3 * drift_outa,",
+        ),
+        "drift_outa is a value of each Monte Carlo sample of points, which an expression reads through a statistic, as sigma(drift_outa) or mean(drift_outa)",
     );
 }
 
