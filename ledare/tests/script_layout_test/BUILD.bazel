@@ -81,6 +81,7 @@ ledare_exceptions(
         ":drawn_nested_flat",
         ":drawn_turned",
         ":drawn_variant",
+        ":lined_up",
         ":paired",
         ":paired_list",
         ":open_pin",
@@ -623,6 +624,117 @@ ledare_block(
     schematic = "placing.schi.star",
     verification = ":placing_verification",
     deps = [":placing_py_pb2"],
+)
+
+proto_library(
+    name = "lined_up_proto",
+    srcs = ["lined_up.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/tests/stick_block_test:drawn_proto",
+    ],
+)
+
+py_proto_library(
+    name = "lined_up_py_pb2",
+    deps = [":lined_up_proto"],
+)
+
+ledare_verification(
+    name = "lined_up_verification",
+    bench = "lined_up.bench",
+    parameters_message = "ledare.tests.script_layout_test.LinedUpParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "lined_up.spec",
+    deps = [
+        ":lined_up_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# Why the parent's vias keep one cut where they land on the children's pins
+# and on its columns, which its parameters state (`single_cuts`), as a
+# script's block states its single cuts.
+_LINED_UP_CUTS = "its tracks land on its children's pins and on its columns by one cut each, as its stick diagram twin's do"
+
+# A block drawn from its procedural layout, lined_up.stk.star
+# (proposals/done/line_up.md, step 2): the script twin of
+# //ledare/tests/stick_block_test's `lined_up`, of the same schematic and
+# child, `drawn_railed`, three times in two rows of cells of unlike widths,
+# X3 lined up by `line_up` under X2, at the upper row's right end, whose
+# routing it states thing by thing as the diagram's expansion writes it. On
+# both PDKs it draws the cell that the diagram draws, after the lowering's
+# placing again on gf180mcuD, where a track on m2 between the rows widens
+# their gap, the lined-up pins' middles within a grid step of each other
+# (lined_up_test.rs). Its layout's checks, DRC and LVS among them, and golden
+# read it as any block's.
+fixture_block(
+    name = "lined_up",
+    children = {"drawn": "//ledare/tests/stick_block_test:drawn_railed"},
+    exceptions = ":shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "lined_up.stk.star",
+    layout_golden = "lined_up_layout_golden.txtpb",
+    parameters = {
+        pdk: {"single_cuts": [{
+            "nets": [
+                "d",
+                "g",
+                "mid",
+            ],
+            "why": _LINED_UP_CUTS,
+        }]}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    parameters_message = "ledare.tests.script_layout_test.LinedUpParameters",
+    schematic = "lined_up.schi.star",
+    verification = ":lined_up_verification",
+    deps = [":lined_up_py_pb2"],
+)
+
+# `lined_up` drawn from //ledare/tests/stick_block_test's stick diagram and
+# from this package's script, on both PDKs, as their layout actions drew
+# them, and their rows as placed before the lowering (lined_up_test.rs): the
+# same cell, X3's pin of mid within a grid step of X2's, and each cell moved
+# with its row, the gap between the rows widened on gf180mcuD, where the
+# drawing placed them again, and as placed on sky130A. Small: it reads four
+# cells and four placements.
+rust_test(
+    name = "lined_up_test",
+    size = "small",
+    srcs = ["lined_up_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = ["//ledare/tests/stick_block_test:lined_up_drawn"] + [
+        target % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+        for target in (
+            ":lined_up_%s_cells.binpb",
+            ":lined_up_%s_layout_script",
+        )
+    ],
+    edition = RUST_EDITION,
+    # The rows placed are among what each format's actions wrote
+    # (`lined_up_<pdk>_stick`, `lined_up_<pdk>_layout_script`), which has no
+    # label of its own, and the diagram's cells reach this package by its
+    # filegroup.
+    env = {
+        pdk.upper(): "|".join([
+            LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/lined_up_%s_cells.binpb" % pdk,
+            "$(rlocationpath :lined_up_%s_cells.binpb)" % pdk,
+            LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/lined_up_%s_stick_rows.binpb" % pdk,
+            LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/lined_up_%s_layout_script_rows.binpb" % pdk,
+        ])
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # `placing` with the child's pin outn left open with `no_connect()`, on a

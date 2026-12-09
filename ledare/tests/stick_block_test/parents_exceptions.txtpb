@@ -7,6 +7,7 @@
 target: "parent_drawn"
 target: "grandparent_drawn"
 target: "placing"
+target: "lined_up"
 target: "tapping"
 target: "tapping_script"
 target: "tapping_upright"
@@ -37,6 +38,17 @@ guideline_decline {
        "columns by one cut each, where a pin may hold two"
   item { name: "d: via3" at_most: 6 }
   item { name: "g: via3" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  target: "lined_up"
+  why: "its diagram states d's, g's and mid's cuts single (`single_cuts([\"d\", "
+       "\"g\", \"mid\"])`), so its tracks land on its children's pins and on its "
+       "columns by one cut each, where a pin may hold two"
+  item { name: "d: via3" at_most: 4 }
+  item { name: "g: via3" at_most: 2 }
+  item { name: "mid: via3" at_most: 4 }
 }
 
 guideline_decline {

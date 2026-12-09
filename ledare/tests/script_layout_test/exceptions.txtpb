@@ -21,6 +21,7 @@ target: "sliced"
 target: "sliced_row"
 target: "paired_list"
 target: "diode_row"
+target: "lined_up"
 
 unchecked {
   check: "electromigration"
@@ -82,6 +83,16 @@ guideline_decline {
   item { name: "in: via3" at_most: 2 }
   item { name: "out: via3" at_most: 2 }
   item { name: "vss: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  target: "lined_up"
+  why: "its tracks land on its children's pins and on its columns by one cut "
+       "each, as its stick diagram twin's do"
+  item { name: "d: via3" at_most: 4 }
+  item { name: "g: via3" at_most: 2 }
+  item { name: "mid: via3" at_most: 4 }
 }
 
 guideline_decline {

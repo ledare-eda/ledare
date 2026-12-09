@@ -29,6 +29,7 @@ proto_library(
     srcs = ["drawn.proto"],
     visibility = [
         "//ledare/layout/stick:__pkg__",
+        "//ledare/tests/script_layout_test:__pkg__",
         "//ledare/tests/subcell_test:__pkg__",
     ],
     deps = ["//ledare:units_proto"],
@@ -263,6 +264,7 @@ ledare_exceptions(
     src = "parents_exceptions.txtpb",
     targets = [
         ":grandparent_drawn",
+        ":lined_up",
         ":parent_drawn",
         ":placing",
         ":quartered",
@@ -561,8 +563,10 @@ layout_action_test(
 
 # The block at its own size, as `drawn_opened` is, s's pin a wire on m2 from the
 # cell's left edge to its right, under its rail (`rail`), a rail as a parent's
-# rows read it: `placing`'s child, whose rail pins its wires continue on m2 and
-# whose other pins its tracks over it on m4 land on.
+# rows read it: `placing`'s and `lined_up`'s child, whose rail pins their wires
+# continue on m2 and whose other pins their tracks over it on m4 land on; and
+# the child of //ledare/tests/script_layout_test's `lined_up`, `lined_up`'s
+# script twin.
 fixture_variant(
     name = "drawn_railed",
     block = ":drawn",
@@ -570,6 +574,7 @@ fixture_variant(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_railed_layout_golden.txtpb",
     parameters = {pdk: {"rail": True} for pdk in ("gf180mcuD", "sky130A")},
+    visibility = ["//ledare/tests/script_layout_test:__pkg__"],
 )
 
 ledare_verification(
@@ -613,6 +618,51 @@ ledare_block(
     schematic = "placing.schi.star",
     verification = ":placing_verification",
     deps = [":placing_py_pb2"],
+)
+
+# A block drawn from its stick diagram that places `drawn_railed` three
+# times in two rows of cells of unlike widths, lined_up.stk
+# (proposals/done/line_up.md, step 2): X1 and X2 side by side, flipped top
+# to bottom, and X3 below them, which `line_up` moves across so that its pin
+# of mid stands under X2's, at the upper row's right end; a column of mid
+# beside the rows joins the two. A track of its own on m2 between the rows
+# makes its lowering widen the gap between them, as `placing`'s does, so
+# that the drawing places the rows again, lined up. Its layout's checks,
+# DRC and LVS among them, and golden read it as any block's; its script
+# twin, //ledare/tests/script_layout_test:lined_up, draws the same cell
+# (lined_up_test.rs there). It shares `placing`'s verification, a spec of
+# its area alone.
+ledare_block(
+    name = "lined_up",
+    children = {"drawn": ":drawn_railed"},
+    exceptions = ":parents_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "lined_up.stk",
+    layout_golden = "lined_up_layout_golden.txtpb",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    pdks = PDKS,
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "lined_up.schi.star",
+    verification = ":placing_verification",
+    deps = [":placing_py_pb2"],
+)
+
+# What `lined_up`'s actions drew on each PDK, its cells, and its rows as
+# placed before the lowering among its diagram's outputs (`lined_up_<pdk>_stick`),
+# which //ledare/tests/script_layout_test's lined_up_test holds its script
+# twin to.
+filegroup(
+    name = "lined_up_drawn",
+    srcs = [
+        ":lined_up_%s_%s" % (pdk, output)
+        for pdk in ("gf180mcuD", "sky130A")
+        for output in ("cells.binpb", "stick")
+    ],
+    visibility = ["//ledare/tests/script_layout_test:__pkg__"],
 )
 
 # The block at its own size, as `drawn_opened` is, s's pin its tap rail exported

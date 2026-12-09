@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                d_col := column("d", pin = True),
+                left_end(upper, lower),
+                right_end(upper, lower),
+                s_col := column("s", pin = True),
+                mid_col := column("mid"),
+            ],
+            rows = [
+                upper := cells(
+                    "X1 X2",
+                    mirrored = ["X1", "X2"],
+                    turned = ["X1", "X2"],
+                    above = [
+                        t_ug := track(
+                            wire("g", contacts(upper, "g"), layer = "m4", to = "right", pin = "right"),
+                        ),
+                    ],
+                    below = [
+                        t_ub := track(
+                            wire("d", d_col, contacts(upper, "d"), layer = "m4"),
+                            wire("mid", contacts(upper, "mid"), mid_col, layer = "m4"),
+                        ),
+                        t_us := track(wire("s", contacts(upper, "s"), s_col)),
+                    ],
+                ),
+                t_s := track(wire("s", s_col, to = "left", pin = "left")),
+                lower := cells(
+                    "X3",
+                    above = [
+                        t_ls := track(wire("s", contacts(lower, "s"), s_col)),
+                        t_lm := track(wire("mid", contacts(lower, "mid"), mid_col, layer = "m4")),
+                    ],
+                    below = [t_lg := track(wire("d", d_col, contacts(lower, "d"), layer = "m4"))],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "g", "mid"]),
+        line_up(contact_set(upper, "mid"), contact_set(lower, "mid")),
+    ],
+)
