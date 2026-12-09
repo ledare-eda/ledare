@@ -152,4 +152,12 @@ message DoubleTailRequirements {
   // wires and cuts to the PDK's limits over its activities
   // (ledare/signoff/electromigration).
   ledare.Lifetime lifetime = 15;
+  // The most that the kickback depends on the input's common mode, as a
+  // fraction of `smallest_input`: at each corner, temperature and supply of
+  // the decision test, the greatest kickback of a run at one of its common
+  // modes less that at the other.
+  ledare.Quantity max_kickback_variation_per_smallest_input = 16 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
 }

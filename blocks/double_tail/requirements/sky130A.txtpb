@@ -20,6 +20,22 @@
 # decision's input, and has the same limit.
 max_kickback_per_smallest_input { value: 0.2 unit: "1" }
 
+# How much the kickback depends on the input's common mode: at each corner,
+# temperature and supply, each run's greatest kickback at a common mode of
+# half the supply less that at 0.8 of it, or the other way. A kickback that
+# is the same at every input moves every decision's input alike; the part
+# that varies with the input is an error that depends on it. The converter's
+# READMEs give no budget for it: a quarter more than the most that it was
+# when the limit was set, 136.6 uV, rounded outwards to 0.035 of the
+# smallest input, 175 uV, so that a change that makes it a little larger
+# passes and one that makes the kickback depend more on the input fails. It
+# was most after layout, in the stick diagram's block, at ss, -40 C and 0.9
+# of the supply, where the kickback is 281.9 uV at half the supply and
+# 418.5 uV at 0.8 of it; 133.2 uV in the procedural layout's, and 110.8 uV
+# before layout (main at c6112d340, README.md, "Spec"). A regression limit,
+# not an allocation of the kickback budget.
+max_kickback_variation_per_smallest_input { value: 0.035 unit: "1" }
+
 # How much later than clk's rising edge clkb may fall: half a clock edge, a
 # hundredth of the clock period, 30 ps at 3 ns, which the clock generator has to
 # meet. Later, fn and fp can both be below the switches' threshold before

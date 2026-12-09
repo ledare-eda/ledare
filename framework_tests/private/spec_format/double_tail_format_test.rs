@@ -187,7 +187,7 @@ fn a_residual_is_a_voltage() {
     assert_eq!(
         refused,
         [
-            "double_tail.spec:161:21: residual's value is in V and its limit in J, two dimensions: hold a figure to a limit of its own dimension"
+            "double_tail.spec:176:21: residual's value is in V and its limit in J, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
 }
