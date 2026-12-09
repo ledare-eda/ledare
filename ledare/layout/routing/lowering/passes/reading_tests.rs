@@ -649,4 +649,20 @@ fn a_wire_stands_past_its_end_only_at_a_free_end_of_its_run() {
         read_text(&m),
         words("stub j is a boundary, at the cell's edge")
     );
+    // An unknown access-envelope reference alongside an eligible overhang must
+    // pass reading without panicking in overhang validation (access validation
+    // refuses it downstream).
+    let mut m = overhung("sky130A", &[], &["stub"]);
+    graph(&mut m)
+        .accesses
+        .push(request_testing::graph::NativeAccess {
+            name: "acc".into(),
+            pin: "pa".into(),
+            landing: "v".into(),
+            side: buffa::EnumValue::from(request_testing::graph::native_access::Side::UP),
+            envelope: vec!["missing".into()],
+            ..Default::default()
+        });
+    let out = read_text(&m);
+    assert!(!out.starts_with("refused"), "{out}");
 }

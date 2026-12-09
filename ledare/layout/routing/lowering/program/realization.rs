@@ -1026,12 +1026,12 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         })
         .collect::<Result<Vec<(String, Shape)>, Error>>()?;
     let mut sorted: Vec<&Footprint> = given.footprints.iter().collect();
-    sorted.sort_by(|a, b| (&a.owner, &a.layer).cmp(&(&b.owner, &b.layer)));
+    sorted.sort_by(|a, b| (a.object(), &a.owner, &a.layer).cmp(&(b.object(), &b.owner, &b.layer)));
     let drawn: Vec<(String, Shape)> = sorted
         .iter()
         .map(|f| {
             Ok((
-                f.owner.clone(),
+                f.object().to_string(),
                 f.shape(given.coordinates).map_err(Error::Layout)?,
             ))
         })

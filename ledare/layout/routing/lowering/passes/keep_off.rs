@@ -1508,7 +1508,7 @@ fn footprint_kept<S: Solver + Clone>(
     crossing: &mut Ordered<String, Vec<CrossingShape>>,
     crossed: &mut BTreeSet<Crossing>,
 ) -> Result<Vec<Pending>, Error> {
-    let what = format!("{} ({}, {})", f.owner, f.layer, f.net);
+    let what = format!("{} ({}, {})", f.object(), f.layer, f.net);
     let mut pending: Vec<Pending> = Vec::new();
     for (key, whole) in bands.iter() {
         let statement = whole[0].statement.as_str();
@@ -1597,7 +1597,7 @@ fn footprint_kept<S: Solver + Clone>(
         pending.extend(
             choices
                 .into_iter()
-                .map(|(options, reason)| (options, reason, f.owner.clone())),
+                .map(|(options, reason)| (options, reason, f.object().to_string())),
         );
     }
     Ok(pending)
@@ -1623,7 +1623,7 @@ fn beside_gates<S: Solver + Clone>(
         &format!("{what} left of {}", gate_named(&band[0])),
         &cover(&band[..1], 'y', intent),
         true,
-        &f.owner,
+        f.object(),
         'x',
         statement,
     )?]];
@@ -1645,7 +1645,7 @@ fn beside_gates<S: Solver + Clone>(
             &format!("{what} right of {}", gate_named(g)),
             &cover(std::slice::from_ref(g), 'y', intent),
             false,
-            &f.owner,
+            f.object(),
             'x',
             statement,
         )?;
@@ -1655,7 +1655,7 @@ fn beside_gates<S: Solver + Clone>(
             &format!("{what} left of {}", gate_named(h)),
             &cover(std::slice::from_ref(h), 'y', intent),
             true,
-            &f.owner,
+            f.object(),
             'x',
             statement,
         )?;
@@ -1667,7 +1667,7 @@ fn beside_gates<S: Solver + Clone>(
         &format!("{what} right of {}", gate_named(&band[band.len() - 1])),
         &cover(&band[band.len() - 1..], 'y', intent),
         false,
-        &f.owner,
+        f.object(),
         'x',
         statement,
     )?]);
@@ -1707,7 +1707,7 @@ fn along_gates<S: Solver + Clone>(
         &format!("{what} below {listed}'s gates"),
         &cover(band, 'x', intent),
         true,
-        &f.owner,
+        f.object(),
         'y',
         statement,
     )?;
@@ -1717,7 +1717,7 @@ fn along_gates<S: Solver + Clone>(
         &format!("{what} above {listed}'s gates"),
         &cover(band, 'x', intent),
         false,
-        &f.owner,
+        f.object(),
         'y',
         statement,
     )?;
@@ -1770,7 +1770,7 @@ fn off_each_gate<S: Solver + Clone>(
                 &format!("{what} {word} {}", gate_named(g)),
                 &cover(std::slice::from_ref(g), along, intent),
                 into,
-                &f.owner,
+                f.object(),
                 if along == 'y' { 'x' } else { 'y' },
                 statement,
             )?]);
@@ -2619,7 +2619,7 @@ fn crossing_stated<S: Solver + Clone>(
     )?;
     let covered =
         |point: i128, member: &str| covered_at(point, member, &crossed.spans, off0, off1, grid);
-    let what = format!("{name}: {} ({}, {})", f.owner, f.layer, f.net);
+    let what = format!("{name}: {} ({}, {})", f.object(), f.layer, f.net);
     let where_ = |point: i128| where_at(point, crossed.axis, &reference);
     for member in members {
         *st.fixed
@@ -2650,7 +2650,7 @@ fn crossing_stated<S: Solver + Clone>(
             BigInt::one(),
             Some(BigInt::one()),
             format!("{what}, {across}: in one of the places between where its edges meet theirs"),
-            vec![f.owner.clone()],
+            vec![f.object().to_string()],
         ));
     } else {
         st.rows.push(WideRow::new(
@@ -2658,7 +2658,7 @@ fn crossing_stated<S: Solver + Clone>(
             BigInt::one(),
             Some(BigInt::one()),
             format!("{what}, {across}"),
-            vec![f.owner.clone()],
+            vec![f.object().to_string()],
         ));
     }
     let mut terms: Vec<(String, BigInt)> = vec![
@@ -2692,7 +2692,7 @@ fn crossing_stated<S: Solver + Clone>(
         constant.clone(),
         Some(constant),
         format!("{what}, {across}: where it stands, from {}", where_(first)),
-        vec![f.owner.clone()],
+        vec![f.object().to_string()],
     ));
     st.auxiliary.extend(places.iter().cloned());
     st.auxiliary.extend(inside.iter().cloned());
@@ -2831,7 +2831,7 @@ fn crossed_on_grid<S: Solver + Clone>(
                     crossed.axis,
                     &format!(
                         "{name}: {} ({}, {}) over {}",
-                        f.owner,
+                        f.object(),
                         f.layer,
                         f.net,
                         gate_named(&span.gate)
@@ -2925,7 +2925,7 @@ fn places_stated(
     where_: &dyn Fn(i128) -> String,
     st: &mut Shares,
 ) -> Result<(Vec<String>, Vec<String>), Error> {
-    let (what, across, owner) = (place.what, place.across, &place.f.owner);
+    let (what, across, owner) = (place.what, place.across, place.f.object());
     let mut places = Vec::new();
     let mut inside = Vec::new();
     for (j, pair) in points.windows(2).enumerate() {
@@ -2950,7 +2950,7 @@ fn places_stated(
             BigInt::zero(),
             None,
             format!("{what}, {across}: how far it stands past {}", where_(p)),
-            vec![owner.clone()],
+            vec![owner.to_string()],
         ));
         st.rows.push(WideRow::new(
             vec![
@@ -2963,7 +2963,7 @@ fn places_stated(
                 "{what}, {across}: no further than {}, where it stands between the two",
                 where_(q)
             ),
-            vec![owner.clone()],
+            vec![owner.to_string()],
         ));
         for member in place.members {
             let start_area = covered(p, member) - covered(place.first, member);

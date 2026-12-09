@@ -1326,7 +1326,7 @@ fn order_candidates<S: Solver + Clone>(
             return Ok(0);
         }
         if la == lb && layer_conductor[la] {
-            let pair = (a.owner.as_str(), b.owner.as_str());
+            let pair = (a.object(), b.object());
             let wide_of = |f: &Footprint, cell: &OnceCell<Option<i64>>| -> Result<i64, Error> {
                 if let Some(cached) = cell.get() {
                     return match *cached {
@@ -1388,15 +1388,15 @@ fn order_candidates<S: Solver + Clone>(
         }
         // The earlier in the graph's order first.
         let ((a, first_layer), (b, second_layer)) =
-            if given.places.of(&b.owner) < given.places.of(&a.owner) {
+            if given.places.of(b.object()) < given.places.of(a.object()) {
                 ((b, layers.1), (a, layers.0))
             } else {
                 ((a, layers.0), (b, layers.1))
             };
         let options = (given.relations)(&Lack {
-            first: a.owner.clone(),
+            first: a.object().to_string(),
             first_layer: first_layer.to_string(),
-            second: b.owner.clone(),
+            second: b.object().to_string(),
             second_layer: second_layer.to_string(),
         })?;
         if options.is_empty() {

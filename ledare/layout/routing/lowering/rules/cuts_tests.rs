@@ -1388,3 +1388,80 @@ fn a_stacked_via_fills_its_first_cut_within_a_pin_on_its_middle_layer() {
     let out = c.draw().expect("the cut");
     assert_eq!(c.cuts(&out, "v", "via2"), [one]);
 }
+
+#[test]
+fn matched_vias_walks_same_layer_through_a_top_landing_and_copper_group() {
+    // A matched m2 terminal feeds an m2 track (`j1 -> j2`). An m1->m2 via
+    // `v_top` lands on that m2 track via its top pad (`on.layer = "m2"`), and
+    // joins an m2 copper group with downstream m2->m3 via `v_down`. An m1
+    // wire connects `v_top` to `v_m1` on m1. The walk must reach `v_down` on
+    // m2 through `v_top`'s upper pad without crossing down into m1 (so
+    // `v_top` and `v_m1` receive no matched enclosure).
+    let mut req = small_request("gf180mcuD");
+    let head = Shape::new("m2", PAD, "a");
+    req.pins.insert("head".into(), head.clone());
+    req.placed.matched_terminals.insert(head);
+    let mut v_top = via("v_top", "m1", "m2", None, Some(("j1", "j2")));
+    if let Some(Kind::Via(v)) = &mut v_top.kind {
+        v.on.get_or_insert_default().layer = "m2".into();
+    }
+    req.graph.nodes = vec![
+        pin("h", "head", NativeArea::OFF),
+        junction("j1", "m2", false),
+        junction("j2", "m2", false),
+        v_top,
+        via("v_down", "m2", "m3", None, None),
+        via("v_m1", "m1", "m2", None, None),
+    ];
+    req.graph.segments = vec![
+        segment("lead", "m2", "h", "j1", RIGHT, 0, false),
+        segment("track", "m2", "j1", "j2", RIGHT, 0, false),
+        segment("low", "m1", "v_top", "v_m1", UP, 0, false),
+    ];
+    req.graph.copper_groups = vec![request_testing::graph::CopperGroup {
+        name: "g".into(),
+        net: "a".into(),
+        layer: "m2".into(),
+        members: vec!["v_top".into(), "v_down".into()],
+        ..Default::default()
+    }];
+    let mut nodes = Ordered::new();
+    for n in &req.graph.nodes {
+        let name = match n.kind.as_ref().expect("node") {
+            Kind::Pin(p) => &p.name,
+            Kind::Via(v) => &v.name,
+            Kind::Junction(j) => &j.name,
+            Kind::Boundary(b) => &b.name,
+        };
+        nodes.insert(name.clone(), n.clone());
+    }
+    // Give `via2` a matched enclosure figure on `m2` so `matched_vias` reports
+    // any via2 reached on `m2`.
+    if let Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(limits)) = &mut req
+        .rules
+        .signoff
+        .get_or_insert_default()
+        .matched_cuts
+        .get_or_insert_default()
+        .answer
+    {
+        limits
+            .enclosures
+            .push(pdk_rust_proto::ledare::CutEnclosure {
+                cut: "via2".into(),
+                layer: "m2".into(),
+                enclosure_nm: 120,
+                ..Default::default()
+            });
+    }
+    let tech = Tech::new(req.rules.clone()).expect("rules");
+    let (around, _) = matched_vias(&req, &req.graph, &nodes, &req.pins, &tech).expect("figures");
+    assert!(
+        around.contains_key("v_down"),
+        "expected v_down matched through v_top's upper pad: {around:?}"
+    );
+    assert!(
+        !around.contains_key("v_top") && !around.contains_key("v_m1"),
+        "must not leak matched enclosure across cuts to m1: {around:?}"
+    );
+}

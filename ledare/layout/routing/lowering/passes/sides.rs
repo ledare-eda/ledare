@@ -525,7 +525,7 @@ fn near_pair<S: Solver + Clone>(
     // way; one of the pad's net, as a routed shape, from the ways that the
     // proof doesn't take as one conductor with it.
     if drawn.is_none() || q.net == p.net {
-        if p.owner == q.owner {
+        if p.owner == q.object() {
             return Ok(None);
         }
         if pad.same_held {

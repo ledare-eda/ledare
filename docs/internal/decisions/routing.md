@@ -4900,27 +4900,33 @@ spans a nanometre at least both ways and that the members' shapes, a segment's
 straight run's and a via's pads (its options' bounds where the solve chooses its
 cuts), and the covers overlap two by two into one piece (graph_footprints.rs,
 `copper_groups`). Only then do they share a join (`$copper:<name>`), which the
-separation proof, the fills and the drawing read as one conductor's; a pass that
-states more relations only keeps the proof, and where the differences hold no
-placement, the solve reports why. The cut census (via_choices.rs,
-`room_targets`), the matched vias' walk (cuts.rs, `joined_vias`) and the cuts
-that a contact refuses (proofs.rs, `no_cuts_checked`) join the members on the
-layer, as a cover may join what nothing else of the graph does. A member segment
-named in `area_waived` takes its run's minimum area from the group's other metal
-where some of it meets the area alone, a member run that isn't waived, a member
-via's pads in every option, native metal that a member stands on or a cover
-proved as large; the run is then held a grid step long, and otherwise as long as
-its own pads need. A union proved one is as large as any of its parts, so the
-bound is sound, and a waiver that the proof doesn't grant only keeps the run's
-own length. `Junction.joint` keeps its drawing until nothing emits it.
-*Rejected:* the group's members taken as one by the graph's word alone, as the
-joint's mark is (a member of another layer or net, or a cover whose edges cross,
-would be one conductor to the proof while the drawing leaves a gap or a short);
-connectivity by the graph's topology alone, as the prototype checked (a cover's
-edges from members that the solve may move apart pass it); the lowering choosing
-which runs to waive (two runs each waived for the other's area hold neither); a
-run's area waived unconditionally where it is a member (a group of short pieces
-would meet no area).
+separation proof, the fills and the drawing read as one conductor's; each cover
+takes its own `$copper:<name>:<index>` geometric identity (so it neither aliases
+a choice via's pads during cut realization nor bypasses separation against an
+unproved `cover.owner` node) while keeping its declared node owner for extents,
+orders, sides, keep-off and drawing. A pass that states more relations only
+keeps the proof, and where the differences hold no placement, the solve reports
+why. The cut census (via_choices.rs, `room_targets`), the matched vias' walk
+(cuts.rs, `joined_vias`, traversing `(node, layer)` edges so same-layer paths
+pass through an upper pad without crossing cut layers) and the cuts that a
+contact refuses (proofs.rs, `no_cuts_checked`) join the members on the layer, as
+a cover may join what nothing else of the graph does. A member segment named in
+`area_waived` takes its run's minimum area from the group's other metal where
+some of it meets the area alone, a member run with an independent area guarantee
+(never another waived run or a legacy `Junction.joint` piece), a member via's
+pads in every option, native metal that a member stands on or a cover proved as
+large; the run is then held a grid step long, and otherwise as long as its own
+pads need. A union proved one is as large as any of its parts, so the bound is
+sound, and a waiver that the proof doesn't grant only keeps the run's own
+length. `Junction.joint` keeps its drawing until nothing emits it. *Rejected:*
+the group's members taken as one by the graph's word alone, as the joint's mark
+is (a member of another layer or net, or a cover whose edges cross, would be one
+conductor to the proof while the drawing leaves a gap or a short); connectivity
+by the graph's topology alone, as the prototype checked (a cover's edges from
+members that the solve may move apart pass it); the lowering choosing which runs
+to waive (two runs each waived for the other's area hold neither); a run's area
+waived unconditionally where it is a member (a group of short pieces would meet
+no area).
 
 **A wire stands past a free end of its straight run only where the graph allows
 it, to a far end of the solve's that reaches at least as far as the end's pads
@@ -4972,7 +4978,10 @@ and the orders name, whatever stands on it
 §1). The layer is read wherever a landing's was
 (`straight_runs::landing_layer`): the track that it stands on, the vias whose
 pads are one conductor, the pads that need no area of their own, the end pads'
-rooms and the metal that a wire leads to, the joins to the track's run, the
+rooms (reserved across both track ends for top-layer landings and landings whose
+track ends include a junction or boundary, while legacy bottom-layer landings
+between two vias keep their existing behavior where the endpoint vias hold the
+ends) and the metal that a wire leads to, the joins to the track's run, the
 arrays held across the track, the cut census, the matched vias' walk, a line's
 axis and the cuts that a contact refuses. *Rejected:* a track on the bottom
 alone, with a via stacked below another to reach a wire above (a node and a cut

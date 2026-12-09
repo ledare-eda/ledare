@@ -1084,14 +1084,37 @@ fn via_placed<S: Solver + Clone>(
     Ok(())
 }
 
+/// Whether `n` is a legacy bottom-layer track landing between two vias on
+/// `layer`: `Via.on` with its track on `n.bottom` and both track ends vias,
+/// where the endpoint vias already hold the track ends' end-pad rooms. Top-layer
+/// landings and landings whose track ends include a junction or boundary can
+/// sit at a qualifying narrow track end with no other via holding it, so they
+/// reserve end-pad room on their track's layer.
+fn legacy_bottom_landing(read: &Read, n: &Via, layer: &str) -> bool {
+    let Some(on) = n.on.as_option() else {
+        return false;
+    };
+    if landing_layer(n) != Some(layer) || layer != n.bottom {
+        return false;
+    }
+    [&on.first, &on.second].into_iter().all(|end| {
+        matches!(
+            read.nodes
+                .get(end.as_str())
+                .and_then(|node| node.kind.as_ref()),
+            Some(Kind::Via(_))
+        )
+    })
+}
+
 /// The metals of via `n`'s stack on which it keeps the room of its end
 /// pads, bottom up (`room_metals`; decisions/routing.md, "The lowering
 /// keeps the room of the end pad ..."): a metal above the PDK's first,
 /// which a cut of the via's stack names for the end-pad guideline
 /// (`Tech::end_pad_reach`) and the block's `no_end_pads` statements leave
-/// (`Read::releases_end_pads`); none of the track that the via lands on
-/// (`landing_layer`), nor the metal of the pin or the rail that it stands
-/// at, where the line goes on as native metal.
+/// (`Read::releases_end_pads`); none of a legacy bottom-layer track between
+/// two vias (`legacy_bottom_landing`), nor the metal of the pin or the rail
+/// that it stands at, where the line goes on as native metal.
 fn room_metals(read: &Read, n: &Via) -> Result<Vec<String>, Error> {
     let tech = read.tech;
     let Some(first) = tech.pdk().layout.metals.first() else {
@@ -1123,7 +1146,7 @@ fn room_metals(read: &Read, n: &Via) -> Result<Vec<String>, Error> {
         .into_iter()
         .filter(|layer| {
             !(read.releases_end_pads(&n.name, net, layer)
-                || landing_layer(n) == Some(layer.as_str())
+                || legacy_bottom_landing(read, n, layer)
                 || at_layer.as_ref() == Some(layer))
         })
         .collect())
@@ -1132,12 +1155,19 @@ fn room_metals(read: &Read, n: &Via) -> Result<Vec<String>, Error> {
 /// The wires that leave via `n`, by each metal of its stack on which it
 /// keeps the room of its end pads (`room_metals`), bottom up, as the IR
 /// states them before the solve (`leaving`; decisions/routing.md, "The
-/// lowering keeps the room of the end pad ..."), each with the wires that
-/// meet the via's point there, none where none do, as the via's pads may
-/// be a line of their own.
-fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<Leaving>>, Error> {
+/// lowering keeps the room of the end pad ..."), each with one or more
+/// configurations of leaving wires: one configuration of the wires that meet
+/// the via's point there (none where none do, as the via's pads may be a line
+/// of their own); or, where the via lands on a track on that layer
+/// (`landing_layer`), one configuration per track end where the via may stand,
+/// with the track's wire leaving that end along the run.
+fn leaving(
+    read: &Read,
+    pad_sets: &Pads,
+    n: &Via,
+) -> Result<Ordered<String, Vec<Vec<Leaving>>>, Error> {
     let tech = read.tech;
-    let mut found: Ordered<String, Vec<Leaving>> = Ordered::new();
+    let mut found: Ordered<String, Vec<Vec<Leaving>>> = Ordered::new();
     let point = of(&read.alias, &n.name);
     for layer in room_metals(read, n)? {
         let least = tech.width(&layer)?;
@@ -1155,7 +1185,73 @@ fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<
                 open,
             });
         }
-        found.insert(layer, wires);
+        if landing_layer(n) != Some(layer.as_str()) {
+            found.insert(layer, vec![wires]);
+            continue;
+        }
+        let track = of(&read.tracks, &n.name);
+        let mut configs: Vec<Vec<Leaving>> = Vec::new();
+        match &track.run {
+            Some(run) => {
+                let first_pt = of(&read.alias, &track.ends.0);
+                let last_pt = of(&read.alias, &track.ends.1);
+                let mut add_end =
+                    |at_pt: &str, seg: &Segment, forward: bool| -> Result<(), Error> {
+                        let mut cfg = wires.clone();
+                        let (far, open) = reached(read, pad_sets, &layer, at_pt, seg)?;
+                        cfg.push(Leaving {
+                            along: Way::X,
+                            forward,
+                            width: if seg.width == 0 { least } else { seg.width },
+                            far,
+                            open,
+                        });
+                        for w in read.incident.get(at_pt).into_iter().flatten() {
+                            if w.layer != layer || horizontal(w) {
+                                continue;
+                            }
+                            let (far, open) = reached(read, pad_sets, &layer, at_pt, w)?;
+                            cfg.push(Leaving {
+                                along: Way::Y,
+                                forward: away(read, w, at_pt),
+                                width: if w.width == 0 { least } else { w.width },
+                                far,
+                                open,
+                            });
+                        }
+                        configs.push(cfg);
+                        Ok(())
+                    };
+                if let Some(s_right) = run.iter().find(|s| of(&read.alias, &s.start) == first_pt) {
+                    add_end(first_pt, s_right, true)?;
+                }
+                if let Some(s_left) = run.iter().find(|s| of(&read.alias, &s.end) == last_pt) {
+                    add_end(last_pt, s_left, false)?;
+                }
+                if configs.is_empty() {
+                    configs.push(wires);
+                }
+            }
+            None => {
+                let end_pt = of(&read.alias, &track.ends.0);
+                let mut cfg = wires;
+                for s in read.incident.get(end_pt.as_str()).into_iter().flatten() {
+                    if s.layer != layer {
+                        continue;
+                    }
+                    let (far, open) = reached(read, pad_sets, &layer, end_pt, s)?;
+                    cfg.push(Leaving {
+                        along: if horizontal(s) { Way::X } else { Way::Y },
+                        forward: away(read, s, end_pt),
+                        width: if s.width == 0 { least } else { s.width },
+                        far,
+                        open,
+                    });
+                }
+                configs.push(cfg);
+            }
+        }
+        found.insert(layer, configs);
     }
     Ok(found)
 }
@@ -1309,12 +1405,20 @@ fn rooms_at(
     tech: &Tech,
     n: &Via,
     pads: &[Shape],
-    ends: &Ordered<String, Vec<Leaving>>,
+    ends: &Ordered<String, Vec<Vec<Leaving>>>,
 ) -> Result<Ordered<String, Shape>, Error> {
     let mut found = Ordered::new();
-    for (layer, at) in ends.iter() {
-        if let Some(room) = via_rows::end_room(tech, n, pads, layer, at)? {
-            found.insert(layer.clone(), room);
+    for (layer, configs) in ends.iter() {
+        let mut rects: Vec<Rect> = Vec::new();
+        let mut net = String::new();
+        for at in configs {
+            if let Some(room) = via_rows::end_room(tech, n, pads, layer, at)? {
+                net = room.net;
+                rects.push(room.rect);
+            }
+        }
+        if let Some(bounds) = Rect::bounding(rects) {
+            found.insert(layer.clone(), Shape::new(layer, bounds, &net));
         }
     }
     Ok(found)
@@ -1789,6 +1893,10 @@ struct Runs {
     local_segments: Ordered<String, Footprint>,
     overhangs: Vec<OverhangEnd>,
     waived: Vec<Waived>,
+    /// Straight runs that carry an independent minimum-area guarantee
+    /// (`run_least` or native metal meeting the layer's area): excludes both
+    /// `area_waived` runs and legacy `Junction.joint` pieces.
+    area_backed: BTreeSet<usize>,
 }
 
 /// A straight run of which a copper group's `area_waived` names a segment
@@ -2046,6 +2154,7 @@ fn run_footprints<S: Solver + Clone>(
         .collect();
     let mut overhangs: Vec<OverhangEnd> = Vec::new();
     let mut waived: Vec<Waived> = Vec::new();
+    let mut area_backed: BTreeSet<usize> = BTreeSet::new();
     for (index, run) in read.runs.iter().enumerate() {
         let (first, last) = (&run[0], &run[run.len() - 1]);
         let wide = placing::wide(tech, first.width, &first.layer)?;
@@ -2121,7 +2230,10 @@ fn run_footprints<S: Solver + Clone>(
         let pieced = run
             .iter()
             .any(|s| read.joints.iter().any(|(_, j)| j.piece == s.name));
-        if native || pieced {
+        if native {
+            constraints.add(&from, &to, tech.grid().into(), &area, &run_names, "")?;
+            area_backed.insert(index);
+        } else if pieced {
             constraints.add(&from, &to, tech.grid().into(), &area, &run_names, "")?;
         } else if run.iter().any(|s| waiving.contains(s.name.as_str())) {
             // A grid step long until its copper groups are read, which
@@ -2145,6 +2257,7 @@ fn run_footprints<S: Solver + Clone>(
                 (&from, &to),
                 overhung,
             )?;
+            area_backed.insert(index);
         }
         let head = of(&local_segments, &first.name);
         let tail = of(&local_segments, &last.name);
@@ -2182,6 +2295,7 @@ fn run_footprints<S: Solver + Clone>(
         local_segments,
         overhangs,
         waived,
+        area_backed,
     })
 }
 
@@ -2537,6 +2651,7 @@ fn copper_groups<S: Solver + Clone>(
     footprints: &mut Vec<Footprint>,
     local_segments: &mut Ordered<String, Footprint>,
     waived: &[Waived],
+    area_backed: &BTreeSet<usize>,
 ) -> Result<(), Error> {
     if read.graph.copper_groups.is_empty() {
         return Ok(());
@@ -2549,7 +2664,6 @@ fn copper_groups<S: Solver + Clone>(
             run_of.insert(s.name.as_str(), i);
         }
     }
-    let waived_runs: BTreeSet<usize> = waived.iter().map(|w| w.run).collect();
     // The runs that each group grants its other metal's area.
     let mut granted: BTreeSet<usize> = BTreeSet::new();
     for group in &read.graph.copper_groups {
@@ -2588,7 +2702,7 @@ fn copper_groups<S: Solver + Clone>(
         }
         let token = copper_token(name);
         let mut covers: Vec<Footprint> = Vec::new();
-        for cover in &group.covers {
+        for (k, cover) in group.covers.iter().enumerate() {
             // The reading holds each edge set, of a member and a side.
             let edge = |field: Option<&CoverEdge>| -> Result<Expr, Error> {
                 let edge = field.expect("a cover's edge");
@@ -2601,16 +2715,20 @@ fn copper_groups<S: Solver + Clone>(
                     edge.side.as_known().expect("a cover edge's side"),
                 )
             };
+            // Each cover has its own `$copper:<group>:<k>` geometric identity
+            // (so it never aliases a choice via's pads or bypasses separation
+            // with an unproved `cover.owner`) and carries its declared owner
+            // in `of` for extents, orders, sides, keep-off and drawing.
             covers.push(Footprint {
-                owner: cover.owner.clone(),
+                owner: format!("{token}:{k}"),
                 layer: layer.to_string(),
                 net: group.net.clone(),
                 x0: edge(cover.left.as_option())?,
                 y0: edge(cover.bottom.as_option())?,
                 x1: edge(cover.right.as_option())?,
                 y1: edge(cover.top.as_option())?,
-                joins: BTreeSet::from([token.clone(), of(&read.alias, &cover.owner).clone()]),
-                of: Vec::new(),
+                joins: BTreeSet::from([token.clone()]),
+                of: vec![cover.owner.clone()],
             });
         }
         // Each cover at least a nanometre across both ways, and the shapes
@@ -2627,7 +2745,7 @@ fn copper_groups<S: Solver + Clone>(
                             "its cover {k}, owned by {}, isn't proved to span {way} in every \
                              placement: its edges, as the solve may place them, may meet or \
                              cross",
-                            cover.owner
+                            cover.object()
                         ))));
                     }
                 }
@@ -2653,7 +2771,7 @@ fn copper_groups<S: Solver + Clone>(
                     "{}'s shape on {layer} isn't proved to overlap the group's others, nor \
                      through them, in every placement and every way of the vias' cuts, as \
                      one conductor's shapes do",
-                    all[j].owner
+                    all[j].object()
                 ))
             }))
         })();
@@ -2677,11 +2795,13 @@ fn copper_groups<S: Solver + Clone>(
             }
         }
         // The area that the group's metal meets without its waived runs.
+        // Only runs with an independent area guarantee (`area_backed`) count,
+        // never waived runs or legacy `Junction.joint` pieces.
         let need = i128::from(tech.area(layer)?);
         let mut meets = group.members.iter().any(|m| {
             run_of
                 .get(m.as_str())
-                .is_some_and(|i| !waived_runs.contains(i))
+                .is_some_and(|i| area_backed.contains(i))
         });
         let native = |node: &str| {
             read.native_area
@@ -3184,14 +3304,10 @@ fn extents(
     for f in routed {
         // A routed footprint belongs to a checked node or segment, each
         // initialized in `extents` from `read.names` above.
+        let owner = f.object();
         extents
-            .get_mut(f.owner.as_str())
-            .unwrap_or_else(|| {
-                panic!(
-                    "footprint owner {} is absent from the checked graph",
-                    f.owner
-                )
-            })
+            .get_mut(owner)
+            .unwrap_or_else(|| panic!("footprint owner {owner} is absent from the checked graph"))
             .push(f.clone());
     }
     for n in &read.graph.nodes {
@@ -4035,6 +4151,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         mut local_segments,
         overhangs,
         waived,
+        area_backed,
     } = run_footprints(
         read,
         &pad_sets,
@@ -4072,6 +4189,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut footprints,
         &mut local_segments,
         &waived,
+        &area_backed,
     )?;
     let (extents, own) = extents(read, held_rows, &pad_sets, &footprints, &local_segments);
     let rooms = room_extents(read, &pad_sets);

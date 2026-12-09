@@ -504,7 +504,7 @@ fn overhangs_checked(
     alias: &Ordered<String, String>,
     runs: &[Vec<Segment>],
 ) -> Result<(), Error> {
-    let point = |name: &str| alias.get(name).expect("a node's alias").as_str();
+    let point = |name: &str| alias.get(name).map(String::as_str);
     for run in runs {
         let last = run.len() - 1;
         for (i, s) in run.iter().enumerate() {
@@ -529,7 +529,7 @@ fn overhangs_checked(
                 if s.continues {
                     return refused(format!("{} continues a rail", s.name));
                 }
-                let at = point(node);
+                let at = point(node).expect("a segment endpoint's alias");
                 let standing = if at == node.as_str() {
                     String::new()
                 } else {
@@ -554,7 +554,8 @@ fn overhangs_checked(
                     .segments
                     .iter()
                     .filter(|t| {
-                        t.layer == s.layer && (point(&t.start) == at || point(&t.end) == at)
+                        t.layer == s.layer
+                            && (point(&t.start) == Some(at) || point(&t.end) == Some(at))
                     })
                     .count();
                 if meeting != 1 {
@@ -566,7 +567,7 @@ fn overhangs_checked(
                 let lane = graph.accesses.iter().find(|a| {
                     std::iter::once(&a.landing)
                         .chain(&a.envelope)
-                        .any(|n| point(n) == at)
+                        .any(|n| point(n) == Some(at))
                 });
                 if let Some(access) = lane {
                     return refused(format!(

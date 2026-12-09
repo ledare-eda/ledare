@@ -1683,7 +1683,7 @@ fn routed_shapes<'f>(
     other: &str,
 ) -> Result<Vec<&'f Footprint>, Error> {
     let mut found = Vec::new();
-    for f in footprints.iter().filter(|f| f.owner == other) {
+    for f in footprints.iter().filter(|f| f.object() == other) {
         if sides::spaced_from(tech, layer, &f.layer)? {
             found.push(f);
         }
@@ -1989,7 +1989,7 @@ fn side_key<'f, S: Solver + Clone>(
             .expect("a near shape among those that its holder holds");
         Ok(((held.len() > 1).then_some(k), vec![(held[k], true)]))
     } else {
-        let routed = routed_shapes(tech, &assembled.footprints, &pair.layer, &q.owner)?;
+        let routed = routed_shapes(tech, &assembled.footprints, &pair.layer, q.object())?;
         Ok((None, routed.into_iter().map(|f| (f, false)).collect()))
     }
 }
@@ -2003,7 +2003,7 @@ fn key_of(pair: &NearPair, place: Option<usize>) -> SideKey {
     (
         pair.via.clone(),
         pair.layer.clone(),
-        other.owner.clone(),
+        other.object().to_string(),
         place,
     )
 }
@@ -2355,7 +2355,7 @@ fn first_pass<S: Solver + Clone>(
         .iter()
         .map(|f| {
             Ok((
-                f.owner.clone(),
+                f.object().to_string(),
                 f.shape(coordinates).map_err(Error::Layout)?,
             ))
         })

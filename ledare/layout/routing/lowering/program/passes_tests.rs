@@ -13465,4 +13465,227 @@ mod construction_primitives {
              meet or cross"
         );
     }
+
+    #[test]
+    fn a_copper_group_cover_owned_by_a_choice_via_survives_realization() {
+        // Assign the cover's owner to `v`, which has a cut choice (taking two
+        // cuts on via1). Realization must replace `v`'s pads without dropping
+        // the cover rectangle.
+        let mut g = joined();
+        g.covers[0].owner = "v".into();
+        let d = drawn(&reached(vec![g]));
+        let cuts = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "v" && s.shape.layer == "via1")
+            .count();
+        assert_eq!(cuts, 2, "v should take a cut choice: {:?}", d.shapes);
+        let ep = box_of(&d, "ep", "m1");
+        let v_pads: Vec<GeometryRect> = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "v" && s.shape.layer == "m1")
+            .map(|s| {
+                let r = &s.shape.rect;
+                GeometryRect::new(r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        // Both v's chosen m1 pad and the cover (reaching left to ep.x0, far
+        // left of v's pad) must be drawn.
+        assert!(
+            v_pads.len() >= 2 && v_pads.iter().any(|r| r.x0 == ep.x0 && r.y0 == ep.y0),
+            "choice-via-owned cover dropped from drawn shapes (ep={ep:?}, v m1={v_pads:?})"
+        );
+    }
+
+    #[test]
+    fn a_copper_group_cover_owner_outside_the_group_does_not_bypass_separation() {
+        // Vertical bar `rs` (same net `x`, pinned between `r1` and `r2` at
+        // x=220..450, y=-1400..1400) overlaps `g`'s cover (which reaches right
+        // to `v`'s m1 pad at x>=280) and is NOT a member of `g`. Naming `r1`
+        // as `g`'s cover owner must NOT make `one_conductor` treat `rs` and
+        // `g`'s cover as one conductor: lowering must refuse the unseparated
+        // pair rather than drawing an illegal m1 overlap/gap.
+        let mut m = request_of(&[
+            ("p", (-115, 600, 115, 1400)),
+            ("q", (35, -1400, 265, -600)),
+            ("r1", (220, -1400, 450, -600)),
+            ("r2", (220, 600, 450, 1400)),
+        ]);
+        let mut g_group = joined();
+        g_group.covers[0].owner = "r1".into();
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            pin("r1", "r1", NativeArea::OFF),
+            pin("r2", "r2", NativeArea::OFF),
+            junction("t", "m1", false),
+            via("v", "m1", "m2", None, None),
+            junction("jw", "m2", false),
+        ];
+        g.segments = vec![
+            segment("ep", "m1", "p", "t", DOWN, 0, false),
+            segment("piece", "m1", "t", "v", RIGHT, 0, false),
+            segment("eq", "m1", "q", "v", UP, 0, false),
+            segment("w", "m2", "v", "jw", RIGHT, 0, false),
+            segment("rs", "m1", "r1", "r2", UP, 0, false),
+        ];
+        g.copper_groups = vec![g_group];
+        assert_ne!(
+            outcome(first_of(&m)).0,
+            "drawn",
+            "cover owned by unproved same-net node r1 must not bypass separation against rs"
+        );
+    }
+
+    #[test]
+    fn a_legacy_joint_piece_does_not_credit_a_copper_group_area_waiver() {
+        // A legacy `Junction.joint` piece gets only a grid-step minimum
+        // length (not `run_least`). A copper group containing that piece and
+        // an `area_waived` escape must NOT credit the piece as independent
+        // area evidence to waive the escape's minimum area.
+        let mut m = request_of(&[("p", (-115, 200, 115, 430)), ("q", (35, -430, 265, -200))]);
+        let p_rect = rect(-115, 200, 115, 430);
+        let q_rect = rect(35, -430, 265, -200);
+        m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(placed::Rows {
+            rows: vec![placed::Row {
+                name: "both".into(),
+                envelope: buffa::MessageField::some(rect(-500, -800, 500, 800)),
+                contacts: vec![
+                    placed::Contact {
+                        name: "p".into(),
+                        shape: buffa::MessageField::some(shape("m1", "x", p_rect.clone())),
+                        region: buffa::MessageField::some(p_rect),
+                        kind: placed::contact::Kind::SD.into(),
+                        up: Some(false),
+                        ..Default::default()
+                    },
+                    placed::Contact {
+                        name: "q".into(),
+                        shape: buffa::MessageField::some(shape("m1", "x", q_rect.clone())),
+                        region: buffa::MessageField::some(q_rect),
+                        kind: placed::contact::Kind::SD.into(),
+                        up: Some(true),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let mut t = junction("t", "m1", false);
+        if let Some(Kind::Junction(j)) = &mut t.kind {
+            j.joint = true;
+        }
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            t,
+            via("v", "m1", "m2", None, None),
+            junction("jw", "m2", false),
+        ];
+        g.segments = vec![
+            segment("ep", "m1", "p", "t", DOWN, 0, false),
+            segment("piece", "m1", "t", "v", RIGHT, 0, false),
+            segment("eq", "m1", "q", "v", UP, 0, false),
+            segment("w", "m2", "v", "jw", RIGHT, 0, false),
+        ];
+        // Waive both escapes (`ep` and `eq`) in a copper group that includes
+        // the legacy `piece`: only `piece` is unwaived, and it is `pieced`
+        // (no independent area guarantee), while `v`'s single-cut m1 pad is
+        // below m1's minimum area and `p`/`q` have NativeArea::OFF. So the
+        // waiver must NOT be granted (keeping ep/eq at their full least
+        // length, which cannot fit inside y = -350..350 -> conflict).
+        let mut single = statements_rust_proto::ledare::Statement {
+            kind: Some(
+                statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(
+                    Box::default(),
+                ),
+            ),
+            ..Default::default()
+        };
+        if let Some(statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(s)) =
+            &mut single.kind
+        {
+            s.nets = vec!["x".into()];
+            s.why = Some("keep v single-cut so its m1 pad is below m1 area".into());
+        }
+        m.stated.push(single);
+        graph(&mut m).copper_groups = vec![graph::CopperGroup {
+            name: "circ".into(),
+            net: "x".into(),
+            layer: "m1".into(),
+            members: ["ep", "piece", "eq", "v"].map(String::from).to_vec(),
+            area_waived: ["ep", "eq"].map(String::from).to_vec(),
+            ..Default::default()
+        }];
+        assert_eq!(refusal(&m), "conflict");
+    }
+
+    #[test]
+    fn an_unknown_access_envelope_with_an_overhang_is_refused_without_panicking() {
+        let mut m = request_of(&[("p", (-115, 0, 115, 400))]);
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            via("v", "m1", "m2", None, None),
+            junction("j", "m2", false),
+        ];
+        let mut seg = segment("w", "m2", "v", "j", RIGHT, 0, false);
+        seg.end_overhang = true;
+        g.segments = vec![segment("e", "m1", "p", "v", UP, 0, false), seg];
+        g.accesses = vec![graph::NativeAccess {
+            name: "acc".into(),
+            pin: "p".into(),
+            landing: "v".into(),
+            side: buffa::EnumValue::from(graph::native_access::Side::UP),
+            envelope: vec!["missing".into()],
+            ..Default::default()
+        }];
+        let refused = refusal(&m);
+        assert!(refused.starts_with("refused REQUEST:"), "{refused}");
+    }
+
+    #[test]
+    fn a_top_layer_landing_reserves_end_pad_room_on_a_narrow_track() {
+        // On gf180mcuD, a top-layer m1->m2 landing on a narrow m2 track can
+        // sit at the junction end `jr`, where G13 draws an m2 end pad. The
+        // lowering must reserve an m2 end room for `L` unless `no_end_pads`
+        // releases it.
+        let d = drawn(&landed("m2"));
+        assert!(
+            d.end_rooms
+                .iter()
+                .any(|o| o.owner == "L" && o.shape.layer == "m2"),
+            "expected m2 end_room for top-layer landing L, got {:?}",
+            d.end_rooms
+        );
+        let mut released = landed("m2");
+        released
+            .stated
+            .push(statements_rust_proto::ledare::Statement {
+                kind: Some(
+                    statements_rust_proto::ledare::__buffa::oneof::statement::Kind::NoEndPads(
+                        Box::new(cell_rust_proto::ledare::RelaxationStatement {
+                            at: vec!["L".into()],
+                            layers: vec!["m2".into()],
+                            why: "released for test".into(),
+                            ..Default::default()
+                        }),
+                    ),
+                ),
+                ..Default::default()
+            });
+        let d_released = drawn(&released);
+        assert!(
+            !d_released
+                .end_rooms
+                .iter()
+                .any(|o| o.owner == "L" && o.shape.layer == "m2"),
+            "no_end_pads should release L's m2 end_room: {:?}",
+            d_released.end_rooms
+        );
+    }
 }

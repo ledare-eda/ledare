@@ -3677,14 +3677,14 @@ fn unfilled(
     }
     let least = tech.width(layer)?;
     let unfilled = Unfilled {
-        first: a.owner.clone(),
+        first: a.object().to_string(),
         first_net: a.net.clone(),
-        second: b.owner.clone(),
+        second: b.object().to_string(),
         second_net: b.net.clone(),
         layer: layer.clone(),
         gap: found.gap,
         space,
-        fill: !a.of.is_empty() || !b.of.is_empty(),
+        fill: (!a.of.is_empty() && !a.is_cover()) || (!b.of.is_empty() && !b.is_cover()),
         across: (found.across < i128::from(least))
             .then(|| i64::try_from(found.across).expect("an extent under a 64-bit width")),
         least,
@@ -3704,7 +3704,7 @@ fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lacked> {
         }
     };
     let fill = |f: &Footprint| {
-        if f.of.is_empty() {
+        if f.of.is_empty() || f.is_cover() {
             String::new()
         } else {
             f.owner.clone()
@@ -3936,10 +3936,10 @@ fn check_separation_cached<S: Solver + Clone>(
         _ => String::new(),
     };
     let unseparated = Unseparated {
-        first: a.owner.clone(),
+        first: a.object().to_string(),
         first_layer: a.layer.clone(),
         first_net: a.net.clone(),
-        second: b.owner.clone(),
+        second: b.object().to_string(),
         second_layer: b.layer.clone(),
         second_net: b.net.clone(),
         by,
@@ -4070,10 +4070,10 @@ pub fn check_separation<S: Solver + Clone>(
         _ => String::new(),
     };
     let unseparated = Unseparated {
-        first: a.owner.clone(),
+        first: a.object().to_string(),
         first_layer: a.layer.clone(),
         first_net: a.net.clone(),
-        second: b.owner.clone(),
+        second: b.object().to_string(),
         second_layer: b.layer.clone(),
         second_net: b.net.clone(),
         by,

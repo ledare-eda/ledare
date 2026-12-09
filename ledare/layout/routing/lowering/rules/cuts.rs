@@ -87,21 +87,23 @@ pub fn matched_vias(
         _ => false,
     };
     // Every via that stands on the metal that the routing joins to a
-    // matched device's on its layer.
-    let mut layers: BTreeSet<&str> = native
+    // matched device's on its layer, walked per `(node, layer)` so same-layer
+    // paths through an upper pad (top landing or copper group) reach downstream
+    // vias without crossing cut layers.
+    let mut matched_on: BTreeSet<(String, String)> = native
         .iter()
         .flat_map(|n| &n.rows)
         .flat_map(|r| &r.contacts)
         .filter(|c| c.matched)
-        .map(|c| c.shape.layer.as_str())
+        .map(|c| (c.name.clone(), c.shape.layer.clone()))
         .collect();
     // Each of `drawn` is a name of `pins`, which it is taken from.
-    layers.extend(
+    matched_on.extend(
         drawn
             .iter()
-            .map(|n| pins.get(*n).expect("a pin").layer.as_str()),
+            .map(|n| ((*n).to_string(), pins.get(*n).expect("a pin").layer.clone())),
     );
-    let landings = joined_vias(graph, nodes, &matched, &layers);
+    let landings = joined_vias(graph, nodes, &matched_on, tech);
     let cuts = &tech.pdk().layout.cuts;
     for node in &graph.nodes {
         let Some(Kind::Via(via)) = &node.kind else {
@@ -165,109 +167,127 @@ pub fn matched_vias(
     Ok((found, within))
 }
 
-/// The vias of `graph` whose bottom's metal, on one of `layers`, joins a
-/// pin of one of `sources`, native metal, on its layer: through the
-/// segments on that layer, the accesses' escapes, the vias at a pin or on a
-/// track of their bottom (`landing_layer`), the members of a copper group
-/// of that layer, and the pins of one native metal. A set, whose order
-/// reaches nothing, as what a walk reaches is the same in any order.
+/// The vias of `graph` whose bottom's metal joins a pin of one of `sources`
+/// (each `(source, layer)` of matched native metal) on that same layer:
+/// walked over `(node, layer)` edges — segments on the layer, accesses'
+/// escapes, pins of one native metal, vias at a pin or junction on every metal
+/// of their stack, landings on their track's layer (`landing_layer`, bottom or
+/// top), and all members of a copper group on its layer — then filtered to
+/// vias whose bottom is the reached layer. Walking `(node, layer)` lets a
+/// same-layer path pass through a via's upper pad (such as a top-layer track
+/// landing in a copper group) to reach a downstream via whose bottom is that
+/// layer, without crossing between layers through a via's cuts. A set, whose
+/// order reaches nothing, as what a walk reaches is the same in any order.
 fn joined_vias<'g>(
     graph: &'g Graph,
     nodes: &Ordered<String, Node>,
-    sources: &BTreeSet<String>,
-    layers: &BTreeSet<&str>,
+    sources: &BTreeSet<(String, String)>,
+    tech: &Tech,
 ) -> BTreeSet<&'g str> {
-    let mut links: HashMap<&str, BTreeSet<&str>> = HashMap::new();
-    let mut link = |a: &'g str, b: &'g str| {
-        links.entry(a).or_default().insert(b);
-        links.entry(b).or_default().insert(a);
+    let layers: BTreeSet<&str> = sources.iter().map(|(_, l)| l.as_str()).collect();
+    let mut links: HashMap<(&'g str, &str), BTreeSet<(&'g str, &str)>> = HashMap::new();
+    let mut link = |a: &'g str, b: &'g str, layer: &str| {
+        if let Some(&l) = layers.get(layer) {
+            links.entry((a, l)).or_default().insert((b, l));
+            links.entry((b, l)).or_default().insert((a, l));
+        }
     };
     let bottom_of = |name: &str| match nodes.get(name) {
         Some(Node {
             kind: Some(Kind::Via(via)),
             ..
-        }) => Some(via.bottom.clone()),
+        }) => Some(via.bottom.as_str()),
         _ => None,
     };
+    let metals = &tech.pdk().layout.metals;
+    let index_of = |layer: &str| metals.iter().position(|m| m == layer);
     for segment in &graph.segments {
-        if layers.contains(segment.layer.as_str()) {
-            link(&segment.start, &segment.end);
-        }
+        link(&segment.start, &segment.end, &segment.layer);
     }
     for access in &graph.accesses {
-        if bottom_of(&access.landing).is_some_and(|b| layers.contains(b.as_str())) {
-            link(&access.pin, &access.landing);
+        if let Some(bottom) = bottom_of(&access.landing) {
+            link(&access.pin, &access.landing, bottom);
         }
     }
-    let mut by_source: Ordered<&str, Vec<&str>> = Ordered::new();
+    let mut by_source: Ordered<&str, Vec<&'g str>> = Ordered::new();
     for node in &graph.nodes {
         match &node.kind {
             Some(Kind::Pin(pin)) => by_source.setdefault(&pin.source, Vec::new).push(&pin.name),
-            Some(Kind::Via(via)) if layers.contains(via.bottom.as_str()) => {
-                if let Some(at) = &via.at {
-                    link(&via.name, at);
-                }
-                if let Some(on) = via.on.as_option()
-                    && landing_layer(via) == Some(via.bottom.as_str())
+            Some(Kind::Via(via)) => {
+                if let Some(at) = &via.at
+                    && let (Some(lo), Some(hi)) = (index_of(&via.bottom), index_of(&via.top))
+                    && lo <= hi
                 {
-                    link(&via.name, &on.first);
-                    link(&via.name, &on.second);
+                    for metal in &metals[lo..=hi] {
+                        link(&via.name, at, metal);
+                    }
+                }
+                if let (Some(on), Some(layer)) = (via.on.as_option(), landing_layer(via)) {
+                    link(&via.name, &on.first, layer);
+                    link(&via.name, &on.second, layer);
                 }
             }
             _ => {}
         }
     }
     for (_, names) in by_source.iter() {
-        for name in &names[1..] {
-            link(names[0], name);
+        for &layer in &layers {
+            for name in &names[1..] {
+                link(names[0], name, layer);
+            }
         }
     }
-    // A copper group's members are one conductor on its layer, a segment by
-    // its start and a via by itself, where that layer is the via's bottom.
+    // A copper group's members are one conductor on its layer, segments by
+    // their start and every member via (whether the layer is its bottom, an
+    // intermediate layer, or its top).
     for group in graph
         .copper_groups
         .iter()
         .filter(|g| layers.contains(g.layer.as_str()))
     {
-        let points: Vec<&str> = group
+        let points: Vec<&'g str> = group
             .members
             .iter()
             .filter_map(|m| match graph.segments.iter().find(|s| s.name == *m) {
                 Some(s) => Some(s.start.as_str()),
-                None => {
-                    (bottom_of(m).as_deref() == Some(group.layer.as_str())).then_some(m.as_str())
-                }
+                None => nodes
+                    .get(m.as_str())
+                    .is_some_and(|n| matches!(n.kind, Some(Kind::Via(_))))
+                    .then_some(m.as_str()),
             })
             .collect();
         for pair in points.windows(2) {
-            link(pair[0], pair[1]);
+            link(pair[0], pair[1], &group.layer);
         }
     }
-    let mut frontier: Vec<&str> = sources
+    let mut frontier: Vec<(&'g str, &str)> = sources
         .iter()
-        .flat_map(|source| by_source.get(source.as_str()).into_iter().flatten())
-        .copied()
+        .flat_map(|(source, layer)| {
+            let l = layers.get(layer.as_str()).copied();
+            by_source
+                .get(source.as_str())
+                .into_iter()
+                .flatten()
+                .filter_map(move |&pin| l.map(|l| (pin, l)))
+        })
         .collect();
-    let mut reached: BTreeSet<&str> = BTreeSet::new();
-    while let Some(name) = frontier.pop() {
-        if !reached.insert(name) {
-            continue;
-        }
-        // A via joins its bottom's metal, not the layers above it.
-        if bottom_of(name).is_some_and(|b| !layers.contains(b.as_str())) {
+    let mut reached: BTreeSet<(&'g str, &str)> = BTreeSet::new();
+    while let Some(state) = frontier.pop() {
+        if !reached.insert(state) {
             continue;
         }
         frontier.extend(
             links
-                .get(name)
+                .get(&state)
                 .into_iter()
                 .flatten()
-                .filter(|n| !reached.contains(*n)),
+                .filter(|next| !reached.contains(*next)),
         );
     }
     reached
         .into_iter()
-        .filter(|name| bottom_of(name).is_some_and(|b| layers.contains(b.as_str())))
+        .filter(|(name, layer)| bottom_of(name) == Some(*layer))
+        .map(|(name, _)| name)
         .collect()
 }
 
