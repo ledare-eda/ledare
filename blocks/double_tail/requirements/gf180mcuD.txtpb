@@ -28,9 +28,9 @@ max_kickback_per_smallest_input { value: 0.2 unit: "1" }
 # READMEs give no budget for it: a quarter more than the most that it was
 # when the limit was set, 56.4 uV, rounded outwards to 0.015 of the
 # smallest input, 75 uV, so that a change that makes it a little larger
-# passes and one that makes the kickback depend more on the input fails. It
-# was most before layout, of the schematic that both layouts' blocks share,
-# at ss, -40 C and 1.1 of the supply, where the kickback is 189.3 uV at half
+# passes and one that makes it a third larger fails. It was most before
+# layout, of the schematic that both layouts' blocks share, at ss, -40 C and
+# 1.1 of the supply, where the kickback is 189.3 uV at a common mode of half
 # the supply and 132.9 uV at 0.8 of it; after layout 48.9 uV in the stick
 # diagram's block and 51.3 uV in the procedural layout's (main at
 # c6112d340, README.md, "Spec"). A regression limit, not an allocation of
