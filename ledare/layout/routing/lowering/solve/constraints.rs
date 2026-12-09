@@ -1978,11 +1978,13 @@ impl<S: Solver + Clone> Constraints<S> {
     }
 
     /// Tightens `v`'s `[edge_low, edge_high]` range (in nm) with any active
-    /// single-slack sum row whose other terms are already fixed in `at` (for
-    /// example an active enforced equality `b => k = 5` or `b => k + b = 6`).
-    /// Rows that mention another slack or an `own` variable are left alone.
-    /// If the tightened bounds cross (meaning the decision breaks a row), the
-    /// original difference range is kept so `broken` reports the broken sum.
+    /// single-slack enforced sum row whose other terms are already fixed in
+    /// `at` (for example `b => k = 5` or `b => k + b = 6`). Plain rows (no
+    /// enforcement literal) and rows mentioning another slack or an `own`
+    /// variable are left alone so plain models keep their exact base
+    /// reconstruction. If the tightened bounds cross (meaning the decision
+    /// breaks a row), the original difference range is kept so `broken`
+    /// reports the broken sum.
     fn slack_range(
         &self,
         v: &str,
@@ -2006,7 +2008,7 @@ impl<S: Solver + Clone> Constraints<S> {
         };
         let ceil_div = |a: &BigInt, b: &BigInt| -> BigInt { -floor_div(&-a, b) };
         for row in &self.sums {
-            if !self.active_slack_row(row, at, own) {
+            if row.enforcement.is_none() || !self.active_slack_row(row, at, own) {
                 continue;
             }
             let mut k: i128 = 0;

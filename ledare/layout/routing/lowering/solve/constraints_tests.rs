@@ -3858,4 +3858,31 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
     }
     let checked = linked.check(&decision);
     assert!(checked.is_ok(), "{checked:?}");
+
+    // Plain one-sided difference bound (`x >= 0`, `y = 0`) with `-x >= -2` and
+    // `y - x = 0` must preserve base reconstruction `(0, 0)` rather than
+    // synthesizing an upper endpoint from the plain sum row.
+    let mut one_sided = constraints(1, &[]);
+    add(&mut one_sided, "$zero", "x", 0, "x >= 0");
+    add(&mut one_sided, "$zero", "y", 0, "y >= 0");
+    add(&mut one_sided, "y", "$zero", 0, "y <= 0");
+    one_sided.slack.insert(s("x"));
+    one_sided.slack.insert(s("y"));
+    one_sided.transient(
+        vec![
+            Row::new(&[("x", -1)], -2, None, "-x >= -2"),
+            Row::new(&[("y", 1), ("x", -1)], 0, Some(0), "y - x = 0"),
+        ],
+        &[],
+        &[],
+    );
+    let solved = one_sided.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if !n.starts_with('$') && n != "x" && n != "y" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    let checked = one_sided.check(&decision);
+    assert!(checked.is_ok(), "{checked:?}");
 }
