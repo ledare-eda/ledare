@@ -574,6 +574,12 @@ fn terms_of(map: &Ordered<String, i64>) -> Vec<(String, i64)> {
     map.iter().map(|(n, k)| (n.clone(), *k)).collect()
 }
 
+/// Whether `row` is a row of a binary (`weight`, `asked`): one with a term
+/// of a binary's, or with an enforcement literal, whose variable is one.
+fn of_binary(row: &Row) -> bool {
+    row.enforcement.is_some() || row.terms.iter().any(|(n, _)| metric::binary(n))
+}
+
 impl<S: Solver + Clone> Constraints<S> {
     pub fn new(grid: i64, pinned: &[(&str, i64)], solver: S) -> Self {
         Constraints {
@@ -1548,7 +1554,11 @@ impl<S: Solver + Clone> Constraints<S> {
     /// coordinate that the point lacks or gives off the grid, a variable of
     /// the solve's own that the coordinates don't determine, and a row that the point
     /// breaks are each a fault of the lowering's model, which names it: the
-    /// decide pass's model held otherwise what the drawing's holds. The
+    /// decide pass's model held otherwise what the drawing's holds. An enforced
+    /// row referencing a `slack` variable is also a fault here: the drawing's
+    /// check reconstructs slack only from unconditional difference bounds and
+    /// plain sum rows (draw passes run after materialization, with no enforced
+    /// rows). The
     /// values in the order of the variables, by name, as `solve` gives them:
     /// a coordinate's in nm, the solve's own in grid steps times the grid.
     pub fn check(&mut self, point: &Ordered<String, i64>) -> Result<Vec<(String, i128)>, Error> {
@@ -1604,10 +1614,25 @@ impl<S: Solver + Clone> Constraints<S> {
             .filter(|v| self.variables.contains(*v))
             .map(String::as_str)
             .collect();
+        if !slack.is_empty() {
+            for row in &self.sums {
+                if row.enforcement.is_some()
+                    && row
+                        .terms
+                        .iter()
+                        .any(|(n, k)| *k != 0 && self.slack.contains(n.as_str()))
+                {
+                    return Err(Error::Fault(format!(
+                        "{}: check does not reconstruct a slack variable constrained by an \
+                         enforced row: a fault of the lowering's own, not of the request",
+                        row.reason
+                    )));
+                }
+            }
+        }
         for &v in &slack {
             let (low, high) = range_of(v, &edges, &at);
-            let (low, high) = self.slack_range(v, low, high, &at, &own);
-            at.insert(v, self.asked(v, low, high, &at, &own));
+            at.insert(v, self.asked(v, low, high));
         }
         // The groups of the solve's own variables that the coordinates leave
         // to choose among, each option assigning every variable of its group:
@@ -1654,9 +1679,8 @@ impl<S: Solver + Clone> Constraints<S> {
                     let mut depth = 0;
                     for &v in crossed.iter().filter(|v| meets(option, v)) {
                         let (low, high) = range_of(v, &bounds, &at);
-                        let (low, high) = self.slack_range(v, low, high, &at, &own);
-                        let x = self.asked(v, low, high, &at, &own);
-                        depth += self.weight(v, &at, &own) * (x - at[v]).abs();
+                        let x = self.asked(v, low, high);
+                        depth += self.weight(v) * (x - at[v]).abs();
                         trial.insert(v, x);
                     }
                     if !holds(option, &trial) {
@@ -1959,123 +1983,14 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(Some(search.chosen))
     }
 
-    /// Whether `row` asks a slack variable `v` at `at`: holds no `own`
-    /// binary term, and either has no enforcement literal or its literal is a
-    /// non-own binary active at `at`.
-    fn active_slack_row(&self, row: &Row, at: &HashMap<&str, i128>, own: &BTreeSet<&str>) -> bool {
-        if row.terms.iter().any(|(n, _)| own.contains(n.as_str())) {
-            return false;
-        }
-        let grid = i128::from(self.grid);
-        match &row.enforcement {
-            None => true,
-            Some((v, _)) => {
-                !own.contains(v.as_str())
-                    && at.contains_key(v.as_str())
-                    && row.is_enforced(|name| at[name] / grid)
-            }
-        }
-    }
-
-    /// Tightens `v`'s `[edge_low, edge_high]` range (in nm) with any active
-    /// single-slack enforced sum row whose other terms are already fixed in
-    /// `at` (for example `b => k = 5` or `b => k + b = 6`). Plain rows (no
-    /// enforcement literal) and rows mentioning another slack or an `own`
-    /// variable are left alone so plain models keep their exact base
-    /// reconstruction. If the tightened bounds cross (meaning the decision
-    /// breaks a row), the original difference range is kept so `broken`
-    /// reports the broken sum.
-    fn slack_range(
-        &self,
-        v: &str,
-        edge_low: Option<i128>,
-        edge_high: Option<i128>,
-        at: &HashMap<&str, i128>,
-        own: &BTreeSet<&str>,
-    ) -> (Option<i128>, Option<i128>) {
-        let mut low = edge_low;
-        let mut high = edge_high;
-        let grid = i128::from(self.grid);
-        let zero = BigInt::from(0);
-        let floor_div = |a: &BigInt, b: &BigInt| -> BigInt {
-            let q = a / b;
-            let r = a % b;
-            if r != zero && r.sign() == num_bigint::Sign::Minus {
-                q - 1
-            } else {
-                q
-            }
-        };
-        let ceil_div = |a: &BigInt, b: &BigInt| -> BigInt { -floor_div(&-a, b) };
-        for row in &self.sums {
-            if row.enforcement.is_none() || !self.active_slack_row(row, at, own) {
-                continue;
-            }
-            let mut k: i128 = 0;
-            let mut rest = BigInt::from(0);
-            let mut usable = true;
-            for (u, c) in &row.terms {
-                if u == v {
-                    k += i128::from(*c);
-                } else if *c != 0 {
-                    if own.contains(u.as_str())
-                        || self.slack.contains(u.as_str())
-                        || !at.contains_key(u.as_str())
-                    {
-                        usable = false;
-                        break;
-                    }
-                    rest += BigInt::from(*c) * BigInt::from(at[u.as_str()] / grid);
-                }
-            }
-            if !usable || k == 0 {
-                continue;
-            }
-            let tighten_lo = |low: &mut Option<i128>, steps: &BigInt| {
-                if let Ok(s) = i128::try_from(steps)
-                    && let Some(nm) = s.checked_mul(grid)
-                {
-                    *low = Some(low.map_or(nm, |cur| cur.max(nm)));
-                }
-            };
-            let tighten_hi = |high: &mut Option<i128>, steps: &BigInt| {
-                if let Ok(s) = i128::try_from(steps)
-                    && let Some(nm) = s.checked_mul(grid)
-                {
-                    *high = Some(high.map_or(nm, |cur| cur.min(nm)));
-                }
-            };
-            if k > 0 {
-                let d = BigInt::from(k);
-                tighten_lo(&mut low, &ceil_div(&(BigInt::from(row.lower) - &rest), &d));
-                if let Some(u) = row.upper {
-                    tighten_hi(&mut high, &floor_div(&(BigInt::from(u) - &rest), &d));
-                }
-            } else {
-                let d = BigInt::from(-k);
-                tighten_hi(
-                    &mut high,
-                    &floor_div(&(&rest - BigInt::from(row.lower)), &d),
-                );
-                if let Some(u) = row.upper {
-                    tighten_lo(&mut low, &ceil_div(&(&rest - BigInt::from(u)), &d));
-                }
-            }
-        }
-        match (low, high) {
-            (Some(l), Some(h)) if l > h => (edge_low, edge_high),
-            _ => (low, high),
-        }
-    }
-
     /// How much a unit of the solve's own variable `v` that places no shape
     /// counts in the rows of no binary that hold it (`weight`): its
     /// coefficients' magnitudes, added, as a crossing's in its members'
-    /// budgets, including enforced rows active at `at`.
-    fn weight(&self, v: &str, at: &HashMap<&str, i128>, own: &BTreeSet<&str>) -> i128 {
+    /// budgets. A row with an enforcement literal is a row of a binary.
+    fn weight(&self, v: &str) -> i128 {
         self.sums
             .iter()
-            .filter(|row| self.active_slack_row(row, at, own))
+            .filter(|row| !of_binary(row))
             .flat_map(|row| row.terms.iter())
             .filter(|(n, _)| n == v)
             .map(|(_, k)| i128::from(*k).abs())
@@ -2084,23 +1999,16 @@ impl<S: Solver + Clone> Constraints<S> {
 
     /// Where of `low` to `high`, its range, the solve's own variable `v`
     /// that places no shape stands as the rows that hold it ask
-    /// (`asked`): the higher where an active row of no binary term that holds
-    /// its sum at least a bound has it by a positive coefficient, or one that
-    /// holds it at most a bound by a negative, else the lower; the one that
-    /// bounds it where the other doesn't, and 0 where neither does. A choice's
-    /// rows, which hold its binaries, bound it as its option's differences do,
-    /// which its range reads, and ask nothing of it; an enforced row whose
-    /// literal is active at `at` asks as a plain row does.
-    fn asked(
-        &self,
-        v: &str,
-        low: Option<i128>,
-        high: Option<i128>,
-        at: &HashMap<&str, i128>,
-        own: &BTreeSet<&str>,
-    ) -> i128 {
+    /// (`asked`): the higher where a row of no binary that holds its sum at
+    /// least a bound has it by a positive coefficient, or one that holds it
+    /// at most a bound by a negative, else the lower; the one that bounds it
+    /// where the other doesn't, and 0 where neither does. A choice's rows,
+    /// which hold its binaries, bound it as its option's differences do,
+    /// which its range reads, and ask nothing of it; nor does a row with an
+    /// enforcement literal.
+    fn asked(&self, v: &str, low: Option<i128>, high: Option<i128>) -> i128 {
         let up = self.sums.iter().any(|row| {
-            self.active_slack_row(row, at, own)
+            !of_binary(row)
                 && row
                     .terms
                     .iter()

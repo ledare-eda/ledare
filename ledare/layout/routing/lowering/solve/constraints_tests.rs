@@ -3698,11 +3698,11 @@ fn an_enforced_tautology_over_wide_pinned_terms_does_not_overflow() {
 }
 
 #[test]
-fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
-    // On a 1 nm grid, slack k has difference bounds 0 <= k <= 10 and enforced
-    // row b => k >= 5 with b = 1. The solve succeeds with k >= 5, and check
-    // must reconstruct k using the active enforced row so check accepts the
-    // decision (and still picks 0 when b = 0).
+fn a_drawings_check_refuses_enforced_slack_and_preserves_plain_slack_reconstruction() {
+    // CP-SAT solves enforced rows on a slack variable natively, while
+    // `Constraints::check` (used only in draw passes after materialization)
+    // explicitly refuses to heuristically reconstruct a slack constrained by
+    // an enforced row rather than returning a confusing broken-row error.
     let mut c = constraints(1, &[]);
     add(&mut c, "$zero", "k", 0, "k >= 0");
     add(&mut c, "k", "$zero", -10, "k <= 10");
@@ -3716,82 +3716,24 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
         .expect("enforced");
     c.objective.insert(s("k"), 1);
     let solved = c.solve().expect("solves");
+    let solved_k = solved.iter().find(|(n, _)| n == "k").expect("k").1;
+    assert_eq!(solved_k, 5);
     let mut decision: Ordered<String, i64> = Ordered::new();
     for (n, v) in solved {
         if n != "k" {
             decision.insert(n, i64::try_from(v).expect("i64"));
         }
     }
-    let checked = c.check(&decision);
-    assert!(checked.is_ok(), "{checked:?}");
-
-    // Same with an active enforced equality `b => k = 5` requiring an interior
-    // slack value (not an endpoint of `0 <= k <= 10`).
-    let mut eq = constraints(1, &[]);
-    add(&mut eq, "$zero", "k", 0, "k >= 0");
-    add(&mut eq, "k", "$zero", -10, "k <= 10");
-    eq.slack.insert(s("k"));
-    eq.transient(
-        vec![Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1")],
-        &[],
-        &[],
+    let Err(Error::Fault(text)) = c.check(&decision) else {
+        panic!("expected Error::Fault for enforced row on slack in check");
+    };
+    assert!(
+        text.contains("b => k >= 5") && text.contains("slack variable"),
+        "{text}"
     );
-    eq.enforced(
-        &terms(&[("k", 1)]),
-        5,
-        Some(5),
-        (SITE_A, false),
-        "b => k = 5",
-        &[],
-        "",
-    )
-    .expect("enforced equality");
-    eq.objective.insert(s("k"), 1);
-    let solved = eq.solve().expect("solves");
-    let mut decision: Ordered<String, i64> = Ordered::new();
-    for (n, v) in solved {
-        if n != "k" {
-            decision.insert(n, i64::try_from(v).expect("i64"));
-        }
-    }
-    let checked = eq.check(&decision);
-    assert!(checked.is_ok(), "{checked:?}");
 
-    // Same when the active enforced row also contains the fixed non-own binary
-    // in its terms: `b => k + b = 6` with `b = 1` gives `k = 5`.
-    let mut with_bin = constraints(1, &[]);
-    add(&mut with_bin, "$zero", "k", 0, "k >= 0");
-    add(&mut with_bin, "k", "$zero", -10, "k <= 10");
-    with_bin.slack.insert(s("k"));
-    with_bin.transient(
-        vec![Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1")],
-        &[],
-        &[],
-    );
-    with_bin
-        .enforced(
-            &terms(&[("k", 1), (SITE_A, 1)]),
-            6,
-            Some(6),
-            (SITE_A, false),
-            "b => k + b = 6",
-            &[],
-            "",
-        )
-        .expect("enforced with fixed binary term");
-    with_bin.objective.insert(s("k"), 1);
-    let solved = with_bin.solve().expect("solves");
-    let mut decision: Ordered<String, i64> = Ordered::new();
-    for (n, v) in solved {
-        if n != "k" {
-            decision.insert(n, i64::try_from(v).expect("i64"));
-        }
-    }
-    let checked = with_bin.check(&decision);
-    assert!(checked.is_ok(), "{checked:?}");
-
-    // A plain multi-slack row `x - y = 0` must not tighten `y` against a
-    // pre-trial value of another slack `x` during choice option reconstruction.
+    // Plain-model slack reconstruction stays identical to base:
+    // 1. A plain multi-slack row `x - y = 0` with a choice.
     let mut pair = constraints(1, &[]);
     for v in ["x", "y"] {
         add(&mut pair, "$zero", v, 0, "slack >= 0");
@@ -3829,12 +3771,9 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
             decision.insert(n, i64::try_from(v).expect("i64"));
         }
     }
-    let checked = pair.check(&decision);
-    assert!(checked.is_ok(), "{checked:?}");
+    assert!(pair.check(&decision).is_ok());
 
-    // A plain single-slack bound `x >= 1` alongside a multi-slack equality
-    // `x - y = 0` must still preserve `asked`'s upper-endpoint preference so
-    // `(2, 2)` is reconstructed rather than `(1, 2)`.
+    // 2. Plain single-slack bound `x >= 1` alongside `x - y = 0`.
     let mut linked = constraints(1, &[]);
     for v in ["x", "y"] {
         add(&mut linked, "$zero", v, 0, "slack >= 0");
@@ -3856,12 +3795,10 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
             decision.insert(n, i64::try_from(v).expect("i64"));
         }
     }
-    let checked = linked.check(&decision);
-    assert!(checked.is_ok(), "{checked:?}");
+    assert!(linked.check(&decision).is_ok());
 
-    // Plain one-sided difference bound (`x >= 0`, `y = 0`) with `-x >= -2` and
-    // `y - x = 0` must preserve base reconstruction `(0, 0)` rather than
-    // synthesizing an upper endpoint from the plain sum row.
+    // 3. Plain one-sided difference bound (`x >= 0`, `y = 0`) with `-x >= -2`
+    // and `y - x = 0`.
     let mut one_sided = constraints(1, &[]);
     add(&mut one_sided, "$zero", "x", 0, "x >= 0");
     add(&mut one_sided, "$zero", "y", 0, "y >= 0");
@@ -3883,6 +3820,29 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
             decision.insert(n, i64::try_from(v).expect("i64"));
         }
     }
-    let checked = one_sided.check(&decision);
-    assert!(checked.is_ok(), "{checked:?}");
+    assert!(one_sided.check(&decision).is_ok());
+
+    // 4. Plain row with a non-own binary term (`x + b >= 1` and `-x >= 0` with
+    // `b = 1`) keeps base behavior (`x = 0`).
+    let mut plain_bin = constraints(1, &[]);
+    add(&mut plain_bin, "$zero", "x", 0, "x >= 0");
+    add(&mut plain_bin, "x", "$zero", -10, "x <= 10");
+    plain_bin.slack.insert(s("x"));
+    plain_bin.transient(
+        vec![
+            Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1"),
+            Row::new(&[("x", 1), (SITE_A, 1)], 1, None, "x + b >= 1"),
+            Row::new(&[("x", -1)], 0, None, "-x >= 0"),
+        ],
+        &[],
+        &[],
+    );
+    let solved = plain_bin.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if n != "x" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    assert!(plain_bin.check(&decision).is_ok());
 }
