@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A test's resolved conditions grouped by a reduction over conditions
-//! (proposals/spec_reductions.md, "Rules"; decisions/specs.md, "A reduction
+//! (proposals/done/spec_reductions.md, "Rules"; decisions/specs.md, "A reduction
 //! over a test's conditions, ..."): the conditions alike in every axis that
 //! it keeps, its `per`, form a group, and a group's members are the points
 //! of the axes that it collapses, its `over`, each of the conditions that

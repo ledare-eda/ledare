@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The axes of a test's conditions that its figures vary over, and those
-//! that its reductions over conditions collapse (proposals/spec_reductions.md,
+//! that its reductions over conditions collapse (proposals/done/spec_reductions.md,
 //! "The model" and "Rules"; decisions/specs.md, "A reduction over a test's
 //! conditions, `peak_to_peak(..., over = ..., per = ...)`, ..."): which the
 //! checker holds a reduction's `over` and `per` to, and an expression's

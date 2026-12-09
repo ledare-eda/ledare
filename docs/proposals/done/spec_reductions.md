@@ -5,10 +5,124 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a spec holds figures across its conditions
 
-Status: proposed on 2026-12-07, with its [steps](#steps); steps 1 to 7 are
-built. [Down to the waveform](#down-to-the-waveform) states two other problems
-that meet this one, exploring a circuit's simulations and the size of the cache,
-and what they ask of this design; each is a proposal of its own to write.
+Status: done on 2026-12-09. Steps 1 to 7 are built and merged on main, and the
+durable decisions are recorded in `docs/internal/decisions/` (specs.md, and
+blocks.md of the mirror bank and the double tail). Step 0,
+[the reading test](#the-reading-test), was not run before the words landed. Its
+agent half was run on 2026-12-09 (its bullet below), and the lead decided that
+day to close the proposal with its designer half deferred, which can still be
+run. The words stand as they landed, those that
+[open question 3](#open-questions) left open until the reading test had run
+among them: `peak_to_peak`, `greatest` and `least`, `derived`, `over`, `per` and
+`points`. A word that a reading test renames later is renamed as step 1 renamed
+`every`, the old word simply gone, with no refusal of its own. Open questions 1
+and 2 are deferred (decisions/specs.md, "Deferred"): a type that states a
+simulation's temperature until a block needs it, as a trimmed reference or an RC
+oscillator would, and a figure at a named point of an axis until a requirement
+needs what an instance's `at = pvt(...)` doesn't give. The two problems of
+[Down to the waveform](#down-to-the-waveform), exploring a circuit's simulations
+and the size of the cache, remain proposals of their own to write. The sections
+below keep the proposal's text as written before and during the work, its
+citations of the code as they stood then.
+
+- **Proposal** (#286, `8b2b5698b`).
+- **A limit's bounds** (#289, `7134021a0`), no step but the fix that
+  [A limit](#rules) names, "fixed apart from these steps and before step 3": the
+  runner converts a limit's bounds in the test's scope, as the checker types
+  them, so that a limit reads a measure's figure through a key or a position,
+  which the runner had refused after every simulation had run.
+- **Step 1, `every` becomes `worst`** (#338, `6d84b98de`): the reader's and the
+  printer's word, the checker's, the runner's and the verification view's words,
+  and 21 expectations of four blocks' specs, the double tail's 9, the
+  StrongARM's 6, the CDAC's 4 and the current DAC's 2. The old word is simply
+  gone, by the lead's decision of 2026-12-08 that a renamed word gets no refusal
+  of its own, and the model's and the report's fields keep `every`. The reports
+  kept their bytes, the views showed `worst` where they had shown `every`, and
+  no simulation ran again.
+- **Step 2, `points`** (#340, `e66ce1fbe`): an axis whose rows each set several
+  columns, which a report records in `Condition.swept`, and whose column chooses
+  no table of cases. The current DAC's `transition` became
+  `points("transition", columns = ["before", "after"], ...)`; its reports record
+  `before` and `after` where they recorded `transition`, and are otherwise as
+  they were, of the same solver requests.
+- **Step 3, `greatest`, `least` and `peak_to_peak` across a collection** (#346,
+  `574ed029d`): beside `sum`, of its operands, recording the member or members
+  that set the value, or the first that is no number
+  (`Measurement.collection_reduction`). No block's spec used them when this step
+  landed.
+- **Step 4, `derived`** (#349, `21d628738`): a test's named values between its
+  measures and its expectations, each of at most one reduction, evaluated when
+  first read and never recorded. Every pass that walks what an expectation reads
+  walks through them, and the verification view evaluates them through the
+  runner's own evaluator.
+- **Step 5, reductions over a test's conditions**, in three PRs that landed
+  together:
+  - *the format* (#352, `d7fe04b3c`): `over` and `per` on the three words, a
+    formula of a list of axes' names, `supply` among the condition's own axes,
+    and the groups' rules, which the runner holds where it plans, before any
+    solve. It added the rule that an expectation's label is ASCII letters,
+    digits, `_` and `-`, with `{}` only where `each(...)`'s key stands, as the
+    view's selectors name a line by its label (the owner's decision of
+    2026-12-09); all 145 labels of the repository's specs already held to it. It
+    was rebased onto #377, no step of this proposal, by which a table may have
+    cases that a test doesn't sweep its axis to, so its axes read a table's case
+    only where a test's conditions reach it, as #377 holds what a case reads;
+  - *the runner and the report* (#356, `55e5a3227`): a case a group, its
+    measurement's `Measurement.group` and the records of the reductions that it
+    reads, a label's measurements all of one kind, at conditions or at groups,
+    and an `after_layout` subset that runs each group whole or not at all;
+  - *the views* (#359, `e8fa9eb96`): a line of groups in the verification view,
+    each group a place of its own; each row tied to its expectation, and of
+    `each(...)` its member's key, and named by its label where no other row of
+    its test shares it in either check, else by an id made of the expectations
+    that it is of; and the words that say what a line reduces.
+- **Step 6, a statistic of a reduction of each sample** (#387, `15b29505a`): a
+  derived value's reduction over conditions of a population's figure is a value
+  of each sample, which a statistic alone reads, the samples paired by their
+  numbers; its record keeps the reduction's shape and no sample's value. The
+  mirror bank's `drift` test holds each output's ratio's drift over temperature
+  of each part by `max_ratio_drift_3sigma`, 0.85 % on gf180mcuD and 0.95 % on
+  sky130A, a regression ceiling about a quarter above the largest bound
+  measured, rounded outwards. Its calls are the matching test's: the pools'
+  session requests were byte for byte those without it, and no solver ran.
+- **Step 7, the double tail's kickback over the common mode** (#388,
+  `3c70d3531`): `kick := greatest(cycles.cycles.kickback)` and its
+  `peak_to_peak` over the common mode at each of the `decisions` test's 30
+  corners, temperatures and supplies, held by
+  `max_kickback_variation_per_smallest_input`, 0.015 of the smallest input (75
+  µV) on gf180mcuD and 0.035 (175 µV) on sky130A, a quarter above the most
+  measured before and after layout, 56.4 and 136.6 µV, rounded outwards. Every
+  cycle's kickback was positive, the least 99.9 µV, so a run's greatest is its
+  largest magnitude. It reads the test's calls, and no solver action ran again.
+- **Step 0, the agent half** (2026-12-09, no PR): two agents, one Claude Opus
+  and one GPT, that read the public docs alone took the reading test on the
+  comparator's 24 points (the downstream README's table) and a 200 µV limit, and
+  their answers were graded by running the checker and the runner on them.
+  - **What they read alike.** Both wrote the check as
+    `peak_to_peak(run.kickback, over = "input")` over a `points` axis and
+    predicted its 280 µV, failing, set by code 101 at 0.625 and code 110 at
+    0.75. Both predicted the refusal of an added supply axis, the same value
+    with an end point removed, and a failed build at a failed solve. Both
+    refused the spread within each gain code over `points` columns, and both
+    wrote the statistic of each part's spread over temperature as a derived
+    value that `3 * sigma(...)` reads. No word misread changed an answer, so the
+    words stand.
+  - **What both missed.** Their signed reading, `to(x * (a / b), "V")`, is
+    refused: `V*(V/V)` is no `V`, while `x * a / b` checks. Both judged the
+    spread within each gain code impossible as one check, but sweeping the code
+    and a position within its range as a product holds it, as each code's
+    positions are alike.
+  - **Doc gaps** for a change of their own: what a failed call is beside a
+    failed simulation, `sigma`'s estimator and bound (15.9 times the estimate at
+    2 samples), the units of a product with a ratio, "none is the nominal
+    condition", where a group's error is placed, the density of
+    `Measurement.group`'s paragraph, and which of the checker and the plan
+    refuses what.
+  - **Language findings** for the lead: no word for a signed extreme, the member
+    of largest magnitude with its sign; `max` of a collection refused without
+    naming `greatest`; and whether the code-by-position sweep above is meant.
+
+Proposed on 2026-12-07, with its [steps](#steps).
 
 A downstream converter's comparator asked for it: its contract bounds the
 kickback at every input, which its spec holds, and the kickback's
@@ -42,7 +156,7 @@ Two spellings exist today, for points that a bench states one by one. An
 instance measured at a fixed condition, `at = pvt(...)`, gives a reference: the
 low-offset OTA holds its `systematic_drift`, each condition's offset less its
 nominal one's scaled with the supply, that way
-([ota_low_offset.spec](../../blocks/ota/ota_low_offset.spec)). And an
+([ota_low_offset.spec](../../../blocks/ota/ota_low_offset.spec)). And an
 expectation reads several measures, so an instance at each point and
 `max(...) - min(...)` of their figures is a spread:
 `max(low.phase_margin, high.phase_margin) - min(low.phase_margin, high.phase_margin)`
@@ -119,7 +233,7 @@ It is a spelling: the report's record, `Measurement.every`, keeps its name, and
 a report's bytes are as they were but where an error's words name the word. A
 functional check reads `is_true(worst(cycles.cycles.decided), ...)`. It changes
 21 expectations of the blocks' specs, and the decision that named the word
-([decisions/specs.md](../internal/decisions/specs.md#expectations), "A test
+([decisions/specs.md](../../internal/decisions/specs.md#expectations), "A test
 holds several values to one limit by stating it of every one of them ...").
 
 The additions:
@@ -485,7 +599,7 @@ written, the nominal one too.
   held by its bound as every statistic is; nothing reduces an estimate. A sample
   is one part at every condition: "Sample k has seed k", and each device's
   mismatch is dealt from k and the device's identity
-  ([simulations.md](../simulations.md#populations)).
+  ([simulations.md](../../simulations.md#populations)).
 
 - **Selection.** A collection keeps today's positions, slices and keys. The
   conditions have none: a subset of them is the test's `conditions`. Nothing
@@ -586,7 +700,7 @@ of a member of a session of several, or an operating point's or a noise's beside
 it, in a directory named by its session's request's digest, and which measure
 and condition it is of is in the pool's binary requests. A question of them is a
 Python script on `data_run`, as the blocks' bench tests are
-([decisions/specs.md](../internal/decisions/specs.md#the-runner), "A block's
+([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "A block's
 test or script that measures beyond its spec ..."). Nothing takes "this
 instance, at these conditions, these nets" and gives something to query.
 
@@ -674,21 +788,22 @@ could be a result, of a library type that returns its analysis's vectors, if a
 raw vector can't then enter an ordinary spec. Ledare's plots are Arrow IPC files
 already, a float64 column a vector, a complex vector's two parts, the names and
 kinds in the metadata
-([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point)),
+([simulations.md](../../simulations.md#what-every-simulation-keeps-of-its-operating-point)),
 which is Feather's format, so that an existing viewer may open one
 ([Elsewhere](#elsewhere); not tried). It could run as Bazel targets of a scratch
-package, as a sweep's do ([sweeps.md](../sweeps.md)), its solver's actions that
-write raw plots tagged `no-cache` so that the cache doesn't keep them (a tag of
-Bazel's
+package, as a sweep's do ([sweeps.md](../../sweeps.md)), its solver's actions
+that write raw plots tagged `no-cache` so that the cache doesn't keep them (a
+tag of Bazel's
 [common attributes](https://bazel.build/reference/be/common-definitions#common-attributes);
 not tried), or outside Bazel, in process, as `data_run` does.
 
 *Reduced solver outputs.* A solver's action depends on its request, its models
 and its solve program alone, "not on bench, spec, measurement type or waveform
 analysis code", and path mapping keys it by its request
-([simulations.md](../simulations.md#bazel-ownership-and-caching)). A reduction
-inside it is either data in the request, of a closed list that the kernel runs,
-or the type's program run in the action. The risks to weigh before either:
+([simulations.md](../../simulations.md#bazel-ownership-and-caching)). A
+reduction inside it is either data in the request, of a closed list that the
+kernel runs, or the type's program run in the action. The risks to weigh before
+either:
 
 - A completed solver's action is reused where its request, its models and its
   solve program are the same. Today a change of what a type computes from the
@@ -959,7 +1074,7 @@ change for `points` (2).
 
 ## What it changes of the decisions
 
-In [decisions/specs.md](../internal/decisions/specs.md), each by its first
+In [decisions/specs.md](../../internal/decisions/specs.md), each by its first
 words, with the step that revises it:
 
 - "A test holds several values to one limit by stating it of every one of them
@@ -1001,10 +1116,10 @@ words, with the step that revises it:
    (not tried). It revises what the docs state of a type, "`plan` takes no
    condition: what varies by condition enters through the fixture's sources or
    the instance's parameters"
-   ([measurement_types.md](../measurement_types.md#a-type)), so it is a decision
-   of its own, to take when a block needs it: a trimmed reference or an RC
-   oscillator, as the next block to build downstream, would ask for it and for
-   the reductions above together. What the deck's compiler shows of it
+   ([measurement_types.md](../../measurement_types.md#a-type)), so it is a
+   decision of its own, to take when a block needs it: a trimmed reference or an
+   RC oscillator, as the next block to build downstream, would ask for it and
+   for the reductions above together. What the deck's compiler shows of it
    (`ledare/toolbox/ngspice/compile/deck.rs`): the ngspice deck that it writes
    states its temperature once, a `.temp` line of its simulation's, which is its
    call's condition's today, so the addition is a simulation's own temperature
@@ -1055,9 +1170,9 @@ words, with the step that revises it:
   holds a limit of a figure that its doc calls reported; whether the limit is
   there to record it wasn't asked. The blocks' own floors of zero beside a
   budget aren't that: each checks a cost's measurement, by a decision
-  ([decisions/specs.md](../internal/decisions/specs.md#area-power-and-delay), "A
-  block's costs are found by their labels."). A reduction records its members,
-  so a table of them needs none.
+  ([decisions/specs.md](../../internal/decisions/specs.md#area-power-and-delay),
+  "A block's costs are found by their labels."). A reduction records its
+  members, so a table of them needs none.
 - **Reductions nested in one expression**,
   `peak_to_peak(greatest(abs(x)), over = ...)`: read inside out, the first step
   neither named nor typed apart. A chain,
@@ -1083,9 +1198,10 @@ words, with the step that revises it:
   kept, which is the second problem above. Nor is a viewer, a notebook or a
   numerical library Ledare's own: a reader points one at the files.
 - **The reduction in the type**, a result's own `kickback_range`: reductions are
-  the spec's ([decisions/specs.md](../internal/decisions/specs.md#expectations),
-  "A test holds several values to one limit by stating it of every one of them
-  ..."), and no type sweeps the temperature or the supply.
+  the spec's
+  ([decisions/specs.md](../../internal/decisions/specs.md#expectations), "A test
+  holds several values to one limit by stating it of every one of them ..."),
+  and no type sweeps the temperature or the supply.
 
 ## Elsewhere
 

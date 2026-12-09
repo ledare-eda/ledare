@@ -2842,8 +2842,8 @@ it, but the diagram's rows and tracks are fixed in its text.
         still check open-loop gain, unity-gain frequency and phase margin across
         all 225 conditions (`pvt * passive_corners()`, including `ll`, `hl` and
         `lh`).
-      - `docs/proposals/spec_reductions.md` sets the rule "what is implicit may
-        only make a check stricter, and what can weaken it is written". Any
+      - `docs/proposals/done/spec_reductions.md` sets the rule "what is implicit
+        may only make a check stricter, and what can weaken it is written". Any
         post-layout subset weakens post-layout coverage and must be written out
         with `why`.
 
@@ -2941,7 +2941,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         returned fields, figures and samples directly — and seeds
         `1..=subset_samples`. `evaluation.rs` reads each measure's effective
         sample count.
-      - Interaction with `docs/proposals/spec_reductions.md`: when
+      - Interaction with `docs/proposals/done/spec_reductions.md`: when
         cross-condition reductions (`over` / `per`, such as `peak_to_peak` over
         temperature per corner and supply) land, `after_layout.conditions` must
         keep the complete `over` slice for every `per` group it includes (it may
@@ -3768,7 +3768,7 @@ moves its Ledare pin. That is unverified until it does.
   omitted coverage while keeping `Spec` rated `OK` with a `Resting` clause
   (`POSTLAYOUT_SUBSET`) and the block finished; leaves `miller_ota`'s full
   225-condition decision unchanged and records the `over`/`per` preservation
-  rule for [spec_reductions.md](spec_reductions.md).
+  rule for [spec_reductions.md](done/spec_reductions.md).
 - routing.md, Stick symmetry and column facing (step 19): `expansion/orders.rs`
   (`facing_on`) compares columns that meet only at pins of one `Def::Cells` row
   by their placed pin y-ranges (extended along each run's vertical direction),
@@ -4170,8 +4170,8 @@ Of 2026-12-08:
   sharing a top-level condition formula to avoid repetition.
 - **Silent post-layout subsets without `why` or omitted-count reporting (step
   18).** Violates Ledare's explicitness rule (`decisions.md`,
-  [spec_reductions.md](spec_reductions.md)) and lets a 25-condition post-layout
-  pass masquerade as a 225-condition pass.
+  [spec_reductions.md](done/spec_reductions.md)) and lets a 25-condition
+  post-layout pass masquerade as a 225-condition pass.
 - **Flat `postlayout_*` keywords, `subset(...)` on `conditions`, or per-measure
   `monte_carlo(..., after_layout = N)` (options 18-S2, 18-S3).** Flat keywords
   repeat the `postlayout_` prefix across coupled arguments; `subset(...)` splits

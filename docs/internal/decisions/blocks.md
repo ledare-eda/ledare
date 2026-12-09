@@ -2853,6 +2853,37 @@ contact); a Ledare change that lets it, which would keep their vias at two cuts,
 or a precharge wide enough for two contacts at the dummies' outer terminals
 (each the user's, outside this change).
 
+**The double tail holds how much its kickback depends on the input's common
+mode: at each corner, temperature and supply of its `decisions` test, the
+peak-to-peak over the two common modes of each run's greatest kickback, from the
+test's own calls (proposals/done/spec_reductions.md, step 7).** The test sweeps
+the common mode at half the supply and 0.8 of it over 30 corners, temperatures
+and supplies; it derives `kick := greatest(cycles.cycles.kickback)` and holds
+`peak_to_peak(kick, over = "common_mode", per = ["corner", "temperature", "supply"])`,
+30 groups of two, to `max_kickback_variation_per_smallest_input` times
+`smallest_input`, as `max_kickback_per_smallest_input` is a fraction of it. The
+kickback is the largest magnitude by which the differential input moves before
+the latch commits, and every cycle's was positive at every condition, so a run's
+greatest is its largest, and the limit bounds how much that worst magnitude
+changes between the two common modes, not how alike every decision moves the
+input. The converter gives the figure no budget, so it is a regression limit, as
+the block's energy, area and coupling limits are: a quarter above the most
+measured before and after layout in both layouts' blocks, rounded outwards,
+0.015 of the smallest input (75 µV) on gf180mcuD and 0.035 (175 µV) on sky130A,
+so that a change that makes the worst spread a third larger fails. The
+requirement files state the reason, and the
+[qualification record](../../../blocks/double_tail/qualification/README.md#the-kickback-over-the-common-mode)
+the figures. Both blocks' spec holds it, `double_tail`'s and
+`double_tail_procedural`'s, and it adds no simulation, as it reads the test's
+calls. *Rejected:* a share of the kickback's own limit, a fifth of the smallest
+input (the converter's READMEs give the dependence no budget, and the
+requirement files call the limit no allocation of the kickback's); the spread
+over the common mode and the test's other axes together, one group of 60 (the
+kickback's spread over parts, temperatures and supplies, another requirement
+than its dependence on the common mode, as the proposal's worked examples tell
+the groupings apart); a test of its own (new calls, where the `decisions` test's
+are read again).
+
 ## OTA
 
 **The OTA and the fast OTA draw one stick diagram, its m3 trunk the output, at
@@ -3445,14 +3476,14 @@ StrongARM's picture already exercises `spacing`).
 
 **The bank holds each output's ratio's drift over temperature of each part, a
 test of the matching test's tt conditions alone, whose calls the pool simulates
-once (proposals/spec_reductions.md, step 6).** Its `drift` test measures the
-matching test's instance, 100 Monte Carlo samples at tt and -40, 27 and 125 C,
-derives each output's ratio's spread over the temperatures of each sample, one a
-key of `normalized_ratios`, as a derived value keeps no collection, and holds
-`each` of a dict of their 3-sigma spreads, as the fully differential OTA holds
-its outputs', one group, a measurement a key. Its calls are the matching test's
-at tt again: with it, the four pools' session requests are byte for byte the
-ones without it, so no solver action runs again and the reports gain its
+once (proposals/done/spec_reductions.md, step 6).** Its `drift` test measures
+the matching test's instance, 100 Monte Carlo samples at tt and -40, 27 and 125
+C, derives each output's ratio's spread over the temperatures of each sample,
+one a key of `normalized_ratios`, as a derived value keeps no collection, and
+holds `each` of a dict of their 3-sigma spreads, as the fully differential OTA
+holds its outputs', one group, a measurement a key. Its calls are the matching
+test's at tt again: with it, the four pools' session requests are byte for byte
+the ones without it, so no solver action runs again and the reports gain its
 measurements alone. `max_ratio_drift_3sigma` is a regression ceiling, as no use
 gives the bank a drift budget, whose value and reason its requirement files
 state; like the matching test's, it bounds the population's spread, not each

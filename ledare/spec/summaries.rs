@@ -93,7 +93,7 @@ fn named(unit: &str) -> &str {
 /// counts them as conditions or as groups. Units are compared as recorded,
 /// "" and any other apart. A label of two kinds is one that the checker
 /// can't see before a run, of `each(...)` over keys that only the
-/// measurements know (proposals/spec_reductions.md, step 5).
+/// measurements know (proposals/done/spec_reductions.md, step 5).
 pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
     let mut found = Vec::new();
     for ((test, label), measured) in by_label(measurements) {

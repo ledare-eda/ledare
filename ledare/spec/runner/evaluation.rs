@@ -454,7 +454,7 @@ struct Reading<'a> {
     grouped: Option<&'a GroupCase<'a>>,
     /// Of a statistic's reading of a derived value of each sample, the
     /// sample whose figures its populations' reads give, paired by its
-    /// number across the conditions (proposals/spec_reductions.md, step
+    /// number across the conditions (proposals/done/spec_reductions.md, step
     /// 6); none elsewhere, where a population is read through a statistic.
     sample: Option<usize>,
 }
@@ -1775,7 +1775,7 @@ impl Reading<'_> {
         };
         let names = spec_format::names(&read.argument);
         // The derived values of each sample of a population that it reads,
-        // by their indices (proposals/spec_reductions.md, step 6).
+        // by their indices (proposals/done/spec_reductions.md, step 6).
         let sampled: Vec<(&[String], usize)> = names
             .iter()
             .filter(|(path, _)| !self.test.measures.iter().any(|m| m.name == path[0]))

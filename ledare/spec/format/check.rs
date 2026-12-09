@@ -888,7 +888,7 @@ struct MeasureFacts<'f> {
 /// What a test's derived value above the current expression is typed as:
 /// of a reduction over conditions of each sample of a population of Monte
 /// Carlo samples, the population's measure, by its name, which a statistic
-/// alone reads (proposals/spec_reductions.md, step 6).
+/// alone reads (proposals/done/spec_reductions.md, step 6).
 struct DerivedFacts {
     unit: String,
     number: bool,
@@ -2472,7 +2472,7 @@ impl Checker<'_> {
             };
             // A derived value of each sample of a population of Monte
             // Carlo samples, whose samples the run pairs by their numbers
-            // across its group's conditions (proposals/spec_reductions.md,
+            // across its group's conditions (proposals/done/spec_reductions.md,
             // step 6): of that population, as its figures are.
             let sampled = test
                 .derived_names
@@ -4739,7 +4739,7 @@ impl Checker<'_> {
         let scope = Scope::Test(&test_scope);
         // A label's evaluations are of one kind: at each of the test's
         // conditions, or at groups of them, of a reduction over them
-        // (proposals/spec_reductions.md, step 5), never both, as a report
+        // (proposals/done/spec_reductions.md, step 5), never both, as a report
         // counts a label's evaluations, and a view shows its line, as of one
         // or the other; expectations of one kind may share one.
         // Of `each(...)`, each label that its keys give, where they are
@@ -5114,7 +5114,7 @@ impl Checker<'_> {
     /// an axis that a reduction over conditions among them collapsed: what
     /// reads a reduction's result reads it at the groups that the
     /// reduction keeps, where what varies over a collapsed axis has no one
-    /// value (proposals/spec_reductions.md, "Rules", "An expression's
+    /// value (proposals/done/spec_reductions.md, "Rules", "An expression's
     /// axes").
     fn uncollapsed(&mut self, place: Option<At>, operands: &[(Reach, Option<At>, String)]) -> bool {
         let mut held = true;
@@ -5197,7 +5197,7 @@ impl Checker<'_> {
     /// statistic of Monte Carlo samples or of a gradient's cases; or, of a
     /// derived value (`in_derived`), a figure of each sample of one
     /// population of Monte Carlo samples, of no other measure of its test,
-    /// which a statistic reads (proposals/spec_reductions.md, step 6); in a
+    /// which a statistic reads (proposals/done/spec_reductions.md, step 6); in a
     /// test whose conditions have `axes`, of which every product sweeps
     /// each of the block's own, and of which its argument varies over one
     /// or more, each named once, in `over` or in `per`, and no other; else
@@ -5273,7 +5273,7 @@ impl Checker<'_> {
             if let Ok(converted) = crate::expression::tree(expression, true) {
                 for (path, location) in converted.names() {
                     // Itself or through the derived values that it reads
-                    // (proposals/spec_reductions.md, "Rules", "Its
+                    // (proposals/done/spec_reductions.md, "Rules", "Its
                     // argument": it reads that measure alone).
                     let other = match other_measure(test, &path[0], population) {
                         Some(other) if other == path[0] => format!("{other} is another"),
