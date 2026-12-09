@@ -13021,3 +13021,840 @@ mod over_cells {
         }
     }
 }
+
+/// The lowering's generalized primitives end to end
+/// (proposals/lowering_construction_choices.md, step 1): a wire's far end
+/// past a free end of its run, a landing on its via's top, and a copper
+/// group, each drawn, its refusals in the request's words, and the graph
+/// that states none of them drawn as before.
+mod construction_primitives {
+    use super::*;
+    use geometry::{Rect as GeometryRect, union_area};
+    use request_testing::graph::boundary::Side;
+    use request_testing::graph::cover_edge::Side as Edge;
+    use request_testing::graph::segment::Direction::DOWN;
+    use request_testing::graph::{self, pin::NativeArea};
+    use request_testing::{boundary, descriptor, pin, request_pin, shape, via};
+
+    /// gf180mcuD's m2 area, the least that a piece of it holds.
+    const M2_AREA: i128 = 144_400;
+
+    /// A pin of the request's by its name and its rectangle's edges.
+    type Placed<'a> = (&'a str, (i64, i64, i64, i64));
+
+    /// A first request on gf180mcuD of a module of nets x and y, its port x,
+    /// with m1 pins of x at `pins`, each its name and rectangle, and no rows.
+    fn request_of(pins: &[Placed]) -> lowering::Request {
+        use circuit_rust_proto::ledare::{Netlist, Port, module, port};
+        let mut m = lowering::Request {
+            rules: buffa::MessageField::some(descriptor("gf180mcuD")),
+            completion: lowering::request::Completion::RULE.into(),
+            ..Default::default()
+        };
+        let circuit = m.circuit.get_or_insert_default();
+        circuit.name = "primitives".into();
+        let module = circuit.module.get_or_insert_default();
+        module.name = "primitives".into();
+        module.kind = module::Kind::MANUFACTURABLE.into();
+        module.ports.push(Port {
+            name: "x".into(),
+            direction: port::Direction::INOUT.into(),
+            ..Default::default()
+        });
+        module.body = Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["x".into(), "y".into()],
+            ..Default::default()
+        })));
+        for &(name, (x0, y0, x1, y1)) in pins {
+            m.pins
+                .push(request_pin(name, shape("m1", "x", rect(x0, y0, x1, y1))));
+        }
+        m.placed.get_or_insert_default();
+        m.objects.get_or_insert_default();
+        m
+    }
+
+    fn first_of(m: &lowering::Request) -> Result<Lowered, Stopped> {
+        first(&request(m), Limits::DEFAULT, &mut Vec::new())
+    }
+
+    fn drawn(m: &lowering::Request) -> lowering::Drawn {
+        let found = first_of(m);
+        let Ok(Lowered::Drawn(d)) = found else {
+            panic!("a drawing: {found:?}");
+        };
+        messages::drawn_message(&d)
+    }
+
+    /// The request's refusal of `m`, in its words.
+    fn refusal(m: &lowering::Request) -> String {
+        outcome(first_of(m)).0
+    }
+
+    fn box_of(d: &lowering::Drawn, owner: &str, layer: &str) -> GeometryRect {
+        let s = d
+            .shapes
+            .iter()
+            .find(|s| s.owner == owner && s.shape.layer == layer)
+            .unwrap_or_else(|| panic!("{owner}'s shape on {layer}"));
+        let r = &s.shape.rect;
+        GeometryRect::new(r.x0, r.y0, r.x1, r.y1)
+    }
+
+    fn point(d: &lowering::Drawn, name: &str) -> (i64, i64) {
+        let p = d
+            .points
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("{name}'s point"));
+        (p.x, p.y)
+    }
+
+    /// The area of the union of the drawing's shapes of `owners` on `layer`.
+    fn area_of(d: &lowering::Drawn, owners: &[&str], layer: &str) -> i128 {
+        let rects: Vec<GeometryRect> = owners.iter().map(|o| box_of(d, o, layer)).collect();
+        union_area(&rects).expect("an area")
+    }
+
+    /// A pin p of x, an m1 rectangle as wide as via1's m1 pad, so that the
+    /// via at it, vp, stands at x = 0; from vp, the m2 wire w right to the
+    /// junction j, held at most `most` nm from vp across x; the wire allowed
+    /// past j where `overhang`.
+    fn short_wire(most: i64, overhang: bool) -> lowering::Request {
+        let mut m = request_of(&[("p", (-130, -400, 130, 400))]);
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            via("vp", "m1", "m2", Some("p"), None),
+            junction("j", "m2", false),
+        ];
+        let mut w = segment("w", "m2", "vp", "j", RIGHT, 0, false);
+        w.end_overhang = overhang;
+        g.segments.push(w);
+        g.distances.push(graph::Distance {
+            name: "d".into(),
+            first: "vp".into(),
+            second: "j".into(),
+            most,
+            ..Default::default()
+        });
+        m
+    }
+
+    #[test]
+    fn a_short_wire_meets_its_area_past_its_free_end() {
+        // Held within 100 nm of vp, j leaves w too short for m2's area with
+        // vp's pad: no layout of the plain graph holds.
+        assert_eq!(refusal(&short_wire(100, false)), "conflict");
+        // Allowed past j, the wire stands past it, as far as the area asks
+        // and no further, and j as far from vp as the distance lets it.
+        let d = drawn(&short_wire(100, true));
+        let (vp, j) = (point(&d, "vp"), point(&d, "j"));
+        assert_eq!(j.0 - vp.0, 100);
+        let wire = box_of(&d, "w", "m2");
+        assert_eq!(
+            (wire.x0, wire.y0, wire.y1),
+            (vp.0 - 140, vp.1 - 140, vp.1 + 140)
+        );
+        assert!(wire.x1 > j.0 + 140, "past j: {wire:?}, j at {j:?}");
+        assert!(area_of(&d, &["w", "vp"], "m2") >= M2_AREA);
+        let shorter = GeometryRect::new(wire.x0, wire.y0, wire.x1 - 5, wire.y1);
+        assert!(
+            union_area(&[shorter, box_of(&d, "vp", "m2")]).expect("an area") < M2_AREA,
+            "no further than the area asks: {wire:?}"
+        );
+        // Where the distance leaves room, the far end stays at j: the
+        // drawing is the plain graph's, shape for shape.
+        let plain = drawn(&short_wire(400, false));
+        let free = drawn(&short_wire(400, true));
+        assert_eq!(plain.shapes, free.shapes);
+        assert_eq!(plain.points, free.points);
+        let wire = box_of(&free, "w", "m2");
+        assert_eq!(wire.x1, point(&free, "j").0 + 140);
+    }
+
+    #[test]
+    fn a_wire_s_far_end_is_kept_apart_and_exported_as_its_wire() {
+        // The pin of x, w's run exported, is drawn to w's far end.
+        let mut m = short_wire(100, true);
+        graph(&mut m).exports.push(graph::Export {
+            net: "x".into(),
+            segment: "w".into(),
+            run: true,
+            ..Default::default()
+        });
+        let d = drawn(&m);
+        let wire = box_of(&d, "w", "m2");
+        let pins: Vec<GeometryRect> = d
+            .pins
+            .iter()
+            .map(|p| {
+                let r = &p.shape.rect;
+                GeometryRect::new(r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        assert_eq!(pins, [wire]);
+    }
+
+    #[test]
+    fn the_orders_keep_another_net_from_a_wire_s_far_end() {
+        // A pin s of y right of p, wide, from 600 to 2500 nm, as high as
+        // p, and the via vs at it with its m2 wire up to k: vs stands as far
+        // left as the orders that the lowering completes let it, which keep
+        // its pad on m2 from w's far end, past j, as from w's wire. Were the
+        // far end left out, the solve would stand vs nearer, where the proof
+        // lacks the space.
+        let mut m = short_wire(100, true);
+        m.pins.push(request_pin(
+            "s",
+            shape("m1", "y", rect(600, -400, 2500, 400)),
+        ));
+        let g = graph(&mut m);
+        g.nodes.extend([
+            pin("s", "s", NativeArea::OFF),
+            via("vs", "m1", "m2", Some("s"), None),
+            junction("k", "m2", false),
+        ]);
+        g.segments
+            .push(segment("ys", "m2", "vs", "k", UP, 0, false));
+        let d = drawn(&m);
+        let (wire, pad) = (box_of(&d, "w", "m2"), box_of(&d, "vs", "m2"));
+        let j = point(&d, "j");
+        assert!(wire.x1 > j.0 + 140, "past j: {wire:?}");
+        assert!(pad.x0 - wire.x1 >= 280, "{wire:?} {pad:?}");
+    }
+
+    #[test]
+    fn a_wire_stands_past_no_pinned_end() {
+        // vp stands at the pin p: its end there is no free end.
+        let mut m = short_wire(100, true);
+        graph(&mut m).segments[0].start_overhang = true;
+        assert_eq!(
+            refusal(&m),
+            "refused REQUEST: w: a wire stands past its end only at a free end of its straight \
+             run, a via or a junction that ends no other segment of m2 and that nothing else \
+             holds; p is a pin, where vp stands"
+        );
+    }
+
+    /// A pin p of x above the m2 track w, from the boundary e at the cell's
+    /// left edge right to the junction jr; L, a via from m1 to m2, on w
+    /// between e and jr, its track's layer `layer`, reached by p's escape on
+    /// m1, ep, down from p. A wire to the cell's edge is as long as the edge
+    /// makes it, so the wire length pulls on none of w, and jr stands as far
+    /// left as L and the area of w's run let it.
+    fn landed(layer: &str) -> lowering::Request {
+        let mut m = request_of(&[("p", (-115, 600, 115, 1400))]);
+        let mut landing = via("L", "m1", "m2", None, Some(("e", "jr")));
+        if let Some(Kind::Via(l)) = &mut landing.kind {
+            l.on.get_or_insert_default().layer = layer.into();
+        }
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            landing,
+            boundary("e", "m2", Side::LEFT),
+            junction("jr", "m2", false),
+        ];
+        g.segments = vec![
+            segment("ep", "m1", "p", "L", DOWN, 0, false),
+            segment("w", "m2", "e", "jr", RIGHT, 0, false),
+        ];
+        m
+    }
+
+    #[test]
+    fn a_via_lands_on_a_track_of_its_top_between_a_boundary_and_a_junction() {
+        let d = drawn(&landed("m2"));
+        let (landing, e, jr) = (point(&d, "L"), point(&d, "e"), point(&d, "jr"));
+        // On the track's line, between its ends.
+        assert_eq!((landing.1, jr.1), (e.1, e.1));
+        assert!(
+            e.0 <= landing.0 && landing.0 <= jr.0,
+            "{e:?} {landing:?} {jr:?}"
+        );
+        // It makes p's connection to w alone, so the census gives it room
+        // for a second cut, which it takes.
+        let cuts: Vec<GeometryRect> = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "L" && s.shape.layer == "via1")
+            .map(|s| {
+                let r = &s.shape.rect;
+                GeometryRect::new(r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        assert_eq!(cuts.len(), 2, "{cuts:?}");
+        // Its m2 pad is the track's metal, which meets the area: the cuts'
+        // enclosure alone, gf180mcuD's 10 nm on the sides and 60 at the
+        // ends, on the track's metal.
+        let pad = box_of(&d, "L", "m2");
+        let track = box_of(&d, "w", "m2");
+        let held = GeometryRect::bounding(cuts.iter().copied()).expect("its cuts");
+        let grown = (
+            (pad.x1 - pad.x0) - (held.x1 - held.x0),
+            (pad.y1 - pad.y0) - (held.y1 - held.y0),
+        );
+        assert!(matches!(grown, (120, 20) | (20, 120)), "{pad:?} {held:?}");
+        assert!(pad.overlaps(&track), "{pad:?} {track:?}");
+        assert!(
+            union_area(&[track]).expect("an area") >= M2_AREA,
+            "{track:?}"
+        );
+        // Its m1 pad, where p's escape ends.
+        assert!(box_of(&d, "L", "m1").overlaps(&box_of(&d, "ep", "m1")));
+        // The track's layer is the via's bottom or its top, and its ends
+        // must reach it.
+        assert_eq!(
+            refusal(&landed("m3")),
+            "refused REQUEST: L: lands on a track of m3, which is neither its bottom, m1, nor \
+             its top, m2"
+        );
+        assert_eq!(
+            refusal(&landed("")),
+            "refused REQUEST: L: lands on a track of m1, which e doesn't reach"
+        );
+    }
+
+    #[test]
+    fn a_landing_that_names_its_bottom_is_drawn_as_one_that_names_none() {
+        // A second landing, M, from m2 to m3 on the same track, its m3 wire
+        // up to k: its track's layer named, its bottom, or left out.
+        let with = |layer: &str| {
+            let mut m = landed("m2");
+            let mut landing = via("M", "m2", "m3", None, Some(("e", "jr")));
+            if let Some(Kind::Via(l)) = &mut landing.kind {
+                l.on.get_or_insert_default().layer = layer.into();
+            }
+            let g = graph(&mut m);
+            g.nodes.push(landing);
+            g.nodes.push(junction("k", "m3", false));
+            g.segments.push(segment("up", "m3", "M", "k", UP, 0, false));
+            drawn(&m)
+        };
+        let (named, unnamed) = (with("m2"), with(""));
+        assert_eq!(named.shapes, unnamed.shapes);
+        assert_eq!(named.points, unnamed.points);
+    }
+
+    /// Pins p above and q below, 150 nm apart across x, each an m1
+    /// rectangle as wide as m1's least width; p's escape ep down to the turn
+    /// t, the piece from t right to the via v, and q's escape eq up to v, all
+    /// of m1, and v's m2 wire w right to the junction jw; with `groups`.
+    fn reached(groups: Vec<graph::CopperGroup>) -> lowering::Request {
+        let mut m = request_of(&[
+            ("p", (-115, 600, 115, 1400)),
+            ("q", (35, -1400, 265, -600)),
+            ("r", (3000, -400, 3230, 400)),
+        ]);
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            pin("r", "r", NativeArea::OFF),
+            junction("t", "m1", false),
+            via("v", "m1", "m2", None, None),
+            junction("jw", "m2", false),
+            junction("jr", "m1", false),
+        ];
+        g.segments = vec![
+            segment("ep", "m1", "p", "t", DOWN, 0, false),
+            segment("piece", "m1", "t", "v", RIGHT, 0, false),
+            segment("eq", "m1", "q", "v", UP, 0, false),
+            segment("w", "m2", "v", "jw", RIGHT, 0, false),
+            segment("rs", "m1", "r", "jr", UP, 0, false),
+        ];
+        g.copper_groups = groups;
+        m
+    }
+
+    fn edge(member: &str, side: Edge) -> graph::CoverEdge {
+        graph::CoverEdge {
+            member: member.into(),
+            side: side.into(),
+            ..Default::default()
+        }
+    }
+
+    /// The group of p's and q's escapes, the piece and v's m1 pad, with the
+    /// cover that t owns from ep's outer edge and end to v's pad's far
+    /// edges, the piece's area waived.
+    fn joined() -> graph::CopperGroup {
+        graph::CopperGroup {
+            name: "g".into(),
+            net: "x".into(),
+            layer: "m1".into(),
+            members: ["ep", "piece", "eq", "v"].map(String::from).to_vec(),
+            covers: vec![graph::CoverRect {
+                owner: "t".into(),
+                left: buffa::MessageField::some(edge("ep", Edge::LEFT)),
+                bottom: buffa::MessageField::some(edge("ep", Edge::BOTTOM)),
+                right: buffa::MessageField::some(edge("v", Edge::RIGHT)),
+                top: buffa::MessageField::some(edge("v", Edge::TOP)),
+                ..Default::default()
+            }],
+            area_waived: vec!["piece".into()],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_copper_group_draws_one_conductor_with_its_cover_and_waived_piece() {
+        // Unjoined, the escapes and v's pad, 150 nm apart, stand nearer than
+        // m1's space: no layout of the plain graph holds.
+        assert_ne!(outcome(first_of(&reached(vec![]))).0, "drawn");
+        let d = drawn(&reached(vec![joined()]));
+        let (t, v) = (point(&d, "t"), point(&d, "v"));
+        assert_eq!((t.0, v.0), (0, 150));
+        assert_eq!(t.1, v.1);
+        // The cover, t's, from ep's outer edge and its end at t to v's pad's
+        // far edges, as the solve placed them.
+        let (ep, pad) = (box_of(&d, "ep", "m1"), box_of(&d, "v", "m1"));
+        let cover = GeometryRect::new(ep.x0, ep.y0, pad.x1, pad.y1);
+        assert!(
+            d.shapes.iter().any(|s| {
+                let r = &s.shape.rect;
+                s.owner == "t"
+                    && s.shape.layer == "m1"
+                    && GeometryRect::new(r.x0, r.y0, r.x1, r.y1) == cover
+            }),
+            "t's cover {cover:?} among {:?}",
+            d.shapes
+        );
+        // The piece, 150 nm between its ends, takes its area from the group:
+        // with its own, its run would need more than the pins leave it.
+        let piece = box_of(&d, "piece", "m1");
+        assert_eq!(piece.x1 - piece.x0, 150 + 230);
+        let mut unwaived = joined();
+        unwaived.area_waived.clear();
+        assert_eq!(refusal(&reached(vec![unwaived])), "conflict");
+    }
+
+    #[test]
+    fn a_copper_group_that_does_not_hold_together_is_refused() {
+        let group = |edit: fn(&mut graph::CopperGroup)| {
+            let mut g = joined();
+            edit(&mut g);
+            refusal(&reached(vec![g]))
+        };
+        assert_eq!(
+            group(|g| g.net = "y".into()),
+            "refused REQUEST: copper group g: ep is on x, not on the group's net, y"
+        );
+        assert_eq!(
+            group(|g| g.layer = "m2".into()),
+            "refused REQUEST: copper group g: its member ep is a segment of m1, not of m2"
+        );
+        // r's stub, of x, stands 3 um away, which nothing joins to ep.
+        assert_eq!(
+            group(|g| g.members.push("rs".into())),
+            "refused REQUEST: copper group g: rs's shape on m1 isn't proved to overlap the \
+             group's others, nor through them, in every placement and every way of the vias' \
+             cuts, as one conductor's shapes do"
+        );
+        // A cover whose left edge is v's pad's right one and whose right edge
+        // is ep's left one spans nothing.
+        assert_eq!(
+            group(|g| {
+                let cover = &mut g.covers[0];
+                cover.left = buffa::MessageField::some(edge("v", Edge::RIGHT));
+                cover.right = buffa::MessageField::some(edge("ep", Edge::LEFT));
+            }),
+            "refused REQUEST: copper group g: its cover 0, owned by t, isn't proved to span \
+             left to right in every placement: its edges, as the solve may place them, may \
+             meet or cross"
+        );
+    }
+
+    #[test]
+    fn a_copper_group_cover_owned_by_a_choice_via_survives_realization() {
+        // Assign the cover's owner to `v`, which has a cut choice (taking two
+        // cuts on via1). Realization must replace `v`'s pads without dropping
+        // the cover rectangle.
+        let mut g = joined();
+        g.covers[0].owner = "v".into();
+        let d = drawn(&reached(vec![g]));
+        let cuts = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "v" && s.shape.layer == "via1")
+            .count();
+        assert_eq!(cuts, 2, "v should take a cut choice: {:?}", d.shapes);
+        let ep = box_of(&d, "ep", "m1");
+        let v_pads: Vec<GeometryRect> = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "v" && s.shape.layer == "m1")
+            .map(|s| {
+                let r = &s.shape.rect;
+                GeometryRect::new(r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        // Both v's chosen m1 pad and the cover (reaching left to ep.x0, far
+        // left of v's pad) must be drawn.
+        assert!(
+            v_pads.len() >= 2 && v_pads.iter().any(|r| r.x0 == ep.x0 && r.y0 == ep.y0),
+            "choice-via-owned cover dropped from drawn shapes (ep={ep:?}, v m1={v_pads:?})"
+        );
+    }
+
+    #[test]
+    fn a_copper_group_cover_owner_outside_the_group_does_not_bypass_separation() {
+        // Vertical bar `rs` (same net `x`, pinned between `r1` and `r2` at
+        // x=220..450, y=-1400..1400) overlaps `g`'s cover (which reaches right
+        // to `v`'s m1 pad at x>=280) and is NOT a member of `g`. Naming `r1`
+        // as `g`'s cover owner must NOT make `one_conductor` treat `rs` and
+        // `g`'s cover as one conductor: lowering must refuse the unseparated
+        // pair rather than drawing an illegal m1 overlap/gap.
+        let mut m = request_of(&[
+            ("p", (-115, 600, 115, 1400)),
+            ("q", (35, -1400, 265, -600)),
+            ("r1", (220, -1400, 450, -600)),
+            ("r2", (220, 600, 450, 1400)),
+        ]);
+        let mut g_group = joined();
+        g_group.covers[0].owner = "r1".into();
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            pin("r1", "r1", NativeArea::OFF),
+            pin("r2", "r2", NativeArea::OFF),
+            junction("t", "m1", false),
+            via("v", "m1", "m2", None, None),
+            junction("jw", "m2", false),
+        ];
+        g.segments = vec![
+            segment("ep", "m1", "p", "t", DOWN, 0, false),
+            segment("piece", "m1", "t", "v", RIGHT, 0, false),
+            segment("eq", "m1", "q", "v", UP, 0, false),
+            segment("w", "m2", "v", "jw", RIGHT, 0, false),
+            segment("rs", "m1", "r1", "r2", UP, 0, false),
+        ];
+        g.copper_groups = vec![g_group];
+        assert_ne!(
+            outcome(first_of(&m)).0,
+            "drawn",
+            "cover owned by unproved same-net node r1 must not bypass separation against rs"
+        );
+    }
+
+    #[test]
+    fn a_legacy_joint_piece_does_not_credit_a_copper_group_area_waiver() {
+        // A legacy `Junction.joint` piece gets only a grid-step minimum
+        // length (not `run_least`). A copper group containing that piece and
+        // an `area_waived` escape must NOT credit the piece as independent
+        // area evidence to waive the escape's minimum area.
+        let mut m = request_of(&[("p", (-115, 200, 115, 430)), ("q", (35, -430, 265, -200))]);
+        let p_rect = rect(-115, 200, 115, 430);
+        let q_rect = rect(35, -430, 265, -200);
+        m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(placed::Rows {
+            rows: vec![placed::Row {
+                name: "both".into(),
+                envelope: buffa::MessageField::some(rect(-500, -800, 500, 800)),
+                contacts: vec![
+                    placed::Contact {
+                        name: "p".into(),
+                        shape: buffa::MessageField::some(shape("m1", "x", p_rect.clone())),
+                        region: buffa::MessageField::some(p_rect),
+                        kind: placed::contact::Kind::SD.into(),
+                        up: Some(false),
+                        ..Default::default()
+                    },
+                    placed::Contact {
+                        name: "q".into(),
+                        shape: buffa::MessageField::some(shape("m1", "x", q_rect.clone())),
+                        region: buffa::MessageField::some(q_rect),
+                        kind: placed::contact::Kind::SD.into(),
+                        up: Some(true),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let mut t = junction("t", "m1", false);
+        if let Some(Kind::Junction(j)) = &mut t.kind {
+            j.joint = true;
+        }
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            t,
+            via("v", "m1", "m2", None, None),
+            junction("jw", "m2", false),
+        ];
+        g.segments = vec![
+            segment("ep", "m1", "p", "t", DOWN, 0, false),
+            segment("piece", "m1", "t", "v", RIGHT, 0, false),
+            segment("eq", "m1", "q", "v", UP, 0, false),
+            segment("w", "m2", "v", "jw", RIGHT, 0, false),
+        ];
+        // Waive both escapes (`ep` and `eq`) in a copper group that includes
+        // the legacy `piece`: only `piece` is unwaived, and it is `pieced`
+        // (no independent area guarantee), while `v`'s single-cut m1 pad is
+        // below m1's minimum area and `p`/`q` have NativeArea::OFF. So the
+        // waiver must NOT be granted (keeping ep/eq at their full least
+        // length, which cannot fit inside y = -350..350 -> conflict).
+        let mut single = statements_rust_proto::ledare::Statement {
+            kind: Some(
+                statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(
+                    Box::default(),
+                ),
+            ),
+            ..Default::default()
+        };
+        if let Some(statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(s)) =
+            &mut single.kind
+        {
+            s.nets = vec!["x".into()];
+            s.why = Some("keep v single-cut so its m1 pad is below m1 area".into());
+        }
+        m.stated.push(single);
+        graph(&mut m).copper_groups = vec![graph::CopperGroup {
+            name: "circ".into(),
+            net: "x".into(),
+            layer: "m1".into(),
+            members: ["ep", "piece", "eq", "v"].map(String::from).to_vec(),
+            area_waived: ["ep", "eq"].map(String::from).to_vec(),
+            ..Default::default()
+        }];
+        assert_eq!(refusal(&m), "conflict");
+    }
+
+    #[test]
+    fn an_unknown_access_envelope_with_an_overhang_is_refused_without_panicking() {
+        let mut m = request_of(&[("p", (-115, 0, 115, 400))]);
+        let g = graph(&mut m);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            via("v", "m1", "m2", None, None),
+            junction("j", "m2", false),
+        ];
+        let mut seg = segment("w", "m2", "v", "j", RIGHT, 0, false);
+        seg.end_overhang = true;
+        g.segments = vec![segment("e", "m1", "p", "v", UP, 0, false), seg];
+        g.accesses = vec![graph::NativeAccess {
+            name: "acc".into(),
+            pin: "p".into(),
+            landing: "v".into(),
+            side: buffa::EnumValue::from(graph::native_access::Side::UP),
+            envelope: vec!["missing".into()],
+            ..Default::default()
+        }];
+        let refused = refusal(&m);
+        assert!(refused.starts_with("refused REQUEST:"), "{refused}");
+    }
+
+    #[test]
+    fn a_top_layer_landing_reserves_end_pad_room_on_a_narrow_track() {
+        // On gf180mcuD, a top-layer m1->m2 landing on a narrow m2 track can
+        // sit at the junction end `jr`, where G13 draws an m2 end pad. The
+        // lowering must reserve an m2 end room for `L` unless `no_end_pads`
+        // releases it.
+        let d = drawn(&landed("m2"));
+        assert!(
+            d.end_rooms
+                .iter()
+                .any(|o| o.owner == "L" && o.shape.layer == "m2"),
+            "expected m2 end_room for top-layer landing L, got {:?}",
+            d.end_rooms
+        );
+        let mut released = landed("m2");
+        released
+            .stated
+            .push(statements_rust_proto::ledare::Statement {
+                kind: Some(
+                    statements_rust_proto::ledare::__buffa::oneof::statement::Kind::NoEndPads(
+                        Box::new(cell_rust_proto::ledare::RelaxationStatement {
+                            at: vec!["L".into()],
+                            layers: vec!["m2".into()],
+                            why: "released for test".into(),
+                            ..Default::default()
+                        }),
+                    ),
+                ),
+                ..Default::default()
+            });
+        let d_released = drawn(&released);
+        assert!(
+            !d_released
+                .end_rooms
+                .iter()
+                .any(|o| o.owner == "L" && o.shape.layer == "m2"),
+            "no_end_pads should release L's m2 end_room: {:?}",
+            d_released.end_rooms
+        );
+
+        // A top-layer single-cut landing on a track with an interior junction
+        // branching vertically (400 nm wide m2 up from `jm`) can sit at `jm`,
+        // where G13 pads across the 400 nm branch (±200 + 60 = ±260 nm in x).
+        // The reserved m2 end_room must cover that G13 pad (plus 15 nm width
+        // growth -> ±275 nm in x around L.x).
+        let mut branched = request_of(&[("p", (-115, -1400, 115, -600))]);
+        let mut landing = via("L", "m1", "m2", None, Some(("jl", "jr")));
+        if let Some(Kind::Via(l)) = &mut landing.kind {
+            l.on.get_or_insert_default().layer = "m2".into();
+        }
+        let g = graph(&mut branched);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            landing,
+            junction("jl", "m2", false),
+            junction("jm", "m2", false),
+            junction("jr", "m2", false),
+            junction("jt", "m2", false),
+            junction("jb", "m2", false),
+        ];
+        // Include a short opposite stub (`stub_down`) at the same interior
+        // junction `jm`: it must not mask the 400 nm upward branch's G13
+        // reservation.
+        g.segments = vec![
+            segment("ep", "m1", "p", "L", UP, 0, false),
+            segment("w1", "m2", "jl", "jm", RIGHT, 0, false),
+            segment("w2", "m2", "jm", "jr", RIGHT, 0, false),
+            segment("branch", "m2", "jm", "jt", UP, 400, false),
+            segment("stub_down", "m2", "jm", "jb", DOWN, 0, false),
+        ];
+        let mut single = statements_rust_proto::ledare::Statement {
+            kind: Some(
+                statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(
+                    Box::default(),
+                ),
+            ),
+            ..Default::default()
+        };
+        if let Some(statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(s)) =
+            &mut single.kind
+        {
+            s.nets = vec!["x".into()];
+            s.why = Some("keep L single-cut to measure G13 branch pad reach".into());
+        }
+        branched.stated.push(single);
+        let d_branch = drawn(&branched);
+        let lx = point(&d_branch, "L").0;
+        let room = d_branch
+            .end_rooms
+            .iter()
+            .find(|o| o.owner == "L" && o.shape.layer == "m2")
+            .expect("m2 end_room for interior-branch landing");
+        let r = &room.shape.rect;
+        // 400/2 + 60 (end_pad_reach) = 260 nm pad half-width; + 15 nm growth = 275 nm.
+        assert!(
+            r.x0 <= lx - 275 && r.x1 >= lx + 275,
+            "m2 end_room {r:?} at L.x={lx} must cover ±275 nm for 400 nm interior branch"
+        );
+    }
+
+    #[test]
+    fn wide_metal_spacing_flows_through_copper_groups_and_landings() {
+        // On gf180mcuD m5 (`WideStubs::Whole`), width > 10.005 um raises m5
+        // space from 460 nm to 600 nm for every narrow stub merged with it.
+        // Verify both a `Via.on` top-layer landing on a wide m5 track and a
+        // `CopperGroup` joining a wide m5 plate to a narrow m5 stub propagate
+        // the 600 nm wide-metal space so the solve and merged-geometry proof
+        // both succeed cleanly.
+        let wide_m5 = |with_copper: bool| {
+            let mut m = request_of(&[]);
+            let add_pin = |m: &mut lowering::Request,
+                           name: &str,
+                           layer: &str,
+                           net: &str,
+                           r: (i64, i64, i64, i64)| {
+                let s = shape(layer, net, rect(r.0, r.1, r.2, r.3));
+                m.pins.push(request_pin(name, s.clone()));
+                m.placed.get_or_insert_default().shapes.push(s);
+            };
+            // Wide m5 plate of net `x` spanning y=-5050..5050 (width 10100 nm)
+            // anchored by left/right pins `pl` and `pr`, plus an unrelated
+            // `y` wire on m5 rising from an m4 pin `oy` whose left edge starts
+            // 460 nm right of `stub` (legal at ordinary m5 space, illegal at
+            // wide-metal 600 nm space). Tie-breaks pull `vy` to the left edge
+            // of `oy`, so without wide-metal propagation `other` stands 460 nm
+            // from `stub` and fails the merged-geometry proof.
+            add_pin(&mut m, "pl", "m5", "x", (-16000, -5050, -5000, 5050));
+            add_pin(&mut m, "pr", "m5", "x", (5000, -5050, 16000, 5050));
+            add_pin(&mut m, "oy", "m4", "y", (600, 6200, 4000, 7200));
+            add_pin(&mut m, "ptop", "m5", "x", (-220, 7200, 220, 7700));
+            if with_copper {
+                // Separate narrow m5 stub `stub` of net `x` (y=5200..7700)
+                // joined to `plate` only through a copper group's cover.
+                add_pin(&mut m, "pstub", "m5", "x", (-220, 5200, 220, 5640));
+                let g = graph(&mut m);
+                g.nodes = vec![
+                    pin("pl", "pl", NativeArea::REQUIRED),
+                    pin("pr", "pr", NativeArea::REQUIRED),
+                    pin("pstub", "pstub", NativeArea::OFF),
+                    pin("ptop", "ptop", NativeArea::OFF),
+                    pin("oy", "oy", NativeArea::OFF),
+                    via("vy", "m4", "m5", Some("oy"), None),
+                    junction("joy", "m5", false),
+                ];
+                g.segments = vec![
+                    segment("plate", "m5", "pl", "pr", RIGHT, 10100, false),
+                    segment("stub", "m5", "pstub", "ptop", UP, 440, false),
+                    segment("other", "m5", "vy", "joy", UP, 440, false),
+                ];
+                g.copper_groups = vec![graph::CopperGroup {
+                    name: "wide_join".into(),
+                    net: "x".into(),
+                    layer: "m5".into(),
+                    members: vec!["plate".into(), "stub".into()],
+                    covers: vec![graph::CoverRect {
+                        owner: "pstub".into(),
+                        left: buffa::MessageField::some(edge("stub", Edge::LEFT)),
+                        bottom: buffa::MessageField::some(edge("plate", Edge::BOTTOM)),
+                        right: buffa::MessageField::some(edge("stub", Edge::RIGHT)),
+                        top: buffa::MessageField::some(edge("stub", Edge::TOP)),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }];
+            } else {
+                // Top-layer m4->m5 landing `L` on the wide m5 `plate`, with a
+                // narrow m5 stub rising from `L` to `ptop` (y=0..7700) facing
+                // net `y`'s `other` at y=6500..7700.
+                add_pin(&mut m, "p4", "m4", "x", (-220, -8000, 220, -7000));
+                let mut landing = via("L", "m4", "m5", None, Some(("jl", "jr")));
+                if let Some(Kind::Via(l)) = &mut landing.kind {
+                    l.on.get_or_insert_default().layer = "m5".into();
+                }
+                let g = graph(&mut m);
+                g.nodes = vec![
+                    pin("pl", "pl", NativeArea::REQUIRED),
+                    pin("pr", "pr", NativeArea::REQUIRED),
+                    junction("jl", "m5", false),
+                    junction("jr", "m5", false),
+                    pin("p4", "p4", NativeArea::OFF),
+                    landing,
+                    pin("ptop", "ptop", NativeArea::OFF),
+                    pin("oy", "oy", NativeArea::OFF),
+                    via("vy", "m4", "m5", Some("oy"), None),
+                    junction("joy", "m5", false),
+                ];
+                g.segments = vec![
+                    segment("p0", "m5", "pl", "jl", RIGHT, 10100, false),
+                    segment("plate", "m5", "jl", "jr", RIGHT, 10100, false),
+                    segment("p1", "m5", "jr", "pr", RIGHT, 10100, false),
+                    segment("feed", "m4", "p4", "L", UP, 0, false),
+                    segment("stub", "m5", "L", "ptop", UP, 440, false),
+                    segment("other", "m5", "vy", "joy", UP, 440, false),
+                ];
+            }
+            m
+        };
+        for with_copper in [false, true] {
+            let d = drawn(&wide_m5(with_copper));
+            let stub = box_of(&d, "stub", "m5");
+            let other = box_of(&d, "other", "m5");
+            let dx = (other.x0 - stub.x1).max(stub.x0 - other.x1);
+            let dy = (other.y0 - stub.y1).max(stub.y0 - other.y1);
+            assert!(
+                dy < 0 && dx >= 600,
+                "with_copper={with_copper}: expected overlapping-y >= 600 nm m5 wide space between stub={stub:?} and other={other:?} (dx={dx}, dy={dy})"
+            );
+        }
+    }
+}

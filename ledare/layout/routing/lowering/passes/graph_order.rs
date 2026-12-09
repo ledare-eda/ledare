@@ -100,7 +100,7 @@ impl Places {
     /// holder's frame and its net's place.
     pub fn shape(&self, f: &Footprint, base: Option<&Shape>) -> ShapeKey {
         let Some(base) = base else {
-            return ShapeKey::Routing(self.of(&f.owner), self.layer(&f.layer));
+            return ShapeKey::Routing(self.of(f.object()), self.layer(&f.layer));
         };
         let (dx, dy) = self.frames.get(&f.owner).copied().unwrap_or((0, 0));
         ShapeKey::Base(

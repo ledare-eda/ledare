@@ -772,3 +772,97 @@ found [] cuts
 found ['u', 'v'] cuts v via1 0
 --
 found ['u', 'zz'] cuts u via1 5"#;
+
+/// The targets that `room_targets` finds of `m`'s graph, each via drawn
+/// with one via1 cut, every node of x, as text.
+fn targets_of(tech: &Tech, m: &Message_) -> String {
+    let r = request(m);
+    let nodes = nodes_of(&r);
+    let via1 = tech.pdk().layout.cuts[tech.stack("m1", "m2").expect("a stack")[0]]
+        .name
+        .clone();
+    let drawn = nodes
+        .iter()
+        .filter(|(_, n)| matches!(n.kind, Some(Kind::Via(_))))
+        .map(|(name, _)| (name.clone(), cut(&via1)))
+        .collect();
+    let first_pass = FirstPass {
+        drawn,
+        nets: ordered(
+            nodes
+                .iter()
+                .map(|(n, _)| (n.clone(), "x".to_string()))
+                .collect(),
+        ),
+    };
+    let found =
+        room_targets(tech, &r.graph, &nodes, &r.pins, &first_pass, &r).expect("the targets");
+    found
+        .iter()
+        .map(|(v, cuts)| format!("{v}={}", cuts.iter().cloned().collect::<Vec<_>>().join(",")))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+#[test]
+fn a_copper_group_and_a_landing_s_layer_join_conductors_for_the_cut_census() {
+    let tech = tech("sky130A");
+    // v at pa and u at the junction jm, both on pa's m1 piece by wm, each
+    // up to a stub of m2 of its own, sa and sb: each via makes its
+    // connection alone, a target.
+    let mut m = first("sky130A");
+    without_two_cuts(&mut m);
+    let g = m.graph.get_or_insert_default();
+    g.nodes = vec![
+        pin("pa", "pa"),
+        junction("jm", "m1", false),
+        via("v", "m1", "m2", Some("pa"), None),
+        via("u", "m1", "m2", Some("jm"), None),
+        junction("a", "m2", false),
+        junction("b", "m2", false),
+    ];
+    g.segments = vec![
+        seg("wm", "m1", "pa", "jm", RIGHT),
+        seg("sa", "m2", "v", "a", UP),
+        seg("sb", "m2", "u", "b", UP),
+    ];
+    g.orders.clear();
+    assert_eq!(targets_of(&tech, &m), "v=via1; u=via1");
+    // A copper group of the two stubs on m2 is one conductor, which a cover
+    // may join where nothing else does: the two vias make one connection.
+    m.graph.get_or_insert_default().copper_groups = vec![graph::CopperGroup {
+        name: "g".into(),
+        net: "x".into(),
+        layer: "m2".into(),
+        members: vec!["sa".into(), "sb".into()],
+        ..Default::default()
+    }];
+    assert_eq!(targets_of(&tech, &m), "");
+    // A group on another layer joins nothing here.
+    m.graph.get_or_insert_default().copper_groups[0].layer = "m3".into();
+    assert_eq!(targets_of(&tech, &m), "v=via1; u=via1");
+    // A landing L from m1 to m2, joined to pa by lm on m1, on v's m2 track
+    // to e: on its top, its pad is the track's metal, one connection with
+    // v's; on its bottom, m1, its m2 pad is a conductor of its own.
+    for (layer, expected) in [("m2", ""), ("", "v=via1; L=via1")] {
+        let mut m = first("sky130A");
+        without_two_cuts(&mut m);
+        let g = m.graph.get_or_insert_default();
+        let mut landing = via("L", "m1", "m2", None, Some(("v", "e")));
+        if let Some(Kind::Via(l)) = &mut landing.kind {
+            l.on.get_or_insert_default().layer = layer.into();
+        }
+        g.nodes = vec![
+            pin("pa", "pa"),
+            via("v", "m1", "m2", Some("pa"), None),
+            junction("e", "m2", false),
+            landing,
+        ];
+        g.segments = vec![
+            seg("w", "m2", "v", "e", RIGHT),
+            seg("lm", "m1", "pa", "L", UP),
+        ];
+        g.orders.clear();
+        assert_eq!(targets_of(&tech, &m), expected, "{layer}");
+    }
+}

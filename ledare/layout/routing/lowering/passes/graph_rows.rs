@@ -124,14 +124,17 @@ pub fn straight_runs(
 }
 
 /// The track that a landing (`Via.on`) stands on, as the crate
-/// `straight_runs` finds it, which the procedural layouts' host reads too.
-pub use ::straight_runs::Track;
+/// `straight_runs` finds it, which the procedural layouts' host reads too;
+/// and the layer of a landing's track, its via's bottom or the one that it
+/// names.
+pub use ::straight_runs::{Track, landing_layer};
 
 /// The track that each landing of `landings` stands on (`tracks`): the
-/// horizontal run on its bottom layer through both of its ends, which are
-/// ordered along the run, as the graph may name them either way round, or
-/// None where its ends are one via; a LayoutError's words where no run
-/// joins them (`straight_runs::track`).
+/// horizontal run on its track's layer (`landing_layer`), its via's bottom
+/// or top, through both of its ends, which are ordered along the run, as
+/// the graph may name them either way round, or None where its ends are
+/// one via; a LayoutError's words where no run joins them
+/// (`straight_runs::track`).
 pub fn tracks(
     landings: &Ordered<String, Via>,
     runs: &[Vec<Segment>],
@@ -142,7 +145,7 @@ pub fn tracks(
         let on = landing.on.as_option().expect("a landing's track");
         let track = ::straight_runs::track(
             name,
-            &landing.bottom,
+            landing_layer(landing).expect("a landing's track"),
             (&on.first, &on.second),
             runs,
             |point| alias_of(alias, point),
@@ -177,9 +180,9 @@ fn is_via(nodes: &Ordered<String, Node>, name: &str) -> bool {
 /// names, each with those layers, in the order found (`joined`): the two
 /// vias that end one segment, on its layer, not two farther apart along one
 /// straight run; and a landing of `tracks`, whose pad on its track's layer
-/// is the track's metal wherever along the track it stands, with every via
-/// that ends a segment of the track's run, or the track's one via, and
-/// every other landing on the track, on that layer.
+/// (`landing_layer`) is the track's metal wherever along the track it
+/// stands, with every via that ends a segment of the track's run, or the
+/// track's one via, and every other landing on the track, on that layer.
 pub fn joined(
     nodes: &Ordered<String, Node>,
     segments: &[Segment],
@@ -205,7 +208,7 @@ pub fn joined(
             panic!("a landing is a via");
         };
         // The track's layer, its run's.
-        let layer = &landing.bottom;
+        let layer = landing_layer(landing).expect("a landing's track");
         let ends: Vec<&str> = match &track.run {
             Some(run) => run
                 .iter()
@@ -224,7 +227,7 @@ pub fn joined(
             None => track.ends.0.clone(),
         };
         landed
-            .setdefault((key, layer.clone()), Vec::new)
+            .setdefault((key, layer.to_string()), Vec::new)
             .push(name.clone());
     }
     for ((_, layer), names) in landed.iter() {
@@ -938,12 +941,44 @@ fn across(node: Option<&Node>, axis: &str) -> bool {
     }
 }
 
+/// A free end of a straight run that its wire may stand past
+/// (`OverhangEnd`; graph.proto's `Segment.start_overhang`, `end_overhang`):
+/// the solve's variable of the wire's far end's point along the run, on
+/// `axis`, "x" or "y", past `node`, the run's end there, the run's `high`
+/// end where set, its low else; the run's end segment, its layer, net and
+/// width.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OverhangEnd {
+    pub variable: String,
+    pub segment: String,
+    pub node: String,
+    pub layer: String,
+    pub net: String,
+    pub axis: &'static str,
+    pub high: bool,
+    pub wide: i128,
+}
+
+/// How a correspondence relates a pair's two coordinates on an axis
+/// (`Relating`): reflected about a free centre, by its variable; reflected
+/// to a total, the sum of the two, with the rows that it moves with; or
+/// alike.
+enum Relating {
+    About(String),
+    Total(i128, Vec<String>),
+    Alike,
+}
+
 /// The relations of `graph`'s correspondences (`correspondences`): each
 /// pair's points reflected about the centre of its two native pins, which
 /// moves with their rows (`pin_rows`, across the frames `pin_frames`), or
 /// about a free centre, or alike where the transform keeps the axis, each
-/// of their rows carrying the correspondence's name. A LayoutError for a
-/// correspondence that the lowering refuses, and a ConstraintError of a
+/// of their rows carrying the correspondence's name; and so each wire's far
+/// end past a pair's node (`overhangs`) with its image's past the other's,
+/// the way that the transform turns it, as an image's wire stands past it
+/// as far. A LayoutError for a correspondence that the lowering refuses, or
+/// where a wire stands past one of a pair's nodes and no image's past the
+/// other the way that the transform turns it, and a ConstraintError of a
 /// reflection off the grid; a total narrows to the 64 bits of the
 /// Constraints.
 #[allow(clippy::too_many_arguments)]
@@ -955,7 +990,15 @@ pub fn correspondences<S: Solver + Clone>(
     pin_rows: &Ordered<String, String>,
     pin_frames: &Ordered<String, String>,
     rows_at: &Ordered<String, i64>,
+    overhangs: &[OverhangEnd],
 ) -> Result<(), Error> {
+    // A node's point, a via at a pin or a junction being at it.
+    let point = |name: &str| -> String {
+        match nodes.get(name).and_then(|n| n.kind.as_ref()) {
+            Some(Kind::Via(v)) => v.at.clone().unwrap_or_else(|| name.to_string()),
+            _ => name.to_string(),
+        }
+    };
     let names: HashSet<&str> = graph
         .correspondences
         .iter()
@@ -1054,22 +1097,13 @@ pub fn correspondences<S: Solver + Clone>(
                 };
                 let named = format!("{}: {transform} {a}, {mate}", c.name);
                 let reflects = transform == "half_turn" || transform == format!("mirror_{axis}");
-                let (one, two) = (format!("{a}.{axis}"), format!("{b}.{axis}"));
-                if reflects && free.contains(&axis) {
-                    constraints.reflected_about(
-                        &one,
-                        &two,
-                        &format!("$centre.{}.{axis}", c.name),
-                        &format!("{named} about {whose} free centre ({axis})"),
-                        &[a.to_string(), b.to_string()],
-                        &c.name,
-                    );
+                let relating = if reflects && free.contains(&axis) {
+                    Relating::About(format!("$centre.{}.{axis}", c.name))
                 } else if reflects {
-                    let reason = format!("{named} about {p}, {q} ({axis})");
                     if twice_total % 2 != 0 {
                         return Err(Error::Constraint(metric::Error::held(
                             Held::ReflectionGrid,
-                            &reason,
+                            &format!("{named} about {p}, {q} ({axis})"),
                         )));
                     }
                     let rows = if axis == "y" {
@@ -1083,23 +1117,73 @@ pub fn correspondences<S: Solver + Clone>(
                         .iter()
                         .map(|r| i128::from(*rows_at.get(r.as_str()).expect("an offset")))
                         .sum();
-                    constraints.reflected(
-                        &one,
-                        &two,
-                        floor_div_wide(twice_total, 2) - moved,
-                        &reason,
-                        &[a, b, p, q].map(String::from),
-                        rows,
-                        &c.name,
-                    )?;
+                    Relating::Total(floor_div_wide(twice_total, 2) - moved, rows.clone())
                 } else {
-                    constraints.equal(
-                        &one,
-                        &two,
-                        &format!("{named} alike in {axis}"),
-                        &[a.to_string(), b.to_string()],
-                        &c.name,
-                    )?;
+                    Relating::Alike
+                };
+                let mut relate = |one: &str, two: &str, what: &str| -> Result<(), Error> {
+                    let named = format!("{named}{what}");
+                    match &relating {
+                        Relating::About(centre) => constraints.reflected_about(
+                            one,
+                            two,
+                            centre,
+                            &format!("{named} about {whose} free centre ({axis})"),
+                            &[a.to_string(), b.to_string()],
+                            &c.name,
+                        ),
+                        Relating::Total(total, rows) => constraints.reflected(
+                            one,
+                            two,
+                            *total,
+                            &format!("{named} about {p}, {q} ({axis})"),
+                            &[a, b, p, q].map(String::from),
+                            rows,
+                            &c.name,
+                        )?,
+                        Relating::Alike => constraints.equal(
+                            one,
+                            two,
+                            &format!("{named} alike in {axis}"),
+                            &[a.to_string(), b.to_string()],
+                            &c.name,
+                        )?,
+                    }
+                    Ok(())
+                };
+                relate(&format!("{a}.{axis}"), &format!("{b}.{axis}"), "")?;
+                // Each wire's far end past one of the pair along the axis,
+                // with its image's past the other, the way that the
+                // transform turns it: its high end's image a low one where
+                // the transform reflects the axis.
+                let past = |node: &str| -> Vec<&OverhangEnd> {
+                    overhangs
+                        .iter()
+                        .filter(|e| e.axis == axis && point(&e.node) == point(node))
+                        .collect()
+                };
+                for (from, to) in [(a, b), (b, a)] {
+                    for end in past(from) {
+                        let high = if reflects { !end.high } else { end.high };
+                        let image = past(to)
+                            .into_iter()
+                            .find(|e| e.layer == end.layer && e.high == high);
+                        let Some(image) = image else {
+                            return Err(Error::Layout(format!(
+                                "{}: {transform} {from}, {to}: {}'s wire stands past {from} \
+                                 along {axis}, but no wire of {} stands past {to} the way that \
+                                 {transform} turns it",
+                                c.name, end.segment, end.layer
+                            )));
+                        };
+                        if from == a && end.variable != image.variable {
+                            relate(
+                                &end.variable,
+                                &image.variable,
+                                ", the far ends of their wires",
+                            )?;
+                        }
+                    }
                 }
             }
         }
@@ -2742,6 +2826,156 @@ pub fn least_length(
         length -= grid;
     }
     Ok(alone.min(length))
+}
+
+/// The least distance between the far ends of the straight run that starts
+/// with `run`, whose wire may stand past the points of its ends
+/// (`Segment.start_overhang`, `end_overhang`), at which its metal meets
+/// its layer's minimum area wherever along the wire those points stand
+/// (`least_overhung_length`): its wire, `wide` wide; at an end that it
+/// stands past (`overhung`, its low end's and its high end's), nothing
+/// more along it, as its far end there reaches at least as far as the end's
+/// pads do (graph_footprints.rs, `overhang_end`); at an end that it doesn't,
+/// what its pads there, `before` or `after` about its point, stand past the
+/// wire's end within its strip; and what stands of the two ends' pads
+/// outside the wire's strip across it, of the end that holds more of it
+/// alone, as the two ends' may overlap one another where the points stand
+/// near. Each of those parts overlaps no other, wherever along the wire
+/// the points stand. On the grid and at least a grid step, as
+/// `least_length` finds its length, at most what the wire alone needs. Each
+/// rectangle exact, in i128.
+pub fn least_overhung_length(
+    tech: &Tech,
+    run: &Segment,
+    before: &[Shape],
+    after: &[Shape],
+    wide: i128,
+    overhung: (bool, bool),
+) -> Result<i128, Error> {
+    let grid = i128::from(tech.grid());
+    let layer = &run.layer;
+    let need = i128::from(tech.area(layer)?);
+    let alone = grid.max(-floor_div_wide(-need, wide) - wide);
+    let half = floor_div_wide(wide, 2);
+    let along = horizontal(run);
+    // A rectangle `r`'s span along the wire and across it, exact.
+    let spans = |r: &Rect| -> ((i128, i128), (i128, i128)) {
+        let (x, y) = (
+            (i128::from(r.x0), i128::from(r.x1)),
+            (i128::from(r.y0), i128::from(r.y1)),
+        );
+        if along { (x, y) } else { (y, x) }
+    };
+    // A rectangle of the spans along and across, as the pads' own edges,
+    // which are 64 bits, bound them.
+    let rect = |(a0, a1): (i128, i128), (c0, c1): (i128, i128)| -> Rect {
+        let edge = |v: i128| i64::try_from(v).expect("a pad's edge");
+        if along {
+            Rect::new(edge(a0), edge(c0), edge(a1), edge(c1))
+        } else {
+            Rect::new(edge(c0), edge(a0), edge(c1), edge(a1))
+        }
+    };
+    let on = |pads: &[Shape]| -> Vec<Rect> {
+        pads.iter()
+            .filter(|s| &s.layer == layer)
+            .map(|s| s.rect)
+            .collect()
+    };
+    // The parts of an end's pads outside the wire's strip across it, each
+    // side of it, and their area.
+    let outside = |pads: &[Shape]| -> i128 {
+        let mut parts: Vec<Rect> = Vec::new();
+        for r in on(pads) {
+            let (a, (c0, c1)) = spans(&r);
+            for c in [(c0.max(half), c1), (c0, c1.min(-half))] {
+                if c.0 < c.1 {
+                    parts.push(rect(a, c));
+                }
+            }
+        }
+        union_area(&parts).expect("an area of 128 bits")
+    };
+    // The parts of an end's pads past the wire's end along it, within its
+    // strip, the low end's below -half and the high end's above half.
+    let past = |pads: &[Shape], high: bool| -> i128 {
+        let mut parts: Vec<Rect> = Vec::new();
+        for r in on(pads) {
+            let ((a0, a1), (c0, c1)) = spans(&r);
+            let a = if high {
+                (a0.max(half), a1)
+            } else {
+                (a0, a1.min(-half))
+            };
+            let c = (c0.max(-half), c1.min(half));
+            if a.0 < a.1 && c.0 < c.1 {
+                parts.push(rect(a, c));
+            }
+        }
+        union_area(&parts).expect("an area of 128 bits")
+    };
+    let mut extra = outside(before).max(outside(after));
+    if !overhung.0 {
+        extra += past(before, false);
+    }
+    if !overhung.1 {
+        extra += past(after, true);
+    }
+    let area = |length: i128| (length + 2 * half) * (2 * half) + extra;
+    let mut length = -floor_div_wide(-alone, grid) * grid;
+    while length > grid && area(length - grid) >= need {
+        length -= grid;
+    }
+    Ok(alone.min(length))
+}
+
+/// How far `pads`, about an end's point, reach past the end of a wire
+/// `wide` wide on `layer` along it (`pad_reach`), at its `high` end where
+/// set, its low else: the most that a pad on the layer stands past the
+/// wire's half width there, `along_x` where the wire runs along x; 0 where
+/// none does.
+pub fn pad_reach(pads: &[Shape], layer: &str, along_x: bool, high: bool, wide: i128) -> i128 {
+    let half = floor_div_wide(wide, 2);
+    pads.iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| {
+            let r = &s.rect;
+            let (low, up) = if along_x { (r.x0, r.x1) } else { (r.y0, r.y1) };
+            if high {
+                i128::from(up) - half
+            } else {
+                -i128::from(low) - half
+            }
+        })
+        .fold(0, i128::max)
+}
+
+/// The most that a wire `wide` wide on `layer` stands past a free end of
+/// its straight run (`most_overhang`): the length at which its wire alone
+/// meets the layer's minimum area, on the grid and at least a grid step,
+/// which no run of it needs more of past either end.
+pub fn most_overhang(tech: &Tech, layer: &str, wide: i128) -> Result<i128, Error> {
+    let grid = i128::from(tech.grid());
+    let need = i128::from(tech.area(layer)?);
+    let alone = grid.max(-floor_div_wide(-need, wide) - wide);
+    Ok(-floor_div_wide(-alone, grid) * grid)
+}
+
+/// The margin that a wire's end on `layer` of `net`, `wide` wide, keeps
+/// from the cell's edge where the cell abuts there (`end_margin`), as the
+/// edges keep a node's pads' (`edges`), its end a square about its point.
+pub fn end_margin(tech: &Tech, layer: &str, net: &str, wide: i128) -> Result<i128, Error> {
+    let half = floor_div_wide(wide, 2);
+    let edge = |v: i128| i64::try_from(v).expect("a wire's half of 64 bits");
+    let square = Shape::new(
+        layer,
+        Rect::new(edge(-half), edge(-half), edge(half), edge(half)),
+        net,
+    );
+    Ok(margins_of(tech, &[square])?
+        .first()
+        .copied()
+        .map_or(0, i128::from))
 }
 
 /// The objective draws each reaching end as near each counterpart as the

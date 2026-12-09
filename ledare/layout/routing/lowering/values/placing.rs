@@ -174,6 +174,25 @@ pub struct Footprint {
 }
 
 impl Footprint {
+    /// Whether this footprint is a copper group's cover, whose `owner` is its
+    /// own `$copper:<group>:<index>` identity (distinct from any via's pads or
+    /// node's shapes) and whose declared node owner is held in `of`
+    /// (`is_cover`).
+    pub fn is_cover(&self) -> bool {
+        self.owner.starts_with("$copper:")
+    }
+
+    /// The routing object that owns this footprint for orders, sides, extents,
+    /// keep-off and drawing (`object`): a cover's declared node owner (`of[0]`),
+    /// else `owner`.
+    pub fn object(&self) -> &str {
+        if self.is_cover() {
+            self.of.first().map_or(self.owner.as_str(), String::as_str)
+        } else {
+            self.owner.as_str()
+        }
+    }
+
     /// The shape that it is at `coordinates`: refused, in its own words, at
     /// its first edge, of its left, bottom, right and top, past the 64 bits
     /// in which a shape holds its rectangle, as no message holds it and

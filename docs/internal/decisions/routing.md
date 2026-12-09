@@ -4964,6 +4964,117 @@ where a notch would form, for less metal across the track: another net's escape
 between the two joins meets the piece whatever the region, and the user chose
 the region as prototyped.
 
+**A copper group is drawn as one conductor only where the lowering proves it
+one, in every placement and every way of the vias' cuts, before it joins its
+shapes.** A copper group (graph.proto's `CopperGroup`) names a net, a metal and
+its members, segments of that metal and vias that reach it, with covers,
+rectangles each of whose edges is a member's edge on the layer and each owned by
+a node of the net, so that the orders and their completion read it as they read
+a joint's region ("A joint of two rows' joins on one via is drawn as one region,
+..."). It generalizes the joint's one pattern
+([lowering_construction_choices.md](../../proposals/lowering_construction_choices.md),
+step 1): a construction's alternatives state which metal is one conductor, and
+the lowering checks it rather than trusting a mark. As `one_conductor` takes a
+shared join as one conductor before it reads a net or a layer, the reading
+refuses a group whose name, layer, net, members or covers don't hold together as
+stated, or a member or a cover's owner of another net (proofs.rs,
+`copper_groups_checked`, `copper_group_nets_checked`); and the assembly, once
+the graph's own relations are stated, proves by the differences that each cover
+spans a nanometre at least both ways and that the members' shapes, a segment's
+straight run's and a via's pads (its options' bounds where the solve chooses its
+cuts), and the covers overlap two by two into one piece (graph_footprints.rs,
+`copper_groups`). Only then do they share a join (`$copper:<name>`), which the
+separation proof, the fills and the drawing read as one conductor's; each cover
+takes its own `$copper:<name>:<index>` geometric identity (so it neither aliases
+a choice via's pads during cut realization nor bypasses separation against an
+unproved `cover.owner` node) while keeping its declared node owner for extents,
+orders, sides, keep-off and drawing. A pass that states more relations only
+keeps the proof, and where the differences hold no placement, the solve reports
+why. The cut census (via_choices.rs, `room_targets`), the matched vias' walk
+(cuts.rs, `joined_vias`, traversing `(node, layer)` edges so same-layer paths
+pass through an upper pad without crossing cut layers), wide-metal piece widths
+(`PieceWidths::new`, propagating wide-metal spacing through group members and
+covers) and the cuts that a contact refuses (proofs.rs, `no_cuts_checked`) join
+the members on the layer, as a cover may join what nothing else of the graph
+does. A member segment named in `area_waived` takes its run's minimum area from
+the group's other metal where some of it meets the area alone, a member run with
+an independent area guarantee (never another waived run or a legacy
+`Junction.joint` piece), a member via's pads in every option, native metal that
+a member stands on or a cover proved as large; the run is then held a grid step
+long, and otherwise as long as its own pads need. A union proved one is as large
+as any of its parts, so the bound is sound, and a waiver that the proof doesn't
+grant only keeps the run's own length. `Junction.joint` keeps its drawing until
+nothing emits it. *Rejected:* the group's members taken as one by the graph's
+word alone, as the joint's mark is (a member of another layer or net, or a cover
+whose edges cross, would be one conductor to the proof while the drawing leaves
+a gap or a short); connectivity by the graph's topology alone, as the prototype
+checked (a cover's edges from members that the solve may move apart pass it);
+the lowering choosing which runs to waive (two runs each waived for the other's
+area hold neither); a run's area waived unconditionally where it is a member (a
+group of short pieces would meet no area).
+
+**A wire stands past a free end of its straight run only where the graph allows
+it, to a far end of the solve's that reaches at least as far as the end's pads
+and that the wire length keeps there where the area holds without more.** A
+segment's `start_overhang` or `end_overhang` lets its run's wire stand past that
+end's point along the run, past the end's pads by at most what its layer's
+minimum area asks of the wire alone (graph_rows.rs, `most_overhang`), so that a
+short wire between two vias meets its area without a synthetic tail segment or a
+longer run between the vias
+([lowering_construction_choices.md](../../proposals/lowering_construction_choices.md),
+step 1). The reading refuses it anywhere but at the end of a run, of a segment
+that continues no rail, at a via or a junction that ends no other segment of the
+layer and that no pin, boundary, reaching junction, joint's turn or access's
+lane holds (reading.rs, `overhangs_checked`), as the far end then moves only
+with the run. The far end is a variable of its own,
+`$overhang.<segment>.<low or high>`, among the ties and in the wire length
+twice, so that the solve stands the run's own ends apart before it stands the
+wire past them, and at least as far past the point as the end's pads reach past
+the wire's half width, by option where the solve chooses their cuts
+(graph_footprints.rs, `overhang_end`): the wire then adds no metal past the pads
+until the area asks it, and the run's least length between its far ends counts
+the wire, what the other end's pads stand past the wire there, and what one
+end's pads stand outside the wire's strip, which overlap nothing else wherever
+the points stand (graph_rows.rs, `least_overhung_length`). That is the run's own
+least length where the pads span the wire's strip, as via1's do on gf180mcuD's
+m2, and errs only long else. The run's segment's own footprint and its run's
+reach the far end, so the orders, their completion, the keep-off, the proofs,
+the fills, the drawing and an export's pin read it; the cell's box and the edges
+that boundaries reach hold it as they hold the nodes' pads, an exported piece is
+held long from it, and a correspondence holds each far end with its image's, as
+an image's wire stands past it as far. *Rejected:* a segment of its own past the
+via, as the expansion's `.tail` (a node and a name for metal that only the area
+asks for, held at a guessed length); lengthening the run between its vias (it
+moves the vias that the run joins); a far end free from the point, the run held
+long between its far ends by the wire alone (a run long enough with its pads
+would stand past them anyway); the far end at the point or past the pads, a
+choice of the solve's (a choice of the lowering's own kind, for one bound); a
+variable unbounded past the point (nothing but the wire length would hold it).
+
+**A landing names its track's layer, its via's bottom or top, and its track's
+ends may be junctions or boundaries.** `Landing.layer` is empty for the via's
+bottom, as every landing was, and the reading refuses another than the bottom or
+the top; a track's ends are vias, junctions or boundaries of that layer, and a
+track of no run one via (proofs.rs, `nodes_checked`). So a via from a row's
+metal lands on a wire's track above it, which may end at a junction or the
+cell's edge, and the wire stays one straight run that the exports, the withins
+and the orders name, whatever stands on it
+([lowering_construction_choices.md](../../proposals/lowering_construction_choices.md),
+§1). The layer is read wherever a landing's was
+(`straight_runs::landing_layer`): the track that it stands on, the vias whose
+pads are one conductor, the pads that need no area of their own, the end pads'
+rooms (reserved across both track ends and each one-sided perpendicular branch
+at any vertex along the track for top-layer landings and landings whose track
+ends include a junction or boundary, while legacy bottom-layer landings between
+two vias keep their existing behavior where the endpoint vias hold the ends),
+wide-metal piece widths (`PieceWidths::new`, joining the landing to its track
+ends on `landing_layer`) and the metal that a wire leads to, the joins to the
+track's run, the arrays held across the track, the cut census, the matched vias'
+walk, a line's axis and the cuts that a contact refuses. *Rejected:* a track on
+the bottom alone, with a via stacked below another to reach a wire above (a node
+and a cut where one via lands); a landing's layer inferred from the run that its
+ends share (two runs of two layers may join the same two nodes).
+
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
 diagnosis. Each constraint carries its reason and the names of the routing

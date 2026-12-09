@@ -26,11 +26,12 @@ use constraints::Constraints;
 use devices::primitives::{self, Around, Stack};
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
-use graph_rows::{Lanes, OrderSpaces, Track};
+use graph_rows::{Lanes, OrderSpaces, OverhangEnd, Track, landing_layer};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::cover_edge::Side as CoverSide;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
 use graph_rust_proto::ledare::routing::segment::Direction;
-use graph_rust_proto::ledare::routing::{Segment, SpatialOrder, Via};
+use graph_rust_proto::ledare::routing::{CoverEdge, Segment, SpatialOrder, Via};
 use metric::Solver;
 use placing::{Expr, Footprint, PieceWidths, Region, Wide};
 use proofs::{direction, um};
@@ -812,9 +813,9 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
             .clone(),
         _ => BTreeSet::new(),
     };
-    if n.on.as_option().is_some() {
+    if let Some(layer) = landing_layer(n) {
         // The track's metal, which meets area.
-        landed.insert(n.bottom.clone());
+        landed.insert(layer.to_string());
     }
     let meeting: &[Segment] = read.incident.get(alias.as_str()).map_or(&[], Vec::as_slice);
     landed.extend(meeting.iter().map(|s| s.layer.clone()));
@@ -1083,14 +1084,37 @@ fn via_placed<S: Solver + Clone>(
     Ok(())
 }
 
+/// Whether `n` is a legacy bottom-layer track landing between two vias on
+/// `layer`: `Via.on` with its track on `n.bottom` and both track ends vias,
+/// where the endpoint vias already hold the track ends' end-pad rooms. Top-layer
+/// landings and landings whose track ends include a junction or boundary can
+/// sit at a qualifying narrow track end with no other via holding it, so they
+/// reserve end-pad room on their track's layer.
+fn legacy_bottom_landing(read: &Read, n: &Via, layer: &str) -> bool {
+    let Some(on) = n.on.as_option() else {
+        return false;
+    };
+    if landing_layer(n) != Some(layer) || layer != n.bottom {
+        return false;
+    }
+    [&on.first, &on.second].into_iter().all(|end| {
+        matches!(
+            read.nodes
+                .get(end.as_str())
+                .and_then(|node| node.kind.as_ref()),
+            Some(Kind::Via(_))
+        )
+    })
+}
+
 /// The metals of via `n`'s stack on which it keeps the room of its end
 /// pads, bottom up (`room_metals`; decisions/routing.md, "The lowering
 /// keeps the room of the end pad ..."): a metal above the PDK's first,
 /// which a cut of the via's stack names for the end-pad guideline
 /// (`Tech::end_pad_reach`) and the block's `no_end_pads` statements leave
-/// (`Read::releases_end_pads`); none of the track that the via lands on,
-/// nor the metal of the pin or the rail that it stands at, where the line
-/// goes on as native metal.
+/// (`Read::releases_end_pads`); none of a legacy bottom-layer track between
+/// two vias (`legacy_bottom_landing`), nor the metal of the pin or the rail
+/// that it stands at, where the line goes on as native metal.
 fn room_metals(read: &Read, n: &Via) -> Result<Vec<String>, Error> {
     let tech = read.tech;
     let Some(first) = tech.pdk().layout.metals.first() else {
@@ -1122,7 +1146,7 @@ fn room_metals(read: &Read, n: &Via) -> Result<Vec<String>, Error> {
         .into_iter()
         .filter(|layer| {
             !(read.releases_end_pads(&n.name, net, layer)
-                || (n.on.as_option().is_some() && *layer == n.bottom)
+                || legacy_bottom_landing(read, n, layer)
                 || at_layer.as_ref() == Some(layer))
         })
         .collect())
@@ -1131,12 +1155,19 @@ fn room_metals(read: &Read, n: &Via) -> Result<Vec<String>, Error> {
 /// The wires that leave via `n`, by each metal of its stack on which it
 /// keeps the room of its end pads (`room_metals`), bottom up, as the IR
 /// states them before the solve (`leaving`; decisions/routing.md, "The
-/// lowering keeps the room of the end pad ..."), each with the wires that
-/// meet the via's point there, none where none do, as the via's pads may
-/// be a line of their own.
-fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<Leaving>>, Error> {
+/// lowering keeps the room of the end pad ..."), each with one or more
+/// configurations of leaving wires: one configuration of the wires that meet
+/// the via's point there (none where none do, as the via's pads may be a line
+/// of their own); or, where the via lands on a track on that layer
+/// (`landing_layer`), one configuration per track end where the via may stand,
+/// with the track's wire leaving that end along the run.
+fn leaving(
+    read: &Read,
+    pad_sets: &Pads,
+    n: &Via,
+) -> Result<Ordered<String, Vec<Vec<Leaving>>>, Error> {
     let tech = read.tech;
-    let mut found: Ordered<String, Vec<Leaving>> = Ordered::new();
+    let mut found: Ordered<String, Vec<Vec<Leaving>>> = Ordered::new();
     let point = of(&read.alias, &n.name);
     for layer in room_metals(read, n)? {
         let least = tech.width(&layer)?;
@@ -1154,7 +1185,95 @@ fn leaving(read: &Read, pad_sets: &Pads, n: &Via) -> Result<Ordered<String, Vec<
                 open,
             });
         }
-        found.insert(layer, wires);
+        if landing_layer(n) != Some(layer.as_str()) {
+            found.insert(layer, vec![wires]);
+            continue;
+        }
+        let track = of(&read.tracks, &n.name);
+        let mut configs: Vec<Vec<Leaving>> = Vec::new();
+        match &track.run {
+            Some(run) => {
+                let first_pt = of(&read.alias, &track.ends.0);
+                let last_pt = of(&read.alias, &track.ends.1);
+                let mut add_horiz =
+                    |at_pt: &str, seg: &Segment, forward: bool| -> Result<(), Error> {
+                        let mut cfg = wires.clone();
+                        let (far, open) = reached(read, pad_sets, &layer, at_pt, seg)?;
+                        cfg.push(Leaving {
+                            along: Way::X,
+                            forward,
+                            width: if seg.width == 0 { least } else { seg.width },
+                            far,
+                            open,
+                        });
+                        configs.push(cfg);
+                        Ok(())
+                    };
+                if let Some(s_right) = run.iter().find(|s| of(&read.alias, &s.start) == first_pt) {
+                    add_horiz(first_pt, s_right, true)?;
+                }
+                if let Some(s_left) = run.iter().find(|s| of(&read.alias, &s.end) == last_pt) {
+                    add_horiz(last_pt, s_left, false)?;
+                }
+                // Check perpendicular branches at every vertex of the track
+                // span (both track ends and every interior junction), as the
+                // landing may stand at any vertex along its track.
+                let along: Vec<&str> = std::iter::once(of(&read.alias, &run[0].start).as_str())
+                    .chain(run.iter().map(|s| of(&read.alias, &s.end).as_str()))
+                    .collect();
+                let lo = along
+                    .iter()
+                    .position(|&p| p == first_pt.as_str())
+                    .unwrap_or(0);
+                let hi = along
+                    .iter()
+                    .position(|&p| p == last_pt.as_str())
+                    .unwrap_or(along.len().saturating_sub(1));
+                let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+                for &v_pt in &along[lo..=hi] {
+                    for w in read.incident.get(v_pt).into_iter().flatten() {
+                        if w.layer != layer || horizontal(w) {
+                            continue;
+                        }
+                        // Evaluate each perpendicular branch one-sided so a
+                        // short opposite stub at the same vertex cannot mask a
+                        // long branch's G13 end-pad reservation.
+                        let mut cfg = wires.clone();
+                        let (far, open) = reached(read, pad_sets, &layer, v_pt, w)?;
+                        cfg.push(Leaving {
+                            along: Way::Y,
+                            forward: away(read, w, v_pt),
+                            width: if w.width == 0 { least } else { w.width },
+                            far,
+                            open,
+                        });
+                        configs.push(cfg);
+                    }
+                }
+                if configs.is_empty() {
+                    configs.push(wires);
+                }
+            }
+            None => {
+                let end_pt = of(&read.alias, &track.ends.0);
+                let mut cfg = wires;
+                for s in read.incident.get(end_pt.as_str()).into_iter().flatten() {
+                    if s.layer != layer {
+                        continue;
+                    }
+                    let (far, open) = reached(read, pad_sets, &layer, end_pt, s)?;
+                    cfg.push(Leaving {
+                        along: if horizontal(s) { Way::X } else { Way::Y },
+                        forward: away(read, s, end_pt),
+                        width: if s.width == 0 { least } else { s.width },
+                        far,
+                        open,
+                    });
+                }
+                configs.push(cfg);
+            }
+        }
+        found.insert(layer, configs);
     }
     Ok(found)
 }
@@ -1242,7 +1361,7 @@ fn reached(
                             spans.push(found);
                         }
                     }
-                    if v.on.as_option().is_some() && v.bottom == layer {
+                    if landing_layer(v) == Some(layer) {
                         open = (true, true);
                     }
                 }
@@ -1308,12 +1427,20 @@ fn rooms_at(
     tech: &Tech,
     n: &Via,
     pads: &[Shape],
-    ends: &Ordered<String, Vec<Leaving>>,
+    ends: &Ordered<String, Vec<Vec<Leaving>>>,
 ) -> Result<Ordered<String, Shape>, Error> {
     let mut found = Ordered::new();
-    for (layer, at) in ends.iter() {
-        if let Some(room) = via_rows::end_room(tech, n, pads, layer, at)? {
-            found.insert(layer.clone(), room);
+    for (layer, configs) in ends.iter() {
+        let mut rects: Vec<Rect> = Vec::new();
+        let mut net = String::new();
+        for at in configs {
+            if let Some(room) = via_rows::end_room(tech, n, pads, layer, at)? {
+                net = room.net;
+                rects.push(room.rect);
+            }
+        }
+        if let Some(bounds) = Rect::bounding(rects) {
+            found.insert(layer.clone(), Shape::new(layer, bounds, &net));
         }
     }
     Ok(found)
@@ -1779,16 +1906,242 @@ fn run_length(
     Ok(found)
 }
 
+/// What the straight runs give the assembly (`Runs`): the footprints with
+/// each run's segments as one, each segment's own, the wires' far ends past
+/// the runs' free ends (`OverhangEnd`), in the runs' order, and the runs
+/// whose least length waits on their copper groups (`Waived`).
+struct Runs {
+    physical: Vec<Footprint>,
+    local_segments: Ordered<String, Footprint>,
+    overhangs: Vec<OverhangEnd>,
+    waived: Vec<Waived>,
+    /// Straight runs that carry an independent minimum-area guarantee
+    /// (`run_least` or native metal meeting the layer's area): excludes both
+    /// `area_waived` runs and legacy `Junction.joint` pieces.
+    area_backed: BTreeSet<usize>,
+}
+
+/// A straight run of which a copper group's `area_waived` names a segment
+/// (`Waived`): by its place among the reading's runs, held a grid step long
+/// between its far ends, `from` and `to`, until its groups grant it the
+/// area of their other metal (`copper_groups`), or else as long as its own
+/// pads' area needs (`run_least`); and whether its wire stands past either
+/// end's point (`overhung`).
+struct Waived {
+    run: usize,
+    from: String,
+    to: String,
+    overhung: (bool, bool),
+}
+
+/// The points that a straight run's segments run between, before and
+/// after it along it, the run's first segment's start and its last's end,
+/// as a run's segments run right or up; and the axis along it.
+fn run_ends(run: &[Segment]) -> (&str, &str, &'static str) {
+    let (first, last) = (&run[0], &run[run.len() - 1]);
+    let along = if horizontal(first) { "x" } else { "y" };
+    if matches!(direction(first), "right" | "up") {
+        (&first.start, &last.end, along)
+    } else {
+        (&last.end, &first.start, along)
+    }
+}
+
+/// The names of a straight run's segments, in their order along it, and
+/// the reason by which the solve holds it as long as its area needs.
+fn run_named(run: &[Segment]) -> (Vec<String>, String) {
+    let names: Vec<String> = run.iter().map(|s| s.name.clone()).collect();
+    let area = format!("run of {}: minimum area", names.join(", "));
+    (names, area)
+}
+
+/// Hold `run` as long between `from` and `to`, its far ends' variables
+/// along it, as the area of its metal with its ends' pads needs
+/// (`run_least`), by option where the solve chooses its pads
+/// (`site_picks`), which that option holds, and at least the least of
+/// them, which any does: between its ends' points as `run_length` finds
+/// it, or, where its wire may stand past either (`overhung`, its low end
+/// and its high end), between its far ends as
+/// `graph_rows::least_overhung_length` does.
+#[allow(clippy::too_many_arguments)]
+fn run_least<S: Solver + Clone>(
+    read: &Read,
+    pad_sets: &Pads,
+    constraints: &mut Constraints<S>,
+    option_rows: &mut OptionRows,
+    least_lengths: &mut HashMap<RunKey, i128>,
+    run: &[Segment],
+    (from, to): (&str, &str),
+    overhung: (bool, bool),
+) -> Result<(), Error> {
+    let tech = read.tech;
+    let first = &run[0];
+    let wide = placing::wide(tech, first.width, &first.layer)?;
+    let (before, after, _) = run_ends(run);
+    let (run_names, area) = run_named(run);
+    let mut length = |before: &[Shape], after: &[Shape]| -> Result<i128, Error> {
+        if overhung.0 || overhung.1 {
+            Ok(graph_rows::least_overhung_length(
+                tech, first, before, after, wide, overhung,
+            )?)
+        } else {
+            run_length(tech, least_lengths, first, before, after, wide)
+        }
+    };
+    let ending = pad_sets.choices_at(&[before, after]);
+    let least_run = if !ending.is_empty() {
+        let picks = via_rows::site_picks(&ending, &area, true)?;
+        let mut lengths = Vec::new();
+        for p in &picks {
+            lengths.push(length(
+                &pad_sets.caps_of(before, p),
+                &pad_sets.caps_of(after, p),
+            )?);
+        }
+        let mut least: Option<i128> = None;
+        for p in via_rows::free_picks(&ending, &area)? {
+            let found = length(&pad_sets.caps_of(before, &p), &pad_sets.caps_of(after, &p))?;
+            least = Some(least.map_or(found, |l| l.min(found)));
+        }
+        let run_refs: Vec<&str> = run_names.iter().map(String::as_str).collect();
+        for (pick, length) in picks.iter().zip(lengths) {
+            option_rows
+                .of(pick)
+                .push(Wide::new(from, to, length, &area, &run_refs));
+        }
+        // Every group gives a free pick at least, so `least` is set.
+        least.expect("a free pick")
+    } else {
+        length(of(&pad_sets.caps, before), of(&pad_sets.caps, after))?
+    };
+    constraints.add(from, to, least_run, &area, &run_names, "")?;
+    Ok(())
+}
+
+/// The wire's far end past `node`, the point of a free end of the straight
+/// run that `segment` ends on `along`, its `high` end where set, as the
+/// solve's variable of its own (`overhang_end`; graph.proto's
+/// `Segment.start_overhang`, `end_overhang`): past the point at least as far
+/// as the pads at it reach past the wire's half width along it
+/// (`graph_rows::pad_reach`), by option where the solve chooses their cuts
+/// (`site_picks`), which that option holds, and the least of them, which
+/// any does, so that the wire adds no metal past the pads until the area
+/// asks it; at most that and what the layer's minimum area asks of the wire
+/// alone (`graph_rows::most_overhang`) past the point; each a difference
+/// that names the run's segments; and in the wire length twice, so that the
+/// solve stands the run's own ends apart before it stands its wire past
+/// them and keeps it at the pads' reach where nothing asks it past; and
+/// among the ties after the nodes'.
+#[allow(clippy::too_many_arguments)]
+fn overhang_end<S: Solver + Clone>(
+    read: &Read,
+    pad_sets: &Pads,
+    constraints: &mut Constraints<S>,
+    option_rows: &mut OptionRows,
+    run_names: &[String],
+    segment: &Segment,
+    node: &str,
+    along: &'static str,
+    high: bool,
+    wide: i128,
+) -> Result<OverhangEnd, Error> {
+    let tech = read.tech;
+    let variable = format!(
+        "$overhang.{}.{}",
+        segment.name,
+        if high { "high" } else { "low" }
+    );
+    let point = format!("{node}.{along}");
+    // The far end at least `by` past the point, as a difference.
+    let past = |by: i128, reason: &str| -> Wide {
+        let names: Vec<&str> = run_names.iter().map(String::as_str).collect();
+        if high {
+            Wide::new(&point, &variable, by, reason, &names)
+        } else {
+            Wide::new(&variable, &point, by, reason, &names)
+        }
+    };
+    let way = if high { "beyond" } else { "before" };
+    let reaching = format!(
+        "{}: its wire's far end {way} {node} along {along} as far as its pads there reach",
+        segment.name
+    );
+    let reach =
+        |pads: &[Shape]| graph_rows::pad_reach(pads, &segment.layer, along == "x", high, wide);
+    let choices = pad_sets.choices_at(&[node]);
+    let most_reach = if choices.is_empty() {
+        let found = reach(of(&pad_sets.caps, node));
+        add(constraints, &past(found, &reaching))?;
+        found
+    } else {
+        let mut most = 0;
+        for pick in via_rows::site_picks(&choices, &reaching, true)? {
+            let found = reach(&pad_sets.caps_of(node, &pick));
+            most = most.max(found);
+            option_rows.of(&pick).push(past(found, &reaching));
+        }
+        let mut least: Option<i128> = None;
+        for pick in via_rows::free_picks(&choices, &reaching)? {
+            let found = reach(&pad_sets.caps_of(node, &pick));
+            least = Some(least.map_or(found, |l| l.min(found)));
+        }
+        // Every group gives a free pick at least, so `least` is set.
+        add(constraints, &past(least.expect("a free pick"), &reaching))?;
+        most
+    };
+    let most = most_reach + graph_rows::most_overhang(tech, &segment.layer, wide)?;
+    let mut farthest = past(
+        -most,
+        &format!(
+            "{}: its wire's far end at most {} um {way} {node} along {along}, past its pads as \
+             far as {}'s minimum area asks of its wire alone",
+            segment.name,
+            um(most),
+            segment.layer
+        ),
+    );
+    std::mem::swap(&mut farthest.before, &mut farthest.after);
+    add(constraints, &farthest)?;
+    let (low, up) = if high {
+        (point.as_str(), variable.as_str())
+    } else {
+        (variable.as_str(), point.as_str())
+    };
+    for (variable, coefficient) in [(up, 2), (low, -2)] {
+        let was = constraints.objective.get(variable).copied().unwrap_or(0);
+        constraints
+            .objective
+            .insert(variable.to_string(), was + coefficient);
+    }
+    constraints.ties.push(variable.clone());
+    Ok(OverhangEnd {
+        variable,
+        segment: segment.name.clone(),
+        node: node.to_string(),
+        layer: segment.layer.clone(),
+        net: of(&read.nets, node).clone(),
+        axis: along,
+        high,
+        wide,
+    })
+}
+
 /// `footprints` with each straight run's segments as one footprint, each
 /// run as long as its pads' area needs, by option where the solve chooses
-/// its pads (`site_picks`); and each segment's own footprint.
+/// its pads (`run_least`); each segment's own footprint; the wires' far
+/// ends past the runs' free ends that the graph allows them past
+/// (`overhang_end`), the run's first segment's own footprint from its far
+/// end at its low end, its last's to its far end at its high end, and the
+/// run's least length between its far ends; and the runs that a copper
+/// group's `area_waived` names a segment of, held a grid step long until
+/// their groups are read (`Runs`).
 fn run_footprints<S: Solver + Clone>(
     read: &Read,
     pad_sets: &Pads,
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
     option_rows: &mut OptionRows,
-) -> Result<(Vec<Footprint>, Ordered<String, Footprint>), Error> {
+) -> Result<Runs, Error> {
     let tech = read.tech;
     // Area belongs to a continuous straight run, not each authored
     // subdivision. Keep local footprints for order/export references; use
@@ -1806,6 +2159,13 @@ fn run_footprints<S: Solver + Clone>(
     {
         local_segments.insert(f.owner.clone(), f.clone());
     }
+    // The segments whose runs take their area from their copper groups.
+    let waiving: BTreeSet<&str> = read
+        .graph
+        .copper_groups
+        .iter()
+        .flat_map(|g| g.area_waived.iter().map(String::as_str))
+        .collect();
     // The least lengths of runs, by what they depend on: most runs end at
     // pads like others'.
     let mut least_lengths: HashMap<RunKey, i128> = HashMap::new();
@@ -1814,26 +2174,76 @@ fn run_footprints<S: Solver + Clone>(
         .filter(|f| !local_segments.contains_key(f.owner.as_str()))
         .cloned()
         .collect();
-    for run in &read.runs {
+    let mut overhangs: Vec<OverhangEnd> = Vec::new();
+    let mut waived: Vec<Waived> = Vec::new();
+    let mut area_backed: BTreeSet<usize> = BTreeSet::new();
+    for (index, run) in read.runs.iter().enumerate() {
         let (first, last) = (&run[0], &run[run.len() - 1]);
         let wide = placing::wide(tech, first.width, &first.layer)?;
-        let along = if horizontal(first) { "x" } else { "y" };
+        let half = floor_div_wide(wide, 2);
+        let (before, after, along) = run_ends(run);
         let towards = direction(first);
-        let (before, after) = if matches!(towards, "right" | "up") {
-            (&first.start, &last.end)
-        } else {
-            (&last.end, &first.start)
-        };
-        let run_names: Vec<String> = run.iter().map(|s| s.name.clone()).collect();
-        let area = format!("run of {}: minimum area", run_names.join(", "));
-        let ending = pad_sets.choices_at(&[before.as_str(), after.as_str()]);
+        let (run_names, area) = run_named(run);
         let native = run.iter().any(|s| {
             [&s.start, &s.end].iter().any(|n| {
                 read.native_area
                     .contains(&(of(&read.alias, n).clone(), first.layer.clone()))
             })
         });
-        let (from, to) = (format!("{before}.{along}"), format!("{after}.{along}"));
+        // The wire's far ends, past the run's free ends where the graph
+        // allows it (the reading's `overhangs_checked`), else the ends'
+        // points.
+        let mut from = format!("{before}.{along}");
+        let mut to = format!("{after}.{along}");
+        if first.start_overhang {
+            let end = overhang_end(
+                read,
+                pad_sets,
+                constraints,
+                option_rows,
+                &run_names,
+                first,
+                before,
+                along,
+                false,
+                wide,
+            )?;
+            let head = local_segments
+                .get_mut(first.name.as_str())
+                .expect("a segment's footprint");
+            if along == "x" {
+                head.x0 = Expr::new(&end.variable, -half);
+            } else {
+                head.y0 = Expr::new(&end.variable, -half);
+            }
+            from.clone_from(&end.variable);
+            overhangs.push(end);
+        }
+        if last.end_overhang {
+            let end = overhang_end(
+                read,
+                pad_sets,
+                constraints,
+                option_rows,
+                &run_names,
+                last,
+                after,
+                along,
+                true,
+                wide,
+            )?;
+            let tail = local_segments
+                .get_mut(last.name.as_str())
+                .expect("a segment's footprint");
+            if along == "x" {
+                tail.x1 = Expr::new(&end.variable, half);
+            } else {
+                tail.y1 = Expr::new(&end.variable, half);
+            }
+            to.clone_from(&end.variable);
+            overhangs.push(end);
+        }
+        let overhung = (first.start_overhang, last.end_overhang);
         // A joint's piece is one conductor with the joint's other members
         // (`joint_regions`), the other escape's run among them, which meets
         // the area with its own pads, or is native metal that meets it: so
@@ -1842,56 +2252,35 @@ fn run_footprints<S: Solver + Clone>(
         let pieced = run
             .iter()
             .any(|s| read.joints.iter().any(|(_, j)| j.piece == s.name));
-        let least_run = if native || pieced {
-            i128::from(tech.grid())
-        } else if !ending.is_empty() {
-            // As long as the pads at its ends of each combination of the
-            // options of the choices there need (`site_picks`), which that
-            // combination holds; at least the least of them, which any
-            // does.
-            let picks = via_rows::site_picks(&ending, &area, true)?;
-            let mut lengths = Vec::new();
-            for p in &picks {
-                lengths.push(run_length(
-                    tech,
-                    &mut least_lengths,
-                    first,
-                    &pad_sets.caps_of(before, p),
-                    &pad_sets.caps_of(after, p),
-                    wide,
-                )?);
-            }
-            let mut least: Option<i128> = None;
-            for p in via_rows::free_picks(&ending, &area)? {
-                let length = run_length(
-                    tech,
-                    &mut least_lengths,
-                    first,
-                    &pad_sets.caps_of(before, &p),
-                    &pad_sets.caps_of(after, &p),
-                    wide,
-                )?;
-                least = Some(least.map_or(length, |l| l.min(length)));
-            }
-            let run_refs: Vec<&str> = run_names.iter().map(String::as_str).collect();
-            for (pick, length) in picks.iter().zip(lengths) {
-                option_rows
-                    .of(pick)
-                    .push(Wide::new(&from, &to, length, &area, &run_refs));
-            }
-            // Every group gives a free pick at least, so `least` is set.
-            least.expect("a free pick")
+        if native {
+            constraints.add(&from, &to, tech.grid().into(), &area, &run_names, "")?;
+            area_backed.insert(index);
+        } else if pieced {
+            constraints.add(&from, &to, tech.grid().into(), &area, &run_names, "")?;
+        } else if run.iter().any(|s| waiving.contains(s.name.as_str())) {
+            // A grid step long until its copper groups are read, which
+            // grant it their other metal's area or hold it as its own pads
+            // need (`copper_groups`).
+            constraints.add(&from, &to, tech.grid().into(), &area, &run_names, "")?;
+            waived.push(Waived {
+                run: index,
+                from: from.clone(),
+                to: to.clone(),
+                overhung,
+            });
         } else {
-            run_length(
-                tech,
+            run_least(
+                read,
+                pad_sets,
+                constraints,
+                option_rows,
                 &mut least_lengths,
-                first,
-                of(&pad_sets.caps, before),
-                of(&pad_sets.caps, after),
-                wide,
-            )?
-        };
-        constraints.add(&from, &to, least_run, &area, &run_names, "")?;
+                run,
+                (&from, &to),
+                overhung,
+            )?;
+            area_backed.insert(index);
+        }
         let head = of(&local_segments, &first.name);
         let tail = of(&local_segments, &last.name);
         let mut joins = BTreeSet::new();
@@ -1923,13 +2312,19 @@ fn run_footprints<S: Solver + Clone>(
             ..head.clone()
         });
     }
-    Ok((physical, local_segments))
+    Ok(Runs {
+        physical,
+        local_segments,
+        overhangs,
+        waived,
+        area_backed,
+    })
 }
 
 /// What each of `footprints` is joined to of the metal that it may
-/// overlap: a landing's pad on its track's layer, the track's run, and a
-/// run's ends, the run; and the landings refused that the rules keep from
-/// their tracks' cuts (`unstacked`).
+/// overlap: a landing's pad on its track's layer (`landing_layer`), the
+/// track's run, and a run's ends, the run; and the landings refused that
+/// the rules keep from their tracks' cuts (`unstacked`).
 fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
     // A landing's pad on its track's layer is the track's metal: joined to
     // the track's run, to its ends, and, through the run, to the other pads
@@ -1971,7 +2366,7 @@ fn joins(read: &Read, footprints: &mut [Footprint]) -> Result<(), Error> {
             .unwrap_or_default();
         if let Some(landing) = read.landings.get(f.owner.as_str())
             && let Some(on) = landing.on.as_option()
-            && f.layer == landing.bottom
+            && landing_layer(landing) == Some(f.layer.as_str())
         {
             let track = of(&read.tracks, &landing.name);
             joins.insert(of(&read.alias, &on.first).clone());
@@ -2105,6 +2500,450 @@ fn joint_regions(
             ]),
             of: Vec::new(),
         });
+    }
+    Ok(())
+}
+
+/// The least that `b - a` can be by the differences stated so far
+/// (`Apart`): exact where a path of them leads from `a`'s variable to
+/// `b`'s; unbounded where none does; and contradictory where they hold no
+/// placement at all, which the solve then reports as its conflict.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Apart {
+    At(i128),
+    Unbounded,
+    Contradictory,
+}
+
+/// How far apart the differences stated so far hold `b` from `a`, at least
+/// (`apart`; `Constraints::distance`).
+fn apart<S: Solver + Clone>(constraints: &mut Constraints<S>, a: &Expr, b: &Expr) -> Apart {
+    match constraints.distance(&a.variable, &b.variable) {
+        Ok(Some(found)) => Apart::At(found + b.offset - a.offset),
+        Ok(None) => Apart::Unbounded,
+        Err(_) => Apart::Contradictory,
+    }
+}
+
+/// Whether the differences stated so far hold `b` at least `least` past
+/// `a` in every placement (`proved_apart`); Err(()) where they hold no
+/// placement at all, of which anything holds.
+fn proved_apart<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    a: &Expr,
+    b: &Expr,
+    least: i128,
+) -> Result<bool, ()> {
+    match apart(constraints, a, b) {
+        Apart::At(found) => Ok(found >= least),
+        Apart::Unbounded => Ok(false),
+        Apart::Contradictory => Err(()),
+    }
+}
+
+/// Whether the differences stated so far hold `f` and `g` overlapping, by
+/// a nanometre at least both ways, in every placement (`proved_overlap`):
+/// each one's low edges below the other's high ones. Err(()) as
+/// `proved_apart`.
+fn proved_overlap<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    f: &Footprint,
+    g: &Footprint,
+) -> Result<bool, ()> {
+    for (low, high) in [
+        (&f.x0, &g.x1),
+        (&g.x0, &f.x1),
+        (&f.y0, &g.y1),
+        (&g.y0, &f.y1),
+    ] {
+        if !proved_apart(constraints, low, high, 1)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The name that the separation proof joins a copper group's shapes by
+/// (`Footprint.joins`), one of the lowering's own, as `$` begins none of
+/// the graph's.
+fn copper_token(group: &str) -> String {
+    format!("$copper:{group}")
+}
+
+/// The edge `side` of a copper group's member `member` on `layer`
+/// (`member_edge`): of a segment's own wire (`local_segments`), or of a
+/// via's pads there among `footprints`, the outermost where several stand
+/// by one variable; refused where a via draws no pad there or its pads
+/// stand by different variables, as no edge of the solve's is then theirs.
+fn member_edge(
+    footprints: &[Footprint],
+    local_segments: &Ordered<String, Footprint>,
+    group: &str,
+    layer: &str,
+    member: &str,
+    side: CoverSide,
+) -> Result<Expr, Error> {
+    let pick = |f: &Footprint| -> Expr {
+        match side {
+            CoverSide::LEFT => f.x0.clone(),
+            CoverSide::BOTTOM => f.y0.clone(),
+            CoverSide::RIGHT => f.x1.clone(),
+            // The reading holds each cover's edges of a known side.
+            _ => f.y1.clone(),
+        }
+    };
+    if let Some(wire) = local_segments.get(member) {
+        return Ok(pick(wire));
+    }
+    let low = matches!(side, CoverSide::LEFT | CoverSide::BOTTOM);
+    let mut found: Option<Expr> = None;
+    for f in footprints
+        .iter()
+        .filter(|f| f.owner == member && f.layer == layer)
+    {
+        let edge = pick(f);
+        found = Some(match found {
+            None => edge,
+            Some(held) if held.variable != edge.variable => {
+                return Err(Error::Layout(format!(
+                    "copper group {group}: {member}'s pads on {layer} stand by different \
+                     variables, so no one edge of theirs bounds a cover"
+                )));
+            }
+            Some(held) => {
+                let outward = if low {
+                    edge.offset < held.offset
+                } else {
+                    edge.offset > held.offset
+                };
+                if outward { edge } else { held }
+            }
+        });
+    }
+    found.ok_or_else(|| {
+        Error::Layout(format!(
+            "copper group {group}: {member} draws no pad on {layer}"
+        ))
+    })
+}
+
+/// The area of the union of `shapes` on `layer`, exact (`area_on`).
+fn area_on(shapes: &[Shape], layer: &str) -> i128 {
+    let rects: Vec<Rect> = shapes
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| s.rect)
+        .collect();
+    geometry::union_area(&rects).expect("an area of 128 bits")
+}
+
+/// Each copper group of the graph (graph.proto's `CopperGroup`; the
+/// reading's `copper_groups_checked`) proved one conductor in every
+/// placement and joined as one (`copper_groups`; decisions/routing.md, "A
+/// copper group is drawn as one conductor only where the lowering proves
+/// it one, ..."): its members' shapes on its layer, a member segment's
+/// straight run's and a member via's pads (its options' bounds where the
+/// solve chooses its cuts), and its covers, each a footprint of its owner's
+/// whose edges are its members' (`member_edge`). Before any is joined, the
+/// differences stated so far must hold each cover at least a nanometre
+/// across both ways, and the shapes overlapping one another, two by two,
+/// into one piece (`proved_overlap`), in every placement: so the group is
+/// one conductor whatever the solve and the cut choices make of it, which a
+/// pass that states more only keeps. Where the differences hold no
+/// placement, the solve reports that, and the group is joined as stated.
+/// Its shapes then share one name among their joins (`copper_token`), the
+/// runs' segments' own footprints too, so that the separation proof takes
+/// them as one conductor and the fills close a gap between two of them
+/// (`proofs::one_conductor`, `realization::filled`); the covers join the
+/// footprints, which the orders, their completion, the keep-off and the
+/// drawing read, and each run that a group's `area_waived` names a segment
+/// of (`waived`) is granted its group's area where some other metal of a
+/// group that names it meets its layer's minimum area alone: a member run
+/// that isn't waived, which meets it with its ends' pads; a member via's
+/// pads in every option; native metal that a member stands on
+/// (`Read::native_area`); or a cover proved as large. Else it is held as
+/// long as its own pads need (`run_least`). Refused, in the group's words,
+/// where a proof fails.
+#[allow(clippy::too_many_arguments)]
+fn copper_groups<S: Solver + Clone>(
+    read: &Read,
+    pad_sets: &Pads,
+    constraints: &mut Constraints<S>,
+    option_rows: &mut OptionRows,
+    footprints: &mut Vec<Footprint>,
+    local_segments: &mut Ordered<String, Footprint>,
+    waived: &[Waived],
+    area_backed: &BTreeSet<usize>,
+) -> Result<(), Error> {
+    if read.graph.copper_groups.is_empty() {
+        return Ok(());
+    }
+    let tech = read.tech;
+    // The run that each segment is drawn in, by its place among the runs.
+    let mut run_of: HashMap<&str, usize> = HashMap::new();
+    for (i, run) in read.runs.iter().enumerate() {
+        for s in run {
+            run_of.insert(s.name.as_str(), i);
+        }
+    }
+    // The runs that each group grants its other metal's area.
+    let mut granted: BTreeSet<usize> = BTreeSet::new();
+    for group in &read.graph.copper_groups {
+        let (name, layer) = (group.name.as_str(), group.layer.as_str());
+        let refused = |why: String| Error::Layout(format!("copper group {name}: {why}"));
+        // The members' footprints on the layer, each once, in the
+        // members' order: a segment's run's, which its first segment owns,
+        // and a via's pads.
+        let mut shapes: Vec<usize> = Vec::new();
+        for member in &group.members {
+            let owned: Vec<usize> = match run_of.get(member.as_str()) {
+                Some(&i) => {
+                    let owner = read.runs[i][0].name.as_str();
+                    footprints
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, f)| f.owner == owner && f.layer == layer)
+                        .map(|(k, _)| k)
+                        .collect()
+                }
+                None => footprints
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| f.owner == *member && f.layer == layer)
+                    .map(|(k, _)| k)
+                    .collect(),
+            };
+            if owned.is_empty() {
+                return Err(refused(format!("{member} draws no shape on {layer}")));
+            }
+            for k in owned {
+                if !shapes.contains(&k) {
+                    shapes.push(k);
+                }
+            }
+        }
+        let token = copper_token(name);
+        let mut covers: Vec<Footprint> = Vec::new();
+        for (k, cover) in group.covers.iter().enumerate() {
+            // The reading holds each edge set, of a member and a side.
+            let edge = |field: Option<&CoverEdge>| -> Result<Expr, Error> {
+                let edge = field.expect("a cover's edge");
+                member_edge(
+                    footprints,
+                    local_segments,
+                    name,
+                    layer,
+                    &edge.member,
+                    edge.side.as_known().expect("a cover edge's side"),
+                )
+            };
+            // Each cover has its own `$copper:<group>:<k>` geometric identity
+            // (so it never aliases a choice via's pads or bypasses separation
+            // with an unproved `cover.owner`) and carries its declared owner
+            // in `of` for extents, orders, sides, keep-off and drawing.
+            covers.push(Footprint {
+                owner: format!("{token}:{k}"),
+                layer: layer.to_string(),
+                net: group.net.clone(),
+                x0: edge(cover.left.as_option())?,
+                y0: edge(cover.bottom.as_option())?,
+                x1: edge(cover.right.as_option())?,
+                y1: edge(cover.top.as_option())?,
+                joins: BTreeSet::from([token.clone()]),
+                of: vec![cover.owner.clone()],
+            });
+        }
+        // Each cover at least a nanometre across both ways, and the shapes
+        // one piece, in every placement: the first refusal where not, none
+        // where so, and anything, Err(()), where no placement holds.
+        let unproven = (|| -> Result<Option<Error>, ()> {
+            for (k, cover) in covers.iter().enumerate() {
+                for (low, high, way) in [
+                    (&cover.x0, &cover.x1, "left to right"),
+                    (&cover.y0, &cover.y1, "bottom to top"),
+                ] {
+                    if !proved_apart(constraints, low, high, 1)? {
+                        return Ok(Some(refused(format!(
+                            "its cover {k}, owned by {}, isn't proved to span {way} in every \
+                             placement: its edges, as the solve may place them, may meet or \
+                             cross",
+                            cover.object()
+                        ))));
+                    }
+                }
+            }
+            let all: Vec<&Footprint> = shapes
+                .iter()
+                .map(|&k| &footprints[k])
+                .chain(covers.iter())
+                .collect();
+            let mut reached = vec![false; all.len()];
+            reached[0] = true;
+            let mut pending = vec![0];
+            while let Some(i) = pending.pop() {
+                for j in 0..all.len() {
+                    if !reached[j] && proved_overlap(constraints, all[i], all[j])? {
+                        reached[j] = true;
+                        pending.push(j);
+                    }
+                }
+            }
+            Ok(reached.iter().position(|r| !r).map(|j| {
+                refused(format!(
+                    "{}'s shape on {layer} isn't proved to overlap the group's others, nor \
+                     through them, in every placement and every way of the vias' cuts, as \
+                     one conductor's shapes do",
+                    all[j].object()
+                ))
+            }))
+        })();
+        if let Ok(Some(refusal)) = unproven {
+            return Err(refusal);
+        }
+        // Joined: the members' shapes, their runs' segments' own and the
+        // covers.
+        for &k in &shapes {
+            footprints[k].joins.insert(token.clone());
+        }
+        for member in &group.members {
+            if let Some(&i) = run_of.get(member.as_str()) {
+                for s in &read.runs[i] {
+                    local_segments
+                        .get_mut(s.name.as_str())
+                        .expect("a segment's footprint")
+                        .joins
+                        .insert(token.clone());
+                }
+            }
+        }
+        // The area that the group's metal meets without its waived runs.
+        // Only runs with an independent area guarantee (`area_backed`) count,
+        // never waived runs or legacy `Junction.joint` pieces.
+        let need = i128::from(tech.area(layer)?);
+        let mut meets = group.members.iter().any(|m| {
+            run_of
+                .get(m.as_str())
+                .is_some_and(|i| area_backed.contains(i))
+        });
+        let native = |node: &str| {
+            read.native_area
+                .contains(&(of(&read.alias, node).clone(), group.layer.clone()))
+        };
+        for member in &group.members {
+            if meets {
+                break;
+            }
+            match run_of.get(member.as_str()) {
+                Some(&i) => {
+                    meets = read.runs[i]
+                        .iter()
+                        .any(|s| native(&s.start) || native(&s.end));
+                }
+                None => {
+                    // A via's pads in every way of its cuts, where the
+                    // solve chooses them, else as they stand.
+                    let least = match pad_sets.option_pads.get(member.as_str()) {
+                        Some(options) => options.iter().map(|o| area_on(o, layer)).min(),
+                        None => pad_sets.own.get(member.as_str()).map(|p| area_on(p, layer)),
+                    };
+                    meets = native(member) || least.is_some_and(|a| a >= need);
+                }
+            }
+        }
+        for cover in &covers {
+            if meets {
+                break;
+            }
+            let across = (
+                apart(constraints, &cover.x0, &cover.x1),
+                apart(constraints, &cover.y0, &cover.y1),
+            );
+            if let (Apart::At(w), Apart::At(h)) = across {
+                meets = w > 0 && h > 0 && w * h >= need;
+            }
+        }
+        if meets {
+            for w in &group.area_waived {
+                granted.insert(*run_of.get(w.as_str()).expect("a segment's run"));
+            }
+        }
+        footprints.extend(covers);
+    }
+    let mut least_lengths: HashMap<RunKey, i128> = HashMap::new();
+    for w in waived.iter().filter(|w| !granted.contains(&w.run)) {
+        run_least(
+            read,
+            pad_sets,
+            constraints,
+            option_rows,
+            &mut least_lengths,
+            &read.runs[w.run],
+            (&w.from, &w.to),
+            w.overhung,
+        )?;
+    }
+    Ok(())
+}
+
+/// Each wire's far end past a free end of its run (`overhangs`) held within
+/// the cell's box and within each cell's edge that a boundary reaches
+/// (`overhang_edges`), as the edges hold the nodes' pads (graph_rows.rs's
+/// `edges`): the end's square about its point, with its margin from an edge
+/// where the cell abuts there (`graph_rows::end_margin`). Only along its
+/// run, toward the edge that it stands past its node toward, as across the
+/// run the end is the node's, whose pads the edges hold.
+fn overhang_edges<S: Solver + Clone>(
+    read: &Read,
+    overhangs: &[OverhangEnd],
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    if overhangs.is_empty() {
+        return Ok(());
+    }
+    let abutting: BTreeSet<&str> = read
+        .request
+        .placed
+        .abutting
+        .iter()
+        .map(|e| e.name())
+        .collect();
+    for end in overhangs {
+        let side = match (end.axis, end.high) {
+            ("x", false) => "left",
+            ("x", true) => "right",
+            (_, false) => "bottom",
+            (_, true) => "top",
+        };
+        let half = floor_div_wide(end.wide, 2);
+        for (edge, whose) in [
+            (format!("$box.{side}"), "cell's box's"),
+            (format!("${side}"), "cell's"),
+        ] {
+            let boxed = whose == "cell's box's";
+            let held = if boxed {
+                constraints.cell_box.contains_key(edge.as_str())
+            } else {
+                constraints.extent.contains_key(edge.as_str())
+            };
+            if !held {
+                continue;
+            }
+            let margin = if !boxed && abutting.contains(side) {
+                graph_rows::end_margin(read.tech, &end.layer, &end.net, end.wide)?
+            } else {
+                0
+            };
+            let reason = format!(
+                "{}: its wire's far end past {} within the {whose} {side} edge",
+                end.segment, end.node
+            );
+            let named = names(&[end.segment.as_str()]);
+            if end.high {
+                constraints.add(&end.variable, &edge, half + margin, &reason, &named, "")?;
+            } else {
+                constraints.add(&edge, &end.variable, half + margin, &reason, &named, "")?;
+            }
+        }
     }
     Ok(())
 }
@@ -2487,14 +3326,10 @@ fn extents(
     for f in routed {
         // A routed footprint belongs to a checked node or segment, each
         // initialized in `extents` from `read.names` above.
+        let owner = f.object();
         extents
-            .get_mut(f.owner.as_str())
-            .unwrap_or_else(|| {
-                panic!(
-                    "footprint owner {} is absent from the checked graph",
-                    f.owner
-                )
-            })
+            .get_mut(owner)
+            .unwrap_or_else(|| panic!("footprint owner {owner} is absent from the checked graph"))
             .push(f.clone());
     }
     for n in &read.graph.nodes {
@@ -2860,13 +3695,23 @@ fn pin_length(
 /// and the drawing request's, whose check holds its row as any other's; no
 /// statement changes it, and the expansion and Stick's check read none of
 /// it (decisions/routing.md, "A block whose pins a parent lands on draws
-/// its pin columns a via's pad wide, ...").
+/// its pin columns a via's pad wide, ..."). Where its wire stands past a
+/// free end of its run (`overhangs`), the piece is held from that far end,
+/// as the pin is drawn to it.
 fn pin_lengths<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
     local_segments: &Ordered<String, Footprint>,
+    overhangs: &[OverhangEnd],
     constraints: &mut Constraints<S>,
 ) -> Result<(), Error> {
+    // The far end past a segment's low or high end, by the segment.
+    let far = |segment: &str, high: bool| -> Option<&str> {
+        overhangs
+            .iter()
+            .find(|e| e.segment == segment && e.high == high)
+            .map(|e| e.variable.as_str())
+    };
     let tech = read.tech;
     // An export's parts are a rail's, a pin of it among them, or a
     // straight run's segments in turn, none a pin (`check_parts`).
@@ -2938,14 +3783,10 @@ fn pin_lengths<S: Solver + Clone>(
             um(wide),
             first.layer
         );
-        constraints.add(
-            &format!("{before}.{along}"),
-            &format!("{after}.{along}"),
-            length - wide,
-            &reason,
-            &names,
-            "",
-        )?;
+        let from =
+            far(&first.name, false).map_or_else(|| format!("{before}.{along}"), String::from);
+        let to = far(&last.name, true).map_or_else(|| format!("{after}.{along}"), String::from);
+        constraints.add(&from, &to, length - wide, &reason, &names, "")?;
     }
     Ok(())
 }
@@ -3060,7 +3901,8 @@ fn rail_pin_length<S: Solver + Clone>(
     Ok(())
 }
 
-/// The graph's orders (`graph_orders`), its correspondences and its
+/// The graph's orders (`graph_orders`), its correspondences, with the
+/// wires' far ends past the runs' free ends (`overhangs`), and its
 /// reaching ends' pulls, which break the solve's ties after the cell's
 /// edges; the space that a layerless object keeps, what the orders keep
 /// apart by, and the orders that the layout states of those that a picture
@@ -3073,6 +3915,7 @@ fn orders<'a, S: Solver + Clone>(
     extents: Ordered<String, Vec<Footprint>>,
     own: Ordered<String, Vec<Footprint>>,
     rooms: Ordered<String, Vec<Footprint>>,
+    overhangs: &[OverhangEnd],
     clustered: Option<&Clusters>,
     choices: &[CutChoice],
     completing: bool,
@@ -3092,7 +3935,9 @@ fn orders<'a, S: Solver + Clone>(
     // whose decks hold a wide piece wide whole.
     // A segment joins the nodes at its ends on its layer; a via at a pin or
     // a junction (`Via.at`) is that point's metal on each of its layers, as
-    // a stub that ends at the junction ends at the via.
+    // a stub that ends at the junction ends at the via; a track landing
+    // (`Via.on`) joins its track's ends on its track's layer (`landing_layer`);
+    // and a copper group joins its members and covers on its layer.
     let aliased: Vec<(&str, &str, &str)> = read
         .alias
         .iter()
@@ -3105,6 +3950,40 @@ fn orders<'a, S: Solver + Clone>(
                 .map(move |layer| (node.as_str(), point.as_str(), layer.as_str()))
         })
         .collect();
+    let landing_joins: Vec<(&str, &str, &str, &str)> = read
+        .landings
+        .iter()
+        .filter_map(|(name, landing)| {
+            let layer = landing_layer(landing)?;
+            let track = of(&read.tracks, name);
+            Some((
+                name.as_str(),
+                track.ends.0.as_str(),
+                track.ends.1.as_str(),
+                layer,
+            ))
+        })
+        .collect();
+    let copper_cover_owners: Vec<(String, &str, &str)> = read
+        .graph
+        .copper_groups
+        .iter()
+        .flat_map(|group| {
+            let token = copper_token(&group.name);
+            let first = group.members[0].as_str();
+            let layer = group.layer.as_str();
+            (0..group.covers.len()).map(move |k| (format!("{token}:{k}"), first, layer))
+        })
+        .collect();
+    let copper_member_joins = read.graph.copper_groups.iter().flat_map(|group| {
+        let first = group.members[0].as_str();
+        let layer = group.layer.as_str();
+        group
+            .members
+            .iter()
+            .skip(1)
+            .map(move |member| (first, member.as_str(), member.as_str(), layer))
+    });
     let widths = PieceWidths::new(
         tech,
         read.graph
@@ -3122,6 +4001,13 @@ fn orders<'a, S: Solver + Clone>(
                 aliased
                     .iter()
                     .map(|&(node, point, layer)| (node, node, point, layer)),
+            )
+            .chain(landing_joins.iter().copied())
+            .chain(copper_member_joins)
+            .chain(
+                copper_cover_owners
+                    .iter()
+                    .map(|(cover, first, layer)| (cover.as_str(), *first, *first, *layer)),
             ),
         extents.iter().flat_map(|(_, fs)| fs.iter()),
     )?;
@@ -3149,6 +4035,7 @@ fn orders<'a, S: Solver + Clone>(
         &held_rows.pin_rows,
         &held_rows.pin_frames,
         &held_rows.rows_at,
+        overhangs,
     )?;
     let pulls = graph_rows::reach(constraints, &read.graph, &read.reaching);
     // The solve's own variables break its ties before the graph's
@@ -3324,7 +4211,13 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     crossed_stacks(read, &pad_sets, &vias, &mut option_rows)?;
     ends_widened(read);
     segment_footprints(read, &mut pad_sets, &mut constraints, &mut footprints)?;
-    let (mut footprints, local_segments) = run_footprints(
+    let Runs {
+        physical: mut footprints,
+        mut local_segments,
+        overhangs,
+        waived,
+        area_backed,
+    } = run_footprints(
         read,
         &pad_sets,
         &mut constraints,
@@ -3350,6 +4243,19 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut constraints,
         &mut option_rows,
     )?;
+    overhang_edges(read, &overhangs, &mut constraints)?;
+    // Once the graph's own relations are stated, by which the groups'
+    // shapes are proved one.
+    copper_groups(
+        read,
+        &pad_sets,
+        &mut constraints,
+        &mut option_rows,
+        &mut footprints,
+        &mut local_segments,
+        &waived,
+        &area_backed,
+    )?;
     let (extents, own) = extents(read, held_rows, &pad_sets, &footprints, &local_segments);
     let rooms = room_extents(read, &pad_sets);
     withins(
@@ -3362,7 +4268,13 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut constraints,
     )?;
     distances(read, &mut constraints)?;
-    pin_lengths(read, held_rows, &local_segments, &mut constraints)?;
+    pin_lengths(
+        read,
+        held_rows,
+        &local_segments,
+        &overhangs,
+        &mut constraints,
+    )?;
     // What follows reads `read` alone, as what it gives borrows it.
     let read: &'a Read<'r> = read;
     let (order_spaces, stated_held) = orders(
@@ -3372,6 +4284,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         extents,
         own,
         rooms,
+        &overhangs,
         clustered,
         choices,
         completing,

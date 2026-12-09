@@ -27,6 +27,7 @@ use shapes::{NamedCut, Shape};
 use statements::{
     Axis, Mode, Relaxed, Stated, cut_mode, single_nets, single_vias, stated_two_cut_vias,
 };
+use straight_runs::landing_layer;
 use tech::Tech;
 
 /// Why the vias' choices can't be made: the lowering's refusal
@@ -327,8 +328,10 @@ type Key = Vec<String>;
 /// either side of a cut layer, each one net's conductor on one layer as the
 /// IR and the rows give it, the wires that meet at a point, the pads of the
 /// vias at their points, an access's escape from its pin to its landing, a
-/// via's pad on the track that it lands on, and a pin's window with the
-/// metal of its own row that it touches, where that is one piece; by one
+/// via's pad on the track that it lands on (`landing_layer`), the members
+/// of a copper group on its layer, which its covers may join where nothing
+/// else of the graph does, and a pin's window with the metal of its own
+/// row that it touches, where that is one piece; by one
 /// cut where one via joins it and that via's room, as the single-cut pass
 /// drew it (`first.drawn`), is one cut. Panics where an access's pin is no
 /// node, which the lowering's first pass refuses before.
@@ -370,12 +373,35 @@ pub fn room_targets(
     }
     for n in &graph.nodes {
         if let Some(Kind::Via(v)) = &n.kind
-            && let Some(on) = v.on.as_option()
+            && let (Some(on), Some(layer)) = (v.on.as_option(), landing_layer(v))
         {
             join(
                 &mut parent,
-                key(standing(nodes, &v.name), &v.bottom),
-                key(standing(nodes, &on.first), &v.bottom),
+                key(standing(nodes, &v.name), layer),
+                key(standing(nodes, &on.first), layer),
+            );
+        }
+    }
+    // A copper group's members, each by its point on the group's layer: a
+    // segment's start, which the segment joins to its end, and a via's own.
+    // The reading holds each a segment or a via of the graph.
+    for group in &graph.copper_groups {
+        let mut points =
+            group
+                .members
+                .iter()
+                .map(|m| match graph.segments.iter().find(|s| s.name == *m) {
+                    Some(s) => standing(nodes, &s.start),
+                    None => standing(nodes, m),
+                });
+        let Some(first) = points.next() else {
+            continue;
+        };
+        for point in points {
+            join(
+                &mut parent,
+                key(point, &group.layer),
+                key(first, &group.layer),
             );
         }
     }
@@ -1091,7 +1117,7 @@ fn line_axis(
         let height = i128::from(r.y1) - i128::from(r.y0);
         return Ok(Some(if width >= height { Way::X } else { Way::Y }));
     }
-    if via.on.as_option().is_some() && *low == via.bottom {
+    if landing_layer(via).is_some_and(|layer| layer == low || layer == cut.above) {
         return Ok(Some(Way::X));
     }
     let mut points: HashSet<&str> = HashSet::from([via.name.as_str()]);

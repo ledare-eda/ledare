@@ -275,8 +275,10 @@ pub use placing::Region;
 /// rail that it stands at, one of `rails`' pins, both ways: across it, as
 /// far as the rail is across, and along it, as far as the rail is long, as
 /// a short rail pin of a cell's is, so that the pads that the cuts get
-/// fit the pin's window. `around` gives, by cut, the enclosures of the
-/// first via above a matched device's metal (`matched_vias`).
+/// fit the pin's window; and held across within the track that it lands
+/// on, where the cut is next to the track's layer (`landing_layer`), as far
+/// as the track's run is wide. `around` gives, by cut, the enclosures of
+/// the first via above a matched device's metal (`matched_vias`).
 #[allow(clippy::too_many_arguments)]
 pub fn arrays(
     tech: &Tech,
@@ -347,7 +349,8 @@ pub fn arrays(
             }
             held(&mut side, &mut across, at);
         }
-        if let Some(track) = track.filter(|_| via.on.as_option().is_some() && low == via.bottom) {
+        let on_track = graph_rows::landing_layer(via).is_some_and(|l| l == low || l == high);
+        if let Some(track) = track.filter(|_| on_track) {
             match &track.run {
                 Some(run) if stated.contains(&run[0].name) => {
                     across = across.min(i128::from(run[0].width))

@@ -339,6 +339,7 @@ fn the_correspondences_reflect_their_pairs_and_refuse_what_cant() {
                     ("$row.upper".to_string(), 120),
                     ("$frame.left".to_string(), -4000),
                 ]),
+                &[],
             ) {
                 lines.push(failure(&e));
             }
@@ -4557,3 +4558,252 @@ fn order_differences_with_omits_room_bounds_and_records_facing_metadata() {
     assert_eq!(bounds_zero[0].kept, 0);
     assert_eq!(bounds_zero[0].base_kept, 0);
 }
+
+/// Two m2 wires, `sa` from the junction `a` left to `c` and `sb` from `b`
+/// right to `d`, with the correspondence `c` and the wires' far ends past
+/// `a` and `b`, each on its axis and at its end of its run (`ends`), held
+/// as `correspondences` holds them: its rows, or its refusal.
+fn overhung_images(
+    c: Correspondence,
+    ends: &[(&str, &str, &'static str, bool)],
+) -> Result<Vec<String>, String> {
+    let mut m = first("sky130A");
+    correspondence_graph(&mut m, "");
+    let g = graph_of(&mut m);
+    g.nodes.push(junction("c", "m2", false));
+    g.nodes.push(junction("d", "m2", false));
+    g.segments.push(seg("sa", "m2", "c", "a", RIGHT, 0));
+    g.segments.push(seg("sb", "m2", "b", "d", RIGHT, 0));
+    g.correspondences = vec![c];
+    let r = request(&m);
+    let overhangs: Vec<OverhangEnd> = ends
+        .iter()
+        .map(|&(segment, node, axis, high)| OverhangEnd {
+            variable: format!("$overhang.{segment}.{}", if high { "high" } else { "low" }),
+            segment: segment.into(),
+            node: node.into(),
+            layer: "m2".into(),
+            net: "x".into(),
+            axis,
+            high,
+            wide: 140,
+        })
+        .collect();
+    let mut cs = constraints(&[]);
+    correspondences(
+        &mut cs,
+        &r.graph,
+        &nodes_of(&r),
+        &terminals_of(&r),
+        &Ordered::new(),
+        &Ordered::new(),
+        &Ordered::new(),
+        &overhangs,
+    )
+    .map_err(|e| failure(&e))?;
+    Ok(state(&cs))
+}
+
+fn graph_of(m: &mut Message_) -> &mut Graph {
+    m.graph.get_or_insert_default()
+}
+
+#[test]
+fn a_correspondence_holds_each_wire_s_far_end_with_its_image_s() {
+    use Transform::{MIRROR_X, MIRROR_Y};
+    let mirrored = || corr("cm", MIRROR_X, &[("a", "b")], ("pa", "pb"), &[]);
+    // Mirrored left to right, sa's far end past a, its high end, is sb's
+    // past b, its low end: reflected about the pins' centre, as a and b are.
+    let rows = overhung_images(
+        mirrored(),
+        &[("sa", "a", "x", true), ("sb", "b", "x", false)],
+    )
+    .expect("held");
+    let reflected: Vec<&String> = rows
+        .iter()
+        .filter(|r| r.contains("$overhang.sa.high*1") && r.contains("$overhang.sb.low*1"))
+        .collect();
+    assert_eq!(reflected.len(), 1, "{rows:#?}");
+    assert!(
+        reflected[0].contains("cm: mirror_x a, b, the far ends of their wires about pa, pb (x)"),
+        "{reflected:?}"
+    );
+    // Its image must stand past b the other way: a high end's image as a
+    // high end, or none, is refused, from either side.
+    for ends in [
+        vec![("sa", "a", "x", true), ("sb", "b", "x", true)],
+        vec![("sa", "a", "x", true)],
+    ] {
+        assert_eq!(
+            overhung_images(mirrored(), &ends),
+            Err(
+                "LayoutError: cm: mirror_x a, b: sa's wire stands past a along x, but no wire of \
+                 m2 stands past b the way that mirror_x turns it"
+                    .to_string()
+            )
+        );
+    }
+    assert_eq!(
+        overhung_images(mirrored(), &[("sb", "b", "x", false)]),
+        Err(
+            "LayoutError: cm: mirror_x b, a: sb's wire stands past b along x, but no wire of m2 \
+             stands past a the way that mirror_x turns it"
+                .to_string()
+        )
+    );
+    // Mirrored top to bottom, x is kept: a high end's image is a high end,
+    // held alike, two differences.
+    let rows = overhung_images(
+        corr("cy", MIRROR_Y, &[("a", "b")], ("pa", "pb"), &[]),
+        &[("sa", "a", "x", true), ("sb", "b", "x", true)],
+    )
+    .expect("held");
+    for (from, to) in [
+        ("$overhang.sa.high", "$overhang.sb.high"),
+        ("$overhang.sb.high", "$overhang.sa.high"),
+    ] {
+        assert!(
+            rows.iter()
+                .any(|r| r.starts_with(&format!("  {from} -> {to} 0 "))
+                    && r.contains("the far ends of their wires alike in x")),
+            "{rows:#?}"
+        );
+    }
+    // A far end along y, which no pair of a and b on x reads, is held only
+    // where y is read; with none, nothing past them is held.
+    let rows = overhung_images(mirrored(), &[]).expect("held");
+    assert!(!rows.iter().any(|r| r.contains("$overhang")), "{rows:#?}");
+}
+
+#[test]
+fn a_wire_past_its_free_end_meets_its_area_with_the_pads_outside_its_strip() {
+    // gf180mcuD's m2: 280 nm wide, 144,400 nm² of area. Its wire alone
+    // needs 144,400 / 280 - 280 = 235.7 nm between its ends' points, 240
+    // on the grid, the most that it ever stands past its pads at an end.
+    let tech = tech("gf180mcuD");
+    assert_eq!(most_overhang(&tech, "m2", 280).expect("a length"), 240);
+    let run = seg("s", "m2", "a", "b", RIGHT, 0);
+    let up = seg("s", "m2", "a", "b", UP, 0);
+    let m2 = |r| shape("m2", r, "x");
+    let both = (true, true);
+    let length = |run: &Segment, before: &[Shape], after: &[Shape], overhung| {
+        least_overhung_length(&tech, run, before, after, 280, overhung).expect("a length")
+    };
+    // No pads: the wire alone, as `least_length` finds it.
+    assert_eq!(length(&run, &[], &[], both), 236);
+    assert_eq!(
+        length(&run, &[], &[], both),
+        least_length(&tech, &run, &[], &[], 280).expect("a length")
+    );
+    // A 300 nm square pad stands 10 nm past the wire's strip each side, 300
+    // nm along it: 6,000 nm² that no place along the wire overlaps, so
+    // (L + 280) × 280 ≥ 138,400 at L = 215 nm on the grid, either way round.
+    let square = [m2((-150, -150, 150, 150))];
+    assert_eq!(length(&run, &square, &[], both), 215);
+    assert_eq!(length(&run, &[], &square, both), 215);
+    assert_eq!(length(&up, &square, &square, both), 215);
+    // The end that holds more outside the strip alone counts, as the two
+    // may overlap: a 200 by 800 pad's 104,000 nm² outside the strip and
+    // the wire meet the area a grid step long.
+    let tall = [m2((-100, -400, 100, 400))];
+    assert_eq!(length(&run, &square, &tall, both), 5);
+    // Within the strip, past the wire's end along it, a pad counts at an
+    // end that the wire doesn't stand past, where the wire ends at the
+    // point: via1's 280 by 380 nm m2 pad there, 50 nm past it, 14,000 nm².
+    // Where it does, the far end reaches past the pad, which then adds
+    // nothing along it.
+    let pad = [m2((-190, -140, 190, 140))];
+    assert_eq!(length(&run, &pad, &pad, both), 236);
+    assert_eq!(length(&run, &pad, &pad, (true, false)), 190);
+    assert_eq!(length(&run, &pad, &pad, (false, true)), 190);
+    assert_eq!(length(&run, &pad, &pad, (false, false)), 140);
+    assert_eq!(
+        length(&run, &pad, &pad, (false, false)),
+        least_length(&tech, &run, &pad, &pad, 280).expect("a length")
+    );
+    // A pad of another layer counts nowhere.
+    let other = [shape("m3", (-2000, -2000, 2000, 2000), "x")];
+    assert_eq!(length(&run, &other, &other, (false, false)), 236);
+    // How far each end's pads reach past the wire's half width along it.
+    assert_eq!(pad_reach(&pad, "m2", true, true, 280), 50);
+    assert_eq!(pad_reach(&pad, "m2", true, false, 280), 50);
+    assert_eq!(pad_reach(&pad, "m2", false, true, 280), 0);
+    assert_eq!(pad_reach(&tall, "m2", false, false, 280), 260);
+    assert_eq!(pad_reach(&other, "m2", true, true, 280), 0);
+    assert_eq!(pad_reach(&[], "m2", true, true, 280), 0);
+}
+
+#[test]
+fn a_landing_on_its_via_s_top_stands_on_a_track_of_that_layer() {
+    // m2's run, w1 then w2, from the junction j to the boundary e, past va;
+    // L, from m1 to m2, lands on it between j and e, which are no vias.
+    let segments = [
+        seg("w1", "m2", "j", "va", RIGHT, 0),
+        seg("w2", "m2", "va", "e", RIGHT, 0),
+    ];
+    let mut alias = Ordered::new();
+    for n in ["j", "va", "e", "L", "M"] {
+        alias.insert(n.to_string(), n.to_string());
+    }
+    let runs = straight_runs(&segments, &alias).expect("runs");
+    let landing = |name: &str, layer: &str, (first, second): (&str, &str)| Via {
+        name: name.into(),
+        bottom: "m1".into(),
+        top: "m2".into(),
+        on: buffa::MessageField::some(graph::Landing {
+            first: first.into(),
+            second: second.into(),
+            layer: layer.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut landings = Ordered::new();
+    landings.insert("L".to_string(), landing("L", "m2", ("e", "j")));
+    let found = tracks(&landings, &runs, &alias).expect("tracks");
+    let track = found.get("L").expect("L's track");
+    let run: Vec<&str> = track
+        .run
+        .as_ref()
+        .expect("a run")
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(run, ["w1", "w2"]);
+    assert_eq!(track.ends, ("j".to_string(), "e".to_string()));
+    // Its pad on m2 is the track's metal: one conductor with va's, on m2,
+    // and with M's, another landing on the track.
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    for (name, node) in [
+        ("j", junction("j", "m2", false)),
+        ("va", via_node("va", "m1", "m2")),
+        ("e", boundary("e", "m2", BoundarySide::RIGHT)),
+    ] {
+        nodes.insert(name.to_string(), node);
+    }
+    // M names no layer: its bottom's, m1, which no run of joins j and e.
+    landings.insert("M".to_string(), landing("M", "", ("j", "e")));
+    assert_eq!(
+        tracks(&landings, &runs, &alias).map(|_| ()),
+        Err("M: lands on a track of m1 from j to e, but no straight run of m1 joins them".into())
+    );
+    landings.insert("M".to_string(), landing("M", "m2", ("j", "e")));
+    for (name, v) in landings.iter() {
+        nodes.insert(
+            name.clone(),
+            Node {
+                kind: Some(Kind::Via(Box::new(v.clone()))),
+                ..Default::default()
+            },
+        );
+    }
+    let found = tracks(&landings, &runs, &alias).expect("tracks");
+    let joined: Vec<(Pair_, Vec<String>)> = joined(&nodes, &segments, &found)
+        .iter()
+        .map(|(p, layers)| (p.clone(), layers.iter().cloned().collect()))
+        .collect();
+    let of = |a: &str, b: &str| ((a.to_string(), b.to_string()), vec!["m2".to_string()]);
+    assert_eq!(joined, [of("L", "va"), of("M", "va"), of("L", "M")]);
+}
+
+type Pair_ = (String, String);
