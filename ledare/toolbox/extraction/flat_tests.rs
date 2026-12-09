@@ -13,7 +13,9 @@ pub(crate) fn real_of(value: f64) -> Real {
     gdstk_held::real_of(value).expect("a GDS real")
 }
 
-use crate::flat::{Failure, FillLayers, flat};
+use circuit_rust_proto::ledare::{Connection, Instance, Module, Netlist, Package, module::Body};
+
+use crate::flat::{Circuit, Failure, FillLayers, flat};
 
 fn element(kind: ElementKind, properties: Vec<Property>) -> Element {
     Element {
@@ -139,7 +141,7 @@ pub(crate) fn library(cells: Vec<(&str, Vec<Element>)>) -> Library {
 fn flattened(library: &Library, nets: bool, pins: &[(u16, u16)], fill: &FillLayers) -> Library {
     let pins: HashSet<(u16, u16)> = pins.iter().copied().collect();
     let bytes = library.write().expect("a GDS's bytes");
-    flat(&bytes, "cells.gds", nets, &pins, fill).expect("a flat copy")
+    flat(&bytes, "cells.gds", nets, &pins, fill, None).expect("a flat copy")
 }
 
 /// Each polygon of the flat cell: its layer and its first point.
@@ -273,6 +275,142 @@ fn the_nets_labels_are_named_inside_their_blocks() {
     assert!(polygons(&with).is_empty());
 }
 
+/// An instance of the schematic: its name, its module, and its ports' nets.
+type Placed<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
+
+/// A label of the flat cell: its string, where it stands, and its layer
+/// and text type.
+type Labelled = (String, (i32, i32), (u16, u16));
+
+/// A module of the schematic, its instances each of a module, with their
+/// ports' nets.
+fn module(name: &str, instances: &[Placed<'_>]) -> Module {
+    Module {
+        name: name.to_string(),
+        body: Some(Body::Netlist(Box::new(Netlist {
+            instances: (instances.iter())
+                .map(|&(name, of, connections)| Instance {
+                    name: name.to_string(),
+                    module: of.to_string(),
+                    connections: (connections.iter())
+                        .map(|&(port, net)| Connection {
+                            port: port.to_string(),
+                            net: net.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Each label of the flat cell that names a net, not a pin.
+fn net_labels(flat: &Library) -> Vec<Labelled> {
+    (flat.structures[0].elements.iter())
+        .filter(|e| (e.properties.iter()).any(|p| p.attribute == 1 && p.value == "net"))
+        .filter_map(|e| match &e.kind {
+            ElementKind::Text(t) => Some((
+                t.string.clone(),
+                (t.position.x, t.position.y),
+                (t.layer, t.text_type),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_net_that_a_cell_doesnt_label_is_named_at_its_blocks_pins() {
+    // A block's pins a, b and c on its pin layer 6, the leaf's q and r.
+    let cells = library(vec![
+        (
+            "top",
+            vec![
+                label(6, "in", 0, 0, false),
+                label(5, "mid", 1, 1, true),
+                placed("block", 1000, 0, None, Some("XA")),
+                placed("block", 5000, 0, turned(90.0, false), Some("XB")),
+                // Not of the schematic: its pins get no labels.
+                placed("leaf", 9000, 0, None, Some("XZ")),
+            ],
+        ),
+        (
+            "block",
+            vec![
+                label(6, "a", 0, 0, false),
+                label(6, "b", 0, 100, false),
+                label(6, "c", 0, 200, false),
+                label(5, "inner", 10, 0, true),
+                placed("leaf", 0, 300, None, Some("XL")),
+            ],
+        ),
+        (
+            "leaf",
+            vec![label(6, "q", 0, 0, false), label(6, "r", 0, 50, false)],
+        ),
+    ]);
+    // XA's c and XB's b are left open, as `no_connect()` leaves them, and
+    // the leaf's r inside the block; the leaf's q is on the block's port
+    // b, which the block's pin names.
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![
+            module(
+                "top",
+                &[
+                    ("XA", "block", &[("a", "in"), ("b", "mid"), ("c", "XA.c")]),
+                    ("XB", "block", &[("a", "in"), ("b", "XB.b"), ("c", "mid")]),
+                ],
+            ),
+            module("block", &[("XL", "leaf", &[("q", "b"), ("r", "XL.r")])]),
+            module("leaf", &[]),
+        ],
+        ..Default::default()
+    };
+    let circuit = Circuit {
+        package: &package,
+        drawing: HashMap::from([((6, 0), (7, 3))]),
+    };
+    let bytes = cells.write().expect("a GDS's bytes");
+    let pins = HashSet::from([(6, 0)]);
+    let fill = FillLayers::default();
+    let named = flat(&bytes, "cells.gds", true, &pins, &fill, Some(&circuit)).expect("a flat copy");
+    assert_eq!(
+        net_labels(&named),
+        [
+            ("mid".to_string(), (1, 1), (5, 0)),
+            ("XXA.inner".to_string(), (1010, 0), (5, 0)),
+            ("XA.c".to_string(), (1000, 200), (7, 3)),
+            ("XXA.XL.r".to_string(), (1000, 350), (7, 3)),
+            // Turned a quarter about (5000, 0).
+            ("XXB.inner".to_string(), (5000, 10), (5, 0)),
+            ("XB.b".to_string(), (4900, 0), (7, 3)),
+            ("XXB.XL.r".to_string(), (4650, 0), (7, 3)),
+        ]
+    );
+    // Without the schematic, as before.
+    let unnamed = flat(&bytes, "cells.gds", true, &pins, &fill, None).expect("a flat copy");
+    assert_eq!(
+        net_labels(&unnamed),
+        [
+            ("mid".to_string(), (1, 1), (5, 0)),
+            ("XXA.inner".to_string(), (1010, 0), (5, 0)),
+            ("XXB.inner".to_string(), (5000, 10), (5, 0)),
+        ]
+    );
+    // A pin's label on a layer that names no drawing layer gets none.
+    let undrawn = Circuit {
+        package: &package,
+        drawing: HashMap::new(),
+    };
+    let found = flat(&bytes, "cells.gds", true, &pins, &fill, Some(&undrawn)).expect("a flat copy");
+    assert_eq!(net_labels(&found), net_labels(&unnamed));
+}
+
 #[test]
 fn a_labels_angle_composes_in_radians() {
     let mut turned_label = label(5, "n", 0, 0, true);
@@ -320,6 +458,7 @@ fn failure(library: &Library) -> Failure {
         false,
         &HashSet::new(),
         &FillLayers::default(),
+        None,
     )
     .expect_err("a failure")
 }
@@ -444,6 +583,7 @@ fn a_property_padded_with_two_nuls_is_refused() {
         false,
         &HashSet::new(),
         &FillLayers::default(),
+        None,
     );
     assert!(
         matches!(found, Err(Failure::Refused(w)) if w.contains("padded with more than one NUL"))
@@ -569,6 +709,7 @@ fn a_labels_magnification_past_a_reals_range_is_refused() {
         true,
         &HashSet::new(),
         &FillLayers::default(),
+        None,
     );
     assert!(
         matches!(&found, Err(Failure::Refused(w)) if w.starts_with("the flat layout's label X1.X2.n has a MAG of 1e-120")),
@@ -581,7 +722,8 @@ fn a_labels_magnification_past_a_reals_range_is_refused() {
             "cells.gds",
             false,
             &HashSet::new(),
-            &FillLayers::default()
+            &FillLayers::default(),
+            None,
         )
         .is_ok()
     );
@@ -605,7 +747,7 @@ fn beside(drawn: Vec<Element>, fill: &FillLayers) -> Result<Library, Failure> {
     top.push(placed("b", 1000, 0, None, Some("B")));
     let cells = library(vec![("top", top), ("b", vec![square(2, 0, 0, 10)])]);
     let bytes = cells.write().expect("a GDS's bytes");
-    flat(&bytes, "cells.gds", false, &HashSet::new(), fill)
+    flat(&bytes, "cells.gds", false, &HashSet::new(), fill, None)
 }
 
 #[test]

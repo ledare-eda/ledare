@@ -1086,7 +1086,7 @@ fn a_fill_square_that_touches_its_conductor_is_refused_on_either_pdk() {
                     vec![rect(on, 0, 1000), rect(conductor, wire, wire + 500)],
                 )]);
                 let bytes = cells.write().expect("a GDS's bytes");
-                crate::flat::flat(&bytes, "top.gds", false, &HashSet::new(), &fill)
+                crate::flat::flat(&bytes, "top.gds", false, &HashSet::new(), &fill, None)
             };
             match flat(800) {
                 Err(crate::flat::Failure::Touching(words)) => assert!(

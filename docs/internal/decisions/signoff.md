@@ -3664,6 +3664,38 @@ shape a pin, so the parent's label at a block's pin would make it a pin of the
 flat cell. *Rejected:* `X1.mid`, which reads better but would need `Result.v` to
 know whether the block is extracted.
 
+**A parent's net that the parent's cell doesn't label is named at its blocks'
+pins on it.** A script leaves a block's pin open with `no_connect()`, on a net
+of its own that only that pin is on (`XA.outn`; schematics.md, "A manufacturable
+module's net that is no port is on two pins at least, ..."). The parent draws
+nothing of the net, so its GDS has no label of it, and the flat copy for naming
+leaves out the block's pin labels (above). Magic then named the net after a
+corner, and the names check failed the symmetry and post-layout checks of a
+layout that passed LVS: a downstream ADC's flip-flops left `qn` open, and its
+parent joined both at the cost of two tracks of m4 to pass. Given the schematic,
+as the extraction is when it checks the names, the flat copy walks each cell
+with its module, the top's the package's top and a block's its instance's. For
+each pin of a block whose net in the placing cell's module the placing cell has
+no label of, it adds a net label (property 1) of the net's flat name at the
+pin's label, on the drawing layer of the pin's metal: the PDK's layer whose
+label layer the pin's label is on (flat.rs's `inside`). The same names a net
+that only blocks' pins join, as abutting pins do; a net whose pins aren't joined
+gets a label of one name on each piece, which the renaming reports as a net in
+pieces. A net that a cell labels gets no label more, so a layout whose nets were
+all named extracts as before. A pin of a block that the schematic hasn't, or
+whose label is on a layer that names no drawing layer, gets none, as before.
+`flat_tests.rs` holds the labels, nested and turned, and
+`//ledare/tests/script_layout_test:open_pin_names_test` holds the extraction of
+`open_pin`, a parent whose placed block's `outn` is left open, on both PDKs: no
+naming problem, and the block's transistor on `XA.outn`. *Rejected:* a label in
+the parent's GDS (LVS's GDS would gain labels that it doesn't need, over a
+block's metal alone, and the GDS writer reads no schematic); the block's pin
+label kept under its own name (it would join pins of one name in different
+blocks, above); every pin's label renamed to the parent's net (a label more on
+every net of every parent's copy, naming nothing new); the docs saying that a
+parent must join every pin of its blocks (a script may leave a pin open, and the
+ADC's parent paid two tracks for it).
+
 **A net that wire resistance splits has a node with its name.** Magic names only
 the nodes of a net's network (`mid.n3`, `mid.t2`), so there was nothing to
 probe. The node that gets the net's name is the network's node with the most
