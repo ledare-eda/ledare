@@ -24,6 +24,7 @@ import {
   place,
   rows,
   valueText,
+  worstCellOf,
 } from "./model.mjs";
 import { quiet } from "./state.mjs";
 
@@ -36,17 +37,22 @@ export function stripDescription(row) {
   // None of a line whose evaluations are of different quantities, which
   // stand on no one scale.
   if (!view || view.mixed) return { mode, tip };
-  const n = view.cells.length;
-  const dots = view.cells.map((cell, i) =>
+  // Of a line of groups of its test's conditions, a dot a group, by its
+  // name, which says itself on hover and is no condition to choose, so no
+  // id; no condition's.
+  const grouped = !!view.groups;
+  const own = grouped ? view.groups.map((g) => g.cell) : view.cells;
+  const n = grouped ? 0 : view.cells.length;
+  const dots = own.map((cell, i) =>
     measured(cell)
       ? {
-          id: i,
+          id: grouped ? null : i,
           value: place(row, cell),
           failing: !cell.ok,
-          worst: i === view.worst,
+          worst: i === (grouped ? view.worstGroup : view.worst),
           typical: n > 1 && i === row.nominal,
           tip:
-            conditionName(row.test, i) +
+            (grouped ? view.groups[i].name : conditionName(row.test, i)) +
             ": " +
             valueText(row, cell, view.unit) +
             (row.mode === "margin"
@@ -102,7 +108,7 @@ export function stripDescription(row) {
         tip: otherName + ": " + shown(worst),
       };
   }
-  const worst = view.cells[view.worst];
+  const worst = worstCellOf(view);
   const estimate =
     row.mode === "value" && measured(worst) && worst.est !== undefined
       ? {
@@ -127,14 +133,18 @@ const STRIP_ENTER_HINT = "Right arrow enters the strip";
 // existing strip in place), keeping its pick read quietly so that a
 // selection redraws no strip.
 export function fillStrip(target, row) {
+  // A line of groups' dots are each a group's, which say themselves on
+  // hover and choose no condition.
+  const grouped = !!(row.c && row.c.groups);
   const description = {
     ...stripDescription(row),
-    keyboard: true,
+    keyboard: !grouped,
     tabStop: false,
     label: row.label || null,
   };
   const now = quiet();
-  const chosen = row.key === now.sel && row.c ? pickOf(row, now) : null;
+  const chosen =
+    !grouped && row.key === now.sel && row.c ? pickOf(row, now) : null;
   const existing = target.firstElementChild;
   let host;
   if (isStrip(existing)) {
@@ -164,7 +174,7 @@ export function markPick() {
   if (!results) return;
   const now = quiet();
   const row = rows().find((r) => r.key === now.sel) || null;
-  const chosen = row && row.c ? pickOf(row, now) : null;
+  const chosen = row && row.c && !row.c.groups ? pickOf(row, now) : null;
   for (const tr of results.querySelectorAll("tr.row")) {
     const host = tr.querySelector("td.stripcell > *");
     if (isStrip(host))

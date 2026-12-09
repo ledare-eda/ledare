@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use estimates::Resting;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
 use measurement_rust_proto::ledare::{
-    CollectionReduction, Condition, Group, Limit, Measurement, ReductionKind,
+    CollectionReduction, Condition, ConditionReduction, Group, Limit, Measurement, ReductionKind,
 };
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
@@ -265,6 +265,82 @@ pub fn describe_group_condition(condition: &Condition, group: &Group) -> Result<
         [rest @ .., last] => parts.push(format!("over {} and {last}", rest.join(", "))),
     }
     Ok(parts.join(", "))
+}
+
+/// What an expectation held at groups of its test's conditions reduces, of
+/// its measurement's `group`, of `groups` groups, said back in words: the
+/// axes that it keeps, "at each corner and supply (15 groups)", "of the
+/// whole test (1 group)", then each reduction over conditions that the
+/// expectation reads itself, "spread, the peak-to-peak over 3 points of
+/// temperature", "the greatest over 4 points of corner and supply".
+pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
+    let counted = if groups == 1 {
+        "1 group".to_owned()
+    } else {
+        format!("{groups} groups")
+    };
+    let axis = |name: &str| name.replace('_', " ");
+    let listed = |names: &[String]| -> String {
+        let names: Vec<String> = names.iter().map(|name| axis(name)).collect();
+        match names.as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        }
+    };
+    let mut found = vec![if group.kept.is_empty() {
+        format!("of the whole test ({counted})")
+    } else {
+        format!("at each {} ({counted})", listed(&group.kept))
+    }];
+    // The reductions that it reads itself: those that no member reads.
+    let read: HashSet<i32> = group
+        .reductions
+        .iter()
+        .flat_map(|reduction| {
+            reduction
+                .members
+                .iter()
+                .flat_map(|m| m.reads.iter().copied())
+        })
+        .collect();
+    // A reduction in words, by its derived value's name where it gave one.
+    let said = |reduction: &ConditionReduction| -> String {
+        let kind = match reduction.kind.as_known() {
+            Some(ReductionKind::GREATEST) => "greatest",
+            Some(ReductionKind::LEAST) => "least",
+            _ => "peak-to-peak",
+        };
+        let points = reduction.members.len();
+        let said = format!(
+            "the {kind} over {points} point{} of {}",
+            if points == 1 { "" } else { "s" },
+            listed(&reduction.over)
+        );
+        if reduction.derived.is_empty() {
+            said
+        } else {
+            format!("{}, {said}", reduction.derived)
+        }
+    };
+    for (position, reduction) in group.reductions.iter().enumerate() {
+        if i32::try_from(position).is_ok_and(|position| read.contains(&position)) {
+            continue;
+        }
+        // Of a reduction of earlier reductions, the earlier one too, of its
+        // first member's.
+        let earlier = reduction
+            .members
+            .first()
+            .and_then(|member| member.reads.first())
+            .and_then(|at| usize::try_from(*at).ok())
+            .and_then(|at| group.reductions.get(at));
+        found.push(match earlier {
+            Some(earlier) => format!("{}, of {}", said(reduction), said(earlier)),
+            None => said(reduction),
+        });
+    }
+    found
 }
 
 /// The cap on the supplies that `report`'s tests state, and the tests
@@ -1201,17 +1277,54 @@ pub fn print_summary(
             .get(&(summary.test.clone(), summary.label.clone()))
             .map(|why| format!("; known: {why}"))
             .unwrap_or_default();
-        // Of a label held at groups, its groups, each whole after layout,
-        // as the subset's line says the conditions that it ran; else its
-        // conditions, of a subset of the conditions that it ran.
-        let counted = match (evaluated(summary), subset_full.get(summary.test.as_str())) {
-            ("group", _) if summary.evaluations == 1 => "1 group".to_owned(),
-            ("group", _) => format!("{} groups", summary.evaluations),
-            (_, Some(&full)) => format!("{}/{full} conditions", summary.evaluations),
-            (_, None) => format!("{} conditions", summary.evaluations),
+        // Of an expectation held at groups of its test's conditions, what it
+        // reduces, said back in words, which count its groups, each whole
+        // after layout, as the subset's line says the conditions that it
+        // ran; else its conditions, of a subset of the conditions that it
+        // ran.
+        let over = match (
+            worst.group.as_option(),
+            subset_full.get(summary.test.as_str()),
+        ) {
+            (Some(group), _) => {
+                // Of each expectation that the label's measurements are of,
+                // as their records name it (`Group.expectation`), its own
+                // grouping, by its own count: a label is no expectation's
+                // identity, and two that share one may group apart.
+                let mut owners: Vec<(i32, &measurement_rust_proto::ledare::Group, i32)> =
+                    Vec::new();
+                for m in report.measurements.iter().filter(|m| {
+                    m.test == summary.test && m.label == summary.label && m.group.is_set()
+                }) {
+                    match owners
+                        .iter_mut()
+                        .find(|(o, _, _)| *o == m.group.expectation)
+                    {
+                        Some((_, _, count)) => *count += 1,
+                        None => owners.push((m.group.expectation, &m.group, 1)),
+                    }
+                }
+                let said = |group: &measurement_rust_proto::ledare::Group, count: i32| {
+                    let words = describe_group(group, count);
+                    format!("{}: {}", words[0], words[1..].join("; "))
+                };
+                let mut each: Vec<String> = Vec::new();
+                for (_, record, count) in &owners {
+                    let words = said(record, *count);
+                    if !each.contains(&words) {
+                        each.push(words);
+                    }
+                }
+                match each.as_slice() {
+                    [_, _, ..] => format!("several groupings: {}", each.join("; ")),
+                    _ => said(group, summary.evaluations),
+                }
+            }
+            (None, Some(&full)) => format!("over {}/{full} conditions", summary.evaluations),
+            (None, None) => format!("over {} conditions", summary.evaluations),
         };
         out(format!(
-            "  {status} {}/{}: worst {} ({}, margin {}) over {counted}{known}",
+            "  {status} {}/{}: worst {} ({}, margin {}) {over}{known}",
             summary.test,
             summary.label,
             describe_value(worst),

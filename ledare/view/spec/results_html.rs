@@ -94,6 +94,86 @@ fn shown_unit<'a>(line: &'a proto::Line, before: Option<&'a proto::Line>) -> &'a
 /// The spec's expectation of a report's line, as the reader found it
 /// (results.rs, `owner`): its own, or of `each(...)`, the one whose member
 /// it is; none of a line of none, or of several.
+/// A row of a view without results: an expectation's, or of `each({...})`
+/// a member's, its label, the measures that it reads, and its name, by
+/// which the page and its selection name it.
+pub(crate) struct BenchRow<'t> {
+    pub label: &'t str,
+    pub measures: &'t [String],
+    pub name: String,
+    /// The expectation's position among its test's, and of `each({...})`
+    /// the member's key.
+    pub expectation: usize,
+    pub member: Option<String>,
+}
+
+/// `test`'s rows of a view without results, in the spec's order, each
+/// named by its label, or of a label that several rows have by the id of
+/// its expectation's position and of a member its index, begun with `#`,
+/// which no label holds (decisions/specs.md, "An expectation's label is
+/// ASCII letters, ..."), as the page's `benchRows` names them, as a label
+/// is no row's identity.
+pub(crate) fn bench_rows(test: &proto::Test) -> Vec<BenchRow<'_>> {
+    let mut rows: Vec<(BenchRow<'_>, String)> = Vec::new();
+    for (k, e) in test.expectations.iter().enumerate() {
+        if e.members.is_empty() {
+            let row = BenchRow {
+                label: &e.label,
+                measures: &e.measures,
+                name: String::new(),
+                expectation: k,
+                member: None,
+            };
+            rows.push((row, k.to_string()));
+        } else {
+            for (m, member) in e.members.iter().enumerate() {
+                let row = BenchRow {
+                    label: &member.label,
+                    measures: &member.measures,
+                    name: String::new(),
+                    expectation: k,
+                    member: Some(member.key.clone()),
+                };
+                rows.push((row, format!("{k}.{m}")));
+            }
+        }
+    }
+    let shared = |label: &str| rows.iter().filter(|(r, _)| r.label == label).count() > 1;
+    let names: Vec<String> = rows
+        .iter()
+        .map(|(row, id)| {
+            if shared(row.label) {
+                format!("#{id}")
+            } else {
+                row.label.to_owned()
+            }
+        })
+        .collect();
+    rows.into_iter()
+        .zip(names)
+        .map(|((row, _), name)| BenchRow { name, ..row })
+        .collect()
+}
+
+/// Whether `key` is one that a script's object orders before its others,
+/// as an array's index: `0`, or digits not begun with `0`, below 2^32 - 1.
+fn index_like(key: &str) -> bool {
+    (key == "0"
+        || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit())))
+        && key.parse::<u64>().is_ok_and(|n| n < u64::from(u32::MAX))
+}
+
+/// The name of `line`'s row, by which the page's lines and its selection
+/// name it: its row id where a label is several rows' (`Line.row`), else
+/// its label.
+pub(crate) fn row_name(line: &proto::Line) -> &str {
+    if line.row.is_empty() {
+        &line.label
+    } else {
+        &line.row
+    }
+}
+
 fn spec_label(line: &proto::Line) -> Option<&str> {
     (!line.expectation.is_empty()).then_some(line.expectation.as_str())
 }
@@ -211,10 +291,19 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                     )
                 })
                 .collect();
+            // By its key, which its lines name it by (`Line.expectation`):
+            // its label, or of a label that another expectation of the test
+            // has too its label and its position, with its label to show.
+            let key = crate::results::expectation_key(test, k);
+            let shown = if key == e.label {
+                String::new()
+            } else {
+                format!(",\"lb\":{}", js(&e.label))
+            };
             let _ = write!(
                 out,
-                "{}:{{\"m\":[{}],\"v\":{},\"k\":{},\"claim\":{},\"h\":{},\"rl\":{},\"lim\":{},\"mb\":[{}]}}",
-                js(&e.label),
+                "{}:{{\"m\":[{}],\"v\":{},\"k\":{},\"claim\":{},\"h\":{},\"rl\":{},\"lim\":{},\"mb\":[{}]{shown}}}",
+                js(&key),
                 measures.join(","),
                 js(&e.value),
                 js(&e.kind),
@@ -224,6 +313,38 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 js(&expected_limit(e)),
                 members.join(",")
             );
+        }
+        // The rows of a view without results, in the spec's order, each its
+        // name, the expectation's key and of `each({...})` the member's
+        // index, the page's alone (`benchRows`), where its expectations' keys
+        // in a map's order would say other names or another order: of a
+        // label that several rows have, or a key that a script's object
+        // orders first, as an index; none of any other, whose page keeps
+        // its bytes.
+        let rows = bench_rows(test);
+        let keys: Vec<String> = (0..test.expectations.len())
+            .map(|k| crate::results::expectation_key(test, k))
+            .collect();
+        let mut listed_rows = String::new();
+        if rows.iter().any(|row| row.name != row.label) || keys.iter().any(|k| index_like(k)) {
+            let listed: Vec<String> = rows
+                .iter()
+                .map(|row| {
+                    let member = row.member.as_ref().and_then(|key| {
+                        test.expectations[row.expectation]
+                            .members
+                            .iter()
+                            .position(|m| m.key == *key)
+                    });
+                    format!(
+                        "[{},{},{}]",
+                        js(&row.name),
+                        js(&keys[row.expectation]),
+                        member.map_or("-1".to_owned(), |m| m.to_string())
+                    )
+                })
+                .collect();
+            listed_rows = format!(",\"br\":[{}]", listed.join(","));
         }
         let measures: Vec<String> = test
             .measures
@@ -260,7 +381,7 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
         let written = test.conditions.as_option();
         let _ = write!(
             out,
-            "}},\"m\":{{{}}},\"d\":{},\"cw\":{},\"cs\":{},\"ms\":[{}]}}",
+            "}}{listed_rows},\"m\":{{{}}},\"d\":{},\"cw\":{},\"cs\":{},\"ms\":[{}]}}",
             measures.join(","),
             js(&test.doc),
             js(written.map_or("", |c| c.written.as_str())),
@@ -280,11 +401,10 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
         first = false;
         // The line before layout of each line, where this is after it.
         let earlier = |line: &proto::Line| {
-            (key == "x").then_some(before).flatten().and_then(|b| {
-                b.lines
-                    .iter()
-                    .find(|l| l.test == line.test && l.label == line.label)
-            })
+            (key == "x")
+                .then_some(before)
+                .flatten()
+                .and_then(|b| b.lines.iter().find(|l| crate::results::same_row(l, line)))
         };
         let _ = write!(out, "{}:{{\"lines\":[", js(key));
         let mut units: HashMap<(&str, &str), (&str, &str)> = HashMap::new();
@@ -295,13 +415,18 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 out.push(',');
             }
             let unit = shown_unit(line, earlier(line));
-            units.insert((&line.test, &line.label), (&line.unit, unit));
+            // Of a line of conditions, whose samples these are; a row of
+            // groups, which a label may share, has none.
+            if line.groups.is_empty() {
+                units.insert((&line.test, &line.label), (&line.unit, unit));
+            }
             line_json(view, line, unit, &places, &collections, ranks[i], out);
         }
         out.push_str("],\"smp\":{");
         let lines_by_key: HashMap<(&str, &str), &proto::Line> = results
             .lines
             .iter()
+            .filter(|l| l.groups.is_empty())
             .map(|l| ((l.test.as_str(), l.label.as_str()), l))
             .collect();
         for (i, s) in results.samples.iter().enumerate() {
@@ -507,11 +632,17 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             }
             let _ = write!(
                 out,
-                "[{},{},{}]",
+                "[{},{},{}",
                 js(e.test.strip_prefix("test_").unwrap_or(&e.test)),
                 js(&display::text(&e.condition)),
                 js(&e.message)
             );
+            // Of a group's error, the label of its expectation, whose line
+            // alone it is of; none of any other, whose data keeps its bytes.
+            if !e.label.is_empty() {
+                let _ = write!(out, ",{}", js(&e.label));
+            }
+            out.push(']');
         }
         let notes: Vec<String> = results
             .notes
@@ -1248,8 +1379,9 @@ fn line_json(
         u8::from(line.by_margin),
         line.failures,
         line.evaluations,
-        // Why it is of no expectation of the spec, or of several; and why
-        // it has no worst, of different quantities.
+        // Why it is of no expectation of the spec, or of several; why it
+        // has no worst, of different quantities; and why the run refused
+        // its label, of a line of two kinds alone.
         if line.unowned.is_empty() {
             String::new()
         } else {
@@ -1258,15 +1390,21 @@ fn line_json(
             String::new()
         } else {
             format!("\"mx\":{},", js(&line.mixed))
+        } + &if line.refused.is_empty() {
+            String::new()
+        } else {
+            format!("\"rf\":{},", js(&line.refused))
+        } + &if line.row.is_empty() {
+            String::new()
+        } else {
+            format!("\"r\":{},", js(&line.row))
         }
     );
-    for (j, c) in line.cells.iter().enumerate() {
-        if j > 0 {
-            out.push(',');
-        }
+    // A cell's data, a condition's or a group's.
+    let cell_json = |c: &proto::Cell, out: &mut String| {
         if !c.measured {
             let _ = write!(out, "{{\"e\":{}}}", js(&c.error));
-            continue;
+            return;
         }
         let shown = value(c.value);
         let unit_margin = margin(c.unit_margin);
@@ -1358,8 +1496,41 @@ fn line_json(
             }
         }
         out.push('}');
+    };
+    for (j, c) in line.cells.iter().enumerate() {
+        if j > 0 {
+            out.push(',');
+        }
+        cell_json(c, out);
     }
     out.push(']');
+    // Of a line of groups: each group's place, its name, the conditions
+    // whose calls it reads and its cell; its worst; and what it reduces,
+    // in words. None of any other line, whose data keeps its bytes.
+    if !line.groups.is_empty() {
+        out.push_str(",\"gr\":[");
+        for (j, group) in line.groups.iter().enumerate() {
+            if j > 0 {
+                out.push(',');
+            }
+            let conditions: Vec<String> = group.conditions.iter().map(u32::to_string).collect();
+            let _ = write!(
+                out,
+                "{{\"n\":{},\"cs\":[{}],\"c\":",
+                js(&group.name),
+                conditions.join(",")
+            );
+            cell_json(&group.cell, out);
+            out.push('}');
+        }
+        let reduced: Vec<String> = line.reduced.iter().map(|r| js(r)).collect();
+        let _ = write!(
+            out,
+            "],\"wg\":{},\"rd\":[{}]",
+            line.worst_group.unwrap_or(-1),
+            reduced.join(",")
+        );
+    }
     let line_expectation = view
         .tests
         .iter()
@@ -1505,7 +1676,8 @@ pub(crate) fn expected_limit(e: &proto::Expectation) -> String {
 
 /// The keys of the results, which a selector may name: `results`, each line,
 /// `result:<test>/<label>`, and each of its cells,
-/// `result:<test>/<label>@<index>`.
+/// `result:<test>/<label>@<index>`, its row's name escaped
+/// (`select::line_key`).
 pub fn keys(view: &BenchView) -> Vec<String> {
     let mut keys = Vec::new();
     let checks: Vec<&proto::Results> = [view.extracted.as_option(), view.schematic.as_option()]
@@ -1515,24 +1687,18 @@ pub fn keys(view: &BenchView) -> Vec<String> {
     keys.push("results".to_string());
     if checks.is_empty() {
         // Without results, each expectation's line, a member of each({...})
-        // its own, at each of its test's conditions.
+        // its own, at each of its test's conditions, by its row's name
+        // (`bench_rows`).
         for test in &view.tests {
             let conditions = test
                 .conditions
                 .as_option()
                 .map_or(0, |c| c.conditions.len());
-            for e in &test.expectations {
-                let labels: Vec<&str> = if e.members.is_empty() {
-                    vec![e.label.as_str()]
-                } else {
-                    e.members.iter().map(|m| m.label.as_str()).collect()
-                };
-                for label in labels {
-                    let key = format!("result:{}/{label}", test.name);
-                    keys.push(key.clone());
-                    for i in 0..conditions {
-                        keys.push(format!("{key}@{i}"));
-                    }
+            for row in bench_rows(test) {
+                let key = format!("result:{}", crate::select::line_key(&test.name, &row.name));
+                keys.push(key.clone());
+                for i in 0..conditions {
+                    keys.push(format!("{key}@{i}"));
                 }
             }
         }
@@ -1540,7 +1706,10 @@ pub fn keys(view: &BenchView) -> Vec<String> {
     }
     for results in checks {
         for line in &results.lines {
-            let key = format!("result:{}/{}", line.test, line.label);
+            let key = format!(
+                "result:{}",
+                crate::select::line_key(&line.test, row_name(line))
+            );
             if keys.contains(&key) {
                 continue;
             }

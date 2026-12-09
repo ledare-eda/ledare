@@ -12,7 +12,7 @@ import {
   inEmbedded,
   judged,
   layoutView,
-  limitOfLine,
+  limitOfRow,
   results,
   root,
   setResults,
@@ -185,11 +185,11 @@ export function component() {
     },
     chosen: () => chosenRow(),
     hasLimit() {
-      return !!limitOfLine(this.sel);
+      return !!limitOfRow(chosenRow());
     },
     // The chosen line's account of its limit, the server's, copied.
     limitAccount(target) {
-      const account = limitOfLine(this.sel);
+      const account = limitOfRow(chosenRow());
       fillIn(target, ...(account ? [account.cloneNode(true)] : []));
     },
     chosenTest: () => (chosenRow() || {}).test || "",
@@ -226,6 +226,10 @@ export function component() {
       const tr = event.target.closest && event.target.closest("tr.row");
       const line = tr && tr.dataset.line ? tr.dataset.line : this.sel;
       if (line === null || line === undefined) return;
+      // A line of groups' dots are each a group's, which choose no
+      // condition: they say themselves on hover alone.
+      const picked = rows().find((r) => r.key === line);
+      if (picked && picked.c && picked.c.groups) return;
       const fromStrip = Boolean(
         event.target && sr && sr.activeElement === event.target,
       );
@@ -265,6 +269,11 @@ export function component() {
       event.stopPropagation();
       if (tr.dataset.line) this.focus = tr.dataset.line;
       focusRow(tr);
+    },
+    // A row's disclosure's name: its test and its label, as a reader
+    // reads them, never its row's id.
+    rowName(item) {
+      return item.row ? item.row.test + "/" + item.row.label : item.key;
     },
     rowTabIndex(key) {
       const first = (ordered(rows())[0] || {}).key || null;

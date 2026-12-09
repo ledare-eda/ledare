@@ -165,13 +165,15 @@ fn validate_unsimulated(entries: Vec<(String, String)>) -> Result<Vec<proto::Rea
 }
 
 /// Whether `line` carries a real error (an ownership error, a test-level error
-/// in `erred`, or an unmeasured cell with an error other than `NO_MEASUREMENT`
-/// or `NOT_RUN_AFTER_LAYOUT`), matching `js/model.mjs`'s `stageOf` error
+/// in `erred`, or an unmeasured cell, a condition's or of a line of groups a
+/// group's, with an error other than `NO_MEASUREMENT` or
+/// `NOT_RUN_AFTER_LAYOUT`), matching `js/model.mjs`'s `stageOf` error
 /// precedence.
 pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> bool {
     !line.unowned.is_empty()
+        || !line.refused.is_empty()
         || !erred.is_empty()
-        || line.cells.iter().any(|c| {
+        || crate::results::line_cells(line).iter().any(|c| {
             !c.measured
                 && !c.error.is_empty()
                 && c.error != NO_MEASUREMENT
@@ -326,6 +328,14 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     if let Some(check) = &inputs.extracted {
         view.extracted = MessageField::some(filler.results(&view, check)?);
     }
+    // Each row's id, of a label that several rows of a test have
+    // (`results::assign_rows`).
+    let rows = crate::results::assign_rows(
+        &view.tests,
+        view.schematic.as_option_mut(),
+        view.extracted.as_option_mut(),
+    );
+    crate::results::reader_rows(&mut view, &rows);
     // A line that one check holds nothing of, its limit the spec's, in the
     // unit of its line in the other check (`results::align_stated`).
     if let (Some(before), Some(after)) = (
@@ -608,13 +618,14 @@ pub(crate) fn favoured_conditions(
             .as_option()
             .map(|c| c.conditions.as_slice())
             .unwrap_or_default();
-        let other = theirs
-            .iter()
-            .find(|l| l.test == line.test && l.label == line.label);
-        favoured.insert(
-            (line.test.clone(), line.label.clone()),
-            crate::curves::kept_conditions(conditions, line, other),
-        );
+        let other = theirs.iter().find(|l| crate::results::same_row(l, line));
+        // Of a label that several rows have, their conditions together: a
+        // row of groups keeps none of its own, and samples are a
+        // condition's line's.
+        favoured
+            .entry((line.test.clone(), line.label.clone()))
+            .or_insert_with(BTreeSet::new)
+            .extend(crate::curves::kept_conditions(conditions, line, other));
     }
     favoured
 }
@@ -631,7 +642,9 @@ pub(crate) fn member_samples_bytes(
         results
             .lines
             .iter()
-            .find(|l| l.test == s.test && l.label == s.label)
+            // A line of conditions', whose samples these are; a row of
+            // groups, which a label may share, has none.
+            .find(|l| l.test == s.test && l.label == s.label && l.groups.is_empty())
             .and_then(|l| l.cells.get(s.condition as usize))
             .and_then(|c| c.every_key.as_deref())
     };
@@ -1076,6 +1089,9 @@ impl Filler<'_> {
                 .collect();
             format!("{{{}}}", entries.join(", "))
         };
+        // Of a reduction over the test's conditions, its `over` and `per`,
+        // as the format writes them.
+        let over = over_written(found.over.as_option(), found.per.as_option());
         let value = if found.each {
             format!("each({inner})")
         } else if found.every {
@@ -1083,28 +1099,39 @@ impl Filler<'_> {
         } else if found.sum {
             format!("sum({inner})")
         } else if found.greatest {
-            format!("greatest({inner})")
+            format!("greatest({inner}{over})")
         } else if found.least {
-            format!("least({inner})")
+            format!("least({inner}{over})")
         } else if found.peak_to_peak {
-            format!("peak_to_peak({inner})")
+            format!("peak_to_peak({inner}{over})")
         } else {
             inner
         };
         let mut read_texts: Vec<&Expression> = found.value.as_option().into_iter().collect();
         read_texts.extend(found.entries.iter().filter_map(|e| e.value.as_option()));
-        let mut read: BTreeSet<&str> = BTreeSet::new();
-        let mut reads_layout = false;
-        for path in paths_through_derived(&read_texts, measures, derived) {
-            if let Some(root) = path.first() {
-                if root == LAYOUT {
-                    reads_layout = true;
-                }
-                if let Some(name) = measures.iter().find(|name| **name == root.as_str()) {
-                    read.insert(name);
-                }
-            }
-        }
+        // The measures that `texts` read, through derived values too.
+        let measures_of = |texts: &[&Expression]| -> BTreeSet<String> {
+            paths_through_derived(texts, measures, derived)
+                .iter()
+                .filter_map(|path| path.first())
+                .filter(|root| measures.contains(&root.as_str()))
+                .cloned()
+                .collect()
+        };
+        // A measure that its limit's bounds alone read, as a floor's of a
+        // spread derived from it, is one that it reads too, each member's.
+        let bound_texts: Vec<&Expression> = bounds.iter().map(|(_, bound)| *bound).collect();
+        let bounds_read = measures_of(&bound_texts);
+        let mut read = measures_of(&read_texts);
+        let limit_only: Vec<String> = measures
+            .iter()
+            .filter(|name| bounds_read.contains(**name) && !read.contains(**name))
+            .map(|name| (*name).to_string())
+            .collect();
+        read.extend(bounds_read.iter().cloned());
+        let reads_layout = paths_through_derived(&read_texts, measures, derived)
+            .iter()
+            .any(|path| path.first().is_some_and(|root| root == LAYOUT));
         let derived_names: Vec<&str> = derived.iter().map(|d| d.name.as_str()).collect();
         let limits = bounds
             .into_iter()
@@ -1149,6 +1176,7 @@ impl Filler<'_> {
                 .map(|name| (*name).to_string())
                 .collect(),
             reads_layout,
+            limit_only,
             members: if found.each {
                 found
                     .entries
@@ -1162,17 +1190,11 @@ impl Filler<'_> {
                             label: found.label.replacen("{}", &entry.name, 1),
                             value: value.map(written).unwrap_or_default(),
                             measures: value
-                                .map(|v| {
-                                    paths_through_derived(&[v], measures, derived)
-                                        .iter()
-                                        .filter_map(|path| path.first())
-                                        .filter(|root| measures.contains(&root.as_str()))
-                                        .map(String::clone)
-                                        .collect::<BTreeSet<String>>()
-                                        .into_iter()
-                                        .collect()
-                                })
-                                .unwrap_or_default(),
+                                .map(|v| measures_of(&[v]))
+                                .unwrap_or_default()
+                                .union(&bounds_read)
+                                .cloned()
+                                .collect(),
                             ..Default::default()
                         }
                     })
@@ -2080,6 +2102,34 @@ pub fn written(expression: &Expression) -> String {
     } else {
         printed
     }
+}
+
+/// A reduction over the test's conditions' keywords as the format writes
+/// them, `, over = "temperature", per = ["corner", "supply"]`; nothing of a
+/// reduction across a collection.
+fn over_written(over: Option<&format::AxisNames>, per: Option<&format::AxisNames>) -> String {
+    let names = |axes: &format::AxisNames| match axes.formula.as_option() {
+        Some(formula) => formula.name.clone(),
+        None => match axes.names.as_slice() {
+            [one] => spec_format::quote(&one.name),
+            several => format!(
+                "[{}]",
+                several
+                    .iter()
+                    .map(|name| spec_format::quote(&name.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        },
+    };
+    let mut found = String::new();
+    if let Some(over) = over {
+        found.push_str(&format!(", over = {}", names(over)));
+    }
+    if let Some(per) = per {
+        found.push_str(&format!(", per = {}", names(per)));
+    }
+    found
 }
 
 fn formula_text(formula: &Formula) -> String {

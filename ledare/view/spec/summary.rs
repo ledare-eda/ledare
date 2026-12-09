@@ -441,7 +441,18 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
     } else {
         "before layout, schematic"
     };
-    let passing = results.lines.iter().filter(|l| l.passed).count();
+    // A line passes as its own verdict says (`line_words`): of one that its
+    // test's error or a group's errs, no pass, though its summary passed.
+    let passing = results
+        .lines
+        .iter()
+        .filter(|l| {
+            l.passed
+                && !line_words(l, &crate::results::line_errors(results, l))
+                    .1
+                    .starts_with("ERROR")
+        })
+        .count();
     let checked = results.lines.iter().filter(|l| l.checked).count();
     let unchecked = results.lines.len() - checked;
     let _ = writeln!(
@@ -454,12 +465,16 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
             String::new()
         }
     );
-    if let Some(line) = tightest(results) {
-        let cell = &line.cells[line.worst as usize];
-        let at = conditions_of(view, &line.test)
-            .get(cell.condition as usize)
-            .map(short_condition)
-            .unwrap_or_default();
+    if let Some((line, (cell, group))) =
+        tightest(results).and_then(|line| Some((line, crate::results::worst_of(line)?)))
+    {
+        let at = match group {
+            Some(name) => name.to_string(),
+            None => conditions_of(view, &line.test)
+                .get(cell.condition as usize)
+                .map(short_condition)
+                .unwrap_or_default(),
+        };
         let equivalent = if cell.from_decibels {
             format!(" ({})", crate::results::decibel_percent(cell.tightness))
         } else {
@@ -485,20 +500,23 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         let _ = writeln!(out, "  Unsimulated: {sentence}");
     }
     for line in &results.lines {
-        let worst = (line.worst >= 0).then(|| &line.cells[line.worst as usize]);
-        let at = worst
-            .and_then(|cell| conditions_of(view, &line.test).get(cell.condition as usize))
-            .map(short_condition)
-            .unwrap_or_default();
+        // Its worst cell, a condition's or of a line of groups its worst
+        // group's, by the group's name.
+        let found = crate::results::worst_of(line);
+        let worst = found.map(|(cell, _)| cell);
+        let at = match found {
+            Some((_, Some(name))) => name.to_string(),
+            _ => worst
+                .and_then(|cell| conditions_of(view, &line.test).get(cell.condition as usize))
+                .map(short_condition)
+                .unwrap_or_default(),
+        };
         let value = worst
             .map(|cell| unit_text(&cell.text, &line.unit))
             .unwrap_or_else(|| "no value".to_string());
-        // Its test's errors in the report, which no line of it passes.
-        let erred: Vec<&proto::Problem> = results
-            .errors
-            .iter()
-            .filter(|e| e.test == line.test || e.test.strip_prefix("test_") == Some(&line.test))
-            .collect();
+        // Its test's errors in the report, which no line of it passes, of a
+        // group's its own expectation's alone.
+        let erred = crate::results::line_errors(results, line);
         let (limit, mut verdict) = line_words(line, &erred);
         if !line.checked
             && !crate::fill::line_has_error(line, &erred)
@@ -561,43 +579,58 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
 }
 
 /// A line's limit and its verdict in the summary's words: its one limit,
-/// or of a limit by condition its worst cell's, said to be that; a limit
-/// that the report recorded none of, unavailable; of a line whose test the
-/// report records an error of, `erred`, that error and where, as such a
-/// test is no pass; and of a line that some of its conditions measured
-/// nothing of, that it is partly measured, never a pass of it all.
+/// or of a limit by condition, or of a line of groups by group, its worst
+/// cell's, said to be that; a limit that the report recorded none of,
+/// unavailable; of a line of groups that a group erred at, that group's
+/// name and why, though no group measured (`results::erred_groups`); of a
+/// line whose test the report records an error of, `erred`, that error and
+/// where, as such a test is no pass; and of a line that some of its
+/// conditions, or groups, measured nothing of, that it is partly measured,
+/// never a pass of it all.
 pub(crate) fn line_words(line: &proto::Line, erred: &[&proto::Problem]) -> (String, String) {
-    let measured: Vec<&proto::Cell> = line.cells.iter().filter(|c| c.measured).collect();
-    let mut limits: Vec<&str> = measured
-        .iter()
-        .map(|c| c.limit.as_str())
-        .filter(|l| !l.is_empty())
-        .collect();
-    limits.dedup();
-    let limit = match (line.limit.is_empty(), limits.as_slice()) {
-        (true, _) => "limit unavailable".to_string(),
-        (false, [] | [_]) => format!("limit {}", line.limit),
-        (false, _) => format!("limit by condition, {} at the worst", line.limit),
+    let cells = crate::results::line_cells(line);
+    let (by, places) = if line.groups.is_empty() {
+        ("condition", "conditions")
+    } else {
+        ("group", "groups")
+    };
+    let measured: Vec<&proto::Cell> = cells.iter().copied().filter(|c| c.measured).collect();
+    let limit = if line.limit.is_empty() {
+        "limit unavailable".to_string()
+    } else if crate::results::limits_differ(line) {
+        format!("limit by {by}, {} at the worst", line.limit)
+    } else {
+        format!("limit {}", line.limit)
     };
     let judged = if line.passed {
         "pass".to_string()
     } else {
         format!("FAIL at {} of {}", line.failures, line.evaluations)
     };
-    let verdict = if !line.checked {
+    let more = |n: usize| match n {
+        0 => String::new(),
+        1 => "; and 1 more error".to_string(),
+        n => format!("; and {n} more errors"),
+    };
+    let groups_erred = crate::results::erred_groups(line);
+    let verdict = if !line.refused.is_empty() {
+        format!("ERROR: {}", line.refused)
+    } else if let Some((name, why)) = groups_erred.first() {
+        format!("ERROR at {name}: {why}{}", more(groups_erred.len() - 1))
+    } else if !line.checked {
         "not checked".to_string()
     } else if let Some(first) = erred.first() {
-        let more = match erred.len() - 1 {
-            0 => String::new(),
-            1 => "; and 1 more error".to_string(),
-            n => format!("; and {n} more errors"),
-        };
-        format!("ERROR at {}: {}{more}", first.condition, first.message)
-    } else if measured.len() < line.cells.len() {
         format!(
-            "partly measured, {} of {} conditions; {}",
+            "ERROR at {}: {}{}",
+            first.condition,
+            first.message,
+            more(erred.len() - 1)
+        )
+    } else if measured.len() < cells.len() {
+        format!(
+            "partly measured, {} of {} {places}; {}",
             measured.len(),
-            line.cells.len(),
+            cells.len(),
             if line.passed {
                 "those pass".to_string()
             } else {

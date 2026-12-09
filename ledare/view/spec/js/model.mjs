@@ -11,7 +11,9 @@ import {
   NOT_RUN_AFTER_LAYOUT,
   STAGES,
   data,
+  keyOf,
   lineOf,
+  rowKey,
   stages,
 } from "./context.mjs";
 import { el } from "./dom.mjs";
@@ -137,6 +139,7 @@ export function reportOrder(cells) {
 // failed or it is of no one expectation.
 function stageOf(line) {
   if (!line) return null;
+  if (line.gr) return groupStageOf(line);
   const cells = line.c;
   let worst = line.w >= 0 && measured(cells[line.w]) ? line.w : -1;
   if (worst < 0)
@@ -152,11 +155,13 @@ function stageOf(line) {
   // (results.rs, `owner`), as its claim and account would be a guess.
   const error = line.uo
     ? line.uo
-    : failed
-      ? failed.e
-      : line.k && missing
-        ? missing.e || NONE
-        : null;
+    : line.rf
+      ? line.rf
+      : failed
+        ? failed.e
+        : line.k && missing
+          ? missing.e || NONE
+          : null;
   const status = error
     ? "error"
     : !line.k
@@ -177,12 +182,120 @@ function stageOf(line) {
   };
 }
 
+// A check's line held at groups of its test's conditions, of a reduction
+// over them (results_html.rs, `gr`): each group a place of its own, its
+// name, the conditions whose calls it reads and its cell; no condition's
+// cell, as no condition is a group's, so its `worst` is none and its
+// worst group `worstGroup`; and what it reduces, in words (`rd`).
+function groupStageOf(line) {
+  const groups = line.gr.map((g) => ({
+    name: g.n,
+    conditions: g.cs,
+    cell: g.c,
+  }));
+  const worstGroup =
+    line.wg >= 0 && measured(groups[line.wg] && groups[line.wg].cell)
+      ? line.wg
+      : worstAmong(
+          groups.map((g) => g.cell),
+          groups.map((_, i) => i),
+        );
+  // A group that the runner planned and no measurement is of says why, its
+  // expectation's error at it, which errs the line; one of no error, as of a
+  // check that left its test out, is missing, as a condition's cell is:
+  // an error of a checked line alone (results.rs, `erred_groups`).
+  const failed = groups.find(
+    (g) =>
+      !measured(g.cell) && !skipped(g.cell) && g.cell.e && g.cell.e !== NONE,
+  );
+  const missing = groups.find((g) => !measured(g.cell) && !skipped(g.cell));
+  const error = line.uo
+    ? line.uo
+    : line.rf
+      ? line.rf
+      : failed
+        ? failed.name + ": " + failed.cell.e
+        : line.k && missing
+          ? missing.name + ": " + (missing.cell.e || NONE)
+          : null;
+  const status = error
+    ? "error"
+    : !line.k
+      ? "unchecked"
+      : line.p
+        ? "pass"
+        : "fail";
+  return {
+    line,
+    cells: [],
+    groups,
+    worst: -1,
+    worstGroup,
+    reduced: line.rd || [],
+    error,
+    status,
+    unit: line.u,
+    mixed: "",
+  };
+}
+
+// The cells of a line's view that hold its measurements: its conditions',
+// or of a line of groups its groups'.
+export const cellsOf = (view) =>
+  view.groups ? view.groups.map((g) => g.cell) : view.cells;
+
+// The cell of a line's view's worst measurement, a condition's or a
+// group's; none where it has none.
+export function worstCellOf(view) {
+  if (!view) return null;
+  if (view.groups)
+    return view.worstGroup >= 0 ? view.groups[view.worstGroup].cell : null;
+  return view.worst >= 0 ? view.cells[view.worst] : null;
+}
+
+// A line of groups in words: what it reduces, then each group, its value
+// and margin, and the conditions whose calls it reads, or of a reduction
+// that reads no measure, as of `condition().temperature`, which reads no
+// call, the conditions that it reads.
+export function groupsText(row) {
+  const view = row.c;
+  if (!view || !view.groups) return "";
+  const calls = !!(row.spec && row.spec.m && row.spec.m.length);
+  const at = calls ? ", of the calls at " : ", of the conditions ";
+  const said = view.reduced.length
+    ? capital(view.reduced[0]) +
+      (view.reduced.length > 1 ? ": " + view.reduced.slice(1).join("; ") : "") +
+      "."
+    : "";
+  const each = view.groups.map((group, i) => {
+    const cell = group.cell;
+    const where = group.conditions
+      .map((k) => conditionName(row.test, k))
+      .join("; ");
+    const value = measured(cell)
+      ? valueText(row, cell, view.unit) +
+        ", margin " +
+        cell.mt +
+        (cell.ok ? "" : " ✕")
+      : "✕ " + (cell.e || NONE);
+    return (
+      (i === view.worstGroup ? "Worst, " : "") +
+      (group.name || "the whole test") +
+      ": " +
+      value +
+      (where ? at + where : "") +
+      "."
+    );
+  });
+  return [said, ...each].filter(Boolean).join(" ");
+}
+
 // Whether every measured cell of `stages` has one limit.
 function oneLimit(views) {
   let first = null;
   for (const view of views) {
     if (!view) continue;
-    for (const c of view.cells) {
+    for (const c of cellsOf(view)) {
       if (!measured(c)) continue;
       if (!first) {
         first = c;
@@ -210,7 +323,7 @@ export function model() {
   for (const lines of [shown, others]) {
     if (!lines) continue;
     for (const l of lines.lines) {
-      const key = l.t + "/" + l.l;
+      const key = rowKey(l);
       if (keys.indexOf(key) < 0) keys.push(key);
     }
   }
@@ -230,6 +343,7 @@ export function model() {
       key,
       test: line.t,
       label: line.l,
+      ekey: line.e || null,
       spec,
       conditions: test.c || [],
       grid: test.g || null,
@@ -245,35 +359,50 @@ export function model() {
 }
 
 // The rows of a view without results: each expectation's line in the
-// spec's order, a member of `each({...})` its own, of nothing measured.
+// spec's order, a member of `each({...})` its own, of nothing measured,
+// each by its name, its label, or of a label that several rows have its
+// id: as the server lists them (`br`, results_html.rs `bench_rows`) where it
+// does, as no script's object orders its keys as the spec does, else of the
+// expectations' map, by its labels.
 function benchRows() {
   const rows = [];
   for (const [name, test] of Object.entries(data.tests)) {
-    for (const [label, spec] of Object.entries(test.e || {})) {
-      const members = spec.mb && spec.mb.length ? spec.mb : null;
-      const lines = members
-        ? members.map(([l, v, m, claim]) => [l, { ...spec, m, v, claim }])
-        : [[label, spec]];
-      for (const [l, own] of lines)
-        rows.push({
-          key: name + "/" + l,
-          test: name,
-          label: l,
-          spec: own,
-          conditions: test.c || [],
-          grid: test.g || null,
-          nominal: test.nom,
-          measures: test.m || {},
-          mode: "value",
-          lo: null,
-          hi: null,
-          c: null,
-          o: null,
-        });
+    const listed = test.br
+      ? test.br.map(([row, ekey, member]) => [row, ekey, member])
+      : Object.entries(test.e || {}).flatMap(([ekey, spec]) =>
+          spec.mb && spec.mb.length
+            ? spec.mb.map(([l], i) => [l, ekey, i])
+            : [[spec.lb || ekey, ekey, -1]],
+        );
+    for (const [row, ekey, member] of listed) {
+      const whole = (test.e || {})[ekey] || {};
+      const mb = member >= 0 ? whole.mb[member] : null;
+      const [label, spec] = mb
+        ? [mb[0], { ...whole, m: mb[2], v: mb[1], claim: mb[3] }]
+        : [whole.lb || ekey, whole];
+      rows.push({
+        key: keyOf(name, row),
+        test: name,
+        label,
+        ekey,
+        spec,
+        conditions: test.c || [],
+        grid: test.g || null,
+        nominal: test.nom,
+        measures: test.m || {},
+        mode: "value",
+        lo: null,
+        hi: null,
+        c: null,
+        o: null,
+      });
     }
   }
   return rows;
 }
+
+// A line's row's key (context.mjs, `rowKey`).
+export { rowKey };
 
 // The rows in the spec's order, or the tightest first, as the view's
 // rule ranks them (results.rs, `tightest_first`), which the summary's
@@ -320,7 +449,8 @@ export function limitOf(cell, unit) {
 }
 
 // The limit in the table: its bounds, or where they differ between
-// conditions which side they are on.
+// conditions, or of a line of groups between groups, which side they are
+// on.
 export function limitText(row) {
   if (!row.c && !row.o) return row.spec ? row.spec.lim || "" : "";
   if (row.mode === "holds") return "holds true";
@@ -328,7 +458,7 @@ export function limitText(row) {
   if (row.mode === "margin") {
     // The range of the limit across the conditions; of a two-sided one,
     // where it is symmetric about 0, of its magnitude.
-    const cells = view.cells.filter(measured);
+    const cells = cellsOf(view).filter(measured);
     if (!cells.length) return "";
     const span = (values) => {
       const [lo, hi] = extent(values);
@@ -338,7 +468,9 @@ export function limitText(row) {
     if (first.lo !== null && first.hi !== null)
       return cells.every((c) => Math.abs(c.lo + c.hi) <= 1e-9 * Math.abs(c.hi))
         ? "±" + span(cells.map((c) => c.hi))
-        : "by condition";
+        : view.groups
+          ? "by group"
+          : "by condition";
     return first.lo !== null
       ? "≥ " + span(cells.map((c) => c.lo))
       : "≤ " + span(cells.map((c) => c.hi));
@@ -480,8 +612,12 @@ export function stageHasError(row, stage) {
   if (!row || !stage) return false;
   const errors =
     (data.results && data.results[stage] && data.results[stage].err) || [];
+  // An error that carries a label, a group's or a label's that the run
+  // refused, is its own line's, which its group's cell or its line holds,
+  // and no other's (results.rs, `line_errors`).
   return errors.some(
-    ([test]) => test === row.test || test === "test_" + row.test,
+    ([test, , , label]) =>
+      (test === row.test || test === "test_" + row.test) && !label,
   );
 }
 
@@ -573,6 +709,34 @@ export const NO_READOUT = {
 // condition, its value, its margin and the other check's value there.
 export function readoutOf(row, pick) {
   const view = row.c;
+  // A line of groups: its worst group's measurement, by the group's name.
+  if (view.groups) {
+    const group = view.groups[view.worstGroup];
+    const cell = group ? group.cell : null;
+    if (!measured(cell))
+      return {
+        shown: true,
+        cond: group ? group.name : "",
+        short: group ? group.name : "",
+        frac: "",
+        value: cell
+          ? "✕ " + (cell.e || NONE)
+          : "No group of this line was measured " + STAGES[R.stage] + ".",
+        margin: "",
+        bad: !!cell,
+        other: "",
+      };
+    return {
+      shown: true,
+      cond: group.name,
+      short: group.name,
+      value: valueText(row, cell, view.unit),
+      margin: (cell.ok ? "" : "✕ ") + cell.mt,
+      frac: fraction(cell) || "",
+      bad: !cell.ok,
+      other: "",
+    };
+  }
   const cell = view.cells[pick];
   // A line of no condition that the report holds: a sentence that says
   // so, as there is no value to read.

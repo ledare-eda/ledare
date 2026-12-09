@@ -20,6 +20,7 @@ import {
   rows,
   stageHasError,
   unsimulatedOf,
+  worstCellOf,
 } from "./model.mjs";
 import { R, memo, unwatched } from "./state.mjs";
 
@@ -222,12 +223,17 @@ function header(all) {
   for (const row of checked)
     if (
       row.c.line.rg === 2 &&
-      row.c.worst >= 0 &&
+      worstCellOf(row.c) &&
       (!tightest || rankOf(row) < rankOf(tightest))
     )
       tightest = row;
+  // A line's worst cell, a condition's or its worst group's, and where.
+  const tightAt = (row) =>
+    row.c.groups
+      ? row.c.groups[row.c.worstGroup].name
+      : conditionName(row.test, row.c.worst);
   const tightText = (row) => {
-    const cell = row.c.cells[row.c.worst];
+    const cell = worstCellOf(row.c);
     return decibels(cell)
       ? cell.mt + " (" + decibels(cell) + ")"
       : cell.rt || cell.mt;
@@ -244,7 +250,7 @@ function header(all) {
           " " +
           tightText(tightest) +
           " at " +
-          conditionName(tightest.test, tightest.c.worst)
+          tightAt(tightest)
         : ""),
     tightest,
   ];
@@ -461,7 +467,7 @@ export function tableTextOf(row) {
   if (tableTexts.has(row)) return tableTexts.get(row);
   const { c: view } = row;
   const limitView = view || row.o;
-  const worst = view && view.worst >= 0 ? view.cells[view.worst] : null;
+  const worst = worstCellOf(view);
   const measured =
     worst && !view.mixed && (view.status === "pass" || view.status === "fail");
   const quantity =

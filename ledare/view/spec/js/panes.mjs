@@ -12,6 +12,7 @@ import { fillSlots, letGo } from "./embedded.mjs";
 import {
   NO_READOUT,
   chosenRow,
+  groupsText,
   leftToLayout,
   leftToLayoutWords,
   pickOf,
@@ -69,10 +70,17 @@ export function saidOf() {
             ".",
       };
     const pick = pickOf(row);
-    // A line of no condition: its readout's sentence alone.
+    // A line of no condition: its readout's sentence alone; of a line of
+    // groups of its test's conditions, beneath it what it reduces and each
+    // group, a place of its own.
     if (!view.cells.length) {
       const readout = readoutOf(row, pick);
-      return { ...none, readout, full: readout.value };
+      return {
+        ...none,
+        readout,
+        full: readout.value,
+        repeats: view.groups ? groupsText(row) : "",
+      };
     }
     const said = remarks(row, pick);
     return {

@@ -110,31 +110,40 @@ fn group_case_name(class: &str, test: &str, label: &str, index: usize) -> String
 }
 
 /// A test's cases: of each condition, where an expectation reads no
-/// reduction over conditions, and of each group of each that does, the
-/// axes that it keeps, its value's and its bounds', and its groups' test's
-/// conditions, by their indices; and its conditions' points.
-struct Cases<'t> {
-    at_conditions: bool,
-    grouped: Vec<GroupedCases<'t>>,
-    points: Option<Points>,
+/// reduction over conditions, and of each group of each that does; and its
+/// conditions' points. The verification view reads them, the groups that
+/// the report's cases are of.
+pub struct Cases<'t> {
+    pub at_conditions: bool,
+    pub grouped: Vec<GroupedCases<'t>>,
+    pub points: Option<Points>,
 }
 
-/// An expectation that reads a reduction over conditions, the axes that it
-/// keeps, and each of its groups' conditions, by their indices.
-type GroupedCases<'t> = (&'t Expectation, Vec<String>, Vec<Vec<usize>>);
+/// An expectation that reads a reduction over conditions: its index among
+/// its test's, the axes that it keeps, its value's and its bounds', those
+/// that its reductions collapse, each in the test's axes' order, and each
+/// of its groups' test's conditions, by their indices, in their order.
+pub struct GroupedCases<'t> {
+    pub expectation: &'t Expectation,
+    pub index: usize,
+    pub kept: Vec<String>,
+    pub collapsed: Vec<String>,
+    pub groups: Vec<Vec<usize>>,
+}
 
 /// `test`'s cases, of its resolved `conditions`, of `expanded`, the
 /// spec's `formulas`.
-fn cases<'t>(
+pub fn cases<'t>(
     test: &'t Test,
     conditions: &[crate::conditions::Condition],
     expanded: &spec_format::Expanded,
     formulas: &Formulas,
 ) -> Result<Cases<'t>, String> {
-    let grouped: Vec<&Expectation> = test
+    let grouped: Vec<(usize, &Expectation)> = test
         .expectations
         .iter()
-        .filter(|found| axes::reads_over_conditions(test, found))
+        .enumerate()
+        .filter(|(_, found)| axes::reads_over_conditions(test, found))
         .collect();
     let at_conditions = grouped.len() < test.expectations.len();
     if grouped.is_empty() {
@@ -152,23 +161,33 @@ fn cases<'t>(
         test,
         derived: &reaches,
     };
-    let kept: Vec<Vec<String>> = grouped
-        .iter()
-        .map(|found| {
-            let varies = scope.expectation(found).varies;
-            test_axes
-                .axes
-                .iter()
-                .filter(|axis| varies.contains(*axis))
+    let ordered = |of: &std::collections::BTreeSet<String>| -> Vec<String> {
+        let mut found: Vec<String> = test_axes
+            .axes
+            .iter()
+            .filter(|axis| of.contains(*axis))
+            .cloned()
+            .collect();
+        found.extend(
+            of.iter()
+                .filter(|axis| !found.contains(axis))
                 .cloned()
-                .collect()
+                .collect::<Vec<_>>(),
+        );
+        found
+    };
+    let reached: Vec<(Vec<String>, Vec<String>)> = grouped
+        .iter()
+        .map(|(_, found)| {
+            let reach = scope.expectation(found);
+            (ordered(&reach.varies), ordered(&reach.collapsed))
         })
         .collect();
     let points = Points::of(test_axes, conditions)?;
     let grouped = grouped
         .into_iter()
-        .zip(kept)
-        .map(|(found, kept)| {
+        .zip(reached)
+        .map(|((index, expectation), (kept, collapsed))| {
             let groups = points
                 .groups(&[], &kept)
                 .into_iter()
@@ -180,7 +199,13 @@ fn cases<'t>(
                         .collect()
                 })
                 .collect();
-            (found, kept, groups)
+            GroupedCases {
+                expectation,
+                index,
+                kept,
+                collapsed,
+                groups,
+            }
         })
         .collect();
     Ok(Cases {
@@ -239,8 +264,8 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
         let mut found = cases(test, &effective.full_conditions, &expanded, &formulas)?;
         // Of a check that runs a subset of the test's conditions, the groups
         // that it runs, each whole, as the plan holds them.
-        for (_, _, groups) in &mut found.grouped {
-            groups.retain(|members| {
+        for case in &mut found.grouped {
+            case.groups.retain(|members| {
                 members
                     .iter()
                     .all(|member| effective.run_indices.contains(member))
@@ -259,10 +284,11 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
                     .map(|&index| case_name(class, &test.name, index)),
             );
         }
-        for (expectation, _, groups) in &found.grouped {
+        for case in &found.grouped {
             names.extend(
-                (0..groups.len())
-                    .map(|index| group_case_name(class, &test.name, &expectation.label, index)),
+                (0..case.groups.len()).map(|index| {
+                    group_case_name(class, &test.name, &case.expectation.label, index)
+                }),
             );
         }
     }
@@ -345,15 +371,11 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
             vdds: &vdds,
             points,
         };
-        for (expectation, kept, groups) in &found.grouped {
+        for case in &found.grouped {
             // Its position among the test's expectations, which its groups'
             // records name it by.
-            let index = test
-                .expectations
-                .iter()
-                .position(|stated| std::ptr::eq(stated, *expectation))
-                .unwrap_or_default();
-            for members in groups {
+            let (expectation, kept, index) = (case.expectation, &case.kept, case.index);
+            for members in &case.groups {
                 position += 1;
                 if !dealt.contains(&(position - 1)) {
                     continue;

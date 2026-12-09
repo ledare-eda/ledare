@@ -44,7 +44,7 @@ fn after_layout_the_page_holds_each_checks_lines_and_cells() {
     assert!(page.contains(",\"the solver didn't converge\"]]"));
     let text = summary::render(&view);
     assert!(text.contains(
-        "Results after layout, extracted (amp_0_extracted): 0 of 1 expectations pass; 4 not checked"
+        "Results after layout, extracted (amp_0_extracted): 0 of 2 expectations pass; 3 not checked"
     ));
     assert!(text.contains("      gain [dB]: 33.5 !29 32 -"));
 }

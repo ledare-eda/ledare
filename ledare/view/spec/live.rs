@@ -208,7 +208,7 @@ fn line_row() -> Markup {
             x-bind:data-line="item.key" x-bind:aria-expanded="String(item.key === sel)" {
             td.chev {
                 button.disc type="button" x-bind:aria-expanded="String(item.key === sel)"
-                    x-bind:aria-label="item.key" x-bind:tabindex="rowTabIndex(item.key)" {
+                    x-bind:aria-label="rowName(item)" x-bind:tabindex="rowTabIndex(item.key)" {
                 // A chevron of two smooth strokes, centred in its 7 px
                 // square, so that a quarter turn keeps it in place.
                 svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" {
@@ -491,20 +491,41 @@ fn rest() -> Markup {
     }
 }
 
+/// A line's row of the fallback: its test and label, its limit, its worst
+/// value, margin and their unit; why its test is unsimulated or left to
+/// layout, which its value's title and its test's heading say; of a line of
+/// groups, a group that erred, its name and why, its value's title in its
+/// place, and where its worst is, its worst group's name.
+struct FallbackRow {
+    test: String,
+    label: String,
+    limit: String,
+    worst: String,
+    margin: String,
+    unit: String,
+    why: Option<String>,
+    erred: Option<String>,
+    group: Option<String>,
+}
+
 /// What a host without Alpine shows: the lines and their limits, of the
 /// check after layout where the view has it, else before it, with their
 /// worst values and margins, under their tests; and that the view needs
 /// its host to provide Alpine.
 pub fn fallback(view: &BenchView) -> Markup {
     let check = view.extracted.as_option().or(view.schematic.as_option());
-    let mut rows = Vec::new();
+    let mut rows: Vec<FallbackRow> = Vec::new();
     match check {
         Some(results) => {
             for line in &results.lines {
-                let worst = usize::try_from(line.worst)
-                    .ok()
-                    .and_then(|w| line.cells.get(w))
-                    .filter(|c| c.measured);
+                // A condition's worst cell, or of a line of groups its
+                // worst group's, with the group's name.
+                let found = crate::results::worst_of(line).filter(|(c, _)| c.measured);
+                let worst = found.map(|(cell, _)| cell);
+                let worst_group = found.and_then(|(_, name)| name).map(str::to_owned);
+                // Of a line of groups, each group that erred, which errs it
+                // as its row, the summary and the ranking say.
+                let groups_erred = crate::results::erred_groups(line);
                 // The unit in its own column, of a measured line or one whose
                 // limit is its expectation's own (results.rs,
                 // `stated_limit`), which reads as a measured line's.
@@ -526,14 +547,11 @@ pub fn fallback(view: &BenchView) -> Markup {
                     };
                     display::text(text)
                 };
-                let erred: Vec<&crate::proto::Problem> = results
-                    .errors
-                    .iter()
-                    .filter(|e| {
-                        e.test == line.test || e.test.strip_prefix("test_") == Some(&line.test)
-                    })
-                    .collect();
+                let erred = crate::results::line_errors(results, line);
                 let (worst_text, worst_tip) = match worst {
+                    _ if !groups_erred.is_empty() || !line.refused.is_empty() => {
+                        ("✕ error".to_string(), None)
+                    }
                     Some(c) => (
                         display::figure(&c.text, if unit.is_empty() { &line.unit } else { "" }),
                         None,
@@ -551,19 +569,38 @@ pub fn fallback(view: &BenchView) -> Markup {
                     }
                     None => (String::new(), None),
                 };
-                rows.push((
-                    line.test.clone(),
-                    line.label.clone(),
-                    line.limit
-                        .split(" to ")
-                        .map(bound)
-                        .collect::<Vec<_>>()
-                        .join(" to "),
-                    worst_text,
-                    worst.map_or(String::new(), |c| bound(&c.margin_text)),
-                    shown_unit,
-                    worst_tip,
-                ));
+                let limit = line
+                    .limit
+                    .split(" to ")
+                    .map(bound)
+                    .collect::<Vec<_>>()
+                    .join(" to ");
+                rows.push(FallbackRow {
+                    test: line.test.clone(),
+                    label: line.label.clone(),
+                    // Of a line of groups whose groups' limits differ, the
+                    // worst group's, said to be that, as the summary says.
+                    limit: if !line.groups.is_empty() && crate::results::limits_differ(line) {
+                        format!("{limit} at the worst group")
+                    } else {
+                        limit
+                    },
+                    worst: worst_text,
+                    margin: worst
+                        .filter(|_| groups_erred.is_empty() && line.refused.is_empty())
+                        .map_or(String::new(), |c| bound(&c.margin_text)),
+                    unit: shown_unit,
+                    why: worst_tip,
+                    erred: (!line.refused.is_empty())
+                        .then(|| line.refused.clone())
+                        .or_else(|| {
+                            groups_erred
+                                .first()
+                                .map(|(name, why)| format!("{name}: {why}"))
+                        }),
+                    group: worst_group
+                        .filter(|_| groups_erred.is_empty() && line.refused.is_empty()),
+                });
             }
         }
         None => {
@@ -575,15 +612,17 @@ pub fn fallback(view: &BenchView) -> Markup {
                         e.members.iter().map(|m| m.label.as_str()).collect()
                     };
                     for label in labels {
-                        rows.push((
-                            test.name.clone(),
-                            label.to_string(),
-                            crate::results_html::expected_limit(e),
-                            String::new(),
-                            String::new(),
-                            String::new(),
-                            None,
-                        ));
+                        rows.push(FallbackRow {
+                            test: test.name.clone(),
+                            label: label.to_string(),
+                            limit: crate::results_html::expected_limit(e),
+                            worst: String::new(),
+                            margin: String::new(),
+                            unit: String::new(),
+                            why: None,
+                            erred: None,
+                            group: None,
+                        });
                     }
                 }
             }
@@ -624,13 +663,14 @@ pub fn fallback(view: &BenchView) -> Markup {
                     @if simulated { th.n { "Worst" } th.n { "Margin" } th aria-label="Unit" {} }
                 } }
                 tbody {
-                    @for (i, (test, label, limit, worst, margin, unit, tip)) in rows.iter().enumerate() {
-                        @if i == 0 || rows[i - 1].0 != *test {
+                    @for (i, row) in rows.iter().enumerate() {
+                        @let test = &row.test;
+                        @if i == 0 || rows[i - 1].test != *test {
                             @let group_unsimulated = if simulated {
                                 rows[i..]
                                     .iter()
-                                    .take_while(|r| r.0 == *test)
-                                    .find_map(|r| r.6.as_deref())
+                                    .take_while(|r| r.test == *test)
+                                    .find_map(|r| r.why.as_deref())
                                     .map(str::to_owned)
                             } else {
                                 crate::fill::test_unsimulated(view, test)
@@ -646,9 +686,19 @@ pub fn fallback(view: &BenchView) -> Markup {
                             }
                         }
                         tr.row {
-                            td.line { (label) }
-                            td { (limit) }
-                            @if simulated { td.n.judged title=[tip.as_deref()] { (worst) } td.n { (margin) } td.unit { (unit) } }
+                            td.line {
+                                (row.label)
+                                // Of a line of groups, where its worst is.
+                                @if let Some(group) = &row.group {
+                                    " " span.dim { "worst at " (group) }
+                                }
+                            }
+                            td { (row.limit) }
+                            @if simulated {
+                                td.n.judged title=[row.erred.as_deref().or(row.why.as_deref())] { (row.worst) }
+                                td.n { (row.margin) }
+                                td.unit { (row.unit) }
+                            }
                         }
                     }
                 }
@@ -717,26 +767,76 @@ fn fallback_child_forms(
 /// disclosure: each bound as written and its value, and the names that it
 /// reads, each with its formula and value, down to requirements,
 /// parameters and the condition; and the PDK's guideline that it holds.
-/// A `template.limits` of one element for each line, by its key.
+/// A `template.limits` of one element for each line, by its row's name
+/// (`data-limit`), or of an expectation whose label another of its test
+/// has by its key alone (`data-limit-of`), apart from the rows' names, as a
+/// key that only the run knows may name a row as an expectation's key is.
 pub fn limits(view: &BenchView) -> Markup {
     html! {
         template.limits {
             @for test in &view.tests {
-                @for e in &test.expectations {
+                @for (k, e) in test.expectations.iter().enumerate() {
                     @if !e.limits.is_empty() || !e.holds.is_empty() {
-                        @let labels: Vec<&str> = if e.members.is_empty() {
-                            vec![e.label.as_str()]
-                        } else {
-                            e.members.iter().map(|m| m.label.as_str()).collect()
-                        };
-                        @for label in labels {
-                            dl.kv data-limit={ (test.name) "/" (label) } { (limit_account(e)) }
+                        @for (name, keyed) in limit_names(view, test, k) {
+                            @let at = crate::select::line_key(&test.name, &name);
+                            @if keyed {
+                                dl.kv data-limit-of=(at) { (limit_account(e)) }
+                            } @else {
+                                dl.kv data-limit=(at) { (limit_account(e)) }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/// The names under which `test`'s expectation at `index` gives its limit's
+/// account, by which the page finds a row's (`js/context.mjs`,
+/// `limitOfRow`), each with whether it is an expectation's key that is no
+/// label, `#` and its position: of an expectation, its key
+/// (`results::expectation_key`), which a row of it, its members' of a
+/// collection that only the run knows too, names it by, its label where no
+/// other expectation of the test has it; of `each({...})`, each member's
+/// row's name, its label, or of a label that several rows have its id, the
+/// lines' (`Line.row`) or of a view without results its row's
+/// (`results_html::bench_rows`).
+fn limit_names(view: &BenchView, test: &proto::Test, index: usize) -> Vec<(String, bool)> {
+    let e = &test.expectations[index];
+    if e.members.is_empty() {
+        let key = crate::results::expectation_key(test, index);
+        let keyed = key != e.label;
+        return vec![(key, keyed)];
+    }
+    let key = crate::results::expectation_key(test, index);
+    let lines: Vec<&proto::Line> = [view.extracted.as_option(), view.schematic.as_option()]
+        .into_iter()
+        .flatten()
+        .flat_map(|r| r.lines.iter())
+        .filter(|l| l.test == test.name && l.expectation == key)
+        .collect();
+    let bench = crate::results_html::bench_rows(test);
+    let mut names: Vec<(String, bool)> = Vec::new();
+    for member in &e.members {
+        let name = lines
+            .iter()
+            .find(|l| l.key.as_deref() == Some(member.key.as_str()))
+            .map(|l| crate::results_html::row_name(l).to_owned())
+            .or_else(|| {
+                bench
+                    .iter()
+                    .find(|row| {
+                        row.expectation == index && row.member.as_deref() == Some(&member.key)
+                    })
+                    .map(|row| row.name.clone())
+            })
+            .unwrap_or_else(|| member.label.clone());
+        if !names.iter().any(|(found, _)| *found == name) {
+            names.push((name, false));
+        }
+    }
+    names
 }
 
 /// An expectation's bounds and guideline, as `limits` shows them.

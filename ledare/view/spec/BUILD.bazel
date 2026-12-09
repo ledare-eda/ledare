@@ -283,6 +283,33 @@ genrule(
     tools = [":samples_fixture"],
 )
 
+# A spec view whose labels hold each of the selectors' delimiters, and
+# what the command line's selectors name in it, for
+# select_parity_test.mjs, which resolves them on the page.
+rust_binary(
+    name = "select_fixture",
+    testonly = True,
+    srcs = ["select_fixture.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":bench_view_library",
+        "@crates//:buffa",
+    ],
+)
+
+genrule(
+    name = "select_fixture_html",
+    testonly = True,
+    outs = [
+        "select_fixture.html",
+        "select_fixture.txt",
+    ],
+    cmd = "$(execpath :select_fixture) " +
+          "--output=$(execpath select_fixture.html) " +
+          "--selectors=$(execpath select_fixture.txt)",
+    tools = [":select_fixture"],
+)
+
 # The tests' own block and measurement type.
 proto_library(
     name = "bench_view_test_proto",
@@ -380,6 +407,7 @@ js_library(
         "fit_test.mjs",
         "model_test.mjs",
         "panes_test.mjs",
+        "select_parity_test.mjs",
         "selectors_test.mjs",
         "state_test.mjs",
         "strip_test.mjs",
@@ -414,6 +442,7 @@ js_library(
             ":bench_view_test_source",
             ":live_markup_html",
             ":samples_fixture_html",
+            ":select_fixture_html",
             ":tab_curve_fixtures_html",
             "//:node_modules/@napi-rs/canvas",
             "//:node_modules/alpinejs",
@@ -443,6 +472,7 @@ js_library(
         "fit_test.mjs",
         "model_test.mjs",
         "panes_test.mjs",
+        "select_parity_test.mjs",
         "selectors_test.mjs",
         "state_test.mjs",
         "strip_test.mjs",

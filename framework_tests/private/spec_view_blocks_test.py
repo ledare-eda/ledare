@@ -87,6 +87,22 @@ class SpecViewBlocksTest(unittest.TestCase):
                     continue
                 test = measurement.test.removeprefix("test_")
                 line = lines[(test, measurement.label)]
+                if measurement.HasField("group"):
+                    # A group's measurement, of a reduction over the test's
+                    # conditions, told by its mark: a place of its own in
+                    # its line, never a condition's cell.
+                    # Its place is found by the group's identity, its own
+                    # conditions by the runner's indices.
+                    places = [
+                        group
+                        for group in line.groups
+                        if list(group.indices) == list(measurement.group.conditions)
+                    ]
+                    self.assertEqual(len(places), 1, f"{test}/{measurement.label}")
+                    self.assertEqual(places[0].cell.margin, measurement.margin)
+                    self.assertEqual(places[0].cell.passed, measurement.passed)
+                    self.assertFalse(line.cells, f"{test}/{measurement.label}")
+                    continue
                 found = [
                     i
                     for i, c in enumerate(conditions[test])
@@ -121,8 +137,18 @@ class SpecViewBlocksTest(unittest.TestCase):
                 key = (summary.test.removeprefix("test_"), summary.label)
                 line = lines[key]
                 self.assertEqual(line.passed, summary.passed)
-                self.assertEqual(line.cells[line.worst].margin, summary.worst.margin)
-                self.assertEqual(page_lines[key]["w"], line.worst)
+                if summary.worst.HasField("group"):
+                    # Its worst, a group's place.
+                    self.assertEqual(
+                        line.groups[line.worst_group].cell.margin,
+                        summary.worst.margin,
+                    )
+                    self.assertEqual(page_lines[key]["wg"], line.worst_group)
+                else:
+                    self.assertEqual(
+                        line.cells[line.worst].margin, summary.worst.margin
+                    )
+                    self.assertEqual(page_lines[key]["w"], line.worst)
                 self.assertEqual(page_lines[key]["p"], int(summary.passed))
         measured = sum(c.measured for line in results.lines for c in line.cells)
         self.assertEqual(seen, measured)

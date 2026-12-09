@@ -4116,21 +4116,22 @@ own nothing, which the error's message names; the datasheet counts a group's
 evaluations as groups, "5 groups", and says what its worst is in a sentence of
 its legend where a row is a group's, and a sweep's table in a sentence of its
 legend where a column is, "'!n': fails at n groups", so that a table of none
-keeps its bytes; the spec test's summary counts them as groups, "over 1 group",
-beside its line of an `after_layout` subset's conditions, and its diagnostics
-too, "falls short at 1 of 3 group(s)", "meets its limit at all its 3 group(s)",
-whose words of a label of conditions keep their bytes. A label's evaluations are
-of one kind, at each of its test's conditions or at groups of them: the checker
-refuses a label that an expectation held at conditions and one held at groups
-share, at the later, and keeps one that two of one kind share, so that a label's
-count is of one noun and its line in the view of one kind; of `each(...)` it
-holds each label that its keys give where they are known before a run, the keys
-of a dict that it writes or of a dict by key that it reads, whose keys are the
-collection's (`labels_known`), and of keys that only the measurements know the
-run refuses a label of two kinds before it summarizes it, its test's error and
-no summary, as it refuses one of two units (`summaries::unit_problems`), in
-every shard's report and every merge's. A refusal of either, whose line is its
-label's, records the label, and of one expectation held at groups alone that
+keeps its bytes; the spec test's summary counts them as groups, in its words of
+what it reduces, "at each corner (1 group): ...", beside its line of an
+`after_layout` subset's conditions, and its diagnostics too, "falls short at 1
+of 3 group(s)", "meets its limit at all its 3 group(s)", whose words of a label
+of conditions keep their bytes. A label's evaluations are of one kind, at each
+of its test's conditions or at groups of them: the checker refuses a label that
+an expectation held at conditions and one held at groups share, at the later,
+and keeps one that two of one kind share, so that a label's count is of one noun
+and its line in the view of one kind; of `each(...)` it holds each label that
+its keys give where they are known before a run, the keys of a dict that it
+writes or of a dict by key that it reads, whose keys are the collection's
+(`labels_known`), and of keys that only the measurements know the run refuses a
+label of two kinds before it summarizes it, its test's error and no summary, as
+it refuses one of two units (`summaries::unit_problems`), in every shard's
+report and every merge's. A refusal of either, whose line is its label's,
+records the label, and of one expectation held at groups alone that
 expectation's position (`TestError.label`, `TestError.expectation`), and is made
 again of a merge's measurements, keyed by test and label, its units in their
 sorted order, so that shards that each refused it, merged in any order, say it
@@ -5431,12 +5432,16 @@ compiled to binary by binary_proto's compiler of `ledare.SpecReport` and merged
 as the check's test merges them (the reading crate's `merges`); a cell is the
 measurement of its test's condition, the condition's index the runner's, by
 which a call is named, so that what the call returned, decoded by the types'
-descriptors, stands beside it; what the results rest on is in the words of the
-spec test and the tables (`words`). Each line is drawn on its own scale, as a
-designer reads a corner sweep against its limit, and the table puts the tightest
-line first by one rule in Rust that its header and the summary's "Tightest" read
-too (results.rs, `tightest_first`): the report's relative margin; of a margin in
-dB, which the report gives none of, the ratio that it stands for less 1, as the
+descriptors, stands beside it; a group's measurement of a reduction over the
+test's conditions, told by its mark (`Measurement.group`) before any joins a
+condition, has a place of its own in its line, which then has no condition's
+cell ("A line of an expectation held at groups of its test's conditions is its
+groups, ..."); what the results rest on is in the words of the spec test and the
+tables (`words`). Each line is drawn on its own scale, as a designer reads a
+corner sweep against its limit, and the table puts the tightest line first by
+one rule in Rust that its header and the summary's "Tightest" read too
+(results.rs, `tightest_first`): the report's relative margin; of a margin in dB,
+which the report gives none of, the ratio that it stands for less 1, as the
 quantities' library converts a level of the judged field's dimension (20 log10
 of V/V, 10 log10 of W/W), which the page writes beside other lines' percentages
 as "≈ +6.7%", the margin itself still in dB; a line with neither after those
@@ -5664,6 +5669,164 @@ while rarely being needed beside type figures), while `--fragment`,
 `--saved-curves`, and `--all-curves` combine freely on the `bench_view` command
 line. _Rejected:_ adding extra pages as outputs of `LedareBenchView` (would run
 them even when only the default standalone page is requested).
+
+**A line of an expectation held at groups of its test's conditions is its
+groups, each a place of its own, its identity, its measurement's cell and the
+conditions whose calls its members read; its worst is a group's; and the view,
+as the spec test's summary, says what it reduces back in words
+(proposals/spec_reductions.md, step 5).** A line's cells are indexed by its
+test's conditions and its worst found by a condition, so a group, which no
+condition is, has none of them: the view tells a group's measurement by its mark
+before it joins a condition (results.rs), so that the view's action, which fails
+on a measurement of none of its test's conditions, takes it, and gives the line
+`Line.groups` (`GroupCell`, bench_view.proto), of each expectation that it is
+of, every group that the runner plans for it (`spec_runner::report::cases`, the
+runner's own), its own place, its expectations those that its records name
+(`Group.expectation`), and of the spec the one whose label, or member's, it is,
+which a line of no measurement has alone, never a label's words matched to an
+expectation, as a label is no expectation's identity, several sharing one as two
+bounds of one spread may, so that the line keeps every grouped evaluation of
+each and the report's worst and verdict, its worst group the one that the
+summary's worst's expectation and conditions name, of a check that runs an
+`after_layout` subset those that it runs whole, as the runner's post-layout
+cases are, in their order, each its name, as its record says it
+(`describe_group_condition`), "ss, vdd 1.98 V, over temperature", "over input",
+its cell, ranked among the groups by the report's own order, or of a group that
+no measurement is of why, its expectation's error at the group, by the
+expectation and the group that the error records (`TestError.expectation`,
+`TestError.group_conditions`), never another expectation's at the same
+condition, else no measurement, which is missing, as a condition's cell is, an
+error of a checked line alone and of a check that left its test out or of an
+unsimulated one none, so that a group whose call failed shows with its
+diagnostic though no group measured, the page's indices of the test's conditions
+whose calls its group and its reductions' members read, directly or through
+earlier reductions (`ConditionMember.conditions`), which link it to the
+conditions' calls, and its identity, its own conditions by the runner's indices
+(`GroupCell.indices`, `Group.conditions`), by which a measurement is of it; and
+`Line.worst_group`, the summary's worst's group, set of a line of groups alone,
+so that every other line's data keeps its bytes; its condition's cells left
+empty and `worst` none, which no group's condition, as of a collapsed passive
+corner at the typical one's, sets. The page's data (results_html.rs) gives a
+line of groups its groups, `gr`, each its name, its conditions and its cell as a
+condition's is written, its worst group, `wg`, and what it reduces, `rd`, and no
+other line any of them, so that every view of no such line keeps its bytes; the
+page (js/model.mjs) reads a line of groups as no condition's cells, its `worst`
+none and its worst group apart, so that what draws a line by its conditions
+draws none of it, while its row, its readout and its limit read its worst group,
+a two-sided limit that differs by group "by group", its strip draws a dot a
+group, of no id, which says itself on hover and chooses nothing, and its pane
+says what it reduces and each group, its value, its margin and the conditions of
+the calls that it reads, or of an expectation that reads no measure, as a
+reduction of `condition().temperature` reads no call, the conditions that it
+reads; a group that erred errs its line, with its name and why, in its row, the
+text summary, the page's fallback and the tightness ranking alike, though no
+group measured (results.rs, `erred_groups`), and the summary's headline counts a
+line as passing as its own verdict says, so that a line that a group's error or
+its test's errs is no pass there either; and an error that records a label
+(`Problem.label`, the page's data's error's fourth field), a group's or a
+label's that the run refused for its measurements of two kinds, is no line's
+test error (results.rs, `line_errors`): a group's stands in its own group's cell
+alone, and in no condition's cell, as a group's condition, as of a collapsed
+passive corner, may read as one of the test's, and a refused label's errs its
+own line alone (`Line.refused`), as its verdict in its row, the summary, the
+fallback, the ranking and the headline. A row's identity is the expectation that
+it is of, by its position, and of `each(...)` its key, everywhere, and a label
+serves display alone: its rows are built of the report's labels each with the
+expectations that it is of, of a group's measurements those that their records
+name (`Group.expectation`, `Group.key`), run-time keys too, and of a measurement
+at a condition the expectation held at each condition whose label, a member's or
+a pattern's with the collection's keys, it is (`owner`), never one held at
+groups, which is a row's by its records alone; a row of the report's label has
+its summary and its measurements at conditions, and an expectation that no row
+is of has its placeholder, of one held at groups that erred a row of each of its
+declared keys, or of the collection's keys where the view has them and they are
+any, else its template's, which its errors err, of none of another row's
+measurements. A row whose label another row of its test has, in either check, or
+whose label's rows in the two checks are of different expectations, has an id
+(`Line.row`, the page's `r`), of its expectations' positions and keys, so that
+one row has one id in both checks, by which their lines pair (`same_row`), and
+two rows of one label never pair, begun with more `#`s than any of the test's
+lines' labels begins with (`id_prefix`), as a key that only the run knows may
+begin one with `#`; and an expectation whose label another of its test has a key
+of its position (`Line.expectation`, the page's expectations' key, its label to
+show, `lb`), and a row of a view without results whose label another has an id
+of its position (`bench_rows`), each begun with `#`, which no label holds ("An
+expectation's label is ASCII letters, ..."), so that no label is one; the server
+alone makes a row's identity, which everything else reads: a line carries its
+row's id (`Line.row`, the page's `r`), and of a view without results, where its
+expectations' keys in a map's order would say other names or another order, the
+page's data lists the rows, their names and order (`bench_rows`, the page's
+`br`); the page's rows, lookups, pairing and selection, the command line's
+selectors, `@worst` too, and a row's limit account, named by its row's name or
+its expectation's key and found so, a row's name first (`limit_names`,
+`limitOfRow`), name a row by its id, else its label (`rowKey`, `row_name`), and
+none computes an id of its own; an expectation's key that is no label, `#` and
+its position, names its limit's account apart from the rows' names
+(`data-limit-of`, `data-limit`), as a key that only the run knows may name a row
+`#0`, and a key that is its label names its own row's; a measurement's readers'
+links, of a test whose expectations share a label or some of whose rows have
+ids, or of which one reads the measure in its limit alone
+(`Expectation.limit_only`), a link that no view made before, name each reading
+expectation's first row that reads the measure, a member of `each(...)` reading
+its own measures, of the checks' rows with their owners as the server made them,
+else its first row that the checks hold, else its bench row (`Reader.rows`,
+`reader_rows`), as its label names no one row, and of any other test its label,
+which names its row, or of a template none, as before; an expectation reads, and
+so a measurement's reader links, each measure that its value, its entries or its
+limit's bounds read, through derived values too, each member of `each(...)` its
+own value's and its limit's (`Expectation.measures`), as a floor of a spread
+derived from a measure reads the measure; a row's disclosure says its test and
+its label, never its id. No label holds a selector's delimiters, but a key that
+only the run knows, of a result's map or a repeated named message's name, may
+put any character in a row's name, so a row's name in a selector or a key writes
+percent-encoded, as `encodeURIComponent` does, each `%`, `/`, `@` and `:` of it
+and each whitespace or control character, which a selector's ends are trimmed of
+(`escape`, `escapeName`); a test's, a measurement's and a fixture's names are
+the format's, written as they are. A selector is trimmed as the script's
+`trim()` trims, split at its delimiters as written, a leading `#`, its prefix's
+`:`, its line's `/` and its condition's `@`, then its row's name and its
+condition percent-decoded as `decodeURIComponent` does, a malformed part as
+written; a condition is its index, digits alone, or words split at `,`, trimmed
+and in small letters, a temperature a number (digits, signed, a point and an
+exponent, and nothing else) and `°c`, `c`, `°` or nothing after it, a supply's
+scale a number and `x`; alike on the command line and the page
+(`select::resolve`, `selectors.mjs` `resolve`, tested on one view's selectors in
+both, `select_parity_test.mjs`). *Rejected:* decoding a selector whole before
+splitting it, as the page did, as a key's `@` then reads as a condition; an
+escape of every name, which the label rule made needless. A row that erred, at a
+condition or at a group, is checked and failed, in its verdict and in the
+headline, as the page shows it; and every refusal of a label, of two units or of
+two kinds, errs the report's row of its label alone. Labels serve display, the
+report's own key of a summary and its measurements, and a line of conditions'
+identity, `owner`'s. What a line of several expectations reduces is said of each
+grouping by its own count, or of several "several groupings: ...", in the view
+and in the spec test's summary alike, each as its expectation's records say it.
+The text summary, the page's fallback and the tightness ranking read a line of
+groups' worst group's cell and name by the same rule as a condition's
+(results.rs, `worst_of`, `line_cells`), the fallback the worst group's name
+beside the line's, a limit that differs by group the worst group's, said to be
+that, "limit by group, ≤ 5.94 uA at the worst", and a line of groups is judged
+by margin where its groups' measurements record no relative margin, as a line of
+conditions is by its conditions'. What it reduces is said back in words
+(reading::words, `describe_group`), by its group's record: the axes that it
+keeps and its groups' count, "at each corner and supply (15 groups)", "of the
+whole test (1 group)", then each reduction that the expectation reads itself,
+those that no member reads, "spread, the peak-to-peak over 3 points of
+temperature", and of a reduction of earlier reductions the earlier one of its
+first member, one level, "widest, the greatest over 2 points of corner, of
+spread, the peak-to-peak over 2 points of supply"; the view counts the groups
+that the runner plans, and the spec test's summary, which reads the report
+alone, those that it measured, each in place of its conditions' count. An
+expectation's value as the view writes it keeps a reduction's `over` and `per`.
+framework_tests' spec_view_blocks_test holds a group's measurement to the place
+of its line's groups of its identity and its summary's worst to the line's worst
+group. *Rejected:* a group's value in each of its conditions' cells (a reader
+would take a condition's cell for the group's, as the proposal's "What a report
+keeps" refuses, and the report's order would rank a group once a condition); a
+line's cells indexed by its groups (what draws a line by its conditions, its
+grid, its strip and its values across them, would name a group by a condition);
+the argument's expression in the words (the report records the reduction and its
+derived value's name, not the expression, and the line's claim writes it).
 
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it

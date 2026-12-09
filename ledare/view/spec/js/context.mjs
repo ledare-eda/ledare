@@ -13,6 +13,31 @@ import {
   findMountHost,
 } from "../../common/js/shadow.mjs";
 
+// A row's name as a selector and a key write it: each of its characters
+// that a selector reads otherwise, its delimiters `/`, `@` and `:`, the
+// escape's `%`, and whitespace and control characters, which a selector's
+// ends are trimmed of, percent-encoded as `encodeURIComponent` writes it.
+// A label holds none of them, but a key that only the run knows, which
+// `{}` expands, may (select.rs, `escape`).
+export const escapeName = (name) =>
+  String(name).replace(/[%/@:\s\p{Cc}]/gu, (c) => encodeURIComponent(c));
+// A row's name or a condition of a selector, percent-decoded, or as
+// written where it is no percent-encoding of UTF-8 text (select.rs,
+// `unescape`).
+export function unescapeName(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+// The key of the row `name` of `test`, its name escaped (select.rs,
+// `line_key`).
+export const keyOf = (test, name) => test + "/" + escapeName(name);
+// A line's row's key, of its test and its row's name: its row id where a
+// label is several rows' (`r`, results.rs `assign_rows`), else its label.
+export const rowKey = (line) => keyOf(line.t, line.r || line.l);
+
 export const SVG_NS = "http://www.w3.org/2000/svg";
 export const CORNERS = ["tt", "ff", "ss", "fs", "sf"];
 export const STAGES = { s: "before layout", x: "after layout" };
@@ -60,13 +85,29 @@ export function setResults(el) {
 }
 // Each measurement's account, which "How it is measured" shows.
 export const cards = sr && sr.querySelector(".shell > template.cards");
-// Where each line's limit comes from, by the line's key (live.rs,
-// `limits`).
+// Where each line's limit comes from (live.rs, `limits`): by a row's
+// key (`data-limit`), or by an expectation's key that is no label
+// (`data-limit-of`), apart, as a key that only the run knows may name a
+// row as such an expectation's key is.
 const limits = sr && sr.querySelector(".shell > template.limits");
-export const limitOfLine = (key) =>
+const limitBy = (field, key) =>
   (limits &&
-    Array.from(limits.content.children).find((c) => c.dataset.limit === key)) ||
+    Array.from(limits.content.children).find(
+      (c) => c.dataset[field] === key,
+    )) ||
   null;
+export const limitOfLine = (key) => limitBy("limit", key);
+// A row's account of its limit, as the server names it (live.rs,
+// `limit_names`): by its row's key, its own, or by its expectation's key,
+// which every row of it, of a collection's keys too, has: `#` and its
+// position apart, else its label, which names its own row's account.
+export const limitOfRow = (row) => {
+  if (!row) return null;
+  const own = limitOfLine(row.key);
+  if (own || !row.ekey) return own;
+  const expectation = keyOf(row.test, row.ekey);
+  return limitBy("limitOf", expectation) || limitOfLine(expectation);
+};
 // The fixtures' views, of which the schematic view's script places
 // copies (schematic_view.js, `place`).
 const fixtureViews = root && root.querySelector(":scope > .schematic-views");
@@ -135,11 +176,11 @@ export function listen(type, handler) {
 }
 export const stages = ["s", "x"].filter((k) => data.results[k]);
 
-// The line of `check` of the key `test/label`.
+// The line of `check` of the row's key `key` (`rowKey`).
 export function lineOf(check, key) {
   const found = data.results[check];
   if (!found) return undefined;
-  return found.lines.find((l) => l.t + "/" + l.l === key);
+  return found.lines.find((l) => rowKey(l) === key);
 }
 
 // The check whose figures a line's worst and `@worst` are: after layout
