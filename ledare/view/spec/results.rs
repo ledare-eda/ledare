@@ -420,23 +420,24 @@ pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
     }
 }
 
-/// Each reader's row names of `view`, of a test whose expectations share a
-/// label (`Reader.rows`): of each expectation that reads its measure, its
-/// first row's name, a line's (`Line.row`) or of a view without results
-/// its row's (`results_html::bench_rows`), so that a link to it selects its
-/// row, as a label names none of several.
-pub(crate) fn reader_rows(view: &mut proto::BenchView) {
-    let lines: Vec<proto::Line> = [view.extracted.as_option(), view.schematic.as_option()]
-        .into_iter()
-        .flatten()
-        .flat_map(|r| r.lines.iter().cloned())
-        .collect();
+/// Each reader's row names of `view` (`Reader.rows`), of a test whose
+/// expectations share a label or some of whose rows have ids, whose labels
+/// name no one row: of each expectation that reads its measure, its first
+/// row that reads it, of the view's checks' rows, `rows` (`assign_rows`),
+/// else its first row that they hold, else of its bench's
+/// (`results_html::bench_rows`), where a member of `each(...)` is a row
+/// and reads its own measures, so that a link to it selects the row that
+/// reads the measure. A link of any other test stays
+/// its expectation's label, which names its row, or of a template none.
+pub(crate) fn reader_rows(view: &mut proto::BenchView, rows: &[NamedRow]) {
     let tests = view.tests.clone();
     for measurement in &mut view.measurements {
         for reader in &mut measurement.readers {
             let Some(test) = tests.iter().find(|t| t.name == reader.test) else {
                 continue;
             };
+            let bench = crate::results_html::bench_rows(test);
+            let lines: Vec<&NamedRow> = rows.iter().filter(|row| row.test == test.name).collect();
             let shared = test.expectations.iter().any(|e| {
                 test.expectations
                     .iter()
@@ -444,27 +445,45 @@ pub(crate) fn reader_rows(view: &mut proto::BenchView) {
                     .count()
                     > 1
             });
-            if !shared {
+            let ids = bench.iter().any(|row| row.name != row.label)
+                || lines.iter().any(|row| row.name != row.label);
+            if !shared && !ids {
                 continue;
             }
-            let bench = crate::results_html::bench_rows(test);
+            // Whether the `at`th expectation's row of member `key` reads
+            // the measure.
+            let reads = |at: usize, key: Option<&str>| {
+                test.expectations.get(at).is_some_and(|e| {
+                    match key.and_then(|key| e.members.iter().find(|m| m.key == key)) {
+                        Some(member) => member.measures.contains(&reader.measure),
+                        None => e.measures.contains(&reader.measure),
+                    }
+                })
+            };
             reader.rows = test
                 .expectations
                 .iter()
                 .enumerate()
                 .filter(|(_, e)| e.measures.contains(&reader.measure))
                 .map(|(k, e)| {
+                    let of = |row: &&&NamedRow, reading: bool| {
+                        row.owners
+                            .iter()
+                            .any(|(at, key)| *at == k && (!reading || reads(k, key.as_deref())))
+                    };
+                    // Of an expectation none of whose rows that the checks
+                    // hold reads it, its first row that they hold.
                     lines
                         .iter()
-                        .find(|l| {
-                            l.test == test.name
-                                && expectation_index(test, &l.expectation) == Some(k)
-                        })
-                        .map(|l| crate::results_html::row_name(l).to_owned())
+                        .find(|row| of(row, true))
+                        .or_else(|| lines.iter().find(|row| of(row, false)))
+                        .map(|row| row.name.clone())
                         .or_else(|| {
                             bench
                                 .iter()
-                                .find(|row| row.expectation == k)
+                                .find(|row| {
+                                    row.expectation == k && row.measures.contains(&reader.measure)
+                                })
                                 .map(|row| row.name.clone())
                         })
                         .unwrap_or_else(|| e.label.clone())
@@ -481,17 +500,63 @@ pub(crate) fn same_row(a: &proto::Line, b: &proto::Line) -> bool {
     a.test == b.test && a.label == b.label && a.row == b.row
 }
 
+/// The expectations that a row id's body names (`results`, `Line.row`):
+/// each's position, and of `each(...)` its key, its length first; none of
+/// `?`, a row of no expectation.
+fn owners_of_body(body: &str) -> Owners {
+    let mut found: Owners = Vec::new();
+    let mut rest = body;
+    while !rest.is_empty() && rest != "?" {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let Ok(at) = rest[..digits].parse::<usize>() else {
+            break;
+        };
+        rest = &rest[digits..];
+        let mut key = None;
+        if let Some(after) = rest.strip_prefix('.') {
+            let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+            let Ok(len) = after[..digits].parse::<usize>() else {
+                break;
+            };
+            let after = &after[digits..];
+            let Some(text) = after.strip_prefix('.').and_then(|t| t.get(..len)) else {
+                break;
+            };
+            key = Some(text.to_owned());
+            rest = &after[1 + len..];
+        }
+        found.push((at, key));
+        rest = rest.strip_prefix(',').unwrap_or(rest);
+    }
+    found
+}
+
+/// A row of a view's checks (`assign_rows`).
+pub(crate) struct NamedRow {
+    test: String,
+    /// Its name (`results_html::row_name`), its label but of a row with an
+    /// id.
+    name: String,
+    label: String,
+    /// The expectations that it is of.
+    owners: Owners,
+}
+
 /// Each line's row id of `before` and `after`, the two checks' results of
 /// `tests`: of a line whose label another line of its test has, in either
-/// check, the id of the expectations that it is of, which `results` left in
-/// it, begun with a prefix that no label of the test begins with
-/// (`id_prefix`), so that one row has one id in both checks and no label is
-/// one; of any other line none, so that its row is its label, as before.
+/// check, or whose label's lines across the two checks are of different
+/// expectations, the id of the expectations that it is of, which `results`
+/// left in it, begun with a prefix that no label of the test begins with
+/// (`id_prefix`), so that one row has one id in both checks, two rows of
+/// one label are never paired, and no label is one; of any other line
+/// none, so that its row is its label, as before. Returns each row once,
+/// the extracted check's first.
 pub(crate) fn assign_rows(
     tests: &[proto::Test],
     mut before: Option<&mut proto::Results>,
     mut after: Option<&mut proto::Results>,
-) {
+) -> Vec<NamedRow> {
+    let mut named: Vec<NamedRow> = Vec::new();
     for test in tests {
         let mut labels: Vec<String> = test
             .expectations
@@ -501,6 +566,7 @@ pub(crate) fn assign_rows(
             })
             .collect();
         let mut shared: BTreeSet<String> = BTreeSet::new();
+        let mut bodies: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for results in [before.as_deref(), after.as_deref()].into_iter().flatten() {
             let mut seen: BTreeSet<&str> = BTreeSet::new();
             for line in results.lines.iter().filter(|l| l.test == test.name) {
@@ -508,22 +574,48 @@ pub(crate) fn assign_rows(
                 if !seen.insert(line.label.as_str()) {
                     shared.insert(line.label.clone());
                 }
+                bodies
+                    .entry(line.label.clone())
+                    .or_default()
+                    .insert(line.row.clone());
             }
         }
+        // A label of lines of other expectations in the two checks.
+        shared.extend(
+            bodies
+                .into_iter()
+                .filter(|(_, of)| of.len() > 1)
+                .map(|(label, _)| label),
+        );
         let prefix = id_prefix(labels.iter().map(String::as_str));
-        for results in [before.as_deref_mut(), after.as_deref_mut()]
+        // The extracted check's rows first, as the page lists them.
+        for results in [after.as_deref_mut(), before.as_deref_mut()]
             .into_iter()
             .flatten()
         {
             for line in results.lines.iter_mut().filter(|l| l.test == test.name) {
+                let owners = owners_of_body(&line.row);
                 line.row = if shared.contains(&line.label) {
                     format!("{prefix}{}", line.row)
                 } else {
                     String::new()
                 };
+                let name = crate::results_html::row_name(line).to_owned();
+                if !named
+                    .iter()
+                    .any(|row| row.test == line.test && row.name == name)
+                {
+                    named.push(NamedRow {
+                        test: line.test.clone(),
+                        name,
+                        label: line.label.clone(),
+                        owners,
+                    });
+                }
             }
         }
     }
+    named
 }
 
 /// The index of `test`'s expectation whose key is `key`

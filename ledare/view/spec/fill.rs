@@ -330,12 +330,12 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     }
     // Each row's id, of a label that several rows of a test have
     // (`results::assign_rows`).
-    crate::results::assign_rows(
+    let rows = crate::results::assign_rows(
         &view.tests,
         view.schematic.as_option_mut(),
         view.extracted.as_option_mut(),
     );
-    crate::results::reader_rows(&mut view);
+    crate::results::reader_rows(&mut view, &rows);
     // A line that one check holds nothing of, its limit the spec's, in the
     // unit of its line in the other check (`results::align_stated`).
     if let (Some(before), Some(after)) = (

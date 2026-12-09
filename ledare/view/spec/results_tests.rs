@@ -6203,6 +6203,178 @@ mod groups {
         );
     }
 
+    /// The tests' spec with `response`'s expectations `expect`, beside its
+    /// gain, measured from `bench().unread` as `alternate`, and of `spread`
+    /// the spread of the gain over temperature at each corner.
+    fn two_measures(spread: bool, expect: &str) -> &'static str {
+        let derived = if spread {
+            "            derived = [spread := peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\")],\n"
+        } else {
+            ""
+        };
+        Box::leak(
+            spec("", expect)
+                .replace(
+                    "            measures = [gain := bench().gain],\n",
+                    &format!("            measures = [gain := bench().gain, alternate := bench().unread],\n{derived}"),
+                )
+                .into_boxed_str(),
+        )
+    }
+
+    /// The links of `view`'s readers of the measure `measure` of
+    /// `response`: each expectation's label and the row that its link
+    /// opens.
+    fn links(view: &proto::BenchView, measure: &str) -> Vec<(String, String)> {
+        let reader = view
+            .measurements
+            .iter()
+            .flat_map(|m| m.readers.iter())
+            .find(|r| r.test == "response" && r.measure == measure)
+            .expect("the reader");
+        reader
+            .expectations
+            .iter()
+            .enumerate()
+            .map(|(j, label)| (label.clone(), reader.rows.get(j).unwrap_or(label).clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_label_of_other_expectations_in_the_two_checks_is_a_row_of_each() {
+        // Two spreads of one member, span_a: the check before layout
+        // measured the first's, the one after the second's, against another
+        // limit. Each check has span_a once, yet they are two rows, each
+        // its own id, never paired.
+        let spec = two_measures(
+            true,
+            "                at_most(each({\"a\": spread}), q(\"3 dB\"), label = \"span_{}\"),\n                at_most(each({\"a\": spread}), q(\"2 dB\"), label = \"span_{}\"),\n",
+        );
+        let keyed = |expectation: i32, bound: f64| {
+            let mut m = of(
+                spread("span_a", "tt", 1.8, &[0, 1], 1.0, bound),
+                expectation,
+            );
+            m.group.as_option_mut().expect("a group").key = "a".into();
+            m
+        };
+        let mut before = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        before.reports[0].measurements = vec![keyed(0, 3.0)];
+        before.reports[0].expectations = vec![summary("span_a", &[keyed(0, 3.0)])];
+        let mut after = check(Netlist::EXTRACTED, "amp_0_extracted", [33.5, 29.0, 32.0]);
+        after.reports[0].measurements = vec![keyed(1, 2.0)];
+        after.reports[0].expectations = vec![summary("span_a", &[keyed(1, 2.0)])];
+        let found = made_of(spec, Some(before), Some(after)).expect("a view");
+        let rows = |results: &proto::Results| -> Vec<(String, String)> {
+            results
+                .lines
+                .iter()
+                .filter(|l| l.test == "response")
+                .map(|l| (l.label.clone(), l.row.clone()))
+                .collect()
+        };
+        let schematic = found.schematic.as_option().expect("results");
+        let extracted = found.extracted.as_option().expect("results");
+        assert_eq!(
+            rows(schematic),
+            [
+                ("span_a".to_string(), "#0.1.a".to_string()),
+                ("span_{}".to_string(), "#1".to_string())
+            ]
+        );
+        assert_eq!(
+            rows(extracted),
+            [
+                ("span_{}".to_string(), "#0".to_string()),
+                ("span_a".to_string(), "#1.1.a".to_string())
+            ]
+        );
+        for a in schematic.lines.iter().filter(|l| l.test == "response") {
+            for b in extracted.lines.iter().filter(|l| l.test == "response") {
+                assert!(!crate::results::same_row(a, b), "{} {}", a.row, b.row);
+            }
+        }
+        let keys = crate::results_html::keys(&found);
+        for key in ["result:response/#0.1.a", "result:response/#1.1.a"] {
+            assert!(keys.contains(&key.to_string()), "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn a_readers_link_opens_the_member_that_reads_its_measure() {
+        // Two limit_{}, the first of a, of the gain, and b, of the
+        // alternate gain, the second of c, of the gain: the alternate's
+        // reader opens b, the gain's a and c.
+        let spec = two_measures(
+            false,
+            "                at_least(each({\"a\": gain.gain, \"b\": alternate.gain}), r().min_gain, label = \"limit_{}\"),\n                at_least(each({\"c\": gain.gain}), r().min_gain, label = \"limit_{}\"),\n",
+        );
+        let found = made_of(spec, None, None).expect("a view");
+        assert_eq!(
+            links(&found, "alternate"),
+            [("limit_{}".to_string(), "limit_b".to_string())]
+        );
+        assert_eq!(
+            links(&found, "gain"),
+            [
+                ("limit_{}".to_string(), "limit_a".to_string()),
+                ("limit_{}".to_string(), "limit_c".to_string())
+            ]
+        );
+        // Of a check that holds b's row alone of the first, the gain's
+        // reader opens it, the first's one row there.
+        let mut before = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        let b = measured("response", "limit_b", "tt", -40.0, 40.0, 10.0);
+        before.reports[0].measurements = vec![b.clone()];
+        before.reports[0].expectations = vec![summary("limit_b", &[b])];
+        let found = made_of(spec, Some(before), None).expect("a view");
+        assert_eq!(
+            links(&found, "alternate"),
+            [("limit_{}".to_string(), "limit_b".to_string())]
+        );
+        assert_eq!(
+            links(&found, "gain"),
+            [
+                ("limit_{}".to_string(), "limit_b".to_string()),
+                ("limit_{}".to_string(), "limit_{}".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_readers_link_opens_a_row_of_a_shared_label_by_its_id() {
+        // A member v_a of the gain beside a scalar v_a of the alternate
+        // gain: both rows are named by their ids, and each reader opens its
+        // own.
+        let spec = two_measures(
+            false,
+            "                at_least(each({\"a\": gain.gain}), r().min_gain, label = \"v_{}\"),\n                at_least(alternate.gain, r().min_gain, label = \"v_a\"),\n",
+        );
+        let found = made_of(spec, None, None).expect("a view");
+        assert_eq!(
+            links(&found, "gain"),
+            [("v_{}".to_string(), "#0.0".to_string())]
+        );
+        assert_eq!(
+            links(&found, "alternate"),
+            [("v_a".to_string(), "#1".to_string())]
+        );
+        // Of a test whose rows' labels are their own, its links stay its
+        // labels, a template's naming none, as before.
+        let spec = two_measures(
+            false,
+            "                at_least(each({\"a\": gain.gain, \"b\": alternate.gain}), r().min_gain, label = \"w_{}\"),\n",
+        );
+        let found = made_of(spec, None, None).expect("a view");
+        assert!(
+            found
+                .measurements
+                .iter()
+                .flat_map(|m| m.readers.iter())
+                .all(|r| r.rows.is_empty())
+        );
+    }
+
     #[test]
     fn the_command_line_resolves_a_shared_labels_row_and_its_worst_as_the_page_does() {
         // coupling_clk's measured line, #1, beside the grouped error's rows:
