@@ -2820,21 +2820,21 @@ or half by different amounts, naming both, a cycle through either word, a
 mirrored row's halves moved nearer than their boxes or the rules allow, and,
 frames side by side, rows of two frames (native.rs, `frames_placed`), whose
 places across are the frames' gaps' and alignment's. Unlike a meet's, its rows
-need be no neighbours, in either order, nor their gap pinned, its sets of no
-like numbers of pins nor of one layer, and a set may stand in several
-statements. A meet's own rule and words are as they were. A line-up joins
-nothing and gets no exception: the stacking keeps the rules between its rows'
-shapes as between any two rows', and `met_no_cuts`, `neighbours`, the stacking's
-exception for a meet's pins and the drawing step's touch check on
-`Expanded.meets` read the meets alone, as the diagram's or the script's own wire
-joins a line-up's pins. A tap row in a frame of rows of cells and no transistors
-spans them where they stand once lined up (native.rs, `place`), and the frame's
-box covers a row lined up past the others. Every path that rebuilds the
-declarations carries the line-ups beside the meets, or a lowering's placing
-again would stand the row back where the rules put it: the drawing program's
-reading (rows/from_message.rs, `declared`), the lowering's placing again
-(draw/lowering.rs, `place_again`), and the request's conversion into the
-placement's inputs, for one frame and for frames side by side
+need be no neighbours, in either order, nor their gap pinned, nor its sets of
+like numbers of pins, nor a pair of pins on one layer, as it pairs none, and a
+set may stand in several statements. A meet's own rule and words are as they
+were. A line-up joins nothing and gets no exception: the stacking keeps the
+rules between its rows' shapes as between any two rows', and `met_no_cuts`,
+`neighbours`, the stacking's exception for a meet's pins and the drawing step's
+touch check on `Expanded.meets` read the meets alone, as the diagram's or the
+script's own wire joins a line-up's pins. A tap row in a frame of rows of cells
+and no transistors spans them where they stand once lined up (native.rs,
+`place`), and the frame's box covers a row lined up past the others. Every path
+that rebuilds the declarations carries the line-ups beside the meets, or a
+lowering's placing again would stand the row back where the rules put it: the
+drawing program's reading (rows/from_message.rs, `declared`), the lowering's
+placing again (draw/lowering.rs, `place_again`), and the request's conversion
+into the placement's inputs, for one frame and for frames side by side
 (rows/messages.rs). The drawing state's copy of the meets (draw_rows.rs,
 draw/placed.proto's `Placed.meets`, Python's `_row_meets`) gains none, as
 nothing places rows from it. No Python states or reads a line-up: rows/native.py

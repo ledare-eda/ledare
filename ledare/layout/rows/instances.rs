@@ -2769,15 +2769,33 @@ pub fn met(
                 .all(|s| !moved.contains(&s.a().row))
         });
         let Some(next) = next.cloned() else {
+            // Every row left waits for another row left: walk from one to
+            // a row that a statement moving it reads, until a row repeats,
+            // so that the refusal names a cycle and none of the rows that
+            // only wait for it.
+            let waits_for = |row: &str| -> &str {
+                (statements.iter())
+                    .find(|s| s.b().row == row && moved.contains(&s.a().row))
+                    .map(|s| s.a().row.as_str())
+                    .expect("a row left waits for another row left")
+            };
+            let mut path: Vec<&str> = Vec::new();
+            let mut row = moved.iter().next().expect("a row left").as_str();
+            while !path.contains(&row) {
+                path.push(row);
+                row = waits_for(row);
+            }
+            let start = path.iter().position(|r| *r == row).expect("a repeated row");
+            let cycle: BTreeSet<&str> = path[start..].iter().copied().collect();
+            // The statements between two rows of the cycle, meets first, as
+            // `statements` holds them.
             let stuck: Vec<Across<'_>> = (statements.iter().copied())
-                .filter(|s| moved.contains(&s.b().row))
+                .filter(|s| {
+                    cycle.contains(s.b().row.as_str()) && cycle.contains(s.a().row.as_str())
+                })
                 .collect();
-            let first = *stuck.first().expect("a statement that moves a row");
-            let rows = moved
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(", ");
+            let first = *stuck.first().expect("a statement of the cycle");
+            let rows = cycle.iter().copied().collect::<Vec<_>>().join(", ");
             let words = if stuck.iter().any(|s| s.lines_up()) {
                 let by = if stuck.iter().all(|s| s.lines_up()) {
                     "line_ups"

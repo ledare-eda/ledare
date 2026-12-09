@@ -2178,15 +2178,18 @@ fn a_line_up_places_one_pin_against_two_on_any_layers() {
 
 #[test]
 fn pins_of_unlike_widths_that_a_meet_pairs_move_alike_by_either_word() {
-    // Two m3 pins 300 nm wide, 2 um apart, over two 600 nm wide at the same
-    // spacing: a meet pairs them by their middles, and a line-up moves the
-    // row by the same amount, as a set's middle is its pins' middles', not
-    // its edges'. A meet and a line-up of them together agree.
+    // Two m3 pins 2 um apart, 500 nm and 300 nm wide, over two 600 nm wide
+    // at the same spacing: a meet pairs them by their middles, and a line-up
+    // moves the row by the same amount, as a set's middle is its pins'
+    // middles', not its edges'. The middle of the upper set's edges, 2.1 um,
+    // stands 50 nm left of its pins' middles', 2.15 um, so a line-up by
+    // edges would move the row 700 nm, not 650. A meet and a line-up of
+    // them together agree.
     for pdk in PDKS {
         let pinned = Pinned::new(
             pdk,
             &[
-                ("XA", 6_000, &[("m3", 1_000, 1_300), ("m3", 3_000, 3_300)]),
+                ("XA", 6_000, &[("m3", 900, 1_400), ("m3", 3_000, 3_300)]),
                 ("XB", 4_000, &[("m3", 500, 1_100), ("m3", 2_500, 3_100)]),
             ],
         );
@@ -2351,6 +2354,48 @@ fn a_row_is_lined_up_and_then_met_or_met_and_then_lined_up() {
         }
         assert_eq!(pairs.len(), 1);
     }
+}
+
+#[test]
+fn a_cycle_is_refused_at_a_statement_of_the_cycle_naming_its_rows_alone() {
+    // The middle row placed by the bottom one by a meet and the bottom by
+    // the middle by a line-up, a cycle; and the top row placed by the middle
+    // by a meet written first, which only waits for the cycle: the refusal
+    // names the cycle's first meet and its two rows, not the top row nor
+    // the meet that places it.
+    let pdk = "sky130A";
+    let pinned = Pinned::new(
+        pdk,
+        &[
+            ("XA", 4_000, &[("m3", 500, 1_100)]),
+            ("XB", 4_000, &[("m3", 500, 1_100)]),
+            ("XC", 4_000, &[("m3", 500, 1_100)]),
+        ],
+    );
+    let rows = [
+        plain("top", &["XA"]),
+        plain("middle", &["XB"]),
+        plain("bottom", &["XC"]),
+    ];
+    let set = |row: &str| pins(row, Half::Whole, "j");
+    let Err(Error::Rows(found)) = pinned.placed(
+        pdk,
+        &rows,
+        &[
+            meet(set("middle"), set("top")),
+            meet(set("bottom"), set("middle")),
+        ],
+        &[line_up(set("middle"), set("bottom"))],
+    ) else {
+        panic!("a cycle is refused");
+    };
+    assert!(
+        found.starts_with(
+            "cells.stk:9: meet(contact_set(bottom, \"j\"), contact_set(middle, \"j\")): the \
+             meets and line_ups place rows bottom, middle each by another"
+        ),
+        "{found}"
+    );
 }
 
 #[test]

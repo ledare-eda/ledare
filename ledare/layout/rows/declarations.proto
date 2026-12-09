@@ -113,8 +113,8 @@ message Meet {
 // middle of `a`'s, a set's middle halfway between the middles of its
 // leftmost pin and its rightmost, pins on every layer counted, the move
 // rounded towards zero to the grid. Unlike a meet, its rows need be no
-// neighbours, nor their gap pinned, nor its sets of one layer or as many
-// pins; it joins nothing, and the stacking keeps the rules between the two
+// neighbours, nor their gap pinned, nor its sets as many pins, nor a pair
+// of pins on one layer, as it pairs none; it joins nothing, and the stacking keeps the rules between the two
 // rows as between any two. The placement refuses it, after its source,
 // where it can't be placed so.
 message LineUp {
