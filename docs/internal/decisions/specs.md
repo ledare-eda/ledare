@@ -2863,38 +2863,54 @@ is in `dB` (a level of a reference, `dBm`, or a density, `dB/Hz`, is none) and:
   where it is;
 - of `min` and `max`, where the argument whose value the call gives is, the
   first of those that tie (`quantity::evaluator::chosen`), and where it gives
-  none, as of an argument that is no number, where every argument is;
+  none, as of an argument that is no number, where every argument is; in
+  whatever unit the call gives it, its first argument's, a linear one too, which
+  converts the difference, where the call is the whole value, the operand of
+  `to(...)` or of another `min` or `max`, the run giving the call's value as the
+  argument's own, in `dB`; an operation that reads it in the linear unit, as a
+  gain, a scale, a sum, a negation, `abs`, the run refuses;
 - a name where what it names is: a formula, a table's case that the condition
   chooses, a dict by key's entry and a derived value, by their expressions; a
   measure's figure, the framework's and a file's field never;
-- a sum over a collection where a member is one; a greatest or a least, over a
-  collection or the test's conditions, where the member that it gives is one,
-  and where it gives none, of a member that is no number, where every member is;
-  a peak to peak where its members are levels, `dB` too;
+- of a reduction over a collection or the test's conditions, each member in the
+  first's unit: a greatest or a least where the member that it gives is one, as
+  itself, its own value in `dB`, as of `min` and `max`, and where it gives none,
+  of a member that is no number, where every member is; in `dB`, a sum where a
+  member is one, and a peak to peak of levels, `dB` too; in a linear unit, a sum
+  and a peak to peak take no member that is one, which they would read as a
+  gain, and the run refuses them, naming the member;
 - a literal is none, nor a number of decibels times one,
   `20 * log10(x) * q("1 dB")`, a gain; nor a value stated in another unit,
   `to(..., "V/V")`, which its writer reads as a gain, as the ratio of two
   voltages; nor a power, a root, a logarithm or an exponential, which give no
   value in `dB`.
 
-The runner gives such a value to the expectation core as one
-(`Given::Difference`), which refuses it held to a limit in another unit than its
-own, naming the label, in the words in which it refuses a spread in dB. The
-checker refuses it where the value is certainly one and the bound that the
-limit's unit is from, the limit, a range's lower bound or a target, is certainly
-in another unit (`Bound.exact`): of a name, where its formula's or derived
-value's expression is certainly one, of a table every case and of a dict by key
-every entry; of `min` and `max`, where every argument is; of a subtraction, and
-of a sum by its right operand, where the run gives the left operand in its typed
-unit (`expression_exact`), as a file's field typed in V/V may be stated in dB,
-whose difference the run alone knows; of a sum, a greatest and a least, where
-their argument is; of a peak to peak, where its argument is one or, in its typed
-unit at every member, a level; of `each({...})`, where an entry is. Anything
-else, it leaves to the run. *Rejected:* every value in `dB` a difference (a gain
-stated in dB, `to(gain, "dB")`, held to a limit in V/V would be refused); of
-`min` and `max`, a difference where any argument is one (draft #305's, which
-refused `max(q("40 dB"), q("0 dB") - q("0 dB"))` held to V/V, a gain of 40 dB
-that records as 100 V/V); the checker refusing where a unit that the run could
+The runner gives such a value to the expectation core as one, in `dB`
+(`Given::Difference`; the core refuses one given in another unit), which refuses
+it held to a limit in another unit of its dimension than `dB`, however spelled
+(`quantity::unspecified_ratio_level`), naming the label, in the words in which
+it refuses a spread in dB. The checker refuses it where the value is certainly
+one and the bound that the limit's unit is from, the limit, a range's lower
+bound or a target, is certainly in another unit (`Bound.exact`), by the same
+test of the unit: of a name, where its formula's or derived value's expression
+is certainly one, of a table every case and of a dict by key every entry; of
+`min` and `max`, where every argument is; of a subtraction, and of a sum by its
+right operand, where the run gives the left operand in its typed unit
+(`expression_exact`), as a file's field typed in V/V may be stated in dB, whose
+difference the run alone knows; of a sum, a greatest and a least, where their
+argument is; of a peak to peak, where its argument is one or, in its typed unit
+at every member, a level; of `each({...})`, where an entry is, held in its own
+unit, whatever the first entry's. Anything else, it leaves to the run, as a
+`min` or a `max` whose first argument is a gain. *Rejected:* every value in `dB`
+a difference (a gain stated in dB, `to(gain, "dB")`, held to a limit in V/V
+would be refused); of `min` and `max`, a difference where any argument is one
+(draft #305's, which refused `max(q("40 dB"), q("0 dB") - q("0 dB"))` held to
+V/V, a gain of 40 dB that records as 100 V/V); of `min`, `max` and the
+reductions, the call's unit deciding, as the review of #389 found it (a
+difference that `min(q("4 V/V"), ...)` chose recorded as 1.26 V/V, and one that
+a greatest of a gain first chose too); a sum or a peak to peak of a difference
+among gains converted as one (a sum of a gain and a level's difference means
+nothing in either unit); the checker refusing where a unit that the run could
 give differs (it would refuse what the run records); `to(..., "V/V")` of a
 difference refused (its writer states the reading, which is the ratio of the two
 values where they are amplitudes).

@@ -23,7 +23,12 @@
 //!   one by such a value, where it is;
 //! - of `min` and `max`, where the argument whose value the call gives is,
 //!   the first of those that tie, and where none is, as of a value that is no
-//!   number, where every argument is;
+//!   number, where every argument is; in whatever unit the call gives it,
+//!   its first argument's, a linear one too, which converts the difference
+//!   (`found` gives the argument's own node, whose value, in `dB`, the run
+//!   gives as the call's), where the call is the whole value, the operand of
+//!   `to(...)` or of another `min` or `max`; an operation that reads it in a
+//!   linear unit, as a gain, the run refuses (`converted`);
 //! - a name where what it names is: a formula, a table's case, a dict by
 //!   key's entry and a derived value by their expressions; a measure's
 //!   figure, the framework's and a file's field never;
@@ -33,11 +38,14 @@
 //!   root, a logarithm or an exponential, which give no value in `dB`.
 //!
 //! A reduction's figure is one as its members are, as its runner and
-//! checker read them: a sum where a member is one; a greatest or a least
-//! where the member that it gives is one, and where it gives none, as of a
-//! member that is no number, where every member is; a peak to peak, a
-//! greatest less a least, where its members are levels, `dB` too
-//! (`spread_of_levels`).
+//! checker read them, each member in the first's unit: a greatest or a
+//! least where the member that it gives is one, as itself, its own value in
+//! `dB`, as of `min` and `max`, and where it gives none, as of a member that
+//! is no number, where every member is; in `dB`, a sum where a member is
+//! one, and a peak to peak, a greatest less a least, of levels, `dB` too
+//! (`spread_of_levels`); in a linear unit, a sum and a peak to peak take no
+//! member that is one, which they would read as a gain, and the run
+//! refuses them.
 //!
 //! The runner reads it so of each value that it computes (`found`), in the
 //! units that the run gives its names. The checker reads it of an

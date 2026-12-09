@@ -27,7 +27,7 @@
 //!   Monte Carlo samples, the estimate's arithmetic that Python's `Estimate`
 //!   takes, its value of a unit and its limit no statistic (`estimates`);
 //!   and no value that is certainly a difference of levels held to a limit
-//!   whose unit is certainly another than its own (`levels::certain`),
+//!   whose unit is certainly another than `dB` (`levels::certain`),
 //!   refused in the expectation core's words, at the bound that the limit's
 //!   unit is from, the limit, a range's lower bound or a target;
 //! - each file's formulas, in their order (`Formulas`): each of a value

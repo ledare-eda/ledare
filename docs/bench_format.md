@@ -1094,27 +1094,35 @@ spec(
   on it; a ratio of counts, a number, is stated in it where a ratio is held to
   it, `q("1 V/V") * target`.
 - A difference of levels in `dB` that an expression computes is held to a limit
-  in `dB` alone, as a spread of levels is: held to V/V,
+  in `dB` alone, however spelled, as a spread of levels is: held to V/V,
   `to(a, "dBV") - to(b, "dBV")` would read its 0 dB as a gain of 1 V/V. A
   subtraction in `dB` makes one, a level less a value of its dimension or a
   value in `dB` less another, and so does a slope times its denominator's
   dimension, `q("0.02 dB/K") * q("100 K")`. A sum is one where either operand
   is; a negation, `abs` and `to(..., "dB")` where their operand is; a product of
   one and a number or a `%`, either way, and a quotient of one by such a value,
-  where it is; of `min` and `max`, where the argument whose value the call gives
-  is, the first of those that tie (where it gives none, as of an argument that
-  is no number, where every argument is); a formula, a table's case, a dict by
-  key's entry and a derived value where their expressions are. `sum(...)` is one
-  where a member is; `greatest(...)` and `least(...)`, over a collection or the
-  test's conditions, where the member that they give is (where they give none,
-  where every member is); `peak_to_peak(...)` where its members are levels, `dB`
-  too. A literal, a measure's figure, the framework's and a file's field are
-  none, nor a number of decibels times one, `20 * log10(x) * q("1 dB")`, a gain,
-  nor a value stated in another unit, `to(..., "V/V")`, which reads it as a
-  gain, as the ratio of two voltages. The run refuses one held to a limit in
-  another unit, naming the label; the checker refuses it before anything
-  simulates where it is one whatever units the run gives its names and the
-  limit's unit is exact (below), and leaves the rest to the run, as
+  where it is; a formula, a table's case, a dict by key's entry and a derived
+  value where their expressions are. `min` and `max` are one where the argument
+  whose value the call gives is, the first of those that tie (where it gives
+  none, as of an argument that is no number, where every argument is), in
+  whatever unit the call gives it:
+  `min(q("4 V/V"), to(a, "dBV") - to(b, "dBV"))` gives a difference of 2 dB as
+  itself, 2 dB, which a limit in dB holds and one in V/V refuses, and an
+  operation that reads the call's value in V/V, as a gain, `2 * min(...)`, is
+  refused; `to(min(...), "dB")` and another `min` or `max` read it as one.
+  `greatest(...)` and `least(...)`, over a collection or the test's conditions,
+  are one where the member that they give is, as itself, in its own unit,
+  whatever the first member's (where they give none, where every member is); in
+  `dB`, `sum(...)` is one where a member is and `peak_to_peak(...)` of levels,
+  `dB` too; in a linear unit, the first member's, `sum(...)` and
+  `peak_to_peak(...)` of a member that is one are refused, as they would read it
+  as a gain. A literal, a measure's figure, the framework's and a file's field
+  are none, nor a number of decibels times one, `20 * log10(x) * q("1 dB")`, a
+  gain, nor a value stated in another unit, `to(..., "V/V")`, which reads it as
+  a gain, as the ratio of two voltages. The run refuses one held to a limit in
+  another unit than `dB`, naming the label; the checker refuses it before
+  anything simulates where it is one whatever units the run gives its names and
+  the limit's unit is exact (below), and leaves the rest to the run, as
   `max(q("-40 dB"), q("0 dB") - q("0 dB"))`, which is one only where the
   difference is the greater.
 - A Monte Carlo statistic is an estimate with its confidence bounds: a number
@@ -1154,8 +1162,8 @@ spec(
   run could give its names, of `min` and `max` where every argument is one, of a
   subtraction, and of a sum by its right operand, where its left operand's unit
   is exact, of `peak_to_peak(...)` where its argument is one or is a level of an
-  exact unit, and of `each({...})` where any entry is. The checker also refuses
-  a statistic (`sigma`, `mean`, `threshold_sensitivity`,
+  exact unit, and of `each({...})` where any entry is, in its own unit. The
+  checker also refuses a statistic (`sigma`, `mean`, `threshold_sensitivity`,
   `current_factor_sensitivity`) whose samples have an exact unit with no
   normative unit: for an unspecified ratio level (`dB`, `dB/Hz`, `dB/Hz^(1/2)`)
   it recommends the matching linear conversion keeping any density denominator
