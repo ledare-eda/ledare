@@ -574,14 +574,6 @@ fn terms_of(map: &Ordered<String, i64>) -> Vec<(String, i64)> {
     map.iter().map(|(n, k)| (n.clone(), *k)).collect()
 }
 
-/// Whether `row` is a row of a binary (`weight`, `asked`): one with a term
-/// of a binary's, or with an enforcement literal, whose variable is one.
-/// Whether `row` holds a binary term, which belongs to a choice rather than
-/// a plain slack bound (`has_binary_term`).
-fn has_binary_term(row: &Row) -> bool {
-    row.terms.iter().any(|(n, _)| metric::binary(n))
-}
-
 impl<S: Solver + Clone> Constraints<S> {
     pub fn new(grid: i64, pinned: &[(&str, i64)], solver: S) -> Self {
         Constraints {
@@ -1967,11 +1959,11 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(Some(search.chosen))
     }
 
-    /// Whether `row` asks a slack variable `v` at `at`: holds no binary term,
-    /// and either has no enforcement literal or its literal is a non-own
-    /// binary active at `at`.
+    /// Whether `row` asks a slack variable `v` at `at`: holds no `own`
+    /// binary term, and either has no enforcement literal or its literal is a
+    /// non-own binary active at `at`.
     fn active_slack_row(&self, row: &Row, at: &HashMap<&str, i128>, own: &BTreeSet<&str>) -> bool {
-        if has_binary_term(row) {
+        if row.terms.iter().any(|(n, _)| own.contains(n.as_str())) {
             return false;
         }
         let grid = i128::from(self.grid);
@@ -1985,17 +1977,22 @@ impl<S: Solver + Clone> Constraints<S> {
         }
     }
 
-    /// Tightens `v`'s `[low, high]` range (in nm) with any active non-binary
-    /// sum row whose other terms are already fixed in `at` (for example an
-    /// active enforced equality `b => k = 5`).
+    /// Tightens `v`'s `[edge_low, edge_high]` range (in nm) with any active
+    /// single-slack sum row whose other terms are already fixed in `at` (for
+    /// example an active enforced equality `b => k = 5` or `b => k + b = 6`).
+    /// Rows that mention another slack or an `own` variable are left alone.
+    /// If the tightened bounds cross (meaning the decision breaks a row), the
+    /// original difference range is kept so `broken` reports the broken sum.
     fn slack_range(
         &self,
         v: &str,
-        mut low: Option<i128>,
-        mut high: Option<i128>,
+        edge_low: Option<i128>,
+        edge_high: Option<i128>,
         at: &HashMap<&str, i128>,
         own: &BTreeSet<&str>,
     ) -> (Option<i128>, Option<i128>) {
+        let mut low = edge_low;
+        let mut high = edge_high;
         let grid = i128::from(self.grid);
         let zero = BigInt::from(0);
         let floor_div = |a: &BigInt, b: &BigInt| -> BigInt {
@@ -2019,7 +2016,10 @@ impl<S: Solver + Clone> Constraints<S> {
                 if u == v {
                     k += i128::from(*c);
                 } else if *c != 0 {
-                    if own.contains(u.as_str()) || !at.contains_key(u.as_str()) {
+                    if own.contains(u.as_str())
+                        || self.slack.contains(u.as_str())
+                        || !at.contains_key(u.as_str())
+                    {
                         usable = false;
                         break;
                     }
@@ -2060,7 +2060,10 @@ impl<S: Solver + Clone> Constraints<S> {
                 }
             }
         }
-        (low, high)
+        match (low, high) {
+            (Some(l), Some(h)) if l > h => (edge_low, edge_high),
+            _ => (low, high),
+        }
     }
 
     /// How much a unit of the solve's own variable `v` that places no shape
@@ -2096,6 +2099,10 @@ impl<S: Solver + Clone> Constraints<S> {
     ) -> i128 {
         let up = self.sums.iter().any(|row| {
             self.active_slack_row(row, at, own)
+                && row
+                    .terms
+                    .iter()
+                    .any(|(u, c)| *c != 0 && u != v && self.slack.contains(u.as_str()))
                 && row
                     .terms
                     .iter()

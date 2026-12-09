@@ -3756,4 +3756,79 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
     }
     let checked = eq.check(&decision);
     assert!(checked.is_ok(), "{checked:?}");
+
+    // Same when the active enforced row also contains the fixed non-own binary
+    // in its terms: `b => k + b = 6` with `b = 1` gives `k = 5`.
+    let mut with_bin = constraints(1, &[]);
+    add(&mut with_bin, "$zero", "k", 0, "k >= 0");
+    add(&mut with_bin, "k", "$zero", -10, "k <= 10");
+    with_bin.slack.insert(s("k"));
+    with_bin.transient(
+        vec![Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1")],
+        &[],
+        &[],
+    );
+    with_bin
+        .enforced(
+            &terms(&[("k", 1), (SITE_A, 1)]),
+            6,
+            Some(6),
+            (SITE_A, false),
+            "b => k + b = 6",
+            &[],
+            "",
+        )
+        .expect("enforced with fixed binary term");
+    with_bin.objective.insert(s("k"), 1);
+    let solved = with_bin.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if n != "k" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    let checked = with_bin.check(&decision);
+    assert!(checked.is_ok(), "{checked:?}");
+
+    // A plain multi-slack row `x - y = 0` must not tighten `y` against a
+    // pre-trial value of another slack `x` during choice option reconstruction.
+    let mut pair = constraints(1, &[]);
+    for v in ["x", "y"] {
+        add(&mut pair, "$zero", v, 0, "slack >= 0");
+        add(&mut pair, v, "$zero", -1, "slack <= 1");
+        pair.slack.insert(s(v));
+    }
+    pair.transient(
+        vec![Row::new(&[("x", 1), ("y", -1)], 0, Some(0), "x - y = 0")],
+        &[],
+        &[],
+    );
+    pair.one_of(
+        "pick",
+        Chooses::SameMetal,
+        &[
+            vec![
+                Wide::new("$zero", "x", 1, "x >= 1", &[]),
+                Wide::new("$zero", "y", 1, "y >= 1", &[]),
+            ],
+            vec![
+                Wide::new("x", "$zero", 0, "x <= 0", &[]),
+                Wide::new("$zero", "y", 1, "y >= 1", &[]),
+            ],
+        ],
+        "pick an option",
+        &[],
+        10,
+        None,
+    )
+    .expect("choice");
+    let solved = pair.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if !n.starts_with('$') && n != "x" && n != "y" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    let checked = pair.check(&decision);
+    assert!(checked.is_ok(), "{checked:?}");
 }
