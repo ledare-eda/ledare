@@ -1248,11 +1248,19 @@ fn within_reach(
     ) else {
         return Ok(());
     };
-    // Each frame's every distinct view, the base view among a mixed frame's,
-    // as its shapes' spaces reach no further than the largest of them
+    // Each frame's every distinct view that one of its shapes is read by,
+    // the base view among them where a shape stands under no marker, as its
+    // shapes' spaces reach no further than the largest of them
     // (proposals/mosfet_classes.md, "Step 6 design").
     let views_of = |frame: &lowered_rows::Frame| -> Result<Vec<Tech>, Error> {
-        Ok(rows_facing::frame_views(tech, &facing_frame(placed, frame))?.0)
+        let (views, held) = rows_facing::frame_views(tech, &facing_frame(placed, frame))?;
+        let used: BTreeSet<usize> = held.into_iter().flatten().collect();
+        Ok(views
+            .into_iter()
+            .enumerate()
+            .filter(|(k, _)| used.contains(k))
+            .map(|(_, view)| view)
+            .collect())
     };
     let (left_views, right_views) = (views_of(left)?, views_of(right)?);
     let mut spaces: Vec<i64> = Vec::new();
