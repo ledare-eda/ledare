@@ -22,6 +22,26 @@ in two 1.5 µm fingers; GF180 sizes and every spec limit are as they were set,
 but SKY130's energy, which the user raised from 1.2625 to 1.33 pJ for the dummy
 switches.
 
+## The kickback over the common mode
+
+Since 2026-12-09 the spec holds how much the kickback depends on the common mode
+(`kickback_variation`, the block's [README](../README.md#spec)), which the runs
+below didn't check. At main `c6112d340`, from the two blocks' own reports,
+`double_tail`'s (the pictures) and `double_tail_procedural`'s (the authored
+construction), each run's greatest kickback, and its spread over the two common
+modes at each of the decision test's 30 corners, temperatures and supplies, the
+least and the greatest of each; before layout the two blocks have one schematic:
+
+| Kickback (µV) | GF180, before layout | GF180, pictures | GF180, authored | SKY130, before layout | SKY130, pictures | SKY130, authored |
+| -- | -: | -: | -: | -: | -: | -: |
+| A run's greatest | 104.0 to 191.1 | 102.6 to 182.2 | 102.8 to 185.5 | 131.6 to 414.0 | 138.2 to 418.5 | 142.5 to 422.2 |
+| Spread over the common mode (limit 75 / 175) | 26.0 to 56.4 | 25.3 to 48.9 | 24.8 to 51.3 | 2.2 to 110.8 | 0.6 to 136.6 | 3.1 to 133.2 |
+
+Each greatest spread is at ss and -40 °C: on GF180 at 1.1 of the supply before
+layout, and after layout at its nominal supply in the pictures and 0.9 of it in
+the authored construction; on SKY130 at 0.9 of the supply. Every cycle's
+kickback was positive, the least 99.9 µV.
+
 ## With the dummy switches
 
 Both layouts draw the dummy switches that the parameter files choose (the
