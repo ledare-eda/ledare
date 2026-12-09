@@ -272,7 +272,9 @@ pub fn describe_group_condition(condition: &Condition, group: &Group) -> Result<
 /// axes that it keeps, "at each corner and supply (15 groups)", "of the
 /// whole test (1 group)", then each reduction over conditions that the
 /// expectation reads itself, "spread, the peak-to-peak over 3 points of
-/// temperature", "the greatest over 4 points of corner and supply".
+/// temperature", "the greatest over 4 points of corner and supply", and of
+/// each sample, whose record keeps no member, "drift, of each sample the
+/// peak-to-peak over temperature".
 pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
     let counted = if groups == 1 {
         "1 group".to_owned()
@@ -312,11 +314,15 @@ pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
             _ => "peak-to-peak",
         };
         let points = reduction.members.len();
-        let said = format!(
-            "the {kind} over {points} point{} of {}",
-            if points == 1 { "" } else { "s" },
-            listed(&reduction.over)
-        );
+        let said = if reduction.each_sample {
+            format!("of each sample the {kind} over {}", listed(&reduction.over))
+        } else {
+            format!(
+                "the {kind} over {points} point{} of {}",
+                if points == 1 { "" } else { "s" },
+                listed(&reduction.over)
+            )
+        };
         if reduction.derived.is_empty() {
             said
         } else {
