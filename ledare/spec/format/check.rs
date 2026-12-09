@@ -5841,6 +5841,17 @@ fn in_cases(axis: &str, cases: Vec<(f64, Vec<AxisRead>)>) -> Vec<AxisRead> {
     found
 }
 
+/// Whether a condition of `expanded`, a test's conditions, stands in the
+/// cases `guards`, each a table's axis and its key in `1`, as a read in
+/// them stands there alone (`reached`).
+pub(crate) fn reaches(expanded: &Expanded, guards: &[(String, f64)]) -> bool {
+    let allowed: BTreeMap<&str, Vec<f64>> = guards
+        .iter()
+        .map(|(axis, key)| (axis.as_str(), vec![*key]))
+        .collect();
+    reached(expanded, &allowed, "").is_some()
+}
+
 /// What the guards of a read, `guards`, allow: of each axis that they
 /// name, the values in `1` that its guard allows.
 fn allowed(guards: &[Guard]) -> BTreeMap<&str, Vec<f64>> {

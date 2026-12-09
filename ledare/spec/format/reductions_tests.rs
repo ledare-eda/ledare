@@ -307,6 +307,33 @@ fn what_reads_a_reductions_result_varies_over_no_axis_that_it_collapsed() {
 }
 
 #[test]
+fn a_tables_case_that_no_condition_reaches_varies_its_reader_over_nothing() {
+    // A limit chosen by the common mode, whose case of 0.8 drifts with
+    // temperature: of a test that sweeps the common mode to 0.5 alone,
+    // the limit is constant over temperature at every condition that it
+    // reaches, and a spread over temperature may read it; of one that
+    // sweeps it to 0.8 too, it varies over temperature there.
+    let spec = |modes: &str| {
+        spec_with_test(
+            "limit = {0.5: q(\"1 uA\"), 0.8: q(\"1 uA\") + q(\"1 nA/K\") * (condition().temperature - q(\"27 degC\"))}[condition()[\"common_mode\"]]",
+            &format!(
+                "        \"drift\": test(\n            conditions = temperatures(-40, 125) * sweep(\"common_mode\", {modes}),\n            measures = [levels := bench().levels],\n            expect = [at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = \"common_mode\"), limit, label = \"drift\")],\n        ),"
+            ),
+        )
+    };
+    assert_eq!(
+        diagnostics(BENCH, &spec("q(\"0.5 1\")")),
+        Vec::<String>::new()
+    );
+    let refused = diagnostics(BENCH, &spec("q(\"0.5 1\"), q(\"0.8 1\")"));
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains("limit varies over temperature, which a reduction over conditions read beside it collapsed"),
+        "{refused:?}"
+    );
+}
+
+#[test]
 fn a_reduction_over_conditions_names_each_axis_of_its_argument_once() {
     let one = |conditions: &str, expect: &str| drift(conditions, expect);
     let refused = [

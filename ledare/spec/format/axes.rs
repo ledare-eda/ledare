@@ -19,7 +19,8 @@
 //! its `over` collapsed, for whatever reads it, however many derived values
 //! lie between; any other derived value over what its expression reads; and
 //! the parameters, the requirements, the PDK's descriptor, the layout and
-//! literals over none.
+//! literals over none. A table's case is read where the test's conditions
+//! reach it alone, as the checker holds its reads (`TestAxes::reaches`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -72,6 +73,9 @@ pub struct TestAxes {
     /// expression reads of it, `condition()["iin"]`: a sweep's its own
     /// name, a table of points' each of its columns.
     pub assigned: BTreeMap<String, String>,
+    /// The conditions, which say which of a table's cases a test reads
+    /// (`reaches`); none where they are unknown, as every case is read.
+    pub conditions: Option<Expanded>,
 }
 
 impl TestAxes {
@@ -119,7 +123,17 @@ impl TestAxes {
             axes,
             partial,
             assigned,
+            conditions: Some(expanded.clone()),
         }
+    }
+
+    /// Whether a condition of the test stands in the cases `guards`, each
+    /// a table's axis and its key in `1`, where a read in them stands
+    /// (`Formulas::condition_reads`).
+    pub fn reaches(&self, guards: &[(String, f64)]) -> bool {
+        self.conditions
+            .as_ref()
+            .is_none_or(|conditions| crate::check::reaches(conditions, guards))
     }
 
     /// The axis that `read` varies over where the test has it.
@@ -224,7 +238,10 @@ impl Scope<'_> {
             reach.varies.extend(self.axes.of_read(&found));
             return reach;
         }
-        for found in self.formulas.condition_reads(root) {
+        for found in self
+            .formulas
+            .condition_reads(root, &|guards| self.axes.reaches(guards))
+        {
             reach.varies.extend(self.axes.of_read(&found));
         }
         reach
