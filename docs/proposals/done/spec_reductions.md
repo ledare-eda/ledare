@@ -37,8 +37,8 @@ citations of the code as they stood then.
   StrongARM's 6, the CDAC's 4 and the current DAC's 2. The old word is simply
   gone, by the lead's decision of 2026-12-08 that a renamed word gets no refusal
   of its own, and the model's and the report's fields keep `every`. The reports
-  kept their bytes and the views theirs but for the word, and no simulation ran
-  again.
+  kept their bytes, the views showed `worst` where they had shown `every`, and
+  no simulation ran again.
 - **Step 2, `points`** (#340, `e66ce1fbe`): an axis whose rows each set several
   columns, which a report records in `Condition.swept`, and whose column chooses
   no table of cases. The current DAC's `transition` became
@@ -48,7 +48,8 @@ citations of the code as they stood then.
 - **Step 3, `greatest`, `least` and `peak_to_peak` across a collection** (#346,
   `574ed029d`): beside `sum`, of its operands, recording the member or members
   that set the value, or the first that is no number
-  (`Measurement.collection_reduction`). No block's spec uses them.
+  (`Measurement.collection_reduction`). No block's spec used them when this step
+  landed.
 - **Step 4, `derived`** (#349, `21d628738`): a test's named values between its
   measures and its expectations, each of at most one reduction, evaluated when
   first read and never recorded. Every pass that walks what an expectation reads
@@ -71,8 +72,10 @@ citations of the code as they stood then.
     reads, a label's measurements all of one kind, at conditions or at groups,
     and an `after_layout` subset that runs each group whole or not at all;
   - *the views* (#359, `e8fa9eb96`): a line of groups in the verification view,
-    each group a place of its own, its rows named by their expectations and not
-    by their labels, and the words that say what a line reduces.
+    each group a place of its own; each row tied to its expectation, and of
+    `each(...)` its member's key, and named by its label where no other row of
+    its test shares it in either check, else by an id made of the expectations
+    that it is of; and the words that say what a line reduces.
 - **Step 6, a statistic of a reduction of each sample** (#387, `15b29505a`): a
   derived value's reduction over conditions of a population's figure is a value
   of each sample, which a statistic alone reads, the samples paired by their

@@ -898,11 +898,12 @@ runner of data names a key by a string, so a limit keyed by 1.0 of the position
 words: a result's collection by `sum`, `greatest`, `least` and `peak_to_peak`,
 which `each` and `worst` hold unreduced; Monte Carlo samples by `sigma` and
 `mean`; a gradient's cases by its two sensitivities; and a test's conditions by
-`greatest`, `least` and `peak_to_peak` with the axes that they collapse and keep
-written; what the table leaves out is refused, and what needs an algorithm is a
-measurement type's (proposals/done/spec_reductions.md, "The model").** A
-downstream comparator's contract bounds its kickback's input-dependent part, the
-most less the least over its inputs, and its request proposed one word,
+`greatest`, `least` and `peak_to_peak` with the axes that they collapse written,
+`over`, and those that they keep, `per`, unless they keep none; what the table
+leaves out is refused, and what needs an algorithm is a measurement type's
+(proposals/done/spec_reductions.md, "The model").** A downstream comparator's
+contract bounds its kickback's input-dependent part, the most less the least
+over its inputs, and its request proposed one word,
 `spread(value, over = "common_mode")`; the proposal answers the class instead, a
 declared set of a test's points reduced to a figure, with a verdict that names
 the points that set it, so that another block's other reduction is an entry of
@@ -919,13 +920,21 @@ test's `conditions`, and nothing selects by a figure's value. One rule decides
 the defaults: what is implicit may only make a check stricter, and what can
 weaken it is written. Holding a figure at every point is strict, and combining
 points can hide one, so every reduction is a word in the file, and a reduction
-over conditions writes both the axes that it collapses and those that it keeps;
-what a test's conditions are is no default but part of what its spec states,
-which a review reads as it reads a limit. An expression holds one reduction: a
-second reads a derived value that the first gave ("A test's intermediate figures
-are `derived = [name := expression, ...]` ..."), and a statistic of samples is
-the last, of a reduction of each sample ("A statistic reads a derived value of
-each sample, ..."). *Rejected:* one word for the request,
+over conditions names every axis that its argument varies over, those that it
+collapses in `over` and those that it keeps in `per`, which it leaves out only
+where it keeps none, one value of the whole test, which says that too. A test's
+conditions are part of what its spec states, which a review reads as it reads a
+limit; a test that writes none runs at the nominal condition alone, which has no
+axis to reduce over. A reduction over conditions reads a figure at each
+condition, of no collection, statistic or gradient's cases, and a derived value
+holds at most one reduction, so that a second reduction reads a derived value
+that the first gave ("A test's intermediate figures are
+`derived = [name := expression, ...]` ..."), and a statistic of samples is the
+last, of a reduction of each sample ("A statistic reads a derived value of each
+sample, ..."); an expectation keeps the forms that it had before derived values,
+a collection's reduction of a gradient sensitivity,
+`greatest(threshold_sensitivity(shifts.levels))`, and arithmetic of two
+sensitivities among them. *Rejected:* one word for the request,
 `variation(value, over = [...])` (it closes one request and adds one more
 pairing of a reduction with what it reduces, with a record of its own);
 reductions nested in one expression,
@@ -4021,29 +4030,31 @@ holds its groups to cover the same points of the collapsed axes, at least two,
 where it plans, before any solve (proposals/done/spec_reductions.md, step 5).**
 The comparator's kickback asked for a spread over its input, and the proposal
 answers a class: a declared set of a test's points reduced to a figure. What is
-implicit may only make a check stricter, so both lists are written and a test
-that later sweeps another axis that the argument varies over, as a measure's
-figure varies over every axis of its test's, makes the reduction an error until
-its author says which list the axis is in; a reduction of what doesn't vary over
-the new axis, as of `condition().temperature` beside an added supply, stays as
-it was. The model holds `AxisNames over` and `AxisNames per` on `Expectation`
-and `Derived` beside the three words' flags (format.proto), each its names
-written in place, `Reference`s, or a spec's formula of a list of axes' names by
-its name, a formula's kind of its own (`Formula.axes`,
-`kept = ["corner", "temperature"]`), which `over` and `per` alone read; the
-printer writes one name as a string and several as a list, so a list of one
-prints as its string, and `over = []` and `per = []` are refused, so that each
-reduction has one canonical text; and `per` stands beside `over` alone.
-`sum(...)` takes neither, as corners are no population. The axes are computed
-once, in `spec_format::axes`, which the checker and the runner share: of the
-condition's own, `corner`, `passive_corner`, `temperature` and `supply`, each
-that any product of a test's conditions states, a product that states none at
-its nominal value; of the block's own, each that every product sweeps, a sweep's
-name or a table of points', whose columns are read and are no axes (`TestAxes`);
-a test in which only some products sweep one holds no reduction over conditions,
-refused at the reduction. A measure's figure varies over every axis of its
-test's, a read of the condition over the axis that it reads where the test has
-it (`condition().vdd` and `.supply_scale` the supply, `.temperature` the
+implicit may only make a check stricter, so a reduction names every axis that
+its argument varies over in one of its two lists, `per` left out only where it
+keeps none, one value of the whole test, and a test that later sweeps another
+axis that the argument varies over, as a measure's figure varies over every axis
+of its test's, makes the reduction an error until its author says which list the
+axis is in; a reduction of what doesn't vary over the new axis, as of
+`condition().temperature` beside an added supply, stays as it was. The model
+holds `AxisNames over` and `AxisNames per` on `Expectation` and `Derived` beside
+the three words' flags (format.proto), each its names written in place,
+`Reference`s, or a spec's formula of a list of axes' names by its name, a
+formula's kind of its own (`Formula.axes`, `kept = ["corner", "temperature"]`),
+which `over` and `per` alone read; the printer writes one name as a string and
+several as a list, so a list of one prints as its string, and `over = []` and
+`per = []` are refused, so that each reduction has one canonical text; and `per`
+stands beside `over` alone. `sum(...)` takes neither, as corners are no
+population. The axes are computed once, in `spec_format::axes`, which the
+checker and the runner share: of the condition's own, `corner`,
+`passive_corner`, `temperature` and `supply`, each that any product of a test's
+conditions states, a product that states none at its nominal value; of the
+block's own, each that every product sweeps, a sweep's name or a table of
+points', whose columns are read and are no axes (`TestAxes`); a test in which
+only some products sweep one holds no reduction over conditions, refused at the
+reduction. A measure's figure varies over every axis of its test's, a read of
+the condition over the axis that it reads where the test has it
+(`condition().vdd` and `.supply_scale` the supply, `.temperature` the
 temperature, `condition()["x"]` the axis that assigns `x`), a formula over what
 it reads, itself or through the formulas above it (`Formulas::condition_reads`),
 and a derived value that a reduction over conditions gave over its `per`, with

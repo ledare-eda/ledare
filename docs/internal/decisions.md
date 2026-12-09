@@ -345,10 +345,11 @@ and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
 
 **Specs record values, limits and margins at declared conditions, or at groups
 of them.** Expectations collect results instead of aborting at the first
-failure, so reports also serve qualification, sweeps and optimization. A figure
-reduced over a test's conditions writes the axes that it collapses and those
-that it keeps, and is recorded once a group.
-[Details](decisions/specs.md#expectations).
+failure, so reports also serve qualification, sweeps and optimization. An
+expectation that reads a reduction over its test's conditions, which names the
+axes that it collapses and those that it keeps, is evaluated once a group of
+them and records a measurement a group, or of `each(...)` a measurement a key
+within each group. [Details](decisions/specs.md#expectations).
 
 **A check's reports are build outputs, and a table is rendered only through
 targets that depend on them, into a directory, never into the source tree.** A

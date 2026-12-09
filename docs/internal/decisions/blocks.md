@@ -2863,27 +2863,26 @@ and supplies; it derives `kick := greatest(cycles.cycles.kickback)` and holds
 30 groups of two, to `max_kickback_variation_per_smallest_input` times
 `smallest_input`, as `max_kickback_per_smallest_input` is a fraction of it. The
 kickback is the largest magnitude by which the differential input moves before
-the latch commits, and every cycle's was positive at every condition, the least
-99.9 µV, so a run's greatest is its largest, and the limit bounds how much that
-worst magnitude changes between the two common modes, not how alike every
-decision moves the input. The converter gives the figure no budget, so it is a
-regression limit, as the block's energy, area and coupling limits are: a quarter
-above the most measured at main `c6112d340`, before and after layout in both
-layouts' blocks, rounded outwards, 0.015 of the smallest input (75 µV, of 56.4
-µV) on gf180mcuD and 0.035 (175 µV, of 136.6 µV) on sky130A, so that a change
-that makes the worst spread a third larger fails. The requirement files state
-the reason, and the qualification record the figures (its "The kickback over the
-common mode"). Both blocks' spec holds it, `double_tail`'s and
-`double_tail_procedural`'s, and it adds no simulation: no solver action ran
-again, and each report gained the 30 group measurements and their summary alone.
-*Rejected:* a share of the kickback's own limit, a fifth of the smallest input
-(the converter's READMEs give the dependence no budget, and the requirement
-files call the limit no allocation of the kickback's); the spread over the
-common mode and the test's other axes together, one group of 60 (the kickback's
-spread over parts, temperatures and supplies, another requirement than its
-dependence on the common mode, as the proposal's worked examples tell the
-groupings apart); a test of its own (new calls, where the `decisions` test's are
-read again).
+the latch commits, and every cycle's was positive at every condition, so a run's
+greatest is its largest, and the limit bounds how much that worst magnitude
+changes between the two common modes, not how alike every decision moves the
+input. The converter gives the figure no budget, so it is a regression limit, as
+the block's energy, area and coupling limits are: a quarter above the most
+measured before and after layout in both layouts' blocks, rounded outwards,
+0.015 of the smallest input (75 µV) on gf180mcuD and 0.035 (175 µV) on sky130A,
+so that a change that makes the worst spread a third larger fails. The
+requirement files state the reason, and the
+[qualification record](../../../blocks/double_tail/qualification/README.md#the-kickback-over-the-common-mode)
+the figures. Both blocks' spec holds it, `double_tail`'s and
+`double_tail_procedural`'s, and it adds no simulation, as it reads the test's
+calls. *Rejected:* a share of the kickback's own limit, a fifth of the smallest
+input (the converter's READMEs give the dependence no budget, and the
+requirement files call the limit no allocation of the kickback's); the spread
+over the common mode and the test's other axes together, one group of 60 (the
+kickback's spread over parts, temperatures and supplies, another requirement
+than its dependence on the common mode, as the proposal's worked examples tell
+the groupings apart); a test of its own (new calls, where the `decisions` test's
+are read again).
 
 ## OTA
 
