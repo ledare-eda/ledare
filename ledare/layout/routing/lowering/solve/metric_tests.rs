@@ -852,6 +852,7 @@ fn case(case: &MetricCase) -> (IntegerMetric, String, Vec<i64>) {
             names: Vec::new(),
             unit: String::new(),
             source: String::new(),
+            enforcement: None,
         })
         .collect();
     let objective = variables[case.objective as usize].clone();
@@ -1928,4 +1929,269 @@ fn a_narrowings_limit_is_a_fifth_of_the_work_limit_at_every_double() {
         ..Limits::DEFAULT
     };
     assert!(limits.narrowing().work > 0.0);
+}
+
+// ---------------------------------------------------------------------------
+// Rows with enforcement literals (conflicts.rs's `Row::enforcement`).
+
+/// The native solver, each metric that it serves narrowing by `0`.
+#[derive(Clone)]
+struct NativeBy(Arc<Parts>);
+
+impl Solver for NativeBy {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        cpsat::minimize(rows, objective, hint, budget, limits)
+    }
+
+    fn solve(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        levels: &cpsat::Levels<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        cpsat::solve(rows, levels, budget, limits)
+    }
+
+    fn narrow(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        cpsat::narrow(rows, budget, limits)
+    }
+
+    fn narrow_by(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        parts: &cpsat::Parts<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        cpsat::narrow_by(rows, parts, budget, limits)
+    }
+
+    fn parts(&self) -> Option<Arc<Parts>> {
+        Some(self.0.clone())
+    }
+}
+
+const SITE_A: &str = "$site.s.a";
+const SITE_B: &str = "$site.s.b";
+
+/// A site's two alternatives' rows: one of them; a's x at most 5 and b's
+/// at least 20, each where its binary is 1; x at most 6 where a isn't
+/// chosen, its binary 0; x from `x_least` to 30, which holds always; and y
+/// past 0, of none of them.
+fn alternatives(x_least: i64) -> Vec<Row> {
+    vec![
+        Row::new(&[(SITE_A, 1), (SITE_B, 1)], 1, Some(1), "one alternative"),
+        Row::new(&[("x", -1)], -5, None, "a's x at most 5").with_enforcement(SITE_A, false),
+        Row::new(&[("x", 1)], 20, None, "b's x past 20").with_enforcement(SITE_B, false),
+        Row::new(&[("x", -1)], -6, None, "x at most 6 off a").with_enforcement(SITE_A, true),
+        Row::new(&[("x", 1)], x_least, Some(30), "x's range"),
+        Row::new(&[("y", 1)], 0, None, "y past 0"),
+    ]
+}
+
+#[test]
+fn a_site_binary_is_a_binary() {
+    assert!(binary(SITE_A));
+    assert!(binary("$choice.c.0") && binary("$binary.order.0"));
+    assert!(!binary("x") && !binary("$row.a"));
+}
+
+#[test]
+fn a_metric_holds_each_row_where_its_literal_does() {
+    // b's x past 20 contradicts x at most 6 off a, so a is chosen, x 0: a
+    // point at which b's row's terms break, b at 0, meets every row.
+    let mut m = metric(&[SITE_A, SITE_B, "x", "y"], alternatives(0));
+    assert_eq!(m.minimum(&terms(&[("x", 1)])), Ok(0));
+    assert_eq!(
+        solved(&mut m, &[("x", 1)]),
+        Ok(terms(&[(SITE_A, 1), (SITE_B, 0), ("x", 0), ("y", 0)]))
+    );
+    // x past 8 leaves a no room either: no alternative holds.
+    let mut m = metric(&[SITE_A, SITE_B, "x", "y"], alternatives(8));
+    assert_eq!(
+        m.minimum(&terms(&[("x", 1)])),
+        Err(Error::held(Held::Unheld, ""))
+    );
+}
+
+#[test]
+fn a_row_enforced_by_a_variable_that_isnt_a_binary_is_the_lowerings_fault() {
+    let rows = vec![Row::new(&[("x", 1)], 1, None, "x past 1").with_enforcement("b", false)];
+    let mut m = metric(&["b", "x"], rows);
+    let found = message(solved(&mut m, &[("x", 1)]));
+    assert!(
+        found.contains("is enforced by column 0, whose bounds don't lie within [0, 1]"),
+        "{found}"
+    );
+}
+
+#[test]
+fn a_conflict_of_alternatives_chooses_and_keeps_its_rows_literals() {
+    // Neither alternative holds with x past 8: x is at most 5 where a is
+    // 1, and at most 6 where it is 0, whatever b is, so the conflict keeps
+    // those two rows with their literals and x's range, and, choosing, no
+    // factors; the one-hot row and b's go, as does y's, of another group.
+    let mut m = metric(&[SITE_A, SITE_B, "x", "y"], alternatives(8));
+    let conflict = conflict_of(solved(&mut m, &[("x", 1)]));
+    let mut reasons: Vec<&str> = conflict.rows.iter().map(|r| r.reason.as_str()).collect();
+    reasons.sort_unstable();
+    assert_eq!(
+        reasons,
+        ["a's x at most 5", "x at most 6 off a", "x's range"]
+    );
+    let literal = |reason: &str| {
+        conflict
+            .rows
+            .iter()
+            .find(|r| r.reason == reason)
+            .and_then(|r| r.enforcement.clone())
+    };
+    assert_eq!(
+        literal("a's x at most 5"),
+        Some((SITE_A.to_string(), false))
+    );
+    assert_eq!(
+        literal("x at most 6 off a"),
+        Some((SITE_A.to_string(), true))
+    );
+    assert_eq!(literal("x's range"), None);
+    assert!(conflict.chooses);
+    assert_eq!(conflict.factors, None);
+    assert!(conflict.stopped.is_empty());
+}
+
+#[test]
+fn a_conflict_keeps_an_enforced_row_whose_terms_cancel_and_break_it() {
+    // a = 1, and where a is 1, x - x >= 1: a row of no terms to the native
+    // solver, which holds only where a is 0. Without its literal the row
+    // is a conflict by itself, with its factor.
+    let rows = |literal: bool| {
+        let cancelled = Row::new(&[("x", 1), ("x", -1)], 1, None, "x past itself");
+        vec![
+            Row::new(&[(SITE_A, 1)], 1, Some(1), "a chosen"),
+            if literal {
+                cancelled.with_enforcement(SITE_A, false)
+            } else {
+                cancelled
+            },
+            Row::new(&[("x", 1)], 0, None, "x past 0"),
+        ]
+    };
+    let mut m = metric(&[SITE_A, "x"], rows(true));
+    let conflict = conflict_of(solved(&mut m, &[("x", 1)]));
+    let reasons: Vec<&str> = conflict.rows.iter().map(|r| r.reason.as_str()).collect();
+    assert_eq!(reasons.len(), 2);
+    assert!(reasons.contains(&"a chosen") && reasons.contains(&"x past itself"));
+    assert!(conflict.chooses);
+    let mut plain = metric(&[SITE_A, "x"], rows(false));
+    let conflict = conflict_of(solved(&mut plain, &[("x", 1)]));
+    assert_eq!(conflict.rows, [rows(false)[1].clone()]);
+    assert_eq!(conflict.factors, Some(vec![BigInt::from(1)]));
+}
+
+#[test]
+fn opposite_halves_are_one_equality_only_where_their_literals_are_one() {
+    let half = |terms_: &[(&str, i64)]| Row::new(terms_, 0, None, "x at y");
+    let forward = half(&[("x", 1), ("y", -1)]).with_enforcement(SITE_A, false);
+    let merged = constraints(&[
+        forward.clone(),
+        half(&[("y", 1), ("x", -1)]).with_enforcement(SITE_A, false),
+    ]);
+    assert_eq!(
+        merged,
+        [Row {
+            upper: Some(0),
+            ..forward.clone()
+        }]
+    );
+    for other in [
+        half(&[("y", 1), ("x", -1)]),
+        half(&[("y", 1), ("x", -1)]).with_enforcement(SITE_A, true),
+        half(&[("y", 1), ("x", -1)]).with_enforcement(SITE_B, false),
+    ] {
+        let kept = constraints(&[forward.clone(), other.clone()]);
+        assert_eq!(kept, [forward.clone(), other]);
+    }
+}
+
+#[test]
+fn a_conflicts_parts_are_those_of_its_rows_literals_too() {
+    // A site's part lists its binaries; x's and y's parts their own. The
+    // alternatives' rows are of the site's part through their literals, so
+    // the narrowing keeps it with x's, each needed, and drops y's: the
+    // conflict's three rows.
+    let part = |name: &str, members: &[&str]| Part {
+        name: name.into(),
+        members: names(members),
+    };
+    let parts = Parts {
+        levels: vec![vec![
+            part("site s", &[SITE_A, SITE_B]),
+            part("x", &["x"]),
+            part("y", &["y"]),
+        ]],
+    };
+    let rows = alternatives(8);
+    let found = PartArrays::of(&parts, &rows);
+    // Rows: one-hot [0]; a's x [0, 1]; b's x [0, 1]; off a [0, 1]; x's
+    // range [1]; y's [2].
+    assert_eq!(found.parts, [0, 0, 1, 0, 1, 0, 1, 1, 2]);
+    let mut m = IntegerMetric::new(
+        &names(&[SITE_A, SITE_B, "x", "y"]),
+        rows,
+        1,
+        BTreeSet::new(),
+        Vec::new(),
+        NativeBy(Arc::new(parts)),
+    );
+    let conflict = conflict_of(solved(&mut m, &[("x", 1)]));
+    assert_eq!(
+        conflict.parts,
+        [KeptParts {
+            kept: names(&["site s", "x"]),
+            needed: true,
+        }]
+    );
+    assert_eq!(conflict.rows.len(), 3);
+}
+
+#[test]
+fn a_traced_call_hashes_its_rows_literals_after_their_other_arrays() {
+    // a => x >= 3 over a (0) and x (1): the seven row arrays, then each
+    // row's literal's column and negation, then the objective's and the
+    // hint's.
+    let mut m = IntegerMetric::new(
+        &names(&[SITE_A, "x"]),
+        vec![
+            Row::new(&[("x", 1)], 3, None, "a's x").with_enforcement(SITE_A, false),
+            Row::new(&[(SITE_A, 1)], 1, Some(1), "a chosen"),
+        ],
+        1,
+        BTreeSet::new(),
+        Vec::new(),
+        Traced {
+            inner: Native,
+            calls: Vec::new(),
+        },
+    );
+    assert_eq!(m.minimum(&terms(&[("x", 1)])), Ok(3));
+    let h32 = |v: &[i32]| -> [u8; 32] {
+        Sha256::digest(v.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>()).into()
+    };
+    let call = &m.solver.calls[0];
+    assert_eq!(call.arrays.len(), 12);
+    assert_eq!(call.arrays[7..9], [h32(&[0, -1]), h32(&[0, 0])]);
 }

@@ -34,6 +34,8 @@ struct Arrays {
     upper: Vec<i64>,
     column_lower: Vec<i64>,
     column_upper: Vec<i64>,
+    enforcement_column: Vec<i32>,
+    enforcement_negated: Vec<i32>,
 }
 
 impl Arrays {
@@ -46,6 +48,8 @@ impl Arrays {
             upper: &self.upper,
             column_lower: &self.column_lower,
             column_upper: &self.column_upper,
+            enforcement_column: &self.enforcement_column,
+            enforcement_negated: &self.enforcement_negated,
         }
     }
 }
@@ -82,6 +86,8 @@ fn rows(rows: &[Row<'_>], columns: usize, binaries: usize) -> Arrays {
         column_upper: (0..columns)
             .map(|c| if binary(c) { 1 } else { NO_UPPER })
             .collect(),
+        enforcement_column: Vec::new(),
+        enforcement_negated: Vec::new(),
     }
 }
 
@@ -2217,6 +2223,8 @@ fn rows_of(model: &MetricModel) -> Rows<'_> {
         upper: &model.upper,
         column_lower: &model.column_lower,
         column_upper: &model.column_upper,
+        enforcement_column: &[],
+        enforcement_negated: &[],
     }
 }
 
@@ -2340,4 +2348,796 @@ fn every_call_on_the_corpus_gives_what_was_recorded() {
         ];
         assert_eq!(calls, &found[..], "{} {}", model.layout, model.number);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Rows with enforcement literals (cpsat.h's `Rows`).
+
+/// `arrays` with each row's enforcement literal, its column and whether 0
+/// enforces it, None where it always holds.
+fn enforced(mut arrays: Arrays, literals: &[Option<(i32, bool)>]) -> Arrays {
+    assert_eq!(literals.len(), arrays.lower.len(), "a literal for each row");
+    arrays.enforcement_column = literals.iter().map(|l| l.map_or(-1, |(c, _)| c)).collect();
+    arrays.enforcement_negated = literals
+        .iter()
+        .map(|l| i32::from(l.is_some_and(|(_, n)| n)))
+        .collect();
+    arrays
+}
+
+/// `arrays` with column `column`'s own bounds `lower` and `upper`.
+fn bounded(mut arrays: Arrays, column: usize, lower: i64, upper: i64) -> Arrays {
+    arrays.column_lower[column] = lower;
+    arrays.column_upper[column] = upper;
+    arrays
+}
+
+/// The objective `objective`'s optimum by Minimize, Solve's first level, and
+/// Solve's point with every column a tie in turn, each optimal.
+fn optima(arrays: &Arrays, objective: &[(i32, i64)]) -> (i64, i64, Vec<i64>) {
+    let solution = minimized(arrays, objective, &[], 20.0).unwrap();
+    assert_eq!(solution.outcome, Outcome::Optimal);
+    let ties: Vec<i32> = (0..arrays.column_lower.len() as i32).collect();
+    let solved = solved(arrays, &[objective], &ties, &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    (solution.objective, solved.optima[0], solved.point)
+}
+
+#[test]
+fn an_enforced_row_holds_only_where_its_literal_does() {
+    // x >= 0; b => x >= 10; b fixed at 1, then at 0, by a row: x's least is
+    // 10 where b holds the row, 0 where it doesn't, its point x = 0 then
+    // breaking the row's terms, which no check of the point counts.
+    for (b, least) in [(1, 10), (0, 0)] {
+        let arrays = enforced(
+            rows(
+                &[
+                    (&[(0, 1)], Some(0), None),
+                    (&[(0, 1)], Some(10), None),
+                    (&[(1, 1)], Some(b), Some(b)),
+                ],
+                2,
+                1,
+            ),
+            &[None, Some((1, false)), None],
+        );
+        let (minimum, optimum, point) = optima(&arrays, &[(0, 1)]);
+        assert_eq!((minimum, optimum), (least, least), "b = {b}");
+        assert_eq!(point, [least, b], "b = {b}");
+    }
+}
+
+#[test]
+fn a_negated_literal_enforces_its_row_where_its_binary_is_0() {
+    // -100 <= x <= 7; !b => x = 0; the most of x with b open, then with b
+    // fixed at 0 and at 1: 7 with b at 1, which frees x, and 0 with b at 0.
+    let open = enforced(
+        bounded(rows(&[(&[(0, 1)], Some(0), Some(0))], 2, 1), 0, -100, 7),
+        &[Some((1, true))],
+    );
+    assert_eq!(optima(&open, &[(0, -1)]), (-7, -7, vec![7, 1]));
+    for (b, most) in [(0, 0), (1, 7)] {
+        let fixed = enforced(
+            bounded(
+                rows(
+                    &[(&[(0, 1)], Some(0), Some(0)), (&[(1, 1)], Some(b), Some(b))],
+                    2,
+                    1,
+                ),
+                0,
+                -100,
+                7,
+            ),
+            &[Some((1, true)), None],
+        );
+        assert_eq!(
+            optima(&fixed, &[(0, -1)]),
+            (-most, -most, vec![most, b]),
+            "b = {b}"
+        );
+    }
+}
+
+/// Of each case, its rows over x (0), y (1), z (2) and the binary b (3),
+/// each of x, y and z within its own bounds, -10 to 10, and its rows'
+/// literals: the ways in which a row can't hold where its literal does,
+/// its literal open, each of which makes its literal false rather than the
+/// model infeasible.
+fn unholdable(negated: bool) -> Vec<(&'static str, Arrays)> {
+    let b = Some((3, negated));
+    let case = |rows_: &[Row<'_>], literals: &[Option<(i32, bool)>]| {
+        let mut arrays = rows(rows_, 4, 1);
+        for c in 0..3 {
+            arrays = bounded(arrays, c, -10, 10);
+        }
+        enforced(arrays, literals)
+    };
+    vec![
+        // A row of no terms whose constant breaks it: b => 0 >= 10.
+        ("no terms", case(&[(&[], Some(10), None)], &[b])),
+        // Bounds that no point meets: b => 5 <= x <= 4.
+        (
+            "crossed bounds",
+            case(&[(&[(0, 1)], Some(5), Some(4))], &[b]),
+        ),
+        // Terms that its columns' fixed values break: x = 0; b => x >= 10.
+        (
+            "fixed terms",
+            case(
+                &[(&[(0, 1)], Some(0), Some(0)), (&[(0, 1)], Some(10), None)],
+                &[None, b],
+            ),
+        ),
+        // Terms that the elimination cancels: x - y = 0; b => x - y >= 1.
+        (
+            "cancelled terms",
+            case(
+                &[
+                    (&[(0, 1), (1, -1)], Some(0), Some(0)),
+                    (&[(0, 1), (1, -1)], Some(1), None),
+                ],
+                &[None, b],
+            ),
+        ),
+        // Terms that the domains can't raise to its bound once the
+        // elimination substitutes them: x - y = 0; -5 <= z <= 0;
+        // b => x - y + z >= 1.
+        (
+            "bounded terms",
+            case(
+                &[
+                    (&[(0, 1), (1, -1)], Some(0), Some(0)),
+                    (&[(2, 1)], Some(-5), Some(0)),
+                    (&[(0, 1), (1, -1), (2, 1)], Some(1), None),
+                ],
+                &[None, None, b],
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn a_row_that_cant_hold_makes_its_literal_false_not_the_model_infeasible() {
+    // Each case's least of -b, or of b where its literal is negated, is its
+    // literal's false: b at 0, or at 1.
+    for negated in [false, true] {
+        let (cost, value) = if negated { (1, 1) } else { (-1, 0) };
+        for (name, arrays) in unholdable(negated) {
+            let (minimum, optimum, point) = optima(&arrays, &[(3, cost)]);
+            assert_eq!(minimum, cost * value, "{name}, negated {negated}");
+            assert_eq!(optimum, cost * value, "{name}, negated {negated}");
+            assert_eq!(point[3], value, "{name}, negated {negated}");
+        }
+    }
+}
+
+#[test]
+fn a_row_that_cant_hold_where_its_literal_is_fixed_true_is_infeasible() {
+    // As each case above, with b fixed where its literal holds: the model
+    // can't hold, Minimize and Solve both say so, and the narrowing keeps
+    // the row with b's.
+    for negated in [false, true] {
+        let value = i64::from(!negated);
+        for (name, arrays) in unholdable(negated) {
+            let mut arrays = arrays;
+            arrays.starts.push(arrays.starts.last().unwrap() + 1);
+            arrays.columns.push(3);
+            arrays.coefficients.push(1);
+            arrays.lower.push(value);
+            arrays.upper.push(value);
+            arrays.enforcement_column.push(-1);
+            arrays.enforcement_negated.push(0);
+            let solution = minimized(&arrays, &[(3, 1)], &[], 20.0).unwrap();
+            assert_eq!(solution.outcome, Outcome::Infeasible, "{name}");
+            let solved = solved(&arrays, &[&[(3, 1)]], &[0, 1, 2, 3], &[], 20.0).unwrap();
+            assert_eq!(solved.outcome, Outcome::Infeasible, "{name}");
+            assert_eq!(solved.level, 0, "{name}");
+            let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+            assert_eq!(conflict.outcome, Outcome::Infeasible, "{name}");
+            let last = arrays.lower.len() as i32 - 1;
+            assert!(conflict.rows.contains(&last), "{name}: {:?}", conflict.rows);
+            assert!(
+                conflict.rows.contains(&(last - 1)),
+                "{name}: {:?}",
+                conflict.rows
+            );
+        }
+    }
+}
+
+#[test]
+fn a_literal_fixed_true_makes_its_row_a_plain_one_that_settles_its_columns() {
+    // b = 1; b => x - y = 5; y = 2: the bounds settle b, then x through the
+    // row, so that every column is fixed without a solve.
+    let arrays = enforced(
+        rows(
+            &[
+                (&[(2, 1)], Some(1), Some(1)),
+                (&[(0, 1), (1, -1)], Some(5), Some(5)),
+                (&[(1, 1)], Some(2), Some(2)),
+            ],
+            3,
+            1,
+        ),
+        &[None, Some((2, false)), None],
+    );
+    let solved = solved(&arrays, &[&[(0, 1)]], &[0, 1, 2], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    assert_eq!(solved.optima, [7]);
+    assert_eq!(solved.point, [7, 2, 1]);
+    assert_eq!(solved.solves, 0);
+    assert_eq!(
+        minimized(&arrays, &[(0, 1)], &[], 20.0).unwrap().objective,
+        7
+    );
+}
+
+#[test]
+fn a_literal_fixed_false_drops_its_row() {
+    // b = 0; b => x >= 10; 0 <= x <= 5: the row that would contradict x's
+    // bounds holds where b is 0, and x's most is 5.
+    let arrays = enforced(
+        rows(
+            &[
+                (&[(1, 1)], Some(0), Some(0)),
+                (&[(0, 1)], Some(10), None),
+                (&[(0, 1)], Some(0), Some(5)),
+            ],
+            2,
+            1,
+        ),
+        &[None, Some((1, false)), None],
+    );
+    assert_eq!(optima(&arrays, &[(0, -1)]), (-5, -5, vec![5, 0]));
+}
+
+#[test]
+fn equalities_of_literals_are_eliminated_exactly() {
+    // b1 = b2, b2 + b3 = 1, as a mirrored site's binaries and a site's two
+    // alternatives give them: the elimination makes b2 b1 and b3 its
+    // negation, each a literal of its rows. b1 => x >= 4; b2 => x <= 6;
+    // b3 => x >= 8; !b3 => x >= 5; 0 <= x <= 10. With b1 at 1, x >= 5 and
+    // x <= 6; at 0, x >= 8: x's least is 5, with b1 and b2 1 and b3 0, and
+    // 8 where b1 is held at 0.
+    let base: &[Row<'_>] = &[
+        (&[(1, 1), (2, -1)], Some(0), Some(0)),
+        (&[(2, 1), (3, 1)], Some(1), Some(1)),
+        (&[(0, 1)], Some(4), None),
+        (&[(0, 1)], None, Some(6)),
+        (&[(0, 1)], Some(8), None),
+        (&[(0, 1)], Some(5), None),
+    ];
+    let literals = [
+        None,
+        None,
+        Some((1, false)),
+        Some((2, false)),
+        Some((3, false)),
+        Some((3, true)),
+    ];
+    let open = enforced(bounded(rows(base, 4, 3), 0, 0, 10), &literals);
+    assert_eq!(optima(&open, &[(0, 1)]), (5, 5, vec![5, 1, 1, 0]));
+    let mut held = base.to_vec();
+    held.push((&[(1, 1)], Some(0), Some(0)));
+    let mut literals = literals.to_vec();
+    literals.push(None);
+    let held = enforced(bounded(rows(&held, 4, 3), 0, 0, 10), &literals);
+    assert_eq!(optima(&held, &[(0, 1)]), (8, 8, vec![8, 0, 0, 1]));
+}
+
+#[test]
+fn a_column_that_the_elimination_substitutes_is_substituted_in_an_enforced_row() {
+    // x - y = 3, which eliminates y; b => y >= 4; 0 <= x, y <= 10: x - 10 b
+    // is least at -3, with b at 1, y at 4 and x at 7.
+    let arrays = enforced(
+        bounded(
+            bounded(
+                rows(
+                    &[
+                        (&[(0, 1), (1, -1)], Some(3), Some(3)),
+                        (&[(1, 1)], Some(4), None),
+                    ],
+                    3,
+                    1,
+                ),
+                0,
+                0,
+                10,
+            ),
+            1,
+            0,
+            10,
+        ),
+        &[None, Some((2, false))],
+    );
+    assert_eq!(
+        optima(&arrays, &[(0, 1), (2, -10)]),
+        (-3, -3, vec![7, 4, 1])
+    );
+}
+
+#[test]
+fn a_literal_that_the_elimination_makes_a_wider_column_is_solved_without_it() {
+    // x - b = 2 makes b x - 2, x from 2 to 3, which is no literal: the
+    // simplified model is built again without the elimination. b => y >= 5;
+    // 0 <= x, y <= 10: y - 10 x is least at -25, with b at 1, x at 3 and
+    // y at 5.
+    let arrays = enforced(
+        bounded(
+            bounded(
+                rows(
+                    &[
+                        (&[(0, 1), (2, -1)], Some(2), Some(2)),
+                        (&[(1, 1)], Some(5), None),
+                    ],
+                    3,
+                    1,
+                ),
+                0,
+                0,
+                10,
+            ),
+            1,
+            0,
+            10,
+        ),
+        &[None, Some((2, false))],
+    );
+    assert_eq!(
+        optima(&arrays, &[(1, 1), (0, -10)]),
+        (-25, -25, vec![3, 5, 1])
+    );
+}
+
+#[test]
+fn a_narrowing_keeps_every_alternatives_rows_where_none_can_hold() {
+    // b1 + b2 = 1; b1 => x >= 10; b2 => x >= 20; x <= 5; u >= 0 and
+    // b1 => u <= 100, which hold. Each row of the alternatives is needed.
+    let arrays = enforced(
+        rows(
+            &[
+                (&[(2, 1), (3, 1)], Some(1), Some(1)),
+                (&[(0, 1)], Some(10), None),
+                (&[(0, 1)], Some(20), None),
+                (&[(0, 1)], None, Some(5)),
+                (&[(1, 1)], Some(0), None),
+                (&[(1, 1)], None, Some(100)),
+            ],
+            4,
+            2,
+        ),
+        &[
+            None,
+            Some((2, false)),
+            Some((3, false)),
+            None,
+            None,
+            Some((2, false)),
+        ],
+    );
+    let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0, 1, 2, 3]);
+    // By parts, the alternatives' and the bound's, which it keeps, and the
+    // other's, which it drops.
+    let of: &[&[i32]] = &[&[0], &[0], &[0], &[1], &[2], &[2]];
+    let (starts, parts, counts) = parts_arrays(&[(of, 3)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&arrays.rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.kept, [vec![0, 1]]);
+    assert_eq!(conflict.needed, [true]);
+    assert_eq!(conflict.rows, [0, 1, 2, 3]);
+}
+
+#[test]
+fn a_narrowing_keeps_an_enforced_rows_conflict_with_its_literals_row() {
+    // b = 1; b => x >= 10; x <= 5; b => x >= 0, which holds.
+    let arrays = enforced(
+        rows(
+            &[
+                (&[(1, 1)], Some(1), Some(1)),
+                (&[(0, 1)], Some(10), None),
+                (&[(0, 1)], None, Some(5)),
+                (&[(0, 1)], Some(0), None),
+            ],
+            2,
+            1,
+        ),
+        &[None, Some((1, false)), None, Some((1, false))],
+    );
+    let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0, 1, 2]);
+}
+
+#[test]
+fn a_narrowing_keeps_an_enforced_row_without_terms() {
+    // b = 1; b => 0 >= 1, a row of no terms that its literal alone joins to
+    // b's group; x >= 0, of a group of its own.
+    let arrays = enforced(
+        rows(
+            &[
+                (&[(1, 1)], Some(1), Some(1)),
+                (&[], Some(1), None),
+                (&[(0, 1)], Some(0), None),
+            ],
+            2,
+            1,
+        ),
+        &[None, Some((1, false)), None],
+    );
+    let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0, 1]);
+    // A row of no terms without a literal is refused still.
+    let plain = enforced(arrays, &[None, None, None]);
+    let message = failed(narrow(&plain.rows(), 20.0, SolveLimits::DEFAULT));
+    assert!(message.contains("row 1 has no terms"), "{message}");
+}
+
+#[test]
+fn enforcement_literals_that_disagree_with_the_rows_are_refused() {
+    // x - y >= 1 and y - x >= 1 over two free columns and a binary (2).
+    let base = || {
+        let mut arrays = apart();
+        arrays.column_lower.push(0);
+        arrays.column_upper.push(1);
+        arrays
+    };
+    let cases: [(&[i32], &[i32], &str); 6] = [
+        (&[2], &[0], "aren't one for each row"),
+        (&[2, -1], &[0], "aren't one for each row"),
+        (&[2, -1], &[0, 2], "negated by 2, neither 0 nor 1"),
+        (&[-1, -1], &[1, 0], "row 0 negates no enforcement literal"),
+        (&[3, -1], &[0, 0], "row 0 is enforced by no column 3"),
+        (&[0, -1], &[0, 0], "whose bounds don't lie within [0, 1]"),
+    ];
+    for (columns, negated, words) in cases {
+        let mut arrays = base();
+        arrays.enforcement_column = columns.to_vec();
+        arrays.enforcement_negated = negated.to_vec();
+        let message = failed(minimized(&arrays, &[], &[], 20.0));
+        assert!(message.contains(words), "{words}: {message}");
+        let message = failed(solved(&arrays, &[&[(0, 1)]], &[], &[], 20.0));
+        assert!(message.contains(words), "{words}: {message}");
+        let message = failed(narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT));
+        assert!(message.contains(words), "{words}: {message}");
+    }
+    // Both empty is a plain model; -1 for every row is a model whose rows
+    // all hold always: each the same optimum.
+    let mut every = base();
+    every.enforcement_column = vec![-1, -1];
+    every.enforcement_negated = vec![0, 0];
+    let narrowed = narrow(&every.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(
+        narrowed.rows,
+        narrow(&base().rows(), 20.0, SolveLimits::DEFAULT)
+            .unwrap()
+            .rows
+    );
+}
+
+/// A deterministic generator of the oracle's models (a 64-bit LCG), the same
+/// models on every run.
+struct Generator(u64);
+
+impl Generator {
+    fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 >> 33
+    }
+
+    /// A value from `low` to `high`, both included.
+    fn between(&mut self, low: i64, high: i64) -> i64 {
+        low + (self.next() % (high - low + 1) as u64) as i64
+    }
+
+    /// `count` distinct columns of `columns`, at random.
+    fn distinct(&mut self, columns: std::ops::Range<i32>, count: usize) -> Vec<i32> {
+        let mut found: Vec<i32> = Vec::new();
+        while found.len() < count {
+            let c = self.between(i64::from(columns.start), i64::from(columns.end) - 1) as i32;
+            if !found.contains(&c) {
+                found.push(c);
+            }
+        }
+        found
+    }
+}
+
+/// The oracle's columns: three integers from 0 to 3, then three binaries.
+const ORACLE_INTEGERS: i32 = 3;
+const ORACLE_COLUMNS: i32 = 6;
+
+/// A model of the oracle's at random, its rows' literals among them, and an
+/// objective: equalities of two columns, which the elimination reads,
+/// integers' and binaries' and of an integer and a binary; rows that always
+/// hold; and rows with literals, of no terms, of crossed bounds, and of
+/// their own literals' columns among their terms.
+fn oracle_model(generator: &mut Generator) -> (Arrays, Vec<(i32, i64)>) {
+    let mut owned: Vec<OwnedRow> = Vec::new();
+    let mut literals: Vec<Option<(i32, bool)>> = Vec::new();
+    let count = generator.between(3, 8);
+    for _ in 0..count {
+        let binary = |g: &mut Generator| g.between(i64::from(ORACLE_INTEGERS), 5) as i32;
+        let literal = |g: &mut Generator| Some((binary(g), g.between(0, 1) == 1));
+        match generator.between(0, 6) {
+            0 => {
+                let pair = generator.distinct(0..ORACLE_INTEGERS, 2);
+                let sign = if generator.between(0, 1) == 0 { -1 } else { 1 };
+                let c = generator.between(-3, 3);
+                owned.push((vec![(pair[0], 1), (pair[1], sign)], Some(c), Some(c)));
+                literals.push(None);
+            }
+            1 => {
+                let pair = generator.distinct(ORACLE_INTEGERS..ORACLE_COLUMNS, 2);
+                let (sign, c) = if generator.between(0, 1) == 0 {
+                    (-1, 0)
+                } else {
+                    (1, 1)
+                };
+                owned.push((vec![(pair[0], 1), (pair[1], sign)], Some(c), Some(c)));
+                literals.push(None);
+            }
+            2 => {
+                let x = generator.between(0, i64::from(ORACLE_INTEGERS) - 1) as i32;
+                let c = generator.between(0, 2);
+                owned.push((vec![(x, 1), (binary(generator), -1)], Some(c), Some(c)));
+                literals.push(None);
+            }
+            3 => {
+                let low = generator.between(-1, 1);
+                let high = low + generator.between(-1, 1);
+                owned.push((Vec::new(), Some(low), Some(high)));
+                literals.push(literal(generator));
+            }
+            kind => {
+                let size = generator.between(1, 3) as usize;
+                let terms: Vec<(i32, i64)> = generator
+                    .distinct(0..ORACLE_COLUMNS, size)
+                    .into_iter()
+                    .map(|c| {
+                        let k = generator.between(1, 3);
+                        (c, if generator.between(0, 1) == 0 { k } else { -k })
+                    })
+                    .collect();
+                let low = generator.between(-6, 6);
+                // Crossed bounds only where a literal enforces the row.
+                let high = match generator.between(0, 3) {
+                    0 => None,
+                    1 if kind != 4 => Some(low - 1),
+                    _ => Some(low + generator.between(0, 6)),
+                };
+                owned.push((terms, Some(low), high));
+                literals.push(if kind == 4 { None } else { literal(generator) });
+            }
+        }
+    }
+    let borrowed: Vec<Row<'_>> = owned.iter().map(|(t, l, u)| (&t[..], *l, *u)).collect();
+    let mut arrays = rows(&borrowed, ORACLE_COLUMNS as usize, 3);
+    for c in 0..ORACLE_INTEGERS as usize {
+        arrays = bounded(arrays, c, 0, 3);
+    }
+    let arrays = enforced(arrays, &literals);
+    let objective = (0..ORACLE_COLUMNS)
+        .map(|c| (c, generator.between(-3, 3)))
+        .filter(|&(_, k)| k != 0)
+        .collect();
+    (arrays, objective)
+}
+
+/// Every point of the oracle's columns within their own bounds, in the
+/// order of their columns' values, the first column's slowest.
+fn oracle_points(arrays: &Arrays) -> Vec<Vec<i64>> {
+    let mut points: Vec<Vec<i64>> = vec![Vec::new()];
+    for c in 0..arrays.column_lower.len() {
+        points = points
+            .into_iter()
+            .flat_map(|p| {
+                (arrays.column_lower[c]..=arrays.column_upper[c]).map(move |v| {
+                    let mut q = p.clone();
+                    q.push(v);
+                    q
+                })
+            })
+            .collect();
+    }
+    points
+}
+
+/// Whether `point` meets each of `chosen` rows of `arrays` that its literal
+/// enforces at `point`, exactly.
+fn oracle_holds(arrays: &Arrays, chosen: &[usize], point: &[i64]) -> bool {
+    chosen.iter().all(|&r| {
+        let column = arrays.enforcement_column[r];
+        if column >= 0 && point[column as usize] != i64::from(arrays.enforcement_negated[r] == 0) {
+            return true;
+        }
+        let (from, to) = (arrays.starts[r] as usize, arrays.starts[r + 1] as usize);
+        let value: i128 = (from..to)
+            .map(|i| {
+                i128::from(arrays.coefficients[i]) * i128::from(point[arrays.columns[i] as usize])
+            })
+            .sum();
+        i128::from(arrays.lower[r]) <= value && value <= i128::from(arrays.upper[r])
+    })
+}
+
+#[test]
+fn every_call_agrees_with_an_enumeration_of_small_models_with_literals() {
+    // Of each model, every point enumerated: the least of its objective and,
+    // of the points at it, the least by each column in turn, against
+    // Minimize's optimum, Solve's optimum and its point with every column a
+    // tie, which its exact simplification, the elimination among it, builds;
+    // and where no point meets the rows, each call's verdict, and the
+    // narrowing's rows, which can't all hold, each of them needed.
+    let mut generator = Generator(0x5EED_F175);
+    let (mut feasible, mut infeasible) = (0, 0);
+    for model in 0..1000 {
+        let (arrays, objective) = oracle_model(&mut generator);
+        let all: Vec<usize> = (0..arrays.lower.len()).collect();
+        let points = oracle_points(&arrays);
+        let meeting: Vec<&Vec<i64>> = points
+            .iter()
+            .filter(|p| oracle_holds(&arrays, &all, p))
+            .collect();
+        let cost = |p: &[i64]| -> i64 { objective.iter().map(|&(c, k)| k * p[c as usize]).sum() };
+        let at = format!("model {model}: {:?} {:?}", arrays.rows(), objective);
+        let solution = minimized(&arrays, &objective, &[], 20.0).unwrap();
+        let ties: Vec<i32> = (0..ORACLE_COLUMNS).collect();
+        let solved = solved(&arrays, &[&objective[..]], &ties, &[], 20.0).unwrap();
+        let Some(least) = meeting.iter().map(|p| cost(p)).min() else {
+            infeasible += 1;
+            assert_eq!(solution.outcome, Outcome::Infeasible, "{at}");
+            assert_eq!(solved.outcome, Outcome::Infeasible, "{at}");
+            let conflict = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+            assert_eq!(conflict.outcome, Outcome::Infeasible, "{at}");
+            let core: Vec<usize> = conflict.rows.iter().map(|&r| r as usize).collect();
+            assert!(
+                !points.iter().any(|p| oracle_holds(&arrays, &core, p)),
+                "{at}: its rows {core:?} can hold"
+            );
+            for r in &core {
+                let rest: Vec<usize> = core.iter().copied().filter(|s| s != r).collect();
+                assert!(
+                    points.iter().any(|p| oracle_holds(&arrays, &rest, p)),
+                    "{at}: row {r} of {core:?} isn't needed"
+                );
+            }
+            continue;
+        };
+        feasible += 1;
+        let lexicographic = meeting
+            .iter()
+            .filter(|p| cost(p) == least)
+            .min()
+            .expect("a point at the least");
+        assert_eq!(solution.outcome, Outcome::Optimal, "{at}");
+        assert_eq!(solution.objective, least, "{at}");
+        assert!(oracle_holds(&arrays, &all, &solution.point), "{at}");
+        assert_eq!(solved.outcome, Outcome::Optimal, "{at}");
+        assert_eq!(solved.optima, [least], "{at}");
+        assert_eq!(&solved.point, *lexicographic, "{at}");
+    }
+    // Both kinds of models, each many times.
+    assert!(
+        feasible >= 300 && infeasible >= 300,
+        "{feasible} {infeasible}"
+    );
+}
+
+#[test]
+fn singleton_guard_domains_fold_before_emitting_rows() {
+    // Guard b (col 0) in [0, 0] with b => i64::MIN * b >= 1: zero activity
+    // admits the row, and folding the singleton guard skips it before OR-Tools
+    // rejects the i64::MIN coefficient.
+    let inactive = bounded(
+        enforced(
+            rows(&[(&[(0, i64::MIN)], Some(1), None)], 1, 1),
+            &[Some((0, false))],
+        ),
+        0,
+        0,
+        0,
+    );
+    let sol = minimized(&inactive, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(sol.outcome, Outcome::Optimal);
+    assert_eq!(sol.point, [0]);
+
+    // Same inactive guard (col 1, binary) alongside a real contradiction on x
+    // (col 0) in Narrow: returns only the contradictory rows without failing
+    // validation.
+    let narrow_inactive = bounded(
+        enforced(
+            rows(
+                &[
+                    (&[(1, i64::MIN)], Some(1), None),
+                    (&[(0, 1)], Some(5), None),
+                    (&[(0, 1)], None, Some(2)),
+                ],
+                2,
+                1,
+            ),
+            &[Some((1, false)), None, None],
+        ),
+        1,
+        0,
+        0,
+    );
+    let conflict = narrow(&narrow_inactive.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [1, 2]);
+
+    // Guard b (col 1, binary) in [1, 1] with 0-term contradiction b => 0 >= 1:
+    // infeasible in Minimize and returns [0] (not an empty core) in Narrow.
+    let active_empty = bounded(
+        enforced(
+            rows(&[(&[], Some(1), None), (&[(0, 1)], Some(0), None)], 2, 1),
+            &[Some((1, false)), None],
+        ),
+        1,
+        1,
+        1,
+    );
+    let sol = minimized(&active_empty, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(sol.outcome, Outcome::Infeasible);
+    let conflict = narrow(&active_empty.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0]);
+
+    // Guard b (col 0) in [1, 1] with negated guard !b => 0 >= 1 (fixed false):
+    // Narrow must report Optimal (feasible) rather than filling omitted b = 0
+    // and failing Broken.
+    let negated_inactive = bounded(
+        enforced(rows(&[(&[], Some(1), None)], 1, 1), &[Some((0, true))]),
+        0,
+        1,
+        1,
+    );
+    let feasible = narrow(&negated_inactive.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(feasible.outcome, Outcome::Optimal);
+
+    // Part deletion trial with b (col 1) in [1, 1], row 0 `b => 0 >= 1`
+    // (part 0), row 1 `x >= 0` (part 1): unguarded part trial sees the
+    // constant contradiction and drops part 1.
+    let (starts, parts, counts) = parts_arrays(&[(&[&[0][..], &[1][..]], 2)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let parted = narrow_by(&active_empty.rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(parted.outcome, Outcome::Infeasible);
+    assert_eq!(parted.kept, [vec![0]]);
+    assert_eq!(parted.rows, [0]);
+
+    // Guard b (col 1) in [1, 1] with crossed bounds b => 5 <= x <= 4:
+    // Minimize returns Infeasible and Narrow returns core [0] without passing
+    // an invalid [5, 4] domain to OR-Tools.
+    let active_crossed = bounded(
+        enforced(
+            rows(
+                &[(&[(0, 1)], Some(5), Some(4)), (&[(0, 1)], Some(0), None)],
+                2,
+                1,
+            ),
+            &[Some((1, false)), None],
+        ),
+        1,
+        1,
+        1,
+    );
+    let sol = minimized(&active_crossed, &[(0, 1)], &[], 20.0).unwrap();
+    assert_eq!(sol.outcome, Outcome::Infeasible);
+    let conflict = narrow(&active_crossed.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0]);
 }

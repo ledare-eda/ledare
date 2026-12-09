@@ -97,6 +97,8 @@ fn calls(corpus: &MetricCorpus) -> Vec<Call> {
             upper: &model.upper,
             column_lower: &model.column_lower,
             column_upper: &model.column_upper,
+            enforcement_column: &[],
+            enforcement_negated: &[],
         };
         let objective = Objective {
             columns: &model.objective,

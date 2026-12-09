@@ -56,7 +56,10 @@ message Terms {
 
 // A row of the metric solve (the crate `metric`'s `Row`): lower <= terms <=
 // upper, its reason, the routing objects that it names, its unit, its
-// source, and each term's axis and edge, "" for none.
+// source, and each term's axis and edge, "" for none; and its enforcement
+// literal, the binary's variable whose value enforces it, 1, or 0 where
+// `enforcement_negated`, empty where it always holds, as in a trace written
+// before rows had them.
 message Row {
   repeated Term terms = 1;
   sint64 lower = 2;
@@ -67,6 +70,8 @@ message Row {
   string source = 7;
   repeated string axes = 8;
   repeated string edges = 9;
+  string enforcement_variable = 10;
+  bool enforcement_negated = 11;
 }
 
 // ---------------------------------------------------------------------------
@@ -399,7 +404,8 @@ message Factors {
 // one whose call is under way, else the one built last, absent where the
 // request has built none. Its entry ("solve", "minimize" or "narrow"); a
 // SHA-256 of each array that it was given, in their order, of their bytes as
-// they lie; the bits of its budget; and what came back: the solver's
+// they lie, the rows' enforcement literals' after the rows' other arrays
+// where any row has one; the bits of its budget; and what came back: the solver's
 // message, empty unless it failed, and the result's outcome (by name),
 // level, objective, optima, a SHA-256 of its point, its rows, the bits of
 // its work, its conflicts and its solves, each where the entry's result has

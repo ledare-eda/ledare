@@ -830,6 +830,8 @@ fn a_recorder_adds_up_each_passs_native_calls_by_kind_in_their_order() {
             upper: &[],
             column_lower: &[0],
             column_upper: &[0],
+            enforcement_column: &[],
+            enforcement_negated: &[],
         };
         let levels = cpsat::Levels {
             lead_starts: &[0],
@@ -924,4 +926,34 @@ fn a_recorder_adds_up_each_passs_native_calls_by_kind_in_their_order() {
         .filter(|e| matches!(e.kind, Some(Kind::Native(_))))
         .count();
     assert_eq!(natives, works.len());
+}
+
+#[test]
+fn a_rows_enforcement_literal_is_written_and_none_is_empty() {
+    // A row with a literal writes its variable and its negation; one
+    // without writes an empty variable, as a trace written before rows had
+    // them holds every row.
+    let plain = Row::new(&[("x", 1)], 5, None, "x past 5");
+    let written = row(&plain);
+    assert_eq!(
+        written,
+        expected_row(&[("x", 1)], 5, None, "x past 5", &[], "")
+    );
+    assert_eq!(
+        (
+            written.enforcement_variable.as_str(),
+            written.enforcement_negated
+        ),
+        ("", false)
+    );
+    let enforced = row(&plain.with_enforcement("$site.s.a", true));
+    assert_eq!(
+        (
+            enforced.enforcement_variable.as_str(),
+            enforced.enforcement_negated
+        ),
+        ("$site.s.a", true)
+    );
+    let decoded = trace::Row::decode_from_slice(&enforced.encode_to_vec()).expect("a row decodes");
+    assert_eq!(decoded, enforced);
 }

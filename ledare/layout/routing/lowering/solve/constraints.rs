@@ -189,6 +189,15 @@ pub enum Added {
         names: Vec<String>,
         source: String,
     },
+    Enforced {
+        terms: Vec<(String, i64)>,
+        lower: i128,
+        upper: Option<i128>,
+        enforcement: (String, bool),
+        reason: String,
+        names: Vec<String>,
+        source: String,
+    },
 }
 
 /// What a choice of `one_of`, or of rows of the solve's own
@@ -479,6 +488,7 @@ pub fn row(
         names: names.to_vec(),
         unit: unit.into(),
         source: source.into(),
+        enforcement: None,
     })
 }
 
@@ -562,6 +572,12 @@ type IndexedDifferences<'a> = (Vec<&'a String>, usize, Vec<(usize, usize, i64)>)
 
 fn terms_of(map: &Ordered<String, i64>) -> Vec<(String, i64)> {
     map.iter().map(|(n, k)| (n.clone(), *k)).collect()
+}
+
+/// Whether `row` is a row of a binary (`weight`, `asked`): one with a term
+/// of a binary's, or with an enforcement literal, whose variable is one.
+fn of_binary(row: &Row) -> bool {
+    row.enforcement.is_some() || row.terms.iter().any(|(n, _)| metric::binary(n))
 }
 
 impl<S: Solver + Clone> Constraints<S> {
@@ -904,6 +920,7 @@ impl<S: Solver + Clone> Constraints<S> {
             names: names.to_vec(),
             unit: String::new(),
             source: source.into(),
+            enforcement: None,
         });
     }
 
@@ -1006,6 +1023,7 @@ impl<S: Solver + Clone> Constraints<S> {
                 names: names.to_vec(),
                 unit: String::new(),
                 source: String::new(),
+                enforcement: None,
             });
             return Ok(Vec::new());
         }
@@ -1039,6 +1057,7 @@ impl<S: Solver + Clone> Constraints<S> {
             names: names.to_vec(),
             unit: String::new(),
             source: String::new(),
+            enforcement: None,
         });
         for row in &rows {
             self.variables
@@ -1056,7 +1075,9 @@ impl<S: Solver + Clone> Constraints<S> {
     /// Rows of the solve's alone, over `auxiliary` variables of their own,
     /// which `settle` drops with the choices (`transient`): their ids, for
     /// `release`. Each row is of 64 bits already, as [`row`] made it, which
-    /// refused one past them where the lowering made it.
+    /// refused one past them where the lowering made it; a row may have an
+    /// enforcement literal, its variable a binary's (`metric::binary`), as
+    /// the native solver checks.
     pub fn transient(
         &mut self,
         rows: Vec<Row>,
@@ -1067,12 +1088,165 @@ impl<S: Solver + Clone> Constraints<S> {
         for row in rows {
             self.variables
                 .extend(row.terms.iter().map(|(n, _)| n.clone()));
+            self.variables
+                .extend(row.enforcement.iter().map(|(n, _)| n.clone()));
             ids.push(self.push_sum(row));
         }
         self.auxiliary.extend(auxiliary.iter().cloned());
         self.transient.extend(&ids);
         self.determined.extend(determined.iter().cloned());
         ids
+    }
+
+    /// `lower <= terms <= upper` in nm, no upper where None, where the
+    /// binary `enforcement.0` is 1, or 0 where `enforcement.1`, and nothing
+    /// where it isn't (`enforced`; proposals/lowering_construction_choices.md,
+    /// "Conditional encoding: ..."): one row of the solve with that
+    /// enforcement literal, never a difference, so that the differences, their
+    /// longest paths and every proof that they give hold whatever the literal
+    /// is. A bound of one variable, a difference and an equality are each such
+    /// a row, as `!b => x = 0` pins `x` where the binary `b` is 0. Each pinned
+    /// variable stands at its value; the terms of one variable are added up,
+    /// those that cancel left out; and the row holds its terms in grid steps,
+    /// its lower bound rounded up to the grid and its upper down, so that a
+    /// bound holds where it can on the grid and an equality off it holds only
+    /// where its literal is false. A row whose terms all cancel is none where
+    /// its bounds hold 0, and else a row of no terms, which holds only where
+    /// its literal is false. Refused as `row` refuses it; and a fault of the
+    /// lowering's own, which no request can give, where the literal's variable
+    /// isn't a binary's (`metric::binary`), whose bounds are 0 and 1 in the
+    /// solve, or is pinned.
+    #[allow(clippy::too_many_arguments)]
+    pub fn enforced(
+        &mut self,
+        terms: &[(String, i64)],
+        lower: i128,
+        upper: Option<i128>,
+        enforcement: (&str, bool),
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) -> Result<(), Error> {
+        let (variable, negated) = enforcement;
+        let transient = self
+            .choices
+            .iter()
+            .flat_map(|c| c.options.iter().map(|(_, b)| b.as_str()))
+            .chain(self.auxiliary.iter().map(String::as_str))
+            .any(|b| b == variable);
+        if !metric::binary(variable) || self.pinned.contains_key(variable) || transient {
+            return Err(Error::Fault(format!(
+                "{reason}: a row enforced by {variable}, which isn't an open binary's: a fault \
+                 of the lowering's own, not of the request"
+            )));
+        }
+        self.added.push(Added::Enforced {
+            terms: terms.to_vec(),
+            lower,
+            upper,
+            enforcement: (variable.into(), negated),
+            reason: reason.into(),
+            names: names.to_vec(),
+            source: source.into(),
+        });
+        let zero = BigInt::from(0);
+        let mut lower_big = BigInt::from(lower);
+        let mut upper_big = upper.map(BigInt::from);
+        let mut free: Ordered<String, BigInt> = Ordered::new();
+        for (name, coefficient) in terms {
+            if let Some(&at) = self.pinned.get(name) {
+                let part = BigInt::from(*coefficient) * BigInt::from(at);
+                lower_big -= &part;
+                if let Some(u) = upper_big.as_mut() {
+                    *u -= &part;
+                }
+            } else {
+                *free.setdefault(name.clone(), || BigInt::from(0)) += BigInt::from(*coefficient);
+            }
+        }
+        let kept_big: Vec<(String, BigInt)> = free
+            .iter()
+            .filter(|(_, c)| *c != &zero)
+            .map(|(n, c)| (n.clone(), c.clone()))
+            .collect();
+        let grid = BigInt::from(self.grid);
+        let floor_div_big = |a: &BigInt| -> BigInt {
+            let q = a / &grid;
+            let r = a % &grid;
+            if r != zero && r.sign() == num_bigint::Sign::Minus {
+                q - 1
+            } else {
+                q
+            }
+        };
+        let least_big = -floor_div_big(&-lower_big);
+        let most_big = upper_big.as_ref().map(&floor_div_big);
+        if kept_big.is_empty() && least_big <= zero && most_big.as_ref().is_none_or(|m| m >= &zero)
+        {
+            return Ok(());
+        }
+        let mut kept: Vec<(String, i128)> = Vec::with_capacity(kept_big.len());
+        for (name, k) in kept_big {
+            let wide = i128::try_from(&k).map_err(|_| {
+                Error::Refused(format!(
+                    "{reason}: {name}'s coefficient {k}, past the 64 bits in which the solve \
+                     holds a row"
+                ))
+            })?;
+            kept.push((name, wide));
+        }
+        let bound_wide = |b: &BigInt| -> Result<i128, Error> {
+            i128::try_from(b).map_err(|_| {
+                Error::Refused(format!(
+                    "{reason}: a bound of {b} grid steps, past the 64 bits in which the solve \
+                     holds a row"
+                ))
+            })
+        };
+        let least = bound_wide(&least_big)?;
+        let most = most_big.as_ref().map(bound_wide).transpose()?;
+        let made =
+            row(kept, least, most, reason, names, "", source)?.with_enforcement(variable, negated);
+        for name in made.terms.iter().map(|(n, _)| n.as_str()).chain([variable]) {
+            if self.variables.insert(name.into()) {
+                self.potentials = None;
+            }
+        }
+        self.push_sum(made);
+        Ok(())
+    }
+
+    /// `b >= a + distance` where `enforcement` holds (`add_enforced`), as
+    /// `add` holds it always: an enforced row (`enforced`), never a
+    /// difference.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_enforced(
+        &mut self,
+        a: &str,
+        b: &str,
+        distance: i128,
+        enforcement: (&str, bool),
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) -> Result<(), Error> {
+        let terms = [(b.to_string(), 1), (a.to_string(), -1)];
+        self.enforced(&terms, distance, None, enforcement, reason, names, source)
+    }
+
+    /// `a = b` where `enforcement` holds (`equal_enforced`), as `equal`
+    /// holds it always: one enforced row (`enforced`).
+    pub fn equal_enforced(
+        &mut self,
+        a: &str,
+        b: &str,
+        enforcement: (&str, bool),
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) -> Result<(), Error> {
+        let terms = [(b.to_string(), 1), (a.to_string(), -1)];
+        self.enforced(&terms, 0, Some(0), enforcement, reason, names, source)
     }
 
     /// Whether the differences prove `b >= a + distance` (`holds`), exact.
@@ -1214,6 +1388,18 @@ impl<S: Solver + Clone> Constraints<S> {
             .flat_map(|c| c.options.iter().map(|(_, b)| b.clone()))
             .collect();
         binaries.extend(self.auxiliary.iter().cloned());
+        for (row, id) in self.sums.iter().zip(&self.sum_ids) {
+            if !rows.contains(id)
+                && let Some((variable, _)) = &row.enforcement
+                && binaries.contains(variable)
+            {
+                return Err(Error::Fault(format!(
+                    "{}: a permanent row is enforced by {variable}, which settle removes with its \
+                     choices: a fault of the lowering's own, not of the request",
+                    row.reason
+                )));
+            }
+        }
         let mut held: Vec<Difference> = Vec::new();
         for choice in &self.choices {
             let stood = choice.options.iter().find(|(option, _)| {
@@ -1368,7 +1554,11 @@ impl<S: Solver + Clone> Constraints<S> {
     /// coordinate that the point lacks or gives off the grid, a variable of
     /// the solve's own that the coordinates don't determine, and a row that the point
     /// breaks are each a fault of the lowering's model, which names it: the
-    /// decide pass's model held otherwise what the drawing's holds. The
+    /// decide pass's model held otherwise what the drawing's holds. An enforced
+    /// row referencing a `slack` variable is also a fault here: the drawing's
+    /// check reconstructs slack only from unconditional difference bounds and
+    /// plain sum rows (draw passes run after materialization, with no enforced
+    /// rows). The
     /// values in the order of the variables, by name, as `solve` gives them:
     /// a coordinate's in nm, the solve's own in grid steps times the grid.
     pub fn check(&mut self, point: &Ordered<String, i64>) -> Result<Vec<(String, i128)>, Error> {
@@ -1400,6 +1590,12 @@ impl<S: Solver + Clone> Constraints<S> {
                      solve stands it: a fault of the lowering's, not of the request"
                 )));
             }
+            if metric::binary(v) && value != 0 && value != grid {
+                return Err(Error::Fault(format!(
+                    "the decision gives {v} at {value} nm, not 0 or {grid} nm for a binary: a \
+                     fault of the lowering's, not of the request"
+                )));
+            }
             at.insert(v.as_str(), value);
         }
         // Each of the solve's own variables that place no shape, a
@@ -1418,6 +1614,22 @@ impl<S: Solver + Clone> Constraints<S> {
             .filter(|v| self.variables.contains(*v))
             .map(String::as_str)
             .collect();
+        if !slack.is_empty() {
+            for row in &self.sums {
+                if row.enforcement.is_some()
+                    && row
+                        .terms
+                        .iter()
+                        .any(|(n, k)| *k != 0 && self.slack.contains(n.as_str()))
+                {
+                    return Err(Error::Fault(format!(
+                        "{}: check does not reconstruct a slack variable constrained by an \
+                         enforced row: a fault of the lowering's own, not of the request",
+                        row.reason
+                    )));
+                }
+            }
+        }
         for &v in &slack {
             let (low, high) = range_of(v, &edges, &at);
             at.insert(v, self.asked(v, low, high));
@@ -1587,7 +1799,9 @@ impl<S: Solver + Clone> Constraints<S> {
     /// apart; and each group's options tried in turn, depth first, a branch
     /// pruned where a row of its can't hold whatever the groups after it
     /// take. Refused, a limit of the check's that proves nothing of the
-    /// point, past `MOST_TRIALS` options tried.
+    /// point, past `MOST_TRIALS` options tried. A sum with an enforcement
+    /// literal is among the rows where its literal enforces it at `at`, and a
+    /// fault of the lowering's model where a group assigns its variable.
     fn held(
         &self,
         at: &HashMap<&str, i128>,
@@ -1658,6 +1872,20 @@ impl<S: Solver + Clone> Constraints<S> {
             );
         }
         for row in &self.sums {
+            if let Some((v, _)) = &row.enforcement {
+                // The search chooses no enforcement literal: a row's holds
+                // where its variable stands, as the coordinates give it.
+                if owner.contains_key(v.as_str()) {
+                    return Err(Error::Fault(format!(
+                        "{}: a row enforced by {v}, which the drawing's check chooses: a fault \
+                         of the lowering's model, not of the request",
+                        row.reason
+                    )));
+                }
+                if !row.is_enforced(|v| unit(v, at[v])) {
+                    continue;
+                }
+            }
             meet(
                 row.terms
                     .iter()
@@ -1758,11 +1986,11 @@ impl<S: Solver + Clone> Constraints<S> {
     /// How much a unit of the solve's own variable `v` that places no shape
     /// counts in the rows of no binary that hold it (`weight`): its
     /// coefficients' magnitudes, added, as a crossing's in its members'
-    /// budgets.
+    /// budgets. A row with an enforcement literal is a row of a binary.
     fn weight(&self, v: &str) -> i128 {
         self.sums
             .iter()
-            .filter(|row| !row.terms.iter().any(|(n, _)| metric::binary(n)))
+            .filter(|row| !of_binary(row))
             .flat_map(|row| row.terms.iter())
             .filter(|(n, _)| n == v)
             .map(|(_, k)| i128::from(*k).abs())
@@ -1776,10 +2004,11 @@ impl<S: Solver + Clone> Constraints<S> {
     /// at most a bound by a negative, else the lower; the one that bounds it
     /// where the other doesn't, and 0 where neither does. A choice's rows,
     /// which hold its binaries, bound it as its option's differences do,
-    /// which its range reads, and ask nothing of it.
+    /// which its range reads, and ask nothing of it; nor does a row with an
+    /// enforcement literal.
     fn asked(&self, v: &str, low: Option<i128>, high: Option<i128>) -> i128 {
         let up = self.sums.iter().any(|row| {
-            !row.terms.iter().any(|(n, _)| metric::binary(n))
+            !of_binary(row)
                 && row
                     .terms
                     .iter()
@@ -1794,7 +2023,9 @@ impl<S: Solver + Clone> Constraints<S> {
 
     /// The first row, a difference and then a sum, in the order added, that
     /// `at` breaks, in words (`broken`): `at` a coordinate's value in nm and
-    /// one of the solve's own variables', `own`, in grid steps.
+    /// one of the solve's own variables', `own`, in grid steps, as a binary
+    /// that isn't its own stands in nm too, at 0 or the grid. A sum that its
+    /// enforcement literal doesn't enforce at `at` holds there.
     fn broken(&self, at: &HashMap<&str, i128>, own: &BTreeSet<&str>) -> Option<String> {
         let grid = i128::from(self.grid);
         let named = |reason: &str, names: &[String]| {
@@ -1823,16 +2054,17 @@ impl<S: Solver + Clone> Constraints<S> {
                 ));
             }
         }
+        let units = |v: &str| {
+            let x = at[v];
+            if own.contains(v) { x } else { x / grid }
+        };
         for row in &self.sums {
+            if !row.is_enforced(units) {
+                continue;
+            }
             let mut total = BigInt::from(0);
             for (v, k) in &row.terms {
-                let x = at[v.as_str()];
-                let units = if own.contains(v.as_str()) {
-                    x
-                } else {
-                    x / grid
-                };
-                total += BigInt::from(*k) * BigInt::from(units);
+                total += BigInt::from(*k) * BigInt::from(units(v));
             }
             let low = total < BigInt::from(row.lower);
             let high = row.upper.is_some_and(|u| total > BigInt::from(u));
@@ -1869,9 +2101,21 @@ impl<S: Solver + Clone> Constraints<S> {
         held: &[Wide],
     ) -> Result<(), Error> {
         let dropped: BTreeSet<usize> = rows.iter().copied().collect();
+        let gone: BTreeSet<&String> = auxiliary.iter().collect();
+        for (row, id) in self.sums.iter().zip(&self.sum_ids) {
+            if !dropped.contains(id)
+                && let Some((variable, _)) = &row.enforcement
+                && gone.contains(variable)
+            {
+                return Err(Error::Fault(format!(
+                    "{}: a surviving row is enforced by {variable}, which release removes: a \
+                     fault of the lowering's own, not of the request",
+                    row.reason
+                )));
+            }
+        }
         self.retain_sums(|id| !dropped.contains(&id));
         self.transient.retain(|id| !dropped.contains(id));
-        let gone: BTreeSet<&String> = auxiliary.iter().collect();
         for n in &gone {
             self.auxiliary.remove(*n);
             if self.variables.remove(*n) {
@@ -1920,6 +2164,7 @@ impl<S: Solver + Clone> Constraints<S> {
                 names: names.to_vec(),
                 unit: String::new(),
                 source: source.into(),
+                enforcement: None,
             });
         }
     }
@@ -2027,6 +2272,23 @@ impl<S: Solver + Clone> Constraints<S> {
                     names,
                     source,
                 } => freed.at_least_apart(gap, a, b, reason, names, source),
+                Added::Enforced {
+                    terms,
+                    lower,
+                    upper,
+                    enforcement,
+                    reason,
+                    names,
+                    source,
+                } => freed.enforced(
+                    terms,
+                    *lower,
+                    *upper,
+                    (&enforcement.0, enforcement.1),
+                    reason,
+                    names,
+                    source,
+                )?,
             }
         }
         Ok(freed)
@@ -2149,6 +2411,7 @@ impl<S: Solver + Clone> Constraints<S> {
                 names: e.names.clone(),
                 unit: String::new(),
                 source: e.source.clone(),
+                enforcement: None,
             })
             .collect();
         rows.extend(self.sums.iter().cloned());
@@ -2362,6 +2625,7 @@ impl<S: Solver + Clone> Constraints<S> {
                     names: e.names.clone(),
                     unit: String::new(),
                     source: e.source.clone(),
+                    enforcement: None,
                 }
             })
             .collect();

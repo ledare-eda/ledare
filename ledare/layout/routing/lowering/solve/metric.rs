@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 use certificates::{Boxed, Taken};
 pub use conflicts::{
-    CENTRE, CHOICE, Conflict, Held, KeptParts, Part, Parts, Row, edge_of, point_of,
+    CENTRE, CHOICE, Conflict, Held, KeptParts, Part, Parts, Row, SITE, edge_of, point_of,
 };
 use num_bigint::BigInt;
 use sha2::{Digest, Sha256};
@@ -144,9 +144,10 @@ pub const BINARY: &str = "$binary.";
 /// where a conflict needs it.
 pub const BOX_REASON: &str = "the box that the metric solver's coordinates stand in";
 
-/// Whether `name` is a binary's: a choice's or another's (`binary`).
+/// Whether `name` is a binary's: a choice's, a construction site's, or
+/// another's (`binary`). A row's enforcement literal is a binary's.
 pub fn binary(name: &str) -> bool {
-    name.starts_with(CHOICE) || name.starts_with(BINARY)
+    name.starts_with(CHOICE) || name.starts_with(BINARY) || name.starts_with(SITE)
 }
 
 /// Variables that others determine (`Determined`): the others, and these.
@@ -479,8 +480,11 @@ fn hash32(values: &[i32]) -> [u8; 32] {
     digest.finalize().into()
 }
 
+/// The hashes of the rows' arrays, those of their enforcement literals after
+/// the rest where they have any, so that a plain model's call is recorded as
+/// it was before rows had them.
 fn row_hashes(rows: &cpsat::Rows<'_>) -> Vec<[u8; 32]> {
-    vec![
+    let mut hashes = vec![
         hash64(rows.starts),
         hash32(rows.columns),
         hash64(rows.coefficients),
@@ -488,7 +492,14 @@ fn row_hashes(rows: &cpsat::Rows<'_>) -> Vec<[u8; 32]> {
         hash64(rows.upper),
         hash64(rows.column_lower),
         hash64(rows.column_upper),
-    ]
+    ];
+    if !rows.enforcement_column.is_empty() || !rows.enforcement_negated.is_empty() {
+        hashes.extend([
+            hash32(rows.enforcement_column),
+            hash32(rows.enforcement_negated),
+        ]);
+    }
+    hashes
 }
 
 /// A solver that records each call (`calls`) before it answers as `inner`
@@ -639,7 +650,9 @@ impl<S: Solver> Solver for Traced<S> {
 /// native solver takes them: each row's terms with a name's coefficients
 /// added up, in the order of their first, and those of 0 left out; NO_UPPER
 /// where a row has no upper bound; a binary's column from 0 to 1, any
-/// other's free.
+/// other's free; and each row's enforcement literal, its column, -1 for
+/// none, and 1 where negated, else 0, none at all where no row has one, a
+/// plain model.
 #[derive(Clone, Debug)]
 struct Arrays {
     starts: Vec<i64>,
@@ -649,6 +662,8 @@ struct Arrays {
     upper: Vec<i64>,
     column_lower: Vec<i64>,
     column_upper: Vec<i64>,
+    enforcement_column: Vec<i32>,
+    enforcement_negated: Vec<i32>,
 }
 
 impl Arrays {
@@ -681,6 +696,20 @@ impl Arrays {
             }
             starts.push(i64::try_from(columns.len()).expect("a count of 64 bits"));
         }
+        let (mut enforcement_column, mut enforcement_negated) = (Vec::new(), Vec::new());
+        if rows.iter().any(|r| r.enforcement.is_some()) {
+            for row in rows {
+                let (column, negated) = match &row.enforcement {
+                    Some((name, negated)) => (
+                        i32::try_from(index[name.as_str()]).expect("a column of 32 bits"),
+                        i32::from(*negated),
+                    ),
+                    None => (-1, 0),
+                };
+                enforcement_column.push(column);
+                enforcement_negated.push(negated);
+            }
+        }
         let chosen: Vec<bool> = names.iter().map(|n| binary(n)).collect();
         Arrays {
             starts,
@@ -699,6 +728,8 @@ impl Arrays {
                 .iter()
                 .map(|&b| if b { 1 } else { cpsat::NO_UPPER })
                 .collect(),
+            enforcement_column,
+            enforcement_negated,
         }
     }
 
@@ -711,6 +742,8 @@ impl Arrays {
             upper: &self.upper,
             column_lower: &self.column_lower,
             column_upper: &self.column_upper,
+            enforcement_column: &self.enforcement_column,
+            enforcement_negated: &self.enforcement_negated,
         }
     }
 
@@ -734,9 +767,16 @@ impl Arrays {
     /// The first row that `point` breaks, None where it meets every row,
     /// exactly, in 128 bits, as every point is checked in exact integers
     /// (decisions/routing.md, "The metric solve runs CP-SAT,
-    /// ..."); within the box no row's terms pass 64 bits (cpsat.h).
+    /// ..."); within the box no row's terms pass 64 bits (cpsat.h). A row
+    /// that its literal doesn't enforce at `point` holds there.
     fn broken(&self, point: &[i64]) -> Option<usize> {
         (0..self.lower.len()).find(|&r| {
+            if let Some(&column) = self.enforcement_column.get(r)
+                && column >= 0
+                && point[column as usize] != i64::from(self.enforcement_negated[r] == 0)
+            {
+                return false;
+            }
             let (from, to) = (self.starts[r] as usize, self.starts[r + 1] as usize);
             let value: i128 = (from..to)
                 .map(|i| {
@@ -1357,7 +1397,12 @@ impl<S: Solver> IntegerMetric<S> {
     /// solver called infeasible (`conflict`): the native solver's narrowing
     /// of the rows, the origin at 0 and each equality's two differences one
     /// unit, then their sum where one proves them (`certificates`), else
-    /// the elimination within the box, listed along their chain.
+    /// the elimination within the box, listed along their chain. A row
+    /// with an enforcement literal is narrowed as the native solver holds
+    /// it, enforced by its literal: one whose terms cancel is left out where
+    /// it holds without them, and else kept, as it holds only where its
+    /// literal is false; and a conflict of any such row chooses, as a
+    /// choice's does, a sum of its rows proving nothing.
     fn conflict_of(&mut self) -> Result<Conflict, Error> {
         let of = i64::try_from(self.rows.len()).expect("a count of 64 bits");
         let mut rows: Vec<Row> = Vec::new();
@@ -1370,9 +1415,10 @@ impl<S: Solver> IntegerMetric<S> {
                     None => summed.push((name, i128::from(*k))),
                 }
             }
-            if summed.iter().any(|(_, k)| *k != 0) {
+            let holds = holds_without_terms(&row);
+            if summed.iter().any(|(_, k)| *k != 0) || (!holds && row.enforcement.is_some()) {
                 rows.push(row);
-            } else if !holds_without_terms(&row) {
+            } else if !holds {
                 let factor = if row.lower > 0 { 1 } else { -1 };
                 return Ok(Conflict {
                     rows: vec![row],
@@ -1388,7 +1434,12 @@ impl<S: Solver> IntegerMetric<S> {
         }
         let names: Vec<String> = rows
             .iter()
-            .flat_map(|r| r.terms.iter().map(|(n, _)| n.clone()))
+            .flat_map(|r| {
+                r.terms
+                    .iter()
+                    .map(|(n, _)| n.clone())
+                    .chain(r.enforcement.iter().map(|(n, _)| n.clone()))
+            })
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
@@ -1475,7 +1526,9 @@ impl<S: Solver> IntegerMetric<S> {
         if !stopped.is_empty() {
             return Ok(stopped_at(core, stopped, kept));
         }
-        let chooses = core.iter().any(|r| r.terms.iter().any(|(n, _)| binary(n)));
+        let chooses = core
+            .iter()
+            .any(|r| r.enforcement.is_some() || r.terms.iter().any(|(n, _)| binary(n)));
         let algebra = |rows: &[Row]| -> Vec<certificates::Row<String>> {
             rows.iter()
                 .map(|r| certificates::Row {
@@ -1585,24 +1638,31 @@ fn at_origin(row: &Row) -> Row {
 }
 
 /// A row without an upper bound as `half` keys it: its terms sorted, its
-/// lower bound and its reason, in 128 bits, as a negation of 64 can pass
-/// them.
-type Half = (Vec<(String, i128)>, i128, String);
+/// lower bound, its reason and its enforcement literal, in 128 bits, as a
+/// negation of 64 can pass them.
+type Half = (Vec<(String, i128)>, i128, String, Option<(String, bool)>);
 
-fn half(terms: impl Iterator<Item = (String, i128)>, lower: i128, reason: &str) -> Half {
+fn half(
+    terms: impl Iterator<Item = (String, i128)>,
+    lower: i128,
+    reason: &str,
+    enforcement: &Option<(String, bool)>,
+) -> Half {
     let mut terms: Vec<(String, i128)> = terms.collect();
     terms.sort();
-    (terms, lower, reason.to_string())
+    (terms, lower, reason.to_string(), enforcement.clone())
 }
 
-/// `rows`, with each pair of opposite differences of one reason as the one
-/// equality that they state, where the first of them was.
+/// `rows`, with each pair of opposite differences of one reason and one
+/// enforcement literal as the one equality that they state, where the first
+/// of them was.
 fn constraints(rows: &[Row]) -> Vec<Row> {
     let own = |r: &Row| {
         half(
             r.terms.iter().map(|(n, k)| (n.clone(), i128::from(*k))),
             i128::from(r.lower),
             &r.reason,
+            &r.enforcement,
         )
     };
     let halves: BTreeSet<Half> = rows.iter().filter(|r| r.upper.is_none()).map(own).collect();
@@ -1615,6 +1675,7 @@ fn constraints(rows: &[Row]) -> Vec<Row> {
                 row.terms.iter().map(|(n, k)| (n.clone(), -i128::from(*k))),
                 -i128::from(row.lower),
                 &row.reason,
+                &row.enforcement,
             );
             if seen.contains(&opposite) {
                 continue;
@@ -1634,12 +1695,18 @@ fn holds_without_terms(row: &Row) -> bool {
 }
 
 /// `rows` and their `factors` in the order that reads along them: from a
-/// bound, each next row one that shares a variable with the last, as a
-/// cycle of differences reads.
+/// bound, each next row one that shares a variable with the last, its
+/// enforcement literal's among its own, as a cycle of differences reads.
 fn chain(rows: Vec<Row>, factors: Option<Vec<BigInt>>) -> (Vec<Row>, Option<Vec<BigInt>>) {
     let terms: Vec<BTreeSet<&str>> = rows
         .iter()
-        .map(|r| r.terms.iter().map(|(n, _)| n.as_str()).collect())
+        .map(|r| {
+            r.terms
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .chain(r.enforcement.iter().map(|(n, _)| n.as_str()))
+                .collect()
+        })
         .collect();
     let mut left: Vec<usize> = (0..rows.len()).collect();
     let mut order: Vec<usize> = Vec::new();

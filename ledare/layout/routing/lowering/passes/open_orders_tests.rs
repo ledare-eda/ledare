@@ -1461,6 +1461,7 @@ fn ruled_row(terms: &[(&str, i64)], lower: i64, reason: &str, names: &[&str]) ->
         names: strings(names),
         unit: String::new(),
         source: String::new(),
+        enforcement: None,
     }
 }
 

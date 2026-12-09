@@ -3828,6 +3828,7 @@ fn each_other_failure_gives_its_every_value() {
                             names: Vec::new(),
                             unit: String::new(),
                             source: String::new(),
+                            enforcement: None,
                         }],
                         grid: 5,
                         factors: Some(vec![BigInt::from(1)]),

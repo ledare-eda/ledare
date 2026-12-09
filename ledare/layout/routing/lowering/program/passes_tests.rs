@@ -10969,6 +10969,7 @@ mod ruled_out {
             names: names.iter().map(|n| n.to_string()).collect(),
             unit: String::new(),
             source: String::new(),
+            enforcement: None,
         }
     }
 

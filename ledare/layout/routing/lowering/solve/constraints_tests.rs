@@ -3390,3 +3390,459 @@ fn tied_grow_budget_exhaustion_preserves_proved_feasibility() {
         Err(Error::Constraint { .. })
     ));
 }
+
+// ---------------------------------------------------------------------------
+// Rows with enforcement literals (`enforced`).
+
+const SITE_A: &str = "$site.s.a";
+const SITE_B: &str = "$site.s.b";
+
+#[test]
+fn an_enforced_row_holds_grid_steps_with_pinned_variables_at_their_values() {
+    // 12 <= x + p + 2 y - 2 y <= 23 where a is 1, p pinned at 10, on a 5 nm
+    // grid: y cancels, p stands at 10, and 2 <= x <= 13 holds 1 <= x <= 2 in
+    // grid steps, the lower bound rounded up and the upper down. It is a row,
+    // never a difference.
+    let mut c = constraints(5, &[("p", 10)]);
+    c.enforced(
+        &terms(&[("x", 1), ("p", 1), ("y", 2), ("y", -2)]),
+        12,
+        Some(23),
+        (SITE_A, false),
+        "x within a's window",
+        &names(&["w"]),
+        "a",
+    )
+    .expect("a row of 64 bits");
+    assert_eq!(
+        c.sums(),
+        [Row {
+            terms: terms(&[("x", 1)]),
+            lower: 1,
+            upper: Some(2),
+            reason: s("x within a's window"),
+            names: names(&["w"]),
+            unit: String::new(),
+            source: s("a"),
+            enforcement: Some((s(SITE_A), false)),
+        }]
+    );
+    assert!(c.edges.is_empty());
+    assert!(c.variables.contains("x") && c.variables.contains(SITE_A));
+    assert!(!c.variables.contains("y") && !c.variables.contains("p"));
+}
+
+#[test]
+fn an_enforced_row_whose_terms_cancel_is_none_or_forces_its_literal_false() {
+    // x - x = 0 holds wherever a is: no row. x - x >= 5 holds nowhere: a
+    // row of no terms, which holds only where a is 0. x = 3 off the 5 nm
+    // grid: bounds of 1 and 0 grid steps, which no point meets, so too.
+    let mut c = constraints(5, &[]);
+    let lit = (SITE_A, false);
+    c.enforced(
+        &terms(&[("x", 1), ("x", -1)]),
+        0,
+        Some(0),
+        lit,
+        "r",
+        &[],
+        "",
+    )
+    .expect("a row");
+    assert!(c.sums().is_empty());
+    c.enforced(&terms(&[("x", 1), ("x", -1)]), 5, None, lit, "r", &[], "")
+        .expect("a row");
+    c.enforced(&terms(&[("x", 1)]), 3, Some(3), lit, "x at 3", &[], "")
+        .expect("a row");
+    let bounds: Vec<(i64, Option<i64>)> = c.sums().iter().map(|r| (r.lower, r.upper)).collect();
+    assert_eq!(bounds, [(1, None), (1, Some(0))]);
+    assert_eq!(c.sums()[0].terms, terms(&[]));
+    assert_eq!(c.sums()[1].terms, terms(&[("x", 1)]));
+    assert!(
+        c.sums()
+            .iter()
+            .all(|r| r.enforcement == Some((s(SITE_A), false)))
+    );
+}
+
+#[test]
+fn a_row_enforced_by_a_variable_that_isnt_an_open_binary_is_a_fault() {
+    for (pinned, variable) in [(&[][..], "x"), (&[(SITE_A, 1)][..], SITE_A)] {
+        let mut c = constraints(5, pinned);
+        let found = c.enforced(
+            &terms(&[("y", 1)]),
+            0,
+            None,
+            (variable, false),
+            "r",
+            &[],
+            "",
+        );
+        assert!(
+            matches!(&found, Err(Error::Fault(text)) if text.contains("isn't an open binary's")),
+            "{found:?}"
+        );
+        assert!(c.sums().is_empty());
+    }
+}
+
+#[test]
+fn enforced_differences_and_equalities_are_rows_not_differences() {
+    // b >= a + 12 where a is 1, on a 5 nm grid: b - a >= 3 steps; a = b
+    // where a is 0: b - a = 0.
+    let mut c = constraints(5, &[]);
+    c.add_enforced("a", "b", 12, (SITE_A, false), "b past a", &[], "")
+        .expect("a row");
+    c.equal_enforced("a", "b", (SITE_A, true), "a at b", &[], "")
+        .expect("a row");
+    let found: Vec<_> = c
+        .sums()
+        .iter()
+        .map(|r| (r.terms.clone(), r.lower, r.upper, r.enforcement.clone()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                terms(&[("b", 1), ("a", -1)]),
+                3,
+                None,
+                Some((s(SITE_A), false))
+            ),
+            (
+                terms(&[("b", 1), ("a", -1)]),
+                0,
+                Some(0),
+                Some((s(SITE_A), true))
+            ),
+        ]
+    );
+    assert!(c.edges.is_empty());
+    assert_eq!(c.distance("a", "b"), Ok(None));
+}
+
+#[test]
+fn an_enforced_row_is_replayed_freed() {
+    // Freed, p is a term of its own.
+    let mut c = constraints(5, &[("p", 10)]);
+    c.enforced(
+        &terms(&[("x", 1), ("p", -1)]),
+        0,
+        None,
+        (SITE_A, true),
+        "x past p",
+        &[],
+        "",
+    )
+    .expect("a row");
+    assert_eq!(c.sums()[0].terms, terms(&[("x", 1)]));
+    let freed = c.freed(&names(&["p"]), None).expect("freed");
+    assert_eq!(freed.sums()[0].terms, terms(&[("x", 1), ("p", -1)]));
+    assert_eq!(freed.sums()[0].enforcement, Some((s(SITE_A), true)));
+    assert_eq!(freed.added(), c.added());
+}
+
+/// A site's two alternatives on a 5 nm grid: one of a and b; x past 50 nm
+/// where a is 1, past 20 where b is; and x past 0, which the wire length
+/// asks the least of.
+fn sited() -> Constraints<Native> {
+    let mut c = constraints(5, &[]);
+    c.transient(
+        vec![Row::new(
+            &[(SITE_A, 1), (SITE_B, 1)],
+            1,
+            Some(1),
+            "one alternative",
+        )],
+        &[],
+        &[],
+    );
+    c.add_enforced("$zero", "x", 50, (SITE_A, false), "a's x", &[], "")
+        .expect("a row");
+    c.add_enforced("$zero", "x", 20, (SITE_B, false), "b's x", &[], "")
+        .expect("a row");
+    add(&mut c, "$zero", "x", 0, "x past 0");
+    c.objective.insert(s("x"), 1);
+    c
+}
+
+#[test]
+fn a_solve_holds_each_enforced_row_where_its_literal_does() {
+    // b is chosen, x at 20 nm; each binary's value is in grid steps times
+    // the grid, as the solve gives its own.
+    let mut c = sited();
+    let found = named(c.solve(), &[SITE_A, SITE_B, "x"]);
+    assert_eq!(found, Ok(wide(&[(SITE_A, 0), (SITE_B, 5), ("x", 20)])));
+}
+
+#[test]
+fn a_drawings_check_reads_a_row_only_where_its_literal_enforces_it() {
+    // x at 20 nm with b chosen breaks a's row's terms, which a at 0 leaves
+    // unenforced; with a chosen, the point breaks it.
+    let mut c = sited();
+    let held = c.check(&point(&[(SITE_A, 0), (SITE_B, 5), ("x", 20)]));
+    assert!(held.is_ok(), "{held:?}");
+    let broken = c.check(&point(&[(SITE_A, 5), (SITE_B, 0), ("x", 20)]));
+    assert!(
+        matches!(&broken, Err(Error::Fault(text)) if text.starts_with("a's x: the decision's \
+             point breaks it on the rows as placed, its sum is 4 grid steps, where it holds at \
+             least 10")),
+        "{broken:?}"
+    );
+}
+
+#[test]
+fn a_drawings_check_refuses_an_out_of_domain_binary() {
+    // a = 10 nm (2 steps) and b = -5 nm (-1 step) satisfy a + b = 1 while
+    // neither guard equals 1; check must refuse out-of-domain binaries.
+    let mut c = sited();
+    let bad = c.check(&point(&[(SITE_A, 10), (SITE_B, -5), ("x", 0)]));
+    assert!(
+        matches!(&bad, Err(Error::Fault(text)) if text.contains("not 0 or 5 nm for a binary")),
+        "{bad:?}"
+    );
+}
+
+#[test]
+fn a_permanent_enforced_row_cannot_keep_a_settled_choice_or_auxiliary_binary() {
+    // A choice binary returned by one_of is removed by settle and must be
+    // rejected as a permanent enforced row's guard.
+    let mut c = constraints(5, &[]);
+    add(&mut c, "$zero", "x", 0, "x");
+    add(&mut c, "$zero", "y", 0, "y");
+    let choice_bins = c
+        .one_of(
+            "order",
+            Chooses::SameMetal,
+            &[
+                vec![Wide::new("x", "y", 10, "x before y", &[])],
+                vec![Wide::new("y", "x", 10, "y before x", &[])],
+            ],
+            "order x and y",
+            &[],
+            10_000,
+            None,
+        )
+        .expect("choice");
+    let rejected = c.add_enforced("$zero", "x", 20, (&choice_bins[0], false), "r", &[], "");
+    assert!(
+        matches!(&rejected, Err(Error::Fault(text)) if text.contains("isn't an open binary's")),
+        "{rejected:?}"
+    );
+
+    // If a binary is registered as transient auxiliary after an enforced row
+    // already referenced it, settle refuses cleanly rather than panicking.
+    let mut c2 = constraints(5, &[]);
+    add(&mut c2, "$zero", "x", 0, "x");
+    c2.add_enforced("$zero", "x", 10, (SITE_A, false), "guarded x", &[], "")
+        .expect("enforced");
+    c2.transient(
+        vec![Row::new(&[(SITE_A, 1)], 0, Some(1), "aux bound")],
+        &[s(SITE_A)],
+        &[],
+    );
+    let settled = c2.settle(&wide(&[("$zero", 0), ("x", 10), (SITE_A, 5)]));
+    assert!(
+        matches!(&settled, Err(Error::Fault(text)) if text.contains("settle removes")),
+        "{settled:?}"
+    );
+
+    // Same late auxiliary registration dropped via release must also refuse
+    // cleanly rather than leaving a dangling guard.
+    let mut c3 = constraints(5, &[]);
+    add(&mut c3, "$zero", "x", 0, "x");
+    c3.add_enforced("$zero", "x", 10, (SITE_A, false), "guarded x", &[], "")
+        .expect("enforced");
+    let ids = c3.transient(
+        vec![Row::new(&[(SITE_A, 1)], 0, Some(1), "aux bound")],
+        &[s(SITE_A)],
+        &[],
+    );
+    let released = c3.release(&ids, &[s(SITE_A)], &[]);
+    assert!(
+        matches!(&released, Err(Error::Fault(text)) if text.contains("release removes")),
+        "{released:?}"
+    );
+}
+
+#[test]
+fn an_enforced_tautology_over_wide_pinned_terms_does_not_overflow() {
+    // Four pinned variables each with value and coefficient i64::MIN sum to
+    // 2^128 >= 1 on grid 1: a tautology that must drop cleanly rather than
+    // overflowing i128 and disabling its guard.
+    let mut c = constraints(
+        1,
+        &[
+            ("p0", i64::MIN),
+            ("p1", i64::MIN),
+            ("p2", i64::MIN),
+            ("p3", i64::MIN),
+        ],
+    );
+    c.enforced(
+        &[
+            (s("p0"), i64::MIN),
+            (s("p1"), i64::MIN),
+            (s("p2"), i64::MIN),
+            (s("p3"), i64::MIN),
+        ],
+        1,
+        None,
+        (SITE_A, false),
+        "wide pinned tautology",
+        &[],
+        "",
+    )
+    .expect("tautology drops without overflow");
+    assert!(c.sums().is_empty());
+}
+
+#[test]
+fn a_drawings_check_refuses_enforced_slack_and_preserves_plain_slack_reconstruction() {
+    // CP-SAT solves enforced rows on a slack variable natively, while
+    // `Constraints::check` (used only in draw passes after materialization)
+    // explicitly refuses to heuristically reconstruct a slack constrained by
+    // an enforced row rather than returning a confusing broken-row error.
+    let mut c = constraints(1, &[]);
+    add(&mut c, "$zero", "k", 0, "k >= 0");
+    add(&mut c, "k", "$zero", -10, "k <= 10");
+    c.slack.insert(s("k"));
+    c.transient(
+        vec![Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1")],
+        &[],
+        &[],
+    );
+    c.add_enforced("$zero", "k", 5, (SITE_A, false), "b => k >= 5", &[], "")
+        .expect("enforced");
+    c.objective.insert(s("k"), 1);
+    let solved = c.solve().expect("solves");
+    let solved_k = solved.iter().find(|(n, _)| n == "k").expect("k").1;
+    assert_eq!(solved_k, 5);
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if n != "k" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    let Err(Error::Fault(text)) = c.check(&decision) else {
+        panic!("expected Error::Fault for enforced row on slack in check");
+    };
+    assert!(
+        text.contains("b => k >= 5") && text.contains("slack variable"),
+        "{text}"
+    );
+
+    // Plain-model slack reconstruction stays identical to base:
+    // 1. A plain multi-slack row `x - y = 0` with a choice.
+    let mut pair = constraints(1, &[]);
+    for v in ["x", "y"] {
+        add(&mut pair, "$zero", v, 0, "slack >= 0");
+        add(&mut pair, v, "$zero", -1, "slack <= 1");
+        pair.slack.insert(s(v));
+    }
+    pair.transient(
+        vec![Row::new(&[("x", 1), ("y", -1)], 0, Some(0), "x - y = 0")],
+        &[],
+        &[],
+    );
+    pair.one_of(
+        "pick",
+        Chooses::SameMetal,
+        &[
+            vec![
+                Wide::new("$zero", "x", 1, "x >= 1", &[]),
+                Wide::new("$zero", "y", 1, "y >= 1", &[]),
+            ],
+            vec![
+                Wide::new("x", "$zero", 0, "x <= 0", &[]),
+                Wide::new("$zero", "y", 1, "y >= 1", &[]),
+            ],
+        ],
+        "pick an option",
+        &[],
+        10,
+        None,
+    )
+    .expect("choice");
+    let solved = pair.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if !n.starts_with('$') && n != "x" && n != "y" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    assert!(pair.check(&decision).is_ok());
+
+    // 2. Plain single-slack bound `x >= 1` alongside `x - y = 0`.
+    let mut linked = constraints(1, &[]);
+    for v in ["x", "y"] {
+        add(&mut linked, "$zero", v, 0, "slack >= 0");
+        add(&mut linked, v, "$zero", -2, "slack <= 2");
+        linked.slack.insert(s(v));
+    }
+    linked.transient(
+        vec![
+            Row::new(&[("x", 1)], 1, None, "x >= 1"),
+            Row::new(&[("x", 1), ("y", -1)], 0, Some(0), "x - y = 0"),
+        ],
+        &[],
+        &[],
+    );
+    let solved = linked.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if !n.starts_with('$') && n != "x" && n != "y" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    assert!(linked.check(&decision).is_ok());
+
+    // 3. Plain one-sided difference bound (`x >= 0`, `y = 0`) with `-x >= -2`
+    // and `y - x = 0`.
+    let mut one_sided = constraints(1, &[]);
+    add(&mut one_sided, "$zero", "x", 0, "x >= 0");
+    add(&mut one_sided, "$zero", "y", 0, "y >= 0");
+    add(&mut one_sided, "y", "$zero", 0, "y <= 0");
+    one_sided.slack.insert(s("x"));
+    one_sided.slack.insert(s("y"));
+    one_sided.transient(
+        vec![
+            Row::new(&[("x", -1)], -2, None, "-x >= -2"),
+            Row::new(&[("y", 1), ("x", -1)], 0, Some(0), "y - x = 0"),
+        ],
+        &[],
+        &[],
+    );
+    let solved = one_sided.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if !n.starts_with('$') && n != "x" && n != "y" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    assert!(one_sided.check(&decision).is_ok());
+
+    // 4. Plain row with a non-own binary term (`x + b >= 1` and `-x >= 0` with
+    // `b = 1`) keeps base behavior (`x = 0`).
+    let mut plain_bin = constraints(1, &[]);
+    add(&mut plain_bin, "$zero", "x", 0, "x >= 0");
+    add(&mut plain_bin, "x", "$zero", -10, "x <= 10");
+    plain_bin.slack.insert(s("x"));
+    plain_bin.transient(
+        vec![
+            Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1"),
+            Row::new(&[("x", 1), (SITE_A, 1)], 1, None, "x + b >= 1"),
+            Row::new(&[("x", -1)], 0, None, "-x >= 0"),
+        ],
+        &[],
+        &[],
+    );
+    let solved = plain_bin.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if n != "x" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    assert!(plain_bin.check(&decision).is_ok());
+}
