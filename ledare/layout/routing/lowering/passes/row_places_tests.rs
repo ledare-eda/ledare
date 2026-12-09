@@ -2838,7 +2838,10 @@ fn marked_frames(left_markers: [&[&str]; 2], from_end: i64) -> (Tech, Rows) {
     let tech = Tech::new(pdk).expect("the rules");
     let mut given = placed::Rows::default();
     let x1 = MOST - from_end;
-    let frames: [(&str, [(&str, &[&str]); 2], i64, i64); 2] = [
+    // Each frame: its name, its two rows by name and markers, and its
+    // shapes' span across.
+    type Frame<'a> = (&'a str, [(&'a str, &'a [&'a str]); 2], i64, i64);
+    let frames: [Frame<'_>; 2] = [
         (
             "left",
             [("la", left_markers[0]), ("lb", left_markers[1])],
