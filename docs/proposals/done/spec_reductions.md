@@ -9,17 +9,17 @@ Status: done on 2026-12-09. Steps 1 to 7 are built and merged on main, and the
 durable decisions are recorded in `docs/internal/decisions/` (specs.md, and
 blocks.md of the mirror bank and the double tail). Step 0,
 [the reading test](#the-reading-test), was not run before the words landed. Its
-agent half was run on 2026-12-09 (below), and the lead decided that day to close
-the proposal with its designer half deferred, which can still be run. The words
-stand as they landed, those that [open question 3](#open-questions) left open
-until the reading test had run among them: `peak_to_peak`, `greatest` and
-`least`, `derived`, `over`, `per` and `points`. A word that a reading test
-renames later is renamed as step 1 renamed `every`, the old word simply gone,
-with no refusal of its own. Open questions 1 and 2 are deferred
-(decisions/specs.md, "Deferred"): a type that states a simulation's temperature
-until a block needs it, as a trimmed reference or an RC oscillator would, and a
-figure at a named point of an axis until a requirement needs what an instance's
-`at = pvt(...)` doesn't give. The two problems of
+agent half was run on 2026-12-09 (its bullet below), and the lead decided that
+day to close the proposal with its designer half deferred, which can still be
+run. The words stand as they landed, those that
+[open question 3](#open-questions) left open until the reading test had run
+among them: `peak_to_peak`, `greatest` and `least`, `derived`, `over`, `per` and
+`points`. A word that a reading test renames later is renamed as step 1 renamed
+`every`, the old word simply gone, with no refusal of its own. Open questions 1
+and 2 are deferred (decisions/specs.md, "Deferred"): a type that states a
+simulation's temperature until a block needs it, as a trimmed reference or an RC
+oscillator would, and a figure at a named point of an axis until a requirement
+needs what an instance's `at = pvt(...)` doesn't give. The two problems of
 [Down to the waveform](#down-to-the-waveform), exploring a circuit's simulations
 and the size of the cache, remain proposals of their own to write. The sections
 below keep the proposal's text as written before and during the work, its
@@ -94,7 +94,33 @@ citations of the code as they stood then.
   measured before and after layout, 56.4 and 136.6 µV, rounded outwards. Every
   cycle's kickback was positive, the least 99.9 µV, so a run's greatest is its
   largest magnitude. It reads the test's calls, and no solver action ran again.
-- **Step 0, the agent half**: run on 2026-12-09; outcome below.
+- **Step 0, the agent half** (2026-12-09, no PR): two agents, one Claude Opus
+  and one GPT, that read the public docs alone took the reading test on the
+  comparator's 24 points (the downstream README's table) and a 200 µV limit, and
+  their answers were graded by running the checker and the runner on them.
+  - **What they read alike.** Both wrote the check as
+    `peak_to_peak(run.kickback, over = "input")` over a `points` axis and
+    predicted its 280 µV, failing, set by code 101 at 0.625 and code 110 at
+    0.75. Both predicted the refusal of an added supply axis, the same value
+    with an end point removed, and a failed build at a failed solve. Both
+    refused the spread within each gain code over `points` columns, and both
+    wrote the statistic of each part's spread over temperature as a derived
+    value that `3 * sigma(...)` reads. No word misread changed an answer, so the
+    words stand.
+  - **What both missed.** Their signed reading, `to(x * (a / b), "V")`, is
+    refused: `V*(V/V)` is no `V`, while `x * a / b` checks. Both judged the
+    spread within each gain code impossible as one check, but sweeping the code
+    and a position within its range as a product holds it, as each code's
+    positions are alike.
+  - **Doc gaps** for a change of their own: what a failed call is beside a
+    failed simulation, `sigma`'s estimator and bound (15.9 times the estimate at
+    2 samples), the units of a product with a ratio, "none is the nominal
+    condition", where a group's error is placed, the density of
+    `Measurement.group`'s paragraph, and which of the checker and the plan
+    refuses what.
+  - **Language findings** for the lead: no word for a signed extreme, the member
+    of largest magnitude with its sign; `max` of a collection refused without
+    naming `greatest`; and whether the code-by-position sweep above is meant.
 
 Proposed on 2026-12-07, with its [steps](#steps).
 
