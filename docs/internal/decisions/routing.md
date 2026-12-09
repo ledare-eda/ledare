@@ -3331,16 +3331,17 @@ rows' view, also from `Rows.viewed`; a band by its marker layer
 (`facing::frame_views`). Two facing shapes keep each figure at the larger of
 their two views' (`facing::frame_layer_space_by`). `facing_sides` bounds its
 search for a left shape's partners, and the lowering's guard (`within_reach`)
-its widest space, by the largest space under every distinct view of the frame's
-shapes, the base among them where any stands under no marker, so that neither
-falls short of a pair's space. A frame of one class reads its class's view, as
-before. gf180mcuD's mixed frame between a core frame and a thick one stands its
-core well NW.2b's 3.3 V 1.4 um from the core frame's, and 1.7 um from the thick
-frame's well (ledare/tests/mixed_frame_test's side_by_side). *Rejected:* one
-view for a mixed frame (the 6 V figures for its core rows; the view under the
-union of its markers, which can ask less than the base of a core shape where a
-marker's figure is below the base); one frame's figures standing in for the
-other's.
+its widest space, by the largest space under the views that read the shapes on
+each two layers, the base among them only where such a shape stands under no
+marker or is of a layer that no marker changes, so that neither falls short of a
+pair's space and a metal brings no diffusion's base figure into the reach. A
+frame of one class reads its class's view, as before. gf180mcuD's mixed frame
+between a core frame and a thick one stands its core well NW.2b's 3.3 V 1.4 um
+from the core frame's, and 1.7 um from the thick frame's well
+(ledare/tests/mixed_frame_test's side_by_side). *Rejected:* one view for a mixed
+frame (the 6 V figures for its core rows; the view under the union of its
+markers, which can ask less than the base of a core shape where a marker's
+figure is below the base); one frame's figures standing in for the other's.
 
 The solve takes, where a bound is given, levels of its objective of their own
 before the lengths, and after the rows' span in the single-cut pass: of each
