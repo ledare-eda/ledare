@@ -1908,8 +1908,12 @@ there, while a placement stands them 600 apart or more, its gaps 300 and 300, or
 measured there are constraints that the lowering holds, and they suffice without
 being exact: each keeps a row within its limit of the tap rows that held it at
 the least placement, wherever the gaps stand, as every placement keeps each gap
-between them at least its least, and so within its limit of its nearest tap row
-too. A placement that spreads the gaps otherwise, 300 and 300 where another is
+between them at least its least. Where one tap row held it alone, every point of
+its diffusion stays within the limit of that tap row's contacts; where two held
+it together, neither alone holding the whole row, each point stays within the
+limit of the nearer of the two that reach it, as the module measures a row held
+from both sides (rows.md, "A row's taps hold it within its devices' tap distance
+..."). A placement that spreads the gaps otherwise, 300 and 300 where another is
 400 and 200, may bring another tap row nearer than the one that held the row
 there; the module, measuring the rows again, reads the nearer, and the solve
 still holds the first reach. A well nearer than at any placement only lowers a
@@ -2566,7 +2570,11 @@ each row in turn, and drawn again on the solved gaps (replayed):
   binding, both ways round: a `{A, B}` ring with a `{A}` row outside it, and a
   `{A}` ring with a `{A, B}` row outside it, whose annulus's columns stand from
   the inner ring's taps by B's figures, the connected well's, where the ring's
-  own view, A's, would stand them nearer.
+  own view, A's, would stand them nearer. And the other branch of `rings::gap`,
+  a ring of the substrate's taps around a ring of a well's taps around `{A, B}`
+  PMOS rows, with B's figures binding: the outer ring's columns, outside the
+  well, stand from the inner ring's taps, in it, by the connected well's
+  figures, B's.
 - **The lowering.** A request built by hand, as the lowering's tests build them,
   of a mixed frame with a free gap across a change of class: a solve asked to
   narrow the gap stops where its least holds the band's bound between
