@@ -2690,3 +2690,93 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
         );
     }
 }
+
+/// A mixed frame's thick, core and thick rows, t2 over core over t1, as
+/// its request gives them (proposals/mosfet_classes.md, "Step 6 design"):
+/// each row 100 nm tall, its offset its envelope's bottom; each gap's least
+/// 200 nm between the offsets, the neighbours' own rules, whatever the gaps
+/// stated; and the two bands' space, 450 nm between t1's and t2's offsets,
+/// which those leasts don't hold, given whole in `beyond`. Placed `upper`
+/// and `lower` apart between the offsets, each gap stated as `stated`.
+fn mixed_rows(
+    upper: i64,
+    lower: i64,
+    stated: [placed_rust_proto::ledare::rows::Gap; 2],
+) -> placed_rust_proto::ledare::rows::Rows {
+    let row = |name: &str, y0: i64| placed_rust_proto::ledare::rows::Row {
+        name: name.into(),
+        offset: y0,
+        envelope: buffa::MessageField::some(rect(-500, y0, 500, y0 + 100)),
+        ..Default::default()
+    };
+    placed_rust_proto::ledare::rows::Rows {
+        rows: vec![row("t2", upper + lower), row("core", lower), row("t1", 0)],
+        least: vec![200, 200],
+        stated: stated.to_vec(),
+        beyond: vec![placed_rust_proto::ledare::rows::Apart {
+            lower: "t1".into(),
+            upper: "t2".into(),
+            least: 450,
+            reason: "dualgate's bands' space".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_mixed_frames_bound_beyond_a_neighbour_lets_its_gaps_trade() {
+    let free = || [gap(0, true), gap(0, true)];
+    // Free gaps across the bound are floored at their leasts, not as
+    // placed, so that they trade; as placed, 250 and 200 between the
+    // offsets, they hold the bound.
+    let given = mixed_rows(250, 200, free());
+    let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
+    assert_eq!(placed.bounded(), [true, true]);
+    assert_eq!(placed.floors(), [200, 200]);
+    // Gaps pinned at 250 and 200, or at 200 and 250, each hold the bound
+    // and their leasts, and the lowering accepts either, the upper of the
+    // second below what a least that folded the bound into it would be.
+    for (upper, lower) in [(250, 200), (200, 250)] {
+        let pinned = mixed_rows(
+            upper,
+            lower,
+            [gap(upper - 100, false), gap(lower - 100, false)],
+        );
+        assert!(
+            placed_constraints(pinned, &[], false).is_ok(),
+            "pinned at {upper} and {lower}"
+        );
+    }
+    // The gap below the core row stated at least 300 between the offsets
+    // (200 nm between the envelopes), which holds the bound with the upper
+    // gap at its least: the decision stands the upper gap at its least.
+    assert_eq!(
+        bounded_gaps(
+            mixed_rows(200, 300, [gap(0, true), gap(200, true)]),
+            &[],
+            false
+        ),
+        [100, 200]
+    );
+    // Asked to narrow the lower gap, the solve trades it against the upper
+    // one and stops where the bound holds: 450 between the thick rows.
+    let narrowed = weighed_gaps(
+        mixed_rows(200, 250, free()),
+        &[],
+        false,
+        &[("$row.core", 1)],
+    );
+    assert_eq!(narrowed, [250 - 100, 200 - 100]);
+    // Left out of the request, the bound holds nothing: the gaps stand as
+    // placed, which no longer trade, and the relations hold no 450.
+    let mut unbounded = mixed_rows(200, 250, free());
+    unbounded.beyond.clear();
+    assert_eq!(
+        weighed_gaps(unbounded.clone(), &[], false, &[("$row.core", 1)]),
+        [200 - 100, 250 - 100]
+    );
+    // (The relations' text quotes the reason, its apostrophes escaped.)
+    assert!(placed_text(mixed_rows(200, 250, free()), &[], false).contains("dualgate"));
+    assert!(!placed_text(unbounded, &[], false).contains("dualgate"));
+}

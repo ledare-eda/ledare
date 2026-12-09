@@ -62,8 +62,8 @@ use pdk_rust_proto::ledare::{
 use placed::facing::{self, Frame as FacingFrame, Row as FacingRow};
 use placed_rust_proto::ledare::rows::{Frame as PlacedFrameMsg, Rows};
 use placement_rust_proto::ledare::rows::{
-    Declarations, DeclaredFrame, DeclaredRow, Instances, Resistors, Taps, Transistors, Value,
-    declared_row, value,
+    Declarations, DeclaredFrame, DeclaredRow, Instances, Resistors, StatedGap, Taps, Transistors,
+    Value, declared_row, stated_gap, value,
 };
 use relaxed_room::{Kept, Room};
 use statements_rust_proto::ledare::{Statement, Statements, statement};
@@ -617,91 +617,100 @@ fn uneven_widen_graph(rows_msg: &Rows, ring_mode: RingMode) -> Graph {
                 ),
                 RingMode::Plain => unreachable!(),
             };
-            let mut nodes = Vec::new();
-            let mut segments = Vec::new();
-            for (idx, pin) in [&p0, &p1, &p2].iter().enumerate() {
-                let p_name = format!("p_{idx}");
-                let v_name = format!("v_{idx}");
-                let b_name = format!("b_{idx}");
-                nodes.push(Node {
-                    kind: Some(node::Kind::Pin(Box::new(GraphPin {
-                        name: p_name.clone(),
-                        source: pin.name.clone(),
-                        native_area: EnumValue::from(graph_pin::NativeArea::AUTO),
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                });
-                let direct_via = matches!(ring_mode, RingMode::AnnulusRing) && idx < 2;
-                nodes.push(Node {
-                    kind: Some(node::Kind::Via(Box::new(Via {
-                        name: v_name.clone(),
-                        bottom: "m1".into(),
-                        top: "m2".into(),
-                        at: if direct_via {
-                            Some(p_name.clone())
-                        } else {
-                            None
-                        },
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                });
-                nodes.push(Node {
-                    kind: Some(node::Kind::Boundary(Box::new(Boundary {
-                        name: b_name.clone(),
-                        layer: "m2".into(),
-                        side: EnumValue::from(boundary::Side::RIGHT),
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                });
-                if !direct_via {
-                    let m1_dir = if matches!(ring_mode, RingMode::AnnulusRing) {
-                        segment::Direction::UP
-                    } else {
-                        segment::Direction::RIGHT
-                    };
-                    segments.push(Segment {
-                        name: format!("s1_{idx}"),
-                        layer: "m1".into(),
-                        start: p_name,
-                        end: v_name.clone(),
-                        direction: EnumValue::from(m1_dir),
-                        ..Default::default()
-                    });
-                }
-                segments.push(Segment {
-                    name: format!("s2_{idx}"),
-                    layer: "m2".into(),
-                    start: v_name,
-                    end: b_name,
-                    direction: EnumValue::from(segment::Direction::RIGHT),
-                    ..Default::default()
-                });
-            }
-            Graph {
-                nodes,
-                segments,
-                spacings: vec![
-                    Spacing {
-                        name: "spread_top".into(),
-                        a: vec![p0.shape.net.clone()],
-                        b: vec![p1.shape.net.clone()],
-                        times: 22,
-                        ..Default::default()
-                    },
-                    Spacing {
-                        name: "spread_bot".into(),
-                        a: vec![p1.shape.net.clone()],
-                        b: vec![p2.shape.net.clone()],
-                        times: 18,
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            }
+            spread_graph([&p0, &p1, &p2], matches!(ring_mode, RingMode::AnnulusRing))
         }
+    }
+}
+
+/// A routing graph of three pins, each run to the right edge on m2, and
+/// `Spacing`s that widen the gaps between the first two and the last two
+/// unevenly, so that the CP-SAT lowering moves the rows between them and
+/// native placement places them `Again`; for an annulus, the first two pins'
+/// vias straight over them.
+fn spread_graph([p0, p1, p2]: [&placed_rust_proto::ledare::rows::Pin; 3], annulus: bool) -> Graph {
+    let mut nodes = Vec::new();
+    let mut segments = Vec::new();
+    for (idx, pin) in [&p0, &p1, &p2].iter().enumerate() {
+        let p_name = format!("p_{idx}");
+        let v_name = format!("v_{idx}");
+        let b_name = format!("b_{idx}");
+        nodes.push(Node {
+            kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                name: p_name.clone(),
+                source: pin.name.clone(),
+                native_area: EnumValue::from(graph_pin::NativeArea::AUTO),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let direct_via = annulus && idx < 2;
+        nodes.push(Node {
+            kind: Some(node::Kind::Via(Box::new(Via {
+                name: v_name.clone(),
+                bottom: "m1".into(),
+                top: "m2".into(),
+                at: if direct_via {
+                    Some(p_name.clone())
+                } else {
+                    None
+                },
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        nodes.push(Node {
+            kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                name: b_name.clone(),
+                layer: "m2".into(),
+                side: EnumValue::from(boundary::Side::RIGHT),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        if !direct_via {
+            let m1_dir = if annulus {
+                segment::Direction::UP
+            } else {
+                segment::Direction::RIGHT
+            };
+            segments.push(Segment {
+                name: format!("s1_{idx}"),
+                layer: "m1".into(),
+                start: p_name,
+                end: v_name.clone(),
+                direction: EnumValue::from(m1_dir),
+                ..Default::default()
+            });
+        }
+        segments.push(Segment {
+            name: format!("s2_{idx}"),
+            layer: "m2".into(),
+            start: v_name,
+            end: b_name,
+            direction: EnumValue::from(segment::Direction::RIGHT),
+            ..Default::default()
+        });
+    }
+    Graph {
+        nodes,
+        segments,
+        spacings: vec![
+            Spacing {
+                name: "spread_top".into(),
+                a: vec![p0.shape.net.clone()],
+                b: vec![p1.shape.net.clone()],
+                times: 22,
+                ..Default::default()
+            },
+            Spacing {
+                name: "spread_bot".into(),
+                a: vec![p1.shape.net.clone()],
+                b: vec![p2.shape.net.clone()],
+                times: 18,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
     }
 }
 
@@ -853,10 +862,45 @@ fn draw_and_finish_single_frame_inverter(
         }],
         ..Default::default()
     };
+    draw_and_finish_frame(tag, tech, package, declarations, &|pre_rows: &Rows| {
+        if widen_unevenly {
+            uneven_widen_graph(pre_rows, ring_mode)
+        } else {
+            match ring_mode {
+                RingMode::Plain => inverter_graph(),
+                RingMode::GuardRing | RingMode::RingAroundRing | RingMode::AnnulusRing => {
+                    Graph::default()
+                }
+            }
+        }
+    })
+}
+
+/// Draws `declarations` of `package` through placement, the real CP-SAT
+/// lowering on the graph that `graph_of` gives of the rows as placed,
+/// `applied` and `draw_finishing::checked`, with vdd and vss, where the
+/// module has them, on single cuts.
+fn draw_and_finish_frame(
+    tag: &str,
+    tech: Tech,
+    package: Package,
+    declarations: Declarations,
+    graph_of: &dyn Fn(&Rows) -> Graph,
+) -> DrawnInverter {
+    let nets: Vec<String> = package
+        .modules
+        .iter()
+        .filter(|m| m.name == package.top)
+        .flat_map(|m| match &m.body {
+            Some(module::Body::Netlist(n)) => n.nets.clone(),
+            _ => Vec::new(),
+        })
+        .filter(|n| n == "vdd" || n == "vss")
+        .collect();
     let statements = Statements {
         statements: vec![Statement {
             kind: Some(statement::Kind::SingleCuts(Box::new(SingleCuts {
-                nets: vec!["vdd".into(), "vss".into()],
+                nets,
                 why: Some(SINGLE_CUTS_WHY.into()),
                 ..Default::default()
             }))),
@@ -918,16 +962,7 @@ fn draw_and_finish_single_frame_inverter(
         draw_rows::placed(tag, rows_file.as_os_str(), &mut inputs).expect("draw_rows");
     let _ = std::fs::remove_file(&rows_file);
 
-    let graph = if widen_unevenly {
-        uneven_widen_graph(&pre_rows, ring_mode)
-    } else {
-        match ring_mode {
-            RingMode::Plain => inverter_graph(),
-            RingMode::GuardRing | RingMode::RingAroundRing | RingMode::AnnulusRing => {
-                Graph::default()
-            }
-        }
-    };
+    let graph = graph_of(&pre_rows);
     let expanded = Expanded {
         graph: MessageField::some(graph),
         ..Default::default()
@@ -3798,6 +3833,37 @@ fn place_frame(
     rows: Vec<DeclaredRow>,
     statements: &Statements,
 ) -> Result<rows_placing::Placement, rows_placing::Failed> {
+    place_frame_gaps(tag, tech, devices, rows, Vec::new(), statements)
+}
+
+/// [`place_frame`] with the gaps between its rows, top to bottom, stated.
+fn place_frame_gaps(
+    tag: &str,
+    tech: &Tech,
+    devices: Vec<Device>,
+    rows: Vec<DeclaredRow>,
+    gaps: Vec<StatedGap>,
+    statements: &Statements,
+) -> Result<rows_placing::Placement, rows_placing::Failed> {
+    let (package, declarations) = frame_inputs(tag, devices, rows, gaps);
+    place_decls(
+        tag,
+        tech,
+        &package,
+        &declarations,
+        statements,
+        rows_placing::Carried::default(),
+    )
+}
+
+/// A module of `devices`, on the nets that they name, and one frame of
+/// `rows` with `gaps` stated.
+fn frame_inputs(
+    tag: &str,
+    devices: Vec<Device>,
+    rows: Vec<DeclaredRow>,
+    gaps: Vec<StatedGap>,
+) -> (Package, Declarations) {
     let mut nets = BTreeSet::new();
     for d in &devices {
         if let Some(device::Kind::Mosfet(m)) = &d.kind {
@@ -3823,17 +3889,37 @@ fn place_frame(
     let declarations = Declarations {
         frames: vec![DeclaredFrame {
             rows,
+            gaps,
             ..Default::default()
         }],
         ..Default::default()
     };
-    place_decls(
-        tag,
+    (package, declarations)
+}
+
+/// A gap stated at least `nm`, or pinned at it.
+fn stated(nm: i64, at_least: bool) -> StatedGap {
+    StatedGap {
+        gap: Some(if at_least {
+            stated_gap::Gap::AtLeast(nm)
+        } else {
+            stated_gap::Gap::Nm(nm)
+        }),
+        ..Default::default()
+    }
+}
+
+/// An NMOS of `class`, one finger 600 nm wide, on drain `d`, gate `g` and
+/// vss.
+fn nmos_of(tech: &Tech, name: &str, class: &str, d: &str, g: &str) -> Device {
+    mos_device(
         tech,
-        &package,
-        &declarations,
-        statements,
-        rows_placing::Carried::default(),
+        name,
+        class,
+        Polarity::NMOS,
+        [d, g, "vss", "vss"],
+        600,
+        1,
     )
 }
 
@@ -4333,5 +4419,251 @@ fn step6_rings_of_two_classes_and_rings_of_taps_alone_are_refused() {
         words.contains("surrounds no row of transistors")
             && words.contains("a ring surrounds rows of transistors and their taps"),
         "{words}"
+    );
+}
+
+#[test]
+fn step6_a_mixed_frame_moved_by_the_solve_is_placed_again_at_its_gaps() {
+    // Thick, core, thick above the substrate's taps, each source off its
+    // body and each finger 1 um wide, so that its contacts' m1 is of m1's
+    // least area with no wire, its gaps widened unevenly by the routing: the CP-SAT lowering
+    // moves its rows, and native placement on the solved gaps (`Again`)
+    // stands each row where the solve put it and draws each band at its
+    // edges' rows there, the two bands apart and every contributor inside
+    // its band, `finish` passing.
+    let tech = gf180_fixture_tech(FixtureOptions::default());
+    let n = |name: &str, class: &str, k: u8| {
+        mos_device(
+            &tech,
+            name,
+            class,
+            Polarity::NMOS,
+            [&format!("d{k}"), &format!("g{k}"), &format!("s{k}"), "vss"],
+            1000,
+            1,
+        )
+    };
+    let devices = vec![
+        n("M1", "thick_oxide", 1),
+        n("M2", "core", 2),
+        n("M3", "thick_oxide", 3),
+    ];
+    let rows = vec![
+        tx_decl("n1", &["M1"], "down"),
+        tx_decl("n2", &["M2"], "down"),
+        tx_decl("n3", &["M3"], "down"),
+        tap_decl("bottom", "vss", "", ""),
+    ];
+    let (package, declarations) = frame_inputs("mixed_again", devices, rows, Vec::new());
+    let pin = |rows: &Rows, prefix: &str| {
+        rows.pins
+            .iter()
+            .find(|p| p.name.starts_with(prefix))
+            .unwrap_or_else(|| panic!("no pin {prefix}"))
+            .clone()
+    };
+    let drawn = draw_and_finish_frame(
+        "mixed_again",
+        tech.clone(),
+        package,
+        declarations,
+        &|rows: &Rows| {
+            let (p0, p1, p2) = (
+                pin(rows, "n1.g1.gate."),
+                pin(rows, "n2.g2.gate."),
+                pin(rows, "bottom."),
+            );
+            spread_graph([&p0, &p1, &p2], false)
+        },
+    );
+    let pre = &drawn.pre_rows;
+    let again = drawn
+        .moved_rows
+        .as_ref()
+        .expect("the solve moves the rows and places them again");
+    let pre_gaps: Vec<i64> = pre
+        .rows
+        .windows(2)
+        .map(|w| rect_of(w[0].envelope.as_option()).y0 - rect_of(w[1].envelope.as_option()).y1)
+        .collect();
+    let deltas: BTreeSet<i64> = drawn
+        .solver_gaps
+        .iter()
+        .zip(&pre_gaps)
+        .map(|((_, _, solved), initial)| solved - initial)
+        .collect();
+    assert!(
+        deltas.iter().any(|d| *d > 0) && deltas.len() >= 2,
+        "the solve widens the gaps unevenly: {pre_gaps:?} -> {:?}",
+        drawn.solver_gaps
+    );
+    // Each row's offset where the solved gaps put it, from the bottom row's.
+    let local: HashMap<&str, (i64, i64)> = pre
+        .rows
+        .iter()
+        .map(|r| {
+            let e = rect_of(r.envelope.as_option());
+            (r.name.as_str(), (e.y0 - r.offset, e.y1 - r.offset))
+        })
+        .collect();
+    let bottom = pre.rows.last().expect("rows");
+    let mut solved: HashMap<&str, i64> = HashMap::new();
+    solved.insert(bottom.name.as_str(), bottom.offset);
+    for (upper, lower, gap) in drawn.solver_gaps.iter().rev() {
+        let at = solved[lower.as_str()] + local[lower.as_str()].1 + gap - local[upper.as_str()].0;
+        solved.insert(upper.as_str(), at);
+    }
+    for r in &again.rows {
+        assert_eq!(
+            r.offset,
+            solved[r.name.as_str()],
+            "row {} placed again",
+            r.name
+        );
+    }
+    // Each band at its pre-solve edges' rows, where the solve stood them.
+    let pre_bands: Vec<(usize, Rect)> = pre
+        .shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.layer == "dualgate")
+        .map(|(i, s)| (i, rect_of(s.rect.as_option())))
+        .collect();
+    assert_eq!(pre_bands.len(), 2);
+    let mut projected: Vec<Rect> = pre_bands
+        .iter()
+        .map(|(i, band)| {
+            let edges = pre
+                .edges
+                .iter()
+                .find(|e| e.shape as usize == *i)
+                .expect("a band's edges");
+            let (b, t) = (
+                edges.bottom.as_option().expect("bottom"),
+                edges.top.as_option().expect("top"),
+            );
+            Rect::new(
+                band.x0,
+                solved[b.row.as_str()] + b.above,
+                band.x1,
+                solved[t.row.as_str()] + t.above,
+            )
+        })
+        .collect();
+    let mut again_bands = layer_rects(again, "dualgate");
+    projected.sort_by_key(|r| r.y0);
+    again_bands.sort_by_key(|r| r.y0);
+    assert_eq!(again_bands, projected);
+    assert_bands_keep_their_spaces(&tech, again, "dualgate", "mixed_again solved");
+    let flat: Vec<spacing::Shape<'_>> = drawn
+        .cell
+        .shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: s.layer.as_str(),
+            rect: rect_of(s.rect.as_option()),
+            net: s.net.as_str(),
+        })
+        .collect();
+    assert_eq!(
+        mos_markers::problems(&tech, &flat).unwrap(),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn step6_a_mixed_frames_leasts_and_bounds_hold_whatever_its_gaps_stated() {
+    // C, core, C, mark_c's own space binding beyond a neighbour: the leasts
+    // and the bounds given whole are the same with no gap stated, with the
+    // gap below the core row stated at least wide enough to hold the bound,
+    // and with both gaps pinned at values that hold it, the upper below what
+    // a least folded into it would be.
+    let tech = gf180_fixture_tech(FixtureOptions {
+        mark_c_space_nm: 3000,
+        ..FixtureOptions::default()
+    });
+    let devices = || {
+        vec![
+            nmos_of(&tech, "M1", "class_c", "d1", "g"),
+            nmos_of(&tech, "M2", "core", "d2", "g"),
+            nmos_of(&tech, "M3", "class_c", "d3", "g"),
+        ]
+    };
+    let rows = || {
+        vec![
+            tap_decl("top", "vss", "", ""),
+            tx_decl("n1", &["M1"], "up"),
+            tx_decl("n2", &["M2"], "down"),
+            tx_decl("n3", &["M3"], "down"),
+            tap_decl("bottom", "vss", "", ""),
+        ]
+    };
+    let place = |gaps: Vec<StatedGap>| {
+        let placed = place_frame_gaps(
+            "c_core_c",
+            &tech,
+            devices(),
+            rows(),
+            gaps,
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("C, core, C places: {e:?}"));
+        placed.placed.rows.as_option().expect("rows").clone()
+    };
+    let free = place(Vec::new());
+    let bound = free
+        .beyond
+        .iter()
+        .find(|a| a.reason.contains("mark_c"))
+        .expect("the bands' bound")
+        .least;
+    let offset = |rows: &Rows, name: &str| {
+        rows.rows
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.offset)
+            .expect("row")
+    };
+    let gaps_of = |rows: &Rows| {
+        let env = |name: &str| {
+            rect_of(
+                rows.rows
+                    .iter()
+                    .find(|r| r.name == name)
+                    .expect("row")
+                    .envelope
+                    .as_option(),
+            )
+        };
+        (env("n1").y0 - env("n2").y1, env("n2").y0 - env("n3").y1)
+    };
+    let (upper, lower) = gaps_of(&free);
+    // Stated at least: the lower gap wide enough alone, the upper at its least.
+    let wide = lower + upper;
+    let at_least = place(vec![
+        stated(0, true),
+        stated(0, true),
+        stated(wide, true),
+        stated(0, true),
+    ]);
+    // Pinned: the upper gap below what folding the bound into it would ask.
+    let pinned = place(vec![
+        stated(0, true),
+        stated(upper / 2 - upper / 2 % 5, false),
+        stated(lower + upper - (upper / 2 - upper / 2 % 5), false),
+        stated(0, true),
+    ]);
+    for (name, placed) in [("at_least", &at_least), ("pinned", &pinned)] {
+        assert_eq!(placed.least, free.least, "{name}: the leasts");
+        assert_eq!(placed.beyond, free.beyond, "{name}: the bounds given whole");
+        assert!(
+            offset(placed, "n1") - offset(placed, "n3") >= bound,
+            "{name}: the bound holds"
+        );
+    }
+    assert_eq!(
+        offset(&at_least, "n1") - offset(&at_least, "n2"),
+        free.least[1],
+        "the upper gap stays at its least"
     );
 }
