@@ -24,8 +24,72 @@
 //! `list:bench`, `results`; and a bare `<name>` the first of a test, a
 //! measurement, a fixture, a DC state and an activity of that name. The
 //! script resolves the hash by the same rule (js/selectors.mjs, `resolve`).
+//!
+//! A name in a selector, a test's, a row's, a measurement's or a fixture's,
+//! writes each `%`, `/`, `@` and `:` of it percent-encoded (`escape`), as
+//! the view's keys do, so that a label may hold any of them: a selector is
+//! split at its delimiters as written, then each part percent-decoded
+//! (`unescape`), as the script's `decodeURIComponent` does.
 
 use crate::proto::BenchView;
+
+/// `name` as a selector and a key write it: each `%`, `/`, `@` and `:` of
+/// it, the selectors' delimiters and their escape, percent-encoded, in
+/// capitals (js/context.mjs, `escapeName`).
+pub fn escape(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            '%' | '/' | '@' | ':' => out.push_str(&format!("%{:02X}", u32::from(c))),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// `part`, a part of a selector between its delimiters, percent-decoded,
+/// or as written where it is no percent-encoding of UTF-8 text, as the
+/// script's `decodeURIComponent` leaves it (js/context.mjs,
+/// `unescapeName`).
+fn unescape(part: &str) -> String {
+    let mut bytes = Vec::with_capacity(part.len());
+    let mut rest = part.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        if first == b'%' {
+            let Some(byte) = after
+                .get(..2)
+                .and_then(|hex| std::str::from_utf8(hex).ok())
+                .filter(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+            else {
+                return part.to_string();
+            };
+            bytes.push(byte);
+            rest = &after[2..];
+        } else {
+            bytes.push(first);
+            rest = after;
+        }
+    }
+    String::from_utf8(bytes).unwrap_or_else(|_| part.to_string())
+}
+
+/// The key of the row `name` of `test`, as the view's keys and the page's
+/// rows have it (js/context.mjs, `keyOf`): each escaped.
+pub(crate) fn line_key(test: &str, name: &str) -> String {
+    format!("{}/{}", escape(test), escape(name))
+}
+
+/// The test and the key of the line that `written`, `test/row` of a
+/// selector, names, its parts decoded, or none of no test.
+fn line_of(written: &str) -> Option<(String, String)> {
+    let (test, row) = written
+        .split_once('/')
+        .filter(|(test, _)| !test.is_empty())?;
+    let test = unescape(test);
+    let key = line_key(&test, &unescape(row));
+    Some((test, key))
+}
 
 /// Every key of `view`: `results`, `rest`, each test's, and each line's,
 /// at each of its conditions and under "How it is measured".
@@ -33,7 +97,7 @@ pub fn keys(view: &BenchView) -> Vec<String> {
     let mut keys = crate::results_html::keys(view);
     keys.push("rest".to_string());
     for test in &view.tests {
-        keys.push(format!("test:{}", test.name));
+        keys.push(format!("test:{}", escape(&test.name)));
     }
     let lines: Vec<String> = keys
         .iter()
@@ -49,7 +113,7 @@ pub fn keys(view: &BenchView) -> Vec<String> {
 /// measurement `name`, or of a measurement on the fixture `fixture`: of a
 /// check's lines, by the expectation that each is of
 /// (`results::line_expectation`), else of the spec's rows
-/// (`results_html::bench_rows`), each by its row's name.
+/// (`results_html::bench_rows`), each by its key (`line_key`).
 fn first_line_of(view: &BenchView, reads: &dyn Fn(&str) -> bool) -> Option<String> {
     let checks: Vec<&crate::proto::Results> =
         [view.extracted.as_option(), view.schematic.as_option()]
@@ -65,7 +129,7 @@ fn first_line_of(view: &BenchView, reads: &dyn Fn(&str) -> bool) -> Option<Strin
         if checks.is_empty() {
             for row in crate::results_html::bench_rows(test) {
                 if measured(row.measures) {
-                    return Some(format!("{}/{}", test.name, row.name));
+                    return Some(line_key(&test.name, &row.name));
                 }
             }
             continue;
@@ -76,11 +140,7 @@ fn first_line_of(view: &BenchView, reads: &dyn Fn(&str) -> bool) -> Option<Strin
             .filter(|l| l.test == test.name)
         {
             if crate::results::line_expectation(test, line).is_some_and(|e| measured(&e.measures)) {
-                return Some(format!(
-                    "{}/{}",
-                    test.name,
-                    crate::results_html::row_name(line)
-                ));
+                return Some(line_key(&test.name, crate::results_html::row_name(line)));
             }
         }
     }
@@ -136,31 +196,35 @@ fn condition_index(view: &BenchView, test: &str, named: &str) -> Option<usize> {
     }
 }
 
-/// The key that `selector` names in `view`, or why it names none.
+/// The key that `selector` names in `view`, or why it names none: split
+/// at its delimiters as written, a leading `#`, its prefix's `:`, its
+/// line's `/` and its condition's `@`, then each part decoded.
 pub fn resolve(view: &BenchView, selector: &str) -> Result<String, String> {
     let keys = keys(view);
-    let selector = selector.trim().trim_start_matches('#');
+    let selector = selector.trim();
+    let selector = selector.strip_prefix('#').unwrap_or(selector);
     if keys.iter().any(|key| key == selector) {
         return Ok(selector.to_string());
     }
-    // A cell of the results: `test/label@condition`, `@worst` its line's.
-    if let Some((line, named)) = selector
-        .trim_start_matches("result:")
-        .trim_start_matches("expect:")
-        .split_once('@')
-    {
-        if let Some((test, _)) = line.split_once('/') {
+    let (prefix, name) = match selector.find(':') {
+        Some(at) if at > 0 => (&selector[..at], &selector[at + 1..]),
+        _ => ("", selector),
+    };
+    // A cell of the results: `test/row@condition`, `@worst` its line's.
+    if let ("" | "result" | "expect", Some((written, named))) = (prefix, name.split_once('@')) {
+        if let Some((test, line)) = line_of(written) {
+            let named = unescape(named);
             let index = if named == "worst" {
                 [view.extracted.as_option(), view.schematic.as_option()]
                     .into_iter()
                     .flatten()
                     .flat_map(|r| r.lines.iter())
-                    // By its row's name, its id where a label is several
+                    // By its row's key, its id where a label is several
                     // rows', as the page names it (`row_name`).
-                    .find(|l| format!("{}/{}", l.test, crate::results_html::row_name(l)) == line)
+                    .find(|l| line_key(&l.test, crate::results_html::row_name(l)) == line)
                     .and_then(|l| usize::try_from(l.worst).ok())
             } else {
-                condition_index(view, test, named)
+                condition_index(view, &test, &named)
             };
             if let Some(index) = index {
                 let key = format!("result:{line}@{index}");
@@ -185,23 +249,30 @@ pub fn resolve(view: &BenchView, selector: &str) -> Result<String, String> {
         })
         .map(|line| format!("how:{line}"))
     };
-    let (prefix, name) = selector.split_once(':').unwrap_or(("", selector));
+    let line = |of: &str| {
+        line_of(name)
+            .map(|(_, line)| format!("{of}:{line}"))
+            .filter(|k| keys.contains(k))
+    };
     let found = match prefix {
-        "expect" => Some(format!("result:{name}")).filter(|k| keys.contains(k)),
-        "measurement" => measurement(name),
-        "fixture" => fixture(name),
+        "result" | "expect" => line("result"),
+        "how" => line("how"),
+        "test" => Some(format!("test:{}", escape(&unescape(name)))).filter(|k| keys.contains(k)),
+        "measurement" => measurement(&unescape(name)),
+        "fixture" => fixture(&unescape(name)),
         "state" | "activity" => Some("rest".to_string()),
         "list" if name == "spec" || name == "bench" => Some("results".to_string()),
         "" if name == "overview" => Some("rest".to_string()),
-        "" if name.contains('/') => Some(format!("result:{name}")).filter(|k| keys.contains(k)),
+        "" if name.contains('/') => line("result"),
         "" => {
-            let test = format!("test:{name}");
+            let name = unescape(name);
+            let test = format!("test:{}", escape(&name));
             if keys.contains(&test) {
                 Some(test)
             } else if view.measurements.iter().any(|m| m.name == name) {
-                measurement(name)
+                measurement(&name)
             } else if view.fixtures.iter().any(|f| f.name == name) {
-                fixture(name)
+                fixture(&name)
             } else if view.dc_states.iter().any(|h| h.name == name)
                 || view.activities.iter().any(|h| h.name == name)
             {

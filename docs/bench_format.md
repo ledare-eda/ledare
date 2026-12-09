@@ -420,7 +420,8 @@ follower = fixture(
     `measurement:loop` and `fixture:follower` open the first line that they
     measure under "How it is measured", and `state:`, `activity:`, a DC state's
     or an activity's name and `overview` open `rest`; a page opens on its URL's
-    hash alike.
+    hash alike. A name that holds `%`, `/`, `@` or `:` writes each of them
+    percent-encoded, as `%25`, `%2F`, `%40` and `%3A`.
   - `@ledare//ledare/spec/format:bench_places` prints resolved element boxes,
     pin coordinates and wire bends (even when wires fail checks); and
     `@ledare//ledare/spec/format:bench_shift` shifts coordinates `>= from` on

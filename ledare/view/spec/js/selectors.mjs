@@ -8,12 +8,15 @@
 import { probeGroupOf } from "../../common/js/probe.mjs";
 import {
   data,
+  escapeName,
   judged,
+  keyOf,
   lineOf,
   listen,
   page,
   root,
   sr,
+  unescapeName,
   win,
 } from "./context.mjs";
 import { closeLine, openLine } from "./detail.mjs";
@@ -69,36 +72,48 @@ function firstLine(reads) {
   return null;
 }
 
+// The test and the key of the line that `written`, `test/row` of a
+// selector, names, its parts decoded, or null of no test (select.rs,
+// `line_of`).
+function lineNamed(written) {
+  const slash = written.indexOf("/");
+  if (slash <= 0) return null;
+  const test = unescapeName(written.slice(0, slash));
+  return { test, key: keyOf(test, unescapeName(written.slice(slash + 1))) };
+}
+
 // The key that `selector` names, as select.rs resolves it, or null:
 // `results`, `rest`, `test:<name>`, a line `result:<test>/<label>` and
 // its condition, `@<index>`, or `how:<test>/<label>`; and of the
-// sections that the view no longer has, the nearest thing.
+// sections that the view no longer has, the nearest thing. It is split at
+// its delimiters as written, a leading `#`, its prefix's `:`, its line's
+// `/` and its condition's `@`, then each part decoded, as a name writes
+// each of them escaped (`escapeName`).
 export function resolve(selector) {
-  let s = (selector || "").trim().replace(/^#/, "");
-  try {
-    s = decodeURIComponent(s);
-  } catch {
-    // Left as written.
-  }
+  let s = (selector || "").trim();
+  if (s[0] === "#") s = s.slice(1);
   if (s === "") return null;
   if (s === "results" || s === "rest") return s;
-  if (s === "overview") return "rest";
-  if (/^list:(spec|bench)$/.test(s)) return "results";
-  const lines = model().map((r) => r.key);
-  const at = s
-    .replace(/^result:/, "")
-    .replace(/^expect:/, "")
-    .split("@");
-  if (at.length === 2 && at[0].indexOf("/") > 0) {
-    const test = at[0].slice(0, at[0].indexOf("/"));
-    const index = conditionIndex(test, at[1], at[0]);
-    const n = ((data.tests[test] || {}).c || []).length;
-    if (index === null || lines.indexOf(at[0]) < 0 || index >= n) return null;
-    return "result:" + at[0] + "@" + index;
-  }
   const colon = s.indexOf(":");
   const prefix = colon > 0 ? s.slice(0, colon) : "";
   const name = colon > 0 ? s.slice(colon + 1) : s;
+  const lines = model().map((r) => r.key);
+  const at = name.indexOf("@");
+  if (
+    (prefix === "" || prefix === "result" || prefix === "expect") &&
+    at >= 0
+  ) {
+    const line = lineNamed(name.slice(0, at));
+    if (!line || lines.indexOf(line.key) < 0) return null;
+    const index = conditionIndex(
+      line.test,
+      unescapeName(name.slice(at + 1)),
+      line.key,
+    );
+    const n = ((data.tests[line.test] || {}).c || []).length;
+    if (index === null || index >= n) return null;
+    return "result:" + line.key + "@" + index;
+  }
   const how = (line) => (line ? "how:" + line : null);
   const measured = (m) => how(firstLine((instance) => instance === m));
   const fixtured = (f) =>
@@ -107,22 +122,32 @@ export function resolve(selector) {
         (instance) => (data.measurements[instance] || {}).fixture === f,
       ),
     );
-  if (prefix === "result" || prefix === "expect")
-    return lines.indexOf(name) >= 0 ? "result:" + name : null;
-  if (prefix === "how") return lines.indexOf(name) >= 0 ? s : null;
-  if (prefix === "test") return data.tests[name] ? s : null;
-  if (prefix === "measurement") return measured(name);
-  if (prefix === "fixture") return fixtured(name);
+  // The line that the name names, under `of`, where the view has it.
+  const line = (of) => {
+    const found = lineNamed(name);
+    return found && lines.indexOf(found.key) >= 0 ? of + ":" + found.key : null;
+  };
+  if (prefix === "result" || prefix === "expect") return line("result");
+  if (prefix === "how") return line("how");
+  if (prefix === "test") {
+    const test = unescapeName(name);
+    return data.tests[test] ? "test:" + escapeName(test) : null;
+  }
+  if (prefix === "measurement") return measured(unescapeName(name));
+  if (prefix === "fixture") return fixtured(unescapeName(name));
   if (prefix === "state" || prefix === "activity") return "rest";
+  if (prefix === "list")
+    return name === "spec" || name === "bench" ? "results" : null;
   if (prefix) return null;
-  if (name.indexOf("/") >= 0)
-    return lines.indexOf(name) >= 0 ? "result:" + name : null;
-  if (data.tests[name]) return "test:" + name;
-  if (data.measurements[name]) return measured(name);
-  if (data.fixtures[name]) return fixtured(name);
+  if (name === "overview") return "rest";
+  if (name.indexOf("/") >= 0) return line("result");
+  const bare = unescapeName(name);
+  if (data.tests[bare]) return "test:" + escapeName(bare);
+  if (data.measurements[bare]) return measured(bare);
+  if (data.fixtures[bare]) return fixtured(bare);
   // A DC state's or an activity's name, as `--focus` takes it
   // (select.rs): what the results rest on.
-  if ((data.hk || []).indexOf(name) >= 0) return "rest";
+  if ((data.hk || []).indexOf(bare) >= 0) return "rest";
   return null;
 }
 
@@ -264,7 +289,7 @@ export function show(key, user = false) {
   } else if (key.indexOf("test:") === 0) {
     // Its heading, in the spec's order, where heading rows are.
     R.sort = "spec";
-    R.open.add(key.slice(5));
+    R.open.add(unescapeName(key.slice(5)));
   } else if ((match = /^how:(.+)$/.exec(key))) {
     openLine(match[1], { tab: "how", user });
   } else if ((match = /^result:(.+?)(?:@(\d+))?$/.exec(key))) {

@@ -14,7 +14,7 @@ import { figure } from "../../common/figure/js/figure.mjs";
 import { eng, unprefixed, withUnit } from "../../common/js/format.mjs";
 import { spanOf } from "../../common/figure/js/plot.mjs";
 import { gridOf } from "./conditions.mjs";
-import { STAGES, data, lineOf } from "./context.mjs";
+import { STAGES, data, lineOf, rowKey } from "./context.mjs";
 import {
   axisOf,
   budgetReason,
@@ -181,7 +181,7 @@ export function fieldLimits(row, measure, pick) {
         side,
         lo,
         hi,
-        own: line.t + "/" + (line.r || line.l) === row.key,
+        own: rowKey(line) === row.key,
       });
     }
   }

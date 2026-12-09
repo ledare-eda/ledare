@@ -347,7 +347,8 @@ test("a selector in every form names exactly its key; what names nothing is null
     ["result:response/gain", "result:response/gain"],
     ["expect:response/gain", "result:response/gain"],
     ["#result:response/gain", "result:response/gain"],
-    ["result%3Aresponse%2Fgain", "result:response/gain"],
+    // Split at its delimiters as written: encoded, they are a name's.
+    ["result%3Aresponse%2Fgain", null],
     ["result:response/nothing", null],
     ["response/gain@3", "result:response/gain@3"],
     ["response/gain@ss,125", "result:response/gain@3"],

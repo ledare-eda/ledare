@@ -11,7 +11,9 @@ import {
   NOT_RUN_AFTER_LAYOUT,
   STAGES,
   data,
+  keyOf,
   lineOf,
+  rowKey,
   stages,
 } from "./context.mjs";
 import { el } from "./dom.mjs";
@@ -379,7 +381,7 @@ function benchRows() {
         ? [mb[0], { ...whole, m: mb[2], v: mb[1], claim: mb[3] }]
         : [whole.lb || ekey, whole];
       rows.push({
-        key: name + "/" + row,
+        key: keyOf(name, row),
         test: name,
         label,
         ekey,
@@ -399,9 +401,8 @@ function benchRows() {
   return rows;
 }
 
-// A line's row's key, its test's and its row's name: its row id where a
-// label is several rows' (`r`, results.rs `assign_rows`), else its label.
-export const rowKey = (line) => line.t + "/" + (line.r || line.l);
+// A line's row's key (context.mjs, `rowKey`).
+export { rowKey };
 
 // The rows in the spec's order, or the tightest first, as the view's
 // rule ranks them (results.rs, `tightest_first`), which the summary's

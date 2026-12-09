@@ -1679,7 +1679,7 @@ pub(crate) fn expected_limit(e: &proto::Expectation) -> String {
 
 /// The keys of the results, which a selector may name: `results`, each line,
 /// `result:<test>/<label>`, and each of its cells,
-/// `result:<test>/<label>@<index>`.
+/// `result:<test>/<label>@<index>`, each name escaped (`select::line_key`).
 pub fn keys(view: &BenchView) -> Vec<String> {
     let mut keys = Vec::new();
     let checks: Vec<&proto::Results> = [view.extracted.as_option(), view.schematic.as_option()]
@@ -1697,7 +1697,7 @@ pub fn keys(view: &BenchView) -> Vec<String> {
                 .as_option()
                 .map_or(0, |c| c.conditions.len());
             for row in bench_rows(test) {
-                let key = format!("result:{}/{}", test.name, row.name);
+                let key = format!("result:{}", crate::select::line_key(&test.name, &row.name));
                 keys.push(key.clone());
                 for i in 0..conditions {
                     keys.push(format!("{key}@{i}"));
@@ -1708,7 +1708,10 @@ pub fn keys(view: &BenchView) -> Vec<String> {
     }
     for results in checks {
         for line in &results.lines {
-            let key = format!("result:{}/{}", line.test, row_name(line));
+            let key = format!(
+                "result:{}",
+                crate::select::line_key(&line.test, row_name(line))
+            );
             if keys.contains(&key) {
                 continue;
             }

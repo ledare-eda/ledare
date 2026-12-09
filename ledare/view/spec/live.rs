@@ -775,7 +775,7 @@ pub fn limits(view: &BenchView) -> Markup {
                 @for (k, e) in test.expectations.iter().enumerate() {
                     @if !e.limits.is_empty() || !e.holds.is_empty() {
                         @for name in limit_names(view, test, k) {
-                            dl.kv data-limit={ (test.name) "/" (name) } { (limit_account(e)) }
+                            dl.kv data-limit=(crate::select::line_key(&test.name, &name)) { (limit_account(e)) }
                         }
                     }
                 }

@@ -13,6 +13,31 @@ import {
   findMountHost,
 } from "../../common/js/shadow.mjs";
 
+// A name as a selector and a row's key write it: each `%`, `/`, `@` and
+// `:` of it, the selectors' delimiters and their escape, percent-encoded,
+// in capitals, so that a label may hold any of them (select.rs, `escape`).
+export const escapeName = (name) =>
+  String(name).replace(
+    /[%/@:]/g,
+    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
+  );
+// A part of a selector between its delimiters, percent-decoded, or as
+// written where it is no percent-encoding of UTF-8 text (select.rs,
+// `unescape`).
+export function unescapeName(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+// The key of the row `name` of `test`, each escaped (select.rs,
+// `line_key`).
+export const keyOf = (test, name) => escapeName(test) + "/" + escapeName(name);
+// A line's row's key, of its test and its row's name: its row id where a
+// label is several rows' (`r`, results.rs `assign_rows`), else its label.
+export const rowKey = (line) => keyOf(line.t, line.r || line.l);
+
 export const SVG_NS = "http://www.w3.org/2000/svg";
 export const CORNERS = ["tt", "ff", "ss", "fs", "sf"];
 export const STAGES = { s: "before layout", x: "after layout" };
@@ -73,7 +98,7 @@ export const limitOfLine = (key) =>
 export const limitOfRow = (row) =>
   (row &&
     (limitOfLine(row.key) ||
-      (row.ekey ? limitOfLine(row.test + "/" + row.ekey) : null))) ||
+      (row.ekey ? limitOfLine(keyOf(row.test, row.ekey)) : null))) ||
   null;
 // The fixtures' views, of which the schematic view's script places
 // copies (schematic_view.js, `place`).
@@ -143,13 +168,11 @@ export function listen(type, handler) {
 }
 export const stages = ["s", "x"].filter((k) => data.results[k]);
 
-// The line of `check` of the key `test/label`.
+// The line of `check` of the row's key `key` (`rowKey`).
 export function lineOf(check, key) {
   const found = data.results[check];
   if (!found) return undefined;
-  // Its row's name, its row id where a label is several rows' (`r`), else
-  // its label, as model.mjs's `rowKey` makes it.
-  return found.lines.find((l) => l.t + "/" + (l.r || l.l) === key);
+  return found.lines.find((l) => rowKey(l) === key);
 }
 
 // The check whose figures a line's worst and `@worst` are: after layout
