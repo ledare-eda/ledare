@@ -148,6 +148,7 @@ spec(
         "decisions": test(
             conditions = decisions,
             measures = [cycles := bench().decisions],
+            derived = [kick := greatest(cycles.cycles.kickback)],
             expect = [
                 is_true(worst(cycles.cycles.decided), label = "correct_decisions"),
                 at_most(
@@ -156,6 +157,20 @@ spec(
                     label = "decision_time",
                 ),
                 at_most(worst(cycles.cycles.kickback), kickback, label = "kickback"),
+                at_most(
+                    peak_to_peak(
+                        kick,
+                        over = "common_mode",
+                        per = ["corner", "temperature", "supply"],
+                    ),
+                    r().max_kickback_variation_per_smallest_input * r().smallest_input,
+                    label = "kickback_variation",
+                    doc = """
+                        The part of the kickback that depends on the input's common mode: at each
+                        corner, temperature and supply, the greatest kickback of a run at one common
+                        mode less that at the other.
+                    """,
+                ),
                 at_most(
                     worst(abs(cycles.residuals)),
                     kickback,
@@ -198,9 +213,9 @@ spec(
             ],
             doc = """
                 Small inputs of either sign are resolved within the time limit, moving the inputs
-                little, and the outputs and the input stage reset in between. Each sign follows each
-                sign once, and the residual is measured where an input repeats. And the energy that
-                a decision takes.
+                little and by much the same at either common mode, and the outputs and the input
+                stage reset in between. Each sign follows each sign once, and the residual is
+                measured where an input repeats. And the energy that a decision takes.
             """,
         ),
         "area": test(

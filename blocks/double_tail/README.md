@@ -121,6 +121,23 @@ tail is for:
   them, would be an error in the next decision's input, and has the same limit.
   (The kickback is charge, which the DAC's capacitance turns into a voltage; a
   smaller DAC sees more of it.)
+- The kickback's dependence on the common mode: at each corner, temperature and
+  supply, each run's greatest kickback at a common mode of half the supply less
+  that at 0.8 of it, or the other way, is at most 75 µV on gf180mcuD and 175 µV
+  on sky130A, 0.015 and 0.035 of the smallest input. The kickback is the largest
+  magnitude by which the differential input moves before the latch commits, so
+  the limit bounds how much that worst magnitude changes between the two tested
+  common modes. The converter gives no budget for it, so the limits are
+  regression limits, a quarter more than the most that it was when they were set
+  (main at `c6112d340`, before and after layout, in both layouts' blocks),
+  rounded outwards: 56.4 µV on gf180mcuD, before layout, and 136.6 µV on
+  sky130A, after layout in the stick diagram's block, each at ss and -40 °C, at
+  1.1 and 0.9 of the supply (see the
+  [qualification](qualification/README.md#the-kickback-over-the-common-mode)).
+  Every cycle's kickback was positive at every condition, so each run's greatest
+  is its largest. On gf180mcuD the kickback is larger at the common mode of half
+  the supply at every condition; on sky130A at 0.8 of it where the spread is
+  greatest.
 - The outputs reset to within 5 % of the supply of ground, and `fn` and `fp` to
   within 5 % of the supply, by the end of the reset phase, so that a decision
   doesn't depend on the one before.
@@ -189,13 +206,13 @@ what the SAR ADC states about its comparator, the column, the clock, the load,
 the DAC that the inputs are, the 5 mV input, the time to decide it and the
 offset from mismatch, is `SAR_ADC`'s
 ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the StrongARM takes
-too, and how late `clkb` may be, the kickback's fifth of the input, the offset
-without mismatch, the energy, the area and the inputs' coupling (see
-[Coupling regression](#coupling-regression)) are in `requirements/<pdk>.txtpb`.
-How the tests measure stays in the spec: the conditions, the outputs' and `fn`
-and `fp`'s reset within 5 % of the supply, the common mode of 0.6 of the supply
-at which the offset is measured, the 176 samples, the coupling's weights, and
-the gradients' tenth of the offset budget.
+too, and how late `clkb` may be, the kickback's fifth of the input and its
+dependence on the common mode, the offset without mismatch, the energy, the area
+and the inputs' coupling (see [Coupling regression](#coupling-regression)) are
+in `requirements/<pdk>.txtpb`. How the tests measure stays in the spec: the
+conditions, the outputs' and `fn` and `fp`'s reset within 5 % of the supply, the
+common mode of 0.6 of the supply at which the offset is measured, the 176
+samples, the coupling's weights, and the gradients' tenth of the offset budget.
 
 ## SKY130 qualification at 3 ns
 
