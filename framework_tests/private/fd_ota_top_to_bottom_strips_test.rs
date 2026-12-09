@@ -18,32 +18,29 @@
 //!
 //! Runfiles come from environment variables `CELLS_<pdk>` and `GDS_<pdk>`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use buffa::Message;
-use cell_rust_proto::ledare::{FillStrip, Library, cell};
+use cell_rust_proto::ledare::{FillStrip, Library, SubcellScope, cell};
 use gds::{ElementKind, Structure};
 
 const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 
-const EXPECTED_STRIPS: &[(&str, bool, bool)] = &[
-    ("bias", false, false),
-    ("input", false, true),
-    ("loads", false, true),
-    ("output", false, true),
-    ("resistors", false, true),
-    ("compensation", false, true),
-    ("cmfb", false, true),
-    ("cmfb_loads", false, true),
+/// Expected strips left to right: `(frame_name, placed_subcell_path, mirrored_x, mirrored_y)`.
+/// `bias` is drawn directly in the top cell (no subcell, unmirrored); the other
+/// seven frames each place one `mirror_y`-only subcell aligned on one shared
+/// horizontal axis.
+const EXPECTED_STRIPS: &[(&str, Option<&str>, bool, bool)] = &[
+    ("bias", None, false, false),
+    ("input", Some("input_stage"), false, true),
+    ("loads", Some("loads_stage"), false, true),
+    ("output", Some("output_stage"), false, true),
+    ("resistors", Some("resistors_stage"), false, true),
+    ("compensation", Some("compensation_stage"), false, true),
+    ("cmfb", Some("cmfb_stage"), false, true),
+    ("cmfb_loads", Some("cmfb_loads_stage"), false, true),
 ];
-
-/// Mirrored strips that hold no fill inside their symmetric y-band:
-/// `cmfb_loads` is the narrow (8.28 um) rightmost frame on `gf180mcuD`, where
-/// GF180MCU's edge fill rings (6 um dummy metal, 4 um dummy COMP, 29.7 um
-/// dummy poly2 inside the cell box) leave no room in its x-band; on `sky130A`
-/// every mirrored strip holds fill.
-const UNFILLED: &[(&str, &str)] = &[("gf180mcuD", "cmfb_loads")];
 
 type Square = ((u16, u16), (i64, i64, i64, i64));
 
@@ -150,6 +147,10 @@ fn fd_ota_top_to_bottom_strips_and_mirrored_fill() {
             panic!("{label}: top cell is not geometry");
         };
         let written = &geometry.strips;
+        let expected: Vec<(&str, bool, bool)> = EXPECTED_STRIPS
+            .iter()
+            .map(|&(frame, _, mx, my)| (frame, mx, my))
+            .collect();
         let found: Vec<(&str, bool, bool)> = written
             .iter()
             .map(|s| {
@@ -160,11 +161,54 @@ fn fd_ota_top_to_bottom_strips_and_mirrored_fill() {
                 )
             })
             .collect();
-        if &found[..] != EXPECTED_STRIPS {
+        if found != expected {
             problems.push(format!(
-                "{label}: strips are {found:?}, expected {EXPECTED_STRIPS:?}"
+                "{label}: strips are {found:?}, expected {expected:?}"
             ));
             continue;
+        }
+        let subcells: BTreeMap<&str, &SubcellScope> = geometry
+            .subcells
+            .iter()
+            .map(|sc| (sc.path.as_str(), sc))
+            .collect();
+        for (strip, &(_, subcell_path, _, mirrored_y)) in written.iter().zip(EXPECTED_STRIPS) {
+            let Some(subcell_path) = subcell_path else {
+                continue;
+            };
+            let Some(subcell) = subcells.get(subcell_path) else {
+                problems.push(format!(
+                    "{label}: missing placed subcell {subcell_path} for strip {}",
+                    strip.frame
+                ));
+                continue;
+            };
+            if subcell.rotation != 0 || subcell.mirror {
+                problems.push(format!(
+                    "{label}: subcell {subcell_path} has rotation={}, mirror={}, expected 0/false",
+                    subcell.rotation, subcell.mirror
+                ));
+            }
+            if let Some(placed_box) = subcell.r#box.as_option() {
+                let (px0, px1) = (subcell.x + placed_box.x0, subcell.x + placed_box.x1);
+                if px0 < strip.x0 || px1 > strip.x1 {
+                    problems.push(format!(
+                        "{label}: placed subcell {subcell_path} x={px0}..{px1} extends outside strip {} ({}..{})",
+                        strip.frame, strip.x0, strip.x1
+                    ));
+                }
+                if mirrored_y {
+                    let expected_twice_y = 2 * subcell.y + placed_box.y0 + placed_box.y1;
+                    if strip.twice_axis_y != Some(expected_twice_y) {
+                        problems.push(format!(
+                            "{label}: strip {} twice_axis_y={:?} does not match placed subcell {subcell_path} 2*y+y0+y1={expected_twice_y}",
+                            strip.frame, strip.twice_axis_y
+                        ));
+                    }
+                }
+            } else {
+                problems.push(format!("{label}: subcell {subcell_path} has no box"));
+            }
         }
         let heights: BTreeSet<i64> = written.iter().filter_map(|s| s.twice_axis_y).collect();
         if heights.len() != 1 {
@@ -212,17 +256,11 @@ fn fd_ota_top_to_bottom_strips_and_mirrored_fill() {
             }
             let (wrong, held) = unmirrored_y(strip, y0, y1, &fill);
             problems.extend(wrong.into_iter().map(|w| format!("{label}: {w}")));
-            let unfilled = UNFILLED.contains(&(pdk, strip.frame.as_str()));
-            match (held, unfilled) {
-                (0, false) => problems.push(format!(
+            if held == 0 {
+                problems.push(format!(
                     "{label}: mirrored strip {} holds no mirrored fill",
                     strip.frame
-                )),
-                (1.., true) => problems.push(format!(
-                    "{label}: mirrored strip {} holds {held} fill squares, expected unfilled",
-                    strip.frame
-                )),
-                _ => {}
+                ));
             }
         }
     }

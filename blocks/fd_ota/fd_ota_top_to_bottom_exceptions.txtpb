@@ -20,31 +20,54 @@ known_violation {
 }
 
 # The Miller capacitors CCa and CCb stand above and below a substrate tie in
-# two `capacitors` rows (`c_a` above `tie_cc` above `c_b`), with no dummy
-# capacitors in the schematic.
+# two `capacitors` rows (`c_a` above `tie_cc` above `c_b`), without
+# interdigitation or a four-sided ring of dummy capacitors.
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
-  why: "each Miller capacitor is one 6.4 x 47 um MIM unit in its own row (`c_a` above `tie_cc` above `c_b`), so two single units cannot interdigitate; the schematic declares no dummy capacitors around the rows"
+  why: "each Miller capacitor is one 10 x 30.4 um MIM unit in its own row (`c_a` above `tie_cc` above `c_b`) mirrored top to bottom about `tie_cc`, so two single units cannot interdigitate"
   item { name: "CCa/CCb: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "end_dummies requires an identical aligned plate on all four cardinal "
+       "sides of every MIM plate within 2.4 um; Ledare has no layout-only "
+       "capacitor dummy, so satisfying it takes six tied schematic dummy "
+       "capacitors (2 left, 2 right, 1 above, 1 below) of 30.4 x 10.0 um at "
+       "32.8 x 12.4 um pitch, growing the drawn 234.4 x 89.2 um (20,912 um^2) "
+       "layout by +65.6 um (+28 %) in width to about 26,770 um^2 (+28 %, past "
+       "max_area's 26,140 um^2) and placing dummy plates within 2.4 um across "
+       "CCa/CCb's top/bottom straps to outp/outn and RZa/RZb"
   item { name: "CCa/CCb: end_dummies" }
 }
 
 known_violation {
   check: "matching"
   pdk: "sky130A"
-  why: "the Miller capacitors stand as two `capacitors` rows above and below the axis tie (`c_a` above `tie_cc` above `c_b`), keeping each half's shared bottom plate on its own side of the axis; the schematic declares no dummy capacitors around the rows"
+  why: "the Miller capacitors stand as two `capacitors` rows above and below "
+       "the axis tie (`c_a` above `tie_cc` above `c_b`), keeping each half's "
+       "shared bottom plate on its own side of the axis without crossing the "
+       "opposite half's plates"
   item { name: "CCa/CCb: interdigitation" }
-  item { name: "CCa/CCb: end_dummies" }
 }
 
-# The GF180MCU Miller capacitors' width against GF180MCU's MP.9 (twice the
-# 5 um least MIM width), a guideline.
-guideline_decline {
+known_violation {
   check: "matching"
-  pdk: "gf180mcuD"
-  why: "each Miller capacitor is one 6.4 x 47 um MIM unit (1.28 times the 5 um least, against MP.9's 10 um) to hold 0.62 pF for the required unity-gain frequency and phase margin without exceeding the 100 um maximum MIM length or splitting into wider plates"
-  item { name: "CCa/CCb: non_minimum_size" }
+  pdk: "sky130A"
+  why: "end_dummies requires an identical aligned plate on all four cardinal "
+       "sides of every MIM plate within 1.48 um (so all six live plates lack "
+       "outer top/bottom edges and the outer four lack outer side neighbours); "
+       "Ledare has no layout-only capacitor dummy, so satisfying it takes ten "
+       "tied schematic dummy capacitors (2 left, 2 right, 3 above, 3 below) of "
+       "16.4 x 10.5 um at 17.88 x 11.98 um pitch, growing the drawn "
+       "295.0 x 45.8 um (13,504 um^2) layout by +35.8 um (+12 %) in width and "
+       "+24.0 um in compensation_stage height (+22 % cell height to ~56 um) to "
+       "about 18,500 um^2 (+37 %, past max_area's 16,880 um^2) and placing "
+       "dummy plates within 1.48 um across the live plates' top/bottom straps "
+       "to outp/outn and RZa/RZb"
+  item { name: "CCa/CCb: end_dummies" }
 }
 
 # The input pair (M1, M2) and the CMFB pair (M11, M12), whose sources, off

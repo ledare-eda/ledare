@@ -94,11 +94,11 @@ def input_stage():
                             via(tail_r, cuts = col_cuts),
                         ),
                     ),
-                    tail5_u := row("M5", sd = "up", butted = gf180),
+                    tail5_u := row("M5", sd = "up", dummies = 0 if gf180 else 1, butted = gf180),
                     t_ib_u := track(wire("ibias", ib_c, gate(tail5_u, "ibias"), ib_r)),
                     mid_tail_u := rail("vdd", vdd_l, vdd_r),
                     t_cmfb_u := track(wire("cmfb", cmfb_c, gate(tail16_u, "cmfb"), cmfb_r)),
-                    tail16_u := row("M16", sd = "down", butted = gf180),
+                    tail16_u := row("M16", sd = "down", dummies = 1, butted = gf180),
                     t_tail16_u := track(
                         wire(
                             "tail",
@@ -190,11 +190,11 @@ def input_stage():
                             via(tail_r, cuts = col_cuts),
                         ),
                     ),
-                    tail16_l := row("M16", sd = "up", butted = gf180),
+                    tail16_l := row("M16", sd = "up", dummies = 1, butted = gf180),
                     t_cmfb_l := track(wire("cmfb", cmfb_c, gate(tail16_l, "cmfb"), cmfb_r)),
                     mid_tail_l := rail("vdd", vdd_l, vdd_r),
                     t_ib_l := track(wire("ibias", ib_c, gate(tail5_l, "ibias"), ib_r)),
-                    tail5_l := row("M5", sd = "down", butted = gf180),
+                    tail5_l := row("M5", sd = "down", dummies = 0 if gf180 else 1, butted = gf180),
                     t_tail5_l := track(
                         wire(
                             "tail",
@@ -602,7 +602,7 @@ def cmfb_stage():
                     d_top_2 := track(wire("cmr", cmr_l, cmr_r)),
                     top_c := rail("vss", contacts(tail_cu, "vss"), vss_l, vss_r),
                     t_ct_u := track(wire("ct", ct_l, contacts(tail_cu, "ct"), ct_r)),
-                    tail_cu := row("M15", sd = "up", butted = gf180),
+                    tail_cu := row("M15", sd = "up", dummies = 0 if gf180 else 1, butted = gf180),
                     t_nb_u := track(wire("nbias", nb_c, gate(tail_cu, "nbias"))),
                     sub_cu := rail("vss", gate(pair_c1, "vss"), vss_l, vss_r),
                     t_g1 := track(
@@ -628,7 +628,7 @@ def cmfb_stage():
                     ),
                     sub_cl := rail("vss", gate(pair_c2, "vss"), vss_l, vss_r),
                     t_nb_l := track(wire("nbias", nb_c, gate(tail_cl, "nbias"))),
-                    tail_cl := row("M15", sd = "down", butted = gf180),
+                    tail_cl := row("M15", sd = "down", dummies = 0 if gf180 else 1, butted = gf180),
                     t_ct_l := track(wire("ct", ct_l, contacts(tail_cl, "ct"), ct_r)),
                     bot_c := rail("vss", contacts(tail_cl, "vss"), vss_l, vss_r),
                     d_bot_2 := track(wire("cmfb", cmfb_l, cmfb_r)),
@@ -671,11 +671,11 @@ def cmfb_loads_stage():
                 rows = [
                     top_cl := rail("vdd", contacts(loads_u, "vdd"), vdd_cl),
                     t_cmfb_d := track(wire("cmfb", cmfb_o, contacts(loads_u, "cmfb"))),
-                    loads_u := row("M13", sd = "up", butted = gf180),
+                    loads_u := row("M13", sd = "up", dummies = 2, butted = gf180),
                     t_cmfb_g := track(wire("cmfb", cmfb_o, gate(loads_u, "cmfb"))),
                     tie_cl := rail("vdd", vdd_cl),
                     t_cmr_g := track(wire("cmr", cmr_o, gate(loads_l, "cmr"))),
-                    loads_l := row("M14", sd = "down", butted = gf180),
+                    loads_l := row("M14", sd = "down", dummies = 2, butted = gf180),
                     t_cmr_d := track(wire("cmr", cmr_o, contacts(loads_l, "cmr"))),
                     bot_cl := rail("vdd", contacts(loads_l, "vdd"), vdd_cl),
                 ],
@@ -727,7 +727,7 @@ layout(
                 well_b := rail("vdd", vdd_b_w := via(vdd_b)),
                 substrate_b := rail("vss", vss_b_sub := via(vss_b)),
                 t_nb_g := track(wire("nbias", gate(nmos_b, "nbias"), nbias_b)),
-                nmos_b := row("M10", sd = "down", butted = gf180),
+                nmos_b := row("M10", sd = "down", dummies = 0 if gf180 else 1, butted = gf180),
                 t_nb_d := track(
                     wire("nbias", contacts(nmos_b, "nbias"), nbias_b_dn := via(nbias_b)),
                 ),
