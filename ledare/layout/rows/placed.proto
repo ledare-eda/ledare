@@ -87,7 +87,7 @@ message Rows {
   // a passive row's, beyond its neighbours; and, in a frame whose rows stand
   // under two sets of MOSFET markers or more, a band's space from a shape or
   // a band outside its run, a well span's enclosure of a row in it, and two
-  // wells' space (proposals/mosfet_classes.md, "Step 6 design"). Each row
+  // wells' space (proposals/done/mosfet_classes.md, "Step 6 design"). Each row
   // `upper`'s offset at least `least` nm above row `lower`'s, two rows of one
   // frame that aren't neighbours, which the lowering keeps beside the leasts;
   // and, where any is given, a free gap between a bound's two rows at least
@@ -105,7 +105,7 @@ message Rows {
   // Of each shape that no row owns and whose figures some MOSFET marker may
   // change, in a frame whose rows stand under two sets of markers or more:
   // the rows whose views it is read by, each figure the largest of theirs
-  // (proposals/mosfet_classes.md, "Step 6 design"). An n-well's are the rows
+  // (proposals/done/mosfet_classes.md, "Step 6 design"). An n-well's are the rows
   // of its connected well; a ring's column tap's, its ring's rows. None in
   // any other frame, nor of an implant or a band.
   repeated Viewed viewed = 19;
@@ -218,7 +218,7 @@ message Row {
   // The MOSFET markers over the row, sorted, where its frame's transistor
   // rows are of two classes or more and `Frame.device_class` is empty: its
   // class's for a row of transistors, those that its neighbours give a tap
-  // row (proposals/mosfet_classes.md, "Step 6 design"). Empty for a row
+  // row (proposals/done/mosfet_classes.md, "Step 6 design"). Empty for a row
   // under none, and in every other frame, whose rows stand under its
   // class's markers.
   repeated string markers = 9;

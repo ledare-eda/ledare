@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Holds the specimen that mixes classes, pass_gate, in each of its forms, to
-what step 5 of docs/proposals/mosfet_classes.md asks of its machine-readable reports: for
+what step 5 of docs/proposals/done/mosfet_classes.md asks of its machine-readable reports: for
 each hazard whose figure varies by class, its 6 V devices (`thick_oxide`,
 MN1 and MP1) are held to their class's figure and its 3.3 V devices
 (`core`, MN2 and MP2) to theirs, each figure read here from the PDK

@@ -464,7 +464,7 @@ fn check(
             })
             .collect();
         // Each row's figures by its own class's view, as a frame may hold rows
-        // of several (proposals/mosfet_classes.md, "Step 6 design").
+        // of several (proposals/done/mosfet_classes.md, "Step 6 design").
         let figures = |cls: &str| -> Result<(i64, i64), String> {
             let view = match cls {
                 "" => None,

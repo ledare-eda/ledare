@@ -1717,7 +1717,7 @@ pub fn least_gap(tech: &Tech, least_rows: LeastRows, a: &mos::Row, b: &mos::Row)
 }
 
 /// What the stacking reads of a frame whose rows stand under two sets of
-/// MOSFET markers or more (proposals/mosfet_classes.md, "Step 6 design"),
+/// MOSFET markers or more (proposals/done/mosfet_classes.md, "Step 6 design"),
 /// its rows those of transistors and taps alone, bottom up as the rows
 /// that it stacks: each row's view, under its markers; each row's connected
 /// n-well's views, none for a row outside wells, whose figures are each the
@@ -1883,7 +1883,7 @@ pub fn native_offsets_mixed(
 }
 
 /// A mixed frame's gaps' leasts, bottom up, and of `mixed`'s bounds beyond
-/// a neighbour, by their indices, those given whole (proposals/
+/// a neighbour, by their indices, those given whole (proposals/done/
 /// mosfet_classes.md, "Step 6 design"): the rows stacked with no gap
 /// stated, each bound between neighbours part of their gap and none beyond
 /// a neighbour raising a row, whatever the gaps stated, a function of the
@@ -2773,7 +2773,7 @@ pub fn edged(
     )
 }
 
-/// [`edged`] of a mixed frame (proposals/mosfet_classes.md, "Step 6
+/// [`edged`] of a mixed frame (proposals/done/mosfet_classes.md, "Step 6
 /// design"): each row's well reaching past its diffusion by `reach`, and
 /// each ring around a ring's well, its annulus or the inner ring's well
 /// that it stops, enclosing that ring's taps by `annulus`, its connected

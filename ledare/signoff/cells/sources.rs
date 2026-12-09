@@ -752,7 +752,7 @@ impl<'c> Redrawing<'c> {
         };
         // The rows stack a row and the taps beside it in its frame's view;
         // a row and a tap under different markers, in a frame of rows of
-        // several classes, as the pair alone asks (proposals/
+        // several classes, as the pair alone asks (proposals/done/
         // mosfet_classes.md, "Step 6 design"): each by its own view, and
         // the bands of the markers over one and not the other.
         let view = self.parts[part].row_view(tech, record)?;

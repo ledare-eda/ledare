@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Holds MOSFET marker figures against the DRC package's rule ledger in both
-directions (docs/proposals/mosfet_classes.md, "The figures against the ledger").
+directions (docs/proposals/done/mosfet_classes.md, "The figures against the ledger").
 
 Forward direction: every layer and pair named by a `MosMarker` exists in
 `LayoutRules`, every figure is at least the base figure it replaces, and every
@@ -17,7 +17,7 @@ three disjoint lists:
      (e.g. PL.2 and DF.2a on `DeviceClass`, DF.13/DF.14/LU.3/LU.4 on
      `tap_distance`, DF.6 and contacted PL.3b on `mos.dimensions`, NW.2a
      covered by NW.2b);
-  3. met by no frame of `docs/proposals/mosfet_classes.md` (out of scope).
+  3. met by no frame of `docs/proposals/done/mosfet_classes.md` (out of scope).
 
 It holds the shipped gf180mcuD descriptor, which carries Dualgate and
 `thick_oxide` (step 4), and every marker of the shipped descriptors. Negative

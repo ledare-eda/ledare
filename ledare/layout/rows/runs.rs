@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Runs of MOSFET classes within a frame (proposals/mosfet_classes.md,
+//! Runs of MOSFET classes within a frame (proposals/done/mosfet_classes.md,
 //! "Step 6 design"): of a frame whose rows of transistors and taps stand
 //! under two sets of markers or more, each marker's runs, the longest
 //! sequences of consecutive rows under it, each with one band of the
@@ -472,7 +472,7 @@ impl MarkedRows<'_> {
     }
 
     /// The bounds that keep the frame's bands and wells wherever its rows
-    /// stand, each with its reason (proposals/mosfet_classes.md, "Step 6
+    /// stand, each with its reason (proposals/done/mosfet_classes.md, "Step 6
     /// design"), of `bands`, every run's, and `items`, the frame's shapes
     /// that bands read: each shape outside a band its marker's space from it
     /// (the first kind), each two bands of runs that share no row their
@@ -721,7 +721,7 @@ pub type Side<'a> = (&'a Tech, &'a [String], &'a mos::Row);
 
 /// The least gap between the envelopes of two rows, `lower` and `upper`
 /// above it, stacked as neighbours, read of the pair alone
-/// (proposals/mosfet_classes.md, "Step 6 design"): each figure of a rule
+/// (proposals/done/mosfet_classes.md, "Step 6 design"): each figure of a rule
 /// between their shapes the larger of their two views'; an n-well's
 /// enclosure of whichever of the two stands in it under that one's own
 /// view, and its space to the other under the larger of the two; and, for

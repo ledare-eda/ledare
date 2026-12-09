@@ -1877,7 +1877,7 @@ rust_test(
 # End-to-end Step 3 acceptance tests for MOSFET classes, marker bands,
 # class-aware frame spacing, bounds, G13 end caps under bands, finished-cell
 # marker geometry checks, multi-marker classes, and abutting marked cells
-# (docs/proposals/mosfet_classes.md, Step 3). Medium: it took 31 to 38 s
+# (docs/proposals/done/mosfet_classes.md, Step 3). Medium: it took 31 to 38 s
 # alone and passed 60 s beside the whole suite.
 rust_test(
     name = "draw_mosfet_classes_test",

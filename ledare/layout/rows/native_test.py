@@ -1694,7 +1694,7 @@ class RingArraysTest(unittest.TestCase):
 
 class MixedFrameTest(unittest.TestCase):
     def test_a_mixed_frames_markers_and_views_read_back(self) -> None:
-        # A frame of gf180mcuD's core and 6 V devices (proposals/
+        # A frame of gf180mcuD's core and 6 V devices (proposals/done/
         # mosfet_classes.md, "Step 6 design"): each row's markers, and the
         # rows whose views its well is read by, as the rows record them,
         # read back into the Python's rows.

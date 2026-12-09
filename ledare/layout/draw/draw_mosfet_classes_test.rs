@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Step 3 acceptance tests for `docs/proposals/mosfet_classes.md` ("The bands
+//! Step 3 acceptance tests for `docs/proposals/done/mosfet_classes.md` ("The bands
 //! and the placement by class"), all run on in-memory fixture descriptors
 //! (shipped PDK descriptors are untouched):
 //!
@@ -1309,7 +1309,7 @@ fn mixed_class_rows_and_forbidden_rows_in_marked_frames_are_refused_and_mixed_fr
     );
 
     // 2. Mixed-class frame (core row + thick_oxide row in one frame): placed
-    // since step 6 (proposals/mosfet_classes.md, "Step 6 design"), its rows
+    // since step 6 (proposals/done/mosfet_classes.md, "Step 6 design"), its rows
     // recording their markers and the band over the thick-oxide run alone.
     let mixed_frame_decls = Declarations {
         frames: vec![DeclaredFrame {

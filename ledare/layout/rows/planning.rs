@@ -906,7 +906,7 @@ pub fn plan(rows: &[CellRow], given: &Given<'_>) -> Result<Vec<Row>> {
         }
     }
     // A row's transistors are of one class; a frame may hold rows of several
-    // (proposals/mosfet_classes.md, step 6).
+    // (proposals/done/mosfet_classes.md, step 6).
     for row in rows {
         let CellRow::Transistors(row) = row else {
             continue;

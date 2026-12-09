@@ -1853,7 +1853,7 @@ fn mixed_switches_package(tech: &Tech) -> Package {
 }
 
 /// A thick-oxide row and a core row of gf180mcuD in one frame, each with a
-/// stepped shared region (proposals/mosfet_classes.md, "Step 6 design"):
+/// stepped shared region (proposals/done/mosfet_classes.md, "Step 6 design"):
 /// marked, `finish`'s techniques (`unmarked_sharing`) hold each row to its
 /// own class's diffusion ends and poly-to-diffusion space and find nothing,
 /// where one view for the frame would misread one row's region; each mark

@@ -3,7 +3,7 @@
 
 """gf180mcuD's descriptor with Dualgate, for the tests that vary it in
 memory: a copy of the shipped descriptor, which carries the `dualgate` layer,
-its marker and the `thick_oxide` entry (docs/proposals/mosfet_classes.md,
+its marker and the `thick_oxide` entry (docs/proposals/done/mosfet_classes.md,
 step 4)."""
 
 from __future__ import annotations

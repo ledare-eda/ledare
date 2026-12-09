@@ -107,7 +107,7 @@ pub fn of(
 /// and the other not, the n-well's enclosure of the one in it and its space
 /// to the one outside it at its connected well's figures, the largest that
 /// `well`, its rows' views, give, beside `tech`'s, the ring's view
-/// (proposals/mosfet_classes.md, "Step 6 design"); `tech`'s alone where
+/// (proposals/done/mosfet_classes.md, "Step 6 design"); `tech`'s alone where
 /// `well` is empty.
 pub fn of_in(
     tech: &Tech,

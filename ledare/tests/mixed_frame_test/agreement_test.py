@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""What step 6 of docs/proposals/mosfet_classes.md asks of gf180mcuD's
+"""What step 6 of docs/proposals/done/mosfet_classes.md asks of gf180mcuD's
 mixed frames as the rows first place them, before any lowering, and of
 frames that the test changes: drawn by the fixtures' own diagrams and
 schematics (this package's), placed, and checked by the DRC package's three

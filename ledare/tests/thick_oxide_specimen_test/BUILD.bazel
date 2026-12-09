@@ -16,7 +16,7 @@ package(
 )
 
 # The specimen of a block that mixes MOSFET classes on gf180mcuD
-# (docs/proposals/mosfet_classes.md, step 5): a transmission gate of its 6 V
+# (docs/proposals/done/mosfet_classes.md, step 5): a transmission gate of its 6 V
 # devices (`thick_oxide`) and the inverter of its 3.3 V devices (`core`) that
 # drives it, each class in a frame of its own, through its spec before and
 # after layout and its whole sign-off: the first ngspice run of a thick-oxide

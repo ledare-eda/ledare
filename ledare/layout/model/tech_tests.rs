@@ -1306,7 +1306,7 @@ fn dualgate_marker() -> MosMarker {
 }
 
 /// gf180mcuD's shipped descriptor, which carries `dualgate` (55/0) and
-/// `thick_oxide` pointing at it (step 4 of proposals/mosfet_classes.md).
+/// `thick_oxide` pointing at it (step 4 of proposals/done/mosfet_classes.md).
 fn gf180_with_dualgate() -> Pdk {
     descriptor("gf180mcuD")
 }
@@ -1946,7 +1946,7 @@ fn mos_markers_and_classes_structural_checks_refuse_every_invalid_case() {
         .contains("keeps its PMOS in wells of their own (own_wells), so it must give a positive outside space for nwell")
     );
     // A marker without own wells shares wells with rows outside its runs, so
-    // it needs no space to n-wells (proposals/mosfet_classes.md, step 6).
+    // it needs no space to n-wells (proposals/done/mosfet_classes.md, step 6).
     {
         let mut pdk = gf180_with_dualgate();
         let marker = &mut pdk.layout.get_or_insert_default().mos_markers[0];
