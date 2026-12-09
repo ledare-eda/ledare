@@ -604,6 +604,8 @@ fn checked_at(
         reads: Vec::new(),
         crossable: Cell::new(false),
         crossings: RefCell::new(Vec::new()),
+        sampled: RefCell::new(None),
+        in_statistic: Cell::new(false),
     };
     checker.diagnostics.extend(structure::spec(spec));
     // The axes of the block's own that the spec sweeps, which the bench's
@@ -646,6 +648,8 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
         reads: Vec::new(),
         crossable: Cell::new(false),
         crossings: RefCell::new(Vec::new()),
+        sampled: RefCell::new(None),
+        in_statistic: Cell::new(false),
     };
     checker.formulas(File::Bench, &bench.formulas);
     checker.bench(bench);
@@ -881,13 +885,17 @@ struct MeasureFacts<'f> {
     population: Option<Population>,
 }
 
-/// What a test's derived value above the current expression is typed as.
+/// What a test's derived value above the current expression is typed as:
+/// of a reduction over conditions of each sample of a population of Monte
+/// Carlo samples, the population's measure, by its name, which a statistic
+/// alone reads (proposals/spec_reductions.md, step 6).
 struct DerivedFacts {
     unit: String,
     number: bool,
     estimate: bool,
     sigma: bool,
     fixed: bool,
+    samples: Option<String>,
 }
 
 /// What a test's derived entry is, to expressions below it.
@@ -1110,6 +1118,15 @@ struct Checker<'s> {
     /// whole path (`crossed_value`).
     crossable: Cell<bool>,
     crossings: RefCell<Vec<String>>,
+    /// Of a reduction over conditions' argument, which reads a figure of
+    /// each sample of a population of Monte Carlo samples as each sample's
+    /// one value, the populations that the figures typed since read, each
+    /// by its measure's name, once; none elsewhere, where a population is
+    /// read through a statistic alone (`reduced_over`).
+    sampled: RefCell<Option<Vec<String>>>,
+    /// Whether the names typed are a statistic's argument's, which alone
+    /// reads a derived value of each sample (`statistic`).
+    in_statistic: Cell<bool>,
 }
 
 fn at(place: &crate::model::Place) -> Option<At> {
@@ -2105,6 +2122,14 @@ impl Checker<'_> {
                         Some(DerivedKind::Typed(_)) if !rest.is_empty() => Err(Some(format!(
                             "{root} is a derived value, which has no fields: read it whole, as {root}"
                         ))),
+                        // A value of each sample is read through a
+                        // statistic alone, as its population is.
+                        Some(DerivedKind::Typed(DerivedFacts {
+                            samples: Some(population),
+                            ..
+                        })) if !self.in_statistic.get() => Err(Some(format!(
+                            "{root} is a value of each Monte Carlo sample of {population}, which an expression reads through a statistic, as sigma({root}) or mean({root})"
+                        ))),
                         Some(DerivedKind::Typed(facts)) => Ok(Named {
                             unit: facts.unit.clone(),
                             number: facts.number,
@@ -2296,6 +2321,16 @@ impl Checker<'_> {
         rest: &[String],
         measure: &MeasureFacts,
     ) -> Result<Named, Unresolved> {
+        // A reduction over conditions' argument reads each sample's figure,
+        // the population's, as one value (`reduced_over`).
+        if measure.population == Some(Population::MonteCarlo)
+            && let Some(sampled) = self.sampled.borrow_mut().as_mut()
+        {
+            if !sampled.iter().any(|found| found == name) {
+                sampled.push(name.to_string());
+            }
+            return self.figure(name, rest, measure);
+        }
         if let Some(population) = measure.population {
             let mut figure = vec![name.to_string()];
             figure.extend(rest.iter().cloned());
@@ -2435,8 +2470,26 @@ impl Checker<'_> {
             let [root, rest @ ..] = path else {
                 return None;
             };
-            let named = match measures.get(root) {
-                Some(measure) if measure.population != Some(statistic.population) => {
+            // A derived value of each sample of a population of Monte
+            // Carlo samples, whose samples the run pairs by their numbers
+            // across its group's conditions (proposals/spec_reductions.md,
+            // step 6): of that population, as its figures are.
+            let sampled = test
+                .derived_names
+                .iter()
+                .position(|name| *name == root.as_str())
+                .and_then(|index| match test.derived.get(index) {
+                    Some(DerivedKind::Typed(DerivedFacts {
+                        samples: Some(of), ..
+                    })) => {
+                        // Read, where it is refused too.
+                        test.read_derived.borrow_mut().insert(index);
+                        Some(of.as_str())
+                    }
+                    _ => None,
+                });
+            let named = match (measures.get(root), sampled) {
+                (Some(measure), _) if measure.population != Some(statistic.population) => {
                     let is = match measure.population {
                         Some(population) => format!("a population of {}", population.what()),
                         None => "a measurement of one".to_string(),
@@ -2448,7 +2501,7 @@ impl Checker<'_> {
                         statistic.population.declared(measure.name)
                     )))
                 }
-                Some(measure) => match population {
+                (Some(measure), _) => match population {
                     Some(other) if other != root => Err(Some(format!(
                         "{} reads the figures of one population, each sample's or case's, and {other} and {root} are two",
                         statistic.name
@@ -2458,7 +2511,27 @@ impl Checker<'_> {
                         self.figure(root, rest, measure)
                     }
                 },
-                None => self.resolve(file, path, scope).and_then(|named| {
+                (None, Some(of)) if statistic.population != Population::MonteCarlo => {
+                    Err(Some(format!(
+                        "{} reads a population of {}, and {root} is a value of each Monte Carlo sample of {of}",
+                        statistic.name,
+                        statistic.population.what(),
+                    )))
+                }
+                (None, Some(of)) => match population {
+                    Some(other) if other != of => Err(Some(format!(
+                        "{} reads the figures of one population, each sample's or case's, and {other} and {of}, of which {root} is, are two",
+                        statistic.name
+                    ))),
+                    _ => {
+                        population = Some(of);
+                        self.in_statistic.set(true);
+                        let named = self.resolve(file, path, scope);
+                        self.in_statistic.set(false);
+                        named
+                    }
+                },
+                (None, None) => self.resolve(file, path, scope).and_then(|named| {
                     if named.estimate {
                         Err(Some(format!(
                             "nothing reduces an estimate: {root} is a statistic of Monte Carlo samples"
@@ -4561,9 +4634,10 @@ impl Checker<'_> {
                     over,
                     entry.per.as_option(),
                     at(&entry.place),
+                    true,
                 );
                 match reduced {
-                    Some(valued) => DerivedKind::Typed(DerivedFacts {
+                    Some((valued, samples)) => DerivedKind::Typed(DerivedFacts {
                         unit: if entry.peak_to_peak {
                             quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
                         } else {
@@ -4573,6 +4647,7 @@ impl Checker<'_> {
                         estimate: false,
                         sigma: false,
                         fixed: false,
+                        samples,
                     }),
                     None => DerivedKind::Unknown,
                 }
@@ -4599,6 +4674,7 @@ impl Checker<'_> {
                             estimate: false,
                             sigma: false,
                             fixed: false,
+                            samples: None,
                         })
                     }
                     None => DerivedKind::Unknown,
@@ -4611,6 +4687,7 @@ impl Checker<'_> {
                         estimate: valued.estimate,
                         sigma: valued.sigma,
                         fixed: valued.fixed,
+                        samples: None,
                     }),
                     None => DerivedKind::Unknown,
                 }
@@ -4732,8 +4809,9 @@ impl Checker<'_> {
                         over,
                         expectation.per.as_option(),
                         at(&expectation.place),
+                        false,
                     )
-                    .map(|v| (v.unit, v.sigma));
+                    .map(|(v, _)| (v.unit, v.sigma));
                 if expectation.peak_to_peak {
                     reduced.map(|(unit, sigma)| {
                         (quantity::difference_unit(&unit).unwrap_or(unit), sigma)
@@ -5113,13 +5191,17 @@ impl Checker<'_> {
 
     /// The unit of the figure that `word`, `greatest`, `least` or
     /// `peak_to_peak`, reduces over the conditions of `test`, `expression`,
-    /// in `scope`, of `over` and `per`, at `place`: a figure at each
-    /// condition, typed as a derived value's is, of no path across a
-    /// collection, no statistic of Monte Carlo samples or of a gradient's
-    /// cases; in a test whose conditions have `axes`, of which every
-    /// product sweeps each of the block's own, and of which its argument
-    /// varies over one or more, each named once, in `over` or in `per`, and
-    /// no other; else none, each error a diagnostic.
+    /// in `scope`, of `over` and `per`, at `place`, and of a reduction of
+    /// each sample the population's measure: a figure at each condition,
+    /// typed as a derived value's is, of no path across a collection, no
+    /// statistic of Monte Carlo samples or of a gradient's cases; or, of a
+    /// derived value (`in_derived`), a figure of each sample of one
+    /// population of Monte Carlo samples, of no other measure of its test,
+    /// which a statistic reads (proposals/spec_reductions.md, step 6); in a
+    /// test whose conditions have `axes`, of which every product sweeps
+    /// each of the block's own, and of which its argument varies over one
+    /// or more, each named once, in `over` or in `per`, and no other; else
+    /// none, each error a diagnostic.
     #[allow(clippy::too_many_arguments)]
     fn reduced_over(
         &mut self,
@@ -5132,15 +5214,19 @@ impl Checker<'_> {
         over: &AxisNames,
         per: Option<&AxisNames>,
         place: Option<At>,
-    ) -> Option<Valued> {
+        in_derived: bool,
+    ) -> Option<(Valued, Option<String>)> {
         let file = File::Spec;
         // A path across a collection is typed as each element's figure, so
         // that one is refused in the words of a reduction over conditions,
-        // which reduces one figure at each condition.
+        // which reduces one figure at each condition; and a population of
+        // Monte Carlo samples as each sample's, which it reduces of each.
         self.crossable.set(true);
         self.crossings.borrow_mut().clear();
+        *self.sampled.borrow_mut() = Some(Vec::new());
         let valued = self.estimated_value(file, expression, scope, true);
         self.crossable.set(false);
+        let sampled = self.sampled.borrow_mut().take().unwrap_or_default();
         let crossings = std::mem::take(&mut *self.crossings.borrow_mut());
         if let Some(path) = crossings.first() {
             self.error(
@@ -5154,12 +5240,10 @@ impl Checker<'_> {
         }
         if let Some((population, read)) = population_read(test, expression) {
             let why = match population {
-                Population::MonteCarlo => {
-                    "a statistic of Monte Carlo samples: a reduction over conditions of each sample isn't supported yet"
-                }
-                Population::Gradients => {
-                    "a statistic of the gradients' cases, which a reduction over conditions doesn't reduce: hold the sensitivity at each condition apart"
-                }
+                Population::MonteCarlo => format!(
+                    "a statistic of Monte Carlo samples, an estimate, which nothing reduces: reduce each sample's figure over the conditions in a derived value, as drift := {word}(offsets.offset, over = ...), and hold a statistic of that, sigma(drift)"
+                ),
+                Population::Gradients => "a statistic of the gradients' cases, which a reduction over conditions doesn't reduce: hold the sensitivity at each condition apart".to_string(),
             };
             self.error(
                 file,
@@ -5167,6 +5251,50 @@ impl Checker<'_> {
                 format!("{word}(...) over the test's conditions reduces one figure at each condition, and this reads {why}"),
             );
             return None;
+        }
+        // Of each sample: of one population, and no other measure of its
+        // test, as a statistic's argument reads, in a derived value, which
+        // a statistic reads.
+        let population = match sampled.as_slice() {
+            [] => None,
+            [one] => Some(one.clone()),
+            [first, second, ..] => {
+                self.error(
+                    file,
+                    At::of(&expression.place).or(place),
+                    format!(
+                        "{word}(...) over the test's conditions of each Monte Carlo sample reads the figures of one population, and {first} and {second} are two"
+                    ),
+                );
+                return None;
+            }
+        };
+        if let Some(population) = &population {
+            if let Ok(converted) = crate::expression::tree(expression, true) {
+                for (path, location) in converted.names() {
+                    if &path[0] != population && test.measures.iter().any(|m| m.name == path[0]) {
+                        self.error(
+                            file,
+                            crate::expression::at(expression, location),
+                            format!(
+                                "{word}(...) over the test's conditions of each sample of {population} reads that population's figures and no other measure of its test, as a statistic does, and {} is another",
+                                path[0]
+                            ),
+                        );
+                        return None;
+                    }
+                }
+            }
+            if !in_derived {
+                self.error(
+                    file,
+                    At::of(&expression.place).or(place),
+                    format!(
+                        "{word}(...) over the test's conditions of a figure of {population}, a population of Monte Carlo samples, is a value of each sample, which a statistic reads: derive it, as drift := {word}(...), and hold a statistic of it, as 3 * sigma(drift), one reduction an expression"
+                    ),
+                );
+                return None;
+            }
         }
         let valued = valued?;
         // Where the conditions don't expand, a diagnostic says why.
@@ -5315,7 +5443,7 @@ impl Checker<'_> {
             );
             ok = false;
         }
-        ok.then_some(valued)
+        ok.then_some((valued, population))
     }
 
     /// That `read`, of a derived value or an expectation of `test`, whose

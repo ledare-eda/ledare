@@ -396,7 +396,9 @@ fn a_reduction_over_conditions_names_each_axis_of_its_argument_once() {
         ]
     );
     // Of Monte Carlo samples, or of the gradients' cases, a reduction over
-    // conditions takes no statistic, itself or through a derived value.
+    // conditions takes no statistic, itself or through a derived value:
+    // nothing reduces an estimate, and a reduction of each sample comes
+    // before its statistic, in a derived value.
     let offset = |expect: &str| {
         replaced(
             SPEC,
@@ -412,7 +414,7 @@ fn a_reduction_over_conditions_names_each_axis_of_its_argument_once() {
             )
         ),
         [
-            "spec:32:42: peak_to_peak(...) over the test's conditions reduces one figure at each condition, and this reads a statistic of Monte Carlo samples: a reduction over conditions of each sample isn't supported yet"
+            "spec:32:42: peak_to_peak(...) over the test's conditions reduces one figure at each condition, and this reads a statistic of Monte Carlo samples, an estimate, which nothing reduces: reduce each sample's figure over the conditions in a derived value, as drift := peak_to_peak(offsets.offset, over = ...), and hold a statistic of that, sigma(drift)"
         ]
     );
     assert_eq!(
@@ -608,4 +610,145 @@ fn a_label_is_held_at_conditions_or_at_groups_never_both() {
         ),
     );
     assert_eq!(found, Vec::<String>::new());
+}
+
+/// A test of the offset's samples at two corners and three temperatures,
+/// of `measures`, `derived` and `expect`, each its entries' text.
+fn of_each_sample(measures: &str, derived: &str, expect: &str) -> String {
+    spec_with_test(
+        "",
+        &format!(
+            "        \"offset_drift\": test(\n            conditions = corners(\"tt\", \"ss\") * temperatures(-40, 27, 125),\n            measures = [{measures}],\n            derived = [{derived}],\n            expect = [{expect}],\n        ),"
+        ),
+    )
+}
+
+const OFFSETS: &str = "offsets := monte_carlo(bench().offset, samples = 30)";
+const DRIFT: &str =
+    "drift := peak_to_peak(offsets.offset, over = \"temperature\", per = \"corner\")";
+
+#[test]
+fn a_statistic_reads_a_reduction_over_conditions_of_each_sample() {
+    // The proposal's offset drift of each part (proposals/spec_reductions.md,
+    // "Rules", "One reduction an expression"): the spread over temperature
+    // of each sample's offset, at each corner, and its statistic.
+    let accepted = [
+        "at_most(3 * sigma(drift), r().max_offset, label = \"offset_drift_3sigma\")",
+        "at_most(abs(mean(drift)), r().max_offset, label = \"offset_drift_mean\")",
+        "at_most(each({\"three\": 3 * sigma(drift), \"mean\": mean(drift)}), r().max_offset, label = \"offset_drift_{}\")",
+    ];
+    for expect in accepted {
+        assert_eq!(
+            diagnostics(BENCH, &of_each_sample(OFFSETS, DRIFT, expect)),
+            Vec::<String>::new(),
+            "{expect}"
+        );
+    }
+    // A statistic in a derived value reads it too, and what reads that
+    // reads its groups.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &of_each_sample(
+                OFFSETS,
+                &format!("{DRIFT}, spread := sigma(drift)"),
+                "at_most(3 * spread, r().max_offset, label = \"offset_drift_3sigma\")"
+            )
+        ),
+        Vec::<String>::new()
+    );
+    // Two values of each sample of one population are paired by their
+    // samples.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &of_each_sample(
+                OFFSETS,
+                &format!(
+                    "{DRIFT}, highest := greatest(offsets.offset, over = \"temperature\", per = \"corner\")"
+                ),
+                "at_most(3 * sigma(highest - drift), r().max_offset, label = \"offset_drift_3sigma\")"
+            )
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_value_of_each_sample_is_read_through_a_statistic_alone() {
+    let refused = |measures: &str, derived: &str, expect: &str| {
+        diagnostics(BENCH, &of_each_sample(measures, derived, expect))
+    };
+    let all = [
+        // Held without a statistic, as a value or as a bound.
+        refused(
+            OFFSETS,
+            DRIFT,
+            "at_most(drift, r().max_offset, label = \"offset_drift\")",
+        ),
+        refused(
+            OFFSETS,
+            DRIFT,
+            "at_most(3 * sigma(drift), drift, label = \"offset_drift\")",
+        ),
+        // Reduced again, over the corners.
+        refused(
+            OFFSETS,
+            &format!("{DRIFT}, widest := greatest(drift, over = \"corner\")"),
+            "at_most(widest, r().max_offset, label = \"offset_drift\")",
+        ),
+        // By a statistic of the gradients' cases.
+        refused(
+            &format!("{OFFSETS}, cases := gradients(bench().offset)"),
+            DRIFT,
+            "at_most(threshold_sensitivity(drift), r().max_offset / process().threshold_gradient, label = \"offset_drift\"), at_most(threshold_sensitivity(cases.offset), r().max_offset / process().threshold_gradient, label = \"threshold\")",
+        ),
+        // Of an expectation's own value, which a statistic can't read.
+        refused(
+            OFFSETS,
+            "",
+            "at_most(peak_to_peak(offsets.offset, over = \"temperature\", per = \"corner\"), r().max_offset, label = \"offset_drift\")",
+        ),
+        // Of two populations, or of another measure beside its one.
+        refused(
+            &format!("{OFFSETS}, more := monte_carlo(bench().offset, samples = 30)"),
+            "drift := peak_to_peak(offsets.offset - more.offset, over = \"temperature\", per = \"corner\")",
+            "at_most(3 * sigma(drift), r().max_offset, label = \"offset_drift\")",
+        ),
+        refused(
+            &format!("{OFFSETS}, levels := bench().levels"),
+            "drift := peak_to_peak(offsets.offset - levels.voltages[\"out\"], over = \"temperature\", per = \"corner\")",
+            "at_most(3 * sigma(drift), r().max_offset, label = \"offset_drift\")",
+        ),
+        refused(
+            &format!("{OFFSETS}, more := monte_carlo(bench().offset, samples = 30)"),
+            &format!(
+                "{DRIFT}, other := peak_to_peak(more.offset, over = \"temperature\", per = \"corner\")"
+            ),
+            "at_most(3 * sigma(drift - other), r().max_offset, label = \"offset_drift\")",
+        ),
+        // Beside its population's figure, which varies over what it
+        // collapsed.
+        refused(
+            OFFSETS,
+            DRIFT,
+            "at_most(3 * sigma(drift + offsets.offset), r().max_offset, label = \"offset_drift\")",
+        ),
+    ];
+    let reads = "which an expression reads through a statistic, as sigma(drift) or mean(drift)";
+    assert_eq!(
+        all.to_vec(),
+        [
+            format!("spec:45:31: drift is a value of each Monte Carlo sample of offsets, {reads}"),
+            format!("spec:45:49: drift is a value of each Monte Carlo sample of offsets, {reads}"),
+            format!("spec:44:120: drift is a value of each Monte Carlo sample of offsets, {reads}"),
+            "spec:45:53: threshold_sensitivity reads a population of gradients' cases, and drift is a value of each Monte Carlo sample of offsets".to_string(),
+            "spec:45:44: peak_to_peak(...) over the test's conditions of a figure of offsets, a population of Monte Carlo samples, is a value of each sample, which a statistic reads: derive it, as drift := peak_to_peak(...), and hold a statistic of it, as 3 * sigma(drift), one reduction an expression".to_string(),
+            "spec:44:46: peak_to_peak(...) over the test's conditions of each Monte Carlo sample reads the figures of one population, and offsets and more are two".to_string(),
+            "spec:44:63: peak_to_peak(...) over the test's conditions of each sample of offsets reads that population's figures and no other measure of its test, as a statistic does, and levels is another".to_string(),
+            "spec:45:49: sigma reads the figures of one population, each sample's or case's, and offsets and more, of which other is, are two".to_string(),
+            "spec:45:49: offsets.offset varies over temperature, which a reduction over conditions read beside it collapsed: what reads a reduction's result reads nothing that varies over an axis that it collapsed, itself or through a formula or a derived value, as the result has one value across that axis".to_string(),
+        ]
+        .map(|why| vec![why])
+    );
 }
