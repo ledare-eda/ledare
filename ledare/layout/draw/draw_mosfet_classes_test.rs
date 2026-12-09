@@ -5209,3 +5209,159 @@ fn step6_frames_beside_a_mixed_frame_keep_its_core_wells_base_space() {
         );
     }
 }
+
+#[test]
+fn step6_the_tap_distance_is_measured_where_the_leasts_stand_the_rows() {
+    let tech = gf180_fixture_tech(FixtureOptions {
+        mark_c_space_nm: 3000,
+        ..FixtureOptions::default()
+    });
+    let offset = |rows: &Rows, name: &str| {
+        rows.rows
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.offset)
+            .expect("row")
+    };
+    // Two wells apart beyond a neighbour, the substrate's taps between them:
+    // the wells' space is given whole, the leasts are the neighbours' own,
+    // and the reaches, measured where the leasts stand the rows, are the
+    // same whether the taps between stand at their leasts or are pushed
+    // 300 nm down by a stated gap; each placement holds them.
+    let wells_devices = || {
+        vec![
+            pmos_of(&tech, "M1", "thick_oxide", "d1"),
+            pmos_of(&tech, "M2", "core", "d2"),
+            nmos_of(&tech, "M3", "core", "d3", "g"),
+        ]
+    };
+    let wells_rows = || {
+        vec![
+            tx_decl("p1", &["M1"], "down"),
+            tap_decl("vdd1", "vdd", "", ""),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("p2", &["M2"], "up"),
+            tap_decl("vdd2", "vdd", "", ""),
+            tx_decl("n3", &["M3"], "down"),
+            tap_decl("vss2", "vss", "", ""),
+        ]
+    };
+    let place = |gaps: Vec<StatedGap>| {
+        place_frame_gaps(
+            "wells_apart",
+            &tech,
+            wells_devices(),
+            wells_rows(),
+            gaps,
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("the wells place: {e:?}"))
+        .placed
+        .rows
+        .into_option()
+        .expect("rows")
+    };
+    let free = place(Vec::new());
+    let wells_bound = free
+        .beyond
+        .iter()
+        .find(|a| a.lower == "p2" && a.upper == "vdd1")
+        .unwrap_or_else(|| panic!("the wells' bound: {:?}", free.beyond))
+        .clone();
+    let env = |rows: &Rows, name: &str| {
+        rect_of(
+            rows.rows
+                .iter()
+                .find(|r| r.name == name)
+                .expect("row")
+                .envelope
+                .as_option(),
+        )
+    };
+    let above_vss = env(&free, "vdd1").y0 - env(&free, "vss").y1;
+    let mut gaps = vec![stated(0, true); 6];
+    gaps[1] = stated(above_vss + 300, true);
+    let pushed = place(gaps);
+    assert!(
+        offset(&pushed, "vss")
+            < offset(&free, "vss") - offset(&free, "vdd1") + offset(&pushed, "vdd1"),
+        "the taps between pushed down"
+    );
+    for (name, rows) in [("free", &free), ("pushed", &pushed)] {
+        assert_eq!(rows.least, free.least, "{name}: the leasts");
+        assert_eq!(rows.beyond, free.beyond, "{name}: the bounds given whole");
+        assert_eq!(rows.reaches, free.reaches, "{name}: the reaches");
+        assert!(
+            offset(rows, "vdd1") - offset(rows, "p2") >= wells_bound.least,
+            "{name}: the wells' space"
+        );
+    }
+
+    // A core NMOS between two rows of the substrate's taps, between two
+    // runs of class_c whose bands' bound lets the gaps beside it spread
+    // either way: stood nearer the lower taps, then nearer the upper, by a
+    // stated gap, the reaches are the same, measured where the leasts stand
+    // the rows, and each placement holds them, the nearer tap row changing.
+    // (A gap stated 1.5 um beside the core row stands it nearer the other.)
+    // mark_c's own space, 8 um, past what the taps and the core row leave.
+    let tech = gf180_fixture_tech(FixtureOptions {
+        mark_c_space_nm: 8000,
+        ..FixtureOptions::default()
+    });
+    let between_devices = || {
+        vec![
+            nmos_of(&tech, "M1", "class_c", "d1", "g"),
+            nmos_of(&tech, "M2", "core", "d2", "g"),
+            nmos_of(&tech, "M3", "class_c", "d3", "g"),
+        ]
+    };
+    let between_rows = || {
+        vec![
+            tx_decl("c1", &["M1"], "down"),
+            tap_decl("vss_a", "vss", "", ""),
+            tx_decl("n_core", &["M2"], "down"),
+            tap_decl("vss_b", "vss", "", ""),
+            tx_decl("c2", &["M3"], "up"),
+        ]
+    };
+    let place = |gaps: Vec<StatedGap>| {
+        place_frame_gaps(
+            "between",
+            &tech,
+            between_devices(),
+            between_rows(),
+            gaps,
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("the taps around the core row place: {e:?}"))
+        .placed
+        .rows
+        .into_option()
+        .expect("rows")
+    };
+    let free = place(Vec::new());
+    assert!(
+        free.beyond.iter().any(|a| a.reason.contains("mark_c")),
+        "the bands' bound beyond a neighbour: {:?}",
+        free.beyond
+    );
+    // The gaps top to bottom: c1 to vss_a, vss_a to the core row, the core
+    // row to vss_b, vss_b to c2; widening the second stands the core row
+    // nearer the lower taps, the third nearer the upper.
+    let spread = |nearer_lower: bool| {
+        let mut gaps = vec![stated(0, true); 4];
+        gaps[if nearer_lower { 1 } else { 2 }] = stated(1500, true);
+        place(gaps)
+    };
+    let (low, high) = (spread(true), spread(false));
+    let nearer_upper = |rows: &Rows| {
+        offset(rows, "vss_a") - offset(rows, "n_core")
+            < offset(rows, "n_core") - offset(rows, "vss_b")
+    };
+    assert!(!nearer_upper(&low), "stood nearer the lower taps");
+    assert!(nearer_upper(&high), "stood nearer the upper taps");
+    for (name, rows) in [("low", &low), ("high", &high)] {
+        assert_eq!(rows.least, free.least, "{name}: the leasts");
+        assert_eq!(rows.reaches, free.reaches, "{name}: the reaches");
+    }
+}
