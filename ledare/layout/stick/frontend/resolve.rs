@@ -3000,6 +3000,11 @@ impl<'a> Builder<'a> {
                 let b = self.contact_set(b);
                 StatementKind::Meet { a: a?, b: b? }
             }
+            K::LineUp { a, b } => {
+                let a = self.contact_set(a);
+                let b = self.contact_set(b);
+                StatementKind::LineUp { a: a?, b: b? }
+            }
             K::PassThrough { rows } => {
                 let rows = rows
                     .iter()

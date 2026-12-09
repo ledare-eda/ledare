@@ -16,7 +16,8 @@
 //!   its rows' words record each row's declaration as it is called, made
 //!   and checked by the rows' crate's own constructors and checks, as
 //!   Stick's expansion makes a diagram's, a row of cells' among them, and
-//!   the meets and the fill's groups of rows of cells (cells.rs);
+//!   the meets, the line-ups and the fill's groups of rows of cells
+//!   (cells.rs);
 //!   `place_rows`, once, places them, as one frame or as frames side by
 //!   side (frames.rs), by the request that the rows' inputs' crate derives
 //!   (`rows_inputs::request`), with the children's cells, and checks their

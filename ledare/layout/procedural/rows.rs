@@ -8,8 +8,8 @@
 //! named first, and its gap statements, `least_gap` and `exact_gap`,
 //! each giving a value that states nothing until `place_rows` takes it; and
 //! `place_rows`, once, which places the rows and gives them. A row of cells
-//! and the statements of rows of cells, `meet` and `exclude_fill`, are
-//! cells.rs'.
+//! and the statements of rows of cells, `meet`, `line_up` and
+//! `exclude_fill`, are cells.rs'.
 //!
 //! Each row's declaration is made by the rows' crate's own parsers and
 //! checked by its own checks (rows/declarations.rs), as Stick's expansion
@@ -18,11 +18,11 @@
 //! and what the crate refuses of it stands at its word, after the code of
 //! the call that it stands for, as a diagram's does. What needs the rows
 //! as a list, a ring, which a bottom rail's `ring` names by its top rail,
-//! the gaps between neighbours, a meet's rows and an `exclude_fill`'s,
-//! stands at the word that states it, found at `place_rows`; what the
-//! placement refuses of the rows, the rows' problems, each after its row's
-//! source, a meet's after its own, and the pairs' check against the
-//! schematic's, at `place_rows`.
+//! the gaps between neighbours, a meet's rows, a line-up's and an
+//! `exclude_fill`'s, stands at the word that states it, found at
+//! `place_rows`; what the placement refuses of the rows, the rows'
+//! problems, each after its row's source, a meet's and a line-up's after
+//! its own, and the pairs' check against the schematic's, at `place_rows`.
 //!
 //! A keyword given None, written or computed, is as if left out, its
 //! default holding, as stick_format.md's signatures say of a keyword that
@@ -40,10 +40,12 @@ use procedural_host::{
     Call, Keywords, bool_of, described, known_keywords, no_keywords, str_of, strs,
 };
 use rows::declarations::{
-    self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Item, Meet, Pins,
+    self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Item, LineUp, Meet, Pins,
     Resistors, Taps, Transistors,
 };
-use rows::messages::{gap_message, image_message, meet_message, row_message, value_message};
+use rows::messages::{
+    gap_message, image_message, line_up_message, meet_message, row_message, value_message,
+};
 use rows::native::{Native, StatedGap};
 use rows::text::Value as Given;
 use starlark::environment::GlobalsBuilder;
@@ -763,9 +765,10 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     }
 
     /// Places `rows`, from the top down, with the gaps between neighbours
-    /// that `gaps` states, the others `auto`, and the meets and the fill's
-    /// groups of rows of cells stated before it, its rows of cells as the
-    /// children's cells and the subcells' that the run is given; or, where
+    /// that `gaps` states, the others `auto`, and the meets, the line-ups
+    /// and the fill's groups of rows of cells stated before it, its rows of
+    /// cells as the children's cells and the subcells' that the run is
+    /// given; or, where
     /// `rows` is a list of frames, two or more, each of `frame(...)`, places
     /// them side by side, left to right, each about an axis of its own, with
     /// the gaps between them that `gaps` states, aligned as `align` says,
@@ -1011,6 +1014,40 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 source: Some(format!("{}:{}", inputs.file(), call.line(&meet.place))),
             }));
         }
+        // The line-ups stated before it, each of two rows of one frame's
+        // list, in either order and with rows between, their gap as the
+        // gaps' words state it, each with its source, as a meet's.
+        let mut line_ups = Vec::new();
+        for line_up in &recorder.line_ups {
+            let held = |row: &str| framed.iter().position(|(_, names, _)| names.contains(&row));
+            let (a, b) = (&line_up.a.row, &line_up.b.row);
+            match (held(a), held(b)) {
+                (Some(f), Some(g)) if f != g => {
+                    return Err(call.host.fail(
+                        &line_up.place,
+                        format!(
+                            "`line_up` names `{b}`, which stands in another frame than `{a}`: a \
+                             line-up places a row by another row of its frame, as frames side by \
+                             side stand at their gaps and alignment, so place both rows in one \
+                             frame's list"
+                        ),
+                    ));
+                }
+                (Some(_), Some(_)) => {}
+                (missing, _) => {
+                    let missing = if missing.is_none() { a } else { b };
+                    return Err(call.host.fail(
+                        &line_up.place,
+                        format!("`line_up` names `{missing}`, which is no row of {lists}"),
+                    ));
+                }
+            }
+            line_ups.push(line_up_message(&LineUp {
+                a: line_up.a.clone(),
+                b: line_up.b.clone(),
+                source: Some(format!("{}:{}", inputs.file(), call.line(&line_up.place))),
+            }));
+        }
         // The rows whose fill exclusions merge, each of its list; where a
         // statement's named passive rows span another statement's passive row
         // in one frame's stack, refuse at the statement before anything is
@@ -1097,6 +1134,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 _ => MessageField::none(),
             },
             meets,
+            line_ups,
             fill_groups,
             ..Default::default()
         };

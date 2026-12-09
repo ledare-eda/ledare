@@ -35,6 +35,7 @@ fn the_rows_of_cells_words_are_refused_at_the_top_level() {
         ("right", "right(\"arrays\")"),
         ("contact_set", "contact_set(\"comparator\", \"topp\")"),
         ("meet", "meet(1, 2)"),
+        ("line_up", "line_up(1, 2)"),
         ("exclude_fill", "exclude_fill(\"arrays\", why = \"w\")"),
     ] {
         let shown = dac_error(&top_level(&format!("x = {call}")));
@@ -149,6 +150,87 @@ fn a_meet_and_an_exclude_fill_write_the_declarations_and_the_expanded() {
     assert_eq!(meetings[1].a, ["comparator.XC.inn"]);
     assert_eq!(meetings[1].b, ["arrays.XN.top"]);
     assert_eq!(meetings[0].net, "topp");
+}
+
+/// Twice the middle across of the placed pin `name` of `outputs`' rows.
+fn twice_middle(outputs: &crate::Outputs, name: &str) -> i64 {
+    let pin = (outputs.rows.pins.iter())
+        .find(|p| p.name == name)
+        .unwrap_or_else(|| panic!("no pin {name}"));
+    let rect = (pin.shape.as_option())
+        .and_then(|s| s.rect.as_option())
+        .cloned()
+        .unwrap_or_default();
+    rect.x0 + rect.x1
+}
+
+#[test]
+fn a_line_up_writes_the_declarations_and_moves_the_row_as_a_meet_does() {
+    // The DAC's meets as line-ups, of the same sets, with no gap pinned:
+    // the arrays' halves move as the meets move them, the rows stacked by
+    // the rules, and nothing is written for the drawing to check touching.
+    let text = program(
+        "comparator = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         line_up(contact_set(\"comparator\", \"topp\"), contact_set(left(\"arrays\"), \"topp\"))\n\
+         line_up(contact_set(\"comparator\", \"topn\"), contact_set(right(\"arrays\"), \"topn\"))\n\
+         place_rows([comparator, arrays])\n",
+    );
+    let lined = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let met = run(&dac_inputs(&program(DAC))).unwrap_or_else(|e| panic!("{e:?}"));
+    let line_ups = &lined.declarations.line_ups;
+    assert_eq!(line_ups.len(), 2);
+    assert_eq!(line_ups[0].source.as_deref(), Some("test.stk.star:4"));
+    let b = line_ups[0].b.as_option().cloned().unwrap_or_default();
+    assert_eq!((b.row.as_str(), b.net.as_str()), ("arrays", "topp"));
+    assert!(lined.declarations.meets.is_empty());
+    assert!(lined.expanded.meets.is_empty(), "{:?}", lined.expanded.meets);
+    for (moved, stands) in [
+        ("arrays.XP.top", "comparator.XC.inp"),
+        ("arrays.XN.top", "comparator.XC.inn"),
+    ] {
+        assert_eq!(
+            twice_middle(&lined, moved),
+            twice_middle(&lined, stands),
+            "{moved} under {stands}"
+        );
+        assert_eq!(twice_middle(&lined, moved), twice_middle(&met, moved));
+    }
+}
+
+#[test]
+fn a_line_up_is_refused_at_its_call_in_its_words() {
+    for (call, words) in [
+        (
+            "line_up(contact_set(\"comparator\", \"topp\"), contact_set(\"arrays\", \"topp\"))",
+            "`line_up`'s `b` is a whole row with an axis, `arrays`",
+        ),
+        (
+            "line_up(contact_set(\"comparator\", \"topp\"), contact_set(left(\"arrays\"), \"vss\"))",
+            "this `line_up` lines up pins of \"topp\" with pins of \"vss\"",
+        ),
+        (
+            "line_up(contact_set(left(\"arrays\"), \"vss\"), contact_set(right(\"arrays\"), \"vss\"))",
+            "this `line_up` lines up `arrays` with itself",
+        ),
+        (
+            "line_up(contact_set(\"comparator\", \"topp\"), \"arrays\")",
+            "`b` is",
+        ),
+        (
+            "line_up(contact_set(\"comparator\", \"topp\"), contact_set(left(\"arrays\"), \"topp\"), \
+             at = 1)",
+            "at",
+        ),
+    ] {
+        let text = program(&format!(
+            "comparator = cells(\"comparator\", \"XC\")\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             {call}\n"
+        ));
+        let shown = dac_error(&text);
+        assert!(shown.contains(words), "{call}: {shown}");
+    }
 }
 
 #[test]

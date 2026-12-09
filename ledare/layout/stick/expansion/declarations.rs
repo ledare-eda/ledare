@@ -57,6 +57,11 @@
 //!   in the order written: each set its row's label, its half and its net,
 //!   and the meet's source the line where it starts. The rows' placement
 //!   moves `b`'s row, or its half with its image, under `a`'s pins.
+//! - Each `line_up(a, b)` is a `LineUp` of the layout's
+//!   (`Declarations.line_ups`), in the order written, its sets and its
+//!   source as a meet's. The rows' placement moves `b`'s row, or its half
+//!   with its image, so that the middle of its pins stands at the middle of
+//!   `a`'s, and nothing after the placement reads it.
 //! - Each `exclude_fill(rows, why)` is a `FillGroup` of the layout's
 //!   (`Declarations.fill_groups`), in the order written: the instances of
 //!   its rows of cells and the devices of its passive rows, which the rows'
@@ -103,8 +108,10 @@ use rows::declarations::{
     self as rows_declarations, CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Item,
     Resistors, RowImage, Taps, Transistors, Wrong,
 };
-use rows::declarations::{Half as PinsHalf, Meet, Pins};
-use rows::messages::{gap_message, image_message, meet_message, row_message, value_message};
+use rows::declarations::{Half as PinsHalf, LineUp, Meet, Pins};
+use rows::messages::{
+    gap_message, image_message, line_up_message, meet_message, row_message, value_message,
+};
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
 use stick_frontend::variant::{
@@ -207,6 +214,7 @@ impl Expansion<'_> {
             });
         }
         declared.meets = self.meets();
+        declared.line_ups = self.line_ups();
         declared.fill_groups = self.fill_groups();
         if several {
             declared.gaps = between.iter().map(stated_gap).collect();
@@ -569,8 +577,43 @@ impl Expansion<'_> {
     /// line where it starts. What the rows' placement refuses of a meet, it
     /// refuses where it places them, after that source.
     fn meets(&self) -> Vec<message::Meet> {
-        let variant = self.variant;
-        let pins = |set: &ContactSet| Pins {
+        self.variant
+            .statements
+            .iter()
+            .filter_map(|statement| match &statement.kind {
+                StatementKind::Meet { a, b } => Some(meet_message(&Meet {
+                    a: self.pins(a),
+                    b: self.pins(b),
+                    source: Some(self.line(statement.range)),
+                })),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Each `line_up`, in the order written, as declarations.proto's
+    /// `LineUp` (`Declarations.line_ups`), its sets and its source as a
+    /// meet's. What the rows' placement refuses of a line-up, it refuses
+    /// where it places them, after that source.
+    fn line_ups(&self) -> Vec<message::LineUp> {
+        self.variant
+            .statements
+            .iter()
+            .filter_map(|statement| match &statement.kind {
+                StatementKind::LineUp { a, b } => Some(line_up_message(&LineUp {
+                    a: self.pins(a),
+                    b: self.pins(b),
+                    source: Some(self.line(statement.range)),
+                })),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The set `set` as the rows' declarations name its pins: its row's
+    /// label, its half and its net.
+    fn pins(&self, set: &ContactSet) -> Pins {
+        Pins {
             row: self.label(set.of.band),
             half: match set.of.half {
                 None => PinsHalf::Whole,
@@ -578,19 +621,7 @@ impl Expansion<'_> {
                 Some(Half::Right) => PinsHalf::Right,
             },
             net: set.net.clone(),
-        };
-        variant
-            .statements
-            .iter()
-            .filter_map(|statement| match &statement.kind {
-                StatementKind::Meet { a, b } => Some(meet_message(&Meet {
-                    a: pins(a),
-                    b: pins(b),
-                    source: Some(self.line(statement.range)),
-                })),
-                _ => None,
-            })
-            .collect()
+        }
     }
 
     /// The rows of a capacitor, of capacitor units or of resistors of frame

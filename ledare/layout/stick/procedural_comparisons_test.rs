@@ -38,13 +38,15 @@
 //! A case named after `--cells`' prefix, `cells_*`, is of rows of cells, on
 //! that flag's PDK, circuit, children's cells and parameters, the rows'
 //! fixtures' DAC's, which both are given as Stick's rows step is: its
-//! declarations, their meets and fill groups among them, and its rows
-//! placed with the children's cells, as above; and the rest of what the
-//! `Expanded`s hold of rows of cells, byte for byte, the pins passed
+//! declarations, their meets, line-ups and fill groups among them, and its
+//! rows placed with the children's cells, as above; and the rest of what
+//! the `Expanded`s hold of rows of cells, byte for byte, the pins passed
 //! through, the fill's exclusions and each meet's net and sets, but for
 //! its name and its range, each format's text of it, and the graph whole,
 //! which the host writes of the script as Stick's expansion writes of the
-//! diagram.
+//! diagram. Each passes pins through; each meets, but
+//! procedural_comparisons/cells_line_up.stk.star, whose line-ups join
+//! nothing, so that neither format writes a meet for the drawing to check.
 //!
 //! A case named `subcells_*` is of a script with subcells and a diagram
 //! with the same, on each PDK: the host's plan's parts, each at its level,
@@ -918,7 +920,8 @@ fn distances(graph: Option<&Graph>, rename: impl Fn(&str) -> String) -> Vec<Dist
 
 /// `declarations`' bytes with no row's source, nor a gap's
 /// (`StatedGap.source`), which a diagram's front end writes of its gap
-/// statements' lines and the host doesn't, nor a meet's, each format's line.
+/// statements' lines and the host doesn't, nor a meet's or a line-up's,
+/// each format's line.
 fn without_sources(mut declarations: Declarations) -> Vec<u8> {
     for frame in &mut declarations.frames {
         for row in &mut frame.rows {
@@ -941,6 +944,9 @@ fn without_sources(mut declarations: Declarations) -> Vec<u8> {
     }
     for meet in &mut declarations.meets {
         meet.source = None;
+    }
+    for line_up in &mut declarations.line_ups {
+        line_up.source = None;
     }
     declarations.encode_to_vec()
 }
@@ -2030,8 +2036,24 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
             "{label}: the graph differs from the diagram's"
         );
         assert!(
-            !outputs.expanded.passed.is_empty() && !outputs.expanded.meets.is_empty(),
-            "{label}: the case passes pins through and meets"
+            !outputs.expanded.passed.is_empty(),
+            "{label}: the case passes pins through"
         );
+        if script_name == "cells_line_up.stk.star" {
+            // A line-up joins nothing: neither format writes it as a meet,
+            // whose pins the drawing would check touch.
+            assert!(
+                !outputs.declarations.line_ups.is_empty()
+                    && outputs.declarations.meets.is_empty()
+                    && outputs.expanded.meets.is_empty()
+                    && expanded.meets.is_empty(),
+                "{label}: the case lines up, and writes no meet"
+            );
+        } else {
+            assert!(
+                !outputs.expanded.meets.is_empty(),
+                "{label}: the case meets"
+            );
+        }
     }
 }

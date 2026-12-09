@@ -5039,6 +5039,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                StatementKind::LineUp { a, b } => self.line_up(a, b, range),
                 StatementKind::PassThrough { rows, ports } => {
                     for &row in rows {
                         if !passed.insert(row) {
@@ -6172,6 +6173,99 @@ impl<'a> Checker<'a> {
             ),
         }
         self.diagnostics.len() == before
+    }
+
+    /// Checks a `line_up(a, b)` (stick_format.md, "Rows of cells"): two
+    /// sets of rows of cells, each of which exists, of one net, `b` no
+    /// whole row with an axis, of two rows of one frame. Unlike a meet's,
+    /// its rows may stand in either order, with rows between, their gap
+    /// unpinned, and a set may stand in several statements. Where the
+    /// sets' middles stand, and whether the moves of the statements that
+    /// move one row agree, is the rows' placement's, which knows the cells.
+    fn line_up(&mut self, a: &ContactSet, b: &ContactSet, range: Span) {
+        let mut cells = true;
+        for set in [a, b] {
+            let def = &self.v.thing(set.of.band).def;
+            if !matches!(def, Def::Cells(_)) {
+                self.fail(
+                    set.range,
+                    format!(
+                        "{} is a {} and no row of cells: `line_up` places a row of cells across \
+                         by its cells' pins, so name rows of cells",
+                        self.name(set.of.band),
+                        def.word()
+                    ),
+                );
+                cells = false;
+            }
+        }
+        if !cells {
+            return;
+        }
+        self.contact_set(a);
+        self.contact_set(b);
+        // The rows' placement moves a mirrored row's half with its image,
+        // so a whole row with an axis can't move off the axis.
+        if let Def::Cells(cells) = &self.v.thing(b.of.band).def
+            && b.of.half.is_none()
+            && cells.pattern.right.is_some()
+        {
+            let label = self.label(b.of.band);
+            self.fail(
+                b.range,
+                format!(
+                    "`line_up`'s `b` is a whole row with an axis, {}: the rows' placement moves a \
+                     half of a mirrored row with its image, so name a half, `left({label})` or \
+                     `right({label})`",
+                    self.name(b.of.band)
+                ),
+            );
+        }
+        if a.net != b.net {
+            self.fail(
+                range,
+                format!(
+                    "this `line_up` lines up pins of {:?} with pins of {:?}: a line-up lines up \
+                     the pins of one net, which a wire of the net joins, so name one net in both \
+                     sets",
+                    a.net, b.net
+                ),
+            );
+        }
+        let (stands, moves) = (a.of.band, b.of.band);
+        if stands == moves {
+            self.fail(
+                range,
+                format!(
+                    "this `line_up` lines up {} with itself: a line-up moves its `b`'s row to its \
+                     `a`'s, so name two rows",
+                    self.name(stands)
+                ),
+            );
+            return;
+        }
+        let frame = |band: Id| {
+            self.v
+                .frames
+                .iter()
+                .position(|&frame| self.v.frame(frame).rows.contains(&band))
+        };
+        // Frames side by side stand at their gaps and alignment, so no
+        // statement of rows places one frame's row by another's.
+        if let (Some(f), Some(g)) = (frame(stands), frame(moves))
+            && f != g
+        {
+            self.fail(
+                range,
+                format!(
+                    "{} and {} stand in two frames, and a `line_up` places a row by another row \
+                     of its frame: frames side by side stand at their gaps and alignment, so \
+                     draw both rows in one frame",
+                    self.name(stands),
+                    self.name(moves)
+                ),
+            );
+        }
     }
 
     /// A `mirror_y`'s `axis`, `row`, of `symmetry`, a statement of frame

@@ -62,8 +62,8 @@ pub(crate) fn draws_rows(kind: &StatementKind) -> bool {
 
 /// The layout's statement of `written`, of `variant`; `None` for one that
 /// the graph's orders, the rows' declarations or the expansion's own fields
-/// hold: the orders, the gaps, `abut` and `pins_at`, and a
-/// row of cells' `meet`, `pass_through` and `exclude_fill`; and for
+/// hold: the orders, the gaps, `abut` and `pins_at`, and a row of
+/// cells' `meet`, `line_up`, `pass_through` and `exclude_fill`; and for
 /// a `no_end_pads` that names joins (`at`), whose vias only the expansion
 /// knows, which states it (`Expander::written`).
 pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<Statement> {
@@ -151,11 +151,12 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         | StatementKind::ExactGap { .. }
         | StatementKind::MostGap { .. } => return None,
         // A row of cells' statements: the rows' declarations place a
-        // meet, and the expansion's own fields will carry the pins passed
-        // through and the fill's exclusions (proposals/done/stick_hierarchy.md,
-        // "Steps", step 4); until then the expansion refuses each at its
-        // place (`expand_freeing`).
+        // meet and a line-up, and the expansion's own fields will carry the
+        // pins passed through and the fill's exclusions
+        // (proposals/done/stick_hierarchy.md, "Steps", step 4); until then
+        // the expansion refuses each at its place (`expand_freeing`).
         StatementKind::Meet { .. }
+        | StatementKind::LineUp { .. }
         | StatementKind::PassThrough { .. }
         | StatementKind::ExcludeFill { .. }
         | StatementKind::AlignAxes { .. } => return None,

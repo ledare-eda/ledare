@@ -505,6 +505,7 @@ impl Walker<'_, '_> {
             }
             // Whole sets and rows, which have no counts and no formulas.
             StatementKind::Meet { .. }
+            | StatementKind::LineUp { .. }
             | StatementKind::PassThrough { .. }
             | StatementKind::ExcludeFill { .. }
             | StatementKind::AlignAxes { .. } => {}
