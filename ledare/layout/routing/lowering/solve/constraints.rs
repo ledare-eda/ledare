@@ -2102,10 +2102,6 @@ impl<S: Solver + Clone> Constraints<S> {
                 && row
                     .terms
                     .iter()
-                    .any(|(u, c)| *c != 0 && u != v && self.slack.contains(u.as_str()))
-                && row
-                    .terms
-                    .iter()
                     .any(|(n, k)| n == v && (*k > 0) == row.upper.is_none())
         });
         match (low, high, up) {

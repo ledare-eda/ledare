@@ -3831,4 +3831,31 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
     }
     let checked = pair.check(&decision);
     assert!(checked.is_ok(), "{checked:?}");
+
+    // A plain single-slack bound `x >= 1` alongside a multi-slack equality
+    // `x - y = 0` must still preserve `asked`'s upper-endpoint preference so
+    // `(2, 2)` is reconstructed rather than `(1, 2)`.
+    let mut linked = constraints(1, &[]);
+    for v in ["x", "y"] {
+        add(&mut linked, "$zero", v, 0, "slack >= 0");
+        add(&mut linked, v, "$zero", -2, "slack <= 2");
+        linked.slack.insert(s(v));
+    }
+    linked.transient(
+        vec![
+            Row::new(&[("x", 1)], 1, None, "x >= 1"),
+            Row::new(&[("x", 1), ("y", -1)], 0, Some(0), "x - y = 0"),
+        ],
+        &[],
+        &[],
+    );
+    let solved = linked.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if !n.starts_with('$') && n != "x" && n != "y" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    let checked = linked.check(&decision);
+    assert!(checked.is_ok(), "{checked:?}");
 }
