@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A thick-oxide switch above the substrate's taps and a core one below them, each beside a dummy
+    half its width that shares its drain, the shared region marked `~` where it steps between their
+    widths: each row's step is held to its own class's figures.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(thick, vss, core),
+                right_end(thick, vss, core),
+            ],
+            rows = [
+                t_g1 := track(
+                    wire("clkb1", gate(thick, "clkb1"), to = "left", pin = True),
+                    wire("clk1", gate(thick, "clk1"), to = "right", pin = True),
+                ),
+                thick := row(
+                    "TD1 ~ T1",
+                    below = [
+                        t_y1 := track(wire("y1", contacts(thick, "y1"), to = "left", pin = True)),
+                        t_a1 := track(wire("a1", contacts(thick, "a1"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                vss := rail("vss", pin = True),
+                core := row(
+                    "MD1 ~ M1",
+                    above = [
+                        t_a2 := track(wire("a2", contacts(core, "a2"), to = "right", pin = True)),
+                        t_y2 := track(wire("y2", contacts(core, "y2"), to = "left", pin = True)),
+                    ],
+                    sd = "up",
+                ),
+                t_g2 := track(
+                    wire("clkb2", gate(core, "clkb2"), to = "left", pin = True),
+                    wire("clk2", gate(core, "clk2"), to = "right", pin = True),
+                ),
+            ],
+        ),
+    ],
+)

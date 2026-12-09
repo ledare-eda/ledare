@@ -91,6 +91,17 @@ pub fn reaching(
 /// a passive row ending a well's run; the contacts of their tap rows; and
 /// their NMOS rows' diffusion, n-type outside the wells.
 pub fn drawing(tech: &Tech, placed: &[Stacked]) -> Result<Drawing> {
+    let wells = stacking::wells(tech, placed)?
+        .into_iter()
+        .map(|(s, _)| s.rect)
+        .collect();
+    drawing_of(placed, wells)
+}
+
+/// [`drawing`], its n-wells `wells`: of a mixed frame, every piece of its
+/// connected wells, a ring around a ring's annulus among them
+/// (proposals/mosfet_classes.md, "Step 6 design").
+pub fn drawing_of(placed: &[Stacked], wells: Vec<Rect>) -> Result<Drawing> {
     let rows: Vec<&mos::Row> = placed
         .iter()
         .filter_map(|r| match r {
@@ -99,10 +110,7 @@ pub fn drawing(tech: &Tech, placed: &[Stacked]) -> Result<Drawing> {
         })
         .collect();
     Ok(Drawing {
-        wells: stacking::wells(tech, placed)?
-            .into_iter()
-            .map(|(s, _)| s.rect)
-            .collect(),
+        wells,
         contacts: rows
             .iter()
             .filter(|r| r.rail.is_some())

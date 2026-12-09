@@ -589,6 +589,7 @@ fn row(name: &str, offset: i64) -> lowered_rows::Row {
         rail: None,
         contacts: Vec::new(),
         clearance: 0,
+        markers: Vec::new(),
     }
 }
 
@@ -637,6 +638,7 @@ fn native_request(
                 least: Vec::new(),
                 beyond: Vec::new(),
                 marker_bounds: Vec::new(),
+                viewed: Ordered::default(),
                 stated: Vec::new(),
                 frame_gaps: Vec::new(),
                 align: None,

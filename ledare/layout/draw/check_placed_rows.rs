@@ -463,20 +463,12 @@ fn check(
                 rect_id: i,
             })
             .collect();
-        let stack_class = cells
-            .iter()
-            .filter_map(|row| row.transistors.as_ref())
-            .flat_map(|t| t.left.iter().chain(t.right.iter().flatten()))
-            .find_map(|name| {
-                mosfets
-                    .iter()
-                    .find(|(n, _)| n == name)
-                    .map(|(_, m)| m.device_class.as_str())
-            })
-            .filter(|cls| !cls.is_empty());
-        let figures = || -> Result<(i64, i64), String> {
-            let view = match stack_class {
-                Some(cls) if tech.draws_mos_class(cls) => {
+        // Each row's figures by its own class's view, as a frame may hold rows
+        // of several (proposals/mosfet_classes.md, "Step 6 design").
+        let figures = |cls: &str| -> Result<(i64, i64), String> {
+            let view = match cls {
+                "" => None,
+                cls if tech.draws_mos_class(cls) => {
                     Some(tech.of_class(cls).map_err(|e| e.to_string())?)
                 }
                 _ => None,

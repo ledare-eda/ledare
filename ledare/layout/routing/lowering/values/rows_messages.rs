@@ -142,6 +142,14 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
         }),
         shape_repr,
     )?;
+    let viewed = unique(
+        "viewed",
+        message
+            .viewed
+            .iter()
+            .map(|v| Ok((shape("viewed", v.shape)?, v.rows.clone()))),
+        shape_repr,
+    )?;
     let reaches = message.reaches.iter().map(reach_of).collect();
     let stepped = message
         .stepped
@@ -255,6 +263,7 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
                 reason: a.reason.clone(),
             })
             .collect(),
+        viewed,
         stated,
         frame_gaps,
         align,
@@ -368,6 +377,7 @@ fn row_of(m: &view::Row, field: &str) -> Result<Row, String> {
         rail,
         contacts,
         clearance: m.clearance,
+        markers: m.markers.clone(),
     })
 }
 

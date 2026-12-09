@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A wide thick NMOS and a wide core NMOS in one frame, the substrate's taps between them, each row
+    70 um below the rail above it, which leaves room for the foundry's dummy COMP and dummy poly,
+    the poly kept 29.7 um inside the box (DPF.11), inside the Dualgate band and outside it, beside
+    the core row. The fill keeps DCF.6d's and DPF.6d's distances from the band's edge, from either
+    side.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                c := column("vss"),
+                left_end(top, nmos1, vss, nmos2, bottom),
+                right_end(top, nmos1, vss, nmos2, bottom),
+            ],
+            rows = [
+                top := rail("vss", c),
+                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "left", pin = True)),
+                nmos1 := row("MN1", sd = "down"),
+                t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "left", pin = True)),
+                vss := rail("vss", contacts(nmos1, "vss"), c, pin = True),
+                t_a2 := track(wire("a2", gate(nmos2, "a2"), to = "right", pin = True)),
+                nmos2 := row("MN2", sd = "down"),
+                t_y2 := track(wire("y2", contacts(nmos2, "y2"), to = "right", pin = True)),
+                bottom := rail("vss", contacts(nmos2, "vss"), c),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(top, nmos1, 70000),
+        exact_gap(vss, nmos2, 70000),
+    ],
+)

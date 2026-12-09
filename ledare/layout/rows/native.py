@@ -520,6 +520,9 @@ class NativeRow:
     # Not compared: a plan is mutable, and the row is its placement.
     plan: MosRow | None = field(default=None, compare=False)
     placements: tuple[NativePlacement, ...] = ()
+    # The MOSFET markers over the row, where its frame's transistor rows are
+    # of two classes or more (placed.proto's `Row.markers`).
+    markers: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -747,6 +750,9 @@ class NativeRows:
     # lowering keeps (placed.proto's `Rows.beyond`).
     beyond: tuple[Apart, ...] = ()
     marker_bounds: tuple[Apart, ...] = ()
+    # Of each shape that no row owns in a frame of two classes or more, the
+    # rows whose views it is read by (placed.proto's `Rows.viewed`).
+    viewed: Mapping[Shape, tuple[str, ...]] = MappingProxyType({})
 
     @property
     def matched(self) -> frozenset[str]:
@@ -1080,6 +1086,7 @@ def _view(
                     )
                     for p in extra.placements
                 ),
+                tuple(r.markers),
             )
         )
     objects = rows.objects
@@ -1210,6 +1217,7 @@ def _view(
         marker_bounds=tuple(
             Apart(a.lower, a.upper, a.least, a.reason) for a in rows.marker_bounds
         ),
+        viewed=MappingProxyType({shapes[v.shape]: tuple(v.rows) for v in rows.viewed}),
         diodes=MappingProxyType({c.name: c.count for c in found.diodes}),
     )
 

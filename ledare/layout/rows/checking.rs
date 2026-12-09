@@ -246,34 +246,17 @@ pub fn native_problems(
             drawable = false;
         }
     }
-    let mut first_class: Option<(&str, &str)> = None;
-    let mut mixed_classes = false;
-    for &(k, row) in &transistors {
-        let Some(name) = row.names().find(|n| devices.contains_key(*n)) else {
-            continue;
-        };
-        let cls = devices[name].device_class.as_str();
-        match first_class {
-            None => first_class = Some((name.as_str(), cls)),
-            Some((first_dev, first_cls)) if cls != first_cls => {
-                problems.push(Problem::new(
-                    path(k),
-                    format!("{first_dev} is a {first_cls} device and {name} is a {cls} device"),
-                    "a frame's transistors are all of one class; each class takes a frame of its \
-                     own",
-                ));
-                mixed_classes = true;
-                drawable = false;
-            }
-            Some(_) => {}
-        }
-    }
-    if !mixed_classes
-        && cells
-        && let Some((_, cls)) = first_class
-        && let Some(entry) = tech.mos_class_layout(cls)
-        && !entry.markers.is_empty()
-    {
+    // A frame may hold rows of several classes (proposals/mosfet_classes.md,
+    // step 6), but no passive row or row of cells beside a transistor of a
+    // class with markers: the first such class names the frame's.
+    let marked = transistors.iter().find_map(|&(_, row)| {
+        row.names().find_map(|n| {
+            let cls = devices.get(n)?.device_class.as_str();
+            let entry = tech.mos_class_layout(cls)?;
+            (!entry.markers.is_empty()).then_some((cls, entry))
+        })
+    });
+    if cells && let Some((cls, entry)) = marked {
         let markers: Vec<&str> = entry.markers.iter().map(String::as_str).collect();
         let noun = if markers.len() == 1 {
             "marker"
@@ -294,7 +277,7 @@ pub fn native_problems(
     problems.extend(fingers(&transistors, devices));
     problems.extend(mirrored(&transistors, devices));
     if drawable && (!transistors.is_empty() || cells) {
-        problems.extend(taps(rows, devices, grounds, breaks));
+        problems.extend(taps(tech, rows, devices, grounds, breaks));
     }
     problems
 }
@@ -370,7 +353,7 @@ fn row_devices(tech: &Tech, row: &Transistors, devices: &Devices) -> Vec<(String
                     "{first} is a {c} device and {other} is a {} device",
                     devices[other].device_class
                 ),
-                "a row's transistors are all of one class; each class takes a frame of its own"
+                "a row's transistors are all of one class; give each class a row of its own"
                     .to_string(),
             ));
         }
@@ -599,6 +582,7 @@ fn ring_row(rows: &[CellRow], ring: &str) -> Option<usize> {
 /// schematic, each row's of one polarity; a run of rows in a well ends at
 /// each of `breaks`.
 fn taps(
+    tech: &Tech,
     rows: &[CellRow],
     devices: &Devices,
     grounds: &Grounds,
@@ -686,41 +670,7 @@ fn taps(
         return problems;
     }
     // Each row's kind, as `mos.Row.kind`, and whether it is in a well.
-    let mut kinds: Vec<&str> = rows
-        .iter()
-        .map(|row| match row {
-            CellRow::Taps(taps) => {
-                // A substrate tie, a tap row of no transistor's bulk and no
-                // ring's, is the substrate's; a ring around a ring is the
-                // other of its ring's, below.
-                let tie = on(&taps.net).is_empty() && taps.around.is_empty();
-                if tie || on(&taps.net).contains(&(Polarity::NMOS as i32)) {
-                    "ptap"
-                } else {
-                    "ntap"
-                }
-            }
-            CellRow::Transistors(row) => {
-                if polarity(&devices[&row.left[0]]) == Polarity::NMOS as i32 {
-                    "nmos"
-                } else {
-                    "pmos"
-                }
-            }
-        })
-        .collect();
-    for (k, row) in rows.iter().enumerate() {
-        if let CellRow::Taps(taps) = row
-            && !taps.around.is_empty()
-            && let Some(inner) = ring_row(rows, &taps.around)
-        {
-            kinds[k] = if kinds[inner] == "ptap" {
-                "ntap"
-            } else {
-                "ptap"
-            };
-        }
-    }
+    let kinds = kinds(rows, devices);
     let wells: Vec<bool> = kinds.iter().map(|kind| in_well(kind)).collect();
     for (k, row) in rows.iter().enumerate() {
         let CellRow::Taps(row) = row else {
@@ -780,11 +730,12 @@ fn taps(
     if !problems.is_empty() {
         return problems;
     }
-    let checks: [&dyn Fn() -> Vec<Problem>; 4] = [
+    let checks: [&dyn Fn() -> Vec<Problem>; 5] = [
         &|| bodies(rows, &bulks, &wells, breaks),
         &|| reach(rows, &bulks, &wells, breaks),
         &|| butted(rows, &kinds, breaks),
         &|| rings(rows, &bulks),
+        &|| classes(tech, rows, devices, &kinds, breaks),
     ];
     checks
         .iter()
@@ -1064,6 +1015,351 @@ fn reach(
             )
         };
         problems.push(Problem::new(path(k), wrong, valid));
+    }
+    problems
+}
+
+// --- Classes within a frame --------------------------------------------------
+
+/// Each row's kind, as `mos.Row.kind` names it: a row of transistors
+/// "nmos" or "pmos", by its first's polarity; a tap row "ptap" where it is
+/// the bulk of NMOS transistors or a substrate tie, of no transistor's
+/// bulk and no ring's around a ring, else "ntap"; and a ring around a ring
+/// the other of the ring's that it surrounds.
+pub fn kinds(rows: &[CellRow], devices: &Devices) -> Vec<&'static str> {
+    let mut polarities: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
+    for row in rows {
+        if let CellRow::Transistors(row) = row {
+            for mosfet in row.names().filter_map(|n| devices.get(n)) {
+                polarities
+                    .entry(mosfet.b.as_str())
+                    .or_default()
+                    .insert(polarity(mosfet));
+            }
+        }
+    }
+    let empty = BTreeSet::new();
+    let on = |net: &str| polarities.get(net).unwrap_or(&empty);
+    let mut kinds: Vec<&'static str> = rows
+        .iter()
+        .map(|row| match row {
+            CellRow::Taps(taps) => {
+                let tie = on(&taps.net).is_empty() && taps.around.is_empty();
+                if tie || on(&taps.net).contains(&(Polarity::NMOS as i32)) {
+                    "ptap"
+                } else {
+                    "ntap"
+                }
+            }
+            CellRow::Transistors(row) => match row.names().find_map(|n| devices.get(n)) {
+                Some(m) if polarity(m) != Polarity::NMOS as i32 => "pmos",
+                _ => "nmos",
+            },
+        })
+        .collect();
+    for (k, row) in rows.iter().enumerate() {
+        if let CellRow::Taps(taps) = row
+            && !taps.around.is_empty()
+            && let Some(inner) = ring_row(rows, &taps.around)
+        {
+            kinds[k] = if kinds[inner] == "ptap" {
+                "ntap"
+            } else {
+                "ptap"
+            };
+        }
+    }
+    kinds
+}
+
+/// Each ring of `rows` by its name, its top tap row and its bottom, and the
+/// ring that it surrounds, "" for none, in the order of their top rows.
+fn ring_spans(rows: &[CellRow]) -> Vec<(&str, usize, usize, &str)> {
+    let mut at: InOrder<&str, Vec<usize>> = InOrder::default();
+    for (k, row) in rows.iter().enumerate() {
+        if let CellRow::Taps(taps) = row
+            && !taps.ring.is_empty()
+        {
+            at.setdefault(&taps.ring, Vec::new()).push(k);
+        }
+    }
+    at.0.iter()
+        .filter(|(_, taps)| taps.len() == 2)
+        .map(|(name, taps)| {
+            let around = match &rows[taps[0]] {
+                CellRow::Taps(t) => t.around.as_str(),
+                CellRow::Transistors(_) => "",
+            };
+            (*name, taps[0], taps[1], around)
+        })
+        .collect()
+}
+
+/// The rows' units, top down, each by its first row and its last
+/// (proposals/mosfet_classes.md, "Step 6 design", rule 1): each ring that
+/// no other ring surrounds, from its top tap row to its bottom, a ring
+/// around a ring with the ring that it surrounds; every other row alone.
+pub fn units(rows: &[CellRow]) -> Vec<(usize, usize)> {
+    let spans = ring_spans(rows);
+    let outermost: Vec<(usize, usize)> = spans
+        .iter()
+        .filter(|(_, top, bottom, _)| !spans.iter().any(|(_, t, b, _)| *t < *top && *bottom < *b))
+        .map(|(_, top, bottom, _)| (*top, *bottom))
+        .collect();
+    let mut found = Vec::new();
+    let mut k = 0;
+    while k < rows.len() {
+        match outermost.iter().find(|(top, _)| *top == k) {
+            Some(&(top, bottom)) => {
+                found.push((top, bottom));
+                k = bottom + 1;
+            }
+            None => {
+                found.push((k, k));
+                k += 1;
+            }
+        }
+    }
+    found
+}
+
+/// Each row's connected n-well, by an index from 0 in the order of their
+/// first rows, None for a row outside wells: a run of consecutive rows in
+/// wells, which each of `breaks` ends, and the two runs that hold the top
+/// and the bottom tap rows of a ring of a well's taps around a ring, whose
+/// annulus joins them, one (proposals/mosfet_classes.md, "Step 6 design").
+pub fn connected_wells(
+    rows: &[CellRow],
+    kinds: &[&str],
+    breaks: &BTreeSet<usize>,
+) -> Vec<Option<usize>> {
+    let mut run: Vec<Option<usize>> = vec![None; rows.len()];
+    let mut runs = 0;
+    for k in 0..rows.len() {
+        if !in_well(kinds[k]) {
+            continue;
+        }
+        run[k] = match k.checked_sub(1).and_then(|j| run[j]) {
+            Some(id) if !breaks.contains(&k) => Some(id),
+            _ => {
+                runs += 1;
+                Some(runs - 1)
+            }
+        };
+    }
+    // The runs that an annulus joins, by a union of their indices.
+    let mut parent: Vec<usize> = (0..runs).collect();
+    fn root(parent: &mut [usize], mut id: usize) -> usize {
+        while parent[id] != id {
+            parent[id] = parent[parent[id]];
+            id = parent[id];
+        }
+        id
+    }
+    for (_, top, bottom, around) in ring_spans(rows) {
+        if around.is_empty() || kinds[top] != "ntap" {
+            continue;
+        }
+        if let (Some(a), Some(b)) = (run[top], run[bottom]) {
+            let (a, b) = (root(&mut parent, a), root(&mut parent, b));
+            parent[a.max(b)] = a.min(b);
+        }
+    }
+    let mut renumbered: BTreeMap<usize, usize> = BTreeMap::new();
+    run.iter()
+        .map(|id| {
+            let id = root(&mut parent, (*id)?);
+            let next = renumbered.len();
+            Some(*renumbered.entry(id).or_insert(next))
+        })
+        .collect()
+}
+
+/// The markers of a MOSFET class's layout entry, sorted; none for a class
+/// that has no entry or whose entry names none.
+fn class_markers(tech: &Tech, device_class: &str) -> Vec<String> {
+    let mut markers = tech
+        .mos_class_layout(device_class)
+        .map(|entry| entry.markers.clone())
+        .unwrap_or_default();
+    markers.sort();
+    markers
+}
+
+/// The first device of the rows from `first` to `last` of `rows` that are
+/// rows of transistors, with its class.
+fn first_device<'a>(
+    rows: &'a [CellRow],
+    devices: &'a Devices,
+    first: usize,
+    last: usize,
+) -> Option<(&'a str, &'a str)> {
+    rows[first..=last].iter().find_map(|row| match row {
+        CellRow::Transistors(t) => t
+            .names()
+            .find_map(|n| Some((n.as_str(), devices.get(n)?.device_class.as_str()))),
+        CellRow::Taps(_) => None,
+    })
+}
+
+/// The MOSFET markers over each row of `rows`, sorted, top down, as rules 1
+/// to 4 of proposals/mosfet_classes.md's "Step 6 design" give them, for
+/// rows that the rows' checks pass: a unit of transistors stands under its
+/// class's markers; a tap row outside rings under those that the nearest
+/// units of transistors above it and below it both stand under, or under
+/// the one's where it has one, the nearest with a row in its own connected
+/// well for a well's tap row, the nearest in the frame for a substrate
+/// tap row; and every row of a unit under the unit's.
+pub fn row_markers(
+    tech: &Tech,
+    rows: &[CellRow],
+    devices: &Devices,
+    breaks: &BTreeSet<usize>,
+) -> Vec<Vec<String>> {
+    let kinds = kinds(rows, devices);
+    let wells = connected_wells(rows, &kinds, breaks);
+    let units = units(rows);
+    let of_unit: Vec<Option<Vec<String>>> = units
+        .iter()
+        .map(|&(first, last)| {
+            first_device(rows, devices, first, last).map(|(_, cls)| class_markers(tech, cls))
+        })
+        .collect();
+    let mut found = vec![Vec::new(); rows.len()];
+    for (u, &(first, last)) in units.iter().enumerate() {
+        let markers = match &of_unit[u] {
+            Some(markers) => markers.clone(),
+            None => {
+                let well = wells[first];
+                let reaches = |v: usize| {
+                    of_unit[v].is_some()
+                        && (well.is_none() || (units[v].0..=units[v].1).any(|j| wells[j] == well))
+                };
+                let above = (0..u).rev().find(|&v| reaches(v));
+                let below = (u + 1..units.len()).find(|&v| reaches(v));
+                match (above, below) {
+                    (Some(a), Some(b)) => {
+                        let (a, b) = (
+                            of_unit[a].as_ref().expect("a unit of transistors"),
+                            of_unit[b].as_ref().expect("a unit of transistors"),
+                        );
+                        a.iter().filter(|m| b.contains(m)).cloned().collect()
+                    }
+                    (Some(one), None) | (None, Some(one)) => {
+                        of_unit[one].clone().expect("a unit of transistors")
+                    }
+                    (None, None) => Vec::new(),
+                }
+            }
+        };
+        for row in found.iter_mut().take(last + 1).skip(first) {
+            row.clone_from(&markers);
+        }
+    }
+    found
+}
+
+/// The problems of the rows' classes within a frame
+/// (proposals/mosfet_classes.md, "Step 6 design"): a ring around no row of
+/// transistors, which leaves its columns no row to stand beside; a ring
+/// around rows of two classes, whose rows are one unit under one class's
+/// markers; and two units of transistors of one connected well under
+/// different markers with `own_wells`, which keep their PMOS in wells of
+/// their own, as the rows treat two bulk nets in one well (`bodies`).
+fn classes(
+    tech: &Tech,
+    rows: &[CellRow],
+    devices: &Devices,
+    kinds: &[&str],
+    breaks: &BTreeSet<usize>,
+) -> Vec<Problem> {
+    let mut problems = Vec::new();
+    for (name, top, bottom, around) in ring_spans(rows) {
+        if !around.is_empty() {
+            continue;
+        }
+        let mut seen: Option<(&str, &str)> = None;
+        for row in &rows[top + 1..bottom] {
+            let CellRow::Transistors(t) = row else {
+                continue;
+            };
+            for n in t.names() {
+                let Some(m) = devices.get(n) else { continue };
+                match seen {
+                    None => seen = Some((n, m.device_class.as_str())),
+                    Some((first, cls)) if cls != m.device_class => {
+                        problems.push(Problem::new(
+                            path(top),
+                            format!(
+                                "ring {} surrounds {first}, a {cls} device, and {n}, a {} device",
+                                quoted(name),
+                                m.device_class
+                            ),
+                            "a ring's rows are of one class: give each class a ring of its own, \
+                             or put one class's rows outside it",
+                        ));
+                        break;
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        if seen.is_none() {
+            problems.push(Problem::new(
+                path(top),
+                format!("ring {} surrounds no row of transistors", quoted(name)),
+                "a ring surrounds rows of transistors and their taps",
+            ));
+        }
+    }
+    if !problems.is_empty() {
+        return problems;
+    }
+    let wells = connected_wells(rows, kinds, breaks);
+    let own = |cls: &str| -> Vec<String> {
+        class_markers(tech, cls)
+            .into_iter()
+            .filter(|m| tech.mos_marker(m).is_some_and(|marker| marker.own_wells))
+            .collect()
+    };
+    let units = units(rows);
+    let mut first_of: BTreeMap<usize, (&str, &str)> = BTreeMap::new();
+    for &(first, last) in &units {
+        let Some((device, cls)) = first_device(rows, devices, first, last) else {
+            continue;
+        };
+        let held: BTreeSet<usize> = (first..=last).filter_map(|k| wells[k]).collect();
+        for well in held {
+            let Some(&(other, other_cls)) = first_of.get(&well) else {
+                first_of.insert(well, (device, cls));
+                continue;
+            };
+            let (a, b) = (own(other_cls), own(cls));
+            if a == b {
+                continue;
+            }
+            let differ: Vec<&str> = a
+                .iter()
+                .filter(|m| !b.contains(m))
+                .chain(b.iter().filter(|m| !a.contains(m)))
+                .map(String::as_str)
+                .collect();
+            let verb = if differ.len() == 1 { "keeps" } else { "keep" };
+            let row = (first..=last)
+                .find(|&k| matches!(rows[k], CellRow::Transistors(_)))
+                .unwrap_or(first);
+            problems.push(Problem::new(
+                path(row),
+                format!(
+                    "{other} is a {other_cls} device and {device} a {cls} device, whose rows \
+                     would share an n-well, and {} {verb} its PMOS in wells of their own",
+                    and(&differ)
+                ),
+                "put a row outside wells between them, an NMOS row or a substrate tap row, and \
+                 give each well its taps",
+            ));
+            return problems;
+        }
     }
     problems
 }

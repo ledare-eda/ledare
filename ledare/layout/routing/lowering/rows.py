@@ -139,6 +139,10 @@ class Row:
     rail: Contact | None
     contacts: tuple[Contact, ...]
     clearance: int
+    # The MOSFET markers over the row, in a frame whose rows stand under two
+    # sets of markers or more (placed.proto's `Row.markers`), carried for the
+    # messages' round trip alone.
+    markers: tuple[str, ...] = ()
 
     @property
     def obstacle(self) -> str:
@@ -202,6 +206,10 @@ class Rows:
     placed_channels: tuple[PlacedChannels, ...] = ()
     beyond: tuple[Apart, ...] = ()
     marker_bounds: tuple[Apart, ...] = ()
+    # Of a mixed frame's shapes that no row owns, the rows whose views each
+    # is read by (placed.proto's `Rows.viewed`), carried for the messages'
+    # round trip alone.
+    viewed: Mapping[Shape, tuple[str, ...]] = MappingProxyType({})
 
     @property
     def matched(self) -> frozenset[str]:

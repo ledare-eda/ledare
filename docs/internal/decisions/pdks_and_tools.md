@@ -218,6 +218,25 @@ a figure, which no frame placement maximises, are unchecked, with why.
 that nothing draws); has_check on the passives of the 5 V/6 V area without the
 fixtures that show Magic tells them apart.
 
+**A MOSFET marker gives a space outside it to n-wells only where it keeps its
+PMOS in wells of their own (`own_wells`), and a well's figures are the largest
+of its rows' views' (proposals/mosfet_classes.md, "Step 6 design").** `Tech`
+requires a marker's outside spaces to diffusion, taps and poly, and to n-wells
+where it has `own_wells`, refusing one without as "{pdk}'s MOSFET marker {m}
+keeps its PMOS in wells of their own (own_wells), so it must give a positive
+outside space for nwell". A marker without `own_wells`, as SKY130's low- and
+high-threshold markers would be, shares wells with `core`, and gives such a
+space only where its deck asks one; a well shared with a run's rows crosses its
+band. `Tech::under` puts a marker's figure in place of the base one, and `Tech`
+admits a marker's figure below the base, so wherever the rows take the larger of
+several views (two neighbouring rows, a connected well's rows, two facing shapes
+of two frames) they read each figure under each distinct view and take the
+largest, never the view under the union of the markers. lvtn.10, an LVTN inside
+an n-well 0.38 um within its edges, is a rule between a band and the well that
+holds it, which the format doesn't describe; the SKY130 step adds it with its
+reader before sky130A's descriptor names `lvtn`. *Rejected:* a space to n-wells
+required of every marker (SKY130's markers have none to give).
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
 generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by

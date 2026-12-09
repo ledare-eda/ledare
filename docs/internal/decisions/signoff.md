@@ -10683,6 +10683,27 @@ and SkyWater's practice is unknown).
 
 ## The source's distance to its taps
 
+**`finish`'s check of an n-well across a MOSFET marker's band decides it band by
+band: a marker with `own_wells` refuses every such well, and one without refuses
+only a well that holds nothing that the band covers, where it gives a space to
+n-wells (proposals/mosfet_classes.md, "Step 6 design").**
+`mos_markers::problems`' third check takes each connected component of a
+marker's bands that a connected n-well touches and isn't covered by. Under a
+marker with `own_wells` the well is refused there, as before; bands of one such
+marker are disjoint, so the two readings agree. Under one without, a well that
+covers diffusion or taps under that component, whole, crosses it legitimately,
+shared with rows outside the band's run, and passes there; one that covers none
+of them, though it may clip one, is refused, "nwell ... crosses MOSFET marker m
+at ... and holds none of the diffusion under it", though it may pass at another
+band of the marker; and where the marker gives no space to n-wells no well
+across its bands concerns it. Every well across a band is still recorded against
+the bands that it touches, so that the check of outside spaces excuses it from
+those alone. The descriptor requires a marker's space to n-wells only with
+`own_wells` (pdks_and_tools.md, "A MOSFET marker gives a space outside it to
+n-wells only where ..."). *Rejected:* asking whether the union of a marker's
+bands covers the well (a well that holds one run's diffusion under one band and
+clips another band, holding nothing there, would pass).
+
 **A source off its body stands no further from the nearest tap of its region
 than the rows stack a tap row beside its row: the check reads the block's own
 fingers whose source and drain are off their body, and holds each finger's
@@ -10720,59 +10741,66 @@ as:
   plan (`building::redrawn`), at its class's view (`Tech::of_class`, by its
   first device's class, as its frame was drawn; a tap row or a ring's column at
   the view under the MOSFET markers whose bands in its drawing cover it, and the
-  stacking's least distance at the row's), its groups, flips, marks, dummies and
-  butted taps, its regions drawn without a contact as the record lists them,
-  their heads placed by the rows' rule (rows.md, "A row draws the shared regions
-  that its plan names without a contact, ..."), every region contacted where it
-  lists none, turned as it stands, its heads on the nets that keep single cuts
-  one cut; and the tap, as the rows draw it where it stands in its cell: a tap
-  row that the cell records of the rows' tap rows (`TapRow`), of its length
-  (`mos::tap_row`), of its rows of contacts and its rail's height, as a block
-  may state a rail taller or a matched group's net ask one; a guard ring's
-  column, as the rows draw a ring's columns between its net's tap rows that the
-  cell records (`rings::recorded`); or a butted tap, as its transistor row draws
-  it from the plan that the cell records; a placed block's tap drawn again in
-  the block's own cell, held to its drawing there, and placed in the top's by
-  the block's placement. A butted tap of the source's own row stands where the
-  rows butt it, against the row's diffusion, its least none; one of another row,
-  a placed block's or across a passive row, stands as the rows stack its row,
-  and on from that row's diffusion edge as far as the row draws it. Turned so
-  that the tap stands above the row: across it where the tap stands beside the
-  source's region, beyond its end along it where it stands beside its end,
-  across it where it stands at a corner. Each row and tap so drawn again is held
-  to what the cell drew there: the row's diffusion, with every rectangle of
-  diffusion that the cell draws joined to it, along an edge alone too, so that
-  no diffusion drawn against the row escapes, its contacts within their bound,
-  and the tap's diffusion, exactly; and every other shape of either, on every
-  layer that the stacking reads, its poly, heads' pads, straps, rails and the
-  tap's contacts among them, within what the cell drew on its layer, as a shape
-  larger than the cell's could only raise the limit, and a smaller one errs
-  towards a finding, the safe side. Routing adds metal to the rows' and takes
-  none away, so the rows' metal lies within the cell's, as it does on every
-  block. The containment is of the cell's drawing on a layer as a whole, whoever
-  drew it, and so can't tell a rebuilt shape's metal from routing's: a rail
-  recorded taller than the rows drew it would pass where routing on its net
-  covers the extra, which only a corrupted record or a recording bug could make,
-  as the rows record what they draw and no builder records otherwise. Where a
-  row or a tap isn't so held, the check reports that it can't measure the cell,
-  naming the row or the tap (`RebuildError`), never a limit of another
-  geometry's; so too a held finger whose channel no recorded row holds, and a
-  nearest tap that no recorded row drew, which the check can't draw again: an
-  error that no decline lifts, so a block whose held source stands nearest such
-  a tap can't pass this guideline. On from the row's diffusion edge to the
-  source as far as the source stands within the row as drawn again, so that a
-  narrower finger's limit is as much further as its source is. The distance
-  alone is measured of the cell, diffusion to diffusion, which routing doesn't
-  draw. Every block's held sources on both PDKs stand at their least or beyond
-  it, those that the rows stack beside a tap row at exactly it, and every row
-  and tap that the check draws again is held to the cell's. A source further
-  than that falls short: a stated gap between the row and its taps, a routing
-  channel, another row or a passive row between them, or its nearest tap beyond
-  its row's end, whatever routing joins the row to the tap or widens the metal
-  of either. The finding is the device's, by its worst finger, with the distance
-  as its value, that source's least as its limit and their ratio, at the middle
-  of that source's diffusion where it has a tap, and of the device (`devices`)
-  also where it has none, so that the sign-off view shows it, declined in its
+  stacking's least distance at the row's; where the row's markers and the tap's
+  differ, as in a frame of two classes, the pair's own alone, each rule between
+  their shapes at the larger of the two views', the n-well's figures by the well
+  that the two alone would stand in, and each band that one stands under and the
+  other not by its marker's enclosures and spaces, two rows of one well keeping
+  no outside well's space between them, `rows::runs::pair_gap`, so that nothing
+  of a third row, of another cell or of where the bands stand ever widens the
+  allowance), its groups, flips, marks, dummies and butted taps, its regions
+  drawn without a contact as the record lists them, their heads placed by the
+  rows' rule (rows.md, "A row draws the shared regions that its plan names
+  without a contact, ..."), every region contacted where it lists none, turned
+  as it stands, its heads on the nets that keep single cuts one cut; and the
+  tap, as the rows draw it where it stands in its cell: a tap row that the cell
+  records of the rows' tap rows (`TapRow`), of its length (`mos::tap_row`), of
+  its rows of contacts and its rail's height, as a block may state a rail taller
+  or a matched group's net ask one; a guard ring's column, as the rows draw a
+  ring's columns between its net's tap rows that the cell records
+  (`rings::recorded`); or a butted tap, as its transistor row draws it from the
+  plan that the cell records; a placed block's tap drawn again in the block's
+  own cell, held to its drawing there, and placed in the top's by the block's
+  placement. A butted tap of the source's own row stands where the rows butt it,
+  against the row's diffusion, its least none; one of another row, a placed
+  block's or across a passive row, stands as the rows stack its row, and on from
+  that row's diffusion edge as far as the row draws it. Turned so that the tap
+  stands above the row: across it where the tap stands beside the source's
+  region, beyond its end along it where it stands beside its end, across it
+  where it stands at a corner. Each row and tap so drawn again is held to what
+  the cell drew there: the row's diffusion, with every rectangle of diffusion
+  that the cell draws joined to it, along an edge alone too, so that no
+  diffusion drawn against the row escapes, its contacts within their bound, and
+  the tap's diffusion, exactly; and every other shape of either, on every layer
+  that the stacking reads, its poly, heads' pads, straps, rails and the tap's
+  contacts among them, within what the cell drew on its layer, as a shape larger
+  than the cell's could only raise the limit, and a smaller one errs towards a
+  finding, the safe side. Routing adds metal to the rows' and takes none away,
+  so the rows' metal lies within the cell's, as it does on every block. The
+  containment is of the cell's drawing on a layer as a whole, whoever drew it,
+  and so can't tell a rebuilt shape's metal from routing's: a rail recorded
+  taller than the rows drew it would pass where routing on its net covers the
+  extra, which only a corrupted record or a recording bug could make, as the
+  rows record what they draw and no builder records otherwise. Where a row or a
+  tap isn't so held, the check reports that it can't measure the cell, naming
+  the row or the tap (`RebuildError`), never a limit of another geometry's; so
+  too a held finger whose channel no recorded row holds, and a nearest tap that
+  no recorded row drew, which the check can't draw again: an error that no
+  decline lifts, so a block whose held source stands nearest such a tap can't
+  pass this guideline. On from the row's diffusion edge to the source as far as
+  the source stands within the row as drawn again, so that a narrower finger's
+  limit is as much further as its source is. The distance alone is measured of
+  the cell, diffusion to diffusion, which routing doesn't draw. Every block's
+  held sources on both PDKs stand at their least or beyond it, those that the
+  rows stack beside a tap row at exactly it, and every row and tap that the
+  check draws again is held to the cell's. A source further than that falls
+  short: a stated gap between the row and its taps, a routing channel, another
+  row or a passive row between them, or its nearest tap beyond its row's end,
+  whatever routing joins the row to the tap or widens the metal of either. The
+  finding is the device's, by its worst finger, with the distance as its value,
+  that source's least as its limit and their ratio, at the middle of that
+  source's diffusion where it has a tap, and of the device (`devices`) also
+  where it has none, so that the sign-off view shows it, declined in its
   exceptions file (`guideline_decline`) with the block's reason. So the check
   holds what the rows can draw and the block chose, as the tap distance shares
   the rows' module of taps (layout/rows/taps/taps.rs): the tests' NMOS and PMOS,

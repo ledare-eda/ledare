@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    pass_gate.stk's two frames as one, with no gap stated: the core inverter, MP2 and MN2, above the
+    substrate's taps, and the transmission gate, MN1 and MP1, below them with its well's taps, under
+    a band of Dualgate that the core rows and the vss taps stand outside. en and enb run on columns
+    right of the rows, and vdd on one left of them.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vdd_col := column("vdd"),
+                a_pin := column("a", to = "top", pin = True),
+                left_end(vdd2, pmos2, nmos2, vss, nmos1, pmos1, vdd1),
+                right_end(vdd2, pmos2, nmos2, vss, nmos1, pmos1, vdd1),
+                enb_col := column("enb"),
+                en_pin := column("en", to = "top", pin = True),
+                y_pin := column("y", to = "bottom", pin = True),
+            ],
+            rows = [
+                vdd2 := rail("vdd", contacts(pmos2, "vdd"), vdd_col, pin = True),
+                pmos2 := row(
+                    "MP2",
+                    below = [t_enb_p := track(wire("enb", contacts(pmos2, "enb"), enb_col))],
+                    sd = "up",
+                ),
+                t_en_d := track(wire("en", gate(pmos2, "en"), gate(nmos2, "en"), en_pin)),
+                nmos2 := row(
+                    "MN2",
+                    below = [t_enb_n := track(wire("enb", contacts(nmos2, "enb"), enb_col))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(nmos2, "vss"), pin = True),
+                nmos1 := row(
+                    "MN1",
+                    above = [t_a_n := track(wire("a", a_pin, contacts(nmos1, "a")))],
+                    below = [t_y_n := track(wire("y", contacts(nmos1, "y"), y_pin))],
+                    sd = "up",
+                ),
+                t_en_g := track(wire("en", gate(nmos1, "en"), en_pin)),
+                t_enb_g := track(wire("enb", gate(pmos1, "enb"), enb_col)),
+                pmos1 := row(
+                    "MP1",
+                    above = [t_y_p := track(wire("y", contacts(pmos1, "y"), y_pin))],
+                    below = [t_a_p := track(wire("a", a_pin, contacts(pmos1, "a")))],
+                    sd = "down",
+                ),
+                vdd1 := rail("vdd", vdd_col),
+            ],
+        ),
+    ],
+)

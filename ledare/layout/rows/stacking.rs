@@ -832,7 +832,9 @@ pub fn native_offsets_abutting(
     pinned: &[bool],
     groups: &[Option<usize>],
 ) -> Result<(Vec<i64>, Vec<bool>)> {
-    let found = stacked(tech, least_rows, built, gaps, pinned, groups, true, true)?;
+    let found = stacked(
+        tech, least_rows, built, gaps, pinned, groups, true, true, None,
+    )?;
     Ok((found.offsets, found.abutted))
 }
 
@@ -860,6 +862,7 @@ fn stacked(
     groups: &[Option<usize>],
     passives: bool,
     windowed: bool,
+    mixed: Option<&Mixed<'_>>,
 ) -> Result<Stacking> {
     if gaps.len() as i128 != built.len() as i128 - 1 {
         return Err(Error::value(
@@ -952,7 +955,10 @@ fn stacked(
         let mut gap = gaps[i - 1];
         match (a, b) {
             (Stacked::Row(a), Stacked::Row(b)) => {
-                gap = gap.max(least_gap(tech, least_rows, a, b)?);
+                gap = gap.max(match mixed {
+                    Some(m) => m.least_gap(least_rows, i - 1, a, b)?,
+                    None => least_gap(tech, least_rows, a, b)?,
+                });
             }
             (Stacked::Cells(_), _) | (_, Stacked::Cells(_)) => {
                 let cells = cells_gap(
@@ -981,10 +987,16 @@ fn stacked(
             wide(offsets[offsets.len() - 1]) + wide(top(of(a))?) + wide(gap) - wide(bottom(of(b))?),
             "a row",
         )?;
+        // A bound between neighbours of a mixed frame, a band's or a well
+        // span's, is part of their gap.
+        if let Some(n) = mixed.and_then(|m| m.neighbours.get(i - 1).copied().flatten()) {
+            offset = offset.max(reached(wide(offsets[i - 1]) + wide(n), "a row")?);
+        }
         // A new well, apart from the last one below. (Wells on the same net
-        // may be nearer on some PDKs; the layer's space is for any two.)
+        // may be nearer on some PDKs; the layer's space is for any two.) A
+        // mixed frame gives that space whole, as a bound beyond a neighbour.
         let last = (0..i).rev().find(|&j| welled(&built[j]).is_some());
-        if let (Some(b), None, Some(j)) = (welled(b), welled(a), last) {
+        if let (None, Some(b), None, Some(j)) = (mixed, welled(b), welled(a), last) {
             let c = welled(&built[j]).expect("a row in a well");
             let top = offsets[j] + c.active.y1 + well_reach(tech, c)?;
             let bottom = top + tech.space("nwell", None)? + well_reach(tech, b)?;
@@ -1021,6 +1033,16 @@ fn stacked(
         {
             offset = place(least)?;
             beyond = true;
+        }
+        // A mixed frame's bounds beyond a neighbour, with `passives` alike.
+        if passives && let Some(m) = mixed {
+            for (bound, _) in m.beyond.iter().filter(|(b, _)| b.upper == i) {
+                let least = reached(wide(offsets[bound.lower]) + wide(bound.least), "a row")?;
+                if least > offset {
+                    offset = place(least)?;
+                    beyond = true;
+                }
+            }
         }
         reached(wide(offset) + wide(top(of(b))?), "a row's top")?;
         offsets.push(offset);
@@ -1509,7 +1531,7 @@ fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
 /// is given whole ([`passive_bounds`]), which the lowering keeps as a
 /// difference of the two rows' offsets, so that the gaps between them may
 /// trade and none is wider than a rule asks (decisions/routing.md, "A
-/// passive row's bound beyond its neighbour is the lowering's, ..."). Each
+/// bound beyond a row's neighbour is the lowering's, ..."). Each
 /// bound that those leasts don't hold is given, as the lowering's discovery
 /// holds the leasts alone; but where the gaps' floors after it, each gap's
 /// least with its stated least, or as placed where the layout pins it
@@ -1545,12 +1567,32 @@ pub fn least_apart(
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which
     // native_offsets refuses.
     let gaps = vec![0; built.len().saturating_sub(1)];
-    let found = stacked(tech, least_rows, built, &gaps, &[], groups, true, true)?;
+    let found = stacked(
+        tech,
+        least_rows,
+        built,
+        &gaps,
+        &[],
+        groups,
+        true,
+        true,
+        None,
+    )?;
     let apart = |offsets: &[i64]| offsets.windows(2).map(|w| w[1] - w[0]).collect();
     if !found.beyond {
         return Ok((apart(&found.offsets), Vec::new()));
     }
-    let alone = stacked(tech, least_rows, built, &gaps, &[], groups, false, true)?;
+    let alone = stacked(
+        tech,
+        least_rows,
+        built,
+        &gaps,
+        &[],
+        groups,
+        false,
+        true,
+        None,
+    )?;
     let leasts: Vec<i64> = apart(&alone.offsets);
     let as_placed: Vec<i64> = as_placed();
     // The rows as placed hold every least, which a rule folded into a gap
@@ -1672,6 +1714,206 @@ pub fn least_gap(tech: &Tech, least_rows: LeastRows, a: &mos::Row, b: &mos::Row)
     let active = active_gap(tech, a, b)? - (b.active.y0 - b.bottom) - (a.top - a.active.y1);
     let array = tap_array_gap(tech, Of::Row(a), Of::Row(b))?;
     Ok(rules.max(active).max(array))
+}
+
+/// What the stacking reads of a frame whose rows stand under two sets of
+/// MOSFET markers or more (proposals/mosfet_classes.md, "Step 6 design"),
+/// its rows those of transistors and taps alone, bottom up as the rows
+/// that it stacks: each row's view, under its markers; each row's connected
+/// n-well's views, none for a row outside wells, whose figures are each the
+/// largest that they give ([`well_enclosure`]); of each gap, bottom up, the
+/// bound between its two rows, a band's or a well span's, the least by
+/// which the upper row's offset stands above the lower's, where one is
+/// given; and the bounds beyond a neighbour, a band's, a well span's and
+/// two wells' apart, each with its reason, which [`least_mixed`] gives
+/// whole where the gaps' leasts don't hold them.
+#[derive(Clone, Default)]
+pub struct Mixed<'t> {
+    pub views: Vec<&'t Tech>,
+    pub wells: Vec<Vec<&'t Tech>>,
+    pub neighbours: Vec<Option<i64>>,
+    pub beyond: Vec<(Bound, String)>,
+    // Of each row, bottom up, how far its well's edge reaches past its
+    // diffusion down and up where an annulus draws it further than its
+    // well's enclosure (`outward`); none elsewhere.
+    pub outward: Vec<Outward>,
+}
+
+/// How far a row's well's edge reaches past its diffusion, down and up,
+/// where a ring around a ring's annulus grows it past its well's enclosure
+/// to the n-well's least width (`annulus`): its outer tap rows'.
+pub type Outward = (Option<i64>, Option<i64>);
+
+/// A ring around a ring's annulus's reach past one of its outer tap rows,
+/// `height` tall, outwards, at `enclosure`, the annulus's enclosure of its
+/// taps, and the n-well's least width `least`, as [`annulus`] draws it.
+pub fn annulus_reach(enclosure: i64, least: i64, height: i64) -> i64 {
+    enclosure.max(least - enclosure - height)
+}
+
+impl Mixed<'_> {
+    /// The least gap between the envelopes of rows `lower` and `lower + 1`,
+    /// `a` and `b` above it ([`least_gap`] of a mixed frame): each figure
+    /// of a rule between their shapes the larger of the two rows' views';
+    /// a row's implant's reach past its diffusion its own; and a well's
+    /// edge, past the diffusion of the row in it, by its connected well's
+    /// enclosure, the n-well's space to the other row's diffusion the
+    /// larger of that well's figures and the other row's view.
+    pub fn least_gap(
+        &self,
+        least_rows: LeastRows,
+        lower: usize,
+        a: &mos::Row,
+        b: &mos::Row,
+    ) -> Result<i64> {
+        let (va, vb) = (self.views[lower], self.views[lower + 1]);
+        let between = |tech: &Tech, la: &str, lb: &str| space_between(tech, least_rows, la, lb);
+        let rules = rules_gap(va, &a.shapes, a.top, &b.shapes, b.bottom, &between)?.max(rules_gap(
+            vb, &a.shapes, a.top, &b.shapes, b.bottom, &between,
+        )?);
+        let active =
+            self.active_gap(lower, a, b)? - (b.active.y0 - b.bottom) - (a.top - a.active.y1);
+        let array = tap_array_gap(va, Of::Row(a), Of::Row(b))?;
+        Ok(rules.max(active).max(array))
+    }
+
+    /// [`active_gap`] of rows `lower` and `lower + 1`, `a` and `b` above it,
+    /// as [`Mixed::least_gap`] reads their views and their wells.
+    fn active_gap(&self, lower: usize, a: &mos::Row, b: &mos::Row) -> Result<i64> {
+        let (va, vb) = (self.views[lower], self.views[lower + 1]);
+        let (la, lb) = (active_layer(&a.kind), active_layer(&b.kind));
+        let mut need = 0;
+        if implant_of(&a.kind) != implant_of(&b.kind) {
+            need = need.max(implant_reach(va, a)?.1 + implant_reach(vb, b)?.0);
+        }
+        if in_well(&a.kind) != in_well(&b.kind) {
+            // The well's edge facing the other row: an annulus's as drawn,
+            // where it grows past the well's enclosure.
+            let (inside, well, outside, other, grown) = if in_well(&a.kind) {
+                let up = self.outward.get(lower).and_then(|o| o.1);
+                (la, &self.wells[lower], lb, vb, up)
+            } else {
+                let down = self.outward.get(lower + 1).and_then(|o| o.0);
+                (lb, &self.wells[lower + 1], la, va, down)
+            };
+            let space = well_space_to(well, outside)?.max(other.space("nwell", Some(outside))?);
+            let edge = well_enclosure(well, inside)?.max(grown.unwrap_or(i64::MIN));
+            need = need.max(edge + space);
+        }
+        let clearance = va.pdk().layout.mos.poly_contact_to_pplus_nm;
+        if clearance != 0 {
+            for (row, other, view, above) in [(a, b, vb, true), (b, a, va, false)] {
+                if implant_of(&other.kind) != "pplus" {
+                    continue;
+                }
+                let enclosure = view.enclosure("pplus", active_layer(&other.kind))?.sides;
+                for contact in poly_contacts(row) {
+                    let reach = if above {
+                        contact.y1 - row.active.y1
+                    } else {
+                        row.active.y0 - contact.y0
+                    };
+                    need = need.max(reach + clearance + enclosure);
+                }
+            }
+        }
+        Ok(need)
+    }
+
+    /// How far the well of the row at `index` reaches past its diffusion:
+    /// its connected well's enclosure of it ([`Reach`]).
+    pub fn reach(&self, index: usize, row: &mos::Row) -> Result<i64> {
+        well_enclosure(&self.wells[index], active_layer(&row.kind))
+    }
+}
+
+/// A connected n-well's enclosure of `layer`, the largest that the views
+/// of its rows, `views`, give: none of an empty list.
+pub fn well_enclosure(views: &[&Tech], layer: &str) -> Result<i64> {
+    let mut found = 0;
+    for view in views {
+        found = found.max(view.enclosure("nwell", layer)?.sides);
+    }
+    Ok(found)
+}
+
+/// A connected n-well's space to `layer` outside it, the largest that the
+/// views of its rows, `views`, give.
+pub fn well_space_to(views: &[&Tech], layer: &str) -> Result<i64> {
+    let mut found = 0;
+    for view in views {
+        found = found.max(view.space("nwell", Some(layer))?);
+    }
+    Ok(found)
+}
+
+/// A connected n-well's space from another n-well, the largest that the
+/// views of its rows, `views`, give.
+pub fn well_space(views: &[&Tech]) -> Result<i64> {
+    let mut found = 0;
+    for view in views {
+        found = found.max(view.space("nwell", None)?);
+    }
+    Ok(found)
+}
+
+/// A mixed frame's rows' offsets, stacked as [`native_offsets`] stacks
+/// them, `gaps` between their envelopes, each bound of `mixed` between
+/// neighbours part of their gap and each beyond a neighbour raising its
+/// upper row where it places it.
+pub fn native_offsets_mixed(
+    tech: &Tech,
+    least_rows: LeastRows,
+    built: &[Stacked],
+    gaps: &[i64],
+    mixed: &Mixed<'_>,
+) -> Result<Vec<i64>> {
+    Ok(stacked(
+        tech,
+        least_rows,
+        built,
+        gaps,
+        &[],
+        &[],
+        true,
+        true,
+        Some(mixed),
+    )?
+    .offsets)
+}
+
+/// A mixed frame's gaps' leasts, bottom up, and of `mixed`'s bounds beyond
+/// a neighbour, by their indices, those given whole (proposals/
+/// mosfet_classes.md, "Step 6 design"): the rows stacked with no gap
+/// stated, each bound between neighbours part of their gap and none beyond
+/// a neighbour raising a row, whatever the gaps stated, a function of the
+/// rows alone, as `least_measured`'s key has it; and every bound beyond a
+/// neighbour whose two rows those leasts stand nearer than it asks. None
+/// of `least_apart`'s shortcuts for a passive row's bounds is taken.
+pub fn least_mixed(
+    tech: &Tech,
+    least_rows: LeastRows,
+    built: &[Stacked],
+    mixed: &Mixed<'_>,
+) -> Result<(Vec<i64>, Vec<usize>)> {
+    let gaps = vec![0; built.len().saturating_sub(1)];
+    let alone = stacked(
+        tech,
+        least_rows,
+        built,
+        &gaps,
+        &[],
+        &[],
+        false,
+        true,
+        Some(mixed),
+    )?;
+    let leasts: Vec<i64> = alone.offsets.windows(2).map(|w| w[1] - w[0]).collect();
+    let given = (mixed.beyond.iter().enumerate())
+        .filter(|(_, (b, _))| alone.offsets[b.upper] - alone.offsets[b.lower] < b.least)
+        .map(|(k, _)| k)
+        .collect();
+    Ok((leasts, given))
 }
 
 /// The highest (or lowest) edge of each layer's shapes, in the order of
@@ -2520,6 +2762,30 @@ pub fn edged(
     columns: &[RingColumns],
     seconds: &[Second],
 ) -> Result<Vec<Edged>> {
+    let enclosure = tech.enclosure("nwell", "tap")?.sides;
+    edged_by(
+        tech,
+        placed,
+        columns,
+        seconds,
+        &|_, r| well_reach(tech, r),
+        &|_| Ok(enclosure),
+    )
+}
+
+/// [`edged`] of a mixed frame (proposals/mosfet_classes.md, "Step 6
+/// design"): each row's well reaching past its diffusion by `reach`, and
+/// each ring around a ring's well, its annulus or the inner ring's well
+/// that it stops, enclosing that ring's taps by `annulus`, its connected
+/// well's figure, by the ring's index.
+pub fn edged_by(
+    tech: &Tech,
+    placed: &[Stacked],
+    columns: &[RingColumns],
+    seconds: &[Second],
+    reach: &Reach<'_>,
+    annulus: &dyn Fn(usize) -> Result<i64>,
+) -> Result<Vec<Edged>> {
     let rows = rows_of(placed);
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -2533,8 +2799,8 @@ pub fn edged(
     for (k, ring) in columns.iter().enumerate() {
         implants = columned(tech, implants, ring, k)?;
     }
-    let wells = wells(tech, placed)?;
-    implants.extend(self::seconds(tech, wells, seconds)?);
+    let wells = wells_by(placed, reach)?;
+    implants.extend(self::seconds(tech, wells, seconds, annulus)?);
     Ok(implants)
 }
 
@@ -2543,6 +2809,16 @@ pub fn edged(
 /// from edge to edge of the rows of transistors and taps, a passive row
 /// ending its run.
 pub fn wells(tech: &Tech, placed: &[Stacked]) -> Result<Vec<Edged>> {
+    wells_by(placed, &|_, r| well_reach(tech, r))
+}
+
+/// How far a well reaches past the diffusion of the row at an index among
+/// those placed: [`well_reach`] of one view, or in a mixed frame the
+/// enclosure that its connected well's figures ask ([`well_enclosure`]).
+pub type Reach<'a> = dyn Fn(usize, &mos::Row) -> Result<i64> + 'a;
+
+/// [`wells`], each row's well reaching past its diffusion by `reach`.
+pub fn wells_by(placed: &[Stacked], reach: &Reach<'_>) -> Result<Vec<Edged>> {
     let rows = rows_of(placed);
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -2551,14 +2827,14 @@ pub fn wells(tech: &Tech, placed: &[Stacked]) -> Result<Vec<Edged>> {
     let right = most(rows.iter().map(|(_, r)| r.extent().x1))?;
     // Python's `max(..., default=0)`: 0 for none, else the most.
     let mut enclosure: Option<i64> = None;
-    for (_, r) in rows.iter().filter(|(_, r)| in_well(&r.kind)) {
-        let reach = well_reach(tech, r)?;
+    for (i, r) in rows.iter().filter(|(_, r)| in_well(&r.kind)) {
+        let reach = reach(*i, r)?;
         enclosure = Some(enclosure.map_or(reach, |e| e.max(reach)));
     }
     let enclosure = enclosure.unwrap_or(0);
     let mut found = Vec::new();
     for segment in segments(placed) {
-        for (bottom, top, low, high) in well_spans(tech, &segment)? {
+        for (bottom, top, low, high) in well_spans_by(&segment, reach)? {
             let well = Shape::new(
                 "nwell",
                 Rect::checked(left - enclosure, bottom, right + enclosure, top)?,
@@ -2606,12 +2882,17 @@ fn segments(placed: &[Stacked]) -> Vec<Segment<'_>> {
 
 /// `wells` with the wells of the rings around rings, `seconds`, each with
 /// its edges.
-fn seconds(tech: &Tech, wells: Vec<Edged>, seconds: &[Second]) -> Result<Vec<Edged>> {
+fn seconds(
+    tech: &Tech,
+    wells: Vec<Edged>,
+    seconds: &[Second],
+    enclosure_of: &dyn Fn(usize) -> Result<i64>,
+) -> Result<Vec<Edged>> {
     let mut out = wells;
-    let enclosure = tech.enclosure("nwell", "tap")?.sides;
     for (k, second) in seconds.iter().enumerate() {
+        let enclosure = enclosure_of(k)?;
         if second.kind == "ntap" {
-            out.extend(annulus(tech, second, k)?);
+            out.extend(annulus(tech, second, k, enclosure)?);
             continue;
         }
         // The well inside stops its enclosure past the ring's columns, which
@@ -2640,16 +2921,15 @@ fn seconds(tech: &Tech, wells: Vec<Edged>, seconds: &[Second]) -> Result<Vec<Edg
 /// given), an annulus: its sides over the columns and the tap rows, each
 /// its tap grown by the well's enclosure, outwards to the least width, each
 /// edge by the tap row that it stands from.
-fn annulus(tech: &Tech, second: &Second, k: usize) -> Result<Vec<Edged>> {
-    let enclosure = tech.enclosure("nwell", "tap")?.sides;
+fn annulus(tech: &Tech, second: &Second, k: usize, enclosure: i64) -> Result<Vec<Edged>> {
     let least = tech.width("nwell")?;
     let (left, right) = second.columns;
     let (low, high) = (Setter::Second(k, 0), Setter::Second(k, 1));
     let (bottom, top) = (second.taps.0.active, second.taps.1.active);
     let x0 = (left.x0 - enclosure).min(left.x1 + enclosure - least);
     let x1 = (right.x1 + enclosure).max(right.x0 - enclosure + least);
-    let y0 = (bottom.y0 - enclosure).min(bottom.y1 + enclosure - least);
-    let y1 = (top.y1 + enclosure).max(top.y0 - enclosure + least);
+    let y0 = bottom.y0 - annulus_reach(enclosure, least, bottom.y1 - bottom.y0);
+    let y1 = top.y1 + annulus_reach(enclosure, least, top.y1 - top.y0);
     let edge = |row: Setter, y: i64| Edge { row, y };
     let sides = (edge(low, y0), edge(high, y1));
     let well = |x0: i64, y0: i64, x1: i64, y1: i64| -> Result<Shape> {
@@ -2953,19 +3233,19 @@ fn well_reach(tech: &Tech, row: &mos::Row) -> Result<i64> {
 /// The well of each run of `rows` in one, as far as its first and last
 /// rows' enclosures of their diffusion reach, and those rows, by their
 /// indices among those placed.
-fn well_spans(tech: &Tech, rows: &Segment<'_>) -> Result<Vec<(i64, i64, usize, usize)>> {
+fn well_spans_by(rows: &Segment<'_>, reach: &Reach<'_>) -> Result<Vec<(i64, i64, usize, usize)>> {
     let mut spans: Vec<(i64, i64, usize, usize)> = Vec::new();
     let mut previous = false;
     for (at, row) in rows {
         let inside = in_well(&row.kind);
         if inside {
-            let top = row.active.y1 + well_reach(tech, row)?;
+            let top = row.active.y1 + reach(*at, row)?;
             if previous {
                 let last = spans.last_mut().expect("a span");
                 last.1 = top;
                 last.3 = *at;
             } else {
-                spans.push((row.active.y0 - well_reach(tech, row)?, top, *at, *at));
+                spans.push((row.active.y0 - reach(*at, row)?, top, *at, *at));
             }
         }
         previous = inside;

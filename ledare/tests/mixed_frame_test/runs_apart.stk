@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Thick, core, thick NMOS in one frame between two rails of the substrate's taps, with no gap
+    stated: two Dualgate bands, one over each thick row and its rail, at least DV.2's 0.44 um apart,
+    the core row DV.3's 0.24 um from each or more.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_col := column("vss"),
+                left_end(top, nmos1, nmos2, nmos3, bottom),
+                right_end(top, nmos1, nmos2, nmos3, bottom),
+            ],
+            rows = [
+                top := rail("vss", contacts(nmos1, "vss"), vss_col, pin = True),
+                nmos1 := row(
+                    "MN1",
+                    below = [
+                        t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "right", pin = True)),
+                    ],
+                    sd = "up",
+                ),
+                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "left", pin = True)),
+                t_a2 := track(wire("a2", gate(nmos2, "a2"), to = "left", pin = True)),
+                nmos2 := row(
+                    "MN2",
+                    below = [
+                        t_y2 := track(wire("y2", contacts(nmos2, "y2"), to = "right", pin = True)),
+                        t_s2 := track(wire("vss", vss_col, contacts(nmos2, "vss"))),
+                    ],
+                    sd = "down",
+                ),
+                t_a3 := track(wire("a3", gate(nmos3, "a3"), to = "left", pin = True)),
+                nmos3 := row(
+                    "MN3",
+                    above = [
+                        t_y3 := track(wire("y3", contacts(nmos3, "y3"), to = "right", pin = True)),
+                    ],
+                    sd = "down",
+                ),
+                bottom := rail("vss", contacts(nmos3, "vss"), vss_col),
+            ],
+        ),
+    ],
+)

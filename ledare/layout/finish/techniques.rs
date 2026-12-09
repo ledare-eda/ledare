@@ -623,15 +623,17 @@ const KEEP: &str = ".";
 /// the rows as `undummied` names them.
 ///
 /// `figures` gives a diffusion end's length past its gate and poly's space to
-/// diffusion, read where the Python read them, once the rows' bands are found,
-/// and what they refuse is refused.
+/// diffusion of a row whose first device is of the class that it is given,
+/// read once the rows' bands are found, each row by its own class's, as a
+/// frame may hold rows of several (proposals/mosfet_classes.md, "Step 6
+/// design"); what they refuse is refused.
 pub fn unmarked_sharing<E>(
     shapes: &[Shape<'_>],
     rows: &Rect,
     cells: &[Row<'_>],
     devices: &[(String, Mosfet)],
     naming: Naming<'_>,
-    figures: impl FnOnce() -> Result<(i64, i64), E>,
+    mut figures: impl FnMut(&str) -> Result<(i64, i64), E>,
     words: &mut Words<'_, E>,
 ) -> Result<Vec<String>, Refusal<E>> {
     let devices = by_name(devices);
@@ -651,7 +653,13 @@ pub fn unmarked_sharing<E>(
             *places.entry(name).or_insert(0) += 1;
         }
     }
-    let (end, space) = figures().map_err(Refusal::Raised)?;
+    // Read once the bands are found, of the first row's class, as before a
+    // frame held rows of several classes, so that what they refuse is
+    // refused whether or not a row's devices are found.
+    let first = (stated.iter())
+        .find_map(|(_, _, t)| t.left.first().and_then(|n| device(&devices, n)))
+        .map_or("", |m| m.device_class.as_str());
+    figures(first).map_err(Refusal::Raised)?;
     let mut problems = Vec::new();
     for (k, _, transistors) in stated {
         let band = band(rows, &found, k)?;
@@ -665,6 +673,7 @@ pub fn unmarked_sharing<E>(
         else {
             continue;
         };
+        let (end, space) = figures(&mosfets[0].device_class).map_err(Refusal::Raised)?;
         let counts: Vec<i128> = (names.iter().zip(&mosfets))
             .map(|(n, m)| {
                 let placed = places.get(n).copied().unwrap_or(1);

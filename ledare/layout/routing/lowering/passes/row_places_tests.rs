@@ -2016,6 +2016,7 @@ fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
         least: Vec::new(),
         beyond: Vec::new(),
         marker_bounds: Vec::new(),
+        viewed: Ordered::default(),
         stated: Vec::new(),
         frame_gaps: vec![Gap::AtLeast(0)],
         align: Some(placed::Align::Bottom),
@@ -2039,6 +2040,7 @@ fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
             rail: None,
             contacts: Vec::new(),
             clearance: 0,
+            markers: Vec::new(),
         });
         let markers = (moved.iter()).filter_map(|(s, g)| g.map(|g| (s.layer.clone(), s.rect, g)));
         match placed.frames.iter_mut().find(|f| f.name == *frame) {
@@ -2357,6 +2359,7 @@ fn two_shape_frames(
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
             lowered_rows::Row {
                 name: "r1".into(),
@@ -2366,6 +2369,7 @@ fn two_shape_frames(
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
         ],
         frames: vec![
@@ -2404,6 +2408,7 @@ fn two_shape_frames(
         least: Vec::new(),
         beyond: Vec::new(),
         marker_bounds: Vec::new(),
+        viewed: Ordered::default(),
         stated: Vec::new(),
         frame_gaps: vec![Gap::AtLeast(0)],
         align: Some(placed::Align::Bottom),
@@ -2566,6 +2571,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
             lowered_rows::Row {
                 name: "bot".into(),
@@ -2575,6 +2581,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             },
         ];
         let mut frames = Vec::new();
@@ -2590,6 +2597,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
                 rail: None,
                 contacts: Vec::new(),
                 clearance: 0,
+                markers: Vec::new(),
             });
             frames.push(lowered_rows::Frame {
                 name: "f0".into(),
@@ -2642,6 +2650,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
             least: vec![1000],
             beyond: Vec::new(),
             marker_bounds,
+            viewed: Ordered::default(),
             stated: vec![Gap::AtLeast(0)],
             frame_gaps,
             align,
@@ -2679,5 +2688,259 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
             1000,
             "framed={framed}: without marker_bounds, solve narrows past it to ordinary floor (1000 nm)"
         );
+    }
+}
+
+/// A mixed frame's thick, core and thick rows, t2 over core over t1, as
+/// its request gives them (proposals/mosfet_classes.md, "Step 6 design"):
+/// each row 100 nm tall, its offset its envelope's bottom; each gap's least
+/// 200 nm between the offsets, the neighbours' own rules, whatever the gaps
+/// stated; and the two bands' space, 450 nm between t1's and t2's offsets,
+/// which those leasts don't hold, given whole in `beyond`. Placed `upper`
+/// and `lower` apart between the offsets, each gap stated as `stated`.
+fn mixed_rows(
+    upper: i64,
+    lower: i64,
+    stated: [placed_rust_proto::ledare::rows::Gap; 2],
+) -> placed_rust_proto::ledare::rows::Rows {
+    let row = |name: &str, y0: i64| placed_rust_proto::ledare::rows::Row {
+        name: name.into(),
+        offset: y0,
+        envelope: buffa::MessageField::some(rect(-500, y0, 500, y0 + 100)),
+        ..Default::default()
+    };
+    placed_rust_proto::ledare::rows::Rows {
+        rows: vec![row("t2", upper + lower), row("core", lower), row("t1", 0)],
+        least: vec![200, 200],
+        stated: stated.to_vec(),
+        beyond: vec![placed_rust_proto::ledare::rows::Apart {
+            lower: "t1".into(),
+            upper: "t2".into(),
+            least: 450,
+            reason: "dualgate's bands' space".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_mixed_frames_bound_beyond_a_neighbour_lets_its_gaps_trade() {
+    let free = || [gap(0, true), gap(0, true)];
+    // Free gaps across the bound are floored at their leasts, not as
+    // placed, so that they trade; as placed, 250 and 200 between the
+    // offsets, they hold the bound.
+    let given = mixed_rows(250, 200, free());
+    let placed = messages::rows_messages::rows_of_message(&given).expect("rows");
+    assert_eq!(placed.bounded(), [true, true]);
+    assert_eq!(placed.floors(), [200, 200]);
+    // Gaps pinned at 250 and 200, or at 200 and 250, each hold the bound
+    // and their leasts, and the lowering accepts either, the upper of the
+    // second below what a least that folded the bound into it would be.
+    for (upper, lower) in [(250, 200), (200, 250)] {
+        let pinned = mixed_rows(
+            upper,
+            lower,
+            [gap(upper - 100, false), gap(lower - 100, false)],
+        );
+        assert!(
+            placed_constraints(pinned, &[], false).is_ok(),
+            "pinned at {upper} and {lower}"
+        );
+    }
+    // The gap below the core row stated at least 300 between the offsets
+    // (200 nm between the envelopes), which holds the bound with the upper
+    // gap at its least: the decision stands the upper gap at its least.
+    assert_eq!(
+        bounded_gaps(
+            mixed_rows(200, 300, [gap(0, true), gap(200, true)]),
+            &[],
+            false
+        ),
+        [100, 200]
+    );
+    // Asked to narrow the lower gap, the solve trades it against the upper
+    // one and stops where the bound holds: 450 between the thick rows.
+    let narrowed = weighed_gaps(
+        mixed_rows(200, 250, free()),
+        &[],
+        false,
+        &[("$row.core", 1)],
+    );
+    assert_eq!(narrowed, [250 - 100, 200 - 100]);
+    // Left out of the request, the bound holds nothing: the gaps stand as
+    // placed, which no longer trade, and the relations hold no 450.
+    let mut unbounded = mixed_rows(200, 250, free());
+    unbounded.beyond.clear();
+    assert_eq!(
+        weighed_gaps(unbounded.clone(), &[], false, &[("$row.core", 1)]),
+        [200 - 100, 250 - 100]
+    );
+    // (The relations' text quotes the reason, its apostrophes escaped.)
+    assert!(placed_text(mixed_rows(200, 250, free()), &[], false).contains("dualgate"));
+    assert!(!placed_text(unbounded, &[], false).contains("dualgate"));
+}
+
+/// Two frames side by side, each of rows of diffusion, every row of the
+/// left one under `left_markers` and the right one's under mark_s, on
+/// gf180mcuD with a marker `mark_s` whose diffusion's space, 200 nm, is
+/// below the base's (proposals/mosfet_classes.md, "Step 6 design"), and
+/// metal on the left frame's first row; the left frame's shapes end
+/// `from_end` nm short of 64 bits.
+fn marked_frames(left_markers: [&[&str]; 2], from_end: i64) -> (Tech, Rows) {
+    use placed_rust_proto::ledare::rows as placed;
+    let mut pdk = request_testing::descriptor("gf180mcuD");
+    let mut class_s = pdk
+        .device_classes
+        .iter()
+        .find(|c| c.name == "core")
+        .expect("core")
+        .clone();
+    class_s.name = "class_s".into();
+    pdk.device_classes.push(class_s);
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(pdk_rust_proto::ledare::Layer {
+        name: "mark_s".into(),
+        gds: buffa::MessageField::some(pdk_rust_proto::ledare::GdsLayer {
+            layer: 232,
+            datatype: 0,
+            ..Default::default()
+        }),
+        min_width_nm: 400,
+        min_space_nm: 400,
+        ..Default::default()
+    });
+    layout.mos_markers.push(pdk_rust_proto::ledare::MosMarker {
+        layer: "mark_s".into(),
+        diffusion_enclosure_nm: 200,
+        poly_enclosure_nm: 200,
+        layers: vec![pdk_rust_proto::ledare::MarkerLayer {
+            name: "diff".into(),
+            min_space_nm: 200,
+            ..Default::default()
+        }],
+        outside: ["diff", "tap", "poly"]
+            .iter()
+            .map(|l| pdk_rust_proto::ledare::MarkerSpace {
+                layer: (*l).into(),
+                space_nm: 200,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    layout
+        .mos_classes
+        .push(pdk_rust_proto::ledare::MosClassLayout {
+            device_class: "class_s".into(),
+            markers: vec!["mark_s".into()],
+            ..Default::default()
+        });
+    let tech = Tech::new(pdk).expect("the rules");
+    let mut given = placed::Rows::default();
+    let x1 = MOST - from_end;
+    // Each frame: its name, its two rows by name and markers, and its
+    // shapes' span across.
+    type Frame<'a> = (&'a str, [(&'a str, &'a [&'a str]); 2], i64, i64);
+    let frames: [Frame<'_>; 2] = [
+        (
+            "left",
+            [("la", left_markers[0]), ("lb", left_markers[1])],
+            x1 - 300,
+            x1,
+        ),
+        (
+            "right",
+            [("ra", &["mark_s"]), ("rb", &["mark_s"])],
+            1000,
+            1300,
+        ),
+    ];
+    for (frame, rows, x0, x1) in frames {
+        let mut shapes = Vec::new();
+        let mut names = Vec::new();
+        for (k, (row, markers)) in rows.iter().enumerate() {
+            let y0 = 1000 * i64::try_from(k).expect("two rows");
+            let envelope = rect(x0, y0, x1, y0 + 500);
+            given.rows.push(placed::Row {
+                name: (*row).into(),
+                frame: frame.into(),
+                offset: y0,
+                envelope: buffa::MessageField::some(envelope.clone()),
+                markers: markers.iter().map(|m| (*m).to_string()).collect(),
+                ..Default::default()
+            });
+            let s = cell_rust_proto::ledare::Shape {
+                layer: "diff".into(),
+                net: format!("{row}_d"),
+                rect: buffa::MessageField::some(envelope),
+                ..Default::default()
+            };
+            given.owners.push(placed::Owner {
+                shape: i32::try_from(given.shapes.len()).expect("a few shapes"),
+                row: (*row).into(),
+                ..Default::default()
+            });
+            given.shapes.push(s.clone());
+            shapes.push(s);
+            // The left frame's first row's metal, which no marker's figure
+            // changes, read by the base view.
+            if frame == "left" && k == 0 {
+                let metal = cell_rust_proto::ledare::Shape {
+                    layer: "m1".into(),
+                    net: format!("{row}_m"),
+                    rect: buffa::MessageField::some(rect(x0 - 600, y0, x0 - 300, y0 + 230)),
+                    ..Default::default()
+                };
+                given.owners.push(placed::Owner {
+                    shape: i32::try_from(given.shapes.len()).expect("a few shapes"),
+                    row: (*row).into(),
+                    ..Default::default()
+                });
+                given.shapes.push(metal.clone());
+                shapes.push(metal);
+            }
+            names.push((*row).to_string());
+        }
+        let envelope = rect(x0, 0, x1, 1500);
+        given.frames.push(placed::Frame {
+            name: frame.into(),
+            rows: names,
+            offset: x0,
+            envelope: buffa::MessageField::some(envelope.clone()),
+            extent: buffa::MessageField::some(envelope),
+            shapes,
+            ..Default::default()
+        });
+    }
+    given.frame_gaps.push(gap(0, true));
+    given.align.get_or_insert_default().align = Some(placed::__buffa::oneof::align::Align::Side(
+        placed::align::Side::TOP.into(),
+    ));
+    let rows = messages::rows_messages::rows_of_message(&given).expect("rows");
+    (tech, rows)
+}
+
+#[test]
+fn the_guard_reaches_by_every_view_of_a_mixed_frames_shapes() {
+    // The left frame's diffusion ends 270 nm short of 64 bits: mark_s's
+    // 200 nm and the metal's own 255 nm stay within them, the base's 280 nm
+    // for diffusion passes them. A frame of
+    // mark_s's rows alone reaches by mark_s's figure and passes, its metal,
+    // read by the base view, taking no diffusion's figure into the reach; a
+    // mixed frame, a row of it under no marker, reaches by the base's too
+    // and is refused, as `facing` would overflow on its core shape.
+    let base = Tech::new(request_testing::descriptor("gf180mcuD"))
+        .expect("the rules")
+        .space("diff", None)
+        .expect("diffusion's space");
+    assert!(base > 270, "{base}");
+    for (markers, refused) in [
+        ([&["mark_s"][..], &["mark_s"][..]], false),
+        ([&["mark_s"][..], &[][..]], true),
+    ] {
+        let (tech, placed) = marked_frames(markers, 270);
+        let found = within_reach(&tech, &placed, &placed.frames[0], &placed.frames[1], 0, WHY);
+        assert_eq!(refusal(found).is_some(), refused, "{markers:?}");
     }
 }

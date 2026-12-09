@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A thick-oxide differential pair above the substrate's taps and a core one below them, in one
+    frame whose rows mirror each pair about the frame's own axis (`|`), its wiring under `mirror_x`,
+    each pair 100 um below the rail above it, with no other gap stated: a mirrored block, its fill
+    mirrored about the axis inside the thick pair's Dualgate band and outside it, beside the core
+    pair; the fill keeps DCF.6d's and DPF.6d's distances from the band's edge, from either side.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair1, vss, pair2, bottom),
+                vss_l := column("vss"),
+                inp1_pin := column("inp1", to = "top", pin = "top"),
+                outn1_pin := column("outn1", to = "top", pin = "top"),
+                inp2_pin := column("inp2", to = "bottom", pin = "bottom"),
+                outn2_pin := column("outn2", to = "bottom", pin = "bottom"),
+                outp2_pin := column("outp2", to = "bottom", pin = "bottom"),
+                inn2_pin := column("inn2", to = "bottom", pin = "bottom"),
+                outp1_pin := column("outp1", to = "top", pin = "top"),
+                inn1_pin := column("inn1", to = "top", pin = "top"),
+                vss_r := column("vss"),
+                right_end(top, pair1, vss, pair2, bottom),
+            ],
+            rows = [
+                top := rail("vss", vss_l, vss_r),
+                t_gates1 := track(
+                    wire("inp1", [gate(pair1, "inp1"), inp1_pin]),
+                    wire("inn1", [gate(pair1, "inn1"), inn1_pin]),
+                ),
+                pair1 := row("MN1 | MN2", sd = "down"),
+                t_drains1 := track(
+                    wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
+                    wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
+                ),
+                vss := rail("vss", contacts(pair1, "vss"), vss_l, vss_r, pin = True),
+                t_gates2 := track(
+                    wire("inp2", [gate(pair2, "inp2"), inp2_pin]),
+                    wire("inn2", [gate(pair2, "inn2"), inn2_pin]),
+                ),
+                pair2 := row("MN3 | MN4", sd = "down"),
+                t_drains2 := track(
+                    wire("outn2", [contacts(pair2, "outn2"), outn2_pin]),
+                    wire("outp2", [contacts(pair2, "outp2"), outp2_pin]),
+                ),
+                bottom := rail("vss", contacts(pair2, "vss"), vss_l, vss_r),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp1": "inn1", "outn1": "outp1", "inp2": "inn2", "outn2": "outp2"},
+                    columns = {
+                        inp1_pin: inn1_pin,
+                        outn1_pin: outp1_pin,
+                        inp2_pin: inn2_pin,
+                        outn2_pin: outp2_pin,
+                        vss_l: vss_r,
+                    },
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(top, pair1, 100000),
+        exact_gap(vss, pair2, 100000),
+    ],
+)

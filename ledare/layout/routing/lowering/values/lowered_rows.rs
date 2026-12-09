@@ -191,6 +191,9 @@ pub struct Row {
     pub rail: Option<Contact>,
     pub contacts: Vec<Contact>,
     pub clearance: i64,
+    /// The MOSFET markers over the row, in a frame whose rows stand under
+    /// two sets of markers or more (`Row.markers`); none in any other frame.
+    pub markers: Vec<String>,
 }
 
 impl Row {
@@ -258,6 +261,10 @@ pub struct Rows {
     /// The bounds that keep every contributor of a MOSFET marker band inside
     /// the band's outer-row edges (placed.proto's `Rows.marker_bounds`).
     pub marker_bounds: Vec<Apart>,
+    /// Of each shape that no row owns in a frame whose rows stand under two
+    /// sets of MOSFET markers or more, the rows whose views it is read by
+    /// (placed.proto's `Rows.viewed`).
+    pub viewed: Ordered<Shape, Vec<String>>,
     pub stated: Vec<Gap>,
     pub frame_gaps: Vec<Gap>,
     pub align: Option<Align>,

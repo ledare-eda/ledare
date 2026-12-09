@@ -963,16 +963,33 @@ fn mos_markers_and_classes(
             }
         }
 
+        // A marker keeps a neighbour's diffusion, taps and poly out of its
+        // bands, and its n-wells too where it keeps its PMOS in wells of their
+        // own: a well that a marker without own wells shares with rows
+        // outside its run crosses its band, and is neither inside nor outside
+        // it (proposals/mosfet_classes.md, "Step 6 design").
         for req in CONTRIBUTOR_LAYERS {
+            if req == "nwell" && !marker.own_wells {
+                continue;
+            }
             let covered = marker
                 .outside
                 .iter()
                 .any(|o| same_gds_or_name(layout, layers, &o.layer, req));
             if !covered {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} must give a positive outside space for {req}",
-                    quoted(m)
-                )));
+                let why = if req == "nwell" {
+                    format!(
+                        "{name}'s MOSFET marker {} keeps its PMOS in wells of their own \
+                         (own_wells), so it must give a positive outside space for nwell",
+                        quoted(m)
+                    )
+                } else {
+                    format!(
+                        "{name}'s MOSFET marker {} must give a positive outside space for {req}",
+                        quoted(m)
+                    )
+                };
+                return Err(Error::Rules(why));
             }
         }
     }

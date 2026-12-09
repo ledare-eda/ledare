@@ -574,6 +574,8 @@ rust_library(
         "rings.rs",
         "rings_tests.rs",
         "rows.rs",
+        "runs.rs",
+        "runs_tests.rs",
         "seams.rs",
         "seams_tests.rs",
         "stacking.rs",

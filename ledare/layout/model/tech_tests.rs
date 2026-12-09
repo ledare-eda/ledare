@@ -1943,8 +1943,17 @@ fn mos_markers_and_classes_structural_checks_refuse_every_invalid_case() {
                 .outside
                 .retain(|o| o.layer != "nwell");
         })
-        .contains("outside space for nwell")
+        .contains("keeps its PMOS in wells of their own (own_wells), so it must give a positive outside space for nwell")
     );
+    // A marker without own wells shares wells with rows outside its runs, so
+    // it needs no space to n-wells (proposals/mosfet_classes.md, step 6).
+    {
+        let mut pdk = gf180_with_dualgate();
+        let marker = &mut pdk.layout.get_or_insert_default().mos_markers[0];
+        marker.own_wells = false;
+        marker.outside.retain(|o| o.layer != "nwell");
+        assert!(Tech::new(pdk).is_ok());
+    }
     // On sky130A, diff (65/20) and tap (65/44) are distinct GDS layers, so
     // omitting tap MUST fail.
     {

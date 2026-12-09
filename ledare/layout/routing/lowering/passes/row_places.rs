@@ -20,7 +20,7 @@
 //! "Results are reproducible, ...").
 
 use constraints::{Chooses, Constraints};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
@@ -874,6 +874,27 @@ fn between_frames<S: Solver + Clone>(
 /// space from whatever the rows' heights, as the placement and its replay
 /// do (`rows_facing::facing`'s bands).
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
+    let own = || placed.rows.iter().filter(|r| r.frame == frame.name);
+    // A mixed frame's rows' markers and its unowned shapes' rows, as the
+    // placement gives them (proposals/mosfet_classes.md, "Step 6 design").
+    let mixed = own()
+        .any(|r| !r.markers.is_empty())
+        .then(|| rows_facing::MixedViews {
+            rows: own()
+                .map(|r| {
+                    (
+                        r.name.as_str(),
+                        r.markers.iter().map(String::as_str).collect(),
+                    )
+                })
+                .collect(),
+            viewed: (frame.shapes.iter())
+                .map(|s| {
+                    (placed.viewed.get(s)).map(|rows| rows.iter().map(String::as_str).collect())
+                })
+                .chain(frame.bridges.iter().map(|_| None))
+                .collect(),
+        });
     let rows = placed
         .rows
         .iter()
@@ -919,6 +940,7 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
             .collect(),
         groups,
         device_class: (!frame.device_class.is_empty()).then_some(frame.device_class.as_str()),
+        mixed,
     }
 }
 
@@ -1226,31 +1248,66 @@ fn within_reach(
     ) else {
         return Ok(());
     };
-    let left_view = rows_facing::frame_view(
-        tech,
-        (!left.device_class.is_empty()).then_some(left.device_class.as_str()),
-    )?;
-    let right_view = rows_facing::frame_view(
-        tech,
-        (!right.device_class.is_empty()).then_some(right.device_class.as_str()),
-    )?;
+    // Each frame's views, and of each of its shapes the views that read it
+    // (`frame_views`), the base view among them only for a shape under no
+    // marker or of a layer that no marker changes, as its shapes' spaces
+    // reach no further than the largest of them
+    // (proposals/mosfet_classes.md, "Step 6 design").
+    let views_of = |frame: &lowered_rows::Frame| -> Result<(Vec<Tech>, Vec<Vec<usize>>), Error> {
+        Ok(rows_facing::frame_views(
+            tech,
+            &facing_frame(placed, frame),
+        )?)
+    };
+    let (left_views, left_held) = views_of(left)?;
+    let (right_views, right_held) = views_of(right)?;
+    let held_by = |held: &[Vec<usize>], k: usize| -> Vec<usize> {
+        held.get(k).cloned().unwrap_or_else(|| vec![0])
+    };
     let mut spaces: Vec<i64> = Vec::new();
-    for (view, frame) in [(&left_view, &left_shapes), (&right_view, &right_shapes)] {
-        let shapes: Vec<spacing::Shape<'_>> = frame
-            .iter()
-            .map(|s| spacing::Shape {
-                layer: &s.layer,
-                rect: s.rect,
-                net: &s.net,
-            })
-            .collect();
-        for o in spacing::obstacles_of(view, &shapes, LeastRows::default())? {
-            spaces.push(o.space);
+    for (views, held, frame) in [
+        (&left_views, &left_held, &left_shapes),
+        (&right_views, &right_held, &right_shapes),
+    ] {
+        // Each view's own spaces of the shapes that it reads, together.
+        for (v, view) in views.iter().enumerate() {
+            let shapes: Vec<spacing::Shape<'_>> = (frame.iter().enumerate())
+                .filter(|(k, _)| held_by(held, *k).contains(&v))
+                .map(|(_, s)| spacing::Shape {
+                    layer: &s.layer,
+                    rect: s.rect,
+                    net: &s.net,
+                })
+                .collect();
+            if shapes.is_empty() {
+                continue;
+            }
+            for o in spacing::obstacles_of(view, &shapes, LeastRows::default())? {
+                spaces.push(o.space);
+            }
         }
     }
-    let layers =
-        |frame: &[Shape]| -> BTreeSet<String> { frame.iter().map(|s| s.layer.clone()).collect() };
-    let right_layers = layers(&right_shapes);
+    // Of each layer of a frame, the views that read its shapes, each once.
+    let layer_views = |views: &[Tech], held: &[Vec<usize>], frame: &[Shape]| {
+        let mut found: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+        for (k, s) in frame.iter().enumerate() {
+            found
+                .entry(s.layer.clone())
+                .or_default()
+                .extend(held_by(held, k));
+        }
+        found
+            .into_iter()
+            .map(|(layer, at)| {
+                (
+                    layer,
+                    at.into_iter().map(|v| v.min(views.len() - 1)).collect(),
+                )
+            })
+            .collect::<BTreeMap<String, Vec<usize>>>()
+    };
+    let left_layers = layer_views(&left_views, &left_held, &left_shapes);
+    let right_layers = layer_views(&right_views, &right_held, &right_shapes);
     // Where a frame holds rows of cells, their shapes keep the seam's table
     // between layers and a bottom plate's piece's space too
     // (`placed::cell_rules`), which reach no further than these: the table
@@ -1261,12 +1318,14 @@ fn within_reach(
         .chain(&right_shapes)
         .map(|s| s.layer.as_str())
         .collect();
-    for a in &layers(&left_shapes) {
-        for b in &right_layers {
-            spaces.push(rows_facing::frame_layer_space(
+    for (a, left_at) in &left_layers {
+        let left_refs: Vec<&Tech> = left_at.iter().map(|&v| &left_views[v]).collect();
+        for (b, right_at) in &right_layers {
+            let right_refs: Vec<&Tech> = right_at.iter().map(|&v| &right_views[v]).collect();
+            spaces.push(rows_facing::frame_layer_space_by(
                 tech,
-                &left_view,
-                &right_view,
+                &left_refs,
+                &right_refs,
                 a,
                 b,
             )?);

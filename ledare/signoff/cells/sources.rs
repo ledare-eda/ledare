@@ -356,18 +356,45 @@ impl<'c> Part<'c> {
     /// under the MOSFET markers whose bands cover it, as a frame of their
     /// class draws its taps; none where no band covers it.
     fn tap_view(&self, tech: &Tech, rect: &Rect) -> Result<Option<Tech>, Failure> {
-        let mut markers: Vec<&str> = self
-            .bands
-            .iter()
-            .filter(|(_, band)| band.contains(rect))
-            .map(|(layer, _)| *layer)
-            .collect();
+        let markers = self.tap_markers(rect);
         if markers.is_empty() {
             return Ok(None);
         }
+        Ok(Some(
+            tech.under(markers.iter().map(String::as_str))
+                .map_err(Failure::Tech)?,
+        ))
+    }
+
+    /// The MOSFET markers whose bands cover a tap at `rect`, sorted: those of
+    /// its run, as a band of another run keeps its space from it.
+    fn tap_markers(&self, rect: &Rect) -> Vec<String> {
+        let mut markers: Vec<String> = self
+            .bands
+            .iter()
+            .filter(|(_, band)| band.contains(rect))
+            .map(|(layer, _)| (*layer).to_string())
+            .collect();
         markers.sort_unstable();
         markers.dedup();
-        Ok(Some(tech.under(markers).map_err(Failure::Tech)?))
+        markers
+    }
+
+    /// The MOSFET markers of the class of the row that the cell records at
+    /// `record`, by its first device, sorted; none of a class whose entry
+    /// names none or that the rows don't draw.
+    fn row_markers(&self, tech: &Tech, record: usize) -> Vec<String> {
+        let class = self.transistor_rows[record]
+            .groups
+            .first()
+            .and_then(|g| self.mosfets.get(g.device.as_str()))
+            .map_or("", |m| m.device_class.as_str());
+        let mut markers = tech
+            .mos_class_layout(class)
+            .map(|entry| entry.markers.clone())
+            .unwrap_or_default();
+        markers.sort_unstable();
+        markers
     }
 
     /// The row that the cell records at `record`, drawn again from its
@@ -723,15 +750,32 @@ impl<'c> Redrawing<'c> {
         } else {
             0
         };
-        // The rows stack a row and the taps beside it in its frame's view.
+        // The rows stack a row and the taps beside it in its frame's view;
+        // a row and a tap under different markers, in a frame of rows of
+        // several classes, as the pair alone asks (proposals/
+        // mosfet_classes.md, "Step 6 design"): each by its own view, and
+        // the bands of the markers over one and not the other.
         let view = self.parts[part].row_view(tech, record)?;
-        let gap = rows::stacking::least_gap(
-            view.as_ref().unwrap_or(tech),
-            self.parts[part].least,
-            &lower,
-            &upper,
-        )
-        .map_err(Failure::Rows)?;
+        let row_markers = self.parts[part].row_markers(tech, record);
+        let tap_markers = self.parts[holder].tap_markers(&own);
+        let gap = if row_markers == tap_markers {
+            rows::stacking::least_gap(
+                view.as_ref().unwrap_or(tech),
+                self.parts[part].least,
+                &lower,
+                &upper,
+            )
+            .map_err(Failure::Rows)?
+        } else {
+            let tap_view = self.parts[holder].tap_view(tech, &own)?;
+            rows::runs::pair_gap(
+                tech,
+                self.parts[part].least,
+                (view.as_ref().unwrap_or(tech), &row_markers, &lower),
+                (tap_view.as_ref().unwrap_or(tech), &tap_markers, &upper),
+            )
+            .map_err(Failure::Rows)?
+        };
         let at = i64::try_from((i128::from(gap) + on).max(0)).map_err(|_| Failure::Overflow)?;
         Ok(i128::from(tech.snap_up(at)?))
     }

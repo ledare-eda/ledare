@@ -24,6 +24,10 @@
 //!   incompatible bands overlapping over empty space.
 //! - Multi-marker classes sharing markers (A, A+B with crossing bands, C, and
 //!   marker-free base): all 8 acceptance scenarios including abutting cells.
+//! - Step 6, runs of classes within a frame ("Step 6 design"): each row's
+//!   markers and each marker's runs and bands, a band's bound beyond a
+//!   neighbour given whole in `Rows.beyond`, a connected well's markers with
+//!   `own_wells`, two wells of a frame apart, and the rings refused.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -58,8 +62,8 @@ use pdk_rust_proto::ledare::{
 use placed::facing::{self, Frame as FacingFrame, Row as FacingRow};
 use placed_rust_proto::ledare::rows::{Frame as PlacedFrameMsg, Rows};
 use placement_rust_proto::ledare::rows::{
-    Declarations, DeclaredFrame, DeclaredRow, Instances, Resistors, Taps, Transistors, Value,
-    declared_row, value,
+    Declarations, DeclaredFrame, DeclaredRow, Instances, Resistors, StatedGap, Taps, Transistors,
+    Value, declared_row, stated_gap, value,
 };
 use relaxed_room::{Kept, Room};
 use statements_rust_proto::ledare::{Statement, Statements, statement};
@@ -92,6 +96,15 @@ struct FixtureOptions {
     tap_min_width_nm: i64,
     with_shared_markers: bool,
     allow_nwell_holes: bool,
+    // mark_c's own least space, which step 6's fixture raises so that the
+    // bound between two of its bands binds beyond a neighbour.
+    mark_c_space_nm: i64,
+    // Step 6's markers of the fixture: `mark_l` of `class_l`, without
+    // `own_wells`, changing no figure and giving no space to n-wells
+    // (SKY130's lvtn as the package's deck codes it); `mark_s` of `class_s`,
+    // a figure below the base's (diffusion's space, 200 nm against 280);
+    // and n-well figures of `mark_b`'s above `mark_a`'s and the base's.
+    with_step6_markers: bool,
 }
 
 impl Default for FixtureOptions {
@@ -101,11 +114,17 @@ impl Default for FixtureOptions {
             tap_min_width_nm: 0,
             with_shared_markers: true,
             allow_nwell_holes: false,
+            mark_c_space_nm: 600,
+            with_step6_markers: false,
         }
     }
 }
 
 fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
+    Tech::new(gf180_fixture_pdk(opts)).expect("valid gf180 fixture tech")
+}
+
+fn gf180_fixture_pdk(opts: FixtureOptions) -> Pdk {
     let mut pdk = gf180_base_pdk();
     if opts.with_shared_markers {
         let template = pdk
@@ -246,7 +265,7 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
     if opts.with_shared_markers {
         add_layer(&mut layout.layers, "mark_a", 201, 400, 400);
         add_layer(&mut layout.layers, "mark_b", 202, 500, 500);
-        add_layer(&mut layout.layers, "mark_c", 203, 600, 600);
+        add_layer(&mut layout.layers, "mark_c", 203, 600, opts.mark_c_space_nm);
         // mark_a has larger diffusion enclosure (730 > 430 nwell enc > 200) and
         // diff-tap space (900 nm) and nwell outside space (2000 nm); mark_b has
         // larger poly enclosure (800 > 150), uncontacted_nm (420 > 360),
@@ -386,7 +405,125 @@ fn gf180_fixture_tech(opts: FixtureOptions) -> Tech {
             },
         ]);
     }
-    Tech::new(pdk).expect("valid gf180 fixture tech")
+    if opts.with_step6_markers {
+        add_step6_markers(&mut pdk);
+    }
+    pdk
+}
+
+/// Step 6's markers of the fixture ([`FixtureOptions::with_step6_markers`]),
+/// their classes copies of `core`'s, with its tap distances.
+fn add_step6_markers(pdk: &mut Pdk) {
+    let template = pdk
+        .device_classes
+        .iter()
+        .find(|d| d.name == "core")
+        .expect("core class")
+        .clone();
+    for extra in ["class_l", "class_s"] {
+        let mut dev = template.clone();
+        dev.name = extra.to_string();
+        pdk.device_classes.push(dev);
+    }
+    if let Some(tap_distance::Answer::Limits(limits)) = &mut pdk
+        .signoff
+        .get_or_insert_default()
+        .tap_distance
+        .get_or_insert_default()
+        .answer
+    {
+        let core_rules: Vec<_> = limits
+            .rules
+            .iter()
+            .filter(|r| r.device_class == "core" || r.device_class.is_empty())
+            .cloned()
+            .collect();
+        for extra in ["class_l", "class_s"] {
+            for r in &core_rules {
+                let mut cloned = r.clone();
+                cloned.device_class = extra.to_string();
+                limits.rules.push(cloned);
+            }
+        }
+    }
+    let layout = pdk.layout.get_or_insert_default();
+    for (name, gds) in [("mark_l", 231), ("mark_s", 232)] {
+        layout.layers.push(Layer {
+            name: name.to_string(),
+            gds: MessageField::some(GdsLayer {
+                layer: gds,
+                datatype: 0,
+                ..Default::default()
+            }),
+            min_width_nm: 400,
+            min_space_nm: 400,
+            ..Default::default()
+        });
+    }
+    let outside = |extra: &[(&str, i64)]| -> Vec<MarkerSpace> {
+        [("diff", 200), ("tap", 200), ("poly", 200)]
+            .iter()
+            .chain(extra.iter())
+            .map(|(layer, space)| MarkerSpace {
+                layer: (*layer).to_string(),
+                space_nm: *space,
+                ..Default::default()
+            })
+            .collect()
+    };
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_l".to_string(),
+        diffusion_enclosure_nm: 200,
+        poly_enclosure_nm: 200,
+        own_wells: false,
+        outside: outside(&[("mark_c", 300)]),
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_s".to_string(),
+        diffusion_enclosure_nm: 200,
+        poly_enclosure_nm: 200,
+        own_wells: false,
+        layers: vec![MarkerLayer {
+            name: "diff".to_string(),
+            min_space_nm: 200,
+            ..Default::default()
+        }],
+        outside: outside(&[]),
+        ..Default::default()
+    });
+    let b = layout
+        .mos_markers
+        .iter_mut()
+        .find(|m| m.layer == "mark_b")
+        .expect("mark_b");
+    b.rules.extend([
+        Rule {
+            layer: "nwell".to_string(),
+            other: "diff".to_string(),
+            space_nm: Some(1200),
+            enclosure_nm: Some(1200),
+            ..Default::default()
+        },
+        Rule {
+            layer: "nwell".to_string(),
+            other: "tap".to_string(),
+            space_nm: Some(900),
+            ..Default::default()
+        },
+    ]);
+    layout.mos_classes.extend([
+        MosClassLayout {
+            device_class: "class_l".to_string(),
+            markers: vec!["mark_l".to_string()],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "class_s".to_string(),
+            markers: vec!["mark_s".to_string()],
+            ..Default::default()
+        },
+    ]);
 }
 
 fn empty_parameters() -> DynamicMessage {
@@ -551,6 +688,9 @@ struct DrawnInverter {
     drawing: draw_rows::Drawing,
     inputs: Inputs,
     slacks: Vec<BoundSlack>,
+    // What `draw` writes of the finished cell, by its flag: `--cells`,
+    // `--circuit`, ....
+    files: Vec<(&'static str, Vec<u8>)>,
 }
 
 type FrameFacingData = (
@@ -609,91 +749,100 @@ fn uneven_widen_graph(rows_msg: &Rows, ring_mode: RingMode) -> Graph {
                 ),
                 RingMode::Plain => unreachable!(),
             };
-            let mut nodes = Vec::new();
-            let mut segments = Vec::new();
-            for (idx, pin) in [&p0, &p1, &p2].iter().enumerate() {
-                let p_name = format!("p_{idx}");
-                let v_name = format!("v_{idx}");
-                let b_name = format!("b_{idx}");
-                nodes.push(Node {
-                    kind: Some(node::Kind::Pin(Box::new(GraphPin {
-                        name: p_name.clone(),
-                        source: pin.name.clone(),
-                        native_area: EnumValue::from(graph_pin::NativeArea::AUTO),
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                });
-                let direct_via = matches!(ring_mode, RingMode::AnnulusRing) && idx < 2;
-                nodes.push(Node {
-                    kind: Some(node::Kind::Via(Box::new(Via {
-                        name: v_name.clone(),
-                        bottom: "m1".into(),
-                        top: "m2".into(),
-                        at: if direct_via {
-                            Some(p_name.clone())
-                        } else {
-                            None
-                        },
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                });
-                nodes.push(Node {
-                    kind: Some(node::Kind::Boundary(Box::new(Boundary {
-                        name: b_name.clone(),
-                        layer: "m2".into(),
-                        side: EnumValue::from(boundary::Side::RIGHT),
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                });
-                if !direct_via {
-                    let m1_dir = if matches!(ring_mode, RingMode::AnnulusRing) {
-                        segment::Direction::UP
-                    } else {
-                        segment::Direction::RIGHT
-                    };
-                    segments.push(Segment {
-                        name: format!("s1_{idx}"),
-                        layer: "m1".into(),
-                        start: p_name,
-                        end: v_name.clone(),
-                        direction: EnumValue::from(m1_dir),
-                        ..Default::default()
-                    });
-                }
-                segments.push(Segment {
-                    name: format!("s2_{idx}"),
-                    layer: "m2".into(),
-                    start: v_name,
-                    end: b_name,
-                    direction: EnumValue::from(segment::Direction::RIGHT),
-                    ..Default::default()
-                });
-            }
-            Graph {
-                nodes,
-                segments,
-                spacings: vec![
-                    Spacing {
-                        name: "spread_top".into(),
-                        a: vec![p0.shape.net.clone()],
-                        b: vec![p1.shape.net.clone()],
-                        times: 22,
-                        ..Default::default()
-                    },
-                    Spacing {
-                        name: "spread_bot".into(),
-                        a: vec![p1.shape.net.clone()],
-                        b: vec![p2.shape.net.clone()],
-                        times: 18,
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            }
+            spread_graph([&p0, &p1, &p2], matches!(ring_mode, RingMode::AnnulusRing))
         }
+    }
+}
+
+/// A routing graph of three pins, each run to the right edge on m2, and
+/// `Spacing`s that widen the gaps between the first two and the last two
+/// unevenly, so that the CP-SAT lowering moves the rows between them and
+/// native placement places them `Again`; for an annulus, the first two pins'
+/// vias straight over them.
+fn spread_graph([p0, p1, p2]: [&placed_rust_proto::ledare::rows::Pin; 3], annulus: bool) -> Graph {
+    let mut nodes = Vec::new();
+    let mut segments = Vec::new();
+    for (idx, pin) in [&p0, &p1, &p2].iter().enumerate() {
+        let p_name = format!("p_{idx}");
+        let v_name = format!("v_{idx}");
+        let b_name = format!("b_{idx}");
+        nodes.push(Node {
+            kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                name: p_name.clone(),
+                source: pin.name.clone(),
+                native_area: EnumValue::from(graph_pin::NativeArea::AUTO),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let direct_via = annulus && idx < 2;
+        nodes.push(Node {
+            kind: Some(node::Kind::Via(Box::new(Via {
+                name: v_name.clone(),
+                bottom: "m1".into(),
+                top: "m2".into(),
+                at: if direct_via {
+                    Some(p_name.clone())
+                } else {
+                    None
+                },
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        nodes.push(Node {
+            kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                name: b_name.clone(),
+                layer: "m2".into(),
+                side: EnumValue::from(boundary::Side::RIGHT),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        if !direct_via {
+            let m1_dir = if annulus {
+                segment::Direction::UP
+            } else {
+                segment::Direction::RIGHT
+            };
+            segments.push(Segment {
+                name: format!("s1_{idx}"),
+                layer: "m1".into(),
+                start: p_name,
+                end: v_name.clone(),
+                direction: EnumValue::from(m1_dir),
+                ..Default::default()
+            });
+        }
+        segments.push(Segment {
+            name: format!("s2_{idx}"),
+            layer: "m2".into(),
+            start: v_name,
+            end: b_name,
+            direction: EnumValue::from(segment::Direction::RIGHT),
+            ..Default::default()
+        });
+    }
+    Graph {
+        nodes,
+        segments,
+        spacings: vec![
+            Spacing {
+                name: "spread_top".into(),
+                a: vec![p0.shape.net.clone()],
+                b: vec![p1.shape.net.clone()],
+                times: 22,
+                ..Default::default()
+            },
+            Spacing {
+                name: "spread_bot".into(),
+                a: vec![p1.shape.net.clone()],
+                b: vec![p2.shape.net.clone()],
+                times: 18,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
     }
 }
 
@@ -845,10 +994,45 @@ fn draw_and_finish_single_frame_inverter(
         }],
         ..Default::default()
     };
+    draw_and_finish_frame(tag, tech, package, declarations, &|pre_rows: &Rows| {
+        if widen_unevenly {
+            uneven_widen_graph(pre_rows, ring_mode)
+        } else {
+            match ring_mode {
+                RingMode::Plain => inverter_graph(),
+                RingMode::GuardRing | RingMode::RingAroundRing | RingMode::AnnulusRing => {
+                    Graph::default()
+                }
+            }
+        }
+    })
+}
+
+/// Draws `declarations` of `package` through placement, the real CP-SAT
+/// lowering on the graph that `graph_of` gives of the rows as placed,
+/// `applied` and `draw_finishing::checked`, with vdd and vss, where the
+/// module has them, on single cuts.
+fn draw_and_finish_frame(
+    tag: &str,
+    tech: Tech,
+    package: Package,
+    declarations: Declarations,
+    graph_of: &dyn Fn(&Rows) -> Graph,
+) -> DrawnInverter {
+    let nets: Vec<String> = package
+        .modules
+        .iter()
+        .filter(|m| m.name == package.top)
+        .flat_map(|m| match &m.body {
+            Some(module::Body::Netlist(n)) => n.nets.clone(),
+            _ => Vec::new(),
+        })
+        .filter(|n| n == "vdd" || n == "vss")
+        .collect();
     let statements = Statements {
         statements: vec![Statement {
             kind: Some(statement::Kind::SingleCuts(Box::new(SingleCuts {
-                nets: vec!["vdd".into(), "vss".into()],
+                nets,
                 why: Some(SINGLE_CUTS_WHY.into()),
                 ..Default::default()
             }))),
@@ -910,16 +1094,7 @@ fn draw_and_finish_single_frame_inverter(
         draw_rows::placed(tag, rows_file.as_os_str(), &mut inputs).expect("draw_rows");
     let _ = std::fs::remove_file(&rows_file);
 
-    let graph = if widen_unevenly {
-        uneven_widen_graph(&pre_rows, ring_mode)
-    } else {
-        match ring_mode {
-            RingMode::Plain => inverter_graph(),
-            RingMode::GuardRing | RingMode::RingAroundRing | RingMode::AnnulusRing => {
-                Graph::default()
-            }
-        }
-    };
+    let graph = graph_of(&pre_rows);
     let expanded = Expanded {
         graph: MessageField::some(graph),
         ..Default::default()
@@ -971,6 +1146,11 @@ fn draw_and_finish_single_frame_inverter(
         checked.refusal
     );
     let cell = drawing.cell.clone();
+    let files = checked
+        .written
+        .as_ref()
+        .map(|w| w.files.clone())
+        .unwrap_or_default();
     DrawnInverter {
         pre_rows,
         moved_rows,
@@ -979,6 +1159,7 @@ fn draw_and_finish_single_frame_inverter(
         drawing,
         inputs,
         slacks,
+        files,
     }
 }
 
@@ -1017,6 +1198,7 @@ fn facing_frame_of<'a>(
         edges: edges.to_vec(),
         groups: Vec::new(),
         device_class: (!frame.device_class.is_empty()).then_some(frame.device_class.as_str()),
+        mixed: None,
     }
 }
 
@@ -1061,7 +1243,7 @@ fn extract_frame_facing_data(rows_msg: &Rows, frame: &PlacedFrameMsg) -> FrameFa
 }
 
 #[test]
-fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused() {
+fn mixed_class_rows_and_forbidden_rows_in_marked_frames_are_refused_and_mixed_frames_place() {
     let tech = gf180_fixture_tech(FixtureOptions::default());
 
     // 1. Mixed-class row (core + thick_oxide in one row).
@@ -1120,11 +1302,15 @@ fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused()
     .expect_err("mixed-class row must be refused");
     let words = err.refusal().expect("refusal words");
     assert!(
-        words.contains("core") && words.contains("thick_oxide") && words.contains("frame"),
+        words.contains("core")
+            && words.contains("thick_oxide")
+            && words.contains("give each class a row of its own"),
         "unexpected mixed-class row refusal: {words}"
     );
 
-    // 2. Mixed-class frame (core row + thick_oxide row in one frame).
+    // 2. Mixed-class frame (core row + thick_oxide row in one frame): placed
+    // since step 6 (proposals/mosfet_classes.md, "Step 6 design"), its rows
+    // recording their markers and the band over the thick-oxide run alone.
     let mixed_frame_decls = Declarations {
         frames: vec![DeclaredFrame {
             rows: vec![
@@ -1136,7 +1322,7 @@ fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused()
         }],
         ..Default::default()
     };
-    let err = place_decls(
+    let placed = place_decls(
         "mixed_frame",
         &tech,
         &mixed_row_pkg,
@@ -1144,16 +1330,33 @@ fn mixed_class_rows_and_frames_and_forbidden_rows_in_marked_frames_are_refused()
         &Statements::default(),
         rows_placing::Carried::default(),
     )
-    .expect_err("mixed-class frame must be refused");
-    let words = err.refusal().expect("refusal words");
-    assert!(
-        words.contains("M1")
-            && words.contains("M2")
-            && words.contains("core")
-            && words.contains("thick_oxide")
-            && words.contains("frame"),
-        "unexpected mixed-class frame refusal: {words}"
+    .unwrap_or_else(|e| panic!("a mixed-class frame places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let markers: Vec<(&str, Vec<&str>)> = rows
+        .rows
+        .iter()
+        .map(|r| {
+            (
+                r.name.as_str(),
+                r.markers.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        markers,
+        vec![
+            ("n_core", vec![]),
+            ("n_hv", vec!["dualgate"]),
+            ("vss", vec!["dualgate"]),
+        ]
     );
+    assert!(rows.frames.is_empty() || rows.frames.iter().all(|f| f.device_class.is_empty()));
+    let bands: Vec<&cell_rust_proto::ledare::Shape> = rows
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "dualgate")
+        .collect();
+    assert_eq!(bands.len(), 1, "one band over the thick-oxide run");
 
     // 3. Passive row (resistor) inside a marked frame is refused.
     let res_cell = tech.pdk().resistor_classes[0].cell.clone();
@@ -3059,6 +3262,7 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
             } else {
                 "class_ab"
             }),
+            mixed: None,
         };
         let rf = FacingFrame {
             rows: vec![FacingRow {
@@ -3077,6 +3281,7 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
             edges: vec![Some((("r1".into(), 0), ("r1".into(), 1000)))],
             groups: Vec::new(),
             device_class: Some("class_c"),
+            mixed: None,
         };
         let pairs = facing::facing(&tech, LeastRows::default(), &[lf], &rf, -10_000).unwrap();
         assert_eq!(pairs.len(), 1);
@@ -3755,4 +3960,1766 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
         gap_aa_wide, 0,
         "mark_a + mark_a with 400 nm combined margin must abut edge-to-edge"
     );
+}
+
+/// A module of `devices`, on the nets that they name, placed natively as one
+/// frame of `rows`, with `statements`.
+fn place_frame(
+    tag: &str,
+    tech: &Tech,
+    devices: Vec<Device>,
+    rows: Vec<DeclaredRow>,
+    statements: &Statements,
+) -> Result<rows_placing::Placement, rows_placing::Failed> {
+    place_frame_gaps(tag, tech, devices, rows, Vec::new(), statements)
+}
+
+/// [`place_frame`] with the gaps between its rows, top to bottom, stated.
+fn place_frame_gaps(
+    tag: &str,
+    tech: &Tech,
+    devices: Vec<Device>,
+    rows: Vec<DeclaredRow>,
+    gaps: Vec<StatedGap>,
+    statements: &Statements,
+) -> Result<rows_placing::Placement, rows_placing::Failed> {
+    let (package, declarations) = frame_inputs(tag, devices, rows, gaps);
+    place_decls(
+        tag,
+        tech,
+        &package,
+        &declarations,
+        statements,
+        rows_placing::Carried::default(),
+    )
+}
+
+/// A module of `devices`, on the nets that they name, and one frame of
+/// `rows` with `gaps` stated.
+fn frame_inputs(
+    tag: &str,
+    devices: Vec<Device>,
+    rows: Vec<DeclaredRow>,
+    gaps: Vec<StatedGap>,
+) -> (Package, Declarations) {
+    let mut nets = BTreeSet::new();
+    for d in &devices {
+        if let Some(device::Kind::Mosfet(m)) = &d.kind {
+            for n in [&m.d, &m.g, &m.s, &m.b] {
+                nets.insert(n.clone());
+            }
+        }
+    }
+    let package = Package {
+        top: tag.into(),
+        modules: vec![Module {
+            name: tag.into(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: nets.into_iter().collect(),
+                devices,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let declarations = Declarations {
+        frames: vec![DeclaredFrame {
+            rows,
+            gaps,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    (package, declarations)
+}
+
+/// A gap stated at least `nm`, or pinned at it.
+fn stated(nm: i64, at_least: bool) -> StatedGap {
+    StatedGap {
+        gap: Some(if at_least {
+            stated_gap::Gap::AtLeast(nm)
+        } else {
+            stated_gap::Gap::Nm(nm)
+        }),
+        ..Default::default()
+    }
+}
+
+/// An NMOS of `class`, one finger 600 nm wide, on drain `d`, gate `g` and
+/// vss.
+fn nmos_of(tech: &Tech, name: &str, class: &str, d: &str, g: &str) -> Device {
+    mos_device(
+        tech,
+        name,
+        class,
+        Polarity::NMOS,
+        [d, g, "vss", "vss"],
+        600,
+        1,
+    )
+}
+
+/// Each row's name and markers, as the placement records them.
+fn row_markers(rows: &Rows) -> Vec<(String, Vec<String>)> {
+    rows.rows
+        .iter()
+        .map(|r| (r.name.clone(), r.markers.clone()))
+        .collect()
+}
+
+/// The rectangles of the rows' shapes on `layer`.
+fn layer_rects(rows: &Rows, layer: &str) -> Vec<Rect> {
+    rows.shapes
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| rect_of(s.rect.as_option()))
+        .collect()
+}
+
+/// The Euclidean distance between two rectangles, rounded down, 0 where
+/// they touch or overlap.
+fn rect_distance(a: Rect, b: Rect) -> i64 {
+    let dx = (b.x0 - a.x1).max(a.x0 - b.x1).max(0);
+    let dy = (b.y0 - a.y1).max(a.y0 - b.y1).max(0);
+    ((dx * dx + dy * dy) as f64).sqrt() as i64
+}
+
+fn contains(outer: Rect, inner: Rect) -> bool {
+    outer.x0 <= inner.x0 && outer.y0 <= inner.y0 && inner.x1 <= outer.x1 && inner.y1 <= outer.y1
+}
+
+/// Every band of `marker` keeps the marker's outside spaces from each shape
+/// on diffusion and poly that no band of it covers, and every two bands of
+/// it the marker's own space.
+fn assert_bands_keep_their_spaces(tech: &Tech, rows: &Rows, marker: &str, case: &str) {
+    let bands = layer_rects(rows, marker);
+    for layer in ["diff", "poly"] {
+        let space = tech.marker_space(marker, layer).expect("marker space");
+        for r in layer_rects(rows, layer) {
+            if bands.iter().any(|b| contains(*b, r)) {
+                continue;
+            }
+            for b in &bands {
+                assert!(
+                    rect_distance(*b, r) >= space,
+                    "{case}: {layer} {r:?} stands {} nm from {marker} {b:?}, below {space}",
+                    rect_distance(*b, r)
+                );
+            }
+        }
+    }
+    let own = tech.marker_space(marker, marker).expect("marker space");
+    for (i, a) in bands.iter().enumerate() {
+        for b in &bands[i + 1..] {
+            assert!(
+                rect_distance(*a, *b) >= own,
+                "{case}: {marker} bands {a:?} and {b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn step6_rows_take_their_markers_and_each_marker_a_band_over_each_run() {
+    let tech = gf180_fixture_tech(FixtureOptions::default());
+    let n = |name: &str, class: &str, d: &str| {
+        mos_device(
+            &tech,
+            name,
+            class,
+            Polarity::NMOS,
+            [d, "g", "vss", "vss"],
+            600,
+            1,
+        )
+    };
+    let marks = |list: &[&str]| list.iter().map(|m| (*m).to_string()).collect::<Vec<_>>();
+
+    // Core NMOS, the substrate's taps, thick NMOS: the taps between the
+    // classes under no marker, the band over the thick row alone.
+    let placed = place_frame(
+        "core_taps_thick",
+        &tech,
+        vec![n("M1", "core", "d1"), n("M2", "thick_oxide", "d2")],
+        vec![
+            tx_decl("n_core", &["M1"], "down"),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("n_thick", &["M2"], "up"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("core, taps, thick places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(
+        row_markers(rows),
+        vec![
+            ("n_core".to_string(), marks(&[])),
+            ("vss".to_string(), marks(&[])),
+            ("n_thick".to_string(), marks(&["dualgate"])),
+        ]
+    );
+    assert_eq!(layer_rects(rows, "dualgate").len(), 1);
+    assert_bands_keep_their_spaces(&tech, rows, "dualgate", "core_taps_thick");
+
+    // {A} above {A, B}, the taps below: A's band over all three rows, B's
+    // over the second and the taps, which take the markers of their one
+    // neighbour.
+    let placed = place_frame(
+        "a_ab",
+        &tech,
+        vec![n("M1", "class_a", "d1"), n("M2", "class_ab", "d2")],
+        vec![
+            tx_decl("n_a", &["M1"], "down"),
+            tx_decl("n_ab", &["M2"], "down"),
+            tap_decl("vss", "vss", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("A, AB places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(
+        row_markers(rows),
+        vec![
+            ("n_a".to_string(), marks(&["mark_a"])),
+            ("n_ab".to_string(), marks(&["mark_a", "mark_b"])),
+            ("vss".to_string(), marks(&["mark_a", "mark_b"])),
+        ]
+    );
+    let a = layer_rects(rows, "mark_a");
+    let b = layer_rects(rows, "mark_b");
+    assert_eq!((a.len(), b.len()), (1, 1));
+    assert!(contains(a[0], b[0]) || a[0].y1 > b[0].y1, "{a:?} {b:?}");
+
+    // {A}, the substrate's taps, {C}: the taps under neither, two bands at
+    // `Tech::marker_space(A, C)` apart or more.
+    let placed = place_frame(
+        "a_taps_c",
+        &tech,
+        vec![n("M1", "class_a", "d1"), n("M2", "class_c", "d2")],
+        vec![
+            tx_decl("n_a", &["M1"], "down"),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("n_c", &["M2"], "up"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("A, taps, C places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(
+        row_markers(rows),
+        vec![
+            ("n_a".to_string(), marks(&["mark_a"])),
+            ("vss".to_string(), marks(&[])),
+            ("n_c".to_string(), marks(&["mark_c"])),
+        ]
+    );
+    let (a, c) = (layer_rects(rows, "mark_a"), layer_rects(rows, "mark_c"));
+    assert_eq!((a.len(), c.len()), (1, 1));
+    assert!(
+        rect_distance(a[0], c[0]) >= tech.marker_space("mark_a", "mark_c").expect("marker space")
+    );
+    assert_bands_keep_their_spaces(&tech, rows, "mark_a", "a_taps_c");
+    assert_bands_keep_their_spaces(&tech, rows, "mark_c", "a_taps_c");
+
+    // Thick, core, thick between the substrate's taps: two bands, one over
+    // each thick row and its taps, the core row outside both.
+    let placed = place_frame(
+        "thick_core_thick",
+        &tech,
+        vec![
+            n("M1", "thick_oxide", "d1"),
+            n("M2", "core", "d2"),
+            n("M3", "thick_oxide", "d3"),
+        ],
+        vec![
+            tap_decl("top", "vss", "", ""),
+            tx_decl("n1", &["M1"], "up"),
+            tx_decl("n2", &["M2"], "down"),
+            tx_decl("n3", &["M3"], "down"),
+            tap_decl("bottom", "vss", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("thick, core, thick places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(
+        row_markers(rows)
+            .into_iter()
+            .map(|(_, m)| m)
+            .collect::<Vec<_>>(),
+        vec![
+            marks(&["dualgate"]),
+            marks(&["dualgate"]),
+            marks(&[]),
+            marks(&["dualgate"]),
+            marks(&["dualgate"]),
+        ]
+    );
+    assert_eq!(layer_rects(rows, "dualgate").len(), 2);
+    assert_bands_keep_their_spaces(&tech, rows, "dualgate", "thick_core_thick");
+}
+
+#[test]
+fn step6_a_bands_bound_beyond_a_neighbour_is_given_whole_in_beyond() {
+    // mark_c's own space, 3 um, past what the core row between two runs of
+    // class_c leaves between their bands.
+    let tech = gf180_fixture_tech(FixtureOptions {
+        mark_c_space_nm: 3000,
+        ..FixtureOptions::default()
+    });
+    let n = |name: &str, class: &str, d: &str| {
+        mos_device(
+            &tech,
+            name,
+            class,
+            Polarity::NMOS,
+            [d, "g", "vss", "vss"],
+            600,
+            1,
+        )
+    };
+    let placed = place_frame(
+        "c_core_c",
+        &tech,
+        vec![
+            n("M1", "class_c", "d1"),
+            n("M2", "core", "d2"),
+            n("M3", "class_c", "d3"),
+        ],
+        vec![
+            tap_decl("top", "vss", "", ""),
+            tx_decl("n1", &["M1"], "up"),
+            tx_decl("n2", &["M2"], "down"),
+            tx_decl("n3", &["M3"], "down"),
+            tap_decl("bottom", "vss", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("C, core, C places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let bands = layer_rects(rows, "mark_c");
+    assert_eq!(bands.len(), 2, "{bands:?}");
+    // The bound binds: the stacking raised the upper run to it, exactly.
+    assert_eq!(rect_distance(bands[0], bands[1]), 3000, "{bands:?}");
+    // It is given whole between the two class_c rows, which aren't
+    // neighbours, and is no step 3 bound of `marker_bounds`.
+    let found: Vec<_> = rows
+        .beyond
+        .iter()
+        .filter(|a| a.reason.contains("mark_c"))
+        .map(|a| (a.lower.as_str(), a.upper.as_str()))
+        .collect();
+    assert!(
+        found.iter().any(|(l, u)| (*l, *u) == ("n3", "n1")),
+        "beyond: {:?}",
+        rows.beyond
+    );
+    for apart in &rows.marker_bounds {
+        assert!(
+            !(apart.lower == "n3" && apart.upper == "n1"),
+            "a band's bound between runs among marker_bounds: {apart:?}"
+        );
+    }
+    // The leasts hold the neighbours' own rules alone: the two gaps between
+    // n1, n2 and n3, the second and third of the frame's four, sum to less
+    // than the bound.
+    assert_eq!(rows.least.len(), 4, "{:?}", rows.least);
+    let sum = rows.least[1] + rows.least[2];
+    let bound = rows
+        .beyond
+        .iter()
+        .find(|a| a.reason.contains("mark_c"))
+        .map(|a| a.least)
+        .expect("the bound");
+    assert!(
+        sum < bound,
+        "the leasts {sum} already hold the bound {bound}"
+    );
+}
+
+#[test]
+fn step6_a_connected_wells_rows_share_their_own_wells_markers() {
+    let tech = gf180_fixture_tech(FixtureOptions::default());
+    let p = |name: &str, class: &str, d: &str| {
+        mos_device(
+            &tech,
+            name,
+            class,
+            Polarity::PMOS,
+            [d, "g", "vdd", "vdd"],
+            1200,
+            1,
+        )
+    };
+    let n = |name: &str, class: &str, d: &str| {
+        mos_device(
+            &tech,
+            name,
+            class,
+            Polarity::NMOS,
+            [d, "g", "vss", "vss"],
+            600,
+            1,
+        )
+    };
+    let marks = |list: &[&str]| list.iter().map(|m| (*m).to_string()).collect::<Vec<_>>();
+
+    // Thick PMOS, its well's taps, core PMOS: one well of two own-wells
+    // sets, refused at the core row.
+    let err = place_frame(
+        "thick_vdd_core",
+        &tech,
+        vec![p("M1", "thick_oxide", "d1"), p("M2", "core", "d2")],
+        vec![
+            tx_decl("p1", &["M1"], "down"),
+            tap_decl("vdd", "vdd", "", ""),
+            tx_decl("p2", &["M2"], "up"),
+            tap_decl("vdd2", "vdd", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .expect_err("one well of two own-wells sets is refused");
+    let words = err.refusal().expect("refusal words");
+    assert!(
+        words.contains("would share an n-well")
+            && words.contains("dualgate")
+            && words.contains("put a row outside wells between them"),
+        "{words}"
+    );
+
+    // Thick PMOS next to core PMOS: refused alike.
+    let err = place_frame(
+        "thick_core_pmos",
+        &tech,
+        vec![p("M1", "thick_oxide", "d1"), p("M2", "core", "d2")],
+        vec![
+            tx_decl("p1", &["M1"], "down"),
+            tx_decl("p2", &["M2"], "down"),
+            tap_decl("vdd", "vdd", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .expect_err("thick PMOS next to core PMOS is refused");
+    assert!(
+        err.refusal()
+            .expect("refusal words")
+            .contains("would share an n-well")
+    );
+
+    // Thick PMOS, its taps, the substrate's taps, core PMOS, its taps: two
+    // wells, each with its taps, the upper taps under the band with the
+    // PMOS in their well, the wells at the larger of their spaces.
+    let placed = place_frame(
+        "two_wells",
+        &tech,
+        vec![
+            p("M1", "thick_oxide", "d1"),
+            p("M2", "core", "d2"),
+            n("M3", "core", "d3"),
+        ],
+        vec![
+            tx_decl("p1", &["M1"], "down"),
+            tap_decl("vdd1", "vdd", "", ""),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("p2", &["M2"], "up"),
+            tap_decl("vdd2", "vdd", "", ""),
+            tx_decl("n3", &["M3"], "down"),
+            tap_decl("vss2", "vss", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("two wells place: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(
+        row_markers(rows)
+            .into_iter()
+            .map(|(_, m)| m)
+            .collect::<Vec<_>>(),
+        vec![
+            marks(&["dualgate"]),
+            marks(&["dualgate"]),
+            marks(&[]),
+            marks(&[]),
+            marks(&[]),
+            marks(&[]),
+            marks(&[]),
+        ]
+    );
+    let mut wells = layer_rects(rows, "nwell");
+    wells.sort_by_key(|w| w.y0);
+    assert_eq!(wells.len(), 2, "{wells:?}");
+    let thick = tech.under(["dualgate"]).expect("dualgate view");
+    let space = thick
+        .space("nwell", None)
+        .expect("nwell space")
+        .max(tech.space("nwell", None).expect("nwell space"));
+    assert!(
+        wells[1].y0 - wells[0].y1 >= space,
+        "{wells:?} below {space}"
+    );
+    assert_bands_keep_their_spaces(&tech, rows, "dualgate", "two_wells");
+
+    // {A} PMOS beside {A, B} PMOS, B without own wells: one well.
+    let placed = place_frame(
+        "a_ab_pmos",
+        &tech,
+        vec![p("M1", "class_a", "d1"), p("M2", "class_ab", "d2")],
+        vec![
+            tx_decl("p1", &["M1"], "down"),
+            tx_decl("p2", &["M2"], "down"),
+            tap_decl("vdd", "vdd", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("A beside AB PMOS places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(
+        row_markers(rows),
+        vec![
+            ("p1".to_string(), marks(&["mark_a"])),
+            ("p2".to_string(), marks(&["mark_a", "mark_b"])),
+            ("vdd".to_string(), marks(&["mark_a", "mark_b"])),
+        ]
+    );
+    let wells = layer_rects(rows, "nwell");
+    let joined = wells.iter().fold(None::<Rect>, |acc, w| {
+        Some(match acc {
+            None => *w,
+            Some(a) => Rect::new(
+                a.x0.min(w.x0),
+                a.y0.min(w.y0),
+                a.x1.max(w.x1),
+                a.y1.max(w.y1),
+            ),
+        })
+    });
+    let joined = joined.expect("a well");
+    for w in &wells {
+        assert!(
+            wells.iter().all(|o| rect_distance(*w, *o) == 0),
+            "one connected well: {wells:?} ({joined:?})"
+        );
+    }
+}
+
+#[test]
+fn step6_rings_of_two_classes_and_rings_of_taps_alone_are_refused() {
+    let tech = gf180_fixture_tech(FixtureOptions::default());
+    let n = |name: &str, class: &str, d: &str| {
+        mos_device(
+            &tech,
+            name,
+            class,
+            Polarity::NMOS,
+            [d, "g", "vss", "vss"],
+            600,
+            1,
+        )
+    };
+    let err = place_frame(
+        "ring_two_classes",
+        &tech,
+        vec![n("M1", "thick_oxide", "d1"), n("M2", "core", "d2")],
+        vec![
+            tap_decl("g_top", "vss", "g", ""),
+            tx_decl("n1", &["M1"], "down"),
+            tx_decl("n2", &["M2"], "down"),
+            tap_decl("g_bottom", "vss", "g", ""),
+        ],
+        &Statements::default(),
+    )
+    .expect_err("a ring around rows of two classes is refused");
+    let words = err.refusal().expect("refusal words");
+    assert!(
+        words.contains("surrounds M1, a thick_oxide device, and M2, a core device")
+            && words.contains("give each class a ring of its own"),
+        "{words}"
+    );
+
+    let err = place_frame(
+        "ring_of_taps",
+        &tech,
+        vec![n("M1", "core", "d1")],
+        vec![
+            tx_decl("n1", &["M1"], "down"),
+            tap_decl("vss", "vss", "", ""),
+            tap_decl("g_top", "vss", "g", ""),
+            tap_decl("inner", "vss", "", ""),
+            tap_decl("g_bottom", "vss", "g", ""),
+        ],
+        &Statements::default(),
+    )
+    .expect_err("a ring around tap rows alone is refused");
+    let words = err.refusal().expect("refusal words");
+    assert!(
+        words.contains("surrounds no row of transistors")
+            && words.contains("a ring surrounds rows of transistors and their taps"),
+        "{words}"
+    );
+}
+
+#[test]
+fn step6_a_mixed_frame_moved_by_the_solve_is_placed_again_at_its_gaps() {
+    // Thick, core, thick above the substrate's taps, each source off its
+    // body and each finger 1 um wide, so that its contacts' m1 is of m1's
+    // least area with no wire, its gaps widened unevenly by the routing: the CP-SAT lowering
+    // moves its rows, and native placement on the solved gaps (`Again`)
+    // stands each row where the solve put it and draws each band at its
+    // edges' rows there, the two bands apart and every contributor inside
+    // its band, `finish` passing.
+    let tech = gf180_fixture_tech(FixtureOptions::default());
+    let n = |name: &str, class: &str, k: u8| {
+        mos_device(
+            &tech,
+            name,
+            class,
+            Polarity::NMOS,
+            [&format!("d{k}"), &format!("g{k}"), &format!("s{k}"), "vss"],
+            1000,
+            1,
+        )
+    };
+    let devices = vec![
+        n("M1", "thick_oxide", 1),
+        n("M2", "core", 2),
+        n("M3", "thick_oxide", 3),
+    ];
+    let rows = vec![
+        tx_decl("n1", &["M1"], "down"),
+        tx_decl("n2", &["M2"], "down"),
+        tx_decl("n3", &["M3"], "down"),
+        tap_decl("bottom", "vss", "", ""),
+    ];
+    let (package, declarations) = frame_inputs("mixed_again", devices, rows, Vec::new());
+    let pin = |rows: &Rows, prefix: &str| {
+        rows.pins
+            .iter()
+            .find(|p| p.name.starts_with(prefix))
+            .unwrap_or_else(|| panic!("no pin {prefix}"))
+            .clone()
+    };
+    let drawn = draw_and_finish_frame(
+        "mixed_again",
+        tech.clone(),
+        package,
+        declarations,
+        &|rows: &Rows| {
+            let (p0, p1, p2) = (
+                pin(rows, "n1.g1.gate."),
+                pin(rows, "n2.g2.gate."),
+                pin(rows, "bottom."),
+            );
+            spread_graph([&p0, &p1, &p2], false)
+        },
+    );
+    let pre = &drawn.pre_rows;
+    let again = drawn
+        .moved_rows
+        .as_ref()
+        .expect("the solve moves the rows and places them again");
+    let pre_gaps: Vec<i64> = pre
+        .rows
+        .windows(2)
+        .map(|w| rect_of(w[0].envelope.as_option()).y0 - rect_of(w[1].envelope.as_option()).y1)
+        .collect();
+    let deltas: BTreeSet<i64> = drawn
+        .solver_gaps
+        .iter()
+        .zip(&pre_gaps)
+        .map(|((_, _, solved), initial)| solved - initial)
+        .collect();
+    assert!(
+        deltas.iter().any(|d| *d > 0) && deltas.len() >= 2,
+        "the solve widens the gaps unevenly: {pre_gaps:?} -> {:?}",
+        drawn.solver_gaps
+    );
+    // Each row's offset where the solved gaps put it, from the bottom row's.
+    let local: HashMap<&str, (i64, i64)> = pre
+        .rows
+        .iter()
+        .map(|r| {
+            let e = rect_of(r.envelope.as_option());
+            (r.name.as_str(), (e.y0 - r.offset, e.y1 - r.offset))
+        })
+        .collect();
+    let bottom = pre.rows.last().expect("rows");
+    let mut solved: HashMap<&str, i64> = HashMap::new();
+    solved.insert(bottom.name.as_str(), bottom.offset);
+    for (upper, lower, gap) in drawn.solver_gaps.iter().rev() {
+        let at = solved[lower.as_str()] + local[lower.as_str()].1 + gap - local[upper.as_str()].0;
+        solved.insert(upper.as_str(), at);
+    }
+    for r in &again.rows {
+        assert_eq!(
+            r.offset,
+            solved[r.name.as_str()],
+            "row {} placed again",
+            r.name
+        );
+    }
+    // Each band at its pre-solve edges' rows, where the solve stood them.
+    let pre_bands: Vec<(usize, Rect)> = pre
+        .shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.layer == "dualgate")
+        .map(|(i, s)| (i, rect_of(s.rect.as_option())))
+        .collect();
+    assert_eq!(pre_bands.len(), 2);
+    let mut projected: Vec<Rect> = pre_bands
+        .iter()
+        .map(|(i, band)| {
+            let edges = pre
+                .edges
+                .iter()
+                .find(|e| e.shape as usize == *i)
+                .expect("a band's edges");
+            let (b, t) = (
+                edges.bottom.as_option().expect("bottom"),
+                edges.top.as_option().expect("top"),
+            );
+            Rect::new(
+                band.x0,
+                solved[b.row.as_str()] + b.above,
+                band.x1,
+                solved[t.row.as_str()] + t.above,
+            )
+        })
+        .collect();
+    let mut again_bands = layer_rects(again, "dualgate");
+    projected.sort_by_key(|r| r.y0);
+    again_bands.sort_by_key(|r| r.y0);
+    assert_eq!(again_bands, projected);
+    assert_bands_keep_their_spaces(&tech, again, "dualgate", "mixed_again solved");
+    let flat: Vec<spacing::Shape<'_>> = drawn
+        .cell
+        .shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: s.layer.as_str(),
+            rect: rect_of(s.rect.as_option()),
+            net: s.net.as_str(),
+        })
+        .collect();
+    assert_eq!(
+        mos_markers::problems(&tech, &flat).unwrap(),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn step6_a_mixed_frames_leasts_and_bounds_hold_whatever_its_gaps_stated() {
+    // C, core, C, mark_c's own space binding beyond a neighbour: the leasts
+    // and the bounds given whole are the same with no gap stated, with the
+    // gap below the core row stated at least wide enough to hold the bound,
+    // and with both gaps pinned at values that hold it, the upper below what
+    // a least folded into it would be.
+    let tech = gf180_fixture_tech(FixtureOptions {
+        mark_c_space_nm: 3000,
+        ..FixtureOptions::default()
+    });
+    let devices = || {
+        vec![
+            nmos_of(&tech, "M1", "class_c", "d1", "g"),
+            nmos_of(&tech, "M2", "core", "d2", "g"),
+            nmos_of(&tech, "M3", "class_c", "d3", "g"),
+        ]
+    };
+    let rows = || {
+        vec![
+            tap_decl("top", "vss", "", ""),
+            tx_decl("n1", &["M1"], "up"),
+            tx_decl("n2", &["M2"], "down"),
+            tx_decl("n3", &["M3"], "down"),
+            tap_decl("bottom", "vss", "", ""),
+        ]
+    };
+    let place = |gaps: Vec<StatedGap>| {
+        let placed = place_frame_gaps(
+            "c_core_c",
+            &tech,
+            devices(),
+            rows(),
+            gaps,
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("C, core, C places: {e:?}"));
+        placed.placed.rows.as_option().expect("rows").clone()
+    };
+    let free = place(Vec::new());
+    let bound = free
+        .beyond
+        .iter()
+        .find(|a| a.reason.contains("mark_c"))
+        .expect("the bands' bound")
+        .least;
+    let offset = |rows: &Rows, name: &str| {
+        rows.rows
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.offset)
+            .expect("row")
+    };
+    let gaps_of = |rows: &Rows| {
+        let env = |name: &str| {
+            rect_of(
+                rows.rows
+                    .iter()
+                    .find(|r| r.name == name)
+                    .expect("row")
+                    .envelope
+                    .as_option(),
+            )
+        };
+        (env("n1").y0 - env("n2").y1, env("n2").y0 - env("n3").y1)
+    };
+    let (upper, lower) = gaps_of(&free);
+    // Stated at least: the lower gap wide enough alone, the upper at its least.
+    let wide = lower + upper;
+    let at_least = place(vec![
+        stated(0, true),
+        stated(0, true),
+        stated(wide, true),
+        stated(0, true),
+    ]);
+    // Pinned: the upper gap below what folding the bound into it would ask.
+    let pinned = place(vec![
+        stated(0, true),
+        stated(upper / 2 - upper / 2 % 5, false),
+        stated(lower + upper - (upper / 2 - upper / 2 % 5), false),
+        stated(0, true),
+    ]);
+    for (name, placed) in [("at_least", &at_least), ("pinned", &pinned)] {
+        assert_eq!(placed.least, free.least, "{name}: the leasts");
+        assert_eq!(placed.beyond, free.beyond, "{name}: the bounds given whole");
+        assert!(
+            offset(placed, "n1") - offset(placed, "n3") >= bound,
+            "{name}: the bound holds"
+        );
+    }
+    assert_eq!(
+        offset(&at_least, "n1") - offset(&at_least, "n2"),
+        free.least[1],
+        "the upper gap stays at its least"
+    );
+}
+
+/// The fixture with step 6's markers ([`FixtureOptions::with_step6_markers`]).
+fn step6_tech(allow_nwell_holes: bool) -> Tech {
+    gf180_fixture_tech(FixtureOptions {
+        with_step6_markers: true,
+        allow_nwell_holes,
+        ..FixtureOptions::default()
+    })
+}
+
+/// A PMOS of `class`, one finger 1.2 um wide, on drain `d`, gate `g`, vdd
+/// and its well, vdd.
+fn pmos_of(tech: &Tech, name: &str, class: &str, d: &str) -> Device {
+    mos_device(
+        tech,
+        name,
+        class,
+        Polarity::PMOS,
+        [d, "g", "vdd", "vdd"],
+        1200,
+        1,
+    )
+}
+
+/// `rows`' shapes as `finish` reads them, flat.
+fn flat_shapes(rows: &Rows) -> Vec<spacing::Shape<'_>> {
+    rows.shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: s.layer.as_str(),
+            rect: rect_of(s.rect.as_option()),
+            net: s.net.as_str(),
+        })
+        .collect()
+}
+
+/// Whether the rectangles `rects` are one connected piece, each touching
+/// another.
+fn connected(rects: &[Rect]) -> bool {
+    let mut reached = vec![false; rects.len()];
+    let mut stack = vec![0];
+    if rects.is_empty() {
+        return false;
+    }
+    reached[0] = true;
+    while let Some(i) = stack.pop() {
+        for (j, r) in rects.iter().enumerate() {
+            if !reached[j] && rect_distance(rects[i], *r) == 0 {
+                reached[j] = true;
+                stack.push(j);
+            }
+        }
+    }
+    reached.iter().all(|r| *r)
+}
+
+/// The least distance from `r` to any of `wells`.
+fn to_wells(r: Rect, wells: &[Rect]) -> i64 {
+    wells
+        .iter()
+        .map(|w| rect_distance(*w, r))
+        .min()
+        .expect("a well")
+}
+
+#[test]
+fn step6_a_marker_without_own_wells_or_a_space_to_wells_shares_a_core_well() {
+    // `Tech` accepts mark_l, which keeps no wells of its own and gives no
+    // space to n-wells, and refuses it with `own_wells`.
+    let mut pdk = gf180_fixture_pdk(FixtureOptions {
+        with_step6_markers: true,
+        ..FixtureOptions::default()
+    });
+    assert!(Tech::new(pdk.clone()).is_ok());
+    pdk.layout
+        .get_or_insert_default()
+        .mos_markers
+        .iter_mut()
+        .find(|m| m.layer == "mark_l")
+        .expect("mark_l")
+        .own_wells = true;
+    let refused = Tech::new(pdk)
+        .err()
+        .expect("own_wells without a space to n-wells");
+    assert!(
+        refused.to_string().contains("own_wells") && refused.to_string().contains("nwell"),
+        "{refused}"
+    );
+
+    // Core PMOS, the well's taps, class_l PMOS: one well across the three,
+    // mark_l's band over the class_l row alone, crossing the well, the taps
+    // outside it at mark_l's space, and `finish` passing.
+    let tech = step6_tech(false);
+    let placed = place_frame(
+        "core_vdd_l",
+        &tech,
+        vec![
+            pmos_of(&tech, "M1", "core", "d1"),
+            pmos_of(&tech, "M2", "class_l", "d2"),
+        ],
+        vec![
+            tx_decl("p_core", &["M1"], "up"),
+            tap_decl("vdd", "vdd", "", ""),
+            tx_decl("p_l", &["M2"], "down"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("core, vdd, class_l places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let marks = |list: &[&str]| list.iter().map(|m| (*m).to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        row_markers(rows)
+            .into_iter()
+            .map(|(_, m)| m)
+            .collect::<Vec<_>>(),
+        vec![marks(&[]), marks(&[]), marks(&["mark_l"])]
+    );
+    let wells = layer_rects(rows, "nwell");
+    assert!(connected(&wells), "one well: {wells:?}");
+    let bands = layer_rects(rows, "mark_l");
+    assert_eq!(bands.len(), 1);
+    assert!(
+        wells
+            .iter()
+            .any(|w| rect_distance(*w, bands[0]) == 0 && !contains(bands[0], *w)),
+        "the well crosses the band: {wells:?} {bands:?}"
+    );
+    let tap_space = tech.marker_space("mark_l", "tap").expect("space");
+    for t in layer_rects(rows, "tap") {
+        assert!(rect_distance(bands[0], t) >= tap_space, "{t:?}");
+    }
+    assert_bands_keep_their_spaces(&tech, rows, "mark_l", "core_vdd_l");
+    assert_eq!(
+        mos_markers::problems(&tech, &flat_shapes(rows)).unwrap(),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn step6_a_shared_well_keeps_the_largest_of_its_rows_well_figures() {
+    // {A, B} PMOS, {A} PMOS and their well's taps, mark_b's n-well figures
+    // above A's and the base's: the connected well keeps B's enclosure of
+    // the diffusion of every row in it, the {A} row's too, and B's spaces to
+    // the substrate's taps and the core NMOS outside it, though its taps
+    // stand under A alone; mark_b's band over the {A, B} row, which the
+    // well crosses, `finish` passing.
+    let tech = step6_tech(false);
+    let b_view = tech.under(["mark_a", "mark_b"]).expect("B's view");
+    let enclosure = b_view.enclosure("nwell", "diff").expect("enclosure").sides;
+    let to_tap = b_view.space("nwell", Some("tap")).expect("space");
+    let to_diff = b_view.space("nwell", Some("diff")).expect("space");
+    assert!(enclosure > tech.enclosure("nwell", "diff").expect("base").sides);
+    let placed = place_frame(
+        "ab_a_well",
+        &tech,
+        vec![
+            pmos_of(&tech, "M1", "class_ab", "d1"),
+            pmos_of(&tech, "M2", "class_a", "d2"),
+            nmos_of(&tech, "M3", "core", "d3", "g"),
+        ],
+        vec![
+            tx_decl("p_ab", &["M1"], "up"),
+            tx_decl("p_a", &["M2"], "down"),
+            tap_decl("vdd", "vdd", "", ""),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("n_core", &["M3"], "down"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("AB, A, taps place: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let marks = |list: &[&str]| list.iter().map(|m| (*m).to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        row_markers(rows)
+            .into_iter()
+            .map(|(_, m)| m)
+            .collect::<Vec<_>>(),
+        vec![
+            marks(&["mark_a", "mark_b"]),
+            marks(&["mark_a"]),
+            marks(&["mark_a"]),
+            marks(&[]),
+            marks(&[]),
+        ]
+    );
+    let wells = layer_rects(rows, "nwell");
+    assert!(connected(&wells), "one well: {wells:?}");
+    let well = wells.iter().fold(wells[0], |a, w| {
+        Rect::new(
+            a.x0.min(w.x0),
+            a.y0.min(w.y0),
+            a.x1.max(w.x1),
+            a.y1.max(w.y1),
+        )
+    });
+    let mut least_enclosure = i64::MAX;
+    for d in layer_rects(rows, "diff") {
+        if rect_distance(well, d) > 0 {
+            assert!(
+                to_wells(d, &wells) >= to_diff,
+                "diffusion {d:?} outside the well"
+            );
+            continue;
+        }
+        let inside = (d.x0 - well.x0)
+            .min(well.x1 - d.x1)
+            .min(d.y0 - well.y0)
+            .min(well.y1 - d.y1);
+        least_enclosure = least_enclosure.min(inside);
+        assert!(
+            inside >= enclosure,
+            "diffusion {d:?} {inside} nm inside {well:?}"
+        );
+    }
+    // B's enclosure binds: a row stands exactly at it.
+    assert_eq!(least_enclosure, enclosure);
+    for t in layer_rects(rows, "tap") {
+        if rect_distance(well, t) > 0 {
+            assert!(to_wells(t, &wells) >= to_tap, "tap {t:?} outside the well");
+        }
+    }
+    assert_eq!(layer_rects(rows, "mark_b").len(), 1);
+    assert_eq!(
+        mos_markers::problems(&tech, &flat_shapes(rows)).unwrap(),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn step6_rings_read_their_connected_wells_figures_both_ways_round() {
+    let tech = step6_tech(true);
+    let b_view = tech.under(["mark_a", "mark_b"]).expect("B's view");
+    let to_tap = b_view.space("nwell", Some("tap")).expect("space");
+    let a_view = tech.under(["mark_a"]).expect("A's view");
+    assert!(to_tap > a_view.space("nwell", Some("tap")).expect("A's space"));
+    let substrate_taps = |rows: &Rows| -> Vec<Rect> {
+        rows.shapes
+            .iter()
+            .filter(|s| s.layer == "tap" && s.net == "vss")
+            .map(|s| rect_of(s.rect.as_option()))
+            .collect()
+    };
+    // A ring of a well's taps around a ring of the substrate's around {A}
+    // NMOS, and an {A, B} PMOS row below the outer ring, its well joined to
+    // the annulus: the inner ring's taps stand from the annulus at B's space,
+    // the connected well's, where the ring's own view, A's, asks less.
+    let placed = place_frame(
+        "a_ring_ab_row",
+        &tech,
+        vec![
+            nmos_of(&tech, "M1", "class_a", "d1", "g1"),
+            pmos_of(&tech, "M2", "class_ab", "d2"),
+        ],
+        vec![
+            tap_decl("outer_top", "vdd", "outer", "inner"),
+            tap_decl("inner_top", "vss", "inner", ""),
+            tx_decl("n_a", &["M1"], "down"),
+            tap_decl("inner_bot", "vss", "inner", ""),
+            tap_decl("outer_bot", "vdd", "outer", "inner"),
+            tx_decl("p_ab", &["M2"], "down"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("A rings, AB row place: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let wells = layer_rects(rows, "nwell");
+    assert!(wells.len() >= 4, "the annulus: {wells:?}");
+    for t in substrate_taps(rows) {
+        assert!(to_wells(t, &wells) >= to_tap, "inner ring's tap {t:?}");
+    }
+    assert_eq!(
+        mos_markers::problems(&tech, &flat_shapes(rows)).unwrap(),
+        Vec::<String>::new()
+    );
+
+    // A ring of the substrate's taps around a ring of a well's taps around
+    // {A, B} PMOS, a core NMOS below it on the outer ring's taps: the outer
+    // ring, outside the well, stands from it at B's space to taps.
+    let placed = place_frame(
+        "substrate_ring_around_well_ring",
+        &tech,
+        vec![
+            pmos_of(&tech, "M1", "class_ab", "d1"),
+            nmos_of(&tech, "M2", "core", "d2", "g"),
+        ],
+        vec![
+            tap_decl("outer_top", "vss", "outer", "inner"),
+            tap_decl("inner_top", "vdd", "inner", ""),
+            tx_decl("p_ab", &["M1"], "down"),
+            tap_decl("inner_bot", "vdd", "inner", ""),
+            tap_decl("outer_bot", "vss", "outer", "inner"),
+            tx_decl("n_core", &["M2"], "down"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("substrate ring around a well ring places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let wells = layer_rects(rows, "nwell");
+    let nearest = substrate_taps(rows)
+        .into_iter()
+        .map(|t| to_wells(t, &wells))
+        .min()
+        .expect("the outer ring's taps");
+    assert!(
+        nearest >= to_tap,
+        "the outer ring {nearest} nm from the well"
+    );
+}
+
+#[test]
+fn step6_frames_beside_a_mixed_frame_keep_its_core_wells_base_space() {
+    // mark_s's n-well space below the base's: a mixed frame of class_s and
+    // core PMOS, its well's figures the base's for its core row, beside a
+    // frame of class_s alone, whose view gives mark_s's smaller figure, and
+    // beside another mixed frame. Each two wells of two frames stand at the
+    // larger of their figures, the base's 1.4 um where a core row's well
+    // faces: a search that read the frames' union view would have stopped
+    // short of it and stood them nearer.
+    let mut pdk = gf180_fixture_pdk(FixtureOptions {
+        with_step6_markers: true,
+        ..FixtureOptions::default()
+    });
+    pdk.layout
+        .get_or_insert_default()
+        .mos_markers
+        .iter_mut()
+        .find(|m| m.layer == "mark_s")
+        .expect("mark_s")
+        .layers
+        .push(MarkerLayer {
+            name: "nwell".to_string(),
+            min_space_nm: 600,
+            ..Default::default()
+        });
+    let tech = Tech::new(pdk).expect("the fixture");
+    let base = tech.space("nwell", None).expect("base");
+    let small = tech
+        .under(["mark_s"])
+        .expect("S's view")
+        .space("nwell", None)
+        .expect("S's");
+    assert!(small < base, "{small} {base}");
+    let frame = |name: &str, rows: Vec<DeclaredRow>| DeclaredFrame {
+        name: name.into(),
+        rows,
+        ..Default::default()
+    };
+    let devices = vec![
+        pmos_of(&tech, "M1", "core", "d1"),
+        pmos_of(&tech, "M2", "class_s", "d2"),
+        pmos_of(&tech, "M3", "class_s", "d3"),
+        pmos_of(&tech, "M4", "core", "d4"),
+        pmos_of(&tech, "M5", "class_s", "d5"),
+    ];
+    let (package, _) = frame_inputs("mixed_beside_s", devices, Vec::new(), Vec::new());
+    let declarations = Declarations {
+        frames: vec![
+            frame(
+                "f1",
+                vec![
+                    tx_decl("p_core1", &["M1"], "up"),
+                    tx_decl("p_s1", &["M2"], "down"),
+                    tap_decl("vdd1", "vdd", "", ""),
+                ],
+            ),
+            frame(
+                "f2",
+                vec![
+                    tx_decl("p_s2", &["M3"], "down"),
+                    tap_decl("vdd2", "vdd", "", ""),
+                ],
+            ),
+            frame(
+                "f3",
+                vec![
+                    tx_decl("p_core3", &["M4"], "up"),
+                    tx_decl("p_s3", &["M5"], "down"),
+                    tap_decl("vdd3", "vdd", "", ""),
+                ],
+            ),
+        ],
+        align: str_val("bottom"),
+        ..Default::default()
+    };
+    let placed = place_decls(
+        "mixed_beside_s",
+        &tech,
+        &package,
+        &declarations,
+        &Statements::default(),
+        rows_placing::Carried::default(),
+    )
+    .unwrap_or_else(|e| panic!("the frames place: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let mut wells = layer_rects(rows, "nwell");
+    wells.sort_by_key(|w| w.x0);
+    let mut gaps = Vec::new();
+    for (i, a) in wells.iter().enumerate() {
+        for b in &wells[i + 1..] {
+            if b.x0 >= a.x1 && b.y0 < a.y1 && a.y0 < b.y1 {
+                gaps.push(b.x0 - a.x1);
+            }
+        }
+    }
+    // The base's space binds where a mixed frame's core well faces.
+    assert_eq!(gaps.iter().min(), Some(&base), "{gaps:?}");
+    for g in &gaps {
+        assert!(
+            *g >= base,
+            "two frames' wells {g} nm apart, below the base's {base}: {wells:?}"
+        );
+    }
+}
+
+#[test]
+fn step6_the_tap_distance_is_measured_where_the_leasts_stand_the_rows() {
+    let tech = gf180_fixture_tech(FixtureOptions {
+        mark_c_space_nm: 3000,
+        ..FixtureOptions::default()
+    });
+    let offset = |rows: &Rows, name: &str| {
+        rows.rows
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.offset)
+            .expect("row")
+    };
+    // Two wells apart beyond a neighbour, the substrate's taps between them:
+    // the wells' space is given whole, the leasts are the neighbours' own,
+    // and the reaches, measured where the leasts stand the rows, are the
+    // same whether the taps between stand at their leasts or are pushed
+    // 300 nm down by a stated gap; each placement holds them.
+    let wells_devices = || {
+        vec![
+            pmos_of(&tech, "M1", "thick_oxide", "d1"),
+            pmos_of(&tech, "M2", "core", "d2"),
+            nmos_of(&tech, "M3", "core", "d3", "g"),
+        ]
+    };
+    let wells_rows = || {
+        vec![
+            tx_decl("p1", &["M1"], "down"),
+            tap_decl("vdd1", "vdd", "", ""),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("p2", &["M2"], "up"),
+            tap_decl("vdd2", "vdd", "", ""),
+            tx_decl("n3", &["M3"], "down"),
+            tap_decl("vss2", "vss", "", ""),
+        ]
+    };
+    let place = |gaps: Vec<StatedGap>| {
+        place_frame_gaps(
+            "wells_apart",
+            &tech,
+            wells_devices(),
+            wells_rows(),
+            gaps,
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("the wells place: {e:?}"))
+        .placed
+        .rows
+        .into_option()
+        .expect("rows")
+    };
+    let free = place(Vec::new());
+    let wells_bound = free
+        .beyond
+        .iter()
+        .find(|a| a.lower == "p2" && a.upper == "vdd1")
+        .unwrap_or_else(|| panic!("the wells' bound: {:?}", free.beyond))
+        .clone();
+    let env = |rows: &Rows, name: &str| {
+        rect_of(
+            rows.rows
+                .iter()
+                .find(|r| r.name == name)
+                .expect("row")
+                .envelope
+                .as_option(),
+        )
+    };
+    let above_vss = env(&free, "vdd1").y0 - env(&free, "vss").y1;
+    let mut gaps = vec![stated(0, true); 6];
+    gaps[1] = stated(above_vss + 300, true);
+    let pushed = place(gaps);
+    assert!(
+        offset(&pushed, "vss")
+            < offset(&free, "vss") - offset(&free, "vdd1") + offset(&pushed, "vdd1"),
+        "the taps between pushed down"
+    );
+    for (name, rows) in [("free", &free), ("pushed", &pushed)] {
+        assert_eq!(rows.least, free.least, "{name}: the leasts");
+        assert_eq!(rows.beyond, free.beyond, "{name}: the bounds given whole");
+        assert_eq!(rows.reaches, free.reaches, "{name}: the reaches");
+        assert!(
+            offset(rows, "vdd1") - offset(rows, "p2") >= wells_bound.least,
+            "{name}: the wells' space"
+        );
+    }
+
+    // A core NMOS between two rows of the substrate's taps, between two
+    // runs of class_c whose bands' bound lets the gaps beside it spread
+    // either way: stood nearer the lower taps, then nearer the upper, by a
+    // stated gap, the reaches are the same, measured where the leasts stand
+    // the rows, and each placement holds them, the nearer tap row changing.
+    // (A gap stated 1.5 um beside the core row stands it nearer the other.)
+    // mark_c's own space, 8 um, past what the taps and the core row leave.
+    let tech = gf180_fixture_tech(FixtureOptions {
+        mark_c_space_nm: 8000,
+        ..FixtureOptions::default()
+    });
+    let between_devices = || {
+        vec![
+            nmos_of(&tech, "M1", "class_c", "d1", "g"),
+            nmos_of(&tech, "M2", "core", "d2", "g"),
+            nmos_of(&tech, "M3", "class_c", "d3", "g"),
+        ]
+    };
+    let between_rows = || {
+        vec![
+            tx_decl("c1", &["M1"], "down"),
+            tap_decl("vss_a", "vss", "", ""),
+            tx_decl("n_core", &["M2"], "down"),
+            tap_decl("vss_b", "vss", "", ""),
+            tx_decl("c2", &["M3"], "up"),
+        ]
+    };
+    let place = |gaps: Vec<StatedGap>| {
+        place_frame_gaps(
+            "between",
+            &tech,
+            between_devices(),
+            between_rows(),
+            gaps,
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("the taps around the core row place: {e:?}"))
+        .placed
+        .rows
+        .into_option()
+        .expect("rows")
+    };
+    let free = place(Vec::new());
+    assert!(
+        free.beyond.iter().any(|a| a.reason.contains("mark_c")),
+        "the bands' bound beyond a neighbour: {:?}",
+        free.beyond
+    );
+    // The gaps top to bottom: c1 to vss_a, vss_a to the core row, the core
+    // row to vss_b, vss_b to c2; widening the second stands the core row
+    // nearer the lower taps, the third nearer the upper.
+    let spread = |nearer_lower: bool| {
+        let mut gaps = vec![stated(0, true); 4];
+        gaps[if nearer_lower { 1 } else { 2 }] = stated(1500, true);
+        place(gaps)
+    };
+    let (low, high) = (spread(true), spread(false));
+    let nearer_upper = |rows: &Rows| {
+        offset(rows, "vss_a") - offset(rows, "n_core")
+            < offset(rows, "n_core") - offset(rows, "vss_b")
+    };
+    assert!(!nearer_upper(&low), "stood nearer the lower taps");
+    assert!(nearer_upper(&high), "stood nearer the upper taps");
+    for (name, rows) in [("low", &low), ("high", &high)] {
+        assert_eq!(rows.least, free.least, "{name}: the leasts");
+        assert_eq!(rows.reaches, free.reaches, "{name}: the reaches");
+    }
+}
+
+#[test]
+fn step6_a_mixed_frames_ring_is_drawn_by_the_view_that_sized_it() {
+    // Dualgate's taps at least 1.5 um wide, past what a column's contacts
+    // ask: a ring around a thick NMOS in a frame with a core row draws its
+    // columns at that width, the width that sized them and that the ring's
+    // record gives, not the base view's.
+    let tech = gf180_fixture_tech(FixtureOptions {
+        tap_min_width_nm: 1500,
+        ..FixtureOptions::default()
+    });
+    let thick = tech.under(["dualgate"]).expect("Dualgate's view");
+    assert_eq!(thick.width("tap").expect("width"), 1500);
+    assert!(tech.width("tap").expect("width") < 1500);
+    let placed = place_frame(
+        "ring_in_mixed",
+        &tech,
+        vec![
+            nmos_of(&tech, "M1", "core", "d1", "g1"),
+            nmos_of(&tech, "M2", "thick_oxide", "d2", "g2"),
+        ],
+        vec![
+            tx_decl("n_core", &["M1"], "up"),
+            tap_decl("vss", "vss", "", ""),
+            tap_decl("g_top", "vss", "g", ""),
+            tx_decl("n_thick", &["M2"], "down"),
+            tap_decl("g_bottom", "vss", "g", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("a ring in a mixed frame places: {e:?}"));
+    let (ring,) = match placed.placed.rings.as_slice() {
+        [ring] => (ring,),
+        other => panic!("one ring: {other:?}"),
+    };
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let taps = layer_rects(rows, "tap");
+    for column in [&ring.left, &ring.right] {
+        let column = rect_of(column.as_option());
+        assert_eq!(
+            column.x1 - column.x0,
+            1500,
+            "the recorded column {column:?}"
+        );
+        assert!(
+            taps.iter()
+                .any(|t| t.x0 == column.x0 && t.x1 == column.x1 && t.y1 - t.y0 > 1500),
+            "a drawn column at {column:?}: {taps:?}"
+        );
+    }
+}
+
+#[test]
+fn step6_the_source_taps_least_charges_no_outside_well_within_a_shared_well() {
+    // A class_l PMOS, its source off its body, above its well's core taps
+    // and a core PMOS, all in one well, drawn and finished, and read by the
+    // source taps' check (`signoff_cells`), whose least distance at which
+    // the rows stack a tap row beside a row reads the pair alone
+    // (`Redrawing::least`, `rows::runs::pair_gap`). mark_l, which keeps no
+    // wells of its own, given a space to n-wells, and then also a lowered
+    // enclosure of diffusion: the well that the two share crosses its band
+    // and keeps nothing from it, so the least is no more than where the
+    // rows stacked the taps, the source's distance to them.
+    for lowered in [false, true] {
+        let mut pdk = gf180_fixture_pdk(FixtureOptions {
+            with_step6_markers: true,
+            ..FixtureOptions::default()
+        });
+        let mark_l = pdk
+            .layout
+            .get_or_insert_default()
+            .mos_markers
+            .iter_mut()
+            .find(|m| m.layer == "mark_l")
+            .expect("mark_l");
+        mark_l.outside.push(MarkerSpace {
+            layer: "nwell".to_string(),
+            space_nm: 300,
+            ..Default::default()
+        });
+        if lowered {
+            mark_l.rules.push(Rule {
+                layer: "nwell".to_string(),
+                other: "diff".to_string(),
+                enclosure_nm: Some(200),
+                ..Default::default()
+            });
+        }
+        let descriptor = pdk.encode_to_vec();
+        let tech = Tech::new(pdk).expect("the fixture");
+        let p = |name: &str, class: &str, k: u8| {
+            mos_device(
+                &tech,
+                name,
+                class,
+                Polarity::PMOS,
+                [&format!("d{k}"), &format!("g{k}"), &format!("s{k}"), "vdd"],
+                1200,
+                1,
+            )
+        };
+        let tag = if lowered {
+            "shared_lowered"
+        } else {
+            "shared_well"
+        };
+        let (package, declarations) = frame_inputs(
+            tag,
+            vec![p("M1", "class_l", 1), p("M2", "core", 2)],
+            vec![
+                tx_decl("p_l", &["M1"], "down"),
+                tap_decl("vdd", "vdd", "", ""),
+                tx_decl("p_core", &["M2"], "up"),
+            ],
+            Vec::new(),
+        );
+        let drawn = draw_and_finish_frame(tag, tech.clone(), package, declarations, &|_| {
+            Graph::default()
+        });
+        let file = |flag: &str| {
+            drawn
+                .files
+                .iter()
+                .find(|(f, _)| *f == flag)
+                .map(|(_, bytes)| bytes.clone())
+                .unwrap_or_else(|| panic!("{tag}: no {flag}"))
+        };
+        let cells = signoff_cells::Cells::read(file("--cells"), file("--circuit"), &descriptor)
+            .unwrap_or_else(|e| panic!("{tag}: the cells read: {e:?}"));
+        let sources = cells
+            .sources()
+            .unwrap_or_else(|e| panic!("{tag}: the sources: {e:?}"));
+        let source = sources
+            .iter()
+            .find(|s| s.device == "M1")
+            .unwrap_or_else(|| panic!("{tag}: M1's source: {sources:?}"));
+        assert!(source.tap.is_some(), "{tag}: {source:?}");
+        assert!(
+            source.least as f64 <= source.distance + 1.0,
+            "{tag}: the least {} past the distance at which the rows stacked the taps, {}",
+            source.least,
+            source.distance
+        );
+    }
+}
+
+#[test]
+fn step6_rows_beside_an_annulus_keep_from_its_edge_as_drawn() {
+    // The n-well's least width 3 um, so that a core ring around a ring's
+    // annulus, under no band, grows its caps past the well's enclosure of
+    // its outer taps, in a frame with a thick row: a core NMOS below it
+    // keeps the n-well's space to diffusion from the cap as drawn, and a
+    // separate core well below that the n-well's space.
+    let mut pdk = gf180_fixture_pdk(FixtureOptions {
+        allow_nwell_holes: true,
+        ..FixtureOptions::default()
+    });
+    let least = 3000;
+    pdk.layout
+        .get_or_insert_default()
+        .layers
+        .iter_mut()
+        .find(|l| l.name == "nwell")
+        .expect("nwell")
+        .min_width_nm = least;
+    let tech = Tech::new(pdk).expect("the fixture");
+    let placed = place_frame(
+        "annulus_beside",
+        &tech,
+        vec![
+            nmos_of(&tech, "M0", "thick_oxide", "d0", "g0"),
+            nmos_of(&tech, "M1", "core", "d1", "g1"),
+            nmos_of(&tech, "M2", "core", "d2", "g2"),
+            pmos_of(&tech, "M3", "core", "d3"),
+        ],
+        vec![
+            tx_decl("n_t", &["M0"], "down"),
+            tap_decl("vss_t", "vss", "", ""),
+            tap_decl("outer_top", "vdd", "outer", "inner"),
+            tap_decl("inner_top", "vss", "inner", ""),
+            tx_decl("n_c1", &["M1"], "down"),
+            tap_decl("inner_bot", "vss", "inner", ""),
+            tap_decl("outer_bot", "vdd", "outer", "inner"),
+            tx_decl("n_core", &["M2"], "down"),
+            tap_decl("vss2", "vss", "", ""),
+            tx_decl("p_core", &["M3"], "up"),
+            tap_decl("vdd2", "vdd", "", ""),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("an annulus above core rows places: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    let wells = layer_rects(rows, "nwell");
+    let lowest = wells.iter().map(|w| w.y0).min().expect("wells");
+    let separate: Vec<Rect> = wells.iter().copied().filter(|w| w.y0 == lowest).collect();
+    let annulus: Vec<Rect> = wells.iter().copied().filter(|w| w.y0 != lowest).collect();
+    assert!(annulus.len() >= 4, "{wells:?}");
+    let cap = annulus.iter().map(|w| w.y0).min().expect("a cap");
+    let bottom_cap = annulus
+        .iter()
+        .filter(|w| w.y0 == cap)
+        .map(|w| w.y1 - w.y0)
+        .max()
+        .expect("a cap");
+    assert!(
+        bottom_cap >= least,
+        "the annulus grown to its least width: {annulus:?}"
+    );
+    let to_diff = tech.space("nwell", Some("diff")).expect("space");
+    let core_diff: Vec<Rect> = layer_rects(rows, "diff")
+        .into_iter()
+        .filter(|d| d.y1 <= cap && separate.iter().all(|w| rect_distance(*w, *d) > 0))
+        .collect();
+    assert!(!core_diff.is_empty(), "the core NMOS's diffusion");
+    // The well's space binds there: the stacking stood the NMOS from the cap
+    // as drawn, where from the well's enclosure of the taps alone it would
+    // stand inside it.
+    assert_eq!(
+        core_diff.iter().map(|d| to_wells(*d, &annulus)).min(),
+        Some(to_diff)
+    );
+    for d in &core_diff {
+        assert!(
+            to_wells(*d, &annulus) >= to_diff,
+            "core diffusion {d:?} {} nm from the annulus, below {to_diff}",
+            to_wells(*d, &annulus)
+        );
+    }
+    let space = tech.space("nwell", None).expect("space");
+    for w in &separate {
+        assert!(
+            to_wells(*w, &annulus) >= space,
+            "the separate well {} nm from the annulus, below {space}",
+            to_wells(*w, &annulus)
+        );
+    }
+}
+
+#[test]
+fn step6_rows_beside_a_shared_well_annulus_keep_from_its_grown_cap() {
+    // Same-well PMOS row outside a ring-around-a-ring's lower cap (`outer_bot`)
+    // when the annulus grows to a 5.4 um minimum well width: both an exterior
+    // core NMOS below the shared-well PMOS row and a separate core well below
+    // that (at base 1.4 um and raised 3.5 um well space) must keep full
+    // clearance from the annulus cap's actual bottom edge.
+    for well_space in [1400, 3500] {
+        let mut pdk = gf180_fixture_pdk(FixtureOptions {
+            allow_nwell_holes: true,
+            ..FixtureOptions::default()
+        });
+        let least = 5400;
+        let nwell = pdk
+            .layout
+            .get_or_insert_default()
+            .layers
+            .iter_mut()
+            .find(|l| l.name == "nwell")
+            .expect("nwell");
+        nwell.min_width_nm = least;
+        nwell.min_space_nm = well_space;
+        let tech = Tech::new(pdk).expect("the fixture");
+        let placed = place_frame(
+            "annulus_shared_well",
+            &tech,
+            vec![
+                nmos_of(&tech, "M0", "thick_oxide", "d0", "g0"),
+                nmos_of(&tech, "M1", "core", "d1", "g1"),
+                pmos_of(&tech, "M4", "core", "d4"),
+                nmos_of(&tech, "M2", "core", "d2", "g2"),
+                pmos_of(&tech, "M3", "core", "d3"),
+            ],
+            vec![
+                tx_decl("n_t", &["M0"], "down"),
+                tap_decl("vss_t", "vss", "", ""),
+                tap_decl("outer_top", "vdd", "outer", "inner"),
+                tap_decl("inner_top", "vss", "inner", ""),
+                tx_decl("n_c1", &["M1"], "down"),
+                tap_decl("inner_bot", "vss", "inner", ""),
+                tap_decl("outer_bot", "vdd", "outer", "inner"),
+                tx_decl("p_share", &["M4"], "up"),
+                tx_decl("n_core", &["M2"], "down"),
+                tap_decl("vss2", "vss", "", ""),
+                tx_decl("p_core", &["M3"], "up"),
+                tap_decl("vdd2", "vdd", "", ""),
+            ],
+            &Statements::default(),
+        )
+        .unwrap_or_else(|e| panic!("shared-well annulus (space={well_space}) places: {e:?}"));
+        let rows = placed.placed.rows.as_option().expect("rows");
+        let wells = layer_rects(rows, "nwell");
+        let lowest = wells.iter().map(|w| w.y0).min().expect("wells");
+        let separate: Vec<Rect> = wells.iter().copied().filter(|w| w.y0 == lowest).collect();
+        let annulus: Vec<Rect> = wells.iter().copied().filter(|w| w.y0 != lowest).collect();
+        assert!(annulus.len() >= 4, "{wells:?}");
+        let cap = annulus.iter().map(|w| w.y0).min().expect("a cap");
+        let to_diff = tech.space("nwell", Some("diff")).expect("space");
+        let core_diff: Vec<Rect> = layer_rects(rows, "diff")
+            .into_iter()
+            .filter(|d| d.y1 <= cap && separate.iter().all(|w| rect_distance(*w, *d) > 0))
+            .collect();
+        assert!(!core_diff.is_empty(), "core NMOS diffusion below cap");
+        for d in &core_diff {
+            assert!(
+                to_wells(*d, &annulus) >= to_diff,
+                "space={well_space}: core diffusion {d:?} {} nm from grown cap, below {to_diff}",
+                to_wells(*d, &annulus)
+            );
+        }
+        for w in &separate {
+            assert!(
+                to_wells(*w, &annulus) >= well_space,
+                "space={well_space}: separate well {} nm from grown cap, below {well_space}",
+                to_wells(*w, &annulus)
+            );
+        }
+    }
+}
+
+#[test]
+fn step6_ringless_mixed_frame_places_without_nwell_min_width() {
+    // A ringless mixed all-NMOS frame draws no n-well annulus, so it must not
+    // require `nwell.min_width_nm` to be set.
+    let mut pdk = gf180_fixture_pdk(FixtureOptions::default());
+    pdk.layout
+        .get_or_insert_default()
+        .layers
+        .iter_mut()
+        .find(|l| l.name == "nwell")
+        .expect("nwell")
+        .min_width_nm = 0;
+    let tech = Tech::new(pdk).expect("fixture without nwell min_width_nm");
+    let placed = place_frame(
+        "ringless_no_nwell_width",
+        &tech,
+        vec![
+            nmos_of(&tech, "M0", "thick_oxide", "d0", "g0"),
+            nmos_of(&tech, "M1", "core", "d1", "g1"),
+        ],
+        vec![
+            tx_decl("n_thick", &["M0"], "down"),
+            tap_decl("vss", "vss", "", ""),
+            tx_decl("n_core", &["M1"], "down"),
+        ],
+        &Statements::default(),
+    )
+    .unwrap_or_else(|e| panic!("ringless mixed frame places without nwell width: {e:?}"));
+    let rows = placed.placed.rows.as_option().expect("rows");
+    assert_eq!(layer_rects(rows, "dualgate").len(), 1);
 }

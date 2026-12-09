@@ -1346,3 +1346,44 @@ fn marked_end_cap_lowering_poly_diff_space_sees_unmarked_diff_within_base_space(
         "marked end cap 100 nm from unmarked diff must draw: {found_clear:?}"
     );
 }
+
+/// Core gates of p and q, mirror images, in a frame whose thick-oxide run's
+/// Dualgate band stands below q's free end (proposals/mosfet_classes.md,
+/// "Step 6 design"): clear of the band, both caps are lengthened, mirrored;
+/// with the band within its space to poly of q's lengthened cap alone, the
+/// mirror group is declined whole, p's cap for its image's, and neither is
+/// drawn.
+#[test]
+fn a_mirrored_pair_of_caps_is_declined_where_one_meets_a_bands_space() {
+    let images = [("p", "q"), ("q", "p")];
+    let shapes = with(&gate("p", -1500), &gate("q", 1500));
+    let lengthened: Vec<Option<Rect>> = caps(&shapes, &images, &[])
+        .into_iter()
+        .map(|(.., strip, _)| strip)
+        .collect();
+    assert_eq!(
+        lengthened,
+        [
+            Some(r(-1640, -245, -1360, -220)),
+            Some(r(1360, -245, 1640, -220))
+        ]
+    );
+    let space = gf()
+        .marker_space("dualgate", "poly")
+        .expect("Dualgate's space to poly");
+    // The band's top edge nearer q's lengthened cap than its space, and as
+    // far from the cap at its least as that space: only the growth meets it.
+    let band = s("dualgate", 800, -2000, 2200, -220 - space, "");
+    assert!(
+        -245 - (-220 - space) < space,
+        "the band within its space of the lengthened cap"
+    );
+    let found = caps(&with(&shapes, &[band]), &images, &[]);
+    let strips: Vec<Option<Rect>> = found.iter().map(|(.., strip, _)| *strip).collect();
+    assert_eq!(strips, [None, None], "{found:?}");
+    assert_eq!(
+        found[0].3, "its mirror image's end cap has no room",
+        "{found:?}"
+    );
+    assert!(!found[1].3.is_empty(), "{found:?}");
+}

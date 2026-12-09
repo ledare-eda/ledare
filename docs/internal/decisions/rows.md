@@ -1725,31 +1725,88 @@ room).
 **Rows draw the MOSFET classes whose `LayoutRules.mos_classes` entry the
 descriptor supplies: `core` on both shipped PDKs, and gf180mcuD's `thick_oxide`,
 its 6 V devices, under a band of Dualgate (proposals/mosfet_classes.md, steps 1,
-3, 4 and 5).** `LayoutRules.mos_markers` and `LayoutRules.mos_classes` make the
+3 to 6).** `LayoutRules.mos_markers` and `LayoutRules.mos_classes` make the
 drawable MOSFET classes a matter of descriptor data rather than a hardcoded
 `"core"` check, shared by the rows' refusal (`tech::draws_mos_class_entry`) and
 the rules ledger (`drawable_classes`). A class with markers is drawn at the
-figures of its markers' view (`Tech::of_class`) under a band of each marker over
-its frame; a frame is of one class, and a block mixes classes with frames side
-by side or cells at a seam, until runs of classes within a frame (the proposal's
-step 6). A class without an entry is refused naming the PDK and its drawable
-classes: sky130A's `thick_oxide`, which needs `hvi` and its figures, among them.
-gf180mcuD's frames of `thick_oxide` pass the foundry's deck, the package's own
-and its guidelines deck, both LVS and extraction, as first placed and after the
-lowering, beside a core frame or cell, and with fill inside a band and beside
-it, of a mirrored block and of frames each mirrored about its own axis; each
-band broken by moving or cutting it is refused by `finish`'s check and the
-foundry's deck under the same rule (ledare/tests/thick_oxide_test). A block that
-mixes the classes, a thick-oxide transmission gate beside the core inverter that
-drives it, passes its spec before and after layout and its sign-off, and each
-check whose figure varies by class holds each class's devices to that class's
-figure (ledare/tests/thick_oxide_specimen_test). Beside a core frame a
-thick-oxide frame stands 0.3 um further off than a core frame would, NW.2b's 1.7
-um between their n-wells against 1.4; at a seam of cells, DF.16's 0.60 um from a
-core cell's n-well to the thick-oxide diffusion and taps sets the gap.
-*Rejected:* keeping `"core"` implicit in rows code and the ledger; the 6 V
-figures for every device on gf180mcuD (area in every core block, and every
-golden).
+figures of its markers' view (`Tech::of_class`). A row is of one class; a frame
+may hold rows of several, and a block mixes classes by rows within a frame, with
+frames side by side or with cells at a seam. A class without an entry is refused
+naming the PDK and its drawable classes: sky130A's `thick_oxide`, which needs
+`hvi` and its figures, among them. gf180mcuD's frames of `thick_oxide` pass the
+foundry's deck, the package's own and its guidelines deck, both LVS and
+extraction, as first placed and after the lowering, beside a core frame or cell,
+and with fill inside a band and beside it, of a mirrored block and of frames
+each mirrored about its own axis; each band broken by moving or cutting it is
+refused by `finish`'s check and the foundry's deck under the same rule
+(ledare/tests/thick_oxide_test). A block that mixes the classes, a thick-oxide
+transmission gate beside the core inverter that drives it, passes its spec
+before and after layout and its sign-off, and each check whose figure varies by
+class holds each class's devices to that class's figure
+(ledare/tests/thick_oxide_specimen_test). Beside a core frame a thick-oxide
+frame stands 0.3 um further off than a core frame would, NW.2b's 1.7 um between
+their n-wells against 1.4; at a seam of cells, DF.16's 0.60 um from a core
+cell's n-well to the thick-oxide diffusion and taps sets the gap. *Rejected:*
+keeping `"core"` implicit in rows code and the ledger; the 6 V figures for every
+device on gf180mcuD (area in every core block, and every golden).
+
+**A band stands over each run of rows under its marker, and a row stands under
+its class's markers, a tap row under those that its neighbours share
+(proposals/mosfet_classes.md, "Step 6 design").** The rows of a frame form
+units, top down: a ring that no other ring surrounds, with the ring inside it,
+is one, and every other row one of its own. A transistor row stands under its
+class's markers, a ring under its rows' class's, and a tap row outside rings
+under the markers that the nearest transistor units above and below it share, or
+those of its one neighbour: for a well's taps the nearest with a row in its own
+connected well (`checking::row_markers`). A marker's runs are the longest
+sequences of consecutive rows under it, each under one band of the marker, whose
+contributors are its run's (`rows::runs`). A ring surrounds rows of one class,
+and at least one row of transistors. Each row is drawn by its own view, two
+neighbours keep each figure at the larger of their views', and a connected well
+keeps the largest of its rows' views' figures, figure by figure, never the view
+under the union of their markers, which can be smaller than the base where a
+marker's figure is. A band's space from a shape or band outside its run, a well
+span's enclosure of a row in it and two wells' space are bounds between two
+rows: between neighbours part of their gap's least, beyond a neighbour raised by
+the stacking and given whole in `Rows.beyond` where the leasts don't hold it
+(routing.md, "A bound beyond a row's neighbour is the lowering's, ..."). A frame
+of one class places byte for byte as before. gf180mcuD's mixed frames (taps
+between the classes, thick, core and thick, a ring around the thick row, a mixed
+frame between a core frame and a thick one, fill inside a band and beside it,
+mirrored and not) pass the foundry's deck, the package's own and its guidelines
+deck and both LVS; a core PMOS in the thick well, the band across the next core
+row, the core rows moved towards the band and the band over the core inverter
+are refused by `finish` and the deck, or by LVS (ledare/tests/mixed_frame_test).
+The substrate's taps between a thick NMOS and a core one stand DV.3's 0.24 um
+from the band, which sets their gap; two wells of a frame stand NW.2b's 1.7 um
+apart; a mixed frame's core well stands 1.4 um from a core frame's, where one
+view for the frame would ask 1.7. The specimen in one frame
+(ledare/tests/thick_oxide_specimen_test's pass_gate_one_frame) is 5.52 by 17.38
+um, 95.8 um2, against step 5's two frames' 6.50 by 10.90 um, 70.9 um2: it stacks
+the inverter's rows above the gate's, where two frames stand them side by side.
+The band's bound stands its `vss` taps 0.34 um further from the thick NMOS's
+poly than the rules between the two rows ask; its row outside wells is the taps
+of both NMOS, which add nothing beyond them. *Rejected:* a band over each
+class's run (two bands of a marker edge to edge where a class of two markers
+meets one of them); a tap row between two classes under one of their bands by a
+rule of which neighbour wins (a rule of its own for every pair of classes); one
+view for a mixed frame (the 6 V figures for its core rows, or less than the base
+where a marker's figure is); a run's least span read from the frame's stack (a
+raise from outside the run can narrow it); passive rows and rows of cells
+outside the marked runs (bounds beyond a neighbour that the bands' were not
+designed against).
+
+**The rows of one connected well stand under the same markers with
+`own_wells`.** Where two transistor units of one connected well (runs of rows in
+wells, joined by a ring around a ring's annulus) differ in them, the rows'
+checks refuse the later unit's row, naming both devices, their classes and the
+markers, with "put a row outside wells between them, an NMOS row or a substrate
+tap row, and give each well its taps", as two bulk nets in one run of wells are
+refused (`checking::bodies`). A well tap row takes its markers from its well's
+transistor units, so it agrees with them. *Rejected:* a well broken where its
+rows' own-wells markers differ (a second way of ending a well beside the row
+outside wells, and a tap row beside the break in either well by no rule that the
+block states).
 
 **Where the PDK keeps p+ implant off poly contacts, rows split that implant into
 full-width bands around every row's gate contacts and keep only bands with

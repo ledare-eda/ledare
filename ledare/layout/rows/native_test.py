@@ -1692,5 +1692,46 @@ class RingArraysTest(unittest.TestCase):
                     )
 
 
+class MixedFrameTest(unittest.TestCase):
+    def test_a_mixed_frames_markers_and_views_read_back(self) -> None:
+        # A frame of gf180mcuD's core and 6 V devices (proposals/
+        # mosfet_classes.md, "Step 6 design"): each row's markers, and the
+        # rows whose views its well is read by, as the rows record them,
+        # read back into the Python's rows.
+        tech = testing.tech("gf180mcuD")
+        core = tech.pdk.device_class("core")
+        thick = tech.pdk.device_class("thick_oxide")
+        netlist = Netlist()
+        netlist.add(
+            "M1",
+            core.pmos(w=1000, l=core.min_length_nm),
+            d="d1",
+            g="g1",
+            s="vdd",
+            b="vdd",
+        )
+        netlist.add(
+            "M2",
+            thick.nmos(w=1000, l=thick.min_length_nm),
+            d="d2",
+            g="g2",
+            s="vss",
+            b="vss",
+        )
+        result = testing.place(
+            tech,
+            (
+                row("M1", name="p_core", sd="up"),
+                tap("vdd", name="vdd"),
+                tap("vss", name="vss"),
+                row("M2", name="n_thick", sd="down"),
+            ),
+            testing.devices(netlist),
+        )
+        self.assertEqual([r.markers for r in result.rows], [(), (), (), ("dualgate",)])
+        wells = {s.layer: rows for s, rows in result.viewed.items()}
+        self.assertEqual(wells, {"nwell": ("p_core", "vdd")})
+
+
 if __name__ == "__main__":
     unittest.main()
