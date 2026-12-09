@@ -13706,12 +13706,17 @@ mod construction_primitives {
             junction("jm", "m2", false),
             junction("jr", "m2", false),
             junction("jt", "m2", false),
+            junction("jb", "m2", false),
         ];
+        // Include a short opposite stub (`stub_down`) at the same interior
+        // junction `jm`: it must not mask the 400 nm upward branch's G13
+        // reservation.
         g.segments = vec![
             segment("ep", "m1", "p", "L", UP, 0, false),
             segment("w1", "m2", "jl", "jm", RIGHT, 0, false),
             segment("w2", "m2", "jm", "jr", RIGHT, 0, false),
             segment("branch", "m2", "jm", "jt", UP, 400, false),
+            segment("stub_down", "m2", "jm", "jb", DOWN, 0, false),
         ];
         let mut single = statements_rust_proto::ledare::Statement {
             kind: Some(
@@ -13741,5 +13746,115 @@ mod construction_primitives {
             r.x0 <= lx - 275 && r.x1 >= lx + 275,
             "m2 end_room {r:?} at L.x={lx} must cover ±275 nm for 400 nm interior branch"
         );
+    }
+
+    #[test]
+    fn wide_metal_spacing_flows_through_copper_groups_and_landings() {
+        // On gf180mcuD m5 (`WideStubs::Whole`), width > 10.005 um raises m5
+        // space from 460 nm to 600 nm for every narrow stub merged with it.
+        // Verify both a `Via.on` top-layer landing on a wide m5 track and a
+        // `CopperGroup` joining a wide m5 plate to a narrow m5 stub propagate
+        // the 600 nm wide-metal space so the solve and merged-geometry proof
+        // both succeed cleanly.
+        let wide_m5 = |with_copper: bool| {
+            let mut m = request_of(&[]);
+            let add_pin = |m: &mut lowering::Request,
+                           name: &str,
+                           layer: &str,
+                           net: &str,
+                           r: (i64, i64, i64, i64)| {
+                let s = shape(layer, net, rect(r.0, r.1, r.2, r.3));
+                m.pins.push(request_pin(name, s.clone()));
+                m.placed.get_or_insert_default().shapes.push(s);
+            };
+            // Wide m5 plate of net `x` spanning y=-5050..5050 (width 10100 nm)
+            // anchored by left/right pins `pl` and `pr`, plus an unrelated
+            // `y` wire on m5 rising from an m4 pin `oy` whose left edge starts
+            // 460 nm right of `stub` (legal at ordinary m5 space, illegal at
+            // wide-metal 600 nm space). Tie-breaks pull `vy` to the left edge
+            // of `oy`, so without wide-metal propagation `other` stands 460 nm
+            // from `stub` and fails the merged-geometry proof.
+            add_pin(&mut m, "pl", "m5", "x", (-16000, -5050, -5000, 5050));
+            add_pin(&mut m, "pr", "m5", "x", (5000, -5050, 16000, 5050));
+            add_pin(&mut m, "oy", "m4", "y", (600, 6200, 4000, 7200));
+            add_pin(&mut m, "ptop", "m5", "x", (-220, 7200, 220, 7700));
+            if with_copper {
+                // Separate narrow m5 stub `stub` of net `x` (y=5200..7700)
+                // joined to `plate` only through a copper group's cover.
+                add_pin(&mut m, "pstub", "m5", "x", (-220, 5200, 220, 5640));
+                let g = graph(&mut m);
+                g.nodes = vec![
+                    pin("pl", "pl", NativeArea::REQUIRED),
+                    pin("pr", "pr", NativeArea::REQUIRED),
+                    pin("pstub", "pstub", NativeArea::OFF),
+                    pin("ptop", "ptop", NativeArea::OFF),
+                    pin("oy", "oy", NativeArea::OFF),
+                    via("vy", "m4", "m5", Some("oy"), None),
+                    junction("joy", "m5", false),
+                ];
+                g.segments = vec![
+                    segment("plate", "m5", "pl", "pr", RIGHT, 10100, false),
+                    segment("stub", "m5", "pstub", "ptop", UP, 440, false),
+                    segment("other", "m5", "vy", "joy", UP, 440, false),
+                ];
+                g.copper_groups = vec![graph::CopperGroup {
+                    name: "wide_join".into(),
+                    net: "x".into(),
+                    layer: "m5".into(),
+                    members: vec!["plate".into(), "stub".into()],
+                    covers: vec![graph::CoverRect {
+                        owner: "pstub".into(),
+                        left: buffa::MessageField::some(edge("stub", Edge::LEFT)),
+                        bottom: buffa::MessageField::some(edge("plate", Edge::BOTTOM)),
+                        right: buffa::MessageField::some(edge("stub", Edge::RIGHT)),
+                        top: buffa::MessageField::some(edge("stub", Edge::TOP)),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }];
+            } else {
+                // Top-layer m4->m5 landing `L` on the wide m5 `plate`, with a
+                // narrow m5 stub rising from `L` to `ptop` (y=0..7700) facing
+                // net `y`'s `other` at y=6500..7700.
+                add_pin(&mut m, "p4", "m4", "x", (-220, -8000, 220, -7000));
+                let mut landing = via("L", "m4", "m5", None, Some(("jl", "jr")));
+                if let Some(Kind::Via(l)) = &mut landing.kind {
+                    l.on.get_or_insert_default().layer = "m5".into();
+                }
+                let g = graph(&mut m);
+                g.nodes = vec![
+                    pin("pl", "pl", NativeArea::REQUIRED),
+                    pin("pr", "pr", NativeArea::REQUIRED),
+                    junction("jl", "m5", false),
+                    junction("jr", "m5", false),
+                    pin("p4", "p4", NativeArea::OFF),
+                    landing,
+                    pin("ptop", "ptop", NativeArea::OFF),
+                    pin("oy", "oy", NativeArea::OFF),
+                    via("vy", "m4", "m5", Some("oy"), None),
+                    junction("joy", "m5", false),
+                ];
+                g.segments = vec![
+                    segment("p0", "m5", "pl", "jl", RIGHT, 10100, false),
+                    segment("plate", "m5", "jl", "jr", RIGHT, 10100, false),
+                    segment("p1", "m5", "jr", "pr", RIGHT, 10100, false),
+                    segment("feed", "m4", "p4", "L", UP, 0, false),
+                    segment("stub", "m5", "L", "ptop", UP, 440, false),
+                    segment("other", "m5", "vy", "joy", UP, 440, false),
+                ];
+            }
+            m
+        };
+        for with_copper in [false, true] {
+            let d = drawn(&wide_m5(with_copper));
+            let stub = box_of(&d, "stub", "m5");
+            let other = box_of(&d, "other", "m5");
+            let dx = (other.x0 - stub.x1).max(stub.x0 - other.x1);
+            let dy = (other.y0 - stub.y1).max(stub.y0 - other.y1);
+            assert!(
+                dy < 0 && dx >= 600,
+                "with_copper={with_copper}: expected overlapping-y >= 600 nm m5 wide space between stub={stub:?} and other={other:?} (dx={dx}, dy={dy})"
+            );
+        }
     }
 }

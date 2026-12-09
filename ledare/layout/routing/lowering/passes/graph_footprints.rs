@@ -1231,13 +1231,14 @@ fn leaving(
                     .unwrap_or(along.len().saturating_sub(1));
                 let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
                 for &v_pt in &along[lo..=hi] {
-                    let mut cfg = wires.clone();
-                    let mut any_vert = false;
                     for w in read.incident.get(v_pt).into_iter().flatten() {
                         if w.layer != layer || horizontal(w) {
                             continue;
                         }
-                        any_vert = true;
+                        // Evaluate each perpendicular branch one-sided so a
+                        // short opposite stub at the same vertex cannot mask a
+                        // long branch's G13 end-pad reservation.
+                        let mut cfg = wires.clone();
                         let (far, open) = reached(read, pad_sets, &layer, v_pt, w)?;
                         cfg.push(Leaving {
                             along: Way::Y,
@@ -1246,8 +1247,6 @@ fn leaving(
                             far,
                             open,
                         });
-                    }
-                    if any_vert {
                         configs.push(cfg);
                     }
                 }
@@ -3936,7 +3935,9 @@ fn orders<'a, S: Solver + Clone>(
     // whose decks hold a wide piece wide whole.
     // A segment joins the nodes at its ends on its layer; a via at a pin or
     // a junction (`Via.at`) is that point's metal on each of its layers, as
-    // a stub that ends at the junction ends at the via.
+    // a stub that ends at the junction ends at the via; a track landing
+    // (`Via.on`) joins its track's ends on its track's layer (`landing_layer`);
+    // and a copper group joins its members and covers on its layer.
     let aliased: Vec<(&str, &str, &str)> = read
         .alias
         .iter()
@@ -3949,6 +3950,40 @@ fn orders<'a, S: Solver + Clone>(
                 .map(move |layer| (node.as_str(), point.as_str(), layer.as_str()))
         })
         .collect();
+    let landing_joins: Vec<(&str, &str, &str, &str)> = read
+        .landings
+        .iter()
+        .filter_map(|(name, landing)| {
+            let layer = landing_layer(landing)?;
+            let track = of(&read.tracks, name);
+            Some((
+                name.as_str(),
+                track.ends.0.as_str(),
+                track.ends.1.as_str(),
+                layer,
+            ))
+        })
+        .collect();
+    let copper_cover_owners: Vec<(String, &str, &str)> = read
+        .graph
+        .copper_groups
+        .iter()
+        .flat_map(|group| {
+            let token = copper_token(&group.name);
+            let first = group.members[0].as_str();
+            let layer = group.layer.as_str();
+            (0..group.covers.len()).map(move |k| (format!("{token}:{k}"), first, layer))
+        })
+        .collect();
+    let copper_member_joins = read.graph.copper_groups.iter().flat_map(|group| {
+        let first = group.members[0].as_str();
+        let layer = group.layer.as_str();
+        group
+            .members
+            .iter()
+            .skip(1)
+            .map(move |member| (first, member.as_str(), member.as_str(), layer))
+    });
     let widths = PieceWidths::new(
         tech,
         read.graph
@@ -3966,6 +4001,13 @@ fn orders<'a, S: Solver + Clone>(
                 aliased
                     .iter()
                     .map(|&(node, point, layer)| (node, node, point, layer)),
+            )
+            .chain(landing_joins.iter().copied())
+            .chain(copper_member_joins)
+            .chain(
+                copper_cover_owners
+                    .iter()
+                    .map(|(cover, first, layer)| (cover.as_str(), *first, *first, *layer)),
             ),
         extents.iter().flat_map(|(_, fs)| fs.iter()),
     )?;
