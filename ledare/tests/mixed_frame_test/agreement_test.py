@@ -20,7 +20,10 @@ which runs it on placed rows), and by LVS:
   them (DV.3);
 - one_frame drawn and its band grown over the core inverter whole, which no
   deck rule reads, fails LVS, whose extraction finds a 6 V cell for each
-  core device, where the frame as drawn passes it.
+  core device, where the frame as drawn passes it;
+- stepped's thick-oxide and core rows, each with a stepped shared region,
+  pass `check_placed_rows`' techniques, each row held to its own class's
+  figures, and are each refused there with their marks cleared.
 
 Usage: agreement_test.py <magic rlocation> <netgen rlocation>
 """
@@ -39,6 +42,7 @@ import gdstk
 from ledare.layout import cell_pb2, gds, placed_rows_testing, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.draw import placed_pb2 as draw_placed_pb2
+from ledare.layout.rows import declarations_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -165,17 +169,28 @@ class _Placed:
         change(copy.placed)
         return copy
 
-    def finish(self) -> list[str]:
+    def finish(
+        self, declared: Callable[[declarations_pb2.Declarations], None] | None = None
+    ) -> list[str]:
         """`check_placed_rows`' problems of the rows, `finish`'s check of
-        the MOSFET markers' among them."""
+        the MOSFET markers' among them, of the declarations as placed, or
+        changed by `declared`."""
         path = self.work / "changed_placed.binpb"
         path.write_bytes(self.placed.SerializeToString())
+        declarations = self.run.prepared.declared
+        if declared is not None:
+            changed = declarations_pb2.Declarations.FromString(
+                declarations.read_bytes()
+            )
+            declared(changed)
+            declarations = self.work / "changed_declarations.binpb"
+            declarations.write_bytes(changed.SerializeToString())
         out = self.work / "problems.txt"
         placed_rows_testing.run(
             [
                 str(_runfile(_CHECK_PLACED_ROWS)),
                 f"--placed={path}",
-                f"--declarations={self.run.prepared.declared}",
+                f"--declarations={declarations}",
                 f"--circuit={self.run.prepared.circuit}",
                 f"--pdk-descriptor={self.run.prepared.descriptor}",
                 f"--output={out}",
@@ -448,6 +463,30 @@ class AgreementTest(unittest.TestCase):
                 ]
                 six_volt = sum(1 for c in cells if c in thick)
                 self.assertEqual(six_volt, 2 if matches else 4, cells)
+
+    def test_each_rows_stepped_region_is_held_to_its_own_class(self) -> None:
+        """A thick-oxide row and a core row of one frame, each with a shared
+        region that steps between its devices' widths: as placed, marked,
+        `check_placed_rows` finds nothing, `unmarked_sharing` reading each
+        row by its own class's figures; their marks cleared, it finds each
+        row's step in its own words."""
+        placed = _Placed(
+            self._work("stepped"),
+            _block("switches.schi.star", self.pdk),
+            self.pdk,
+            "stepped.stk",
+        )
+        self.assertEqual(placed.finish(), [])
+
+        def cleared(declarations: declarations_pb2.Declarations) -> None:
+            for row in declarations.frames[0].rows:
+                if row.HasField("transistors"):
+                    del row.transistors.marks[:]
+
+        found = placed.finish(cleared)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("between TD1 and T1", found[0])
+        self.assertIn("between MD1 and M1", found[1])
 
 
 if __name__ == "__main__":

@@ -112,8 +112,10 @@ py_test(
 
 # The mixed frames as the rows first place them, frames that the test
 # changes, checked by the three decks and by finish's check of the markers,
-# and one drawn and changed, checked by LVS (agreement_test.py). Medium: its
-# 10 runs of the decks, 2 drawings and 4 runs of Magic took 30 s.
+# one drawn and changed, checked by LVS, and stepped regions of two classes
+# held by check_placed_rows' techniques (agreement_test.py). Medium: its 11
+# runs of the decks, a drawing, 4 runs of Magic and 9 of check_placed_rows
+# took 27 s.
 py_test(
     name = "agreement_test",
     size = "medium",
@@ -140,6 +142,7 @@ py_test(
         "//ledare/layout:gds",
         "//ledare/layout:placed_rows_testing",
         "//ledare/layout:reference_netlist",
+        "//ledare/layout/rows:placement_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
