@@ -362,10 +362,12 @@ um at 1 um and the bias unit to 32 um at 1 um, with the compensation that hand
 simulations found for them: three units of CC, 16.4 by 10.5 um, shorter than the
 Miller OTA's for the unity-gain frequency at ss and 125 C, and initially three
 strips of RZ, 2.5 um long, as the wider driver's transconductance takes a
-smaller resistor for its zero (later raised to four parallel strips of 2.5 um,
-`rz_multiplier = 4`, about 0.87 kohm at tt, so that together with the ~633 ohm
-of compensation-path wiring resistance that layout adds in series with RZ and
-CC, the effective nulling resistance stays near 1.5 kohm at ff/hl/-40 C; see
+smaller resistor for its zero (later updated to four parallel strips of 2.7 um,
+`rz_multiplier = 4` and `rz_length = 2.7 um`, about 0.93 kohm at tt, balancing
+the two worst post-layout phase-margin corners — `ff/hl/-40 C` over-damped by
+high RZ plus wiring R, and `sf/ll/125 C` under-damped by low RZ — across both
+the left-to-right and top-to-bottom layouts, whose compensation-path wiring
+resistances differ by about 175 ohm; see
 [Post-layout diagnosis and fix](#post-layout-diagnosis-and-fix-sky130a)). The
 kick then found the CMFB loop short: with M13 and M16 at the bias unit's size, a
 sense of 100 kohm and a CMFB pair 32 um wide, the common mode, kicked, took up
@@ -412,28 +414,28 @@ So the line points to the solver's numerics and the model's unclamped
 polynomial, not to the sizes, and the earlier variants' figures are unknown
 rather than infeasible, as no sweep reran them. With `rz_multiplier = 3`, none
 of the present spec's pre-layout sessions printed the line; raising
-`rz_multiplier` to 4 for post-layout wiring resistance causes one pre-layout
-`output_range` Monte Carlo session (and post-layout `sky130A`) to meet the same
+`rz_multiplier` to 4 at `rz_length = 2.5 um` triggered the same
 discarded-iterate `res_high_po` line
 (`Error: 4.90165e+173, 2 out of range for ^`, followed by
-`Dynamic gmin stepping completed`), which ngspice's discarded-iterate error
-deferral resolves.
+`Dynamic gmin stepping completed`) in one pre-layout `output_range` Monte Carlo
+session, whereas `rz_length = 2.7 um` passes pre-layout cleanly without it while
+post-layout `sky130A` still meets the line and is resolved by ngspice's
+discarded-iterate error deferral.
 
-At the parameter files' sizes, the spec before layout passes on both PDKs (the
-sky130A column measured with ngspice's discarded-iterate deferral applied). The
+At the parameter files' sizes, the spec before layout passes on both PDKs. The
 worst over its conditions, against each limit:
 
 | Test, figure | gf180mcuD | sky130A | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
 | DC gain | 70.2 dB | 64.47 dB | at least 60.2 dB |
-| Unity-gain frequency | 75.9 MHz | 70.3 MHz | at least 66.2 MHz |
-| Phase margin | 66.2 deg | 60.25 deg | at least 60 deg |
+| Unity-gain frequency | 75.9 MHz | 70.6 MHz | at least 66.2 MHz |
+| Phase margin | 66.2 deg | 61.51 deg | at least 60 deg |
 | Gain at the full scale's ends | 70.0 dB | 63.9 dB | at least 60.2 dB |
-| Phase margin there | 66.2 deg | 60.19 deg | at least 60 deg |
-| Slew rate | 159 V/us | 82.4 V/us | at least 45.4 / 29.3 V/us |
-| Settling | 22.5 ns | 27.0 ns | at most 50 ns |
+| Phase margin there | 66.2 deg | 61.45 deg | at least 60 deg |
+| Slew rate | 159 V/us | 83.4 V/us | at least 45.4 / 29.3 V/us |
+| Settling | 22.5 ns | 27.5 ns | at most 50 ns |
 | Where a step ends, from the full scale's end | 0.79 mV | 0.84 mV | at most 1.45 / 0.95 mV |
-| Common mode's settling after a kick | 20.4 ns | 31.4 ns | at most 50 ns |
+| Common mode's settling after a kick | 20.4 ns | 30.8 ns | at most 50 ns |
 | Where it ends, from where it stood | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
 | Each output's mean, room within the range less the allocation | 293 mV | 18.3 mV | at least 0 |
 | Each output, 3 sigma | 38.6 mV | 25.5 mV | at most 48.3 / 33.6 mV |
@@ -657,15 +659,15 @@ measured with ngspice's discarded-iterate deferral applied):
 | -- | -- | -- | -- |
 | Area | 15,010.6 µm² | 11,806.9 µm² | at most 21,602 / 14,759 µm² |
 | DC gain | 69.18 dB | 64.40 dB | at least 60.21 dB |
-| Unity-gain frequency | 72.09 MHz | 68.12 MHz | at least 66.19 MHz |
-| Phase margin | 60.66 deg | 61.46 deg | at least 60 deg |
+| Unity-gain frequency | 72.09 MHz | 68.84 MHz | at least 66.19 MHz |
+| Phase margin | 60.66 deg | 61.88 deg | at least 60 deg |
 | Gain at the full scale's ends | 69.04 dB | 63.81 dB | at least 60.21 dB |
-| Phase margin there | 60.62 deg | 61.39 deg | at least 60 deg |
-| Slew rate | 146.3 V/us | 81.4 V/us | at least 45.4 / 29.3 V/us |
-| Settling | 27.23 ns | 31.23 ns | at most 50 ns |
+| Phase margin there | 60.62 deg | 61.94 deg | at least 60 deg |
+| Slew rate | 146.3 V/us | 83.1 V/us | at least 45.4 / 29.3 V/us |
+| Settling | 27.23 ns | 31.78 ns | at most 50 ns |
 | Where a step ends, from the full scale's end | 0.89 mV | 0.86 mV | at most 1.45 / 0.95 mV |
-| Common mode's settling after a kick | 33.08 ns | 46.58 ns | at most 50 ns |
-| Common mode's return from idle | under 1 uV | 0.04 mV | at most 1.77 / 1.14 mV |
+| Common mode's settling after a kick | 33.08 ns | 40.23 ns | at most 50 ns |
+| Common mode's return from idle | under 1 uV | 0.03 mV | at most 1.77 / 1.14 mV |
 | Each output's mean, room within range less 3 sigma | 229.8 mV | 12.0 mV | at least 0 |
 | Each output, 3 sigma (95 % bound) | 40.51 mV | 25.45 mV | at most 48.3 / 33.6 mV |
 | Offset, 3 sigma (95 % bound) | 11.29 mV | 8.26 mV | at most 16.5 / 10.8 mV |
@@ -729,8 +731,11 @@ split (`30.6 / 6.7 µA`), cutting `M12`'s `gm` by `43 %` (`gm_eff -27 %`).
 
 **Chosen fix (`p6_hybrid`):** split `M16` into two 8-finger rows matching
 `M13|M14` (`SA`/`SB`), add `dummies = 1` on `M10` (`sky130A`) matching
-`M3`/`M4`, and raise `rz_multiplier` from 3 to 4 on `sky130A` (`+4.8 %` sky130A
-area, `0 %` gf180mcuD area, `-2.2 %` nominal current, 31/31 pass on both PDKs).
+`M3`/`M4`, and set `rz_multiplier = 4`, `rz_length = 2.7 µm` on `sky130A`
+(`+4.8 %` sky130A area, `0 %` gf180mcuD area, `-2.2 %` nominal current, 31/31
+pass on both PDKs; `2.7 µm` balances `ff/hl/-40 °C` and `sf/ll/125 °C` across
+both the left-to-right and top-to-bottom layouts, whose compensation-path wiring
+resistances differ by about `175 Ω`).
 
 **Rejected alternatives:**
 
