@@ -34,6 +34,16 @@
 //!   column unordered against a band takes neither an order nor a within
 //!   against it, as the `Variant` binds no such pair (stick_format.md, "Row
 //!   ends").
+//! - **An outer column across neighbouring frames** ([`Expander::interframe_orders`]):
+//!   a column written after its frame's last `right_end` left of every band of
+//!   the next frame, a band left of every column written before the next
+//!   frame's first `left_end` (each skipping columns anchored into another
+//!   frame's band on that side by `over` or mixed-frame brackets — or coupled
+//!   to such a column, or across frames, by symmetry — and skipping a rail or
+//!   passive body rail taken on to the column beyond its end), and each such
+//!   right-outer column left of each such left-outer column of the next frame
+//!   that shares its own run metal layer, on that layer (skipping pairs
+//!   already joined on it).
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
@@ -120,7 +130,8 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind,
+    Against, Bound, ColumnsEntry, ContactSet, Def, Edge, Id, Item, Join, Place, Statement,
+    StatementKind, StrapJoin,
 };
 
 use super::stations::line_of_via;
@@ -268,6 +279,7 @@ impl<'a> Expander<'a> {
                 }
             }
         }
+        self.interframe_orders();
         self.tracks_in_rows();
         let bound_l2r: Vec<(String, String, String)> = self
             .graph
@@ -666,8 +678,9 @@ impl<'a> Expander<'a> {
     /// Adds an order of `items` in `direction` on `layers`, every layer
     /// where empty, named after its label and its items; once, as a row of
     /// resistors and its body, two bands, are one row's bound. Of two that
-    /// name the same items on the same layers, the one that holds their
-    /// pads too (not `own`) keeps, with its label and its provenance.
+    /// name the same items in the same direction, one that covers every layer
+    /// of the other and is at least as strong (`!own` covers `own`) keeps,
+    /// with its label and its provenance.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn order(
         &mut self,
@@ -679,18 +692,33 @@ impl<'a> Expander<'a> {
         range: Span,
         what: String,
     ) {
+        let covers = |wide: &[String], narrow: &[String]| {
+            wide.is_empty() || (!narrow.is_empty() && narrow.iter().all(|l| wide.contains(l)))
+        };
         let direction = EnumValue::from(direction);
-        let same = self.graph.orders.iter().position(|o| {
-            o.direction == direction && o.items[..] == items[..] && o.layers == layers
-        });
-        if let Some(at) = same {
-            if own || !self.graph.orders[at].own {
-                return;
+        if self.graph.orders.iter().any(|o| {
+            o.direction == direction
+                && o.items[..] == items[..]
+                && covers(&o.layers, layers)
+                && (own || !o.own)
+        }) {
+            return;
+        }
+        // Any weaker order subsumed by this one goes, freeing its name.
+        let mut removed = Vec::new();
+        self.graph.orders.retain(|o| {
+            let weaker = o.direction == direction
+                && o.items[..] == items[..]
+                && covers(layers, &o.layers)
+                && (!own || o.own);
+            if weaker {
+                removed.push(o.name.clone());
             }
-            // The stronger order replaces the weaker, whose name goes.
-            let weaker = self.graph.orders.remove(at);
-            self.orders.retain(|o| o.name != weaker.name);
-            self.names.remove(&weaker.name);
+            !weaker
+        });
+        for name in removed {
+            self.orders.retain(|o| o.name != name);
+            self.names.remove(&name);
         }
         let name = format!("{label}/{}/{}", items[0], items[1]);
         if !self.claim(&name, range) {
@@ -1488,6 +1516,17 @@ impl<'a> Expander<'a> {
             .is_some_and(|s| s.rail.is_some_and(|(_, beyond)| beyond.is_some()))
     }
 
+    /// Whether `band`'s passive body rail (if any) is taken on to `column`
+    /// beyond its end.
+    fn body_taken_on(&self, column: Id, band: Id) -> bool {
+        let body = match &self.variant.thing(band).def {
+            Def::Resistors(r) => Some(r.body),
+            Def::Diodes(d) => Some(d.body),
+            _ => None,
+        };
+        body.is_some_and(|b| self.taken_on(column, b))
+    }
+
     /// What of `column` stands for it against `band`, whose height it
     /// reaches: its run, whose place across stands for all of it, or of a
     /// column that a continued rail parts into runs, each run that reaches
@@ -1576,6 +1615,410 @@ impl<'a> Expander<'a> {
             "the order of {} {side} of {}, as `columns` writes them",
             variant.name(column),
             variant.name(band)
+        );
+        self.order(
+            Direction::LEFT_TO_RIGHT,
+            &label,
+            items,
+            &[],
+            true,
+            range,
+            what,
+        );
+    }
+
+    /// Whether `left`'s item `a` and `right`'s item `b` are already joined on
+    /// `layer` by one run or rail's metal: directly when both are nodes, or
+    /// when one is a column run and the other is a single-station node joined
+    /// to a node on that run. Two vertical runs (both segments) keep their
+    /// order so parallel runs across a frame gap stay spaced.
+    fn interframe_joined_on(&self, left: Id, a: &str, right: Id, b: &str, layer: &str) -> bool {
+        if self.joined_on(a, b, layer) {
+            return true;
+        }
+        let run_nodes = |col: Id, item: &str| -> Option<Vec<&str>> {
+            let made = self.columns_made.get(&col)?;
+            let run = made
+                .runs
+                .iter()
+                .find(|r| r.first().is_some_and(|&k| made.pieces[k].0 == item))?;
+            let mut nodes = Vec::with_capacity(run.len() + 1);
+            for &k in run {
+                let i = made.pieces[k].1;
+                nodes.push(made.chain[i].0.as_str());
+                nodes.push(made.chain[i + 1].0.as_str());
+            }
+            Some(nodes)
+        };
+        match (run_nodes(left, a), run_nodes(right, b)) {
+            (Some(nodes), None) => nodes.into_iter().any(|n| self.joined_on(n, b, layer)),
+            (None, Some(nodes)) => nodes.into_iter().any(|n| self.joined_on(a, n, layer)),
+            _ => false,
+        }
+    }
+
+    /// Inter-frame orders for outer columns standing in the gap between two
+    /// neighbouring frames (`f` and `f + 1`), enforcing that everything in
+    /// frame `f`'s `columns` stands left of everything in frame `f + 1`'s
+    /// (stick_format.md, "The layout and its frames"):
+    ///
+    /// - Each column of frame `f` written after its last `right_end` stands
+    ///   left of every band of frame `f + 1` (except a rail or passive body
+    ///   rail taken on to it beyond its end, whose own metal joins it there).
+    /// - Each band of frame `f` stands left of every column of frame `f + 1`
+    ///   written before its first `left_end` (again except a rail or passive
+    ///   body rail taken on to it).
+    /// - Each such right-outer column of frame `f` and left-outer column of
+    ///   frame `f + 1` that share their own run metal layer are ordered left
+    ///   to right on that layer (skipping pairs already joined on that layer).
+    ///
+    /// Same-frame column pairs stay with [`Bound::Columns`], which respects
+    /// height disjointness and `mirror_y`.
+    fn interframe_orders(&mut self) {
+        let variant = self.variant;
+        let n = variant.frames.len();
+        if n < 2 {
+            return;
+        }
+        let mut outer_l: Vec<Vec<Id>> = Vec::with_capacity(n);
+        let mut outer_r: Vec<Vec<Id>> = Vec::with_capacity(n);
+        let mut bands: Vec<Vec<Id>> = Vec::with_capacity(n);
+        // Columns anchored into another frame's band by `over` or by
+        // mixed-frame brackets may stand within that band's ends rather than
+        // in the gap between frames; exclude them on that side.
+        let mut bracket_left: BTreeSet<Id> = BTreeSet::new();
+        let mut bracket_right: BTreeSet<Id> = BTreeSet::new();
+        let record_cross_frame =
+            |col: Id, band: Id, left: &mut BTreeSet<Id>, right: &mut BTreeSet<Id>| {
+                let (Some(&(col_f, _)), Some(&(band_f, _))) =
+                    (self.lines.column.get(&col), self.lines.at.get(&band))
+                else {
+                    return;
+                };
+                if band_f > col_f {
+                    right.insert(col);
+                } else if band_f < col_f {
+                    left.insert(col);
+                }
+            };
+        for &frame_id in &variant.frames {
+            for entry in &variant.frame(frame_id).columns {
+                if let ColumnsEntry::Column(col) = entry
+                    && let Some(over) = &variant.column(*col).over
+                {
+                    record_cross_frame(*col, over.of.band, &mut bracket_left, &mut bracket_right);
+                }
+            }
+        }
+        for thing in &variant.things {
+            let Def::Wire(wire) = &thing.def else {
+                continue;
+            };
+            for item in &wire.joins {
+                let Item::Group(group) = item else {
+                    continue;
+                };
+                let mut cols = Vec::new();
+                let mut group_bands = Vec::new();
+                for join in group {
+                    match join {
+                        Join::Via(via) => cols.push(variant.via(*via).column),
+                        Join::Contacts(c) => group_bands.push(c.of.band),
+                        Join::Gate(g) => group_bands.push(g.of.band),
+                        Join::End(_) => {}
+                    }
+                }
+                for &col in &cols {
+                    for &band in &group_bands {
+                        record_cross_frame(col, band, &mut bracket_left, &mut bracket_right);
+                    }
+                }
+            }
+        }
+        let all_straps = variant.straps.iter().chain(
+            variant
+                .frames
+                .iter()
+                .flat_map(|&fid| variant.frame(fid).straps.iter()),
+        );
+        for strap in all_straps {
+            for item in &strap.joins {
+                let Item::Group(group) = item else {
+                    continue;
+                };
+                let mut cols = Vec::new();
+                let mut group_bands = Vec::new();
+                for join in group {
+                    match join {
+                        StrapJoin::Via(via) => cols.push(variant.via(*via).column),
+                        StrapJoin::Contacts(c) => group_bands.push(c.of.band),
+                        StrapJoin::Gate(g) => group_bands.push(g.of.band),
+                        StrapJoin::Rail(l) => group_bands.push(l.rail),
+                    }
+                }
+                for &col in &cols {
+                    for &band in &group_bands {
+                        record_cross_frame(col, band, &mut bracket_left, &mut bracket_right);
+                    }
+                }
+            }
+        }
+        // Propagate cross-frame anchors through effective symmetry pairings:
+        // `mirror_y` holds paired columns at equal x (preserving left/right
+        // side, and excluding cross-frame `mirror_y` pairs on the facing
+        // sides), while `mirror_x` and `half_turn` reflect x across a centre
+        // that may sit in another frame (via `about` / `centres`) or reflect
+        // an anchored column across either boundary, so cross-frame centres,
+        // cross-frame pairs, and reflected partners of anchored columns are
+        // excluded on both sides.
+        let mut same_x_adj: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        let mut flip_x_adj: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        for &frame_id in &variant.frames {
+            for sym in &variant.frame(frame_id).symmetry {
+                let swaps_x = sym.kind.swaps_x();
+                let mut centre_bands: Vec<Id> = Vec::new();
+                if swaps_x {
+                    if let Some((a, b)) = &sym.about {
+                        centre_bands.push(a.of.band);
+                        centre_bands.push(b.of.band);
+                    }
+                    for centre in &sym.judged.centres {
+                        centre_bands.push(centre.a.of.band);
+                        centre_bands.push(centre.b.of.band);
+                    }
+                }
+                for (p, q) in &sym.judged.images {
+                    let (Place::Column(c1), Place::Column(c2)) = (&p.place, &q.place) else {
+                        continue;
+                    };
+                    if swaps_x {
+                        for &col in [c1, c2] {
+                            for &band in &centre_bands {
+                                record_cross_frame(
+                                    col,
+                                    band,
+                                    &mut bracket_left,
+                                    &mut bracket_right,
+                                );
+                            }
+                        }
+                    }
+                    if c1 == c2 {
+                        continue;
+                    }
+                    if !swaps_x {
+                        same_x_adj.entry(*c1).or_default().push(*c2);
+                        same_x_adj.entry(*c2).or_default().push(*c1);
+                        if let (Some(&(f1, _)), Some(&(f2, _))) =
+                            (self.lines.column.get(c1), self.lines.column.get(c2))
+                        {
+                            if f1 < f2 {
+                                bracket_right.insert(*c1);
+                                bracket_left.insert(*c2);
+                            } else if f2 < f1 {
+                                bracket_right.insert(*c2);
+                                bracket_left.insert(*c1);
+                            }
+                        }
+                    } else {
+                        flip_x_adj.entry(*c1).or_default().push(*c2);
+                        flip_x_adj.entry(*c2).or_default().push(*c1);
+                        if let (Some(&(f1, _)), Some(&(f2, _))) =
+                            (self.lines.column.get(c1), self.lines.column.get(c2))
+                            && f1 != f2
+                        {
+                            bracket_left.insert(*c1);
+                            bracket_right.insert(*c1);
+                            bracket_left.insert(*c2);
+                            bracket_right.insert(*c2);
+                        }
+                    }
+                }
+            }
+        }
+        let mut work: VecDeque<(Id, bool)> = bracket_left
+            .iter()
+            .map(|&c| (c, false))
+            .chain(bracket_right.iter().map(|&c| (c, true)))
+            .collect();
+        while let Some((col, right)) = work.pop_front() {
+            for &nbr in same_x_adj.get(&col).into_iter().flatten() {
+                let target = if right {
+                    &mut bracket_right
+                } else {
+                    &mut bracket_left
+                };
+                if target.insert(nbr) {
+                    work.push_back((nbr, right));
+                }
+            }
+            for &nbr in flip_x_adj.get(&col).into_iter().flatten() {
+                if bracket_left.insert(nbr) {
+                    work.push_back((nbr, false));
+                }
+                if bracket_right.insert(nbr) {
+                    work.push_back((nbr, true));
+                }
+            }
+        }
+        for &frame_id in &variant.frames {
+            let frame = variant.frame(frame_id);
+            let cols = &frame.columns;
+            let first_left = cols
+                .iter()
+                .position(|e| matches!(e, ColumnsEntry::LeftEnd(_)))
+                .unwrap_or(cols.len());
+            let after_right = cols
+                .iter()
+                .rposition(|e| matches!(e, ColumnsEntry::RightEnd(_)))
+                .map_or(0, |i| i + 1);
+            outer_l.push(
+                cols[..first_left]
+                    .iter()
+                    .filter_map(|e| match e {
+                        ColumnsEntry::Column(id) if !bracket_left.contains(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect(),
+            );
+            outer_r.push(
+                cols[after_right..]
+                    .iter()
+                    .filter_map(|e| match e {
+                        ColumnsEntry::Column(id) if !bracket_right.contains(id) => Some(*id),
+                        _ => None,
+                    })
+                    .collect(),
+            );
+            bands.push(
+                frame
+                    .rows
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        !matches!(variant.thing(id).def, Def::Track(_))
+                            && !self.lines.body.contains_key(&id)
+                    })
+                    .collect(),
+            );
+        }
+        for f in 0..n - 1 {
+            for &col in &outer_r[f] {
+                let items: Vec<Metal> = self
+                    .column_items(col)
+                    .into_iter()
+                    .filter(|m| !self.is_pin(&m.name))
+                    .collect();
+                if items.is_empty() {
+                    continue;
+                }
+                for &band in &bands[f + 1] {
+                    if self.taken_on(col, band) || self.body_taken_on(col, band) {
+                        continue;
+                    }
+                    for item in &items {
+                        self.interframe_end_order(col, band, true, item);
+                    }
+                }
+            }
+            for &col in &outer_l[f + 1] {
+                let items: Vec<Metal> = self
+                    .column_items(col)
+                    .into_iter()
+                    .filter(|m| !self.is_pin(&m.name))
+                    .collect();
+                if items.is_empty() {
+                    continue;
+                }
+                for &band in &bands[f] {
+                    if self.taken_on(col, band) || self.body_taken_on(col, band) {
+                        continue;
+                    }
+                    for item in &items {
+                        self.interframe_end_order(col, band, false, item);
+                    }
+                }
+            }
+            for &left in &outer_r[f] {
+                let layer = &variant.column(left).layer;
+                let left_items: Vec<Metal> = self
+                    .column_items(left)
+                    .into_iter()
+                    .filter(|m| !self.is_pin(&m.name) && m.layers.contains(layer))
+                    .collect();
+                if left_items.is_empty() {
+                    continue;
+                }
+                for &right in &outer_l[f + 1] {
+                    if variant.column(right).layer != *layer {
+                        continue;
+                    }
+                    let right_items: Vec<Metal> = self
+                        .column_items(right)
+                        .into_iter()
+                        .filter(|m| !self.is_pin(&m.name) && m.layers.contains(layer))
+                        .collect();
+                    if right_items.is_empty() {
+                        continue;
+                    }
+                    let label = format!("left_of({}, {})", self.label(left), self.label(right));
+                    let range = variant.thing(right).range;
+                    for a in &left_items {
+                        for b in &right_items {
+                            if self.interframe_joined_on(left, &a.name, right, &b.name, layer) {
+                                continue;
+                            }
+                            let what = format!(
+                                "the order of {} left of {}, as `frames` places {}'s frame left \
+                                 of {}'s and both run on {layer}",
+                                variant.name(left),
+                                variant.name(right),
+                                variant.name(left),
+                                variant.name(right),
+                            );
+                            self.order(
+                                Direction::LEFT_TO_RIGHT,
+                                &label,
+                                [a.name.clone(), b.name.clone()],
+                                std::slice::from_ref(layer),
+                                true,
+                                range,
+                                what,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// One inter-frame order of an outer column's `item` against a band of a
+    /// neighbouring frame (`col_left`: column in frame `f` left of band in
+    /// frame `f + 1`, else band in frame `f` left of column in frame `f + 1`).
+    fn interframe_end_order(&mut self, column: Id, band: Id, col_left: bool, item: &Metal) {
+        let variant = self.variant;
+        let range = variant.thing(column).range;
+        let Some(object) = self.obstacle(band, item, range, "an order") else {
+            return;
+        };
+        let (items, label, side) = if col_left {
+            (
+                [item.name.clone(), object],
+                format!("left_of({}, {})", self.label(column), self.label(band)),
+                "left",
+            )
+        } else {
+            (
+                [object, item.name.clone()],
+                format!("left_of({}, {})", self.label(band), self.label(column)),
+                "right",
+            )
+        };
+        let what = format!(
+            "the order of {} {side} of {}, as `frames` places its frame {side} of {}'s",
+            variant.name(column),
+            variant.name(band),
+            variant.name(band),
         );
         self.order(
             Direction::LEFT_TO_RIGHT,

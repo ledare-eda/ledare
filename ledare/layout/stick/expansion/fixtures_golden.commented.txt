@@ -5355,6 +5355,11 @@ orders:
   left_of(pin_m4, mid_vss)/pin_m4/bottom-ground/row.mid_vss: pin_m4/bottom-ground left of row.mid_vss, own, labelled left_of(pin_m4, mid_vss)
   left_of(drop, pair)/drop/t_right-t_left/row.pair: drop/t_right-t_left left of row.pair, own, labelled left_of(drop, pair)
   left_of(drop, mid_vss)/drop/t_right-t_left/row.mid_vss: drop/t_right-t_left left of row.mid_vss, own, labelled left_of(drop, mid_vss)
+  left_of(tail, pin_m4)/row.tail/pin_m4/bottom-ground: row.tail left of pin_m4/bottom-ground, own, labelled left_of(tail, pin_m4)
+  left_of(tail, drop)/row.tail/drop/t_right-t_left: row.tail left of drop/t_right-t_left, own, labelled left_of(tail, drop)
+  left_of(ground, drop)/row.ground/drop/t_right-t_left: row.ground left of drop/t_right-t_left, own, labelled left_of(ground, drop)
+  left_of(tail, nbr)/row.tail/nbr@t_mid: row.tail left of nbr@t_mid, own, labelled left_of(tail, nbr)
+  left_of(ground, nbr)/row.ground/nbr@t_mid: row.ground left of nbr@t_mid, own, labelled left_of(ground, nbr)
   above(t_left, tail)/t_left.tail/tail.tail.sd.1-drop/row.tail: t_left.tail/tail.tail.sd.1-drop above row.tail, own, labelled above(t_left, tail)
   above(t_mid, pair)/t_mid.outn/nbr-pair.outn.sd.2/row.pair: t_mid.outn/nbr-pair.outn.sd.2 above row.pair, own, labelled above(t_mid, pair)
   above(load, t_right)/row.load/t_right.tail/drop-right: row.load above t_right.tail/drop-right, own, labelled above(load, t_right)
@@ -5385,6 +5390,11 @@ provenance:
   left_of(pin_m4, mid_vss)/pin_m4/bottom-ground/row.mid_vss: foreign_column_drop.stk:19:17: the order of `pin_m4` left of the left end of `mid_vss`, as `columns` writes them
   left_of(drop, pair)/drop/t_right-t_left/row.pair: foreign_column_drop.stk:20:17: the order of `drop` left of the left end of `pair`, as `columns` writes them
   left_of(drop, mid_vss)/drop/t_right-t_left/row.mid_vss: foreign_column_drop.stk:20:17: the order of `drop` left of the left end of `mid_vss`, as `columns` writes them
+  left_of(tail, pin_m4)/row.tail/pin_m4/bottom-ground: foreign_column_drop.stk:19:17: the order of `pin_m4` right of `tail`, as `frames` places its frame right of `tail`'s
+  left_of(tail, drop)/row.tail/drop/t_right-t_left: foreign_column_drop.stk:20:17: the order of `drop` right of `tail`, as `frames` places its frame right of `tail`'s
+  left_of(ground, drop)/row.ground/drop/t_right-t_left: foreign_column_drop.stk:20:17: the order of `drop` right of `ground`, as `frames` places its frame right of `ground`'s
+  left_of(tail, nbr)/row.tail/nbr@t_mid: foreign_column_drop.stk:21:17: the order of `nbr` right of `tail`, as `frames` places its frame right of `tail`'s
+  left_of(ground, nbr)/row.ground/nbr@t_mid: foreign_column_drop.stk:21:17: the order of `nbr` right of `ground`, as `frames` places its frame right of `ground`'s
   above(t_left, tail)/t_left.tail/tail.tail.sd.1-drop/row.tail: foreign_column_drop.stk:12:17: the order of `t_left` above `tail`, the nearest band below it in `rows`
   above(t_mid, pair)/t_mid.outn/nbr-pair.outn.sd.2/row.pair: foreign_column_drop.stk:26:17: the order of `t_mid` above `pair`, the nearest band below it in `rows`
   above(load, t_right)/row.load/t_right.tail/drop-right: foreign_column_drop.stk:39:17: the order of `t_right` below `load`, the nearest band above it in `rows`
@@ -5707,6 +5717,8 @@ segments:
   ground/right_end-link on m1: ground.right_end right to link_ground, continues
   roof/left_end-link on m1: roof.left_end left to link_roof, continues
 accesses:
+orders:
+  left_of(link, tail)/link/ground-roof/row.tail: link/ground-roof left of row.tail, own, labelled left_of(link, tail)
 provenance:
   link_ground: frames_ordered.stk:14:39: the via where `link` lands on `ground`
   ground.right_end: frames_ordered.stk:14:17: the pin at `ground`'s right end
@@ -5715,6 +5727,7 @@ provenance:
   link/ground-roof: frames_ordered.stk:10:17: a piece of `link`
   ground/right_end-link: frames_ordered.stk:14:17: `ground`'s metal taken on beyond its right end
   roof/left_end-link: frames_ordered.stk:23:17: `roof`'s metal taken on beyond its left end
+  left_of(link, tail)/link/ground-roof/row.tail: frames_ordered.stk:10:17: the order of `link` left of `tail`, as `frames` places its frame left of `tail`'s
   native.pair.inn.gate.0: frames_ordered.stk:13:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
   native.pair.inp.gate.1: frames_ordered.stk:13:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
   native.pair.outn.sd.2: frames_ordered.stk:13:17: the support of one of `pair`'s contacts of "outn", as the rows place it
@@ -10840,6 +10853,11 @@ orders:
   left_of(pair, b)/row.pair/b/roof-top: row.pair left of b/roof-top, own, labelled left_of(pair, b)
   left_of(pair, c)/row.pair/c/t_out-top: row.pair left of c/t_out-top, own, labelled left_of(pair, c)
   left_of(ground, c)/row.ground/c/t_out-top: row.ground left of c/t_out-top, own, labelled left_of(ground, c)
+  left_of(a, roof)/a@t_low/row.roof: a@t_low left of row.roof, own, labelled left_of(a, roof)
+  left_of(a, tail)/a@t_low/row.tail: a@t_low left of row.tail, own, labelled left_of(a, tail)
+  left_of(b, tail)/b/roof-top/row.tail: b/roof-top left of row.tail, own, labelled left_of(b, tail)
+  left_of(c, roof)/c/t_out-top/row.roof: c/t_out-top left of row.roof, own, labelled left_of(c, roof)
+  left_of(c, tail)/c/t_out-top/row.tail: c/t_out-top left of row.tail, own, labelled left_of(c, tail)
   above(t_out, pair)/t_out.outn/pair.outn.sd.2-c/row.pair: t_out.outn/pair.outn.sd.2-c above row.pair, own, labelled above(t_out, pair)
   above(pair, t_low)/row.pair/t_low.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_low.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_low)
   above(t_low, ground)/t_low.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_low.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_low, ground)
@@ -10886,6 +10904,11 @@ provenance:
   left_of(pair, b)/row.pair/b/roof-top: order_frames.stk:11:17: the order of `b` right of the right end of `pair`, as `columns` writes them
   left_of(pair, c)/row.pair/c/t_out-top: order_frames.stk:12:17: the order of `c` right of the right end of `pair`, as `columns` writes them
   left_of(ground, c)/row.ground/c/t_out-top: order_frames.stk:12:17: the order of `c` right of the right end of `ground`, as `columns` writes them
+  left_of(a, roof)/a@t_low/row.roof: order_frames.stk:10:17: the order of `a` left of `roof`, as `frames` places its frame left of `roof`'s
+  left_of(a, tail)/a@t_low/row.tail: order_frames.stk:10:17: the order of `a` left of `tail`, as `frames` places its frame left of `tail`'s
+  left_of(b, tail)/b/roof-top/row.tail: order_frames.stk:11:17: the order of `b` left of `tail`, as `frames` places its frame left of `tail`'s
+  left_of(c, roof)/c/t_out-top/row.roof: order_frames.stk:12:17: the order of `c` left of `roof`, as `frames` places its frame left of `roof`'s
+  left_of(c, tail)/c/t_out-top/row.tail: order_frames.stk:12:17: the order of `c` left of `tail`, as `frames` places its frame left of `tail`'s
   above(t_out, pair)/t_out.outn/pair.outn.sd.2-c/row.pair: order_frames.stk:15:17: the order of `t_out` above `pair`, the nearest band below it in `rows`
   above(pair, t_low)/row.pair/t_low.tail/pair.tail.sd.4-pair.tail.sd.5: order_frames.stk:17:17: the order of `t_low` below `pair`, the nearest band above it in `rows`
   above(t_low, ground)/t_low.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: order_frames.stk:17:17: the order of `t_low` above `ground`, the nearest band below it in `rows`
@@ -12833,6 +12856,8 @@ accesses:
 orders:
   left_of(pair, c)/row.pair/c@t_out: row.pair left of c@t_out, own, labelled left_of(pair, c)
   left_of(ground, c)/row.ground/c@t_out: row.ground left of c@t_out, own, labelled left_of(ground, c)
+  left_of(c, tail)/c@t_out/row.tail: c@t_out left of row.tail, own, labelled left_of(c, tail)
+  left_of(c, roof)/c@t_out/row.roof: c@t_out left of row.roof, own, labelled left_of(c, roof)
   above(t_out, tail)/t_out.tail/c-tail.tail.sd.1/row.tail: t_out.tail/c-tail.tail.sd.1 above row.tail, own, labelled above(t_out, tail)
   left_of(inner(contact_set(right(pair), "tail")), c)/native.pair.tail.sd.5/c@t_out: native.pair.tail.sd.5 left of c@t_out, own, labelled left_of(inner(contact_set(right(pair), "tail")), c)
 provenance:
@@ -12844,6 +12869,8 @@ provenance:
   t_out.tail/tail.tail.sd.1: part_left_of_frames.stk:23:48: the access from the wire of "tail" on `t_out` to one of `tail`'s contacts of "tail"
   left_of(pair, c)/row.pair/c@t_out: part_left_of_frames.stk:10:17: the order of `c` right of the right end of `pair`, as `columns` writes them
   left_of(ground, c)/row.ground/c@t_out: part_left_of_frames.stk:10:17: the order of `c` right of the right end of `ground`, as `columns` writes them
+  left_of(c, tail)/c@t_out/row.tail: part_left_of_frames.stk:10:17: the order of `c` left of `tail`, as `frames` places its frame left of `tail`'s
+  left_of(c, roof)/c@t_out/row.roof: part_left_of_frames.stk:10:17: the order of `c` left of `roof`, as `frames` places its frame left of `roof`'s
   above(t_out, tail)/t_out.tail/c-tail.tail.sd.1/row.tail: part_left_of_frames.stk:23:17: the order of `t_out` above `tail`, the nearest band below it in `rows`
   left_of(inner(contact_set(right(pair), "tail")), c)/native.pair.tail.sd.5/c@t_out: part_left_of_frames.stk:31:9: the order of `c` right of `pair`'s contact pair.tail.sd.5, which the statement left_of(inner(contact_set(right(pair), "tail")), c) states
   native.pair.inn.gate.0: part_left_of_frames.stk:13:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
@@ -15068,6 +15095,9 @@ orders:
   left_of(ground, vss_a)/row.ground/vss_a@strap.vss.ground-vss_b: row.ground left of vss_a@strap.vss.ground-vss_b, own, labelled left_of(ground, vss_a)
   left_of(ground, vss_b)/row.ground/vss_b@strap.vss.ground-vss_b: row.ground left of vss_b@strap.vss.ground-vss_b, own, labelled left_of(ground, vss_b)
   left_of(top, vdd_a)/row.top/vdd_a@strap.vdd.top-vdd_a: row.top left of vdd_a@strap.vdd.top-vdd_a, own, labelled left_of(top, vdd_a)
+  left_of(vss_a, chain)/vss_a@strap.vss.ground-vss_b/row.chain: vss_a@strap.vss.ground-vss_b left of row.chain, own, labelled left_of(vss_a, chain)
+  left_of(vss_b, chain)/vss_b@strap.vss.ground-vss_b/row.chain: vss_b@strap.vss.ground-vss_b left of row.chain, own, labelled left_of(vss_b, chain)
+  left_of(vdd_a, chain)/vdd_a@strap.vdd.top-vdd_a/row.chain: vdd_a@strap.vdd.top-vdd_a left of row.chain, own, labelled left_of(vdd_a, chain)
 withins:
   right_end(ground)/strap.vss.ground-vss_b/ground: strap.vss.ground-vss_b/ground within native.ground.rail, at its right end on m1, labelled right_end(ground)
   right_end(top)/strap.vdd.top-vdd_a/top: strap.vdd.top-vdd_a/top within native.top.rail, at its right end on m1, labelled right_end(top)
@@ -15095,6 +15125,9 @@ provenance:
   left_of(ground, vss_a)/row.ground/vss_a@strap.vss.ground-vss_b: strap_pins.stk:10:17: the order of `vss_a` right of the right end of `ground`, as `columns` writes them
   left_of(ground, vss_b)/row.ground/vss_b@strap.vss.ground-vss_b: strap_pins.stk:11:17: the order of `vss_b` right of the right end of `ground`, as `columns` writes them
   left_of(top, vdd_a)/row.top/vdd_a@strap.vdd.top-vdd_a: strap_pins.stk:12:17: the order of `vdd_a` right of the right end of `top`, as `columns` writes them
+  left_of(vss_a, chain)/vss_a@strap.vss.ground-vss_b/row.chain: strap_pins.stk:10:17: the order of `vss_a` left of `chain`, as `frames` places its frame left of `chain`'s
+  left_of(vss_b, chain)/vss_b@strap.vss.ground-vss_b/row.chain: strap_pins.stk:11:17: the order of `vss_b` left of `chain`, as `frames` places its frame left of `chain`'s
+  left_of(vdd_a, chain)/vdd_a@strap.vdd.top-vdd_a/row.chain: strap_pins.stk:12:17: the order of `vdd_a` left of `chain`, as `frames` places its frame left of `chain`'s
   right_end(ground)/strap.vss.ground-vss_b/ground: strap_pins.stk:24:17: the landing strap.vss.ground-vss_b/ground held at `ground`'s right end, as the rows place it
   right_end(top)/strap.vdd.top-vdd_a/top: strap_pins.stk:25:17: the landing strap.vdd.top-vdd_a/top held at `top`'s right end, as the rows place it
   native.top.rail: strap_pins.stk:15:17: the rail of `top`, as the rows place it

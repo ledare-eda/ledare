@@ -66,15 +66,15 @@ _FREE = ("top gaps=auto", "bottom gaps=at_least_2500_1000", "wide gaps=auto")
 DERIVED = {
     ("top gaps=auto", "gf180mcuD"): (
         (2260, 1610),
-        (1115, 2735, 725, 965, 4170, 725, 835),
+        (1375, 2475, 725, 965, 4170, 725, 835),
     ),
     ("top gaps=auto", "sky130A"): (
         (1620, 1515),
         (600, 6450, 405, 405, 7485, 405, 840),
     ),
     ("bottom gaps=at_least_2500_1000", "gf180mcuD"): (
-        (2500, 1610),
-        (630, 1590, 1970, 630, 2315, 965, 420),
+        (2695, 1610),
+        (630, 1930, 965, 630, 1460, 965, 420),
     ),
     ("bottom gaps=at_least_2500_1000", "sky130A"): (
         (2500, 2130),
@@ -82,7 +82,7 @@ DERIVED = {
     ),
     ("wide gaps=auto", "gf180mcuD"): (
         (2260, 650),
-        (1115, 3735, 725, 965, 5170, 725, 835),
+        (1375, 3475, 725, 965, 5170, 725, 835),
     ),
     ("wide gaps=auto", "sky130A"): (
         (1620, 960),
@@ -94,7 +94,7 @@ DERIVED = {
     ),
     ("level gaps=auto", "sky130A"): (
         (1620, 1515),
-        (600, 1930, 3255, 405, 2965, 415, 840),
+        (405, 370, 3255, 405, 1210, 415, 840),
     ),
 }
 
@@ -105,7 +105,7 @@ DERIVED = {
 PINNED = {
     ("top gaps=2000_2500", "gf180mcuD"): (
         (2260, 2500),
-        (1115, 2735, 725, 965, 4170, 725, 835),
+        (1375, 2475, 725, 965, 4170, 725, 835),
     ),
     ("top gaps=2000_2500", "sky130A"): (
         (2000, 2500),
@@ -125,18 +125,16 @@ PINNED = {
 # Exact located refusal raised when WIDE's second frame gap is pinned at 0
 # (whether the first gap is pinned at 2260 or left auto) on gf180mcuD.
 _WIDE_PINNED_REFUSAL = (
-    "contradictory geometry constraints: these 4 can't all hold, as they add "
+    "contradictory geometry constraints: these 3 can't all hold, as they add "
     "up to 0 >= 1.85 um:\n"
     "  frame compensation as stated from frame second, or as the rules "
     "between their shapes ask: $frame.second >= $frame.compensation - 9.74 um\n"
     "  left_of(source, out_pin): row.source (frames_top.stk:38:17) left of "
     "out_pin/t_out_source-cc (frames_top.stk:33:17): "
     "o_src.x >= $frame.second + 1.985 um\n"
-    "  out_pin/t_out_source-cc (frames_top.stk:33:17): up alignment: "
-    "o_cc.x = o_src.x\n"
-    "  o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
-    "o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
-    "$frame.compensation >= o_cc.x + 9.605 um\n"
+    "  left_of(out_pin, rz): out_pin/t_out_source-cc (frames_top.stk:33:17) "
+    "left of row.rz (frames_top.stk:53:17): "
+    "$frame.compensation >= o_src.x + 9.605 um\n"
     "Where the diagram writes them:\n"
     "frames_top.stk:38:17: row.source: the bound of `source`, as the rows "
     "place it\n"
@@ -145,11 +143,6 @@ _WIDE_PINNED_REFUSAL = (
     "frames_top.stk:33:17: out_pin/t_out_source-cc: a piece of `out_pin`\n"
     '                out_pin := column("out", pin = True),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "frames_top.stk:68:22: o_cc: the via where `out_pin` joins the strap "
-    "strap.out.o_cc-cc\n"
-    '        strap("out", o_cc := via(out_pin), contacts(cc, "out"), '
-    "layer = metal),\n"
-    "                     ^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:53:17: row.rz: the bound of `rz`, as the rows place it\n"
     "                rz := resistors(\n"
     "                ^^^^^^^^^^^^^^^^\n"
@@ -167,18 +160,16 @@ _WIDE_PINNED_REFUSAL = (
 # Exact located refusal raised when WIDE is pinned one grid step nearer than
 # the room's minimum between second and compensation on gf180mcuD.
 _WIDE_NEARER_REFUSAL = (
-    "contradictory geometry constraints: these 4 can't all hold, as they add "
+    "contradictory geometry constraints: these 3 can't all hold, as they add "
     "up to 0 >= 0.005 um:\n"
+    "  frame compensation as stated from frame second, or as the rules "
+    "between their shapes ask: $frame.second >= $frame.compensation - 11.585 um\n"
     "  left_of(source, out_pin): row.source (frames_top.stk:38:17) left of "
     "out_pin/t_out_source-cc (frames_top.stk:33:17): "
     "o_src.x >= $frame.second + 1.985 um\n"
-    "  out_pin/t_out_source-cc (frames_top.stk:33:17): up alignment: "
-    "o_cc.x = o_src.x\n"
-    "  o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
-    "o_cc (frames_top.stk:68:22) left of row.rz (frames_top.stk:53:17): "
-    "$frame.compensation >= o_cc.x + 9.605 um\n"
-    "  frame compensation as stated from frame second, or as the rules "
-    "between their shapes ask: $frame.second >= $frame.compensation - 11.585 um\n"
+    "  left_of(out_pin, rz): out_pin/t_out_source-cc (frames_top.stk:33:17) "
+    "left of row.rz (frames_top.stk:53:17): "
+    "$frame.compensation >= o_src.x + 9.605 um\n"
     "Where the diagram writes them:\n"
     "frames_top.stk:38:17: row.source: the bound of `source`, as the rows "
     "place it\n"
@@ -187,18 +178,13 @@ _WIDE_NEARER_REFUSAL = (
     "frames_top.stk:33:17: out_pin/t_out_source-cc: a piece of `out_pin`\n"
     '                out_pin := column("out", pin = True),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "frames_top.stk:68:22: o_cc: the via where `out_pin` joins the strap "
-    "strap.out.o_cc-cc\n"
-    '        strap("out", o_cc := via(out_pin), contacts(cc, "out"), '
-    "layer = metal),\n"
-    "                     ^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:53:17: row.rz: the bound of `rz`, as the rows place it\n"
     "                rz := resistors(\n"
     "                ^^^^^^^^^^^^^^^^\n"
     "More room between the frames would let them all hold, at the least "
     "frames second to compensation 1850 nm (placed 1845): "
     "frames' gaps=[2260, 1850] nm, left to right, and the "
-    "frames' own, top to bottom: first's gaps=[1115, 3735, 725]; second's "
+    "frames' own, top to bottom: first's gaps=[1375, 3475, 725]; second's "
     "gaps=[965, 5170, 725]; compensation's gaps=[835] nm."
 )
 
@@ -215,35 +201,29 @@ _ALIKE_ACROSS_FRAMES_REFUSAL = (
 _NARROW_STATEMENT_REFUSAL = (
     "contradictory geometry constraints: these 3 can't all hold, as they add "
     "up to 0 >= 0.5 um:\n"
-    "  left_of(source, out_pin): row.source (frames_top_narrow.stk:38:17) "
-    "left of out_pin/t_out_source-cc (frames_top_narrow.stk:33:17): "
-    "o_src.x >= $frame.second + 0.71 um\n"
-    "  order completed: o_src (frames_top_narrow.stk:37:76) left of row.cc "
-    "(frames_top_narrow.stk:52:17): o_src (frames_top_narrow.stk:37:76) left "
-    "of row.cc (frames_top_narrow.stk:52:17) on m3, 1.2 um apart on m3 by "
-    "row.cc (frames_top_narrow.stk:52:17)'s own space: "
+    "  left_of(out_pin, cc): out_pin/t_out_source-cc "
+    "(frames_top_narrow.stk:33:17) left of row.cc "
+    "(frames_top_narrow.stk:52:17), 1.2 um apart on m3 by row.cc "
+    "(frames_top_narrow.stk:52:17)'s own space: "
     "$frame.compensation >= o_src.x + 5.04 um\n"
     "  frame compensation as stated from frame second, or as the rules "
     "between their shapes ask: $frame.second >= $frame.compensation - 5.25 um\n"
+    "  left_of(source, out_pin): row.source (frames_top_narrow.stk:38:17) "
+    "left of out_pin/t_out_source-cc (frames_top_narrow.stk:33:17): "
+    "o_src.x >= $frame.second + 0.71 um\n"
     "Where the diagram writes them:\n"
-    "frames_top_narrow.stk:38:17: row.source: the bound of `source`, as the "
-    "rows place it\n"
-    '                source := row("MP2", sd = "up"),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top_narrow.stk:33:17: out_pin/t_out_source-cc: a piece of "
     "`out_pin`\n"
     '                out_pin := column("out", pin = True),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "frames_top_narrow.stk:37:76: o_src: the via where `out_pin` joins the "
-    'wire of "out" on `t_out_source`\n'
-    '                t_out_source := track(wire("out", contacts(source, '
-    '"out"), o_src := via(out_pin))),\n'
-    "                                                                           "
-    "^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top_narrow.stk:52:17: row.cc: the bound of `cc`, as the rows "
     "place it\n"
     '                cc := capacitors("CC", contacts = "left"),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "frames_top_narrow.stk:38:17: row.source: the bound of `source`, as the "
+    "rows place it\n"
+    '                source := row("MP2", sd = "up"),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "More room between the rows and the frames would let them all hold, at "
     "the least these, which the diagram pins nearer: raise each, or remove it "
     "to let the lowering derive the gap:\n"

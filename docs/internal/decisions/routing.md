@@ -3675,17 +3675,22 @@ conductor (one object's, those that meet at a point of the graph, and one net's
 that a native terminal or a rail joins). A diagram's or a script's graph on
 frames states its orders, as on one frame. One layout routes its frames side by
 side together: what stands in a gap between two frames, the lanes that join
-them, faces both frames' things, and the text relates two frames only through
-what crosses between them, so that what stands in one frame faces nothing in the
-other by its written order, as the frames' heights are the solve's
-(stick_format.md, "The layout and its frames"); where the proof needs two such
-apart, the completion relates them as any two objects. Rows that alignment puts
-at one height stand with their rails or horizontal axes level (held at their
-placed vertical offset by one 2-variable equality per link across the spanning
-tree), so that a run between rails is straight and mirrored frames share one
-horizontal axis ("Frames of rows stand side by side, ..."). *Rejected:* several
-layouts side by side, composed, or joined by named connectors (the gap's routing
-would belong to neither, and its orders would be stated by neither).
+them, faces both frames' things, and the text relates two neighbouring frames by
+what crosses between them and by their outer columns (those written after the
+left frame's last `right_end` or before the right frame's first `left_end`),
+which stand left of the right frame's bands, right of the left frame's bands,
+and left to right against each other on shared run metal ("Outer columns in the
+gap between two neighbouring frames take inter-frame orders in expansion, ...");
+everything else in one frame faces nothing in the other by its written order, as
+the frames' heights are the solve's (stick_format.md, "The layout and its
+frames"); where the proof needs two such apart, the completion relates them as
+any two objects. Rows that alignment puts at one height stand with their rails
+or horizontal axes level (held at their placed vertical offset by one 2-variable
+equality per link across the spanning tree), so that a run between rails is
+straight and mirrored frames share one horizontal axis ("Frames of rows stand
+side by side, ..."). *Rejected:* several layouts side by side, composed, or
+joined by named connectors (the gap's routing would belong to neither, and its
+orders would be stated by neither).
 
 The frames' height and width count as the cell's box's, which holds every shape
 that they draw, in the objective's lengths ("The lowering's objective is
@@ -13025,6 +13030,63 @@ room/centroid machinery for a narrow case cleanly solved by an axis rail or
 subcell); `align = "axis"` or `align_axes = [...]` in procedural scripts;
 restricting `AlignLink` to `reference < frame` (forbids valid non-monotone
 strap+axis trees like `bias -- right -- left`).
+
+**Outer columns in the gap between two neighbouring frames take inter-frame
+orders in expansion, keeping every frame's outer columns on their own side of
+the gap without ordering non-adjacent frames or same-frame pairs.** Stick's
+documented rule states that everything in one frame's `columns` stands left of
+everything in the next frame's (stick_format.md, "The layout and its frames"),
+yet `Bound::End` and `Bound::Columns` only bind pairs within a single frame. On
+multi-frame diagrams with many inter-frame routing trunks, leaving outer columns
+unordered against the neighbouring frame's bands and outer columns forced the
+lowering's order completion to open hundreds to thousands of clearance binaries
+across the gap — and even allowed an outer column to jump across the
+neighbouring frame's rows to dodge an obstacle. Expansion's `interframe_orders`
+(in `ledare/layout/stick/expansion/orders.rs`, run before
+`check_explicit_left_of_conflicts` so reversed explicit `left_of` statements are
+refused) partitions each frame's `columns` into `outer_l` (strictly before its
+first `left_end`, or all columns when the frame has none, excluding any column
+anchored into an earlier frame's band by `over` or mixed-frame brackets, or
+coupled to such a column or across frames by symmetry) and `outer_r` (strictly
+after its last `right_end`, or all columns when the frame has none, excluding
+any column anchored into a later frame's band by `over` or mixed-frame brackets,
+or coupled to such a column or across frames by symmetry), and for each adjacent
+pair of frames `(f, f + 1)` emits: (1) each column in `outer_r[f]` left of every
+band of frame `f + 1`, skipping any band whose rail or passive body rail is
+taken on to the column beyond its end (`taken_on` / `body_taken_on`), because
+that extended rail piece already holds the column outside the band and joins it
+there; (2) each band of frame `f` left of every column in `outer_l[f + 1]` with
+the same exclusion; and (3) each column in `outer_r[f]` left of each column in
+`outer_l[f + 1]` that runs on the same metal layer, on that layer alone,
+skipping pairs already joined on that layer (`interframe_joined_on`, covering
+both node-node joins and a column run joined at one of its nodes to a
+single-station node, while keeping two vertical runs spaced). `Expander::order`
+deduplicates by layer subsumption (`!own` and wider layer sets replacing weaker
+orders on the same `(direction, items)` and freeing their names), so explicit
+`left_of` statements that agree with the frame order replace or coexist with
+inter-frame orders cleanly. All three emit `own = true` orders using
+`column_items` (skipping flush `Pin` nodes). Same-frame outer columns stay with
+`Bound::Columns`, which preserves vertical height disjointness and `mirror_y`;
+`unordered` on an outer column can only name bands in its own frame and only
+moves `outer_r[f]` leftward or `outer_l[f + 1]` rightward, never contradicting
+the inter-frame boundary. Because `interframe_orders` enforces the boundary
+directly, `frames_bottom` and `frames_top` on `sky130A` drop from 248 to 203
+(−18.1%) and 141 to 110 (−22.0%) open order choices respectively, `frames_level`
+on `sky130A` shrinks its row stacks by 1,755 nm, and on a 5-frame fully
+differential OTA benchmark (`-c opt`, same lowering binary) `gf180mcuD` goes
+from hitting the 50-work limit on the first level (4,003 open order choices, 157
+frame clearances) to drawing a complete layout in 55.8 s, while `sky130A` cuts
+open order choices by 81.0% (4,757 to 904) and frame clearances by 99.5% (182 to
+1); all 31 checked-in block layout goldens stay byte-for-byte identical.
+*Rejected:* ordering same-frame outer columns unconditionally across a gap
+(breaks height-disjoint columns and `mirror_y` vertical alignment); emitting
+direct orders between non-adjacent frames (redundant through the intermediate
+frame's bands, which frame placement already orders left to right); ordering
+outer columns of different run metal layers against each other (different metals
+may cross freely without horizontal spacing); keeping the inter-frame gap
+unordered and relying on order completion (creates thousands of spurious
+cross-frame binaries and lets outer columns cross into neighbouring frames, as
+`subcells_axes_rail.stk` previously hid).
 
 ## Procedural layouts
 

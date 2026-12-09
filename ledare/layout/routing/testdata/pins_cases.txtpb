@@ -524,15 +524,6 @@ cases {
     }
     orders {
       order {
-        first: "v_b"
-        second: "t_out_driver.out/driver.out.sd.1.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "strap.vss.v_b-body/vss_left-vss_right"
         second: "t_out_driver.out/driver.out.sd.1.via"
         relation: BELOW
@@ -588,15 +579,6 @@ cases {
     }
     orders {
       order {
-        first: "ground/input.vss.sd.2.strap"
-        second: "w_g"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
         second: "w_g"
         relation: BELOW
@@ -615,15 +597,6 @@ cases {
     }
     orders {
       order {
-        first: "native.ground.rail"
-        second: "w_g"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "strap.z.cc-rz/rz.RZ.b.via"
         second: "row.cc"
         relation: BELOW
@@ -633,63 +606,15 @@ cases {
     }
     orders {
       order {
-        first: "strap.vdd.power-power2/power"
+        first: "t_x_load.x/load.x.sd.3-x_col"
         second: "strap.vdd.power-power2/power2"
         relation: LEFT_OF
-        layers: "via1"
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "strap.vdd.power-power2/power"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "strap.vdd.power-power2/power"
-        second: "native.power2.rail"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "power/load.vdd.sd.2.strap"
-        second: "strap.vdd.power-power2/power2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "native.power.rail"
-        second: "strap.vdd.power-power2/power2"
-        relation: LEFT_OF
-        layers: "m1"
+        layers: "m2"
       }
       open: true
     }
     orders {
       order { first: "o_cc" second: "row.cc" relation: LEFT_OF layers: "m4" }
-      open: true
-    }
-    orders {
-      order {
-        first: "o_cc"
-        second: "native.cc.CC.b"
-        relation: LEFT_OF
-        layers: "via4"
-        layers: "m4"
-        layers: "m5"
-      }
       open: true
     }
     orders {
@@ -705,43 +630,6 @@ cases {
       order {
         first: "x_rz"
         second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_rz"
-        second: "t_out_driver.out/driver.out.sd.1-out_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_b"
-        second: "w_b"
-        relation: LEFT_OF
-        layers: "via2"
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_b"
-        second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "vss_left/body-ground"
-        second: "w_b"
         relation: LEFT_OF
         layers: "m3"
       }
@@ -776,51 +664,6 @@ cases {
     }
     orders {
       order {
-        first: "vss_left/body-ground"
-        second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_col/rz-t_x_driver"
-        second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "power/load.vdd.sd.2.strap"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "power/load.vdd.sd.2.strap"
-        second: "native.power2.rail"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "power/load.vdd.sd.2.strap"
-        second: "native.source.vdd.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
         second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
         relation: BELOW
@@ -848,82 +691,10 @@ cases {
     }
     orders {
       order {
-        first: "ground/input.vss.sd.2.strap"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "ground/input.vss.sd.2.strap"
-        second: "ground2/driver.vss.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "ground/input.vss.sd.2.strap"
-        second: "native.source.vdd.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "ground/input.vss.sd.2.strap"
-        second: "native.driver.vss.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "ground/input.vss.sd.2.strap"
-        second: "native.ground2.rail"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "vss_right/body-ground2"
         second: "out_pin/t_out_driver-t_out_source"
         relation: BELOW
         layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "native.power.rail"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "native.load.vdd.sd.2"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "native.input.vss.sd.2"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
       }
       open: true
     }
@@ -956,28 +727,10 @@ cases {
     }
     orders {
       order {
-        first: "native.ground.rail"
-        second: "ground2/driver.vss.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "t_x_load.x/load.x.sd.3.via"
         second: "strap.vdd.power-power2/power"
         relation: BELOW
         layers: "m1"
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_x_load.x/load.x.sd.3.via"
-        second: "strap.vdd.power-power2/power2"
-        relation: BELOW
         layers: "m2"
       }
       open: true
@@ -994,15 +747,6 @@ cases {
     orders {
       order {
         first: "x_col@t_x_load"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_col@t_x_load"
         second: "strap.vdd.power-power2/power"
         relation: BELOW
         layers: "m2"
@@ -1020,49 +764,8 @@ cases {
     }
     orders {
       order {
-        first: "x_col@t_x_load"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "b_load"
         second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "b_load"
-        second: "o_src"
-        relation: BELOW
-        layers: "m2"
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_bias_source.bias/source.bias.gate.0.via"
-        second: "b_load"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order { first: "b_load" second: "o_cc" relation: BELOW layers: "m3" }
-      open: true
-    }
-    orders {
-      order {
-        first: "b_load"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
         relation: BELOW
         layers: "m2"
       }
@@ -1093,37 +796,10 @@ cases {
     orders {
       order {
         first: "x_in"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_in"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_in"
         second: "b_src"
         relation: BELOW
         layers: "m2"
         layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_in"
-        second: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layers: "m2"
       }
       open: true
     }
@@ -1148,34 +824,7 @@ cases {
     orders {
       order {
         first: "x_in"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_in"
         second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
         relation: BELOW
         layers: "m2"
       }
@@ -1194,15 +843,6 @@ cases {
     orders {
       order {
         first: "v_g"
-        second: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
         second: "x_drv"
         relation: LEFT_OF
         layers: "via2"
@@ -1213,40 +853,7 @@ cases {
     }
     orders {
       order {
-        first: "t_out_driver.out/driver.out.sd.1.via"
-        second: "v_g"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "w_g"
-        second: "v_g"
-        relation: BELOW
-        layers: "via1"
-        layers: "m1"
-        layers: "m2"
-        layers: "via2"
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "x_rz"
-        second: "v_g"
-        relation: BELOW
-        layers: "via2"
-        layers: "m2"
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "w_b"
         second: "v_g"
         relation: BELOW
         layers: "via2"
@@ -1275,37 +882,10 @@ cases {
     }
     orders {
       order {
-        first: "vss_right/body-ground2"
-        second: "v_g"
-        relation: BELOW
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: BELOW
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "v_g"
         second: "t_x_driver.x/x_col-driver.x.gate.0"
         relation: LEFT_OF
         layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "ground2/driver.vss.sd.2.strap"
-        second: "v_g"
-        relation: BELOW
-        layers: "m1"
       }
       open: true
     }
@@ -1320,73 +900,10 @@ cases {
     }
     orders {
       order {
-        first: "v_g"
-        second: "native.source.vdd.sd.2"
-        relation: BELOW
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_g"
-        second: "native.driver.vss.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "native.ground2.rail"
-        second: "v_g"
-        relation: BELOW
-        layers: "m1"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_out_source.out/source.out.sd.1.via"
-        second: "strap.vdd.power-power2/power"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "t_out_source.out/source.out.sd.1.via"
         second: "strap.vdd.power-power2/power2"
         relation: BELOW
         layers: "m1"
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_x_load.x/load.x.sd.3-x_col"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_x_input.x/input.x.sd.3-x_col"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
         layers: "m2"
       }
       open: true
@@ -1413,33 +930,6 @@ cases {
       order {
         first: "o_src"
         second: "strap.vdd.power-power2/power-power2"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_drv"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_bias_source.bias/source.bias.gate.0.via"
-        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_x_input.x/input.x.sd.3-x_col"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
         relation: BELOW
         layers: "m2"
       }
@@ -1475,15 +965,6 @@ cases {
     }
     orders {
       order {
-        first: "t_x_input.x/input.x.sd.3-x_col"
-        second: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
         first: "vss_left/body-ground"
         second: "x_drv"
         relation: LEFT_OF
@@ -1516,15 +997,6 @@ cases {
         relation: BELOW
         layers: "via1"
         layers: "m1"
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "x_rz"
-        second: "t_out_driver.out/driver.out.sd.1.via"
-        relation: BELOW
         layers: "m2"
       }
       open: true
@@ -1583,29 +1055,8 @@ cases {
         first: "x_rz"
         second: "w_g"
         relation: LEFT_OF
-        layers: "via2"
+        layers: "m3"
         layers: "m2"
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "v_b"
-        second: "w_g"
-        relation: BELOW
-        layers: "via2"
-        layers: "m2"
-        layers: "m3"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "vss_left/body-ground"
-        second: "w_g"
-        relation: LEFT_OF
-        layers: "m3"
       }
       open: true
     }
@@ -1640,15 +1091,6 @@ cases {
       order {
         first: "t_x_load.x/load.x.sd.3-x_col"
         second: "strap.vdd.power-power2/power"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "t_x_load.x/load.x.sd.3-x_col"
-        second: "strap.vdd.power-power2/power2"
         relation: BELOW
         layers: "m2"
       }
@@ -1692,29 +1134,17 @@ cases {
       }
       open: true
     }
-    orders {
-      order {
-        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-      open: true
-    }
-    orders {
-      order {
-        first: "native.ground.rail"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: BELOW
-        layers: "m1"
-      }
-      open: true
-    }
     sides {
       via: "t_x_load.x/load.x.sd.3.via"
       layer: "via1"
       other: "strap.vdd.power-power2/power"
       relation: BELOW
+    }
+    sides {
+      via: "b_load"
+      layer: "m2"
+      other: "t_bias_source.bias/source.bias.gate.0.via"
+      relation: LEFT_OF
     }
     sides { via: "x_in" layer: "via2" other: "b_src" relation: LEFT_OF }
     sides { via: "v_g" layer: "m2" other: "x_rz" relation: LEFT_OF }
@@ -1760,14 +1190,14 @@ cases {
       upper: "power"
       lower: "load"
       frame: "first"
-      nm: 1115
+      nm: 1375
       stated { at_least: 0 }
     }
     gaps {
       upper: "load"
       lower: "input"
       frame: "first"
-      nm: 2735
+      nm: 2475
       stated { at_least: 0 }
     }
     gaps {
@@ -2126,14 +1556,6 @@ cases {
     }
     statements {
       ordered {
-        first: "v_b"
-        second: "t_out_driver.out/driver.out.sd.1.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
         first: "strap.vss.v_b-body/vss_left-vss_right"
         second: "t_out_driver.out/driver.out.sd.1.via"
         relation: BELOW
@@ -2183,14 +1605,6 @@ cases {
     }
     statements {
       ordered {
-        first: "ground/input.vss.sd.2.strap"
-        second: "w_g"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
         first: "strap.x.x_rz-rz/x_col-rz.RZ.a"
         second: "w_g"
         relation: BELOW
@@ -2207,14 +1621,6 @@ cases {
     }
     statements {
       ordered {
-        first: "native.ground.rail"
-        second: "w_g"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
         first: "strap.z.cc-rz/rz.RZ.b.via"
         second: "row.cc"
         relation: BELOW
@@ -2223,57 +1629,14 @@ cases {
     }
     statements {
       ordered {
-        first: "strap.vdd.power-power2/power"
+        first: "t_x_load.x/load.x.sd.3-x_col"
         second: "strap.vdd.power-power2/power2"
         relation: LEFT_OF
-        layers: "via1"
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "strap.vdd.power-power2/power"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "strap.vdd.power-power2/power"
-        second: "native.power2.rail"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "power/load.vdd.sd.2.strap"
-        second: "strap.vdd.power-power2/power2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "native.power.rail"
-        second: "strap.vdd.power-power2/power2"
-        relation: LEFT_OF
-        layers: "m1"
+        layers: "m2"
       }
     }
     statements {
       ordered { first: "o_cc" second: "row.cc" relation: LEFT_OF layers: "m4" }
-    }
-    statements {
-      ordered {
-        first: "o_cc"
-        second: "native.cc.CC.b"
-        relation: LEFT_OF
-        layers: "via4"
-        layers: "m4"
-        layers: "m5"
-      }
     }
     statements {
       ordered {
@@ -2287,39 +1650,6 @@ cases {
       ordered {
         first: "x_rz"
         second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_rz"
-        second: "t_out_driver.out/driver.out.sd.1-out_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_b"
-        second: "w_b"
-        relation: LEFT_OF
-        layers: "via2"
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_b"
-        second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "vss_left/body-ground"
-        second: "w_b"
         relation: LEFT_OF
         layers: "m3"
       }
@@ -2350,46 +1680,6 @@ cases {
     }
     statements {
       ordered {
-        first: "vss_left/body-ground"
-        second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_col/rz-t_x_driver"
-        second: "vss_right/body-ground2"
-        relation: LEFT_OF
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "power/load.vdd.sd.2.strap"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "power/load.vdd.sd.2.strap"
-        second: "native.power2.rail"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "power/load.vdd.sd.2.strap"
-        second: "native.source.vdd.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
         first: "t_bias_source.bias/bias_pin-source.bias.gate.0"
         second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
         relation: BELOW
@@ -2414,74 +1704,10 @@ cases {
     }
     statements {
       ordered {
-        first: "ground/input.vss.sd.2.strap"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "ground/input.vss.sd.2.strap"
-        second: "ground2/driver.vss.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "ground/input.vss.sd.2.strap"
-        second: "native.source.vdd.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "ground/input.vss.sd.2.strap"
-        second: "native.driver.vss.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "ground/input.vss.sd.2.strap"
-        second: "native.ground2.rail"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
         first: "vss_right/body-ground2"
         second: "out_pin/t_out_driver-t_out_source"
         relation: BELOW
         layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "native.power.rail"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "native.load.vdd.sd.2"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "native.input.vss.sd.2"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
       }
     }
     statements {
@@ -2510,26 +1736,10 @@ cases {
     }
     statements {
       ordered {
-        first: "native.ground.rail"
-        second: "ground2/driver.vss.sd.2.strap"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
         first: "t_x_load.x/load.x.sd.3.via"
         second: "strap.vdd.power-power2/power"
         relation: BELOW
         layers: "m1"
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_x_load.x/load.x.sd.3.via"
-        second: "strap.vdd.power-power2/power2"
-        relation: BELOW
         layers: "m2"
       }
     }
@@ -2544,14 +1754,6 @@ cases {
     statements {
       ordered {
         first: "x_col@t_x_load"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_col@t_x_load"
         second: "strap.vdd.power-power2/power"
         relation: BELOW
         layers: "m2"
@@ -2567,44 +1769,8 @@ cases {
     }
     statements {
       ordered {
-        first: "x_col@t_x_load"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
         first: "b_load"
         second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "b_load"
-        second: "o_src"
-        relation: BELOW
-        layers: "m2"
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_bias_source.bias/source.bias.gate.0.via"
-        second: "b_load"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered { first: "b_load" second: "o_cc" relation: BELOW layers: "m3" }
-    }
-    statements {
-      ordered {
-        first: "b_load"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
         relation: BELOW
         layers: "m2"
       }
@@ -2632,34 +1798,10 @@ cases {
     statements {
       ordered {
         first: "x_in"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_in"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_in"
         second: "b_src"
         relation: BELOW
         layers: "m2"
         layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_in"
-        second: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layers: "m2"
       }
     }
     statements {
@@ -2681,31 +1823,7 @@ cases {
     statements {
       ordered {
         first: "x_in"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_in"
         second: "t_bias_source.bias/bias_pin-source.bias.gate.0"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
         relation: BELOW
         layers: "m2"
       }
@@ -2722,14 +1840,6 @@ cases {
     statements {
       ordered {
         first: "v_g"
-        second: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
         second: "x_drv"
         relation: LEFT_OF
         layers: "via2"
@@ -2739,37 +1849,7 @@ cases {
     }
     statements {
       ordered {
-        first: "t_out_driver.out/driver.out.sd.1.via"
-        second: "v_g"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "w_g"
-        second: "v_g"
-        relation: BELOW
-        layers: "via1"
-        layers: "m1"
-        layers: "m2"
-        layers: "via2"
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
         first: "x_rz"
-        second: "v_g"
-        relation: BELOW
-        layers: "via2"
-        layers: "m2"
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "w_b"
         second: "v_g"
         relation: BELOW
         layers: "via2"
@@ -2795,34 +1875,10 @@ cases {
     }
     statements {
       ordered {
-        first: "vss_right/body-ground2"
-        second: "v_g"
-        relation: BELOW
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: BELOW
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
         first: "v_g"
         second: "t_x_driver.x/x_col-driver.x.gate.0"
         relation: LEFT_OF
         layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "ground2/driver.vss.sd.2.strap"
-        second: "v_g"
-        relation: BELOW
-        layers: "m1"
       }
     }
     statements {
@@ -2835,66 +1891,10 @@ cases {
     }
     statements {
       ordered {
-        first: "v_g"
-        second: "native.source.vdd.sd.2"
-        relation: BELOW
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_g"
-        second: "native.driver.vss.sd.2"
-        relation: LEFT_OF
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "native.ground2.rail"
-        second: "v_g"
-        relation: BELOW
-        layers: "m1"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_out_source.out/source.out.sd.1.via"
-        second: "strap.vdd.power-power2/power"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
         first: "t_out_source.out/source.out.sd.1.via"
         second: "strap.vdd.power-power2/power2"
         relation: BELOW
         layers: "m1"
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_x_load.x/load.x.sd.3-x_col"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_x_input.x/input.x.sd.3-x_col"
-        second: "t_out_source.out/source.out.sd.1.via"
-        relation: BELOW
         layers: "m2"
       }
     }
@@ -2918,30 +1918,6 @@ cases {
       ordered {
         first: "o_src"
         second: "strap.vdd.power-power2/power-power2"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_drv"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_bias_source.bias/source.bias.gate.0.via"
-        second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_x_input.x/input.x.sd.3-x_col"
-        second: "t_bias_source.bias/source.bias.gate.0.via"
         relation: BELOW
         layers: "m2"
       }
@@ -2973,14 +1949,6 @@ cases {
     }
     statements {
       ordered {
-        first: "t_x_input.x/input.x.sd.3-x_col"
-        second: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
         first: "vss_left/body-ground"
         second: "x_drv"
         relation: LEFT_OF
@@ -3010,14 +1978,6 @@ cases {
         relation: BELOW
         layers: "via1"
         layers: "m1"
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "x_rz"
-        second: "t_out_driver.out/driver.out.sd.1.via"
-        relation: BELOW
         layers: "m2"
       }
     }
@@ -3070,27 +2030,8 @@ cases {
         first: "x_rz"
         second: "w_g"
         relation: LEFT_OF
-        layers: "via2"
+        layers: "m3"
         layers: "m2"
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "v_b"
-        second: "w_g"
-        relation: BELOW
-        layers: "via2"
-        layers: "m2"
-        layers: "m3"
-      }
-    }
-    statements {
-      ordered {
-        first: "vss_left/body-ground"
-        second: "w_g"
-        relation: LEFT_OF
-        layers: "m3"
       }
     }
     statements {
@@ -3121,14 +2062,6 @@ cases {
       ordered {
         first: "t_x_load.x/load.x.sd.3-x_col"
         second: "strap.vdd.power-power2/power"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "t_x_load.x/load.x.sd.3-x_col"
-        second: "strap.vdd.power-power2/power2"
         relation: BELOW
         layers: "m2"
       }
@@ -3167,22 +2100,6 @@ cases {
         layers: "m3"
       }
     }
-    statements {
-      ordered {
-        first: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        second: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: BELOW
-        layers: "m2"
-      }
-    }
-    statements {
-      ordered {
-        first: "native.ground.rail"
-        second: "power2/source.vdd.sd.2.strap"
-        relation: BELOW
-        layers: "m1"
-      }
-    }
   }
   sides {
     statements {
@@ -3191,6 +2108,14 @@ cases {
         other: "strap.vdd.power-power2/power"
         relation: BELOW
         layer: "via1"
+      }
+    }
+    statements {
+      sided {
+        via: "b_load"
+        other: "t_bias_source.bias/source.bias.gate.0.via"
+        relation: LEFT_OF
+        layer: "m2"
       }
     }
     statements {
@@ -3274,7 +2199,7 @@ cases {
       sided { via: "x_rz" other: "w_g" relation: LEFT_OF layer: "m3" }
     }
   }
-  gaps { frame: "first" nm: 1115 nm: 2735 nm: 725 }
+  gaps { frame: "first" nm: 1375 nm: 2475 nm: 725 }
   gaps { frame: "second" nm: 965 nm: 4170 nm: 725 }
   gaps { frame: "compensation" nm: 835 }
   frame_gaps: 2260

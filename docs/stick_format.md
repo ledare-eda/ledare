@@ -2221,7 +2221,16 @@ Left to right, the lowering keeps the written order between
   columns landing on top and bottom pins at disjoint heights are not ordered
   apart;
 - a column and the end of a band that it passes or joins, but a band that its
-  `unordered` names (see [Row ends](#row-ends)).
+  `unordered` names (see [Row ends](#row-ends));
+- across two neighbouring frames, each outer column — a column written after the
+  left frame's last `right_end` or before the right frame's first `left_end`
+  that is not anchored into a band on the other side by `over` or mixed-frame
+  brackets (or coupled to such a column, or across frames, by symmetry) —
+  against every band of the neighbouring frame (except a rail or passive body
+  rail taken on to the column beyond its end), and each such right-outer column
+  of the left frame against each such left-outer column of the right frame that
+  shares its own run metal layer, on that layer (skipping pairs already joined
+  on it).
 
 A column declared in one frame whose landings are all in other frames has no
 heights of its own in its frame, so its own layer spans the whole frame against

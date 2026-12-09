@@ -1353,6 +1353,10 @@ orders:
   left_of(mid, y_lane)/row.mid/y_lane/t_out_driver-t_y_lane: row.mid left of y_lane/t_out_driver-t_y_lane, own, labelled left_of(mid, y_lane)
   left_of(load2, y_lane)/row.load2/y_lane/t_out_driver-t_y_lane: row.load2 left of y_lane/t_out_driver-t_y_lane, own, labelled left_of(load2, y_lane)
   left_of(driver, y_lane)/row.driver/y_lane/t_out_driver-t_y_lane: row.driver left of y_lane/t_out_driver-t_y_lane, own, labelled left_of(driver, y_lane)
+  left_of(vss_right, cc)/vss_right/substrate-top/row.cc: vss_right/substrate-top left of row.cc, own, labelled left_of(vss_right, cc)
+  left_of(vss_right, rz)/vss_right/substrate-top/row.rz: vss_right/substrate-top left of row.rz, own, labelled left_of(vss_right, rz)
+  left_of(y_lane, cc)/y_lane/t_out_driver-t_y_lane/row.cc: y_lane/t_out_driver-t_y_lane left of row.cc, own, labelled left_of(y_lane, cc)
+  left_of(y_lane, rz)/y_lane/t_out_driver-t_y_lane/row.rz: y_lane/t_out_driver-t_y_lane left of row.rz, own, labelled left_of(y_lane, rz)
   above(t3, top)/t3.inn/inn_left-right/row.top: t3.inn/inn_left-right above row.top, own, labelled above(t3, top)
   above(t3, top)/t3.inp/inp_step-inp_right/row.top: t3.inp/inp_step-inp_right above row.top, own, labelled above(t3, top)
   above(t_inp_inn, top)/t_inp_inn.inp/inp_left-inp_step/row.top: t_inp_inn.inp/inp_left-inp_step above row.top, own, labelled above(t_inp_inn, top)
@@ -2882,6 +2886,10 @@ provenance:
   left_of(mid, y_lane)/row.mid/y_lane/t_out_driver-t_y_lane: miller_ota.stk:230:17: the order of `y_lane` right of the right end of `mid`, as `columns` writes them
   left_of(load2, y_lane)/row.load2/y_lane/t_out_driver-t_y_lane: miller_ota.stk:230:17: the order of `y_lane` right of the right end of `load2`, as `columns` writes them
   left_of(driver, y_lane)/row.driver/y_lane/t_out_driver-t_y_lane: miller_ota.stk:230:17: the order of `y_lane` right of the right end of `driver`, as `columns` writes them
+  left_of(vss_right, cc)/vss_right/substrate-top/row.cc: miller_ota.stk:229:17: the order of `vss_right` left of `cc`, as `frames` places its frame left of `cc`'s
+  left_of(vss_right, rz)/vss_right/substrate-top/row.rz: miller_ota.stk:229:17: the order of `vss_right` left of `rz`, as `frames` places its frame left of `rz`'s
+  left_of(y_lane, cc)/y_lane/t_out_driver-t_y_lane/row.cc: miller_ota.stk:230:17: the order of `y_lane` left of `cc`, as `frames` places its frame left of `cc`'s
+  left_of(y_lane, rz)/y_lane/t_out_driver-t_y_lane/row.rz: miller_ota.stk:230:17: the order of `y_lane` left of `rz`, as `frames` places its frame left of `rz`'s
   above(t3, top)/t3.inn/inn_left-right/row.top: miller_ota.stk:233:17: the order of `t3` above `top`, the nearest band below it in `rows`
   above(t3, top)/t3.inp/inp_step-inp_right/row.top: miller_ota.stk:233:17: the order of `t3` above `top`, the nearest band below it in `rows`
   above(t_inp_inn, top)/t_inp_inn.inp/inp_left-inp_step/row.top: miller_ota.stk:234:17: the order of `t_inp_inn` above `top`, the nearest band below it in `rows`
