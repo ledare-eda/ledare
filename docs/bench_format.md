@@ -962,8 +962,8 @@ spec(
   `kick := greatest(abs(run.comparisons[1:].kickback))`, and reads no statistic
   of Monte Carlo samples or of the gradients' cases, as nothing reduces an
   estimate. A derived value's reduction may read a figure of one population of
-  Monte Carlo samples, and no other measure of its test, as a statistic's
-  argument does: it is then a value of each sample, which a Monte Carlo
+  Monte Carlo samples, and no other measure of its test, itself or through a
+  derived value: it is then a value of each sample, which a Monte Carlo
   statistic alone reads,
   `drift := peak_to_peak(offsets.offset, over = "temperature", per = "corner")`
   held as `at_most(3 * sigma(drift), ...)`, the spread over the parts of each

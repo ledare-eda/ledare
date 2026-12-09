@@ -5272,17 +5272,22 @@ impl Checker<'_> {
         if let Some(population) = &population {
             if let Ok(converted) = crate::expression::tree(expression, true) {
                 for (path, location) in converted.names() {
-                    if &path[0] != population && test.measures.iter().any(|m| m.name == path[0]) {
-                        self.error(
-                            file,
-                            crate::expression::at(expression, location),
-                            format!(
-                                "{word}(...) over the test's conditions of each sample of {population} reads that population's figures and no other measure of its test, as a statistic does, and {} is another",
-                                path[0]
-                            ),
-                        );
-                        return None;
-                    }
+                    // Itself or through the derived values that it reads
+                    // (proposals/spec_reductions.md, "Rules", "Its
+                    // argument": it reads that measure alone).
+                    let other = match other_measure(test, &path[0], population) {
+                        Some(other) if other == path[0] => format!("{other} is another"),
+                        Some(other) => format!("{} reads {other}, another", path[0]),
+                        None => continue,
+                    };
+                    self.error(
+                        file,
+                        crate::expression::at(expression, location),
+                        format!(
+                            "{word}(...) over the test's conditions of each sample of {population} reads that population's figures and no other measure of its test, itself or through a derived value, as a statistic does, and {other}"
+                        ),
+                    );
+                    return None;
                 }
             }
             if !in_derived {
@@ -5734,6 +5739,36 @@ impl Checker<'_> {
             | None => {}
         }
     }
+}
+
+/// The first measure of `test` other than `population` that the name
+/// `root` is or reads, through the derived values that it reads; none
+/// where it reads none.
+fn other_measure(test: &Test, root: &str, population: &str) -> Option<String> {
+    let mut stack = vec![root.to_string()];
+    let mut seen = BTreeSet::new();
+    while let Some(name) = stack.pop() {
+        if test.measures.iter().any(|m| m.name == name) {
+            if name != population {
+                return Some(name);
+            }
+            continue;
+        }
+        let Some(index) = test.derived.iter().position(|d| d.name == name) else {
+            continue;
+        };
+        if !seen.insert(index) {
+            continue;
+        }
+        if let Some(value) = test.derived[index].value.as_option()
+            && let Ok(converted) = crate::expression::tree(value, true)
+        {
+            for (path, _) in converted.names().into_iter().rev() {
+                stack.push(path[0].clone());
+            }
+        }
+    }
+    None
 }
 
 /// The population whose statistic `expression`, of `test`, reads, itself

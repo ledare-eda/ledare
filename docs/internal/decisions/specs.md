@@ -4098,12 +4098,15 @@ narrowest's members naming spread's two records before it; of a key of
 bounds read, with those that their members read, in that order, each member's
 reads renumbered among them (`read_by`), as another key's value's are another
 measurement's (proposals/spec_reductions.md, step 6, of the mirror bank's four
-drifts, which each key read alone); and its calls follow from its conditions'
-indices; of each, its kind, the derived value that it gave, its `over` and
-`per`, its group's values of `per`, its value and unit, its members' unit, and
-every member, its point of the collapsed axes, each written, a nominal one too,
-the test's conditions that have it, its value, and, where its argument is a
-derived value of a collection's reduction read alone, that reduction's record
+drifts, which each key read alone); a derived value, evaluated once a reading,
+reads again the records that its evaluation read each time that it is read
+(`Reading::read_again`), so that a second key or a bound that reads it from the
+cache keeps them too; and its calls follow from its conditions' indices; of
+each, its kind, the derived value that it gave, its `over` and `per`, its
+group's values of `per`, its value and unit, its members' unit, and every
+member, its point of the collapsed axes, each written, a nominal one too, the
+test's conditions that have it, its value, and, where its argument is a derived
+value of a collection's reduction read alone, that reduction's record
 (`CollectionReduction`), which a reading of the derived value keeps for it; the
 positions of the greatest and the least, or of the first that is no number. The
 measurement's condition is its group's first condition's as a report records
@@ -4188,45 +4191,52 @@ statistic of samples the last, stages the reduction of each sample in a derived
 value. The checker types the argument of a derived value's reduction over
 conditions as each sample's figure where it reads a population of Monte Carlo
 samples (`Checker::sampled`, in `measured`), of one population and no other
-measure of its test, as a statistic's argument reads, and marks the derived
-value with its population (`DerivedFacts.samples`); a statistic of the Monte
-Carlo kind alone reads it, as its population, beside other such values of that
-population and of no other (`Checker::in_statistic`), and beside nothing that
-varies over an axis that it collapsed, the population's own figures among them,
-as what reads a reduction's result reads; anywhere else it is refused at its
-name, "drift is a value of each Monte Carlo sample of offsets, which an
-expression reads through a statistic", as a population is, and so is an
-expectation's own value of the reduction, which a statistic can't read. A
-statistic in a reduction's argument is refused for good, as nothing reduces an
-estimate, in words that point to the derived value. The runner reads such a
-statistic at its group case's reading (`Reading::statistic`): for each sample
-number of the population, in a reading of that sample (`Reading::sample`), each
-derived value of each sample that it reads, whose reduction reads its members'
-figures of that sample at their first conditions (`name`,
-`{test}/{index}/{measure}/{sample}`), each group of each once a sample
-(`GroupCase.found`, keyed by the sample too); a reading of no sample never
-evaluates one (`derived_get`). A member that gives no value at a sample fails
-its group, naming its point and the sample, as a member's failure does; and so
-does one whose value is no number or no finite one, which no statistic of the
-samples takes, as no record keeps the sample's members to name it. Its record
-(`ConditionReduction.each_sample`) is one a group, whichever sample or key read
-it first (`GroupCase.sampled`): its kind, derived value, `over`, `per` and
-group, and no value, unit, members or their positions, as a sample's value isn't
-kept, its calls following from `Group.conditions`; the words say it by the axes
-that it collapses, "tt, over temperature", and `describe_group` "drift, of each
-sample the peak-to-peak over temperature". *Rejected:* no record of the
-reduction (the measurement's words would say "tt" alone, which reads as a
-condition, and the view's line wouldn't say what it reduces); its members'
-points without values (a member's value field, 0, would read as a value, and the
-proposal keeps no member); a value of each sample read by another reduction over
-conditions, or by a derived value's arithmetic (two reductions of each sample,
-which no requirement asks for, and what keeps samples is judged through `sigma`
-or `mean` alone); the statistic of each condition's samples and then the spread
-of the estimates (the spread of the conditions' spreads, not of each part's
-drift); the samples paired otherwise than by their numbers (sample k is one part
-only at its own number); every record that a case of `each({...})` read on every
-key's measurement (a key's line would say the reductions of other keys' values,
-the mirror bank's `outa` all four drifts).
+measure of its test, itself or through the derived values that it reads
+(`other_measure`), as the proposal's rule of a reduction's argument reads that
+measure alone, and marks the derived value with its population
+(`DerivedFacts.samples`); a statistic of the Monte Carlo kind alone reads it, as
+its population, beside other such values of that population and of no other
+(`Checker::in_statistic`), and beside nothing that varies over an axis that it
+collapsed, the population's own figures among them, as what reads a reduction's
+result reads; anywhere else it is refused at its name, "drift is a value of each
+Monte Carlo sample of offsets, which an expression reads through a statistic",
+as a population is, and so is an expectation's own value of the reduction, which
+a statistic can't read. A statistic in a reduction's argument is refused for
+good, as nothing reduces an estimate, in words that point to the derived value.
+The runner reads such a statistic at its group case's reading
+(`Reading::statistic`): for each sample number of the population, in a reading
+of that sample (`Reading::sample`), each derived value of each sample that it
+reads, whose reduction reads its members' figures of that sample at their first
+conditions (`name`, `{test}/{index}/{measure}/{sample}`), each group of each
+once a sample (`GroupCase.found`, keyed by the sample too); a reading of no
+sample never evaluates one (`derived_get`). A member that gives no value at a
+sample fails its group, naming its point and the sample, as a member's failure
+does; and so does one whose value is no number or no finite one, which no
+statistic of the samples takes, found among the members before their greatest
+and least are taken, so that an infinity that the extreme would pass over fails
+too, naming its value, its point and the sample, as no record keeps the sample's
+members to name it. Its record (`ConditionReduction.each_sample`) is one a
+group, whichever sample or key read it first (`GroupCase.sampled`): its kind,
+derived value, `over`, `per` and group, and no value, unit, members or their
+positions, as a sample's value isn't kept, its calls following from
+`Group.conditions`; the words say it by the axes that it collapses, "tt, over
+temperature", and `describe_group` "drift, of each sample the peak-to-peak over
+temperature". *Rejected:* no record of the reduction (the measurement's words
+would say "tt" alone, which reads as a condition, and the view's line wouldn't
+say what it reduces); its members' points without values (a member's value
+field, 0, would read as a value, and the proposal keeps no member); a value of
+each sample read by another reduction over conditions, or by a derived value's
+arithmetic (two reductions of each sample, which no requirement asks for, and
+what keeps samples is judged through `sigma` or `mean` alone); the statistic of
+each condition's samples and then the spread of the estimates (the spread of the
+conditions' spreads, not of each part's drift); the samples paired otherwise
+than by their numbers (sample k is one part only at its own number); a reference
+of no samples, a nominal measure's figure, read at each member's condition
+beside the population, directly or through a derived value (the runner could
+read it, but the proposal's argument reads its population alone, and the two
+forms would be held alike only by refusing both); every record that a case of
+`each({...})` read on every key's measurement (a key's line would say the
+reductions of other keys' values, the mirror bank's `outa` all four drifts).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's

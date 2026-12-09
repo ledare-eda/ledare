@@ -195,6 +195,7 @@ impl Evaluation<'_> {
             derived: RefCell::new(std::mem::take(&mut cache.0)),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
             collections: RefCell::new(vec![None; test.derived.len()]),
+            derived_reads: RefCell::new(vec![Vec::new(); test.derived.len()]),
             grouped: None,
             sample: None,
         };
@@ -320,6 +321,7 @@ impl Evaluation<'_> {
             derived: RefCell::new(vec![None; test.derived.len()]),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
             collections: RefCell::new(vec![None; test.derived.len()]),
+            derived_reads: RefCell::new(vec![Vec::new(); test.derived.len()]),
             grouped,
             sample,
         };
@@ -375,6 +377,7 @@ impl Evaluation<'_> {
             derived: RefCell::new(vec![None; test.derived.len()]),
             derived_evaluations: RefCell::new(vec![0; test.derived.len()]),
             collections: RefCell::new(vec![None; test.derived.len()]),
+            derived_reads: RefCell::new(vec![Vec::new(); test.derived.len()]),
             grouped: None,
             sample: None,
         };
@@ -441,6 +444,11 @@ struct Reading<'a> {
     /// members that set it at this condition, once evaluated, which a member
     /// of a reduction over conditions that reads it alone records.
     collections: RefCell<Vec<Option<CollectionReduction>>>,
+    /// Of each derived value of `test` once evaluated at this condition,
+    /// the records of the group case's reductions over conditions that it
+    /// read, itself or through the derived values that it read, which each
+    /// read of it reads again, as a cached value reads nothing.
+    derived_reads: RefCell<Vec<Vec<usize>>>,
     /// Of a group case, its reductions over conditions as they are read;
     /// none at a condition's case.
     grouped: Option<&'a GroupCase<'a>>,
@@ -521,6 +529,7 @@ impl Reading<'_> {
     /// across derived values.
     fn derived_get(&self, index: usize) -> Result<Figure, String> {
         if let Some(cached) = self.derived.borrow()[index].clone() {
+            self.read_again(index);
             return cached;
         }
         let mut needed = BTreeSet::new();
@@ -555,12 +564,32 @@ impl Reading<'_> {
         }
         for next in needed {
             self.derived_evaluations.borrow_mut()[next] += 1;
+            // The records that it reads, kept for each read of it.
+            if let Some(case) = self.grouped {
+                case.reads.borrow_mut().push(Vec::new());
+            }
             let value = self.eval_derived(next);
+            if let Some(case) = self.grouped {
+                self.derived_reads.borrow_mut()[next] =
+                    case.reads.borrow_mut().pop().unwrap_or_default();
+            }
             self.derived.borrow_mut()[next] = Some(value);
         }
+        self.read_again(index);
         self.derived.borrow()[index]
             .clone()
             .expect("derived value was just evaluated")
+    }
+
+    /// That the evaluation under way reads the records that the derived
+    /// value of `index` read when it was evaluated, as each consumer of it
+    /// does, a key's value of each({...}) and a bound alike.
+    fn read_again(&self, index: usize) {
+        if let Some(case) = self.grouped {
+            for &record in &self.derived_reads.borrow()[index] {
+                case.read(record);
+            }
+        }
     }
 
     /// Evaluates `self.test.derived[index]`, assuming every earlier derived
@@ -1486,41 +1515,41 @@ impl Reading<'_> {
                 }
             }
         }
+        // Of each sample, a member that is no number or no finite one, which
+        // would set or hide the group's value, fails the group before its
+        // greatest and least are taken, naming the member's value, its point
+        // and the sample, as no record keeps them.
+        if failed.is_none()
+            && let Some(sample) = sample
+            && let Some((member, value)) =
+                group
+                    .members
+                    .iter()
+                    .zip(&figures)
+                    .find_map(|(member, figure)| {
+                        let value = match figure {
+                            Figure::Number(value) => *value,
+                            Figure::Quantity(value) => value.value,
+                            Figure::Estimate(_) => return None,
+                        };
+                        (!value.is_finite()).then_some((member, value))
+                    })
+        {
+            failed = Some(format!(
+                "{word}(...) over {} at {}: its member at {} is {} of sample {sample}, which a statistic of the samples doesn't take",
+                over.join(", "),
+                crate::groups::words(&self.group_point(&group, &per)),
+                crate::groups::words(&grouping.points.on(member.conditions[0], &over)),
+                if value.is_nan() {
+                    "no number".to_string()
+                } else {
+                    format!("{value}")
+                }
+            ));
+        }
         let result = match failed {
             Some(why) => Err(at(why)),
             None => reduced_over(&mut reduction, &figures, kind, word).map_err(at),
-        };
-        // Of each sample, a value that is no number or no finite one, which
-        // no statistic of the samples takes, fails the group, naming the
-        // member that made it and the sample, as no record keeps them.
-        let result = match (result, sample) {
-            (Ok(figure), Some(sample)) => {
-                let value = match &figure {
-                    Figure::Number(value) => *value,
-                    Figure::Quantity(value) => value.value,
-                    Figure::Estimate(_) => 0.0,
-                };
-                let member = reduction
-                    .members
-                    .iter()
-                    .position(|member| !member.value.is_finite())
-                    .and_then(|at| group.members.get(at));
-                match member {
-                    Some(member) if !value.is_finite() => Err(at(format!(
-                        "{word}(...) over {} at {}: its member at {} gives {} of sample {sample}, which a statistic of the samples doesn't take",
-                        over.join(", "),
-                        crate::groups::words(&self.group_point(&group, &per)),
-                        crate::groups::words(&grouping.points.on(member.conditions[0], &over)),
-                        if value.is_nan() {
-                            "a value that is no number".to_string()
-                        } else {
-                            format!("{value}")
-                        }
-                    ))),
-                    _ => Ok(figure),
-                }
-            }
-            (result, _) => result,
         };
         // A sample's values are kept nowhere.
         if of_each.is_none() {

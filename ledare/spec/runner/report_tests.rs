@@ -7827,7 +7827,70 @@ fn a_samples_member_that_is_no_number_fails_its_group_naming_its_point_and_sampl
     };
     assert_eq!(
         error.message,
-        "test.spec:10:24: peak_to_peak(...) over supply at corner tt: its member at supply 1.08333 gives a value that is no number of sample 1, which a statistic of the samples doesn't take"
+        "test.spec:10:24: peak_to_peak(...) over supply at corner tt: its member at supply 1.08333 is no number of sample 1, which a statistic of the samples doesn't take"
     );
     assert_eq!(error.condition.corner, "tt");
+}
+
+#[test]
+fn a_samples_member_that_is_infinite_fails_its_group_though_the_extreme_is_finite() {
+    let pool = pool();
+    let mut gains = sampled_gains(DRIFTING);
+    // The greatest of tt's sample 1 would be 2, the member at 1.0, and the
+    // member at the cap no finite value.
+    gains.insert("drift/1/gains/1".to_string(), f64::NEG_INFINITY);
+    let tests = of_each_sample(
+        r#"top := greatest(gains.gain, over = "supply", per = "corner")"#,
+        r#"at_most(3 * sigma(top), q("9 V/V"), label = "top_3sigma")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &gains));
+    assert_eq!(
+        labelled(&found, "top_3sigma")
+            .iter()
+            .map(|m| m.condition.corner.as_str())
+            .collect::<Vec<_>>(),
+        ["ss"]
+    );
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
+    };
+    assert_eq!(
+        error.message,
+        "test.spec:10:24: greatest(...) over supply at corner tt: its member at supply 1.08333 is -inf of sample 1, which a statistic of the samples doesn't take"
+    );
+}
+
+#[test]
+fn a_cached_derived_value_reads_its_records_again_for_each_key_and_bound() {
+    let pool = pool();
+    // `shared` and `lowest` are each evaluated once, by the first key that
+    // reads them; the second key and the bound read them from the cache,
+    // and their records too.
+    let tests = of_each_sample(
+        r#"
+                spread := peak_to_peak(gains.gain, over = "supply", per = "corner"),
+                shared := 3 * sigma(spread),
+                lowest := least(condition().vdd, over = "supply", per = "corner"),
+            "#,
+        r#"at_most(each({"a": shared, "b": 0.9 * shared, "c": mean(spread) + q("0 V/V") * lowest / q("1 V")}), q("9 V/V") * lowest / q("1 V"), label = "shared_{}")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &sampled_gains(DRIFTING)));
+    assert_eq!(found.errors, Vec::new());
+    for label in ["shared_a", "shared_b", "shared_c"] {
+        let read: Vec<Vec<String>> = labelled(&found, label)
+            .iter()
+            .map(|m| {
+                m.group
+                    .reductions
+                    .iter()
+                    .map(|r| format!("{}{}", r.derived, if r.each_sample { " each" } else { "" }))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            read,
+            [["spread each", "lowest"], ["spread each", "lowest"]],
+            "{label}"
+        );
+    }
 }

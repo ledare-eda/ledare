@@ -720,6 +720,12 @@ fn a_value_of_each_sample_is_read_through_a_statistic_alone() {
             "drift := peak_to_peak(offsets.offset - levels.voltages[\"out\"], over = \"temperature\", per = \"corner\")",
             "at_most(3 * sigma(drift), r().max_offset, label = \"offset_drift\")",
         ),
+        // Through a derived value, too.
+        refused(
+            &format!("{OFFSETS}, levels := bench().levels"),
+            "reference := levels.voltages[\"out\"], drift := peak_to_peak(offsets.offset - reference, over = \"temperature\", per = \"corner\")",
+            "at_most(3 * sigma(drift), r().max_offset, label = \"offset_drift\")",
+        ),
         refused(
             &format!("{OFFSETS}, more := monte_carlo(bench().offset, samples = 30)"),
             &format!(
@@ -745,7 +751,8 @@ fn a_value_of_each_sample_is_read_through_a_statistic_alone() {
             "spec:45:53: threshold_sensitivity reads a population of gradients' cases, and drift is a value of each Monte Carlo sample of offsets".to_string(),
             "spec:45:44: peak_to_peak(...) over the test's conditions of a figure of offsets, a population of Monte Carlo samples, is a value of each sample, which a statistic reads: derive it, as drift := peak_to_peak(...), and hold a statistic of it, as 3 * sigma(drift), one reduction an expression".to_string(),
             "spec:44:46: peak_to_peak(...) over the test's conditions of each Monte Carlo sample reads the figures of one population, and offsets and more are two".to_string(),
-            "spec:44:63: peak_to_peak(...) over the test's conditions of each sample of offsets reads that population's figures and no other measure of its test, as a statistic does, and levels is another".to_string(),
+            "spec:44:63: peak_to_peak(...) over the test's conditions of each sample of offsets reads that population's figures and no other measure of its test, itself or through a derived value, as a statistic does, and levels is another".to_string(),
+            "spec:44:100: peak_to_peak(...) over the test's conditions of each sample of offsets reads that population's figures and no other measure of its test, itself or through a derived value, as a statistic does, and reference reads levels, another".to_string(),
             "spec:45:49: sigma reads the figures of one population, each sample's or case's, and offsets and more, of which other is, are two".to_string(),
             "spec:45:49: offsets.offset varies over temperature, which a reduction over conditions read beside it collapsed: what reads a reduction's result reads nothing that varies over an axis that it collapsed, itself or through a formula or a derived value, as the result has one value across that axis".to_string(),
         ]
