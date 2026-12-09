@@ -343,9 +343,11 @@ in their exact units. Exact sizes that layout code reads stay `ledare.Length`
 and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
 [expectations](decisions/specs.md#expectations).
 
-**Specs record values, limits and margins at declared conditions.** Expectations
-collect results instead of aborting at the first failure, so reports also serve
-qualification, sweeps and optimization.
+**Specs record values, limits and margins at declared conditions, or at groups
+of them.** Expectations collect results instead of aborting at the first
+failure, so reports also serve qualification, sweeps and optimization. A figure
+reduced over a test's conditions writes the axes that it collapses and those
+that it keeps, and is recorded once a group.
 [Details](decisions/specs.md#expectations).
 
 **A check's reports are build outputs, and a table is rendered only through

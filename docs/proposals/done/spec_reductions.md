@@ -80,8 +80,8 @@ citations of the code as they stood then.
   mirror bank's `drift` test holds each output's ratio's drift over temperature
   of each part by `max_ratio_drift_3sigma`, 0.85 % on gf180mcuD and 0.95 % on
   sky130A, a regression ceiling about a quarter above the largest bound
-  measured, rounded outwards. Its calls are the matching test's: the pools' session requests were
-  byte for byte those without it, and no solver ran.
+  measured, rounded outwards. Its calls are the matching test's: the pools'
+  session requests were byte for byte those without it, and no solver ran.
 - **Step 7, the double tail's kickback over the common mode** (#388,
   `3c70d3531`): `kick := greatest(cycles.cycles.kickback)` and its
   `peak_to_peak` over the common mode at each of the `decisions` test's 30
@@ -762,18 +762,19 @@ kinds in the metadata
 ([simulations.md](../../simulations.md#what-every-simulation-keeps-of-its-operating-point)),
 which is Feather's format, so that an existing viewer may open one
 ([Elsewhere](#elsewhere); not tried). It could run as Bazel targets of a scratch
-package, as a sweep's do ([sweeps.md](../../sweeps.md)), its solver's actions that
-write raw plots tagged `no-cache` so that the cache doesn't keep them (a tag of
-Bazel's
+package, as a sweep's do ([sweeps.md](../../sweeps.md)), its solver's actions
+that write raw plots tagged `no-cache` so that the cache doesn't keep them (a
+tag of Bazel's
 [common attributes](https://bazel.build/reference/be/common-definitions#common-attributes);
 not tried), or outside Bazel, in process, as `data_run` does.
 
 *Reduced solver outputs.* A solver's action depends on its request, its models
 and its solve program alone, "not on bench, spec, measurement type or waveform
 analysis code", and path mapping keys it by its request
-([simulations.md](../../simulations.md#bazel-ownership-and-caching)). A reduction
-inside it is either data in the request, of a closed list that the kernel runs,
-or the type's program run in the action. The risks to weigh before either:
+([simulations.md](../../simulations.md#bazel-ownership-and-caching)). A
+reduction inside it is either data in the request, of a closed list that the
+kernel runs, or the type's program run in the action. The risks to weigh before
+either:
 
 - A completed solver's action is reused where its request, its models and its
   solve program are the same. Today a change of what a type computes from the
@@ -1086,10 +1087,10 @@ words, with the step that revises it:
    (not tried). It revises what the docs state of a type, "`plan` takes no
    condition: what varies by condition enters through the fixture's sources or
    the instance's parameters"
-   ([measurement_types.md](../../measurement_types.md#a-type)), so it is a decision
-   of its own, to take when a block needs it: a trimmed reference or an RC
-   oscillator, as the next block to build downstream, would ask for it and for
-   the reductions above together. What the deck's compiler shows of it
+   ([measurement_types.md](../../measurement_types.md#a-type)), so it is a
+   decision of its own, to take when a block needs it: a trimmed reference or an
+   RC oscillator, as the next block to build downstream, would ask for it and
+   for the reductions above together. What the deck's compiler shows of it
    (`ledare/toolbox/ngspice/compile/deck.rs`): the ngspice deck that it writes
    states its temperature once, a `.temp` line of its simulation's, which is its
    call's condition's today, so the addition is a simulation's own temperature
@@ -1140,9 +1141,9 @@ words, with the step that revises it:
   holds a limit of a figure that its doc calls reported; whether the limit is
   there to record it wasn't asked. The blocks' own floors of zero beside a
   budget aren't that: each checks a cost's measurement, by a decision
-  ([decisions/specs.md](../../internal/decisions/specs.md#area-power-and-delay), "A
-  block's costs are found by their labels."). A reduction records its members,
-  so a table of them needs none.
+  ([decisions/specs.md](../../internal/decisions/specs.md#area-power-and-delay),
+  "A block's costs are found by their labels."). A reduction records its
+  members, so a table of them needs none.
 - **Reductions nested in one expression**,
   `peak_to_peak(greatest(abs(x)), over = ...)`: read inside out, the first step
   neither named nor typed apart. A chain,
@@ -1168,9 +1169,10 @@ words, with the step that revises it:
   kept, which is the second problem above. Nor is a viewer, a notebook or a
   numerical library Ledare's own: a reader points one at the files.
 - **The reduction in the type**, a result's own `kickback_range`: reductions are
-  the spec's ([decisions/specs.md](../../internal/decisions/specs.md#expectations),
-  "A test holds several values to one limit by stating it of every one of them
-  ..."), and no type sweeps the temperature or the supply.
+  the spec's
+  ([decisions/specs.md](../../internal/decisions/specs.md#expectations), "A test
+  holds several values to one limit by stating it of every one of them ..."),
+  and no type sweeps the temperature or the supply.
 
 ## Elsewhere
 

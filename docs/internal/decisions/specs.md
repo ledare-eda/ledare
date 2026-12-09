@@ -894,6 +894,64 @@ runner of data names a key by a string, so a limit keyed by 1.0 of the position
 1 would be one runner's and not the other's, and keys of two types named alike,
 `"1"` and 1, were refused in words that named both `['1']`).
 
+**A spec reduces a figure along four kinds of axis, each by a closed set of
+words: a result's collection by `sum`, `greatest`, `least` and `peak_to_peak`,
+which `each` and `worst` hold unreduced; Monte Carlo samples by `sigma` and
+`mean`; a gradient's cases by its two sensitivities; and a test's conditions by
+`greatest`, `least` and `peak_to_peak` with the axes that they collapse and keep
+written; what the table leaves out is refused, and what needs an algorithm is a
+measurement type's (proposals/done/spec_reductions.md, "The model").** A
+downstream comparator's contract bounds its kickback's input-dependent part, the
+most less the least over its inputs, and its request proposed one word,
+`spread(value, over = "common_mode")`; the proposal answers the class instead, a
+declared set of a test's points reduced to a figure, with a verdict that names
+the points that set it, so that another block's other reduction is an entry of
+the table, which takes the grammar and the record of the others of its row, and
+not a word more. A figure is a table, a value at each point of the axes that it
+varies over, and an expectation holds its value at every point that its
+reductions leave. The table leaves out a sum or a mean over conditions, as
+corners are no population ("A reduction over a test's conditions is
+`greatest(...)`, ..."), a range over samples, whose spread is `sigma`'s to
+estimate, and a reduction over conditions of a gradient's cases; a fit, a
+spectrum or a crossing stays a type's figure. One rule decides the defaults:
+what is implicit may only make a check stricter, and what can weaken it is
+written. Holding a figure at every point is strict, and combining points can
+hide one, so every reduction is a word in the file, and a reduction over
+conditions writes both the axes that it collapses and those that it keeps; what
+a test's conditions are is no default but part of what its spec states, which a
+review reads as it reads a limit. An expression holds one reduction: a second
+reads a derived value that the first gave ("A test's intermediate figures are
+`derived = [name := expression, ...]` ..."), and a statistic of samples is the
+last, of a reduction of each sample ("A statistic reads a derived value of each
+sample, ..."). *Rejected:* one word for the request,
+`variation(value, over = [...])` (it closes one request and adds one more
+pairing of a reduction with what it reduces, with a record of its own);
+reductions nested in one expression,
+`peak_to_peak(greatest(abs(x)), over = ...)` (read inside out, its first step
+neither named nor typed apart), a chain of methods,
+`x.abs().greatest().peak_to_peak(...)` (no place in a format without methods,
+which reserves no field's name), or a list of steps beside the value,
+`reduce = [...]` (it can't write the StrongARM's `abs(mean(offsets.offset))`);
+groups of unlike points under one label, allowed or allowed where a word says so
+(a spread of 24 inputs and one of three are two claims, which a spec states as
+two tests); a statement of what a requirement covers, the ends that a
+reduction's axis must include (a test's conditions state them); a collection
+held without a word, `each` and `worst` left out and the label's `{}` deciding
+which (the word tells a reader that an expectation holds several values, which a
+path such as `headroom.voltages` doesn't, and a label is easier to get wrong
+than a word); a form that records a figure without a limit (a reduction records
+its members, so a table of them needs none); reductions along an order or over
+an existence, that a figure rises along an axis or that some point meets several
+limits (each is an algorithm, which a type holds where it drives the stimulus);
+SQL as the spec's language, whose model this is, `derived` a `WITH`, the kept
+axes a `GROUP BY` and a reduction an aggregate (it has no units or kinds, a join
+drops the rows that don't match and a check of an empty result passes where a
+group is held to its plan, an aggregate gives a number where `sigma` gives an
+estimate with its bound, and it promises no order of a sum's steps, which a
+report's bytes depend on); a reduction in a type's result, a `kickback_range`
+(reductions are the spec's, "A test holds several values to one limit ...", and
+no type sweeps the temperature or the supply).
+
 **A measurement's figures reach the core as quantities (`ledare.Quantity`), each
 held to a limit that is a quantity in the unit that the spec states, into which
 the core converts the value, compares it and records it; the core takes nothing
@@ -3786,8 +3844,8 @@ bias nodes' voltages and their ranges; the dict, at the Miller OTA's, for its
 gain and phase margin at its output's ends, its Python's
 `each({end: loop.dc_gain for end, loop in ends.items()})`; and the crossing of a
 map, a list or a range anywhere in a path, indexes and slices, `worst` (first
-named `every`, renamed to `worst` in proposals/done/spec_reductions.md, step 1, so
-that `each` and `worst` say what they record without sharing a synonym), and
+named `every`, renamed to `worst` in proposals/done/spec_reductions.md, step 1,
+so that `each` and `worst` say what they record without sharing a synonym), and
 statistics per key, at the current DAC's, for its every code's current,
 `worst(curve.current_budget)`, its linearity's spread and gradients by code,
 `each(3 * sigma(curves.linearity))`; at the mirror bank's port its outputs'
@@ -3834,15 +3892,15 @@ refuses keys other than the value's, as it refuses a Python mapping's; the
 reader refuses a dict or anything but one path in it, and the structure a bound
 so marked outside an `each(...)` expectation's limit. Beside `sum(...)`, the
 collection reductions `greatest(...)`, `least(...)` and `peak_to_peak(...)`
-(proposals/done/spec_reductions.md, step 3) take `sum`'s operands as an expectation's
-or derived value's whole value (flags `greatest`, `least` and `peak_to_peak` on
-`Expectation` and `Derived` in `format.proto`), refusing arithmetic, limits,
-Monte Carlo estimates (and inside `derived`, any statistic), formulas, nested
-reductions, dict literals, `is_true`, `{}` in labels and (at run time) empty
-collections; `greatest` and `least` keep their operand's unit and `peak_to_peak`
-is typed by `quantity::difference_unit` (`K` of `degC`, `dB` of a level,
-matching `within`'s tolerance and subtraction, leaving plain `dB` quantities
-without an `Estimate.difference` guard so requirements declared with
+(proposals/done/spec_reductions.md, step 3) take `sum`'s operands as an
+expectation's or derived value's whole value (flags `greatest`, `least` and
+`peak_to_peak` on `Expectation` and `Derived` in `format.proto`), refusing
+arithmetic, limits, Monte Carlo estimates (and inside `derived`, any statistic),
+formulas, nested reductions, dict literals, `is_true`, `{}` in labels and (at
+run time) empty collections; `greatest` and `least` keep their operand's unit
+and `peak_to_peak` is typed by `quantity::difference_unit` (`K` of `degC`, `dB`
+of a level, matching `within`'s tolerance and subtraction, leaving plain `dB`
+quantities without an `Estimate.difference` guard so requirements declared with
 `(ledare.dimension) = "V/V"` and stated in `dB` check cleanly). In the runner
 (`Reading::reduce`), members are evaluated with
 `quantity::evaluator::evaluate_allowing_nonfinite` so that non-finite member
@@ -3879,12 +3937,12 @@ many figures would be written once a figure, its limit too).
 
 **A test's intermediate figures are `derived = [name := expression, ...]`
 (`Test.derived` / `message Derived` in `format.proto`;
-proposals/done/spec_reductions.md, step 4), typed in written order, evaluated lazily
-once per condition without recursing across derived entries, and never recorded
-as measurements; each derived value holds at most one reduction, and every
-static, planning and view pass that inspects what an expectation reads walks
-transitively through `derived`.** Step 4 introduces test-local named figures
-between `measures` and `expect` so a test can share an expression across
+proposals/done/spec_reductions.md, step 4), typed in written order, evaluated
+lazily once per condition without recursing across derived entries, and never
+recorded as measurements; each derived value holds at most one reduction, and
+every static, planning and view pass that inspects what an expectation reads
+walks transitively through `derived`.** Step 4 introduces test-local named
+figures between `measures` and `expect` so a test can share an expression across
 expectations or stage two reductions across two expressions (needed by steps
 5–7, e.g. `kick := greatest(cycles.cycles.kickback)` before reducing `kick` over
 `common_mode`). `message Derived` holds `name`, `place`, `value` and the four
@@ -3958,8 +4016,8 @@ that it keeps,
 which name each axis that its argument varies over once, and no other; what
 reads its result varies over none of the axes that it collapsed; and the runner
 holds its groups to cover the same points of the collapsed axes, at least two,
-where it plans, before any solve (proposals/done/spec_reductions.md, step 5).** The
-comparator's kickback asked for a spread over its input, and the proposal
+where it plans, before any solve (proposals/done/spec_reductions.md, step 5).**
+The comparator's kickback asked for a spread over its input, and the proposal
 answers a class: a declared set of a test's points reduced to a figure. What is
 implicit may only make a check stricter, so both lists are written and a test
 that later sweeps another axis that the argument varies over, as a measure's
@@ -4044,11 +4102,11 @@ its expectation keeps, a case of the check of its own, evaluated from the
 planned inputs of the group, and its measurement records the group's condition,
 with the kept test axes and the nominal values of undeclared built-in axes, and
 the record of every reduction over conditions that it reads
-(`Measurement.group`) (proposals/done/spec_reductions.md, step 5).** An expectation
-whose value or a bound reads a reduction over conditions, itself or through
-derived values (`axes::reads_over_conditions`), is held at each group of the
-axes that its value and its bounds keep, the operands of one comparison: a case
-each, named by its test, its label and the group's index,
+(`Measurement.group`) (proposals/done/spec_reductions.md, step 5).** An
+expectation whose value or a bound reads a reduction over conditions, itself or
+through derived values (`axes::reads_over_conditions`), is held at each group of
+the axes that its value and its bounds keep, the operands of one comparison: a
+case each, named by its test, its label and the group's index,
 `<class>.test_<name>.<label>[<index>]`, which the report action deals with the
 conditions' cases by their sorted names, each case by its position in the
 check's list of them, so that two expectations' groups of one label, two cases
@@ -4097,11 +4155,11 @@ narrowest's members naming spread's two records before it; of a key of
 `each({...})`, of the records that the case read, those that its value and the
 bounds read, with those that their members read, in that order, each member's
 reads renumbered among them (`read_by`), as another key's value's are another
-measurement's (proposals/done/spec_reductions.md, step 6, of the mirror bank's four
-drifts, which each key read alone); a derived value, evaluated once a reading,
-reads again the records that its evaluation read each time that it is read
-(`Reading::read_again`), so that a second key or a bound that reads it from the
-cache keeps them too; and its calls follow from its conditions' indices; of
+measurement's (proposals/done/spec_reductions.md, step 6, of the mirror bank's
+four drifts, which each key read alone); a derived value, evaluated once a
+reading, reads again the records that its evaluation read each time that it is
+read (`Reading::read_again`), so that a second key or a bound that reads it from
+the cache keeps them too; and its calls follow from its conditions' indices; of
 each, its kind, the derived value that it gave, its `over` and `per`, its
 group's values of `per`, its value and unit, its members' unit, and every
 member, its point of the collapsed axes, each written, a nominal one too, the
@@ -4182,16 +4240,16 @@ conditions of one population of Monte Carlo samples' figure,
 `drift := peak_to_peak(offsets.offset, over = "temperature", per = "corner")`
 read as `3 * sigma(drift)`, its samples paired by their numbers across its
 group's conditions; and the reduction's record keeps its shape, marked as of
-each sample, and nothing of a sample's value (proposals/done/spec_reductions.md, step
-6).** A sample is one part at every condition, sample k dealing its mismatch
-from k and each device's identity, so each part's own drift over temperature is
-the reduction of its sample's figures, and its spread over the parts the
-statistic of those; the proposal's rule, one reduction an expression and a
-statistic of samples the last, stages the reduction of each sample in a derived
-value. The checker types the argument of a derived value's reduction over
-conditions as each sample's figure where it reads a population of Monte Carlo
-samples (`Checker::sampled`, in `measured`), of one population and no other
-measure of its test, itself or through the derived values that it reads
+each sample, and nothing of a sample's value (proposals/done/spec_reductions.md,
+step 6).** A sample is one part at every condition, sample k dealing its
+mismatch from k and each device's identity, so each part's own drift over
+temperature is the reduction of its sample's figures, and its spread over the
+parts the statistic of those; the proposal's rule, one reduction an expression
+and a statistic of samples the last, stages the reduction of each sample in a
+derived value. The checker types the argument of a derived value's reduction
+over conditions as each sample's figure where it reads a population of Monte
+Carlo samples (`Checker::sampled`, in `measured`), of one population and no
+other measure of its test, itself or through the derived values that it reads
 (`other_measure`), as the proposal's rule of a reduction's argument reads that
 measure alone, and marks the derived value with its population
 (`DerivedFacts.samples`); a statistic of the Monte Carlo kind alone reads it, as
@@ -5066,16 +5124,22 @@ a repeated role's, and stays one, so a list of values is a list of expressions,
 an `Expression` is its text, which may come to write a list or a table as the
 evaluator gains them, so no field is shaped on the premise that each is one
 scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
-`every` became `worst` in proposals/done/spec_reductions.md, step 1), the old word is
-simply gone, while the model's and report's proto field names
-(`Expectation.every`, `Measurement.every`) stay. Reductions across a collection
-are a closed table (`sum`, `greatest`, `least`, `peak_to_peak`;
-proposals/done/spec_reductions.md, step 3) rather than ad-hoc per-block words, each
-standing as an expectation's or derived value's whole value (step 4) and refused
-inside arithmetic, another reduction, a statistic, a limit or a formula; over a
-test's conditions, `greatest`, `least` and `peak_to_peak` take `over` and `per`
-(step 5), and a spec's formula may be a list of axes' names, which those two
-alone read ("A reduction over a test's conditions is `greatest(...)`, ...").
+`every` became `worst` in proposals/done/spec_reductions.md, step 1), the old
+word is simply gone, with no refusal of its own, by the lead's decision of
+2026-12-08, as a word that the reading test renames later would be (Deferred,
+"The reading test's designer half"), while the model's and report's proto field
+names (`Expectation.every`, `Measurement.every`) stay. Reductions across a
+collection are a closed table (`sum`, `greatest`, `least`, `peak_to_peak`;
+proposals/done/spec_reductions.md, step 3; "A spec reduces a figure along four
+kinds of axis, ...") rather than ad-hoc per-block words, each standing as an
+expectation's or derived value's whole value (step 4) and refused inside
+arithmetic, another reduction, a statistic, a limit or a formula; over a test's
+conditions, `greatest`, `least` and `peak_to_peak` take `over` and `per` (step
+5), and a spec's formula may be a list of axes' names, which those two alone
+read ("A reduction over a test's conditions is `greatest(...)`, ...").
+*Rejected:* a renamed word's old one refused in words that name the new one (an
+arm of the reader for each word renamed, kept for good, where the format's error
+of an unknown word refuses it already).
 
 ## The runner
 
@@ -9132,3 +9196,26 @@ multiplier also scales charge).
 - **Optimizer and gm/Id characterization.** Tools outside the blocks
   (decisions.md, "Strict scope, enforced by the build"): an optimizer that sizes
   a block by its spec's margins, and the devices' gm/Id characterization.
+- **The reading test's designer half.** Step 0 of
+  proposals/done/spec_reductions.md is a test of reading and writing a check of
+  a spread over an input range, on a designer and on an agent that has read only
+  the public docs. Its agent half was run on 2026-12-09, whose outcome the
+  proposal's status gives, and its designer half was deferred when the lead
+  closed the proposal that day. The words stand as they landed, `worst`,
+  `points`, `greatest`, `least`, `peak_to_peak`, `derived`, `over` and `per`,
+  though the proposal's open question 3 left all of them but `worst` open until
+  the reading test had run. It can still be run, and a word that it renames is
+  renamed as `every` was ("The format grows by additions, ..."): the old word is
+  simply gone, with no refusal of its own.
+- **A type that states a simulation's temperature.** What a thermal trip point,
+  a curvature over temperature, or a trim found at one temperature and measured
+  at the others needs, which no reduction over conditions gives
+  (proposals/done/spec_reductions.md, open question 1). It revises what the
+  public docs state of a type, that `plan` takes no condition, so it is a
+  decision of its own, taken when a block needs it: a trimmed reference or an RC
+  oscillator would ask for it and for the reductions together.
+- **A figure at a named point of an axis**, `at(figure, temperature = ...)`, for
+  a requirement stated against a reference (proposals/done/spec_reductions.md,
+  open question 2). It waits for a requirement that needs what an instance's
+  `at = pvt(...)` doesn't give: it is a lookup with rules of its own, that the
+  point is in every kept group exactly once, and what a missing one does.
