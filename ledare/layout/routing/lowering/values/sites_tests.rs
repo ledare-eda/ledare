@@ -638,8 +638,8 @@ fn an_alternative_is_no_choice_where_the_graph_or_a_statement_asks_what_it_cant_
         excluded(0, &[released(&["s.lower_via"])]).as_deref(),
         Some(
             "site 's''s alternative 'aligned' binds 's.v' to the slots 's.upper_via', \
-             's.lower_via', of which a statement releases the end pads of some alone or on \
-             different layers"
+             's.lower_via', of which a statement releases the end pads of some alone or with \
+             different net or layer scopes"
         )
     );
     assert_eq!(
@@ -969,9 +969,9 @@ fn checked_validates_envelopes_cover_edges_head_pairs_same_metals_and_unheld() {
             .contains("cover edge names the slot 's.upper_via'")
     );
 
-    // SameMetal.members live in the schematic device namespace, not the routing
-    // namespace, so a private alternative item or slot sharing a device name
-    // does not conflict with SameMetal.
+    // SameMetal.members (schematic devices) and HeadPairs.heads (placed gate
+    // terminals) live outside the routing namespace, so a private alternative
+    // item or slot sharing a name with them does not conflict.
     let mut in_sm = one_site();
     in_sm.same_metals.push(SameMetal {
         name: "sm".into(),
@@ -983,14 +983,10 @@ fn checked_validates_envelopes_cover_edges_head_pairs_same_metals_and_unheld() {
     let mut in_hp = one_site();
     in_hp.head_pairs.push(HeadPairs {
         name: "hp".into(),
-        heads: vec![pair("s.upper_via", "su")],
+        heads: vec![pair("s.v", "s.upper_via")],
         ..Default::default()
     });
-    assert!(
-        checked(&in_hp)
-            .expect_err("slot in head_pairs")
-            .contains("graph.head_pairs[0] names the slot 's.upper_via'")
-    );
+    checked(&in_hp).expect("HeadPairs heads are placed gate-terminal names");
 
     // "existing geometry" (`UNHELD`) is reserved across sites, slots, and
     // private alternative nodes and segments.
@@ -1051,31 +1047,43 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
             .contains("conflicting cuts")
     );
 
-    // Asymmetric no_end_pads layers on two slots sharing one via exclude aligned
-    // while keeping two_vias eligible; identical layers allow aligned.
-    let release_on = |slot: &str, layers: &[&str]| {
+    // Asymmetric no_end_pads layer or net scopes on two slots sharing one via
+    // exclude aligned while keeping two_vias eligible; matching canonical
+    // scopes allow aligned.
+    let release_on = |slot: &str, nets: &[&str], layers: &[&str]| {
         Stated::Relaxation(Relaxation {
             kind: Relaxed::NoEndPads,
-            nets: Vec::new(),
+            nets: nets.iter().map(|s| (*s).to_string()).collect(),
             at: vec![slot.into()],
             layers: layers.iter().map(|s| (*s).to_string()).collect(),
             why: "test".into(),
         })
     };
     let diff_layers = vec![
-        release_on("s.upper_via", &["m2"]),
-        release_on("s.lower_via", &["m3"]),
+        release_on("s.upper_via", &[], &["m2"]),
+        release_on("s.lower_via", &[], &["m3"]),
     ];
     assert!(
         sites
             .excluded(0, 0, &diff_layers)
             .expect("aligned excluded on different layers")
-            .contains("different layers")
+            .contains("different net or layer scopes")
     );
     assert!(sites.excluded(0, 1, &diff_layers).is_none());
+    let diff_nets = vec![
+        release_on("s.upper_via", &["clk"], &["m2"]),
+        release_on("s.lower_via", &["data"], &["m2"]),
+    ];
+    assert!(
+        sites
+            .excluded(0, 0, &diff_nets)
+            .expect("aligned excluded on different net filters")
+            .contains("different net or layer scopes")
+    );
+    assert!(sites.excluded(0, 1, &diff_nets).is_none());
     let same_layers = vec![
-        release_on("s.upper_via", &["m2"]),
-        release_on("s.lower_via", &["m2"]),
+        release_on("s.upper_via", &["clk"], &["m2"]),
+        release_on("s.lower_via", &["clk"], &["m2"]),
     ];
     assert!(sites.excluded(0, 0, &same_layers).is_none());
 

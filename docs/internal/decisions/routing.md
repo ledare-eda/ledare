@@ -5111,22 +5111,23 @@ leave no choice is one that binds no node to a slot that something names, binds
 a non-via node to a via-only statement slot (`single_cuts`, `two_cuts`,
 `no_end_pads`, `sided.via`), binds a node to slot(s) of which statements ask
 conflicting cuts (one and two, or two along both axes) or binds one node to
-multiple slots of which they release the end pads of some alone or on different
-layers, or collapses an order, distance or stated side of two distinct items
-onto one node (`Sites::excluded`); one statement's cuts at one slot are the cuts
-of the node that it binds, a via that two slots share. `Decision.site_choices`
-(field 19 of `Decision`) and `Choices.sites` (field 6 of `Choices`) carry the
-chosen alternative of each site so `passes::drawing` materializes the graph
-before its unchanged `draw_pass` and reports the choices; `renaming.rs` and
-`lower_proxy.rs` map sites, slots and alternatives' items consistently, while
-Python's records hold no site and its decoding refuses one rather than drop it
-(graph_messages.py), as it refuses copper groups. *Rejected:* slots named by the
-catalogue's family (a lowering that reads `upper_via` depends on Stick's
-construction words); alternatives as edits of the graph's own items (an
-alternative would have to say what it removes, and two sites' edits could
-clash); symmetry as a table of the lowering's own beside the correspondences
-(the correspondence already says the transform, and materialization pairs the
-chosen alternatives' nodes in it, which every pass reads).
+multiple slots of which they release the end pads of some alone or with
+different net or layer scopes, or collapses an order, distance or stated side of
+two distinct items onto one node (`Sites::excluded`); one statement's cuts at
+one slot are the cuts of the node that it binds, a via that two slots share.
+`Decision.site_choices` (field 19 of `Decision`) and `Choices.sites` (field 6 of
+`Choices`) carry the chosen alternative of each site so `passes::drawing`
+materializes the graph before its unchanged `draw_pass` and reports the choices;
+`renaming.rs` and `lower_proxy.rs` map sites, slots and alternatives' items
+consistently, while Python's records hold no site and its decoding refuses one
+rather than drop it (graph_messages.py), as it refuses copper groups.
+*Rejected:* slots named by the catalogue's family (a lowering that reads
+`upper_via` depends on Stick's construction words); alternatives as edits of the
+graph's own items (an alternative would have to say what it removes, and two
+sites' edits could clash); symmetry as a table of the lowering's own beside the
+correspondences (the correspondence already says the transform, and
+materialization pairs the chosen alternatives' nodes in it, which every pass
+reads).
 
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for

@@ -490,13 +490,6 @@ fn base_refs_checked(
             refused(format!("graph.copper_groups[{i}]"), named)?;
         }
     }
-    for (i, h) in graph.head_pairs.iter().enumerate() {
-        for p in &h.heads {
-            for named in [&p.first, &p.second] {
-                refused(format!("graph.head_pairs[{i}]"), named)?;
-            }
-        }
-    }
     for (i, c) in graph.correspondences.iter().enumerate() {
         if let Some(about) = c.about.as_option() {
             for named in [&about.first, &about.second] {
@@ -745,30 +738,63 @@ fn orbits(graph: &Graph, index: &HashMap<&str, usize>) -> Result<Vec<Orbit>, Str
     Ok(found)
 }
 
+/// The canonical end-pad release scope asked of a slot (`ReleaseScope`):
+/// `all` for every net and every layer, else the nets released on every layer,
+/// the layers released on every net, and the remaining specific `(net, layer)`
+/// pairs not subsumed by either.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ReleaseScope<'a> {
+    all: bool,
+    nets: BTreeSet<&'a str>,
+    layers: BTreeSet<&'a str>,
+    pairs: BTreeSet<(&'a str, &'a str)>,
+}
+
+impl<'a> ReleaseScope<'a> {
+    fn record(&mut self, nets: &'a [String], layers: &'a [String]) {
+        if self.all {
+            return;
+        }
+        match (nets.is_empty(), layers.is_empty()) {
+            (true, true) => {
+                self.all = true;
+                self.nets.clear();
+                self.layers.clear();
+                self.pairs.clear();
+            }
+            (false, true) => {
+                for n in nets {
+                    self.nets.insert(n.as_str());
+                }
+                self.pairs.retain(|(n, _)| !self.nets.contains(n));
+            }
+            (true, false) => {
+                for l in layers {
+                    self.layers.insert(l.as_str());
+                }
+                self.pairs.retain(|(_, l)| !self.layers.contains(l));
+            }
+            (false, false) => {
+                for n in nets {
+                    for l in layers {
+                        if !self.nets.contains(n.as_str()) && !self.layers.contains(l.as_str()) {
+                            self.pairs.insert((n.as_str(), l.as_str()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The cuts that statements ask of a via by one of its names
-/// (`CutsAsked`): one cut, two along any stated axes, and the layers on
-/// which its end pads are released (`no_end_pads(at = ...)`).
+/// (`CutsAsked`): one cut, two along any stated axes, and the net/layer scope
+/// on which its end pads are released (`no_end_pads(at = ...)`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct CutsAsked<'a> {
     one: bool,
     axes: BTreeSet<&'static str>,
-    released_all: bool,
-    released_layers: BTreeSet<&'a str>,
-}
-
-impl<'a> CutsAsked<'a> {
-    /// The end-pad release scope asked of this slot: None where unreleased,
-    /// Some(None) where released on every layer, or Some(Some(layers)) where
-    /// released on specific layers alone.
-    fn release_scope(&self) -> Option<Option<&BTreeSet<&'a str>>> {
-        if self.released_all {
-            Some(None)
-        } else if !self.released_layers.is_empty() {
-            Some(Some(&self.released_layers))
-        } else {
-            None
-        }
-    }
+    release: ReleaseScope<'a>,
 }
 
 /// Each name that a statement of `stated` names, with what it asks of it:
@@ -792,14 +818,10 @@ fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&st
             }
             Stated::Relaxation(r) if r.kind == Relaxed::NoEndPads => {
                 for v in &r.at {
-                    let entry = cuts.entry(v).or_default();
-                    if r.layers.is_empty() {
-                        entry.released_all = true;
-                    } else {
-                        entry
-                            .released_layers
-                            .extend(r.layers.iter().map(String::as_str));
-                    }
+                    cuts.entry(v)
+                        .or_default()
+                        .release
+                        .record(&r.nets, &r.layers);
                 }
             }
             Stated::Sided(sided) => {
@@ -946,11 +968,10 @@ impl<'g> Sites<'g> {
                     names_of(shared)
                 ));
             }
-            let scopes: Vec<_> = asked.iter().map(|a| a.release_scope()).collect();
-            if scopes.iter().any(|scope| *scope != scopes[0]) {
+            if asked.iter().any(|a| a.release != asked[0].release) {
                 return Some(format!(
                     "{} binds {} to the slots {}, of which a statement releases the end pads of \
-                     some alone or on different layers",
+                     some alone or with different net or layer scopes",
                     of(),
                     quoted(node),
                     names_of(shared)
