@@ -77,11 +77,14 @@ cmfb_load {
 cc_width { um: 16.4 }
 cc_length { um: 10.5 }
 cc_multiplier: 3
-# About 1.2 kohm a side, three strips of 2.5 um: the wider driver's
-# transconductance takes a smaller resistor for its zero (README.md,
-# "Sizing").
+# About 0.87 kohm a side, four parallel strips of 2.5 um: the wider driver's
+# transconductance takes a smaller resistor for its zero, and four strips leave
+# headroom for the ~630 ohm of compensation-path wiring resistance (xa/xb,
+# outp/outn, na/nb) that layout adds in series with RZ and CC so that the
+# effective nulling resistance stays near 1.5 kohm at ff/hl/-40 C (README.md,
+# "Sizing" and "Post-layout diagnosis and fix (sky130A)").
 rz_length { um: 2.5 }
-rz_multiplier: 3
+rz_multiplier: 4
 # About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of
 # heads): it loads each output for the differential signal, so it stands
 # well above the second stage's output resistance, and with the CMFB pair's
