@@ -3724,4 +3724,36 @@ fn a_drawings_check_reconstructs_slack_under_an_active_enforced_row() {
     }
     let checked = c.check(&decision);
     assert!(checked.is_ok(), "{checked:?}");
+
+    // Same with an active enforced equality `b => k = 5` requiring an interior
+    // slack value (not an endpoint of `0 <= k <= 10`).
+    let mut eq = constraints(1, &[]);
+    add(&mut eq, "$zero", "k", 0, "k >= 0");
+    add(&mut eq, "k", "$zero", -10, "k <= 10");
+    eq.slack.insert(s("k"));
+    eq.transient(
+        vec![Row::new(&[(SITE_A, 1)], 1, Some(1), "b is 1")],
+        &[],
+        &[],
+    );
+    eq.enforced(
+        &terms(&[("k", 1)]),
+        5,
+        Some(5),
+        (SITE_A, false),
+        "b => k = 5",
+        &[],
+        "",
+    )
+    .expect("enforced equality");
+    eq.objective.insert(s("k"), 1);
+    let solved = eq.solve().expect("solves");
+    let mut decision: Ordered<String, i64> = Ordered::new();
+    for (n, v) in solved {
+        if n != "k" {
+            decision.insert(n, i64::try_from(v).expect("i64"));
+        }
+    }
+    let checked = eq.check(&decision);
+    assert!(checked.is_ok(), "{checked:?}");
 }

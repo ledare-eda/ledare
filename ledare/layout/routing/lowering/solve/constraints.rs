@@ -1614,6 +1614,7 @@ impl<S: Solver + Clone> Constraints<S> {
             .collect();
         for &v in &slack {
             let (low, high) = range_of(v, &edges, &at);
+            let (low, high) = self.slack_range(v, low, high, &at, &own);
             at.insert(v, self.asked(v, low, high, &at, &own));
         }
         // The groups of the solve's own variables that the coordinates leave
@@ -1661,6 +1662,7 @@ impl<S: Solver + Clone> Constraints<S> {
                     let mut depth = 0;
                     for &v in crossed.iter().filter(|v| meets(option, v)) {
                         let (low, high) = range_of(v, &bounds, &at);
+                        let (low, high) = self.slack_range(v, low, high, &at, &own);
                         let x = self.asked(v, low, high, &at, &own);
                         depth += self.weight(v, &at, &own) * (x - at[v]).abs();
                         trial.insert(v, x);
@@ -1981,6 +1983,84 @@ impl<S: Solver + Clone> Constraints<S> {
                     && row.is_enforced(|name| at[name] / grid)
             }
         }
+    }
+
+    /// Tightens `v`'s `[low, high]` range (in nm) with any active non-binary
+    /// sum row whose other terms are already fixed in `at` (for example an
+    /// active enforced equality `b => k = 5`).
+    fn slack_range(
+        &self,
+        v: &str,
+        mut low: Option<i128>,
+        mut high: Option<i128>,
+        at: &HashMap<&str, i128>,
+        own: &BTreeSet<&str>,
+    ) -> (Option<i128>, Option<i128>) {
+        let grid = i128::from(self.grid);
+        let zero = BigInt::from(0);
+        let floor_div = |a: &BigInt, b: &BigInt| -> BigInt {
+            let q = a / b;
+            let r = a % b;
+            if r != zero && r.sign() == num_bigint::Sign::Minus {
+                q - 1
+            } else {
+                q
+            }
+        };
+        let ceil_div = |a: &BigInt, b: &BigInt| -> BigInt { -floor_div(&-a, b) };
+        for row in &self.sums {
+            if !self.active_slack_row(row, at, own) {
+                continue;
+            }
+            let mut k: i128 = 0;
+            let mut rest = BigInt::from(0);
+            let mut usable = true;
+            for (u, c) in &row.terms {
+                if u == v {
+                    k += i128::from(*c);
+                } else if *c != 0 {
+                    if own.contains(u.as_str()) || !at.contains_key(u.as_str()) {
+                        usable = false;
+                        break;
+                    }
+                    rest += BigInt::from(*c) * BigInt::from(at[u.as_str()] / grid);
+                }
+            }
+            if !usable || k == 0 {
+                continue;
+            }
+            let tighten_lo = |low: &mut Option<i128>, steps: &BigInt| {
+                if let Ok(s) = i128::try_from(steps)
+                    && let Some(nm) = s.checked_mul(grid)
+                {
+                    *low = Some(low.map_or(nm, |cur| cur.max(nm)));
+                }
+            };
+            let tighten_hi = |high: &mut Option<i128>, steps: &BigInt| {
+                if let Ok(s) = i128::try_from(steps)
+                    && let Some(nm) = s.checked_mul(grid)
+                {
+                    *high = Some(high.map_or(nm, |cur| cur.min(nm)));
+                }
+            };
+            if k > 0 {
+                let d = BigInt::from(k);
+                tighten_lo(&mut low, &ceil_div(&(BigInt::from(row.lower) - &rest), &d));
+                if let Some(u) = row.upper {
+                    tighten_hi(&mut high, &floor_div(&(BigInt::from(u) - &rest), &d));
+                }
+            } else {
+                let d = BigInt::from(-k);
+                tighten_hi(
+                    &mut high,
+                    &floor_div(&(&rest - BigInt::from(row.lower)), &d),
+                );
+                if let Some(u) = row.upper {
+                    tighten_lo(&mut low, &ceil_div(&(&rest - BigInt::from(u)), &d));
+                }
+            }
+        }
+        (low, high)
     }
 
     /// How much a unit of the solve's own variable `v` that places no shape
