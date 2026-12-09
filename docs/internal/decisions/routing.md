@@ -2794,6 +2794,77 @@ beside it stopping short of the seam, leaves a notch within one piece); a
 closing of the merged metal by a square of the space (a square slips past a
 diagonal gap, which the decks' Euclidean checks find).
 
+**A `line_up` places its `b` row, or that row's half with its image, across so
+that the middle of its pins on its net stands at the middle of its `a` row's,
+and joins nothing: a meet's move without its touching, placed in one order with
+the meets.** `Declarations.line_ups` holds
+`line_up(contact_set(upper, "bot11"), contact_set(lower, "bot11"))`
+(proposals/line_up.md), each set the pins of a row of cells, or of a mirrored
+row's half, on one of the layout's nets, as a meet's. A set's middle is halfway
+between the middle of its leftmost pin and the middle of its rightmost, pins on
+every layer counted. rows/instances.rs's `lining_up` moves `b`'s row by what
+puts its set's middle at `a`'s, rounded towards zero to the grid, as two sets'
+middles may stand a fraction of a step apart, a set's middle a quarter of a sum
+of four edges; where a meet could pair the two sets, their pins' middles one
+move from each other, both words ask for the same move, whatever the pins'
+widths. `met` places each row that a meet or a line-up moves once every row that
+the statements moving it read stands, in one order of both words, so that a row
+may be lined up and then meet another, or the other way round. A line-up moves
+what a meet moves, a row without an axis whole and a mirrored row's half with
+its image the other way, and nothing finer. It refuses, after its source and its
+code, each in words that say what to write instead: a row that is no row of
+cells of the frame, a row lined up with itself, two nets, a half of a row
+without an axis, a mirrored row whole as `b`, a lone cell on its own axis moved
+off it, a set of no pins, a meet and a line-up or two line-ups that move one row
+or half by different amounts, naming both, a cycle through either word, a
+mirrored row's halves moved nearer than their boxes or the rules allow, and,
+frames side by side, rows of two frames (native.rs, `frames_placed`), whose
+places across are the frames' gaps' and alignment's. Unlike a meet's, its rows
+need be no neighbours, in either order, nor their gap pinned, nor its sets of
+like numbers of pins, nor a pair of pins on one layer, as it pairs none, and a
+set may stand in several statements. A meet's own rule and words are as they
+were. A line-up joins nothing and gets no exception: the stacking keeps the
+rules between its rows' shapes as between any two rows', and `met_no_cuts`,
+`neighbours`, the stacking's exception for a meet's pins and the drawing step's
+touch check on `Expanded.meets` read the meets alone, as the diagram's or the
+script's own wire joins a line-up's pins. A tap row in a frame of rows of cells
+and no transistors spans them where they stand once lined up (native.rs,
+`place`), and the frame's box covers a row lined up past the others. Every path
+that rebuilds the declarations carries the line-ups beside the meets, or a
+lowering's placing again would stand the row back where the rules put it: the
+drawing program's reading (rows/from_message.rs, `declared`), the lowering's
+placing again (draw/lowering.rs, `place_again`), and the request's conversion
+into the placement's inputs, for one frame and for frames side by side
+(rows/messages.rs). The drawing state's copy of the meets (draw_rows.rs,
+draw/placed.proto's `Placed.meets`, Python's `_row_meets`) gains none, as
+nothing places rows from it. No Python states or reads a line-up: rows/native.py
+and rows/from_message.py carry the meets for Python's tests alone, and no
+block's layout is placed through them. *Rejected:* `meet` folded into `line_up`,
+as `line_up(a, b, touch = True)` or as `line_up` with `exact_gap(a, b, 0)` (a
+flag would switch every rule of the word: pairing against sets' middles,
+refusing half a step against rounding it, neighbours and a pinned gap, the
+stacking's exception, the cuts carried across and the drawing step's check;
+inferring touching from a pinned gap of 0 would make the join depend on a
+statement written for another reason, and give no place to refuse pins that were
+meant to touch and don't); `meet(a, b, touch = False)` ("meet" promises that the
+pins touch, every one of its rules would need "unless", and every reader of
+`Declarations.meets` would have to skip the new kind); an offset in nanometres
+(a coordinate in a format that has none, stale when a child's layout changes);
+the row's place across as a variable of the lowering's solve, held by `left_of`
+or `most_gap` between two rows' pins (rows of cells are rigid before the
+lowering runs, and making their places variables changes the placement's whole
+order for what one move does); pairing pins as a meet does (it refuses a trunk
+drawn as two pins against an output drawn as one); a set's middle as the middle
+of its span, from its leftmost pin's left edge to its rightmost's right edge
+(pins of unlike widths would move a row otherwise than a meet moves it for the
+same pins, and a meet and a line-up on one row could disagree where both mean
+one place); refusing a fraction of a grid step (a meet must, as its pins
+coincide; a line-up's pins are joined by a wire, which a fraction of a step
+doesn't change); refusing a whole row moved under a diagram's `mirror_x` at the
+statement (the front end knows no child's pins, so it can't tell a move of 0
+from another, and the expansion already lists a pin that has no image); a filler
+cell in the narrow row (a block whose only purpose is its width).
+
 **A row of cells stacks by the rules between its cells' shapes and the other
 rows' where they face, each pair at least the seam's largest space between their
 layers, against every row below from which a row of cells may leave it nearer

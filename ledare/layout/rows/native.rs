@@ -18,9 +18,10 @@
 //! cells that its blocks' own layouts drew, side by side, centred on the
 //! axis or mirror images about it, placed across by the meets between rows
 //! of cells, which join neighbouring rows across a pinned gap, their pins
-//! touching once stacked. It stacks among the rows by the rules between
-//! its cells' shapes and theirs where they face, outside wells, and tap
-//! rows of no transistors stand beside it, each a substrate tie. No shape
+//! touching once stacked, and by the line-ups between them, which join
+//! nothing. It stacks among the rows by the rules between its cells'
+//! shapes and theirs where they face, outside wells, and tap rows of no
+//! transistors stand beside it, each a substrate tie. No shape
 //! of it is the rows': its pins are its contacts, its bound stands for the
 //! layers below the routing's metals, its cells' shapes on `m1` to `m5`
 //! and the cuts between them are objects of their nets, and its cells'
@@ -51,9 +52,9 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
 use crate::declarations::{
-    CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Meet, Resistors, RowImage, Taps,
-    capacitor_units_repr, capacitors_repr, diodes_repr, instances_repr, located, meet_repr,
-    one_diode, resistor_images, resistors_repr, unit_count, unit_turn,
+    CapacitorUnits, Capacitors, CellRow, Diodes, Instances, LineUp, Meet, Resistors, RowImage,
+    Taps, capacitor_units_repr, capacitors_repr, diodes_repr, instances_repr, line_up_repr,
+    located, meet_repr, one_diode, resistor_images, resistors_repr, unit_count, unit_turn,
 };
 use crate::instances::{self as cells, Children, Named, Pairs};
 use crate::planning::{self, MosRow};
@@ -3290,9 +3291,11 @@ fn dummies_of(given: &Given<'_>, row: &mos::Row, plan: Option<&MosRow>) -> Vec<M
 /// The rows of one frame placed (native.py's `place`), as `place_rows`
 /// places them: `gaps` between them, or where a lowering places them
 /// again, the gaps that it found, `stated` the gaps as the layout stated
-/// them; its rows of cells' `meets` (declarations.proto's `Meet`) and the
-/// rows that its symmetry statements make each other's images, `images`
-/// (`DeclaredFrame.images`), which only a stick diagram states.
+/// them; its rows of cells' `meets` (declarations.proto's `Meet`) and
+/// `line_ups` (`LineUp`), and the rows that its symmetry statements make
+/// each other's images, `images` (`DeclaredFrame.images`), which only a
+/// stick diagram states.
+#[allow(clippy::too_many_arguments)]
 pub fn place(
     given: &Given<'_>,
     rows: &[Native],
@@ -3300,6 +3303,7 @@ pub fn place(
     stated: Option<&[StatedGap]>,
     rail_widths: &[(String, Value)],
     meets: &[Meet],
+    line_ups: &[LineUp],
     images: &[RowImage],
 ) -> Placing<Placement> {
     units_missing(given, &rows.iter().collect::<Vec<_>>(), "place_rows")?;
@@ -3310,6 +3314,7 @@ pub fn place(
         stated,
         rail_widths,
         meets,
+        line_ups,
         images,
         "place_rows",
         "",
@@ -3465,9 +3470,9 @@ fn check_frame_widths(tech: &Tech, prepared: &PreparedFrame<'_>) -> Result<Vec<P
 }
 
 /// Validate and place one frame's rows (native.py's `_place`), with the
-/// meets between its rows of cells, and its rows that its symmetry
-/// statements make each other's images held to be mirror images as drawn
-/// ([`check_images`]).
+/// meets and line-ups between its rows of cells, and its rows that its
+/// symmetry statements make each other's images held to be mirror images
+/// as drawn ([`check_images`]).
 #[allow(clippy::too_many_arguments)]
 fn place_frame(
     given: &Given<'_>,
@@ -3476,6 +3481,7 @@ fn place_frame(
     stated: Option<&[StatedGap]>,
     rail_widths: &[(String, Value)],
     meets: &[Meet],
+    line_ups: &[LineUp],
     images: &[RowImage],
     what: &str,
     frame: &str,
@@ -3488,6 +3494,7 @@ fn place_frame(
         stated,
         rail_widths,
         meets,
+        line_ups,
         images,
         what,
         frame,
@@ -3514,6 +3521,7 @@ fn prepare_frame<'r>(
     stated: Option<&[StatedGap]>,
     rail_widths: &[(String, Value)],
     meets: &'r [Meet],
+    line_ups: &[LineUp],
     images: &[RowImage],
     what: &str,
     frame: &str,
@@ -3733,7 +3741,7 @@ fn prepare_frame<'r>(
         .collect();
     // Each row of cells, top to bottom, in its own coordinates, and placed
     // across by the meets, which join neighbouring rows across a pinned
-    // gap.
+    // gap, and the line-ups, which join nothing.
     let mut instance_rows: Vec<Named<'_>> = Vec::new();
     for r in rows {
         if let Native::Instances(declared) = r {
@@ -3750,8 +3758,10 @@ fn prepare_frame<'r>(
             });
         }
     }
-    let pairs = cells::met(tech, given.least, &mut instance_rows, meets)?;
-    // A pin refuses what the pins that its meets join it to refuse.
+    let pairs = cells::met(tech, given.least, &mut instance_rows, meets, line_ups)?;
+    // A pin refuses what the pins that its meets join it to refuse. A
+    // line-up joins no pins, and nothing past here reads it: its rows stack
+    // and are checked as any two rows are.
     cells::met_no_cuts(tech, &mut instance_rows, meets, &pairs)?;
     neighbours(rows, meets, &stated, &stated_words)?;
     // Each passive row's drawing, in its own coordinates, and of a row of a
@@ -5365,8 +5375,9 @@ fn planning_failure(error: planning::Error) -> Failure {
 /// between the frames. A frame of `frames` that is None is an item given
 /// among them that is no frame. A frame's rows of cells stand among its
 /// rows as in one frame's, their cells' shapes among those that keep the
-/// frames apart; each meet of `meets` is the frame's whose two rows it
-/// joins, and one that joins rows of two frames is refused.
+/// frames apart; each meet of `meets` and each line-up of `line_ups` is the
+/// frame's whose two rows it names, and one that names rows of two frames
+/// is refused.
 #[allow(clippy::too_many_arguments)]
 pub fn place_frames(
     given: &Given<'_>,
@@ -5377,6 +5388,7 @@ pub fn place_frames(
     at: Option<&[Vec<i64>]>,
     apart: Option<&[i64]>,
     meets: &[Meet],
+    line_ups: &[LineUp],
 ) -> Placing<Placement> {
     place_frames_linked(
         given,
@@ -5388,6 +5400,7 @@ pub fn place_frames(
         at,
         apart,
         meets,
+        line_ups,
     )
 }
 
@@ -5404,6 +5417,7 @@ pub fn place_frames_linked(
     at: Option<&[Vec<i64>]>,
     apart: Option<&[i64]>,
     meets: &[Meet],
+    line_ups: &[LineUp],
 ) -> Placing<Placement> {
     owned(frames_placed(
         given,
@@ -5415,11 +5429,13 @@ pub fn place_frames_linked(
         at,
         apart,
         meets,
+        line_ups,
     ))
 }
 
 /// Validate and place frames side by side (native.py's `_place_frames`),
-/// refusing a meet that joins rows of two frames.
+/// refusing a meet that joins rows of two frames, and a line-up that names
+/// them.
 #[allow(clippy::too_many_arguments)]
 fn frames_placed(
     given: &Given<'_>,
@@ -5431,6 +5447,7 @@ fn frames_placed(
     at: Option<&[Vec<i64>]>,
     apart: Option<&[i64]>,
     meets: &[Meet],
+    line_ups: &[LineUp],
 ) -> Placing<Placement> {
     let tech = given.tech;
     let Some(frames) = frames.iter().cloned().collect::<Option<Vec<Frame>>>() else {
@@ -5481,6 +5498,29 @@ fn frames_placed(
             ));
         }
         own_meets[a.or(b).unwrap_or(0)].push(meet.clone());
+    }
+    // Each line-up places a row within one frame, and is that frame's: a
+    // frame's place beside another is its gaps' and its alignment's. One
+    // that names no frame's row is the first frame's, whose placement
+    // refuses it, as a meet's.
+    let mut own_line_ups: Vec<Vec<LineUp>> = vec![Vec::new(); frames.len()];
+    for line_up in line_ups {
+        let (a, b) = (frame_of(&line_up.a.row), frame_of(&line_up.b.row));
+        if let (Some(a), Some(b)) = (a, b)
+            && a != b
+        {
+            return refused(format!(
+                "{}: it lines up row {} of frame {} with row {} of frame {}, but a line_up places \
+                 a row of cells within its frame: frames side by side stand beside each other by \
+                 their gaps and their alignment; place both rows in one frame",
+                located(&line_up.source, &line_up_repr(line_up)),
+                quoted(&line_up.a.row),
+                quoted(&frames[a].name),
+                quoted(&line_up.b.row),
+                quoted(&frames[b].name)
+            ));
+        }
+        own_line_ups[a.or(b).unwrap_or(0)].push(line_up.clone());
     }
     unique_rows(&frames)?;
     // An instance is one cell, placed once across the frames too.
@@ -5595,6 +5635,7 @@ fn frames_placed(
                     Some(&defaulted),
                     &own,
                     &own_meets[k],
+                    &own_line_ups[k],
                     &f.images,
                     &format!("frame {}", quoted(&f.name)),
                     &f.name,
@@ -5608,6 +5649,7 @@ fn frames_placed(
                 None,
                 &own,
                 &own_meets[k],
+                &own_line_ups[k],
                 &f.images,
                 &format!("frame {}", quoted(&f.name)),
                 &f.name,

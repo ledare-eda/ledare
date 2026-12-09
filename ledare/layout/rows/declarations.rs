@@ -4,7 +4,7 @@
 //! The rows' declarations, as rows/declarations.py and rows/native.py make
 //! them: their values ([`Transistors`], [`Taps`], [`Resistors`],
 //! [`Capacitors`], [`Diodes`], and [`Instances`], a row of cells, with the [`Meet`]s
-//! between rows of cells that only a stick diagram states), a row's
+//! and [`LineUp`]s between rows of cells, which no Python states), a row's
 //! pattern ([`parse_row`]), what each constructor refuses, and each
 //! declaration written as the code that makes it.
 //!
@@ -371,6 +371,18 @@ pub struct Meet {
     pub source: Source,
 }
 
+/// Two sets of pins of rows of cells of one frame, on one net, whose
+/// middles stand at one place across (declarations.proto's `LineUp`,
+/// `line_up(a, b)`): `b`'s row, or its half, is moved across to `a`'s
+/// pins, as a meet moves it, and joined to nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineUp {
+    pub a: Pins,
+    pub b: Pins,
+    /// Where it was written, which its refusals stand after.
+    pub source: Source,
+}
+
 /// Two rows of a frame that a symmetry statement makes each other's images
 /// top to bottom (declarations.proto's `RowImage`, Stick's `mirror_y`,
 /// and its `half_turn` about the frame's axis), by their places among the
@@ -385,9 +397,9 @@ pub struct RowImage {
     pub across: bool,
 }
 
-/// A set of a meet's pins as the diagram writes it:
+/// A set of a meet's or a line-up's pins as the diagram writes it:
 /// `contact_set(left(arrays), "topp")`.
-fn pins_repr(pins: &Pins) -> String {
+pub fn pins_repr(pins: &Pins) -> String {
     let row = match pins.half {
         Half::Whole => pins.row.clone(),
         Half::Left => format!("left({})", pins.row),
@@ -401,6 +413,17 @@ fn pins_repr(pins: &Pins) -> String {
 /// contact_set(left(arrays), "topp"))`.
 pub fn meet_repr(meet: &Meet) -> String {
     format!("meet({}, {})", pins_repr(&meet.a), pins_repr(&meet.b))
+}
+
+/// A line-up as the layout that states it writes it, its rows by their
+/// names: `line_up(contact_set(upper, "bot11"), contact_set(lower,
+/// "bot11"))`.
+pub fn line_up_repr(line_up: &LineUp) -> String {
+    format!(
+        "line_up({}, {})",
+        pins_repr(&line_up.a),
+        pins_repr(&line_up.b)
+    )
 }
 
 /// Each instance of a mirrored row of cells and its mirror image, the one

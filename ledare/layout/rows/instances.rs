@@ -34,11 +34,19 @@
 //! cell's box is its shapes', its pins' and its placed cells', at every
 //! depth, as Python's `Cell.bbox` gives it.
 //!
-//! [`met`] then places the rows that the frame's meets name across: each
-//! meet's `b` row, or its half and that half's image, moved so that the
-//! middles of its pins on the meet's net stand at those of its `a` row's,
-//! once `a`'s row stands, the two meets of a mirrored row's halves agreeing
-//! (proposals/done/stick_hierarchy.md, "What the placement does").
+//! [`met`] then places the rows that the frame's meets and line-ups name
+//! across, in one order of both: each statement's `b` row, or its half and
+//! that half's image, moved once `a`'s row stands, the statements that
+//! move one row or a mirrored row's halves agreeing. A meet moves it so
+//! that the middles of its pins on the meet's net stand at those of its
+//! `a` row's, pair by pair (proposals/done/stick_hierarchy.md, "What the
+//! placement does"); a line-up, so that the middle of its set, halfway
+//! between its leftmost pin's middle and its rightmost's, stands at the
+//! middle of `a`'s, rounded towards zero to the grid, and joins nothing
+//! (decisions/routing.md, "A `line_up` places its `b` row, ..."). Only the
+//! meets' pins are paired, carry their refused cuts across
+//! ([`met_no_cuts`]) and touch; a line-up's rows stack by the rules as any
+//! two rows do.
 //!
 //! Of each cell it gives its placement, its box, its pins, each on the
 //! layout's net that the instance's connection of its port names, a rail
@@ -80,7 +88,10 @@ use geometry::Transform;
 use ledare_literals::quoted;
 use tech::{LeastRows, Tech};
 
-use crate::declarations::{Half, Instances, Meet, Pins, instances_repr, located, meet_repr};
+use crate::declarations::{
+    Half, Instances, LineUp, Meet, Pins, instances_repr, line_up_repr, located, meet_repr,
+    pins_repr,
+};
 use placed::{MatchedGroup, MatchedMember, PlacedChannels};
 
 use crate::stacking::{self, clear_of_arrays, own_spaces, reached};
@@ -352,7 +363,7 @@ pub fn channels_moved(
 
 /// A row of cells as placed: its cells, left to right, whether it is a
 /// lone cell standing with its own axis on the row's (`axis`), which no
-/// meet moves, the layers that its bound stands for ([`bound_stands`]),
+/// meet or line-up moves, the layers that its bound stands for ([`bound_stands`]),
 /// the spaces that its bound keeps from the routing's shapes, by the
 /// routing's layer, a metal or a cut ([`bound_spaces`]), and the spaces
 /// between a layer that its cells draw and one of the routing that the
@@ -2475,226 +2486,387 @@ fn pins_of(row: &Named<'_>, half: Half, net: &str) -> Vec<PinAt> {
 /// A set of pins as a refusal names it: "pins of topp in the left half of
 /// row arrays".
 fn pins_named(pins: &Pins) -> String {
-    let within = match pins.half {
+    format!("pins of {} in {}", pins.net, what_moves(pins))
+}
+
+/// A statement that places a row of cells across by its pins, as [`met`]
+/// reads it: a meet, whose pins are to touch, or a line-up, which joins
+/// nothing.
+#[derive(Clone, Copy)]
+enum Across<'s> {
+    Meet(&'s Meet),
+    LineUp(&'s LineUp),
+}
+
+impl<'s> Across<'s> {
+    /// The pins of the row that stands.
+    fn a(self) -> &'s Pins {
+        match self {
+            Across::Meet(meet) => &meet.a,
+            Across::LineUp(line_up) => &line_up.a,
+        }
+    }
+
+    /// The pins of the row, or of the half, that it moves.
+    fn b(self) -> &'s Pins {
+        match self {
+            Across::Meet(meet) => &meet.b,
+            Across::LineUp(line_up) => &line_up.b,
+        }
+    }
+
+    /// Whether it is a line-up.
+    fn lines_up(self) -> bool {
+        matches!(self, Across::LineUp(_))
+    }
+
+    /// Where it was written and as its layout writes it, which its
+    /// refusals stand after.
+    fn code(self) -> String {
+        match self {
+            Across::Meet(meet) => located(&meet.source, &meet_repr(meet)),
+            Across::LineUp(line_up) => located(&line_up.source, &line_up_repr(line_up)),
+        }
+    }
+
+    /// The `RowsError` of `words`, after its code.
+    fn refused(self, words: String) -> Error {
+        Error::Rows(format!("{}: {words}", self.code()))
+    }
+}
+
+/// What a line-up whose move disagrees with another statement's is to
+/// write instead.
+const ONE_PLACE: &str =
+    "a row of cells stands at one place across, so keep one of the two statements";
+
+/// What a line-up whose move of a mirrored row's half disagrees with
+/// another statement's move of the other half is to write instead.
+const MIRRORED_HALVES: &str = "a mirrored row's halves move as mirror images, so keep one of \
+                               the two statements, or line up pins that stand at mirror places";
+
+/// The move across, `dx`, that puts the middles of `meet`'s `b` pins, of
+/// `rows[b]`, at the middles of its `a` pins, of `rows[a]`, each pair at
+/// one place, refused where no one move does so on the grid.
+fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> Result<i64> {
+    let refused = |words: String| Across::Meet(meet).refused(words);
+    let theirs = pins_of(&rows[a], meet.a.half, &meet.a.net);
+    let ours = pins_of(&rows[b], meet.b.half, &meet.b.net);
+    if theirs.is_empty() || ours.is_empty() {
+        let none = if theirs.is_empty() { &meet.a } else { &meet.b };
+        return Err(refused(format!("there are no {}", pins_named(none))));
+    }
+    if theirs.len() != ours.len() {
+        return Err(refused(format!(
+            "the {} are {} and the {} {}: each pin of one stands at one of the other",
+            pins_named(&meet.a),
+            theirs.len(),
+            pins_named(&meet.b),
+            ours.len()
+        )));
+    }
+    let mut twice: Option<i128> = None;
+    for (x, y) in theirs.iter().zip(&ours) {
+        let (p, q) = (rows[a].drawn.pin(*x), rows[b].drawn.pin(*y));
+        if p.shape.layer != q.shape.layer {
+            return Err(refused(format!(
+                "{}'s pin of {} is on {} and {}'s on {}: pins join by touching on one layer",
+                rows[a].drawn.cells[x.cell].instance,
+                meet.a.net,
+                p.shape.layer,
+                rows[b].drawn.cells[y.cell].instance,
+                q.shape.layer
+            )));
+        }
+        let (r, t) = (p.shape.rect, q.shape.rect);
+        let apart = i128::from(r.x0) + i128::from(r.x1) - i128::from(t.x0) - i128::from(t.x1);
+        match twice {
+            Some(first) if first != apart => {
+                return Err(refused(format!(
+                    "the {} stand unlike the {}: no one move puts each at one place with one of \
+                     the other",
+                    pins_named(&meet.b),
+                    pins_named(&meet.a)
+                )));
+            }
+            _ => twice = Some(apart),
+        }
+    }
+    let twice = twice.expect("a pair of pins");
+    let step = 2 * i128::from(tech.grid());
+    if twice.rem_euclid(step) != 0 {
+        return Err(refused(format!(
+            "the middles of the {} and the {} stand an odd number of {}'s {} nm grid steps \
+             apart, so they can't stand at one place: make a pin a grid step wider or narrower",
+            pins_named(&meet.a),
+            pins_named(&meet.b),
+            tech.name(),
+            tech.grid()
+        )));
+    }
+    reached(twice / 2, "a cell")
+}
+
+/// The move across, `dx`, that puts the middle of `line_up`'s `b` pins, of
+/// `rows[b]`, at the middle of its `a` pins, of `rows[a]`, rounded towards
+/// zero to the grid: a set's middle halfway between the middles of its
+/// leftmost pin and of its rightmost, pins on every layer counted, which
+/// may stand a fraction of a grid step from the other's. Refused where a
+/// set has no pins.
+fn lining_up(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, line_up: &LineUp) -> Result<i64> {
+    let theirs = pins_of(&rows[a], line_up.a.half, &line_up.a.net);
+    let ours = pins_of(&rows[b], line_up.b.half, &line_up.b.net);
+    if theirs.is_empty() || ours.is_empty() {
+        let none = if theirs.is_empty() {
+            &line_up.a
+        } else {
+            &line_up.b
+        };
+        return Err(Across::LineUp(line_up).refused(format!(
+            "there are no {}: a line_up places a row by its cells' pins on the net, so name a \
+             net that the cells of {} have pins on",
+            pins_named(none),
+            what_moves(none)
+        )));
+    }
+    // Four times a set's middle: twice its leftmost pin's middle and twice
+    // its rightmost's, as `pins_of` sorts them by their middles.
+    let four = |row: &Named<'_>, pins: &[PinAt]| -> i128 {
+        let twice = |at: &PinAt| {
+            let r = row.drawn.pin(*at).shape.rect;
+            i128::from(r.x0) + i128::from(r.x1)
+        };
+        twice(pins.first().expect("a pin")) + twice(pins.last().expect("a pin"))
+    };
+    let grid = i128::from(tech.grid());
+    // Division rounds towards zero, and so the move.
+    let apart = four(&rows[a], &theirs) - four(&rows[b], &ours);
+    reached(apart / (4 * grid) * grid, "a cell")
+}
+
+/// The row of cells, or the half of one, whose pins `pins` are, as a
+/// refusal names it: "row arrays", "the left half of row arrays".
+fn what_moves(pins: &Pins) -> String {
+    match pins.half {
         Half::Whole => format!("row {}", pins.row),
         Half::Left => format!("the left half of row {}", pins.row),
         Half::Right => format!("the right half of row {}", pins.row),
-    };
-    format!("pins of {} in {within}", pins.net)
+    }
 }
 
-/// The rows of cells `rows` placed across by `meets`: of each meet, the
-/// row that its `b` names moved across, a row without an axis whole and a
-/// mirrored row's half that it names with that half's image the other way,
-/// so that the middles across of `b`'s pins on the meet's net stand at
-/// those of `a`'s, the two sets as many, left to right; a row once the
-/// rows that its meets read stand. Each meet's pairs of pins, `a`'s and
-/// `b`'s, which are to touch, in `meets`' order.
+/// The rows of cells `rows` placed across by `meets` and `line_ups`: of
+/// each, the row that its `b` names moved across, a row without an axis
+/// whole and a mirrored row's half that it names with that half's image
+/// the other way; a meet's so that the middles across of `b`'s pins on its
+/// net stand at those of `a`'s, the two sets as many, left to right
+/// ([`meeting`]), and a line-up's so that the middle of `b`'s set stands
+/// at the middle of `a`'s, rounded towards zero to the grid
+/// ([`lining_up`]); a row once the rows that the meets and line-ups that
+/// move it read stand, in one order of both. Each meet's pairs of pins,
+/// `a`'s and `b`'s, which are to touch, in `meets`' order; a line-up's
+/// pins pair with none, as it joins nothing.
 ///
-/// Refused, a `RowsError` after the meet's source and its code, where it
-/// can't be met: a row that is no row of cells of `rows`, a meet of a row
-/// with itself, a half of a row without an axis, `b` the whole of a
-/// mirrored row (a half moves with its image), meets that place rows each
-/// by the other, sets of no pins or of unlike numbers, pins on two
-/// layers, which touching doesn't join, pins spaced unlike, middles that
-/// the grid keeps apart, two meets that move one row or half by different
-/// amounts, a mirrored row's halves moved other than each the other's
-/// image, and halves moved nearer than their boxes or the rules between
-/// their shapes allow.
+/// Refused, a `RowsError` after the statement's source and its code,
+/// where it can't be placed: a row that is no row of cells of `rows`, a
+/// statement of a row with itself, two nets, a half of a row without an
+/// axis, `b` the whole of a mirrored row (a half moves with its image),
+/// statements that place rows each by the other, through either word, sets
+/// of no pins; of a meet, sets of unlike numbers, pins on two layers,
+/// which touching doesn't join, pins spaced unlike, and middles that the
+/// grid keeps apart; two statements that move one row or half by
+/// different amounts, of either word, a mirrored row's halves moved other
+/// than each the other's image, a lone cell on its own axis moved off it,
+/// and halves moved nearer than their boxes or the rules between their
+/// shapes allow. A meet's refusals are in its own words, and a line-up's
+/// say what to write instead.
 pub fn met(
     tech: &Tech,
     least: LeastRows,
     rows: &mut [Named<'_>],
     meets: &[Meet],
+    line_ups: &[LineUp],
 ) -> Result<Vec<Pairs>> {
-    let code = |meet: &Meet| located(&meet.source, &meet_repr(meet));
-    let refused = |meet: &Meet, words: String| Error::Rows(format!("{}: {words}", code(meet)));
+    let statements: Vec<Across<'_>> = (meets.iter().map(Across::Meet))
+        .chain(line_ups.iter().map(Across::LineUp))
+        .collect();
     let at: BTreeMap<String, usize> = rows
         .iter()
         .enumerate()
         .map(|(k, r)| (r.name.clone(), k))
         .collect();
     let index = |name: &str| at.get(name).copied();
-    for meet in meets {
-        for pins in [&meet.a, &meet.b] {
+    for &statement in &statements {
+        let (a, b) = (statement.a(), statement.b());
+        for pins in [a, b] {
             let Some(k) = index(&pins.row) else {
-                return Err(refused(
-                    meet,
-                    format!(
+                return Err(statement.refused(match statement {
+                    Across::Meet(_) => format!(
                         "{} is no row of cells of the frame: a meet joins cells' pins",
                         quoted(&pins.row)
                     ),
-                ));
+                    Across::LineUp(_) => format!(
+                        "{} is no row of cells of the frame: a line_up places a row of cells by \
+                         its cells' pins, so name one of the frame's rows of cells",
+                        quoted(&pins.row)
+                    ),
+                }));
             };
             if pins.half != Half::Whole && rows[k].declared.right.is_none() {
-                return Err(refused(
-                    meet,
-                    format!("row {} has no axis, and so no halves", pins.row),
-                ));
+                let words = format!("row {} has no axis, and so no halves", pins.row);
+                return Err(statement.refused(match statement {
+                    Across::Meet(_) => words,
+                    Across::LineUp(_) => format!(
+                        "{words}: name it whole, {}",
+                        pins_repr(&Pins {
+                            half: Half::Whole,
+                            ..pins.clone()
+                        })
+                    ),
+                }));
             }
         }
-        if meet.a.row == meet.b.row {
-            return Err(refused(
-                meet,
-                format!("it joins row {} to itself", meet.a.row),
-            ));
+        if a.row == b.row {
+            return Err(statement.refused(match statement {
+                Across::Meet(_) => format!("it joins row {} to itself", a.row),
+                Across::LineUp(_) => format!(
+                    "it lines up row {} with itself: a line_up moves its row b to its row a, so \
+                     name two rows",
+                    a.row
+                ),
+            }));
         }
-        if meet.a.net != meet.b.net {
-            return Err(refused(
-                meet,
-                format!(
+        if a.net != b.net {
+            return Err(statement.refused(match statement {
+                Across::Meet(_) => format!(
                     "it joins pins of {} to pins of {}, which touching would short: a meet joins \
                      one net's pins",
-                    meet.a.net, meet.b.net
+                    a.net, b.net
                 ),
-            ));
+                Across::LineUp(_) => format!(
+                    "it lines up pins of {} with pins of {}: a line_up lines up the pins of one \
+                     net, which a wire of the net joins, so name one net in both sets",
+                    a.net, b.net
+                ),
+            }));
         }
-        let b = index(&meet.b.row).expect("a row of cells");
-        if meet.b.half == Half::Whole && rows[b].declared.right.is_some() {
-            return Err(refused(
-                meet,
-                format!(
-                    "it would move mirrored row {} whole, off the axis: name the half that it \
-                     moves, with its image, left({}) or right({})",
-                    meet.b.row, meet.b.row, meet.b.row
-                ),
-            ));
+        let k = index(&b.row).expect("a row of cells");
+        if b.half == Half::Whole && rows[k].declared.right.is_some() {
+            return Err(statement.refused(format!(
+                "it would move mirrored row {} whole, off the axis: name the half that it moves, \
+                 with its image, left({}) or right({})",
+                b.row, b.row, b.row
+            )));
         }
     }
-    // The rows that the meets move, each once all that its meets read
-    // stand.
-    let mut moved: BTreeSet<String> = meets.iter().map(|m| m.b.row.clone()).collect();
+    // The rows that the meets and line-ups move, each once all that the
+    // statements that move it read stand.
+    let mut moved: BTreeSet<String> = statements.iter().map(|s| s.b().row.clone()).collect();
     while !moved.is_empty() {
         let next = moved.iter().find(|row| {
-            meets
+            statements
                 .iter()
-                .filter(|m| m.b.row == **row)
-                .all(|m| !moved.contains(&m.a.row))
+                .filter(|s| s.b().row == **row)
+                .all(|s| !moved.contains(&s.a().row))
         });
         let Some(next) = next.cloned() else {
-            let first = meets
-                .iter()
-                .find(|m| moved.contains(&m.b.row))
-                .expect("a meet that moves a row");
-            let rows: Vec<&str> = moved.iter().map(String::as_str).collect();
-            return Err(refused(
-                first,
+            // Every row left waits for another row left: walk from one to
+            // a row that a statement moving it reads, until a row repeats,
+            // so that the refusal names a cycle and none of the rows that
+            // only wait for it.
+            let waits_for = |row: &str| -> &str {
+                (statements.iter())
+                    .find(|s| s.b().row == row && moved.contains(&s.a().row))
+                    .map(|s| s.a().row.as_str())
+                    .expect("a row left waits for another row left")
+            };
+            let mut path: Vec<&str> = Vec::new();
+            let mut row = moved.iter().next().expect("a row left").as_str();
+            while !path.contains(&row) {
+                path.push(row);
+                row = waits_for(row);
+            }
+            let start = path.iter().position(|r| *r == row).expect("a repeated row");
+            let cycle: BTreeSet<&str> = path[start..].iter().copied().collect();
+            // The statements between two rows of the cycle, meets first, as
+            // `statements` holds them.
+            let stuck: Vec<Across<'_>> = (statements.iter().copied())
+                .filter(|s| {
+                    cycle.contains(s.b().row.as_str()) && cycle.contains(s.a().row.as_str())
+                })
+                .collect();
+            let first = *stuck.first().expect("a statement of the cycle");
+            let rows = cycle.iter().copied().collect::<Vec<_>>().join(", ");
+            let words = if stuck.iter().any(|s| s.lines_up()) {
+                let by = if stuck.iter().all(|s| s.lines_up()) {
+                    "line_ups"
+                } else {
+                    "meets and line_ups"
+                };
                 format!(
-                    "the meets place rows {} each by another: a meet's row b moves to its row \
-                     a, which stands first",
-                    rows.join(", ")
-                ),
-            ));
+                    "the {by} place rows {rows} each by another: each moves its row b to its row \
+                     a, which stands first, so leave one of these rows unmoved, the b of none of \
+                     them"
+                )
+            } else {
+                format!(
+                    "the meets place rows {rows} each by another: a meet's row b moves to its \
+                     row a, which stands first"
+                )
+            };
+            return Err(first.refused(words));
         };
         moved.remove(&next);
         let b = index(&next).expect("a row of cells");
-        // Each meet's move of the row or of its half, by its index.
-        let mut whole: Option<(usize, i64)> = None;
-        let mut halves: [Option<(usize, i64)>; 2] = [None, None];
-        for (m, meet) in meets.iter().enumerate().filter(|(_, m)| m.b.row == next) {
-            let a = index(&meet.a.row).expect("a row of cells");
-            let theirs = pins_of(&rows[a], meet.a.half, &meet.a.net);
-            let ours = pins_of(&rows[b], meet.b.half, &meet.b.net);
-            if theirs.is_empty() || ours.is_empty() {
-                let none = if theirs.is_empty() { &meet.a } else { &meet.b };
-                return Err(refused(meet, format!("there are no {}", pins_named(none))));
-            }
-            if theirs.len() != ours.len() {
-                return Err(refused(
-                    meet,
-                    format!(
-                        "the {} are {} and the {} {}: each pin of one stands at one of the other",
-                        pins_named(&meet.a),
-                        theirs.len(),
-                        pins_named(&meet.b),
-                        ours.len()
-                    ),
-                ));
-            }
-            let mut twice: Option<i128> = None;
-            for (x, y) in theirs.iter().zip(&ours) {
-                let (p, q) = (rows[a].drawn.pin(*x), rows[b].drawn.pin(*y));
-                if p.shape.layer != q.shape.layer {
-                    return Err(refused(
-                        meet,
-                        format!(
-                            "{}'s pin of {} is on {} and {}'s on {}: pins join by touching on \
-                             one layer",
-                            rows[a].drawn.cells[x.cell].instance,
-                            meet.a.net,
-                            p.shape.layer,
-                            rows[b].drawn.cells[y.cell].instance,
-                            q.shape.layer
-                        ),
-                    ));
-                }
-                let (r, t) = (p.shape.rect, q.shape.rect);
-                let apart =
-                    i128::from(r.x0) + i128::from(r.x1) - i128::from(t.x0) - i128::from(t.x1);
-                match twice {
-                    Some(first) if first != apart => {
-                        return Err(refused(
-                            meet,
-                            format!(
-                                "the {} stand unlike the {}: no one move puts each at one place \
-                                 with one of the other",
-                                pins_named(&meet.b),
-                                pins_named(&meet.a)
-                            ),
-                        ));
-                    }
-                    _ => twice = Some(apart),
-                }
-            }
-            let twice = twice.expect("a pair of pins");
-            let step = 2 * i128::from(tech.grid());
-            if twice.rem_euclid(step) != 0 {
-                return Err(refused(
-                    meet,
-                    format!(
-                        "the middles of the {} and the {} stand an odd number of {}'s {} nm \
-                         grid steps apart, so they can't stand at one place: make a pin a grid \
-                         step wider or narrower",
-                        pins_named(&meet.a),
-                        pins_named(&meet.b),
-                        tech.name(),
-                        tech.grid()
-                    ),
-                ));
-            }
-            let dx = reached(twice / 2, "a cell")?;
-            let slot = match meet.b.half {
+        // Each statement's move of the row or of its half, meets first.
+        let mut whole: Option<(Across<'_>, i64)> = None;
+        let mut halves: [Option<(Across<'_>, i64)>; 2] = [None, None];
+        for &statement in statements.iter().filter(|s| s.b().row == next) {
+            let a = index(&statement.a().row).expect("a row of cells");
+            let dx = match statement {
+                Across::Meet(meet) => meeting(tech, rows, a, b, meet)?,
+                Across::LineUp(line_up) => lining_up(tech, rows, a, b, line_up)?,
+            };
+            let slot = match statement.b().half {
                 Half::Whole => &mut whole,
                 Half::Left => &mut halves[0],
                 Half::Right => &mut halves[1],
             };
             match *slot {
                 Some((other, before)) if before != dx => {
-                    return Err(refused(
-                        meet,
-                        format!(
-                            "it moves the {} by {dx} nm, where {} moves them by {before} nm",
-                            pins_named(&meet.b),
-                            code(&meets[other])
-                        ),
-                    ));
+                    let words = format!(
+                        "it moves the {} by {dx} nm, where {} moves them by {before} nm",
+                        pins_named(statement.b()),
+                        other.code()
+                    );
+                    return Err(
+                        statement.refused(if statement.lines_up() || other.lines_up() {
+                            format!("{words}: {ONE_PLACE}")
+                        } else {
+                            words
+                        }),
+                    );
                 }
-                _ => *slot = Some((m, dx)),
+                _ => *slot = Some((statement, dx)),
             }
         }
         let split = rows[b].declared.left.len();
         let drawn = &rows[b].drawn;
         let cells: Vec<Placed> = match (whole, halves) {
             (Some((m, dx)), _) if dx != 0 && drawn.axis => {
-                return Err(refused(
-                    &meets[m],
-                    format!(
-                        "it would move {}, which stands with its own axis on the frame's, {dx} nm \
-                         off it: a meet moves the row that it meets the cell's pins with, as \
-                         its b",
-                        drawn.cells[0].instance
+                let off = format!(
+                    "it would move {}, which stands with its own axis on the frame's, {dx} nm off \
+                     it",
+                    drawn.cells[0].instance
+                );
+                return Err(m.refused(match m {
+                    Across::Meet(_) => format!(
+                        "{off}: a meet moves the row that it meets the cell's pins with, as its b"
                     ),
-                ));
+                    Across::LineUp(_) => format!(
+                        "{off}: line up the other row with the cell's pins instead, the cell's \
+                         as a and the other row's as b"
+                    ),
+                }));
             }
             (Some((_, dx)), _) => drawn
                 .cells
@@ -2702,21 +2874,22 @@ pub fn met(
                 .map(|c| c.across(dx))
                 .collect::<Result<_>>()?,
             (None, [Some((l, left)), Some((r, right))]) if left != -right => {
-                return Err(refused(
-                    &meets[r],
-                    format!(
-                        "it moves the right half of mirrored row {next} by {right} nm, where {} \
-                         moves its left half by {left} nm, of which the right's mirror image is \
-                         {} nm",
-                        code(&meets[l]),
-                        -left
-                    ),
-                ));
+                let words = format!(
+                    "it moves the right half of mirrored row {next} by {right} nm, where {} moves \
+                     its left half by {left} nm, of which the right's mirror image is {} nm",
+                    l.code(),
+                    -left
+                );
+                return Err(r.refused(if l.lines_up() || r.lines_up() {
+                    format!("{words}: {MIRRORED_HALVES}")
+                } else {
+                    words
+                }));
             }
             (None, [left, right]) => {
                 let (m, dx) = left
                     .or(right.map(|(m, dx)| (m, -dx)))
-                    .expect("a meet of a half");
+                    .expect("a statement of a half");
                 let cells: Vec<Placed> = drawn
                     .cells
                     .iter()
@@ -2752,13 +2925,17 @@ pub fn met(
                              allow"
                         ),
                     };
-                    return Err(refused(
-                        &meets[m],
-                        format!(
-                            "it moves the halves of mirrored row {next} {dx} nm towards the axis \
-                             each, {how}"
+                    let words = format!(
+                        "it moves the halves of mirrored row {next} {dx} nm towards the axis \
+                         each, {how}"
+                    );
+                    return Err(m.refused(match m {
+                        Across::Meet(_) => words,
+                        Across::LineUp(_) => format!(
+                            "{words}: they stand no nearer the axis than the rules place them, so \
+                             line up the other row with this half instead, the half's pins as a"
                         ),
-                    ));
+                    }));
                 }
                 cells
             }

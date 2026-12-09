@@ -980,6 +980,136 @@ mod rows_of_cells {
             )
         );
     }
+
+    /// A request on sky130A of testdata/cells_circuit.txtpb's top, its
+    /// `frames` aligned at their tops where there are several, and
+    /// `line_ups`.
+    fn lined_request(
+        frames: Vec<message::DeclaredFrame>,
+        line_ups: &[LineUp],
+    ) -> message::PlaceRequest {
+        let modules = cell_modules();
+        let align = (frames.len() > 1).then(|| value_message(&Value::from("top")));
+        message::PlaceRequest {
+            rules: MessageField::some(crate::fixtures::descriptor("sky130A")),
+            declarations: MessageField::some(message::Declarations {
+                frames,
+                align: align.map_or_else(MessageField::none, MessageField::some),
+                line_ups: line_ups.iter().map(line_up_message).collect(),
+                ..Default::default()
+            }),
+            circuit: MessageField::some(modules["top"].clone()),
+            cells: vec![unit("sky130A"), cells("sky130A")],
+            modules: modules.into_values().filter(|m| m.name != "top").collect(),
+            ..Default::default()
+        }
+    }
+
+    /// A frame named `name` of rows of cells, each its name and its
+    /// instances.
+    fn cells_frame(name: &str, rows: &[(&str, &[&str])]) -> message::DeclaredFrame {
+        let row = |(row, names): &(&str, &[&str])| {
+            row_message(&Native::Instances(Instances {
+                left: names.iter().map(|n| n.to_string()).collect(),
+                right: None,
+                name: Value::from(*row),
+                mirrored: Vec::new(),
+                turned: Vec::new(),
+                source: None,
+            }))
+        };
+        message::DeclaredFrame {
+            name: name.to_string(),
+            rows: rows.iter().map(row).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Twice the middle across of the contact `name` of `placed`'s rows.
+    fn twice_middle(placed: &message::Placed, name: &str) -> i64 {
+        let rows = placed.rows.as_option().expect("rows");
+        let contact = (rows.rows.iter())
+            .flat_map(|r| &r.contacts)
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("no contact {name}"));
+        let rect = (contact.shape.as_option())
+            .and_then(|s| s.rect.as_option())
+            .expect("its rect");
+        rect.x0 + rect.x1
+    }
+
+    #[test]
+    fn a_line_up_comes_back_from_its_message_and_reaches_one_frame_s_placement_or_frames() {
+        let pins = |row: &str, half: Half| Pins {
+            row: row.to_string(),
+            half,
+            net: "mid".to_string(),
+        };
+        for (a, b, source) in [
+            (Half::Whole, Half::Left, Some("cells.stk:9".to_string())),
+            (Half::Right, Half::Whole, None),
+        ] {
+            let line_up = LineUp {
+                a: pins("upper", a),
+                b: pins("lower", b),
+                source,
+            };
+            assert_eq!(line_up_of(&line_up_message(&line_up)), line_up);
+        }
+        // X1's output, mid, lines up X2's input: lined up in one frame, in
+        // one frame of several, and refused across two.
+        let lined = [LineUp {
+            a: pins("upper", Half::Whole),
+            b: pins("lower", Half::Whole),
+            source: Some("cells.stk:9".to_string()),
+        }];
+        let stages: &[(&str, &[&str])] = &[("upper", &["X1"]), ("lower", &["X2"])];
+        for frames in [
+            vec![cells_frame("", stages)],
+            vec![
+                cells_frame("stages", stages),
+                cells_frame("beside", &[("other", &["X3"])]),
+            ],
+        ] {
+            let what = format!("{} frames", frames.len());
+            let unlined = place(&lined_request(frames.clone(), &[]));
+            let found = place(&lined_request(frames, &lined));
+            let Some(message::place_result::Result::Placed(unlined)) = unlined.result else {
+                panic!("{what}: placed: {unlined:?}");
+            };
+            let Some(message::place_result::Result::Placed(placed)) = found.result else {
+                panic!("{what}: lined up: {found:?}");
+            };
+            assert_ne!(
+                twice_middle(&unlined, "lower.X2.a"),
+                twice_middle(&unlined, "upper.X1.y"),
+                "{what}"
+            );
+            assert_eq!(
+                twice_middle(&placed, "lower.X2.a"),
+                twice_middle(&placed, "upper.X1.y"),
+                "{what}"
+            );
+        }
+        let found = place(&lined_request(
+            vec![
+                cells_frame("left", &[("upper", &["X1"])]),
+                cells_frame("right", &[("lower", &["X2"])]),
+            ],
+            &lined,
+        ));
+        let Some(message::place_result::Result::Problems(problems)) = found.result else {
+            panic!("a line-up across frames is refused: {found:?}");
+        };
+        let words = problems.failure.as_option().map(|f| f.words.as_str());
+        assert!(
+            words.is_some_and(|w| w.starts_with(
+                "cells.stk:9: line_up(contact_set(upper, \"mid\"), contact_set(lower, \"mid\")): \
+                 it lines up row 'upper' of frame 'left' with row 'lower' of frame 'right'"
+            )),
+            "{words:?}"
+        );
+    }
 }
 
 mod subcells {

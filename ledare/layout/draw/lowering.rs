@@ -1379,10 +1379,11 @@ fn again(
 /// The rows placed again at `gaps`, each frame's in turn, and where frames
 /// stand side by side `apart`, as `_Again.place` places them, with the
 /// statements as they stand: the same declarations, their stated gaps
-/// those of the rows as placed, with the meets, the fill groups, where
-/// statements state the gaps and what the rows of cells place; refused
-/// where the gaps are of another count than the rows', and where the rows
-/// can't be placed so, in the rows' words after the module's name.
+/// those of the rows as placed, with the meets, the line-ups, the fill
+/// groups, where statements state the gaps and what the rows of cells
+/// place; refused where the gaps are of another count than the rows', and
+/// where the rows can't be placed so, in the rows' words after the
+/// module's name.
 fn place_again(
     drawing: &Drawing,
     inputs: &Inputs,
@@ -1472,6 +1473,8 @@ fn place_again(
         declarations.align_links = original.align_links.clone();
     }
     declarations.meets = original.meets.clone();
+    // Dropped, a lined-up row would stand on the axis again.
+    declarations.line_ups = original.line_ups.clone();
     declarations.fill_groups = original.fill_groups.clone();
     let (own, between) = &rows_state.gap_sources;
     for (frame, sources) in declarations.frames.iter_mut().zip(own) {

@@ -202,7 +202,7 @@ mod rows_of_cells {
     /// `rows` placed on `pdk` as one frame ([`given`]).
     fn placed(pdk: &str, rows: &[Native]) -> Placing<Placement> {
         given(pdk, |given| {
-            super::place(given, rows, &[], None, &[], &[], &[])
+            super::place(given, rows, &[], None, &[], &[], &[], &[])
         })
     }
 
@@ -226,7 +226,7 @@ mod rows_of_cells {
         };
         let rows = [at(3, tap("ground", "vss")), at(4, mos("nmos", "MN", "up"))];
         let found = given("gf180mcuD", |given| {
-            super::place(given, &rows, &[StatedGap::Nm(-1)], None, &[], &[], &[])
+            super::place(given, &rows, &[StatedGap::Nm(-1)], None, &[], &[], &[], &[])
         });
         let Err(Failure::Error(Error::Rows(words))) = found else {
             panic!("{found:?}");
@@ -283,7 +283,7 @@ mod rows_of_cells {
                         .map(Into::into)
                         .to_vec();
                     },
-                    |given| super::place(given, &rows, &[gap], None, &[], &[], &[]),
+                    |given| super::place(given, &rows, &[gap], None, &[], &[], &[], &[]),
                 )
                 .expect("placed")
             };
@@ -322,7 +322,18 @@ mod rows_of_cells {
                 .map(Into::into)
                 .to_vec();
             },
-            |given| super::place(given, &unturned, &[StatedGap::Nm(0)], None, &[], &[], &[]),
+            |given| {
+                super::place(
+                    given,
+                    &unturned,
+                    &[StatedGap::Nm(0)],
+                    None,
+                    &[],
+                    &[],
+                    &[],
+                    &[],
+                )
+            },
         );
         let found = found.expect("placed");
         assert!(found.rows[0].envelope.y0 > found.rows[1].envelope.y1);
@@ -369,7 +380,7 @@ mod rows_of_cells {
                         .map(Into::into)
                         .to_vec();
                     },
-                    |given| super::place(given, &rows, gaps, stated, &[], &[], &[]),
+                    |given| super::place(given, &rows, gaps, stated, &[], &[], &[], &[]),
                 )
                 .expect("placed")
             };
@@ -687,7 +698,7 @@ mod rows_of_cells {
             metal_only,
             "top",
             |_| {},
-            |given| super::place(given, &[cells_row(&["X4"])], &[], None, &[], &[], &[]),
+            |given| super::place(given, &[cells_row(&["X4"])], &[], None, &[], &[], &[], &[]),
         )
         .expect("placed");
         assert_eq!(found.no_layers, BTreeSet::from(["row.stages".to_string()]));
@@ -723,6 +734,18 @@ mod rows_of_cells {
         frames: &[Option<Frame>],
         meets: &[Meet],
     ) -> Placing<Placement> {
+        beside_lined(pdk, module, frames, meets, &[])
+    }
+
+    /// `frames` placed side by side as [`beside`] places them, with
+    /// `line_ups` too.
+    fn beside_lined(
+        pdk: &str,
+        module: &str,
+        frames: &[Option<Frame>],
+        meets: &[Meet],
+        line_ups: &[LineUp],
+    ) -> Placing<Placement> {
         given_in(pdk, module, |given| {
             place_frames(
                 given,
@@ -733,6 +756,7 @@ mod rows_of_cells {
                 None,
                 None,
                 meets,
+                line_ups,
             )
         })
     }
@@ -1026,6 +1050,7 @@ mod rows_of_cells {
                 at,
                 apart,
                 &[],
+                &[],
             )
         }
     }
@@ -1258,7 +1283,7 @@ mod rows_of_cells {
     /// `meets`.
     fn dac(pdk: &str, rows: &[Native], gaps: &[StatedGap], meets: &[Meet]) -> Placing<Placement> {
         given_in(pdk, "dac", |given| {
-            super::place(given, rows, gaps, None, &[], meets, &[])
+            super::place(given, rows, gaps, None, &[], meets, &[], &[])
         })
     }
 
@@ -1305,6 +1330,7 @@ mod rows_of_cells {
                         None,
                         &[],
                         &dac_meets(),
+                        &[],
                         &[],
                     )
                 },
@@ -1382,6 +1408,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                     &[],
                 )
             })
@@ -1474,7 +1501,7 @@ mod rows_of_cells {
                 },
                 |given| {
                     let gaps = vec![StatedGap::Nm(0); rows.len() - 1];
-                    super::place(given, rows, &gaps, None, &[], meets, &[])
+                    super::place(given, rows, &gaps, None, &[], meets, &[], &[])
                 },
             )
         };
@@ -1640,6 +1667,7 @@ mod rows_of_cells {
                     None,
                     None,
                     &dac_meets(),
+                    &[],
                 )
             })
             .expect("a meet of one frame's rows placed beside another frame");
@@ -1689,6 +1717,201 @@ mod rows_of_cells {
                 .iter()
                 .any(|p| p.wrong == "vdd is the bulk of no transistor in the rows"),
             "{problems:?}"
+        );
+    }
+
+    /// A row of cells named `name` of `names`, without an axis.
+    fn named_row(name: &str, names: &[&str]) -> Native {
+        match cells_row(names) {
+            Native::Instances(i) => Native::Instances(Instances {
+                name: Value::from(name),
+                ..i
+            }),
+            _ => unreachable!(),
+        }
+    }
+
+    /// A line-up of row `a`'s pins on `net` with row `b`'s, each whole,
+    /// written at the diagram's line 9.
+    fn lined(a: &str, b: &str, net: &str) -> LineUp {
+        let pins = |row: &str| Pins {
+            row: row.to_string(),
+            half: Half::Whole,
+            net: net.to_string(),
+        };
+        LineUp {
+            a: pins(a),
+            b: pins(b),
+            source: Some("cells.stk:9".into()),
+        }
+    }
+
+    /// Twice the middle across of `row`'s contact `name`.
+    fn twice_middle(row: &Row, name: &str) -> i64 {
+        let found = row.contacts.iter().find(|c| c.name == name);
+        let r = found.unwrap_or_else(|| panic!("{name}")).shape.rect;
+        r.x0 + r.x1
+    }
+
+    #[test]
+    fn a_tap_row_spans_a_row_of_cells_lined_up_past_the_others() {
+        // X3, a double 4.5 um wide whose output pin spans it, over X4, a
+        // wide cell 4 um wide whose output pin stands 0.9 to 1.3 um in:
+        // centred, X4 stands within X3's span; lined up by their outputs,
+        // past its right end, and the tap row, a substrate tie in a frame
+        // of no transistors, spans the rows of cells where they stand.
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let rows = [
+                named_row("upper", &["X3"]),
+                named_row("lower", &["X4"]),
+                tap("ground", "vss"),
+            ];
+            let place = |line_ups: &[LineUp]| {
+                given(pdk, |given| {
+                    super::place(given, &rows, &[], None, &[], &[], line_ups, &[])
+                })
+            };
+            let alone = place(&[]).expect("placed");
+            let found = place(&[lined("upper", "lower", "out")]).expect("lined up");
+            let [upper, lower, ground] = found.rows.as_slice() else {
+                panic!("three rows");
+            };
+            assert_eq!(
+                twice_middle(lower, "lower.X4.y"),
+                twice_middle(upper, "upper.X3.y"),
+                "{pdk}"
+            );
+            let across = |r: &Rect| (r.x0, r.x1);
+            assert_eq!(
+                across(&upper.envelope),
+                across(&alone.rows[0].envelope),
+                "{pdk}"
+            );
+            assert!(
+                alone.rows[1].envelope.x1 <= alone.rows[0].envelope.x1,
+                "{pdk}"
+            );
+            assert!(lower.envelope.x1 > upper.envelope.x1, "{pdk}");
+            let rail = ground.rail.as_ref().expect("its rail").shape.rect;
+            for spans in [ground.active, rail] {
+                assert!(
+                    spans.x0 <= upper.envelope.x0.min(lower.envelope.x0)
+                        && lower.envelope.x1 <= spans.x1,
+                    "{pdk} {spans} {}",
+                    lower.envelope
+                );
+            }
+            assert!(ground.active.x1 > alone.rows[2].active.x1, "{pdk}");
+        }
+    }
+
+    #[test]
+    fn a_line_up_places_rows_that_aren_t_neighbours_either_way_up_across_a_free_gap() {
+        // A row between them, no gap pinned, and `b` above `a` or below it:
+        // a meet of the same pins is refused, a line-up places them.
+        let rows = [
+            named_row("upper", &["X3"]),
+            named_row("middle", &["X1"]),
+            named_row("lower", &["X4"]),
+        ];
+        for (a, b) in [("upper", "lower"), ("lower", "upper")] {
+            let found = given("sky130A", |given| {
+                super::place(
+                    given,
+                    &rows,
+                    &[],
+                    None,
+                    &[],
+                    &[],
+                    &[lined(a, b, "out")],
+                    &[],
+                )
+            })
+            .expect("lined up");
+            assert_eq!(
+                twice_middle(&found.rows[0], "upper.X3.y"),
+                twice_middle(&found.rows[2], "lower.X4.y"),
+                "{b} moved"
+            );
+        }
+        let lined = lined("upper", "lower", "out");
+        let meet = Meet {
+            a: lined.a,
+            b: lined.b,
+            source: lined.source,
+        };
+        let found = given("sky130A", |given| {
+            super::place(given, &rows, &[], None, &[], &[meet], &[], &[])
+        });
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("a meet of rows that aren't neighbours is refused: {found:?}");
+        };
+        assert!(words.contains("aren't neighbours"), "{words}");
+    }
+
+    #[test]
+    fn a_line_up_places_a_row_within_one_frame_of_several_and_not_across_two() {
+        // As in one frame, beside a frame of a tap and a transistor.
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let cells = || vec![named_row("upper", &["X3"]), named_row("lower", &["X4"])];
+            let line_ups = [lined("upper", "lower", "out")];
+            let alone = given(pdk, |given| {
+                super::place(given, &cells(), &[], None, &[], &[], &line_ups, &[])
+            })
+            .expect("one frame");
+            let found = beside_lined(
+                pdk,
+                "top",
+                &[
+                    frame("cells", cells()),
+                    frame(
+                        "beside",
+                        vec![tap("ground", "vss"), mos("nmos", "MN", "up")],
+                    ),
+                ],
+                &[],
+                &line_ups,
+            )
+            .expect("a line-up of one frame's rows placed beside another frame");
+            let at = |placed: &Placement| -> Vec<(String, i64)> {
+                (placed.rows.iter())
+                    .flat_map(|r| r.placements.iter())
+                    .filter(|p| p.name != "MN")
+                    .map(|p| (p.name.clone(), p.transform.x))
+                    .collect()
+            };
+            assert_eq!(at(&found), at(&alone), "{pdk}");
+            assert_eq!(found.frames[0].offset, 0, "{pdk}");
+            let [upper, lower] = &found.rows[..2] else {
+                panic!("the frame of cells' rows first");
+            };
+            assert_eq!(
+                twice_middle(lower, "lower.X4.y"),
+                twice_middle(upper, "upper.X3.y"),
+                "{pdk}"
+            );
+        }
+        // Rows of two frames, which stand beside each other by their gaps
+        // and their alignment.
+        let found = beside_lined(
+            "sky130A",
+            "top",
+            &[
+                frame("upper", vec![named_row("upper", &["X3"])]),
+                frame("lower", vec![named_row("lower", &["X4"])]),
+            ],
+            &[],
+            &[lined("upper", "lower", "out")],
+        );
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("a line-up across frames is refused: {found:?}");
+        };
+        assert_eq!(
+            words,
+            "cells.stk:9: line_up(contact_set(upper, \"out\"), contact_set(lower, \"out\")): it \
+             lines up row 'upper' of frame 'upper' with row 'lower' of frame 'lower', but a \
+             line_up places a row of cells within its frame: frames side by side stand beside \
+             each other by their gaps and their alignment; place both rows in one frame"
         );
     }
 
@@ -1759,6 +1982,7 @@ mod rows_of_cells {
                         None,
                         None,
                         &[],
+                        &[],
                     )
                 },
             )
@@ -1810,6 +2034,7 @@ mod rows_of_cells {
                     None,
                     None,
                     &[],
+                    &[],
                 )
             },
         )
@@ -1843,6 +2068,7 @@ mod rows_of_cells {
                     None,
                     None,
                     &[],
+                    &[],
                 )
             },
         ));
@@ -1870,6 +2096,7 @@ mod rows_of_cells {
                     None,
                     None,
                     &[],
+                    &[],
                 )
             },
         ));
@@ -1895,6 +2122,7 @@ mod rows_of_cells {
                     &[],
                     None,
                     None,
+                    &[],
                     &[],
                 )
             },
@@ -1923,6 +2151,7 @@ mod rows_of_cells {
                     None,
                     None,
                     &[],
+                    &[],
                 )
             },
         ));
@@ -1950,6 +2179,7 @@ mod rows_of_cells {
                     &[],
                     None,
                     None,
+                    &[],
                     &[],
                 )
             },
@@ -2023,6 +2253,7 @@ mod rows_of_cells {
                     &[],
                     &dac_meets(),
                     &[],
+                    &[],
                 )
             },
         );
@@ -2061,6 +2292,7 @@ mod rows_of_cells {
                     &[],
                     &dac_meets(),
                     &[],
+                    &[],
                 )
             },
         );
@@ -2080,6 +2312,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                     &[],
                 )
             }) {
@@ -2159,6 +2392,7 @@ mod rows_of_cells {
                     &[],
                     &dac_meets(),
                     &[],
+                    &[],
                 )
             },
         );
@@ -2236,6 +2470,7 @@ mod rows_of_cells {
                     &[],
                     &dac_meets(),
                     &[],
+                    &[],
                 )
             },
         );
@@ -2284,6 +2519,7 @@ mod rows_of_cells {
                     None,
                     &[],
                     &dac_meets(),
+                    &[],
                     &[],
                 )
             },
@@ -2386,7 +2622,7 @@ mod rows_of_a_diode {
             fill_groups: &[],
             units: &BTreeMap::new(),
         };
-        super::place(&given, rows, &[], None, &[], &[], &[])
+        super::place(&given, rows, &[], None, &[], &[], &[], &[])
     }
 
     use pdk_rust_proto::ledare::{Pdk, diode_class};
@@ -4525,7 +4761,7 @@ mod resistor_row_images {
             fill_groups: &[],
             units: &BTreeMap::new(),
         };
-        super::place(&given, rows, &[], None, &[], &[], images)
+        super::place(&given, rows, &[], None, &[], &[], &[], images)
     }
 
     #[test]
@@ -5134,7 +5370,7 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         ),
         tap("vss", "vss"),
     ];
-    place(&given, &flared_rows, &[], None, &[], &[], &[])
+    place(&given, &flared_rows, &[], None, &[], &[], &[], &[])
         .expect("220 nm and 300 nm flare cleanly on gf180mcuD");
 
     // Single frame: two transistor rows, multiple below-min-diff widths
@@ -5153,7 +5389,7 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         mos("tail", &["MN3"], None, "down", None),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &single_rows, &[], None, &[], &[], &[]).unwrap_err();
+    let err = place(&given, &single_rows, &[], None, &[], &[], &[], &[]).unwrap_err();
     assert_eq!(
         err,
         Failure::Problems {
@@ -5196,6 +5432,7 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         &[],
         None,
         None,
+        &[],
         &[],
     )
     .unwrap_err();
@@ -5244,6 +5481,7 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         None,
         None,
         &[],
+        &[],
     )
     .unwrap_err();
     let Failure::Problems {
@@ -5277,7 +5515,7 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         })),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &impossible_join, &[], None, &[], &[], &[]).unwrap_err();
+    let err = place(&given, &impossible_join, &[], None, &[], &[], &[], &[]).unwrap_err();
     let Failure::Error(Error::Rows(words)) = err else {
         panic!("expected planning refusal for impossible join, got {err:?}");
     };
@@ -5292,7 +5530,8 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         tap("vdd", "vdd"),
         mos("pmos_ok", &["MP2"], None, "up", Some("ok.stk:5")),
     ];
-    place(&given, &ok_rows, &[], None, &[], &[], &[]).expect("360 nm fits contacts on gf180mcuD");
+    place(&given, &ok_rows, &[], None, &[], &[], &[], &[])
+        .expect("360 nm fits contacts on gf180mcuD");
 }
 
 /// A butted row flares narrow fingers (220–415 nm on gf180mcuD) to the
@@ -5416,7 +5655,7 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    place(&given, &outer_and_middle, &[], None, &[], &[], &[])
+    place(&given, &outer_and_middle, &[], None, &[], &[], &[], &[])
         .expect("400 nm and 350 nm butted outer runs flare cleanly");
 
     // Mirrored butted row: 400 nm outer runs flare cleanly alongside 360 nm inner runs.
@@ -5433,7 +5672,7 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    place(&given, &mirrored_butted, &[], None, &[], &[], &[])
+    place(&given, &mirrored_butted, &[], None, &[], &[], &[], &[])
         .expect("mirrored 400 nm butted outer runs flare cleanly");
 
     // Repeated narrow device at 220 nm flares cleanly in both runs.
@@ -5450,7 +5689,7 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    place(&given, &rep_220, &[], None, &[], &[], &[])
+    place(&given, &rep_220, &[], None, &[], &[], &[], &[])
         .expect("220 nm repeated device in butted row flares cleanly");
 
     // 220 nm flared row with dummies=1, butted=true, and sd="down" places cleanly.
@@ -5467,7 +5706,7 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    place(&given, &dummied_220, &[], None, &[], &[], &[])
+    place(&given, &dummied_220, &[], None, &[], &[], &[], &[])
         .expect("220 nm dummied butted sd=down row flares cleanly");
 
     // Repeated below-min-diff device keeps declaration order (MBAD1 listed
@@ -5485,7 +5724,7 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &order_row, &[], None, &[], &[], &[]).unwrap_err();
+    let err = place(&given, &order_row, &[], None, &[], &[], &[], &[]).unwrap_err();
     assert_eq!(
         err,
         Failure::Problems {
@@ -5514,7 +5753,7 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         })),
         tap("vss", "vss"),
     ];
-    let err = place(&given, &no_bulk_end, &[], None, &[], &[], &[]).unwrap_err();
+    let err = place(&given, &no_bulk_end, &[], None, &[], &[], &[], &[]).unwrap_err();
     let Failure::Error(Error::Rows(words)) = err else {
         panic!("expected butted outer-end refusal, got {err:?}");
     };
@@ -5637,7 +5876,7 @@ fn forbidden_nested_guard_ring_precedes_narrow_finger_advice() {
         ring_tap("inner_bot", "vss", "inner", ""),
         ring_tap("outer_bot", "vdd", "outer", "inner"),
     ];
-    let err = place(&given, &rows, &[], None, &[], &[], &[]).unwrap_err();
+    let err = place(&given, &rows, &[], None, &[], &[], &[], &[]).unwrap_err();
     let Failure::Error(Error::Rows(words)) = err else {
         panic!("expected nwell.6 nested guard-ring refusal, got {err:?}");
     };
@@ -5769,7 +6008,7 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             tie.clone(),
             mos_row("lower", &["L2", "M2", "R2"], &[".", "."], "down"),
         ];
-        place(&given, &valid, &[], None, &[], &[], &pair_img)
+        place(&given, &valid, &[], None, &[], &[], &[], &pair_img)
             .unwrap_or_else(|e| panic!("{pdk}: valid transistor images refused: {e:?}"));
 
         // 1b. Equivalent diffusion syntax (`L1 . M1 . R1` over `L2 M2 R2`):
@@ -5780,7 +6019,7 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             tie.clone(),
             mos_row("lower", &["L2", "M2", "R2"], &["", ""], "down"),
         ];
-        place(&given, &equiv_sharing, &[], None, &[], &[], &pair_img)
+        place(&given, &equiv_sharing, &[], None, &[], &[], &[], &pair_img)
             .unwrap_or_else(|e| panic!("{pdk}: equivalent diffusion images refused: {e:?}"));
 
         // 2. Refusal: different diffusion sharing (`L1 . M1 . R1` vs `L2 / M2 / R2`).
@@ -5789,7 +6028,7 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             tie.clone(),
             mos_row("lower", &["L2", "M2", "R2"], &["/", "/"], "down"),
         ];
-        let err = place(&given, &diff_sharing, &[], None, &[], &[], &pair_img).unwrap_err();
+        let err = place(&given, &diff_sharing, &[], None, &[], &[], &[], &pair_img).unwrap_err();
         assert!(
             format!("{err:?}").contains("not as drawn on")
                 && format!("{err:?}").contains("turned top to bottom aren't"),
@@ -5802,7 +6041,7 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             tie.clone(),
             mos_row("lower", &["M2"], &[], "up"),
         ];
-        let err = place(&given, &same_sd, &[], None, &[], &[], &pair_img).unwrap_err();
+        let err = place(&given, &same_sd, &[], None, &[], &[], &[], &pair_img).unwrap_err();
         assert!(
             format!("{err:?}").contains("where their `sd` sides are opposite"),
             "{pdk}: {err:?}"
@@ -5814,7 +6053,7 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             tie.clone(),
             mos_row("lower", &["L2W", "M2"], &["."], "down"),
         ];
-        let err = place(&given, &diff_fingers, &[], None, &[], &[], &pair_img).unwrap_err();
+        let err = place(&given, &diff_fingers, &[], None, &[], &[], &[], &pair_img).unwrap_err();
         assert!(
             format!("{err:?}").contains("not as drawn on")
                 && format!("{err:?}").contains("turned top to bottom aren't"),
@@ -5832,7 +6071,7 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             mos_row("lower", &["MP2"], &[], "down"),
             vdd_tap,
         ];
-        let err = place(&given, &diff_kind, &[], None, &[], &[], &pair_img).unwrap_err();
+        let err = place(&given, &diff_kind, &[], None, &[], &[], &[], &pair_img).unwrap_err();
         assert!(
             format!("{err:?}").contains("so their rows can't be images"),
             "{pdk}: {err:?}"
@@ -5845,6 +6084,7 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
             &self_pair,
             &[],
             None,
+            &[],
             &[],
             &[],
             &[RowImage {
@@ -5964,6 +6204,7 @@ fn flared_row_in_guard_ring_near_tap_distance_limit_uses_flared_active_height() 
         &[],
         &[],
         &[],
+        &[],
     )
     .expect("flared 220 nm row inside guard ring near tap-distance limit places cleanly");
     let nmos_row = placed
@@ -6003,6 +6244,7 @@ fn flared_row_in_guard_ring_near_tap_distance_limit_uses_flared_active_height() 
         &[],
         &[],
         &[],
+        &[],
     )
     .expect("baseline placement");
     let base_nmos = baseline.rows.iter().find(|r| r.name == "nmos").unwrap();
@@ -6022,6 +6264,7 @@ fn flared_row_in_guard_ring_near_tap_distance_limit_uses_flared_active_height() 
         &single_tap,
         &[StatedGap::Nm(over_limit_gap)],
         None,
+        &[],
         &[],
         &[],
         &[],
@@ -6142,8 +6385,17 @@ fn native_place_reads_mos_classes_with_no_hardcoded_core_name() {
         units: &empty_units,
         script: false,
     };
-    let placed = place(&given, &rows, &[StatedGap::AtLeast(0)], None, &[], &[], &[])
-        .expect("descriptor with unmarked class 'thin' draws it");
+    let placed = place(
+        &given,
+        &rows,
+        &[StatedGap::AtLeast(0)],
+        None,
+        &[],
+        &[],
+        &[],
+        &[],
+    )
+    .expect("descriptor with unmarked class 'thin' draws it");
     assert_eq!(placed.rows.len(), 2);
 
     // 2. Descriptor with no mos_classes entry draws none (even "core").
@@ -6161,6 +6413,7 @@ fn native_place_reads_mos_classes_with_no_hardcoded_core_name() {
         &core_rows,
         &[StatedGap::AtLeast(0)],
         None,
+        &[],
         &[],
         &[],
         &[],

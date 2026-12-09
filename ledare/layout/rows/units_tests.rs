@@ -206,7 +206,7 @@ fn placed_among(
         fill_groups,
         units,
     };
-    native::place(&given, rows, &[], None, &[], &[], images)
+    native::place(&given, rows, &[], None, &[], &[], &[], images)
 }
 
 /// The words of a placement's refusal.
@@ -720,6 +720,7 @@ fn frames_owning(
         &[],
         None,
         None,
+        &[],
         &[],
     )
 }
