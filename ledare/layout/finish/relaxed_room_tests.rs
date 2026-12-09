@@ -2516,4 +2516,63 @@ fn wide_stub_breaks_is_order_independent_mirror_invariant_and_scales() {
             "bridged pair_wide_stub (b, a) reflect={reflect}"
         );
     }
+
+    // 9. Distant pairs in `pair_strips_wide_stub` return before scanning
+    //    `member_xs` even when many wide plates share their x-span.
+    let mut stacked_plates: Vec<Kept> = Vec::with_capacity(200);
+    for k in 0..200 {
+        let y0 = k * 20_000;
+        stacked_plates.push(s("m5", 0, y0, 12_000, y0 + 12_000, "p"));
+    }
+    let stacked_room = wide_room(r(-5_000, -5_000, 20_000, 4_100_000), stacked_plates);
+    let empty_near = Near::new();
+    // Warm up the lazy index once so the check below measures per-pair work.
+    assert_eq!(
+        pair_strips_wide_stub(
+            &gf,
+            &stacked_room,
+            Metal {
+                layer: "m5",
+                rect: r(1_000, 0, 1_440, 2_000),
+                net: "p",
+            },
+            &[r(1_440, 0, 1_485, 2_000)],
+            Metal {
+                layer: "m5",
+                rect: r(1_000, 10_000, 1_440, 12_000),
+                net: "p",
+            },
+            &[r(1_440, 10_000, 1_485, 12_000)],
+            &empty_near,
+        ),
+        Ok(false)
+    );
+    WIDE_MEMBER_CHECKS.with(|c| c.set(0));
+    WIDE_REACH_STEPS.with(|c| c.set(0));
+    for k in 0..50 {
+        let ya = k * 20_000;
+        let yb = (k + 1) * 20_000;
+        assert_eq!(
+            pair_strips_wide_stub(
+                &gf,
+                &stacked_room,
+                Metal {
+                    layer: "m5",
+                    rect: r(1_000, ya, 1_440, ya + 2_000),
+                    net: "p",
+                },
+                &[r(1_440, ya, 1_485, ya + 2_000)],
+                Metal {
+                    layer: "m5",
+                    rect: r(1_000, yb, 1_440, yb + 2_000),
+                    net: "p",
+                },
+                &[r(1_440, yb, 1_485, yb + 2_000)],
+                &empty_near,
+            ),
+            Ok(false)
+        );
+    }
+    assert_eq!(WIDE_MEMBER_CHECKS.with(|c| c.get()), 0);
+    assert_eq!(WIDE_REACH_STEPS.with(|c| c.get()), 0);
 }

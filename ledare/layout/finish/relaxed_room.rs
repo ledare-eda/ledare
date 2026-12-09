@@ -136,9 +136,11 @@ thread_local! {
     pub(crate) static REACHES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static REACHES_GROWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static METAL_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// Shapes popped by `zones_reached_by` on this thread, which tests count
-    /// to guard against repeatedly traversing disconnected same-net pieces.
+    /// Shapes popped by `zones_reached_by` and `member_xs` callbacks visited
+    /// by `is_zone_member` on this thread, which tests count to guard against
+    /// repeated disconnected traversals and distant pair scans.
     pub(crate) static WIDE_REACH_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static WIDE_MEMBER_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Counts a reading of `counter` (`REACHES_READ`, `REACHES_GROWN`,
@@ -2174,6 +2176,18 @@ pub fn pair_strips_wide_stub(
     let Some(layer_wide) = room.wide_metal.layers(tech)?.get(line_a.layer) else {
         return Ok(false);
     };
+    // Conservative O(1) bounds check before building seeds or scanning wide
+    // zones: `seeds_a ⊆ {line_a.rect} ∪ strips_a`, so distant pairs never
+    // touch `member_xs` or `near`.
+    let most = layer_wide.most_space.unsigned_abs();
+    let outer_a = Rect::bounding(std::iter::once(line_a.rect).chain(strips_a.iter().copied()))
+        .expect("strips_a is non-empty");
+    let outer_b = Rect::bounding(std::iter::once(line_b.rect).chain(strips_b.iter().copied()))
+        .expect("strips_b is non-empty");
+    let (dx, dy) = offsets(&outer_a, &outer_b);
+    if dx >= most || dy >= most {
+        return Ok(false);
+    }
     let build_seeds = |line: Metal<'_>, strips: &[Rect]| -> Vec<Rect> {
         let mut seeds: Vec<Rect> = strips.to_vec();
         if !line.net.is_empty()
@@ -2203,7 +2217,6 @@ pub fn pair_strips_wide_stub(
         return Ok(false);
     };
     let (dx, dy) = offsets(&bbox_a, &bbox_b);
-    let most = layer_wide.most_space.unsigned_abs();
     if dx >= most || dy >= most {
         return Ok(false);
     }
@@ -2309,6 +2322,8 @@ fn is_zone_member(layer_wide: &LayerWide, net: &str, rect: &Rect) -> bool {
     layer_wide
         .member_xs
         .within(i128::from(rect.x0) - 1, i128::from(rect.x1) + 1, |k| {
+            #[cfg(test)]
+            count(&WIDE_MEMBER_CHECKS);
             if !member {
                 let zone = &layer_wide.zones[k];
                 if zone.net() == net && zone.has_member(rect) {
