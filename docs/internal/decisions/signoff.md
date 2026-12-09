@@ -2255,8 +2255,9 @@ proposals/done/mosfet_classes.md).** `mos_markers::problems` (the step
 2. diffusion, taps or poly that crosses a band's edge (DV.7, PL.9);
 3. an n-well that crosses a band's edge, which no rule of the deck names but
    which is the band's to some of its rules and not to others (below);
-4. a shape outside a band nearer it than `Tech::marker_space` for its layer, the
-   bands of one marker that don't touch among them;
+4. a non-marker shape outside a band nearer it than `Tech::marker_space` for its
+   layer, checked independently against each disjoint band component of the
+   marker that the shape does not touch;
 5. two marker layers that no `mos_classes` entry names together nearer than
    their space, whatever they cover;
 6. a gate, poly over diffusion, under a set of markers that is no entry's;
@@ -2269,23 +2270,25 @@ membership: `finish` sees flat shapes and no class or run, so a contributor
 moved wholly beyond a band's outside space reads as core geometry. That each
 contributor stays inside its band is the placement's check and the lowering's
 bounds (rows.md, "A marker's band reaches past each of its run's contributors
-..."). Nor can it tell two bands of one run from two of two runs where an entry
-names both layers, which the placement and the seam table hold and the deck
-checks where it has a rule (DV.2). gf180mcuD's thick-oxide and mixed frames,
-each broken by moving or cutting its band, are refused by this check and by the
-foundry's deck under the same rule (ledare/tests/thick_oxide_test's and
-mixed_frame_test's `agreement_test`). *Rejected:* leaving the markers to the
-decks alone (a broken band found only in DRC, in the deck's words and not the
-layout's).
+..."). Nor does `finish` check spacing between two bands of one marker layer or
+tell two bands of one run from two of two runs where an entry names both layers;
+placement, the seam table and the foundry deck (DV.2) hold those. gf180mcuD's
+thick-oxide and mixed frames, each broken by moving or cutting its band, are
+refused by this check and by the foundry's deck under the same rule
+(ledare/tests/thick_oxide_test's and mixed_frame_test's `agreement_test`).
+*Rejected:* leaving the markers to the decks alone (a broken band found only in
+DRC, in the deck's words and not the layout's).
 
 **`finish`'s check of an n-well across a MOSFET marker's band decides it band by
 band: a marker with `own_wells` refuses every such well, and one without refuses
 only a well that holds nothing that the band covers, where it gives a space to
 n-wells (proposals/done/mosfet_classes.md, "Step 6 design").**
-`mos_markers::problems`' third check takes each connected component of a
-marker's bands that a connected n-well touches and isn't covered by. Under a
-marker with `own_wells` the well is refused there, as before; bands of one such
-marker are disjoint, so the two readings agree. Under one without, a well that
+`mos_markers::problems`' third check handles the two kinds of markers
+differently: under a marker with `own_wells`, it checks whether the union of the
+marker's bands covers each connected n-well that touches them (equivalent to
+checking per band, since bands of one marker are disjoint) and refuses any well
+that crosses an edge; under a marker without `own_wells` that gives a space to
+n-wells, it checks each connected band component independently: a well that
 covers diffusion or taps under that component, whole, crosses it legitimately,
 shared with rows outside the band's run, and passes there; one that covers none
 of them, though it may clip one, is refused, "nwell ... crosses MOSFET marker m
@@ -2295,9 +2298,9 @@ across its bands concerns it. Every well across a band is still recorded against
 the bands that it touches, so that the check of outside spaces excuses it from
 those alone. The descriptor requires a marker's space to n-wells only with
 `own_wells` (pdks_and_tools.md, "A MOSFET marker gives a space outside it to
-n-wells only where ..."). *Rejected:* asking whether the union of a marker's
-bands covers the well (a well that holds one run's diffusion under one band and
-clips another band, holding nothing there, would pass).
+n-wells only where ..."). *Rejected:* checking coverage by the union of a
+non-`own_wells` marker's bands (a well that holds one run's diffusion under one
+band and clips another band, holding nothing there, would pass).
 
 ## Post-layout specs
 

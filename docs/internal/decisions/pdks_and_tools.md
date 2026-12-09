@@ -225,31 +225,33 @@ lowering reads, and refuses:
 - a marker's least space of 0, and a missing outside space to diffusion, taps or
   poly (and to n-wells, with `own_wells`: below);
 - any figure that no reader holds under a view. A marker may change the widths
-  and spaces of diffusion, taps and poly, poly's space to diffusion and taps and
-  its extension past diffusion, n-wells' space and their enclosure of diffusion
-  and taps, and the length of a region without a contact. It may change nothing
-  of a metal, a cut, an implant or an n-well's width.
+  and spaces of diffusion, taps and poly (and the space between diffusion and
+  taps), poly's space to diffusion and taps and its extension past diffusion,
+  n-wells' space and their enclosure of and space to diffusion and taps, and the
+  length of a region without a contact. It may change nothing of a metal, a cut,
+  an implant or an n-well's width.
 
-Two tests hold the figures. `//ledare/layout:mos_markers_ledger_test` holds each
-marker's figures to the DRC package's ledger both ways: each is the ledger's
-figure in the marker's column and no less than the base's, and each ledger rule
-whose 6 V figure differs is in exactly one list (in the marker, held elsewhere
-with what holds it, or met by no frame).
-`//ledare/layout:marker_figures_inventory_test` lists, per PDK, the modules that
-read a figure that some marker changes, each with the view it takes, and fails
-on a new reader. The rows' refusal and the ledger's `drawable_classes` read one
-predicate (`tech::draws_mos_class_entry`): every class with an entry.
-*Rejected:* the class as an argument of each of the roughly 150 rule lookups (a
-wrong or default class reads a legal but wrong figure); a second `LayoutRules`
-per class (it repeats the metals, the cuts and every single-column rule, which
-then drift); the column from geometry everywhere, as the decks read it (the rows
-choose their pitches before any marker is drawn); `core` left implicit (it keeps
-a class's name in the rows' and the ledger's code); a class's figures on its
-entry with a marker per class (a 5 V class would repeat the 6 V figures, and
-`finish` can't tell a class from flat shapes); a marker's outside spaces as pair
-rules of `LayoutRules.rules` (a pair rule holds between a band and its own
-contents); admitting a class as soon as its entry exists (it would be drawn
-without its marker, as the wrong device).
+Two tests hold the figures. `//ledare/layout:mos_markers_ledger_test` holds
+gf180mcuD's `dualgate` marker to the DRC package's covered voltage tables both
+ways: each cited figure is the ledger's 5 V/6 V figure and no less than the
+base's (Ledare's uncited outside spaces to poly and n-wells sit outside that
+column comparison), and each covered ledger rule whose 6 V figure differs is in
+exactly one list (in the marker, held elsewhere with what holds it, or met by no
+frame). `//ledare/layout:marker_figures_inventory_test` lists, per PDK, the
+modules that read a figure that some marker changes, each with the view it
+takes, and fails on a new reader. The rows' refusal and the ledger's
+`drawable_classes` read one predicate (`tech::draws_mos_class_entry`): every
+class with an entry. *Rejected:* the class as an argument of each of the roughly
+150 rule lookups (a wrong or default class reads a legal but wrong figure); a
+second `LayoutRules` per class (it repeats the metals, the cuts and every
+single-column rule, which then drift); the column from geometry everywhere, as
+the decks read it (the rows choose their pitches before any marker is drawn);
+`core` left implicit (it keeps a class's name in the rows' and the ledger's
+code); a class's figures on its entry with a marker per class (a 5 V class would
+repeat the 6 V figures, and `finish` can't tell a class from flat shapes); a
+marker's outside spaces as pair rules of `LayoutRules.rules` (a pair rule holds
+between a band and its own contents); admitting a class as soon as its entry
+exists (it would be drawn without its marker, as the wrong device).
 
 **gf180mcuD draws Dualgate (55/0) as the marker of its `thick_oxide` class, at
 the design manual's 5 V/6 V figures, and the rules index answers each rule that
@@ -3989,8 +3991,8 @@ deliberate type error checks that the tag works.
   core PMOS threshold, 1.04 V at fs and -40 °C, keeps the outputs of the
   preamplifier's diode-connected loads below the StrongARM's input range there,
   whatever their size, so the preamplifier has no SKY130 parameters. Its
-  low-threshold PMOS waits on sky130A's descriptor data alone: a device class,
-  an `lvtn` marker without `own_wells`, which shares core's wells, and its
-  entry. It also waits on lvtn.10's reader, a rule between a band and the n-well
-  that holds it, which the marker format doesn't describe ("A MOSFET marker
-  gives a space outside it to n-wells only where ...", above).
+  low-threshold PMOS waits on two things: sky130A's descriptor data (a device
+  class, an `lvtn` marker without `own_wells`, which shares core's wells, and
+  its entry) and a reader for lvtn.10, a rule between a band and the n-well that
+  holds it, which the marker format doesn't describe ("A MOSFET marker gives a
+  space outside it to n-wells only where ...", above).

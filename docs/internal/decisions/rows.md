@@ -1751,35 +1751,40 @@ keeping `"core"` implicit in rows code and the ledger; the 6 V figures for every
 device on gf180mcuD (area in every core block, and every golden).
 
 **A marker's band reaches past each of its run's contributors by the marker's
-enclosures and by what `finish` may add, each of its edges is set by one outer
-row, and bounds between rows hold every contributor inside it wherever the
-lowering places the rows (step 3 of proposals/done/mosfet_classes.md).** Native
-placement assembles one rectangle of each marker over a run after the frame's
-wells, implants and rings (`native`'s `assemble_marker_bands`). Its contributors
-are the run's shapes on the layers that its marker stands over, whether or not
-the marker changes a figure of theirs:
+enclosures and by what `finish` may add, its top and bottom edges are each set
+by one outer row, and bounds between rows hold every contributor inside it
+wherever the lowering places the rows (step 3 of
+proposals/done/mosfet_classes.md).** Native placement assembles one rectangle of
+each marker over a run after the frame's wells, implants and rings
+(`native::assemble_marker_bands` for a single-class frame; `native::mixed_bands`
+for runs in a mixed frame). Its contributors are the run's shapes on the layers
+that its marker stands over, whether or not the marker changes a figure of
+theirs:
 
-- diffusion, with butted taps, and taps, by the diffusion enclosure (DV.6's 0.24
-  um);
+- diffusion, with butted taps, and taps, a guard ring's tap columns and ring
+  taps among them, by the diffusion enclosure (DV.6's 0.24 um);
 - poly by the poly enclosure (DV.8's 0.4 um) and, up and down, by the end cap's
   growth that G13 may add beyond PL.4's least;
-- the wells as drawn, a guard ring's columns and a ring's taps, by nothing more.
+- the wells as drawn, a ring around a ring's n-well annulus among them, by
+  nothing more.
 
 The implants aren't contributors, as an implant's recorded edge can stand at the
-midpoint between two rows. Across, the band reaches past every contributor. Up
-and down, each edge is its outer row's place and a constant, so that the
-placement after a solve draws the same band. The band is widened to its marker's
-least width about the rows, rounded outward to the grid, and sized up and down
-so that it spans that width with its outer rows at their least distance. A
-contributor that follows another row is held inside the band by a bound between
-the two rows. Placement checks each bound and refuses a frame that breaks one,
-naming the row and the shape. It raises no row. The lowering holds each bound as
-a constraint (routing.md, "A band's contributors are held inside it by the
-lowering, ..."). On gf180mcuD's thick-oxide fixtures every bound held with room:
-at least 605 nm in a plain frame and one with a guard ring (`vss` to `nmos`,
-`pmos` to `vdd`), and at least 2,320 nm in a ring around a ring, whose n-well
-annulus a `Setter::Second` grows. So no raise was added to the stacking. Two
-bands over one run overlap by construction. Two bands of different runs keep the
+midpoint between two rows. Across, the band spans all of its run's contributors
+(plus horizontal enclosures). Up and down, each edge is its run's outer row's
+place and a constant, so that the placement after a solve draws the same band.
+The band is widened to its marker's least width about its contributors, rounded
+outward to the grid, and sized up and down so that it spans that width with its
+outer rows at their least distance. A contributor that follows another row is
+held inside the band by a bound between the two rows. Placement checks each
+bound and refuses a frame that breaks one, naming the row and the shape. It
+raises no row. The lowering holds each bound as a constraint (routing.md, "A
+band's contributors are held inside it by the lowering, ..."). On gf180mcuD's
+thick-oxide fixtures every bound held with room: at least 605 nm in a plain
+frame and one with a guard ring (`vss` to `nmos`, `pmos` to `vdd`), and at least
+2,320 nm in a ring around a ring, whose n-well annulus a `Setter::Second` grows.
+So no raise was added to the stacking. Two bands whose runs share a row
+(coincident, nested or overlapping runs of different markers, as `{A}` beside
+`{A, B}`) overlap by construction. Two bands of runs that share no row keep the
 marker layer's own space (DV.2) or two marker layers' (`Tech::marker_space`). A
 frame with a class with markers holds transistor and tap rows alone: a passive
 row or a row of cells there is refused, and a child draws its own bands.

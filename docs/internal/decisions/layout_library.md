@@ -1456,13 +1456,14 @@ gate's continuation. A strip under no band is checked as before. Against a shape
 under a neighbouring band a strip keeps the larger of the two views' poly space,
 and the marker's space to poly from the band's edge. Inside a band no pass grows
 a shape within the marker's enclosure of its edge, and outside one none within
-the marker's space to its layer, so a core cap that G13 lengthens stops 0.24 um
-from a Dualgate band. The band reserves the cap's growth beyond PL.4's least
-(rows.md, "A marker's band reaches past each of its run's contributors ...").
-*Rejected:* the strip against the raw diffusion pieces (a wider finger's cap at
-a step would be refused for the narrow piece beneath it, which the deck, on the
-merged shapes, passes); one view under the union of two shapes' markers (it can
-ask less than one shape's own view).
+the marker's space to its layer, so a core cap that G13 lengthens keeps at least
+0.24 um from a Dualgate band (a candidate that would violate that clearance is
+declined, along with its whole mirror group when mirrored). The band reserves
+the cap's growth beyond PL.4's least (rows.md, "A marker's band reaches past
+each of its run's contributors ..."). *Rejected:* the strip against the raw
+diffusion pieces (a wider finger's cap at a step would be refused for the narrow
+piece beneath it, which the deck, on the merged shapes, passes); one view under
+the union of two shapes' markers (it can ask less than one shape's own view).
 
 **The layout draws two nets' metal at Ledare's relaxed space, beyond the PDK's
 least, by default on a PDK that gives the figure, and at the least only where a

@@ -32,9 +32,12 @@ as they stood then.
   annulus), so no raise was added to the stacking.
 - **Step 4, gf180mcuD's thick oxide** (#376, `2c5e1dd13`): Dualgate, its marker
   and `thick_oxide`'s entry, the ledger's 116 answers that rested on Dualgate,
-  and fixtures through three DRC decks, both LVS, extraction and fill, 300 nm
-  flared fingers among them (`flared_source_drain` set for `thick_oxide`). The
-  risk of [Magic's extraction of Dualgate](#risks) did not occur: Magic extracts
+  16 thick-oxide block fixtures through three DRC decks, Magic/Netgen LVS,
+  extraction and fill (300 nm flared fingers among them, `flared_source_drain`
+  set for `thick_oxide`), and device-recognition fixtures through both KLayout
+  foundry LVS and Magic/Netgen LVS (thick-oxide inverters, 300 nm flared
+  inverters and banded controls). The risk of
+  [Magic's extraction of Dualgate](#risks) did not occur: Magic extracts
   `nfet_06v0` and `pfet_06v0` under Dualgate with no patch of its technology
   file. The fixtures found the sign-off's redrawing of rows at the base rules,
   now at each class's view (`signoff/cells/sources.rs`). A thick-oxide frame
@@ -49,11 +52,13 @@ as they stood then.
   stress estimate each hold the class's own figure, the narrow poly one figure
   for both.
 - **Step 6, runs of classes within a frame** (#385, `89506067c`): nine mixed
-  gf180mcuD frames pass the three decks, both LVS and extraction, and four
-  broken ones are refused. The specimen in one frame is 5.52 by 17.38 um, 95.8
-  um², against the two frames' 6.50 by 10.90 um, 70.9 um², its `vss` taps 0.34
-  um further from the thick NMOS's poly than the rows' rules ask. No existing
-  block's simulation, DRC, fill, extraction or LVS reran.
+  gf180mcuD frames pass the three DRC decks, Magic/Netgen LVS and extraction,
+  and four broken ones are refused (three by `finish` and the foundry DRC deck,
+  and Dualgate grown over a core gate by Magic/Netgen LVS). The specimen in one
+  frame is 5.52 by 17.38 um, 95.8 um², against the two frames' 6.50 by 10.90 um,
+  70.9 um², its `vss` taps 0.34 um further from the thick NMOS's poly than the
+  rows' rules ask. No existing block's simulation, DRC, fill, extraction or LVS
+  reran.
 
 Proposed on 2026-12-06. It comes from a downstream project's feature request (an
 ADC whose sampler's bootstrapped switch wanted gf180mcuD's 6 V devices and found
@@ -2228,7 +2233,7 @@ passive row's:
   // a passive row's, beyond its neighbours; and, in a frame whose rows stand
   // under two sets of MOSFET markers or more, a band's space from a shape or
   // a band outside its run, a well span's enclosure of a row in it, and two
-  // wells' space (proposals/mosfet_classes.md, "Step 6 design"). Each row
+  // wells' space (proposals/done/mosfet_classes.md, "Step 6 design"). Each row
   // `upper`'s offset at least `least` nm above row `lower`'s, two rows of
   // one frame that aren't neighbours, which the lowering keeps beside the
   // leasts; and, where any is given, a free gap between a bound's two rows
@@ -2267,7 +2272,7 @@ message Row {
   // The MOSFET markers over the row, sorted, where its frame's transistor
   // rows are of two classes or more and `Frame.device_class` is empty:
   // its class's for a row of transistors, those that its neighbours give
-  // a tap row (proposals/mosfet_classes.md, "Step 6 design"). Empty for a
+  // a tap row (proposals/done/mosfet_classes.md, "Step 6 design"). Empty for a
   // row under none, and in every other frame, whose rows stand under its
   // class's markers.
   repeated string markers = 9;
@@ -2291,7 +2296,7 @@ message Rows {
   // Of each shape that no row owns and whose figures some MOSFET marker may
   // change, in a frame whose rows stand under two sets of markers or more:
   // the rows whose views it is read by, each figure the largest of theirs
-  // (proposals/mosfet_classes.md, "Step 6 design"). An n-well's are the
+  // (proposals/done/mosfet_classes.md, "Step 6 design"). An n-well's are the
   // rows of its connected well; a ring's column tap's, its ring's rows. None
   // in any other frame, nor of an implant or a band.
   repeated Viewed viewed = 19;
