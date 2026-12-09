@@ -1769,3 +1769,131 @@ fn rows_with_more_dummies_than_their_declarations_state() {
     // end devices', and the whole step's problems none.
     assert_eq!(quad_problems(0, 0, "quad_none"), Vec::<String>::new());
 }
+
+// --- Stepped regions of two classes in one frame (MOSFET classes, step 6) ---
+
+/// An NMOS of `class`, at its least length, one finger `finger_width_nm`
+/// wide, on `(d, g, s, b)`.
+fn class_nmos(
+    tech: &Tech,
+    class: &str,
+    name: &str,
+    finger_width_nm: i64,
+    (d, g, s, b): (&str, &str, &str, &str),
+) -> Device {
+    let dc = tech
+        .pdk()
+        .device_classes
+        .iter()
+        .find(|c| c.name == class)
+        .unwrap_or_else(|| panic!("no class {class}"));
+    let spec = dc.nmos.as_option().expect("an NMOS");
+    let length_nm = dc
+        .nmos
+        .as_option()
+        .map_or(0, |m| m.min_length_nm)
+        .max(dc.pmos.as_option().map_or(0, |m| m.min_length_nm));
+    Device {
+        name: name.into(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.into(),
+            g: g.into(),
+            s: s.into(),
+            b: b.into(),
+            cell: spec.cell.clone(),
+            device_class: class.into(),
+            polarity: EnumValue::from(Polarity::NMOS),
+            finger_width_nm,
+            length_nm,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// switch_package's switch twice, a thick-oxide one (T1, its dummy TD1)
+/// and a core one (M1, MD1), each its dummy 0.5 um wide beside its 1 um
+/// switch, so that each row's shared region steps between their widths.
+fn mixed_switches_package(tech: &Tech) -> Package {
+    let devices = vec![
+        class_nmos(tech, "thick_oxide", "T1", 1_000, ("y1", "clk", "a1", "vss")),
+        class_nmos(tech, "thick_oxide", "TD1", 500, ("y1", "clkb", "y1", "vss")),
+        class_nmos(tech, "core", "M1", 1_000, ("y2", "clk", "a2", "vss")),
+        class_nmos(tech, "core", "MD1", 500, ("y2", "clkb", "y2", "vss")),
+    ];
+    let ports = vec![
+        port_msg("a1", port::Direction::INOUT, port::Role::SIGNAL),
+        port_msg("a2", port::Direction::INOUT, port::Role::SIGNAL),
+        port_msg("y1", port::Direction::INOUT, port::Role::SIGNAL),
+        port_msg("y2", port::Direction::INOUT, port::Role::SIGNAL),
+        port_msg("clk", port::Direction::INPUT, port::Role::CLOCK),
+        port_msg("clkb", port::Direction::INPUT, port::Role::CLOCK),
+        port_msg("vss", port::Direction::INOUT, port::Role::GROUND),
+    ];
+    Package {
+        top: "mixed_switches".into(),
+        modules: vec![Module {
+            name: "mixed_switches".into(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports,
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: ["a1", "a2", "clk", "clkb", "vss", "y1", "y2"]
+                    .iter()
+                    .map(|n| (*n).to_string())
+                    .collect(),
+                devices,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// A thick-oxide row and a core row of gf180mcuD in one frame, each with a
+/// stepped shared region (proposals/mosfet_classes.md, "Step 6 design"):
+/// marked, `finish`'s techniques (`unmarked_sharing`) hold each row to its
+/// own class's diffusion ends and poly-to-diffusion space and find nothing,
+/// where one view for the frame would misread one row's region; each mark
+/// cleared, each row's step is found in its own words.
+#[test]
+fn each_rows_stepped_region_is_held_to_its_own_class_in_a_mixed_frame() {
+    let rows = |thick: &str, core: &str| {
+        single_frame(vec![
+            transistors_row("thick", thick, "down", None),
+            tap_row("vss", "vss"),
+            transistors_row("core", core, "up", None),
+        ])
+    };
+    let (mut drawing, mut inputs, _) = place_drawing(
+        fixture_tech("GF180MCUD"),
+        mixed_switches_package,
+        rows("TD1 ~ T1", "MD1 ~ M1"),
+        "mixed_marks",
+    );
+    assert_eq!(
+        finish_step(&mut drawing, &mut inputs, "rows_techniques"),
+        Vec::<String>::new()
+    );
+    let (mut drawing, mut inputs, _) = place_drawing(
+        fixture_tech("GF180MCUD"),
+        mixed_switches_package,
+        rows("TD1 ~ T1", "MD1 ~ M1"),
+        "mixed_marks_cleared",
+    );
+    mutate_declarations(&mut drawing, |d| {
+        *d = rows("TD1 T1", "MD1 M1");
+    });
+    let found = finish_step(&mut drawing, &mut inputs, "rows_techniques");
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found[0].contains("name=\"thick\"") && found[0].contains("between TD1 and T1"),
+        "{found:?}"
+    );
+    assert!(
+        found[1].contains("name=\"core\"") && found[1].contains("between MD1 and M1"),
+        "{found:?}"
+    );
+}
