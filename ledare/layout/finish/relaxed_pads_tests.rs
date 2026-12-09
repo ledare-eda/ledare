@@ -64,6 +64,7 @@ fn room(bbox: Rect) -> Room {
         least_spaces: vec![],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
+        wide_metal: Default::default(),
     }
 }
 
@@ -4680,4 +4681,321 @@ fn lowering_marker_keeps_larger_base_space_for_core_pairs_notches_and_poly_diff(
         clear_diff[0].pad.is_some(),
         "mark_low poly pad 100 nm from unmarked diff must draw: {clear_diff:?}"
     );
+}
+
+struct GivenCut(Vec<(Rect, Kept, Kept)>);
+
+impl Candidates<Infallible> for GivenCut {
+    fn read(
+        &mut self,
+        _tech: &Tech,
+        _cut: usize,
+        at: &Scoped,
+        _shapes: &NetShapes,
+    ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+        Ok((self.0.iter())
+            .filter(|(cut, _, _)| *cut == at.shape.rect)
+            .map(|(_, line, pad)| (own(line.clone()), own(pad.clone())))
+            .collect())
+    }
+}
+
+#[test]
+fn wide_plate_corner_pad_keeps_wide_metal_space_and_leaves_no_enclosure_finding() {
+    // Reproduces the 34.5 um gf180mcuD MIM capacitor corner-pad case:
+    // top's wide m5 plate sits 625 nm from bot's widened m5 strip. The left
+    // corner capm_via's relaxed enclosure pad protrudes 30 nm left to 595 nm
+    // (< 600 nm MT.2b) and is withheld with WIDE_STUB_SPACE, while the right
+    // corner pad has room and draws; `enclosure_findings` sees no room for
+    // the withheld corner and reports zero findings.
+    let gf = gf();
+    let plate = s("m5", -16_910, 31_490, 16_910, 65_210, "top");
+    let bot = s("m5", -18_000, 31_000, -17_535, 65_700, "bot");
+    let left_cut = s("capm_via", -16_850, 31_500, -16_590, 31_760, "top");
+    let right_cut = s("capm_via", 16_590, 31_500, 16_850, 31_760, "top");
+    let left_pad = s("m5", -16_940, 31_435, -16_500, 31_880, "top");
+    let right_pad = s("m5", 16_500, 31_435, 16_940, 31_880, "top");
+    let shapes = [
+        plate.clone(),
+        bot.clone(),
+        left_cut.clone(),
+        right_cut.clone(),
+    ];
+    let mut test_room = room(r(-25_000, 25_000, 25_000, 75_000));
+    test_room.wide_metal = vec![plate.clone(), bot.clone()].into();
+    let obstacles: Vec<Scoped> = shapes.iter().cloned().map(own).collect();
+    let cuts: Vec<Scoped> = [left_cut.clone(), right_cut.clone()]
+        .into_iter()
+        .map(own)
+        .collect();
+    let mut given = GivenCut(vec![
+        (left_cut.rect, plate.clone(), left_pad.clone()),
+        (right_cut.rect, plate.clone(), right_pad.clone()),
+    ]);
+    let images = HashMap::new();
+    let found = end_pads(
+        &gf,
+        &gf,
+        &test_room,
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut given,
+    )
+    .expect("end_pads");
+    assert_eq!(found.len(), 2);
+    assert!(found[0].pad.is_none());
+    assert_eq!(found[0].why, relaxed_room::WIDE_STUB_SPACE);
+    assert_eq!(
+        found[1].pad.as_ref().map(|p| p.shape.rect),
+        Some(right_pad.rect)
+    );
+
+    // Finished geometry has no unexplained or false `enclosure_findings`.
+    let mut finished = obstacles.clone();
+    finished.push(Scoped::made(right_pad));
+    let mut finished_room = test_room.clone();
+    finished_room.wide_metal = finished
+        .iter()
+        .filter(|s| s.shape.layer == "m5")
+        .map(|s| s.shape.clone())
+        .collect::<Vec<_>>()
+        .into();
+    let outcomes: Vec<(Kept, String, String)> = found
+        .iter()
+        .map(|o| {
+            (
+                cuts[o.cut].shape.clone(),
+                o.line.shape.layer.clone(),
+                o.why.clone(),
+            )
+        })
+        .collect();
+    let findings = enclosure_findings(
+        &gf,
+        &gf,
+        &finished_room,
+        &cuts,
+        &finished,
+        &outcomes,
+        &[],
+        &mut GivenCut(vec![(left_cut.rect, plate, left_pad)]),
+    )
+    .expect("enclosure_findings");
+    assert!(findings.is_empty(), "{findings:?}");
+}
+
+#[test]
+fn contested_and_mirrored_pads_keep_wide_metal_space_together() {
+    // Two pads proposed in the same round: `top`'s pad attaches to `top`'s wide
+    // m5 plate and protrudes 30 nm left; `bot`'s pad protrudes 30 nm right.
+    // Each keeps >= 600 nm alone (610 nm), together 580 nm < 600 nm -> both go
+    // without as CONTESTED_PAD.
+    let gf = gf();
+    let plate = s("m5", 0, 0, 12_000, 12_000, "top");
+    let bot_line = s("m5", -1_080, 5_000, -640, 6_000, "bot");
+    let top_cut = s("capm_via", 60, 5_370, 320, 5_630, "top");
+    let bot_cut = s("via4", -990, 5_370, -730, 5_630, "bot");
+    let top_pad = s("m5", -30, 5_280, 410, 5_720, "top");
+    let bot_pad = s("m5", -1_080, 5_280, -610, 5_720, "bot");
+    let shapes = [
+        plate.clone(),
+        bot_line.clone(),
+        top_cut.clone(),
+        bot_cut.clone(),
+    ];
+    let mut test_room = room(r(-5_000, -5_000, 15_000, 15_000));
+    test_room.wide_metal = vec![plate.clone(), bot_line.clone()].into();
+    let obstacles: Vec<Scoped> = shapes.iter().cloned().map(own).collect();
+    let images = HashMap::new();
+    let mk_given = || {
+        GivenCut(vec![
+            (top_cut.rect, plate.clone(), top_pad.clone()),
+            (bot_cut.rect, bot_line.clone(), bot_pad.clone()),
+        ])
+    };
+    // Each alone draws (610 nm >= 600 nm).
+    for cut in [&top_cut, &bot_cut] {
+        let one = end_pads(
+            &gf,
+            &gf,
+            &test_room,
+            &[own(cut.clone())],
+            &obstacles,
+            &options(&images, &[]),
+            &mut mk_given(),
+        )
+        .expect("single");
+        assert!(one[0].pad.is_some(), "alone should draw: {one:?}");
+    }
+    // Together they stand 580 nm apart (< 600 nm) -> contested.
+    let both = end_pads(
+        &gf,
+        &gf,
+        &test_room,
+        &[own(top_cut.clone()), own(bot_cut.clone())],
+        &obstacles,
+        &options(&images, &[]),
+        &mut mk_given(),
+    )
+    .expect("both");
+    assert_eq!(
+        both.iter()
+            .map(|o| (o.pad.is_some(), o.why.as_str()))
+            .collect::<Vec<_>>(),
+        [(false, CONTESTED_PAD), (false, CONTESTED_PAD)]
+    );
+
+    // Mirrored pair of pads on one net (self-mirrored about x = -320): one
+    // touches a wide m5 plate on the right, its mirror sits on a disconnected
+    // piece of the same net on the left. Each alone keeps 610 nm; together as
+    // one mirror group they stand 580 nm apart -> withdrawn together by
+    // `withdrawn_notches` (`wide_stub_breaks`) naming `WIDE_STUB_SPACE`.
+    let m_plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let m_left = s("m5", -1_080, 5_000, -640, 6_000, "p");
+    let c_right = s("capm_via", 60, 5_370, 320, 5_630, "p");
+    let c_left = s("capm_via", -960, 5_370, -700, 5_630, "p");
+    let p_right = s("m5", -30, 5_280, 410, 5_720, "p");
+    let p_left = s("m5", -1_050, 5_280, -610, 5_720, "p");
+    let m_shapes = [
+        m_plate.clone(),
+        m_left.clone(),
+        c_right.clone(),
+        c_left.clone(),
+    ];
+    // Mirror center x = -320 -> bbox x0 + x1 = -640.
+    let mut m_room = room(r(-13_000, -5_000, 12_360, 15_000));
+    m_room.wide_metal = vec![m_plate.clone(), m_left.clone()].into();
+    let m_obstacles: Vec<Scoped> = m_shapes.iter().cloned().map(own).collect();
+    let m_images: HashMap<String, String> = [("p".to_string(), "p".to_string())].into();
+    let mut m_given = GivenCut(vec![
+        (c_right.rect, m_plate, p_right),
+        (c_left.rect, m_left, p_left),
+    ]);
+    let mirrored = end_pads(
+        &gf,
+        &gf,
+        &m_room,
+        &[own(c_right), own(c_left)],
+        &m_obstacles,
+        &options(&m_images, &[]),
+        &mut m_given,
+    )
+    .expect("mirrored");
+    assert_eq!(
+        mirrored
+            .iter()
+            .map(|o| (o.pad.is_some(), o.why.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (false, relaxed_room::WIDE_STUB_SPACE),
+            (false, relaxed_room::WIDE_STUB_SPACE),
+        ]
+    );
+}
+
+#[test]
+fn contested_pads_preserve_earlier_round_bridge_connectivity_under_reflection() {
+    // Two wide m5 pieces on the same net stand 640 nm apart. In round 1, an
+    // earlier pad bridges them; round 2 discovers two pads on the opposing
+    // edges that protrude 30 nm toward each other (580 nm apart: >= 440 nm
+    // normal space, < 600 nm wide-metal space). Because the round-1 bridge
+    // already joined the two wide pieces, `contested_pads` accepts both in
+    // both original and reflected orientations; without the bridge, both are
+    // withheld as `CONTESTED_PAD` in both orientations.
+    let gf = gf();
+    let keep = |layer: &str, rect: Rect, net: &str| Kept {
+        layer: layer.into(),
+        rect,
+        net: net.into(),
+        relaxed_strip: false,
+    };
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let p1 = keep("m5", tx(r(0, 0, 12_000, 12_000)), "p");
+        let p2 = keep("m5", tx(r(12_640, 0, 24_640, 12_000)), "p");
+        let bridge_cut = keep("capm_via", tx(r(11_680, 570, 11_940, 830)), "p");
+        let bridge_pad = keep("m5", tx(r(11_800, 200, 12_840, 1_200)), "p");
+        let cut1 = keep("capm_via", tx(r(11_680, 5_370, 11_940, 5_630)), "p");
+        let cut2 = keep("capm_via", tx(r(12_700, 5_370, 12_960, 5_630)), "p");
+        let pad1 = keep("m5", tx(r(11_590, 5_280, 12_030, 5_720)), "p");
+        let pad2 = keep("m5", tx(r(12_610, 5_280, 13_050, 5_720)), "p");
+        let mut test_room = room(r(-30_000, -5_000, 30_000, 20_000));
+        test_room.wide_metal = vec![p1.clone(), p2.clone()].into();
+        let images = HashMap::new();
+
+        // Bridged in round 1: round-2 pair draws cleanly in both orientations.
+        let obstacles: Vec<Scoped> = [
+            p1.clone(),
+            p2.clone(),
+            bridge_cut.clone(),
+            cut1.clone(),
+            cut2.clone(),
+        ]
+        .into_iter()
+        .map(own)
+        .collect();
+        let mut cuts = vec![own(bridge_cut.clone())];
+        let mut given = GivenCut(vec![
+            (bridge_cut.rect, p1.clone(), bridge_pad.clone()),
+            (cut1.rect, p1.clone(), pad1.clone()),
+            (cut2.rect, p2.clone(), pad2.clone()),
+        ]);
+        let mut discovered = false;
+        let mut discover = |added: &Kept| -> Vec<Scoped> {
+            if !discovered && added.rect == bridge_pad.rect {
+                discovered = true;
+                vec![own(cut1.clone()), own(cut2.clone())]
+            } else {
+                Vec::new()
+            }
+        };
+        let bridged = end_pads_discovering(
+            &gf,
+            &gf,
+            &test_room,
+            &mut cuts,
+            &obstacles,
+            &options(&images, &[]),
+            &mut given,
+            &mut discover,
+        )
+        .expect("bridged");
+        assert_eq!(bridged.len(), 3, "reflect={reflect}: {bridged:?}");
+        assert!(
+            bridged.iter().all(|o| o.pad.is_some() && o.why.is_empty()),
+            "bridged pair must draw (reflect={reflect}): {bridged:?}"
+        );
+
+        // Unbridged: the same pair is withheld as `CONTESTED_PAD` in both orientations.
+        let unbridged_obstacles: Vec<Scoped> = [p1.clone(), p2.clone(), cut1.clone(), cut2.clone()]
+            .into_iter()
+            .map(own)
+            .collect();
+        let mut unbridged_given = GivenCut(vec![(cut1.rect, p1, pad1), (cut2.rect, p2, pad2)]);
+        let unbridged = end_pads(
+            &gf,
+            &gf,
+            &test_room,
+            &[own(cut1), own(cut2)],
+            &unbridged_obstacles,
+            &options(&images, &[]),
+            &mut unbridged_given,
+        )
+        .expect("unbridged");
+        assert_eq!(
+            unbridged
+                .iter()
+                .map(|o| (o.pad.is_some(), o.why.as_str()))
+                .collect::<Vec<_>>(),
+            [(false, CONTESTED_PAD), (false, CONTESTED_PAD)],
+            "unbridged reflect={reflect}"
+        );
+    }
 }

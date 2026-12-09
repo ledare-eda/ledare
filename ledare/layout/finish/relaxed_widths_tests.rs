@@ -165,6 +165,7 @@ fn room(bbox: Rect) -> Room {
         least_spaces: vec![],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
+        wide_metal: Default::default(),
     }
 }
 
@@ -1834,4 +1835,267 @@ fn the_check_skips_widened_lines_and_lines_without_room() {
         &[],
     );
     assert!(findings.is_empty(), "{findings:?}");
+}
+
+#[test]
+fn a_line_beside_a_wide_stub_keeps_the_wide_metal_space() {
+    // gf180mcuD m5: a wide plate of net `top` with a narrow stub on its left,
+    // and a least-width (440 nm) m5 line of net `bot` 600 nm left of the stub
+    // (tight against the 600 nm wide-metal space, well above m5's 506 nm
+    // relaxed space). `bot` widens left (away from the stub) instead of right
+    // into the stub's 600 nm space; when pinned on the left too, it withholds
+    // with `WIDE_STUB_SPACE` and `room_findings` reports no unexplained line.
+    let gf = gf();
+    let plate = drawn("m5", 0, 0, 12_000, 12_000, "top");
+    let stub = drawn("m5", -1_000, 5_000, 0, 6_000, "top");
+    let bot = drawn("m5", -2_040, 4_000, -1_600, 7_000, "bot");
+    let left_plate = drawn("m5", -15_640, 0, -3_640, 12_000, "other");
+    let left_stub = drawn("m5", -3_640, 5_000, -2_640, 6_000, "other");
+    let bbox = r(-20_000, -5_000, 15_000, 15_000);
+
+    let to_kept = |orig: &[Drawn]| -> Vec<Kept> {
+        orig.iter()
+            .map(|d| kept(&d.shape.layer, d.shape.rect, &d.shape.net))
+            .collect()
+    };
+
+    // Free on the left: widens left (away from the stub) by the full 45 nm.
+    let mut free = Scene::of(vec![plate.clone(), stub.clone(), bot.clone()], bbox);
+    free.room.wide_metal = to_kept(&free.originals).into();
+    let found = free.widths(&gf);
+    assert_eq!(found.widened.len(), 1);
+    assert_eq!(found.widened[0].strips, [r(-2_085, 4_000, -2_040, 7_000)]);
+
+    // Flanked on both sides by wide stubs at 600 nm (above 506 nm relaxed
+    // space): neither side has room -> withheld naming `WIDE_STUB_SPACE`, and
+    // `room_findings` sees no room.
+    let mut tight = Scene::of(vec![plate, stub, bot, left_plate, left_stub], bbox);
+    let obstacles = to_kept(&tight.originals);
+    tight.room.wide_metal = obstacles.clone().into();
+    let found = tight.widths(&gf);
+    assert!(found.widened.is_empty(), "{found:?}");
+    assert_eq!(
+        found.outcomes,
+        [(2, format!("no room: {}", relaxed_room::WIDE_STUB_SPACE))]
+    );
+    let mut near = Near::new();
+    for s in obstacles {
+        near.add(s);
+    }
+    let findings = room_findings(
+        &gf,
+        &gf,
+        &tight.room,
+        &[tight.originals[2].clone()],
+        &[],
+        &[(tight.originals[2].clone(), found.outcomes[0].1.clone())],
+        &near,
+        &[],
+    )
+    .expect("room_findings");
+    assert!(findings.is_empty(), "{findings:?}");
+}
+
+#[test]
+fn width_competition_and_mirror_checks_preserve_earlier_round_bridge_connectivity() {
+    // Two wide m5 plates on net "p" stand 650 nm apart, each with a 440 nm
+    // stub line pinned on its outer side at m5's 600 nm wide-metal space so it
+    // widens 45 nm inward. Each strip alone keeps 605 nm >= 600 nm from the
+    // opposing piece; together they stand 560 nm apart (>= 510 nm relaxed
+    // space, < 600 nm wide-metal space). When an earlier-round bridge joins
+    // the two plates in `near` (absent from pre-pass `room.wide_metal`), both
+    // `conflict` (competing units) and `attempt_room` (within-unit mirror /
+    // partner check) accept the 560 nm gap in both original and reflected
+    // orientations; without the bridge, both reject it, and end-to-end
+    // `widen_lines` withholds at 560 nm while accepting at 600 nm.
+    let gf = gf();
+    let to_kept = |orig: &[Drawn]| -> Vec<Kept> {
+        orig.iter()
+            .map(|d| kept(&d.shape.layer, d.shape.rect, &d.shape.net))
+            .collect()
+    };
+    let make = |rect: Rect, net: &str| drawn("m5", rect.x0, rect.y0, rect.x1, rect.y1, net);
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let p1 = make(tx(r(0, 0, 12_000, 12_000)), "p");
+        let p2 = make(tx(r(12_650, 0, 24_650, 12_000)), "p");
+        let l1 = make(tx(r(11_560, 12_000, 12_000, 15_000)), "p");
+        let l2 = make(tx(r(12_650, 12_000, 13_090, 15_000)), "p");
+        let q = make(tx(r(10_000, 12_600, 10_960, 15_000)), "q");
+        let r_pin = make(tx(r(13_690, 12_600, 14_650, 15_000)), "r");
+        let bridge = make(tx(r(12_000, 500, 12_650, 1_500)), "p");
+        let bbox = tx(r(-5_000, -5_000, 29_650, 20_000));
+        let pre_pass = vec![
+            p1.clone(),
+            p2.clone(),
+            l1.clone(),
+            l2.clone(),
+            q.clone(),
+            r_pin.clone(),
+        ];
+        let mut test_room = room(bbox);
+        test_room.wide_metal = to_kept(&pre_pass).into();
+        let mut unbridged_near = Near::new();
+        for s in to_kept(&pre_pass) {
+            unbridged_near.add(s);
+        }
+        let mut bridged_near = unbridged_near.clone();
+        bridged_near.add(kept("m5", bridge.shape.rect, "p"));
+
+        let s1 = tx(r(12_000, 12_000, 12_045, 15_000));
+        let s2 = tx(r(12_605, 12_000, 12_650, 15_000));
+        let clearance = i128::from(
+            gf.relaxed_space("m5", None, test_room.least)
+                .unwrap()
+                .unwrap(),
+        );
+
+        // 1. Direct `conflict` between two competing units.
+        let comp_units = vec![
+            Unit {
+                lines: vec![2],
+                axis: None,
+                parallel: false,
+                group: false,
+            },
+            Unit {
+                lines: vec![3],
+                axis: None,
+                parallel: false,
+                group: false,
+            },
+        ];
+        let comp_attempts = vec![
+            vec![Attempt {
+                strips: vec![vec![s1]],
+                either: None,
+                clearance,
+                addition: 45,
+                partial: false,
+            }],
+            vec![Attempt {
+                strips: vec![vec![s2]],
+                either: None,
+                clearance,
+                addition: 45,
+                partial: false,
+            }],
+        ];
+        let c0 = Choice {
+            unit: 0,
+            index: 0,
+            strips: vec![vec![s1]],
+        };
+        let c1 = Choice {
+            unit: 1,
+            index: 0,
+            strips: vec![vec![s2]],
+        };
+        assert_eq!(
+            conflict(
+                &gf,
+                &test_room,
+                &pre_pass,
+                &comp_units,
+                &comp_attempts,
+                &c0,
+                &c1,
+                &bridged_near,
+            ),
+            Ok(false),
+            "bridged conflict must allow (reflect={reflect})"
+        );
+        assert_eq!(
+            conflict(
+                &gf,
+                &test_room,
+                &pre_pass,
+                &comp_units,
+                &comp_attempts,
+                &c0,
+                &c1,
+                &unbridged_near,
+            ),
+            Ok(true),
+            "unbridged conflict must block (reflect={reflect})"
+        );
+
+        // 2. Direct within-unit check (`attempt_room`) for a mirrored pair.
+        let mirror_unit = Unit {
+            lines: vec![2, 3],
+            axis: Some((Axis::X, bbox.x0 + bbox.x1)),
+            parallel: false,
+            group: false,
+        };
+        let mirror_attempt = Attempt {
+            strips: vec![vec![s1], vec![s2]],
+            either: None,
+            clearance,
+            addition: 45,
+            partial: false,
+        };
+        let (bridged_strips, bridged_why) = attempt_room(
+            &gf,
+            &test_room,
+            &pre_pass,
+            &mirror_unit,
+            &mirror_attempt,
+            &bridged_near,
+        )
+        .expect("bridged attempt_room");
+        assert_eq!(
+            (bridged_strips, bridged_why.as_str()),
+            (Some(vec![vec![s1], vec![s2]]), ""),
+            "bridged mirrored unit must succeed (reflect={reflect})"
+        );
+        let (unbridged_strips, unbridged_why) = attempt_room(
+            &gf,
+            &test_room,
+            &pre_pass,
+            &mirror_unit,
+            &mirror_attempt,
+            &unbridged_near,
+        )
+        .expect("unbridged attempt_room");
+        assert!(
+            unbridged_strips.is_none() && !unbridged_why.is_empty(),
+            "unbridged mirrored unit must refuse (reflect={reflect}): {unbridged_why}"
+        );
+
+        // 3. End-to-end `widen_lines` competition: without a bridge, `l1` and
+        //    `l2` cannot both take the 560 nm gap (< 600 nm) in either
+        //    orientation, while moving `p2`/`l2` 40 nm wider (690 nm -> 600 nm
+        //    after widening) lets both widen cleanly.
+        let mut unbridged = Scene::of(pre_pass, bbox);
+        unbridged.room.wide_metal = to_kept(&unbridged.originals).into();
+        let found = unbridged.widths(&gf);
+        assert!(
+            found.widened.is_empty(),
+            "unbridged competing lines must not take 560 nm gap (reflect={reflect}): {found:?}"
+        );
+
+        let p2_clear = make(tx(r(12_690, 0, 24_690, 12_000)), "p");
+        let l2_clear = make(tx(r(12_690, 12_000, 13_130, 15_000)), "p");
+        let r_clear = make(tx(r(13_730, 12_600, 14_690, 15_000)), "r");
+        let clear_shapes = vec![p1, p2_clear, l1, l2_clear, q, r_clear];
+        let mut clear = Scene::of(clear_shapes, tx(r(-5_000, -5_000, 29_690, 20_000)));
+        clear.room.wide_metal = to_kept(&clear.originals).into();
+        let found = clear.widths(&gf);
+        assert_eq!(
+            found.widened.len(),
+            2,
+            "600 nm post-widening gap must allow both (reflect={reflect}): {found:?}"
+        );
+        assert_eq!(
+            relaxed_room::offsets(&found.widened[0].strips[0], &found.widened[1].strips[0]).0,
+            600,
+            "reflect={reflect}"
+        );
+    }
 }

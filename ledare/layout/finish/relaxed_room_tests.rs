@@ -66,6 +66,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -92,6 +93,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -118,6 +120,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -141,6 +144,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 19720, 2000, 20000, 12000, "a"),
@@ -164,6 +168,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -187,6 +192,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -215,6 +221,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -238,6 +245,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5590, 2000, 5870, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -261,6 +269,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("via1", 5300, 5000, 5560, 5260, "c")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -284,6 +293,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![
                 s("via1", 5300, 5000, 5560, 5260, "c"),
@@ -310,6 +320,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5280, 11900, 5910, 12600, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -333,6 +344,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -356,6 +368,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -379,6 +392,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -402,6 +416,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -431,6 +446,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 }],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -457,6 +473,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -492,6 +509,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                     s("m4", 5600, 2400, 6060, 2680, "bot"),
                 ]
                 .into(),
+                wide_metal: WideMetal::default(),
             },
             vec![
                 s("capm", 0, 0, 5000, 5000, "top"),
@@ -520,6 +538,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![
                 s("m1", 3300, 1000, 3440, 9000, "b"),
@@ -546,6 +565,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m1", 1400, 0, 4400, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -569,6 +589,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m1", 1400, 0, 4390, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -616,6 +637,7 @@ fn stated_room() -> Room {
         }],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
+        wide_metal: WideMetal::default(),
     }
 }
 
@@ -686,6 +708,7 @@ fn plate() -> (Room, Near) {
             s("m4", 5600, 2400, 6060, 2680, "bot"),
         ]
         .into(),
+        wide_metal: WideMetal::default(),
     };
     let drawn = near(vec![
         s("capm", 0, 0, 5000, 5000, "top"),
@@ -973,6 +996,7 @@ fn room_of_plates(tech: &Tech, shapes: &[Kept]) -> Room {
         least_spaces: vec![],
         deck_plates: deck_plates.into(),
         plate_metal: plate_metal.into(),
+        wide_metal: WideMetal::default(),
     }
 }
 
@@ -1263,6 +1287,7 @@ fn plates_room(plates: Vec<Plate>, metal: Vec<Kept>) -> Room {
         least_spaces: vec![],
         deck_plates: plates.into(),
         plate_metal: metal.into(),
+        wide_metal: WideMetal::default(),
     }
 }
 
@@ -1800,4 +1825,754 @@ fn the_plates_and_metal_are_kept_when_a_reading_first_asks() {
     assert!(copy.deck_plates.layers.get().is_none());
     assert!(copy.plate_metal.layers.get().is_none());
     assert_eq!(near_plate(&gf, &copy, "m4", &rects, &drawn), Ok(true));
+}
+
+fn wide_room(bbox: Rect, wide_metal: Vec<Kept>) -> Room {
+    Room {
+        bbox,
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![],
+        allowed: vec![],
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
+        wide_metal: wide_metal.into(),
+    }
+}
+
+#[test]
+fn near_wide_stub_blocks_attached_other_same_net_and_earlier_round_additions() {
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", -16_910, 31_490, 16_910, 65_210, "top");
+    let stub = s("m5", 16_910, 48_000, 17_500, 49_000, "top");
+    let bot_595 = s("m5", -17_560, 31_000, -17_535, 65_700, "bot");
+    let same_595 = s("m5", -17_560, 31_000, -17_535, 32_000, "top");
+    let room = wide_room(
+        r(-30_000, 20_000, 30_000, 75_000),
+        vec![plate.clone(), stub.clone(), bot_595.clone()],
+    );
+    let drawn = near(vec![plate.clone(), stub.clone(), bot_595.clone()]);
+
+    // Check B: 30 nm proud corner pad on top's wide m5 plate comes 595 nm from bot (< 600 nm).
+    let pad = s("m5", -16_940, 31_435, -16_500, 31_880, "top");
+    assert_eq!(
+        blocker(&gf, &room, pad.metal(), &[pad.rect], &drawn, 460, false),
+        Ok(WIDE_STUB_SPACE.into())
+    );
+    // 5 nm narrower protrusion (600 nm gap) is allowed.
+    let pad_ok = s("m5", -16_935, 31_435, -16_500, 31_880, "top");
+    assert_eq!(
+        blocker(
+            &gf,
+            &room,
+            pad_ok.metal(),
+            &[pad_ok.rect],
+            &drawn,
+            460,
+            false
+        ),
+        Ok(String::new())
+    );
+    // Check B also catches a disconnected same-net piece 595 nm from the attached pad.
+    let same_drawn = near(vec![plate.clone(), stub.clone(), same_595.clone()]);
+    assert_eq!(
+        near_wide_stub(&gf, &room, pad.metal(), &[pad.rect], &same_drawn),
+        Ok(true)
+    );
+
+    // Check A: another net's addition (and a disconnected same-net addition) < 600 nm
+    // from top's pre-existing stub on the right is blocked; at 600 nm it passes.
+    let q_595 = s("m5", 18_095, 48_000, 18_600, 49_000, "q");
+    let q_600 = s("m5", 18_100, 48_000, 18_600, 49_000, "q");
+    assert_eq!(
+        blocker(&gf, &room, q_595.metal(), &[q_595.rect], &drawn, 460, false),
+        Ok(WIDE_STUB_SPACE.into())
+    );
+    assert_eq!(
+        blocker(&gf, &room, q_600.metal(), &[q_600.rect], &drawn, 460, false),
+        Ok(String::new())
+    );
+    let top_disc_595 = s("m5", 18_095, 48_000, 18_600, 49_000, "top");
+    assert_eq!(
+        near_wide_stub(
+            &gf,
+            &room,
+            top_disc_595.metal(),
+            &[top_disc_595.rect],
+            &drawn
+        ),
+        Ok(true)
+    );
+
+    // Check C: an earlier-round addition attached to top's plate blocks a competing or
+    // later-round addition on bot within 600 nm (even when `near` holds only the rival).
+    let rival_top = s("m5", -16_940, 31_435, -16_500, 31_880, "top");
+    let alone_top = near(vec![rival_top]);
+    let bot_cand = s("m5", -17_960, 31_435, -17_535, 31_880, "bot");
+    assert_eq!(
+        near_wide_stub(&gf, &room, bot_cand.metal(), &[bot_cand.rect], &alone_top),
+        Ok(true)
+    );
+    let bot_clear = s("m5", -17_960, 31_435, -17_540, 31_880, "bot");
+    assert_eq!(
+        near_wide_stub(&gf, &room, bot_clear.metal(), &[bot_clear.rect], &alone_top),
+        Ok(false)
+    );
+}
+
+#[test]
+fn near_wide_stub_honors_sky130a_halo_and_lazy_indexing() {
+    let sky = tech("SKY130A");
+    let plate = s("m3", -4_000, -2_000, 0, 2_000, "p");
+    let stub = s("m3", 0, -500, 450, 500, "p");
+    let island = s("m3", 760, -250, 1_260, 250, "q");
+    let room = wide_room(
+        r(-10_000, -10_000, 10_000, 10_000),
+        vec![plate.clone(), stub.clone(), island.clone()],
+    );
+    assert!(!room.wide_metal.indexed());
+    // `wide_stub_breaks` leaves the `OnceCell` unindexed.
+    assert_eq!(wide_stub_breaks(&sky, &room, &[]), Ok(vec![]));
+    assert!(!room.wide_metal.indexed());
+
+    let drawn = near(vec![plate, stub, island]);
+    // Pad extending past the 400 nm halo stays 310 nm from island (above m3's 300 nm space):
+    // tip is outside the halo and sides within the halo are > 400 nm from island.
+    let past_tip = s("m3", 400, -250, 450, 250, "p");
+    assert_eq!(
+        near_wide_stub(&sky, &room, past_tip.metal(), &[past_tip.rect], &drawn),
+        Ok(false)
+    );
+    assert!(room.wide_metal.indexed());
+    // Clone drops the cached index until asked.
+    let copy = room.clone();
+    assert!(!copy.wide_metal.indexed());
+
+    // Addition within 400 nm of stub's held side inside the halo (360, 100 -> 373.6 nm < 400 nm)
+    // is blocked.
+    let inside_halo_q = s("m3", 760, 600, 1_260, 1_100, "q");
+    assert_eq!(
+        near_wide_stub(
+            &sky,
+            &copy,
+            inside_halo_q.metal(),
+            &[inside_halo_q.rect],
+            &drawn,
+        ),
+        Ok(true)
+    );
+    assert!(copy.wide_metal.indexed());
+}
+
+#[test]
+fn wide_stub_breaks_attributes_direct_bridged_and_newly_wide_additions() {
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let far_pad = Metal {
+        layer: "m5",
+        rect: r(-30, 5_000, 400, 5_440),
+        net: "p",
+    };
+
+    // 1. Transitive bridge: pre-existing stub + pre-existing other are clean alone;
+    //    adding a bridge connects stub to plate -> ONLY the bridge is blamed, not `far_pad`.
+    let disc_stub = s("m5", 12_500, 5_500, 13_000, 6_500, "p");
+    let other = s("m5", 13_520, 5_250, 14_120, 6_750, "q");
+    let bridge_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate.clone(), disc_stub.clone(), other.clone()],
+    );
+    let bridge = Metal {
+        layer: "m5",
+        rect: r(12_000, 5_500, 12_500, 6_500),
+        net: "p",
+    };
+    assert_eq!(
+        wide_stub_breaks(&gf, &bridge_room, &[far_pad, bridge]),
+        Ok(vec![1])
+    );
+
+    // 2. Widening a 9.98 um plate to 10.01 um creates a wide region for the first time:
+    //    only the widening strip is blamed.
+    let narrow_plate = s("m5", 20, 0, 10_000, 10_500, "p");
+    let attached_stub = s("m5", 10_000, 5_000, 10_500, 6_000, "p");
+    let q_near = s("m5", 11_020, 5_000, 11_620, 6_000, "q");
+    let narrow_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![narrow_plate, attached_stub, q_near],
+    );
+    let widen = Metal {
+        layer: "m5",
+        rect: r(-10, 0, 20, 10_500),
+        net: "p",
+    };
+    let bystander = Metal {
+        layer: "m5",
+        rect: r(-5_000, -5_000, -4_500, -4_500),
+        net: "r",
+    };
+    assert_eq!(
+        wide_stub_breaks(&gf, &narrow_room, &[bystander, widen]),
+        Ok(vec![1])
+    );
+
+    // 3. Pre-existing violation is never blamed on an unrelated addition.
+    let pre_stub = s("m5", 12_000, 5_500, 13_000, 6_500, "p");
+    let pre_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate, pre_stub, other],
+    );
+    assert_eq!(wide_stub_breaks(&gf, &pre_room, &[far_pad]), Ok(vec![]));
+}
+
+#[test]
+fn near_wide_stub_allows_sky130a_pdk_halo_activation_and_same_net_bridges() {
+    // 1. sky130A m3: widening an exact 3.000 um plate by 5 nm activates the
+    //    strict opening's pdk_halo; `near_wide_stub` matches `wide_stubs` (false).
+    let sky = tech("SKY130A");
+    let exact_plate = s("m3", -4_000, -3_000, 0, 0, "p");
+    let island = s("m3", 300, 300, 600, 850, "q");
+    let sky_room = wide_room(
+        r(-10_000, -10_000, 10_000, 10_000),
+        vec![exact_plate.clone(), island.clone()],
+    );
+    let sky_near = near(vec![exact_plate, island]);
+    let strip = s("m3", -4_000, 0, 125, 5, "p");
+    assert_eq!(
+        near_wide_stub(&sky, &sky_room, strip.metal(), &[strip.rect], &sky_near),
+        Ok(false)
+    );
+
+    // 2. gf180mcuD m5: a bridge joining a wide plate to a two-rectangle
+    //    same-net island (`r1` touches `r2`) touches `r1` and stands 520 nm
+    //    from `r2`; all four become one connected component so `near_wide_stub`
+    //    allows the bridge.
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let r1 = s("m5", 12_500, 5_000, 13_000, 6_000, "p");
+    let r2 = s("m5", 12_500, 6_000, 13_000, 7_000, "p");
+    let bridge = s("m5", 12_000, 5_000, 12_500, 5_480, "p");
+    let gf_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate.clone(), r1.clone(), r2.clone()],
+    );
+    let gf_near = near(vec![plate, r1, r2]);
+    assert_eq!(
+        near_wide_stub(&gf, &gf_room, bridge.metal(), &[bridge.rect], &gf_near),
+        Ok(false)
+    );
+}
+
+#[test]
+fn wide_stub_breaks_is_order_independent_mirror_invariant_and_scales() {
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let other = s("m5", 13_520, 5_250, 14_120, 6_750, "q");
+    let room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate.clone(), other.clone()],
+    );
+
+    // 1. Order independence when two overlapping additions share a violating tip:
+    //    `a` extends the plate to x = 13000 and `b` lies inside `a` sharing x = 13000.
+    //    Both orders `[a, b]` and `[b, a]` blame both additions.
+    let a = Metal {
+        layer: "m5",
+        rect: r(12_000, 5_500, 13_000, 6_500),
+        net: "p",
+    };
+    let b = Metal {
+        layer: "m5",
+        rect: r(12_200, 5_600, 13_000, 6_400),
+        net: "p",
+    };
+    assert_eq!(wide_stub_breaks(&gf, &room, &[a, b]), Ok(vec![0, 1]));
+    assert_eq!(wide_stub_breaks(&gf, &room, &[b, a]), Ok(vec![0, 1]));
+
+    // 2. Mirror invariance when two symmetric paths reach a violating stub
+    //    through a shared connector: both paths and the connector are blamed
+    //    in both the original and horizontally reflected geometries.
+    let flip_x = |rect: Rect| r(-rect.x1, rect.y0, -rect.x0, rect.y1);
+    let sym_plate = r(-6_000, 0, 6_000, 12_000);
+    let sym_stub = r(-500, 13_000, 500, 13_500);
+    let sym_other = r(-500, 14_020, 500, 14_600);
+    let left_leg = r(-1_500, 12_000, -1_000, 12_500);
+    let right_leg = r(1_000, 12_000, 1_500, 12_500);
+    let connector = r(-1_500, 12_500, 1_500, 13_000);
+    for reflect in [false, true] {
+        let tx = |rect: Rect| if reflect { flip_x(rect) } else { rect };
+        let sym_room = wide_room(
+            r(-10_000, -5_000, 10_000, 20_000),
+            vec![
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(sym_plate),
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(sym_stub),
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(sym_other),
+                    net: "q".into(),
+                    relaxed_strip: false,
+                },
+            ],
+        );
+        let added = [
+            Metal {
+                layer: "m5",
+                rect: tx(left_leg),
+                net: "p",
+            },
+            Metal {
+                layer: "m5",
+                rect: tx(right_leg),
+                net: "p",
+            },
+            Metal {
+                layer: "m5",
+                rect: tx(connector),
+                net: "p",
+            },
+        ];
+        assert_eq!(
+            wide_stub_breaks(&gf, &sym_room, &added),
+            Ok(vec![0, 1, 2]),
+            "reflect={reflect}"
+        );
+    }
+
+    // 3. Scaling regression: a piece with 1,000 violating stubs activated by
+    //    one widening strip blames only that strip without quadratic per-finding
+    //    recomputation.
+    let mut many_base: Vec<Kept> = Vec::with_capacity(2_001);
+    // 9.98 um wide plate (just under 10.005 um) spanning y = 0..2,000,000 nm.
+    many_base.push(s("m5", 20, 0, 10_000, 2_000_000, "p"));
+    for k in 0..1_000 {
+        let y = k * 2_000;
+        many_base.push(s("m5", 10_000, y, 10_500, y + 600, "p"));
+        many_base.push(s("m5", 11_020, y, 11_500, y + 600, "q"));
+    }
+    let many_room = wide_room(r(-10_000, -10_000, 20_000, 2_010_000), many_base);
+    let widen_strip = Metal {
+        layer: "m5",
+        rect: r(-10, 0, 20, 2_000_000),
+        net: "p",
+    };
+    let bystander = Metal {
+        layer: "m5",
+        rect: r(-5_000, -5_000, -4_500, -4_500),
+        net: "r",
+    };
+    assert_eq!(
+        wide_stub_breaks(&gf, &many_room, &[bystander, widen_strip]),
+        Ok(vec![1])
+    );
+
+    // 4. Left-facing tip-only violation is caught identically under reflection.
+    let lf_plate = r(0, 0, 12_000, 12_000);
+    let lf_stub = r(-1_000, 5_000, 0, 7_000);
+    let lf_other = r(-2_000, 5_700, -1_520, 6_300);
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let lf_room = wide_room(
+            r(-20_000, -5_000, 20_000, 20_000),
+            vec![
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(lf_plate),
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(lf_other),
+                    net: "q".into(),
+                    relaxed_strip: false,
+                },
+            ],
+        );
+        let added = [Metal {
+            layer: "m5",
+            rect: tx(lf_stub),
+            net: "p",
+        }];
+        assert_eq!(
+            wide_stub_breaks(&gf, &lf_room, &added),
+            Ok(vec![0]),
+            "reflect={reflect}"
+        );
+    }
+
+    // 5. Transitive multi-hop same-net chain in `near_wide_stub`: both Check B
+    //    (extending a two-extension chain toward another net) and Check C
+    //    (another net approaching the chain's tip) catch the 520 nm violation
+    //    before rollback, on both right-facing and left-facing orientations.
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let plate = tx(r(0, 0, 12_000, 12_000));
+        let ext1 = tx(r(11_500, 5_000, 13_000, 7_000));
+        let ext2 = tx(r(12_500, 5_000, 14_000, 7_000));
+        let tip = tx(r(14_000, 5_000, 15_000, 7_000));
+        let other_for_b = tx(r(15_520, 5_700, 16_000, 6_300));
+        let other_for_c = tx(r(14_520, 5_700, 15_000, 6_300));
+        let chain_room = wide_room(
+            r(-25_000, -5_000, 25_000, 20_000),
+            vec![
+                Kept {
+                    layer: "m5".into(),
+                    rect: plate,
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: other_for_b,
+                    net: "q".into(),
+                    relaxed_strip: false,
+                },
+            ],
+        );
+        let mut chain_near = Near::new();
+        for (rect, net) in [(plate, "p"), (ext1, "p"), (ext2, "p"), (other_for_b, "q")] {
+            chain_near.add(Kept {
+                layer: "m5".into(),
+                rect,
+                net: net.into(),
+                relaxed_strip: false,
+            });
+        }
+        // Check B: candidate `tip` extends `plate -> ext1 -> ext2` to 520 nm from `other_for_b`.
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &chain_room,
+                Metal {
+                    layer: "m5",
+                    rect: ext2,
+                    net: "p",
+                },
+                &[tip],
+                &chain_near,
+            ),
+            Ok(true),
+            "Check B reflect={reflect}"
+        );
+        // Check C: candidate `other_for_c` on net "r" approaches `ext2` at 520 nm.
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &chain_room,
+                Metal {
+                    layer: "m5",
+                    rect: other_for_c,
+                    net: "r",
+                },
+                &[other_for_c],
+                &chain_near,
+            ),
+            Ok(true),
+            "Check C reflect={reflect}"
+        );
+    }
+
+    // 6. Linear duplicate expansion when many spatially separated additions are
+    //    blamed at once.
+    let mut dup_base: Vec<Kept> = Vec::with_capacity(2_001);
+    dup_base.push(s("m5", 0, 0, 12_000, 4_000_000, "p"));
+    let mut dup_added: Vec<Metal<'_>> = Vec::with_capacity(2_000);
+    for k in 0..1_000 {
+        let y = k * 4_000;
+        dup_base.push(s("m5", 13_520, y + 700, 14_000, y + 1_300, "q"));
+        let stub = r(12_000, y, 13_000, y + 2_000);
+        dup_added.push(Metal {
+            layer: "m5",
+            rect: stub,
+            net: "p",
+        });
+        dup_added.push(Metal {
+            layer: "m5",
+            rect: stub,
+            net: "p",
+        });
+    }
+    let dup_room = wide_room(r(-5_000, -5_000, 20_000, 4_010_000), dup_base);
+    let expected: Vec<usize> = (0..2_000).collect();
+    assert_eq!(wide_stub_breaks(&gf, &dup_room, &dup_added), Ok(expected));
+
+    // 7. Check C marks every visited shape of a disconnected same-net component
+    //    so a long chain near a candidate strip is traversed once, not once per
+    //    nearby rectangle.
+    let far_plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let mut chain_base = vec![far_plate.clone()];
+    let mut disc_near = Near::new();
+    disc_near.add(far_plate);
+    let chain_len = 200;
+    for k in 0..chain_len {
+        let x0 = 50_000 + k * 500;
+        let seg = s("m5", x0, 0, x0 + 500, 500, "p");
+        chain_base.push(seg.clone());
+        disc_near.add(seg);
+    }
+    let disc_room = wide_room(r(-5_000, -5_000, 200_000, 20_000), chain_base);
+    let long_q = r(50_000, 900, 50_000 + chain_len * 500, 1_400);
+    WIDE_REACH_STEPS.with(|c| c.set(0));
+    assert_eq!(
+        near_wide_stub(
+            &gf,
+            &disc_room,
+            Metal {
+                layer: "m5",
+                rect: long_q,
+                net: "q",
+            },
+            &[long_q],
+            &disc_near,
+        ),
+        Ok(false)
+    );
+    let steps = WIDE_REACH_STEPS.with(|c| c.get());
+    assert_eq!(steps, chain_len as usize);
+
+    // 8. Two pre-pass wide pieces of the same net already joined elsewhere by
+    //    an earlier-round bridge: a pad on the first piece 550 nm from the
+    //    second piece's stub (Check A) or earlier-round extension (Check C)
+    //    passes `near_wide_stub` in both orientations, while an unbridged pair
+    //    still rejects it.
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let p1 = tx(r(0, 0, 12_000, 12_000));
+        let p2 = tx(r(14_000, 0, 26_000, 12_000));
+        let stub2 = tx(r(12_600, 5_000, 14_000, 7_000));
+        let ext2 = tx(r(12_600, 8_000, 14_000, 10_000));
+        let bridge = tx(r(12_000, 0, 14_000, 1_000));
+        let pad_stub = tx(r(12_000, 5_700, 12_050, 6_300)); // 550 nm from stub2
+        let pad_ext = tx(r(12_000, 8_700, 12_050, 9_300)); // 550 nm from ext2
+        let kept = |rect: Rect| Kept {
+            layer: "m5".into(),
+            rect,
+            net: "p".into(),
+            relaxed_strip: false,
+        };
+        let merged_room = wide_room(
+            r(-30_000, -5_000, 30_000, 20_000),
+            vec![kept(p1), kept(p2), kept(stub2)],
+        );
+        let mut unbridged_near = Near::new();
+        for rect in [p1, p2, stub2, ext2] {
+            unbridged_near.add(kept(rect));
+        }
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_stub],
+                &unbridged_near,
+            ),
+            Ok(true),
+            "unbridged Check A reflect={reflect}"
+        );
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_ext],
+                &unbridged_near,
+            ),
+            Ok(true),
+            "unbridged Check C reflect={reflect}"
+        );
+        let mut bridged_near = unbridged_near.clone();
+        bridged_near.add(kept(bridge));
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_stub],
+                &bridged_near,
+            ),
+            Ok(false),
+            "bridged Check A reflect={reflect}"
+        );
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_ext],
+                &bridged_near,
+            ),
+            Ok(false),
+            "bridged Check C reflect={reflect}"
+        );
+        assert_eq!(
+            wide_stub_breaks(
+                &gf,
+                &merged_room,
+                &[
+                    Metal {
+                        layer: "m5",
+                        rect: bridge,
+                        net: "p",
+                    },
+                    Metal {
+                        layer: "m5",
+                        rect: pad_stub,
+                        net: "p",
+                    },
+                    Metal {
+                        layer: "m5",
+                        rect: ext2,
+                        net: "p",
+                    },
+                    Metal {
+                        layer: "m5",
+                        rect: pad_ext,
+                        net: "p",
+                    },
+                ],
+            ),
+            Ok(vec![]),
+            "bridged exact check reflect={reflect}"
+        );
+
+        // `pair_wide_stub` is symmetric in `(a, b)` and respects `near`
+        // connectivity (both earlier-round bridges and multi-hop extensions).
+        let m_p1 = Metal {
+            layer: "m5",
+            rect: pad_stub,
+            net: "p",
+        };
+        let m_p2 = Metal {
+            layer: "m5",
+            rect: tx(r(12_600, 5_700, 14_000, 6_300)),
+            net: "p",
+        };
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p1, m_p2, &unbridged_near),
+            Ok(true),
+            "unbridged pair_wide_stub (a, b) reflect={reflect}"
+        );
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p2, m_p1, &unbridged_near),
+            Ok(true),
+            "unbridged pair_wide_stub (b, a) reflect={reflect}"
+        );
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p1, m_p2, &bridged_near),
+            Ok(false),
+            "bridged pair_wide_stub (a, b) reflect={reflect}"
+        );
+        assert_eq!(
+            pair_wide_stub(&gf, &merged_room, m_p2, m_p1, &bridged_near),
+            Ok(false),
+            "bridged pair_wide_stub (b, a) reflect={reflect}"
+        );
+    }
+
+    // 9. Distant pairs in `pair_strips_wide_stub` return before scanning
+    //    `member_xs` even when many wide plates share their x-span.
+    let mut stacked_plates: Vec<Kept> = Vec::with_capacity(200);
+    for k in 0..200 {
+        let y0 = k * 20_000;
+        stacked_plates.push(s("m5", 0, y0, 12_000, y0 + 12_000, "p"));
+    }
+    let stacked_room = wide_room(r(-5_000, -5_000, 20_000, 4_100_000), stacked_plates);
+    let empty_near = Near::new();
+    // Warm up the lazy index once so the check below measures per-pair work.
+    assert_eq!(
+        pair_strips_wide_stub(
+            &gf,
+            &stacked_room,
+            Metal {
+                layer: "m5",
+                rect: r(1_000, 0, 1_440, 2_000),
+                net: "p",
+            },
+            &[r(1_440, 0, 1_485, 2_000)],
+            Metal {
+                layer: "m5",
+                rect: r(1_000, 10_000, 1_440, 12_000),
+                net: "p",
+            },
+            &[r(1_440, 10_000, 1_485, 12_000)],
+            &empty_near,
+        ),
+        Ok(false)
+    );
+    WIDE_MEMBER_CHECKS.with(|c| c.set(0));
+    WIDE_REACH_STEPS.with(|c| c.set(0));
+    for k in 0..50 {
+        let ya = k * 20_000;
+        let yb = (k + 1) * 20_000;
+        assert_eq!(
+            pair_strips_wide_stub(
+                &gf,
+                &stacked_room,
+                Metal {
+                    layer: "m5",
+                    rect: r(1_000, ya, 1_440, ya + 2_000),
+                    net: "p",
+                },
+                &[r(1_440, ya, 1_485, ya + 2_000)],
+                Metal {
+                    layer: "m5",
+                    rect: r(1_000, yb, 1_440, yb + 2_000),
+                    net: "p",
+                },
+                &[r(1_440, yb, 1_485, yb + 2_000)],
+                &empty_near,
+            ),
+            Ok(false)
+        );
+    }
+    assert_eq!(WIDE_MEMBER_CHECKS.with(|c| c.get()), 0);
+    assert_eq!(WIDE_REACH_STEPS.with(|c| c.get()), 0);
 }

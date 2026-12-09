@@ -42,8 +42,8 @@ use cell_tree::Tree;
 use child_cells::{Child, Children};
 use circuit::canonical;
 use circuit_rust_proto::ledare::{
-    Connection, Device, Instance, Module, Mosfet, Netlist, Package, PdkResistor, Polarity, Port,
-    device, module, port,
+    Connection, Device, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkResistor,
+    Polarity, Port, device, module, port,
 };
 use devices::primitives::{Stack as ViaStack, via as primitive_via};
 use draw_inputs::{Failure, Inputs, Source};
@@ -55,8 +55,8 @@ use graph_rust_proto::ledare::routing::Graph;
 use parameters_rust_proto::ledare::SingleCuts;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{
-    Declarations, DeclaredFrame, DeclaredRow, Instances, Resistors, StatedGap, Taps, Transistors,
-    Value, declared_row, stated_gap, value,
+    Capacitors, Declarations, DeclaredFrame, DeclaredRow, Instances, Resistors, StatedGap, Taps,
+    Transistors, Value, declared_row, stated_gap, value,
 };
 use statements_rust_proto::ledare::{Statement, Statements, statement};
 use tech::Tech;
@@ -1248,6 +1248,216 @@ fn wide_stub_past_the_halo_keeps_the_layers_space() {
     case.q_extension = Rect::new(2_395, -500, 3_395, 500);
     case.run_finish("SKY130A", "cell", None, "wide_past_halo")
         .expect("stub past 0.4 um halo passes on sky130A");
+}
+
+#[test]
+fn mim_capacitor_of_tight_cut_array_sizes_draws_without_wide_stub_refusal() {
+    // Regression test for gf180mcuD MIM capacitors where the top plate's
+    // capm_via array fits tightly (e.g. 34.5 um and 34.6 um, beside 34.4 um):
+    // G13's relaxed enclosure pads at the top plate's corners used to protrude
+    // 30 nm past the wide m5 plate into the 0.6 um MT.2b space from the bottom
+    // plate's widened m5 strip (or strap), failing the `wide_stubs` check.
+    let tech = tech_of("GF180MCUD");
+    let cls = tech
+        .pdk()
+        .capacitor_classes
+        .iter()
+        .find(|c| c.name == "mim")
+        .expect("gf180mcuD mim capacitor class");
+    for &(size_nm, contacts, add_bot_strap) in &[
+        (34_400, "left", false),
+        (34_500, "left", false),
+        (34_600, "left", true),
+        (34_500, "right", false),
+    ] {
+        let tag = format!("mim_{size_nm}_{contacts}");
+        let cap_mod = Module {
+            name: tag.clone(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port_msg("top", port::Direction::INOUT, port::Role::SIGNAL),
+                port_msg("bot", port::Direction::INOUT, port::Role::SIGNAL),
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["bot".into(), "top".into()],
+                devices: vec![Device {
+                    name: "CB".into(),
+                    kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                        a: "top".into(),
+                        b: "bot".into(),
+                        cell: cls.cell.clone(),
+                        device_class: cls.name.clone(),
+                        width_nm: size_nm,
+                        length_nm: size_nm,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let mut inputs = Inputs {
+            source: Source::Diagram(PathBuf::from("mim.stk")),
+            part: None,
+            message: "Empty".into(),
+            parameters: empty_parameters(),
+            tech: tech_of("GF180MCUD"),
+            package: Package {
+                top: tag.clone(),
+                modules: vec![cap_mod],
+                ..Default::default()
+            },
+            children: Children::new([]),
+            subcells: Vec::new(),
+            declarations: Declarations {
+                frames: vec![DeclaredFrame {
+                    rows: vec![DeclaredRow {
+                        row: Some(declared_row::Row::Capacitors(Box::new(Capacitors {
+                            name: str_value("cb"),
+                            names: vec!["CB".into()],
+                            contacts: str_value(contacts),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            statements: Statements::default(),
+        };
+        let mut drawing = place_through_draw_rows(&mut inputs, Vec::new(), &tag);
+        let top_m5 = drawing
+            .cell
+            .shapes
+            .iter()
+            .find(|s| s.layer == "m5" && s.net == "top")
+            .expect("top m5 plate")
+            .rect
+            .as_option()
+            .expect("top m5 rect");
+        let bot_m5 = drawing
+            .cell
+            .shapes
+            .iter()
+            .find(|s| s.layer == "m5" && s.net == "bot")
+            .expect("bot m5 strip")
+            .rect
+            .as_option()
+            .expect("bot m5 rect");
+        let top_rect = Rect::new(top_m5.x0, top_m5.y0, top_m5.x1, top_m5.y1);
+        let bot_rect = Rect::new(bot_m5.x0, bot_m5.y0, bot_m5.x1, bot_m5.y1);
+        // Place pins at the middle of each terminal (not over the entire top
+        // plate, which would keep G13's relaxed enclosure pads off the corners
+        // via `on_pin`).
+        let top_cx = ((top_rect.x0 + top_rect.x1) / 2 / 5) * 5;
+        let top_cy = ((top_rect.y0 + top_rect.y1) / 2 / 5) * 5;
+        add_pin(
+            &mut drawing,
+            "top",
+            "m5",
+            Rect::new(top_cx - 500, top_cy - 500, top_cx + 500, top_cy + 500),
+        );
+        let bot_cy = ((bot_rect.y0 + bot_rect.y1) / 2 / 5) * 5;
+        add_pin(
+            &mut drawing,
+            "bot",
+            "m5",
+            Rect::new(bot_rect.x0, bot_cy - 220, bot_rect.x1, bot_cy + 220),
+        );
+        if add_bot_strap {
+            // A routing strap landing on bot's m5 strip that protrudes 35 nm
+            // toward the top plate (as at 34.6 um in the bug report: 616 nm
+            // from the raw plate, 586 nm from a 30 nm proud corner pad).
+            let strap = Rect::new(
+                bot_rect.x0 - 200,
+                bot_rect.y0,
+                bot_rect.x1 + 35,
+                bot_rect.y0 + 440,
+            );
+            add_block(&mut drawing, "m5", strap, "bot");
+        }
+        let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+        assert!(failure.is_none(), "{tag}: unexpected failure: {failure:?}");
+        assert_eq!(
+            checked.refusal, None,
+            "{tag}: should draw cleanly without wide_stubs refusal"
+        );
+        assert_eq!(checked.terminal, "freeze", "{tag}");
+        // Every G13 line finding (if any) must be explained, never unexplained.
+        let unexplained: Vec<_> = drawing
+            .cell
+            .g13_lines
+            .iter()
+            .filter(|line| line.statement.is_empty())
+            .collect();
+        assert!(
+            unexplained.is_empty(),
+            "{tag}: unexplained G13 lines: {unexplained:?}"
+        );
+        // Double-check `spacing::wide_stubs` directly on the finished cell shapes.
+        let flat: Vec<spacing::Shape<'_>> = drawing
+            .cell
+            .shapes
+            .iter()
+            .map(|s| {
+                let r = s.rect.as_option().expect("rect");
+                spacing::Shape {
+                    layer: &s.layer,
+                    rect: Rect::new(r.x0, r.y0, r.x1, r.y1),
+                    net: &s.net,
+                }
+            })
+            .collect();
+        let stubs = spacing::wide_stubs(&tech, &flat).expect("wide_stubs");
+        assert!(stubs.is_empty(), "{tag}: wide_stubs found: {stubs:?}");
+        // Verify G13 still relaxed both `bot`'s strip (except where strapped)
+        // and `top`'s non-conflicting corner/edge enclosures while keeping
+        // every `top` m5 shape >= 600 nm from every `bot` m5 shape.
+        let top_relaxed = drawing
+            .cell
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "m5" && s.net == "top" && s.relaxed_strip)
+            .count();
+        assert!(
+            top_relaxed > 0,
+            "{tag}: expected non-conflicting relaxed m5 enclosure pads on top"
+        );
+        if size_nm == 34_500 && !add_bot_strap {
+            let bot_relaxed = drawing
+                .cell
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "m5" && s.net == "bot" && s.relaxed_strip)
+                .count();
+            assert!(
+                bot_relaxed > 0,
+                "{tag}: expected bot's m5 strip to still widen cleanly"
+            );
+        }
+        let top_m5s: Vec<Rect> = flat
+            .iter()
+            .filter(|s| s.layer == "m5" && s.net == "top")
+            .map(|s| s.rect)
+            .collect();
+        let bot_m5s: Vec<Rect> = flat
+            .iter()
+            .filter(|s| s.layer == "m5" && s.net == "bot")
+            .map(|s| s.rect)
+            .collect();
+        for t in &top_m5s {
+            for b in &bot_m5s {
+                let sq = t.squared_distance(b).expect("distance");
+                assert!(
+                    sq >= 600 * 600,
+                    "{tag}: top {t} and bot {b} stand sqrt({sq}) nm apart (< 600 nm MT.2b)"
+                );
+            }
+        }
+    }
 }
 
 // =========================================================================

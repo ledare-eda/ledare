@@ -57,6 +57,7 @@ fn room(bbox: Rect) -> Room {
         least_spaces: vec![],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
+        wide_metal: Default::default(),
     }
 }
 
@@ -748,4 +749,84 @@ fn sky130a_reads_no_relaxed_enclosure() {
     let line = s("m1", -200, -1000, 200, 1000, "a");
     let found = enclosure_candidates(&sky, cut.metal(), &[line.metal(), cut.metal()]);
     assert_eq!(found.expect("an answer"), []);
+}
+
+/// A pad's notch fill that would stand within a wide piece's wide-metal space
+/// is refused with `FILL_WIDE_STUB_SPACE`, after every other blocker.
+#[test]
+fn wide_metal_stub_space_stops_a_pads_notch_fill() {
+    let plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let upper = s("m5", -1_000, 6_000, 0, 6_500, "p");
+    let lower = s("m5", -1_000, 4_400, 0, 5_000, "p");
+    let q_ok = s("m5", -2_180, 5_500, -1_580, 5_900, "q");
+    let q_tight = s("m5", -2_170, 5_650, -1_570, 5_950, "q");
+    let pad = s("m5", -980, 5_000, 0, 5_600, "p");
+    // `pad` (-980, 5000)-(0, 5600) touches `plate` and leaves a 400 nm notch up
+    // to `upper` (y = 6000) across x = -980..0. Its fill (-980, 5600)-(0, 6000)
+    // attaches to `p`'s wide plate and stands 590 nm from `q_tight` (-1570),
+    // under m5's 600 nm MT.2b wide-metal space (though above 506 nm relaxed
+    // m5 space), and 600 nm from `q_ok` (-1580).
+    let tight = vec![plate.clone(), upper.clone(), lower.clone(), q_tight];
+    let wide_tight = Room {
+        wide_metal: tight.clone().into(),
+        ..room(r(-5_000, -5_000, 15_000, 15_000))
+    };
+    assert_eq!(
+        fill_of(&wide_tight, std::slice::from_ref(&pad), &tight),
+        (vec![], FILL_WIDE_STUB_SPACE.to_string())
+    );
+    let ok = vec![plate, upper, lower, q_ok];
+    let wide_ok = Room {
+        wide_metal: ok.clone().into(),
+        ..room(r(-5_000, -5_000, 15_000, 15_000))
+    };
+    let (fills, why) = fill_of(&wide_ok, &[pad], &ok);
+    assert_eq!(why, "");
+    assert_eq!(fills, vec![strip("m5", r(-980, 5_600, 0, 6_000), "p")]);
+
+    // In a multi-net fill proposal, `FILL_WIDE_STUB_SPACE` on an earlier-sorting
+    // net ("a") does not mask an ordinary `FILL_ROOM` blocker on a later net ("b").
+    let plate_a = s("m5", 0, 0, 12_000, 12_000, "a");
+    let upper_a = s("m5", -1_000, 6_000, 0, 6_500, "a");
+    let lower_a = s("m5", -1_000, 4_400, 0, 5_000, "a");
+    let q_tight_a = s("m5", -2_170, 5_650, -1_570, 5_950, "q");
+    let pad_a = s("m5", -980, 5_000, 0, 5_600, "a");
+    // Net "b" sits far away with a notch whose fill overlaps net "c" (FILL_ROOM).
+    let upper_b = s("m5", 20_000, 6_000, 21_000, 6_500, "b");
+    let lower_b = s("m5", 20_000, 4_400, 21_000, 5_000, "b");
+    let spine_b = s("m5", 20_500, 4_400, 21_000, 6_500, "b");
+    let blocker_c = s("m5", 19_800, 5_650, 20_200, 5_950, "c");
+    let pad_b = s("m5", 20_000, 5_000, 20_500, 5_600, "b");
+    let multi = vec![
+        plate_a, upper_a, lower_a, q_tight_a, upper_b, lower_b, spine_b, blocker_c,
+    ];
+    let multi_room = Room {
+        wide_metal: multi.clone().into(),
+        ..room(r(-5_000, -5_000, 25_000, 15_000))
+    };
+    assert_eq!(
+        fill_of(&multi_room, &[pad_a, pad_b], &multi),
+        (vec![], FILL_ROOM.to_string())
+    );
+
+    // Even when net "a"'s fill is the ONLY fill that collides with another
+    // net's proposed pad, retaining deferred fills through cross-net checks
+    // reports `FILL_ROOM` rather than letting `FILL_WIDE_STUB_SPACE` hide it.
+    let cross_plate = s("m5", 0, 0, 12_000, 12_000, "a");
+    let cross_upper = s("m5", -1_000, 6_000, 0, 6_500, "a");
+    let cross_lower = s("m5", -1_000, 4_400, 0, 5_000, "a");
+    let cross_q = s("m5", -2_170, 5_650, -1_570, 5_950, "q");
+    let cross_pad_a = s("m5", -980, 5_000, 0, 5_600, "a");
+    // Net "b"'s proposed pad sits inside the normal spacing of net "a"'s
+    // notch fill (-980, 5600)..(0, 6000), causing a cross-net `FILL_ROOM`.
+    let cross_pad_b = s("m5", -1_100, 5_650, -1_020, 5_950, "b");
+    let cross_shapes = vec![cross_plate, cross_upper, cross_lower, cross_q];
+    let cross_room = Room {
+        wide_metal: cross_shapes.clone().into(),
+        ..room(r(-5_000, -5_000, 15_000, 15_000))
+    };
+    assert_eq!(
+        fill_of(&cross_room, &[cross_pad_a, cross_pad_b], &cross_shapes),
+        (vec![], FILL_ROOM.to_string())
+    );
 }

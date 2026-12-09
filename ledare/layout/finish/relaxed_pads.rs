@@ -31,7 +31,8 @@ use relaxed_fill::{
     notch_fill, notched_with_space, on_pin, pad_blocker, same_near,
 };
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, narrow_corner, near_plate, plate_breaks, reach,
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, narrow_corner, near_plate,
+    near_wide_stub, pair_wide_stub, plate_breaks, reach, wide_stub_breaks,
 };
 use relaxed_widths::{Axis, mirror, mirror_axes};
 use statements::{Relaxation, Relaxed};
@@ -1178,13 +1179,15 @@ fn contested_pads(
         let alone = index_of([b]);
         let mut clash = if a.net != b.net {
             let why = relaxed_room::pair_blocker(tech, room, a.metal(), b.metal(), near)?;
-            !why.is_empty() && why != PLATE_SPACE
+            !why.is_empty() && why != PLATE_SPACE && why != WIDE_STUB_SPACE
         } else {
             narrow_corner(&a.rect, &b.rect) || judge.notched(a, b, near, Some(&together))?
         };
-        // Each keeps the plate's space alone; together, the one may grow the
-        // plate within the other's.
-        clash = clash || near_plate(tech, room, &a.layer, &[a.rect], &alone)?;
+        // Each keeps the plate's space and wide-metal stub space alone;
+        // together, the one may grow a plate or wide piece within the other's.
+        clash = clash
+            || near_plate(tech, room, &a.layer, &[a.rect], &alone)?
+            || pair_wide_stub(tech, room, a.metal(), b.metal(), near)?;
         if clash {
             for &number in owners[one].iter().chain(owners[other].iter()) {
                 contested
@@ -1740,7 +1743,7 @@ fn run_rounds<E>(
                             other.metal(),
                             &state.near,
                         )?;
-                        if !why.is_empty() && why != PLATE_SPACE {
+                        if !why.is_empty() && why != PLATE_SPACE && why != WIDE_STUB_SPACE {
                             whys[i] = SPACING.into();
                         }
                     }
@@ -1806,6 +1809,14 @@ fn run_rounds<E>(
                 for p in &drawn {
                     if near_plate(room_tech, room, &p.layer, &[p.rect], &state.near)? {
                         why = PLATE_SPACE.into();
+                        break;
+                    }
+                }
+            }
+            if why.is_empty() {
+                for p in &drawn {
+                    if near_wide_stub(room_tech, room, p.metal(), &[p.rect], &state.near)? {
+                        why = WIDE_STUB_SPACE.into();
                         break;
                     }
                 }
@@ -2306,6 +2317,8 @@ fn reconcile_surviving<E>(
                         current_why == outcome.why
                     } else if outcome.why == PLATE_SPACE {
                         near_plate(room_tech, room, &surviving.layer, &[surviving.rect], near)?
+                    } else if outcome.why == WIDE_STUB_SPACE {
+                        near_wide_stub(room_tech, room, surviving.metal(), &[surviving.rect], near)?
                     } else {
                         false
                     };
@@ -2464,6 +2477,13 @@ fn withdrawn_notches<E>(
                 notched.extend(&owners[&order[k]]);
             }
             why = PLATE_SPACE;
+        }
+        if notched.is_empty() {
+            let metals: Vec<Metal<'_>> = order.iter().map(Kept::metal).collect();
+            for k in wide_stub_breaks(room_tech, room, &metals)? {
+                notched.extend(&owners[&order[k]]);
+            }
+            why = WIDE_STUB_SPACE;
         }
         if notched.is_empty() {
             break;
@@ -2628,6 +2648,7 @@ pub fn enclosure_findings<E>(
             let pad = pad.shape;
             if !pad_blocker(room_tech, room, pad.metal(), &near)?.is_empty()
                 || near_plate(room_tech, room, &pad.layer, &[pad.rect], &near)?
+                || near_wide_stub(room_tech, room, pad.metal(), &[pad.rect], &near)?
             {
                 continue;
             }

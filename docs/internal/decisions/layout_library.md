@@ -1255,21 +1255,40 @@ finding stands, explained, rather than a DRC error: the end pads that G13 read
 at a via of two cuts side by side 1.275 µm below a leg's foot, each read again
 with the other's pad, stood 1.14 µm from the decks' plate, of the plate's own
 net (MIMTM.1 ×4 on Commit 41121506a's turned units, plate_end_pad_test).
-*Rejected:* moving existing routes to make room (changes ports and matching),
-widening a child from its parent's room (makes its cell context dependent), a
-fixed extra grid step as the full G13 figure (does not read the PDK's 10 %),
-pads on all cuts (adds metal outside DMF.5's end-landing case), the lines too
-paired only about a stated symmetry (the current DAC's lines below the figure
-went from 12 to 20, each current mirror's from 1 to 3), deciding lines one at a
-time in the order drawn (another order, or a mirror of the cell, widens
-differently), naming the first shape that stops an addition in the order drawn
-(a line between two nets' metal named either by the order in which they were
-drawn, so that a refactor changed the golden hash with no shape moved) or in the
-canonical order (a mirror of the cell names the other), judging pads one cut at
-a time (the first of two that want the same room takes it, by the order of the
-cuts; on the gf180mcuD blocks most such pairs were one net's, which the same-net
-fill now draws together), and measuring spaces along x or y alone (blocks room
-at diagonal corners that DRC passes), and keeping a waived group of the layout's
+Similarly, on every metal layer whose descriptor holds a stub of wide metal to
+the wide metal's space (`Layer.wide_stubs`: `HALO` on sky130A's m1 to m4,
+`WHOLE` on gf180mcuD's m5), G13 keeps that space for every strip, pad and notch
+fill against pre-existing wide pieces, additions attached to wide pieces and
+other nets or disconnected same-net pieces alike. All wide-metal rule semantics
+stay in `spacing` (`WideZone`, `wide_zones`, `wide_piece_reports`,
+`wide_region`) so G13 stays PDK-agnostic: `room_of` stores the pass's
+pre-existing shapes on layers with `wide_stubs != Region` in `Room::wide_metal`,
+lazily indexed across x when `near_wide_stub` first asks (after `near_plate`, so
+every existing blocker keeps its words); and each pass verifies its finished
+geometry with `wide_stub_breaks` (calling `spacing::wide_piece_reports`,
+ignoring pre-existing violations and attributing every owner of each violating
+edge together with the union of all minimum-addition bridge paths via a
+per-piece 0-1 BFS, mirroring `plate_breaks`), withholding offending units or
+`tied_pads` with "the wide metal's space" (`WIDE_STUB_SPACE`, and
+`FILL_WIDE_STUB_SPACE` for notch fills). That prevents G13's corner enclosure
+pads on tight-pitch MIM capacitors (e.g. 34.5 µm and 34.6 µm on gf180mcuD, where
+a 30 nm pad overhang shrank the 625 nm gap to bot's widened m5 strip to 595 nm,
+under 600 nm MT.2b) from tripping `finish`'s `"wide_stubs"` refusal. *Rejected:*
+moving existing routes to make room (changes ports and matching), widening a
+child from its parent's room (makes its cell context dependent), a fixed extra
+grid step as the full G13 figure (does not read the PDK's 10 %), pads on all
+cuts (adds metal outside DMF.5's end-landing case), the lines too paired only
+about a stated symmetry (the current DAC's lines below the figure went from 12
+to 20, each current mirror's from 1 to 3), deciding lines one at a time in the
+order drawn (another order, or a mirror of the cell, widens differently), naming
+the first shape that stops an addition in the order drawn (a line between two
+nets' metal named either by the order in which they were drawn, so that a
+refactor changed the golden hash with no shape moved) or in the canonical order
+(a mirror of the cell names the other), judging pads one cut at a time (the
+first of two that want the same room takes it, by the order of the cuts; on the
+gf180mcuD blocks most such pairs were one net's, which the same-net fill now
+draws together), and measuring spaces along x or y alone (blocks room at
+diagonal corners that DRC passes), and keeping a waived group of the layout's
 own off G13's metal (stricter than its lowering and than a placed block's waived
 group, so a block's waived pair kept G13 from widening its own line beside the
 pair over their gates: the folded cascode's sinks, whose columns of x and out
