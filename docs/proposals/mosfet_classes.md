@@ -2103,18 +2103,19 @@ skips, its new wells' spaces are folded as now, and its placement is step 3's.
 
 **How the lowering holds them.** A bound between neighbours reaches the lowering
 in their gap's least. A bound between rows further apart must not: folded into
-the gap below its upper row, as the stacking raises it, it would make a legal
-pinned gap infeasible and widen a free gap where another below it has room. With
-rows 0, 1 and 2, neighbours 200 nm apart at least and a band's bound of 450 nm
-between rows 0 and 2, leasts of 200 and 250 would refuse gaps pinned at 250 and
-200, which hold the bound, and would widen the upper gap to 250 where a gap
-stated at least 300 below the middle row already holds it. And the lowering's
-final solve floors every gap as placed (`row_places.rs`'s `stated_gaps`) but a
-free gap between the two rows of a bound in `Rows.beyond`, which it floors at
-its least and its stated least (`Rows::floors`, `bounded`), so the gaps trade
-across `Rows.beyond`'s bounds alone. A new well's space from the last well
-below, folded into one gap as the stacking raises it today, has the same two
-faults.
+the gap below its upper row, as the stacking raises it, it would state a least
+that a legal pinned gap breaks and widen a free gap where another below it has
+room. With rows 0, 1 and 2, neighbours 200 nm apart at least and a band's bound
+of 450 nm between rows 0 and 2, leasts of 200 and 250 would state a least of 250
+that gaps pinned at 250 and 200, which hold the bound, break (a pinned gap is
+held as placed, whatever its least), and would widen the upper gap to 250 where
+a gap stated at least 300 below the middle row already holds it. And the
+lowering's final solve floors every gap as placed (`row_places.rs`'s
+`stated_gaps`) but a free gap between the two rows of a bound in `Rows.beyond`,
+which it floors at its least and its stated least (`Rows::floors`, `bounded`),
+so the gaps trade across `Rows.beyond`'s bounds alone. A new well's space from
+the last well below, folded into one gap as the stacking raises it today, has
+the same two faults.
 
 So a mixed frame holds every bound beyond a neighbour by the one mechanism that
 the lowering already has for one, a passive row's:
@@ -2514,10 +2515,13 @@ each row in turn, and drawn again on the solved gaps (replayed):
   stated at least wide enough to hold the bound (`least_gap`), the gap above it
   stays at its least. With both gaps pinned (`exact_gap`) at two values that
   hold the bound, the upper one below what a least folded into it would be, the
-  lowering accepts them. With neither stated, the final solve, asked to narrow
-  the upper gap, trades it against the lower one through `Rows::floors` and
-  stops where the bound holds; with the bound left out of the request, it
-  narrows past.
+  lowering accepts them, holding each pinned gap as placed. With neither stated,
+  the final solve, asked to narrow the lower gap, trades it against the upper
+  one through `Rows::floors` and stops where the bound holds; with the bound
+  left out of the request, the free gaps are floored as placed again, so they no
+  longer trade, and no relation of the request holds the bound
+  (row_places_tests.rs's
+  `a_mixed_frames_bound_beyond_a_neighbour_lets_its_gaps_trade`).
 - **Wells' space beyond a neighbour.** Rows 0 and 2 in wells whose space asks
   600 nm between their offsets, a substrate tap row between them, each
   neighbour's least 200 nm: `Rows.least` holds 200 and 200 and `Rows.beyond` the
@@ -2578,10 +2582,10 @@ each row in turn, and drawn again on the solved gaps (replayed):
   well, stand from the inner ring's taps, in it, by the connected well's
   figures, B's.
 - **The lowering.** A request built by hand, as the lowering's tests build them,
-  of a mixed frame with a free gap across a change of class: a solve asked to
-  narrow the gap stops where its least holds the band's bound between
-  neighbours; with that least lowered by the bound in the request, the same
-  solve narrows past it. Each run's step 3 bounds held alike.
+  of a mixed frame: the band's bound between neighbours stands in their gap's
+  least, and a bound beyond a neighbour in `Rows.beyond`, across which the final
+  solve trades the gaps and stops where the bound holds, as above. Each run's
+  step 3 bounds held alike.
 - **Frames side by side.** A mixed frame beside a core frame, a thick frame and
   another mixed frame, with no gap stated: each stands at the largest need of
   its facing pairs, computed shape by shape, by native placement and after a
