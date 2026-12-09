@@ -1093,6 +1093,30 @@ spec(
   divider's output over its supply in `V/V`, never `1`, and so is a requirement
   on it; a ratio of counts, a number, is stated in it where a ratio is held to
   it, `q("1 V/V") * target`.
+- A difference of levels in `dB` that an expression computes is held to a limit
+  in `dB` alone, as a spread of levels is: held to V/V,
+  `to(a, "dBV") - to(b, "dBV")` would read its 0 dB as a gain of 1 V/V. A
+  subtraction in `dB` makes one, a level less a value of its dimension or a
+  value in `dB` less another, and so does a slope times its denominator's
+  dimension, `q("0.02 dB/K") * q("100 K")`. A sum is one where either operand
+  is; a negation, `abs` and `to(..., "dB")` where their operand is; a product of
+  one and a number or a `%`, either way, and a quotient of one by such a value,
+  where it is; of `min` and `max`, where the argument whose value the call gives
+  is, the first of those that tie (where it gives none, as of an argument that
+  is no number, where every argument is); a formula, a table's case, a dict by
+  key's entry and a derived value where their expressions are. `sum(...)` is one
+  where a member is; `greatest(...)` and `least(...)`, over a collection or the
+  test's conditions, where the member that they give is (where they give none,
+  where every member is); `peak_to_peak(...)` where its members are levels, `dB`
+  too. A literal, a measure's figure, the framework's and a file's field are
+  none, nor a number of decibels times one, `20 * log10(x) * q("1 dB")`, a gain,
+  nor a value stated in another unit, `to(..., "V/V")`, which reads it as a
+  gain, as the ratio of two voltages. The run refuses one held to a limit in
+  another unit, naming the label; the checker refuses it before anything
+  simulates where it is one whatever units the run gives its names and the
+  limit's unit is exact (below), and leaves the rest to the run, as
+  `max(q("-40 dB"), q("0 dB") - q("0 dB"))`, which is one only where the
+  difference is the greater.
 - A Monte Carlo statistic is an estimate with its confidence bounds: a number
   scales it, `3 * sigma(...)`, and divides it; a quantity shifts it,
   `mean(...) - q("5 mV")`, and divides it; `abs` and `-` take it. A number is
@@ -1123,8 +1147,15 @@ spec(
   units (`between`), a tolerance not in its target's differences' unit
   (`within`, including `mW` about `dBm` or `dBV` about `dBV`, while accepting
   `dB` about `dBV`/`dBm` and a matching linear tolerance about a linear target),
-  or a relative tolerance about a level or `degC` (`within_relative`). The
-  checker also refuses a statistic (`sigma`, `mean`, `threshold_sensitivity`,
+  or a relative tolerance about a level or `degC` (`within_relative`). Where the
+  bound that a limit's unit is from is exact, the limit, a range's lower bound
+  or a target, the checker refuses there a value that is certainly a difference
+  of levels held to it in another unit than `dB`: one for every unit that the
+  run could give its names, of `min` and `max` where every argument is one, of a
+  subtraction, and of a sum by its right operand, where its left operand's unit
+  is exact, of `peak_to_peak(...)` where its argument is one or is a level of an
+  exact unit, and of `each({...})` where any entry is. The checker also refuses
+  a statistic (`sigma`, `mean`, `threshold_sensitivity`,
   `current_factor_sensitivity`) whose samples have an exact unit with no
   normative unit: for an unspecified ratio level (`dB`, `dB/Hz`, `dB/Hz^(1/2)`)
   it recommends the matching linear conversion keeping any density denominator
@@ -1135,29 +1166,30 @@ spec(
   respelling. Where an expression or limit bound reads any unfixed operand
   outside `to(...)` (a requirement, parameter or PDK quantity, an exact length,
   a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
-  unfixed table, or a statistic), the checker applies only dimension checks, and
-  refuses a relative tolerance about a target that it types as a level or in
-  `degC` (the checker first types a swept axis in its first stated unit, then
-  checks the other swept units in combination), leaving exact-unit checks to
-  planning and run time. A requirement, parameter or PDK quantity read alone
-  keeps its file's unit. When the target's checks are planned, a `between`,
-  `within` or `within_relative` (including over `each`, `worst`, `sum`,
-  `greatest`, `least` or `peak_to_peak`) whose required operands have exact
-  scalar units fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`,
-  `layout()` from the target's `BlockUnderTest`, and `schematic()`), its planned
-  sweeps (`condition()["<axis>"]`), non-population measures' declared fields
-  (typed from each field's declared unit, or `nm` for `ledare.Length`), plain
-  value formulas of those and plain scalar `derived` values of those is checked
-  before anything simulates — both bounds for `between`, target and tolerance
-  for `within`, and target alone for `within_relative` (so `within_relative`
-  with a scalar target and a crossing fraction such as `each(...)` is still
-  checked). The exclusions — tables, keyed dicts, crossing bounds, statistics,
-  collection reductions in `derived` and unset file fields — apply only to the
-  operands each rule needs. A plan refusal establishes a mismatch in those
-  resolved bound units before simulating (even if a run would have stopped
-  earlier for another reason before reaching that expectation), naming the
-  source of any file, sweep, layout or declared-field unit in parentheses (such
-  as `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
+  unfixed table, or a statistic), the checker applies only dimension checks,
+  refuses a value that is certainly a difference of levels as above, and refuses
+  a relative tolerance about a target that it types as a level or in `degC` (the
+  checker first types a swept axis in its first stated unit, then checks the
+  other swept units in combination), leaving exact-unit checks to planning and
+  run time. A requirement, parameter or PDK quantity read alone keeps its file's
+  unit. When the target's checks are planned, a `between`, `within` or
+  `within_relative` (including over `each`, `worst`, `sum`, `greatest`, `least`
+  or `peak_to_peak`) whose required operands have exact scalar units fixed by
+  the target's files (`p()`, `r()`, `pdk()`, `process()`, `layout()` from the
+  target's `BlockUnderTest`, and `schematic()`), its planned sweeps
+  (`condition()["<axis>"]`), non-population measures' declared fields (typed
+  from each field's declared unit, or `nm` for `ledare.Length`), plain value
+  formulas of those and plain scalar `derived` values of those is checked before
+  anything simulates — both bounds for `between`, target and tolerance for
+  `within`, and target alone for `within_relative` (so `within_relative` with a
+  scalar target and a crossing fraction such as `each(...)` is still checked).
+  The exclusions — tables, keyed dicts, crossing bounds, statistics, collection
+  reductions in `derived` and unset file fields — apply only to the operands
+  each rule needs. A plan refusal establishes a mismatch in those resolved bound
+  units before simulating (even if a run would have stopped earlier for another
+  reason before reaching that expectation), naming the source of any file,
+  sweep, layout or declared-field unit in parentheses (such as
+  `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
   label as written (its template) rather than expanding `{}`. The same plan-time
   refusal applies where bench tests and characterization scripts plan a spec's
   tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a

@@ -26,6 +26,10 @@
 //!   expectation's value and limit of one dimension; and of a statistic of
 //!   Monte Carlo samples, the estimate's arithmetic that Python's `Estimate`
 //!   takes, its value of a unit and its limit no statistic (`estimates`);
+//!   and no value that is certainly a difference of levels held to a limit
+//!   whose unit is certainly another than its own (`levels::certain`),
+//!   refused in the expectation core's words, at the bound that the limit's
+//!   unit is from, the limit, a range's lower bound or a target;
 //! - each file's formulas, in their order (`Formulas`): each of a value
 //!   typed, of the names that a formula reads, the words' fields and the
 //!   formulas above it, never a fixture's parameter, a measure or the

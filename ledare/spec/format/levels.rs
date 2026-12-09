@@ -3,11 +3,12 @@
 
 //! Whether a value in `dB` that an expression computes is a difference of
 //! levels, which an expectation holds to a limit in `dB` alone, never
-//! converted as a gain would be (decisions/specs.md, "Arithmetic on
-//! quantities follows its operands' kinds, ..."): `to(a, "dBV") - to(b,
-//! "dBV")` held to a limit in V/V would read 0 dB as 1 V/V. The expectation
-//! core refuses one so held (ledare/spec/recording.rs), as it refuses a
-//! spread of levels, a statistic that is a difference (`Estimate.difference`).
+//! converted as a gain would be (decisions/specs.md, "A computed value in
+//! `dB` is a difference of levels where its expression makes one, ..."):
+//! `to(a, "dBV") - to(b, "dBV")` held to a limit in V/V would read 0 dB as
+//! 1 V/V. The expectation core refuses one so held
+//! (ledare/spec/recording.rs), as it refuses a spread of levels, a statistic
+//! that is a difference (`Estimate.difference`).
 //!
 //! A value is one where it is in `dB`, the level of a ratio, and its
 //! expression makes it one:
@@ -16,18 +17,27 @@
 //!   `dBV - dBV`, and `dB - dB`;
 //! - a slope times its denominator's dimension is one, `0.02 dB/K * 100 K`,
 //!   as a slope's numerator is a difference;
-//! - a sum is one where either operand is, a negation, an absolute value and
-//!   `to(..., "dB")` where their operand is, a product of one and a number
-//!   and a quotient of one by a number where it is;
+//! - a sum is one where either operand is; a negation, an absolute value
+//!   and `to(..., "dB")` where their operand is; a product of one and a
+//!   dimensionless value, a number or a `%`, either way, and a quotient of
+//!   one by such a value, where it is;
 //! - of `min` and `max`, where the argument whose value the call gives is,
 //!   the first of those that tie, and where none is, as of a value that is no
 //!   number, where every argument is;
 //! - a name where what it names is: a formula, a table's case, a dict by
-//!   key's entry and a derived value by their expressions, a measure's
-//!   figure and the framework's never;
+//!   key's entry and a derived value by their expressions; a measure's
+//!   figure, the framework's and a file's field never;
 //! - a literal, `q("40 dB")`, never, nor a number of decibels times one,
-//!   `20 * log10(x) * q("1 dB")`, a gain; nor a power, a root, a logarithm
-//!   or an exponential, which give no value in `dB`.
+//!   `20 * log10(x) * q("1 dB")`, a gain; nor a value stated in another
+//!   unit, `to(..., "V/V")`, which its writer reads as a gain; nor a power, a
+//!   root, a logarithm or an exponential, which give no value in `dB`.
+//!
+//! A reduction's figure is one as its members are, as its runner and
+//! checker read them: a sum where a member is one; a greatest or a least
+//! where the member that it gives is one, and where it gives none, as of a
+//! member that is no number, where every member is; a peak to peak, a
+//! greatest less a least, where its members are levels, `dB` too
+//! (`spread_of_levels`).
 //!
 //! The runner reads it so of each value that it computes (`found`), in the
 //! units that the run gives its names. The checker reads it of an

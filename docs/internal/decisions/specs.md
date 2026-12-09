@@ -625,9 +625,10 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
   decibels times `1 dB` is a gain in dB, `20 * log10(x) * 1 dB`. An `Estimate`
   takes a quantity in `dB` so too; a statistic that it knows to be a mean of
   levels stays a level, as the mean of levels isn't the level of a mean. A
-  computed difference in dB that an expectation reads as a measured value will
-  need `Estimate.difference`'s guard, which keeps it from converting as a gain;
-  that is for the format's integration.
+  computed difference in dB that an expectation holds has
+  `Estimate.difference`'s guard, which keeps it from converting as a gain ("A
+  computed value in `dB` is a difference of levels where its expression makes
+  one, ...", in the format of benches and specs).
 - **Slopes**, as `dB/K`, add among themselves, scale, and times their
   denominator's dimension are a difference, `0.02 dB/K * 100 K` being 2 dB.
 - **`**`** takes a number of unit `1` (or `%`, converted) as its exponent. A
@@ -2841,6 +2842,62 @@ would shift by a number, which Python's `plus` of a quantity doesn't refuse);
 `to(...)` of an estimate converting it (a statistic over a quantity has no unit
 to convert from); an estimate of a number recorded as one in `1` (its value
 depends on the units that it was divided in).
+
+**A computed value in `dB` is a difference of levels where its expression makes
+one, which an expectation holds to a limit in `dB` alone, as it holds a spread
+of levels: the runner reads it so of each value that it computes, and the
+checker refuses one held to a limit in another unit where both are certain for
+every unit that the run could give.** `to(a, "dBV") - to(b, "dBV")` held to a
+limit in V/V read its 0 dB as 1 V/V, without an error; `dB` doesn't say whether
+it is of amplitudes or of powers, and a difference of two gains is a ratio of
+them, a number. spec_format's `levels` holds the rules, which the checker and
+the runner share, so that both read an expression alike; a value is one where it
+is in `dB` (a level of a reference, `dBm`, or a density, `dB/Hz`, is none) and:
+
+- a subtraction in `dB` makes one, a level less a value of its dimension and
+  `dB - dB`; so does a slope times its denominator's dimension,
+  `0.02 dB/K * 100 K`, a slope's numerator being a difference;
+- a sum is one where either operand is; a negation, an absolute value and
+  `to(..., "dB")` where their operand is; a product of one and a dimensionless
+  value, a number or a `%`, either way, and a quotient of one by such a value,
+  where it is;
+- of `min` and `max`, where the argument whose value the call gives is, the
+  first of those that tie (`quantity::evaluator::chosen`), and where it gives
+  none, as of an argument that is no number, where every argument is;
+- a name where what it names is: a formula, a table's case that the condition
+  chooses, a dict by key's entry and a derived value, by their expressions; a
+  measure's figure, the framework's and a file's field never;
+- a sum over a collection where a member is one; a greatest or a least, over a
+  collection or the test's conditions, where the member that it gives is one,
+  and where it gives none, of a member that is no number, where every member is;
+  a peak to peak where its members are levels, `dB` too;
+- a literal is none, nor a number of decibels times one,
+  `20 * log10(x) * q("1 dB")`, a gain; nor a value stated in another unit,
+  `to(..., "V/V")`, which its writer reads as a gain, as the ratio of two
+  voltages; nor a power, a root, a logarithm or an exponential, which give no
+  value in `dB`.
+
+The runner gives such a value to the expectation core as one
+(`Given::Difference`), which refuses it held to a limit in another unit than its
+own, naming the label, in the words in which it refuses a spread in dB. The
+checker refuses it where the value is certainly one and the bound that the
+limit's unit is from, the limit, a range's lower bound or a target, is certainly
+in another unit (`Bound.exact`): of a name, where its formula's or derived
+value's expression is certainly one, of a table every case and of a dict by key
+every entry; of `min` and `max`, where every argument is; of a subtraction, and
+of a sum by its right operand, where the run gives the left operand in its typed
+unit (`expression_exact`), as a file's field typed in V/V may be stated in dB,
+whose difference the run alone knows; of a sum, a greatest and a least, where
+their argument is; of a peak to peak, where its argument is one or, in its typed
+unit at every member, a level; of `each({...})`, where an entry is. Anything
+else, it leaves to the run. *Rejected:* every value in `dB` a difference (a gain
+stated in dB, `to(gain, "dB")`, held to a limit in V/V would be refused); of
+`min` and `max`, a difference where any argument is one (draft #305's, which
+refused `max(q("40 dB"), q("0 dB") - q("0 dB"))` held to V/V, a gain of 40 dB
+that records as 100 V/V); the checker refusing where a unit that the run could
+give differs (it would refuse what the run records); `to(..., "V/V")` of a
+difference refused (its writer states the reading, which is the ratio of the two
+values where they are amplitudes).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
