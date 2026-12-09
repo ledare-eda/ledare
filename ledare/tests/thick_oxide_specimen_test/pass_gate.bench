@@ -1,0 +1,139 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+edge = q("1e-9 s")
+period = q("10e-9 s")
+level = 0.75 * condition().vdd
+pull = q("50e3 ohm")
+load = q("20e-15 F")
+
+held = fixture(
+    parameters = [enable := parameter("V")],
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VEN": vsource(enable, at = (4, 16), doc = "The gate's enable, held at enable."),
+        "VA": vsource(
+            level,
+            at = (4, 26),
+            doc = """
+                The input, held at three quarters of the supply, where the switch's NMOS conducts
+                little and its PMOS most of the current.
+            """,
+        ),
+        "DUT": dut(at = (20, 12)),
+        "RL": resistor(pull, at = (36, 18), doc = "A load that pulls the output to ground."),
+    },
+    labels = [
+        label("en", at = "VEN.p"),
+        label("en", at = "DUT.en"),
+        label("a", at = "VA.p"),
+        label("a", at = "DUT.a"),
+        label("y", at = "DUT.y"),
+        label("y", at = "RL.a"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VEN.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "RL.b"),
+    ],
+    doc = "The gate's input held, its output pulled to ground, its enable held at enable.",
+)
+
+switching = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VEN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = period / 4,
+                rise = edge,
+                fall = edge,
+                width = period / 2 - edge,
+                period = period,
+            ),
+            at = (4, 16),
+            doc = """
+                The enable's edges of edge from ground to the supply, rising a quarter into each
+                period and falling three quarters in: a tenth of a period, at which the inverter's
+                output, enb, passes its rails by 0.5 % of its class's figure, where edges of 100 ps
+                passed them by 3 %.
+            """,
+        ),
+        "VA": vsource(
+            level,
+            at = (4, 26),
+            doc = """
+                The input, held at three quarters of the supply: as the switch turns on, its devices
+                conduct with that much across them, beyond the half of the core devices' most V_DS
+                that the hot carrier check holds them to, within the half of the 6 V devices'.
+            """,
+        ),
+        "DUT": dut(at = (20, 12)),
+        "RL": resistor(
+            pull,
+            at = (36, 18),
+            doc = "A load that pulls the output to ground while the switch is off.",
+        ),
+        "CL": capacitor(
+            load,
+            at = (46, 18),
+            doc = "A gate's input or two, which the load discharges within half a period.",
+        ),
+    },
+    labels = [
+        label("en", at = "VEN.p"),
+        label("en", at = "DUT.en"),
+        label("a", at = "VA.p"),
+        label("a", at = "DUT.a"),
+        label("y", at = "DUT.y"),
+        label("y", at = "RL.a"),
+        label("y", at = "CL.a"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VEN.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "RL.b"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = """
+        The gate opening and closing every period, its input held, its output loaded and pulled to
+        ground.
+    """,
+)
+
+bench(
+    measurements = {
+        "on": operating_point(
+            testbench(held, enable = condition().vdd),
+            voltages = ["y"],
+            doc = "The output with the switch on, the load drawing its current through it.",
+        ),
+        "off": operating_point(
+            testbench(held, enable = q("0 V")),
+            voltages = ["y"],
+            doc = "The output with the switch off, the load pulling it to ground.",
+        ),
+        "delay": propagation_delay(
+            switching,
+            input = "en",
+            output = "y",
+            level = condition().vdd / 2,
+            inverting = False,
+            step = q("1e-12 s"),
+            stop = period,
+            max_step = q("5e-12 s"),
+            doc = """
+                The output's rise after the enable's, as the switch turns on, and its fall after the
+                enable's, as the load discharges it, each edge timed at half the supply.
+            """,
+        ),
+    },
+)

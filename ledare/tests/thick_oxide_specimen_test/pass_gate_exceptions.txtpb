@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# What its sign-off finds of the specimen's core inverter, which drives the
+# switch's PMOS's gate, enb: each as the blocks' own inverter answers it
+# (blocks/inverter/inverter_exceptions.txtpb). Its 6 V devices, the switch,
+# fall short of nothing, and their transients are held to their class's DC
+# figures: the figure below is the core class's alone.
+
+target: "pass_gate"
+
+# The logic blocks' own figure for their core devices' transients, which
+# holds enb's kick past a rail as en switches the inverter: 1.005 of the DC
+# maximum, past it for at most 2.4 % of a period, at 1.1 of the supply alone.
+transient_figure {
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.05
+  duty: 0.05
+  why: "the logic blocks' figure for their core devices' transients, 1.05 of "
+       "GF180MCU's 3.63 V DC maximum for at most 5 % of each period "
+       "(blocks/inverter/inverter_exceptions.txtpb), which the inverter that "
+       "drives enb meets: 1.005 of it, past it for at most 2.4 % of a period, "
+       "at 1.1 of the supply alone, where the supply is the maximum itself, "
+       "as the bench's edges of en switch it; the block's judgment, not GF's "
+       "figure"
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "gf180mcuD"
+  why: "the inverter's 3.3 V devices at their class's least length switch "
+       "enb from rail to rail, as every logic gate's do (G21's estimate, "
+       "2026-11-05); its 6 V devices conduct within their class's figure"
+  item { name: "MN2: V_DS" at_most: 2.02 }
+  item { name: "MP2: V_DS" at_most: 2.02 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "the inverter's NMOS and PMOS rows stand side by side: both butted, "
+       "each one's taps' implant would meet the other's beside them, which "
+       "the rows refuse; each source is tied to its body by its rail "
+       "instead, as the blocks' own inverter draws it"
+  item { name: "MN2" }
+  item { name: "MP2" }
+}

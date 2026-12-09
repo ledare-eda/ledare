@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters and the use of the specimen that mixes MOSFET classes:
+// pass_gate.schi.star's transmission gate of gf180mcuD's 6 V devices and the
+// inverter of its 3.3 V devices that drives it.
+
+edition = "2023";
+
+package ledare.tests.thick_oxide_specimen_test;
+
+import "ledare/parameters.proto";
+
+message PassGateParameters {
+  // The switch's NMOS and PMOS, `thick_oxide`, from a to y.
+  ledare.MosfetSize switch_n = 1;
+  ledare.MosfetSize switch_p = 2;
+  // The inverter's NMOS and PMOS, `core`, that drive the switch's PMOS's
+  // gate, enb, from en.
+  ledare.MosfetSize driver_n = 3;
+  ledare.MosfetSize driver_p = 4;
+}
+
+// The specimen's use: the lifetime at whose supplies its sign-off simulates
+// its DC state and its activity, and holds its devices to the PDK's figures.
+message PassGateRequirements {
+  ledare.Lifetime lifetime = 1;
+}
