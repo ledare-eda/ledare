@@ -953,3 +953,85 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
     );
     assert!(dist_sites.excluded(0, 1, &[]).is_none());
 }
+
+#[test]
+fn excluded_rejects_non_via_node_for_via_only_statement_slots() {
+    // An alternative binding a Junction to a slot named by `two_cuts`,
+    // `single_cuts`, `no_end_pads`, or `Sided.via` must be excluded, while an
+    // order (which accepts any node kind) still allows it.
+    let mut graph = one_site();
+    graph.sites[0].alternatives.push(Alternative {
+        name: "junction_alt".into(),
+        preference_tier: 3,
+        nodes: vec![junction("s.j", "m1")],
+        segments: vec![segment("s.ju", "su", "s.j"), segment("s.jl", "sl", "s.j")],
+        bindings: vec![bind("s.upper_via", "s.j"), bind("s.lower_via", "s.j")],
+        ..Default::default()
+    });
+    let sites = checked(&graph).expect("checked");
+    let j_alt = 3;
+    for (label, stmt) in [
+        ("two_cuts", two(&["s.upper_via"], Axis::X)),
+        ("single_cuts", single(&["s.upper_via"])),
+        ("no_end_pads", released(&["s.upper_via", "s.lower_via"])),
+        (
+            "sided.via",
+            Stated::Sided(Sided {
+                via: "s.upper_via".into(),
+                layer: "m1".into(),
+                other: "w0".into(),
+                relation: Relation::LeftOf,
+                shape: None,
+            }),
+        ),
+    ] {
+        let why = sites
+            .excluded(0, j_alt, &[stmt])
+            .unwrap_or_else(|| panic!("{label} must exclude junction_alt"));
+        assert!(
+            why.contains("requires to be a via"),
+            "{label}: unexpected exclusion reason: {why}"
+        );
+    }
+    // An order accepts non-via nodes, so junction_alt remains eligible.
+    let order = ordered("s.upper_via", "w0");
+    assert!(sites.excluded(0, j_alt, &[order]).is_none());
+}
+
+#[test]
+fn materialized_drops_site_supplied_empty_correspondences_and_keeps_base_empty_ones() {
+    // A correspondence whose pairs come solely from SiteImages becomes empty
+    // when both sites choose the via-free `direct` alternative (no internal
+    // node pairs). Complete materialization drops that correspondence so the
+    // plain graph draws cleanly, while a base-empty correspondence with no
+    // site links stays empty so downstream refuses it.
+    let mut graph = two_sites();
+    graph.correspondences[0].pairs.clear();
+    graph.correspondences.push(Correspondence {
+        name: "unrelated_empty".into(),
+        ..Default::default()
+    });
+    let sites = checked(&graph).expect("checked");
+    let choices = [
+        ("s".to_string(), "direct".to_string()),
+        ("t".to_string(), "direct".to_string()),
+    ];
+    let (plain, _) = materialized(&sites, &[], &choices, true).expect("materialized");
+    let names: Vec<&str> = plain
+        .correspondences
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(names, ["unrelated_empty"]);
+    assert!(plain.correspondences[0].pairs.is_empty());
+
+    // Choosing `aligned` populates `c`'s pairs, keeping both correspondences.
+    let aligned = [
+        ("s".to_string(), "aligned".to_string()),
+        ("t".to_string(), "aligned".to_string()),
+    ];
+    let (plain_aligned, _) = materialized(&sites, &[], &aligned, true).expect("materialized");
+    assert_eq!(plain_aligned.correspondences.len(), 2);
+    assert_eq!(plain_aligned.correspondences[0].name, "c");
+    assert_eq!(plain_aligned.correspondences[0].pairs.len(), 1);
+}

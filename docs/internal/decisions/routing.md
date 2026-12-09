@@ -5100,11 +5100,15 @@ orbit's (`Orbit`), refused where two ways through the images choose two. It
 makes the graph that a choice of alternatives draws (`materialized`,
 `materialize`): the chosen alternatives' items after the graph's own, each slot
 resolved to the node that its alternative binds, each correspondence with the
-images' pairs, no site; a partial choice drops what names unchosen sites' slots
-and keeps those sites. An alternative that the statements leave no choice is one
-that binds no node to a slot that something names, binds one node to two slots
-that statements ask conflicting cuts of (one and two, or two along both axes) or
-of which they release the end pads of some alone or on different layers, or
+images' pairs (dropping any site-supplied correspondence whose pairs become
+empty once via-free alternatives leave no internal node pairs, while preserving
+base-empty correspondences for refusal), no site; a partial choice drops what
+names unchosen sites' slots and keeps those sites. An alternative that the
+statements leave no choice is one that binds no node to a slot that something
+names, binds a non-via node to a via-only statement slot (`single_cuts`,
+`two_cuts`, `no_end_pads`, `sided.via`), binds one node to two slots that
+statements ask conflicting cuts of (one and two, or two along both axes) or of
+which they release the end pads of some alone or on different layers, or
 collapses an order, distance or stated side of two distinct items onto one node
 (`Sites::excluded`); one statement's cuts at one slot are the cuts of the node
 that it binds, a via that two slots share. `Decision.site_choices` (field 19 of

@@ -692,9 +692,11 @@ impl<'a> CutsAsked<'a> {
 }
 
 /// Each name that a statement of `stated` names, with what it asks of it:
-/// a via's cuts and release, or another relation (`named`).
-fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&str>) {
+/// a via's cuts and release, a via-only reference (`sided.via`), or another
+/// relation (`stated_names`).
+fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&str>, HashSet<&str>) {
     let mut cuts: HashMap<&str, CutsAsked<'_>> = HashMap::new();
+    let mut via_only: HashSet<&str> = HashSet::new();
     let mut other: HashSet<&str> = HashSet::new();
     for s in stated {
         match s {
@@ -721,7 +723,8 @@ fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&st
                 }
             }
             Stated::Sided(sided) => {
-                other.extend([sided.via.as_str(), sided.other.as_str()]);
+                via_only.insert(sided.via.as_str());
+                other.insert(sided.other.as_str());
             }
             Stated::Ordered(order) => {
                 other.extend([order.first.as_str(), order.second.as_str()]);
@@ -729,7 +732,7 @@ fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&st
             _ => {}
         }
     }
-    (cuts, other)
+    (cuts, via_only, other)
 }
 
 impl<'g> Sites<'g> {
@@ -774,16 +777,35 @@ impl<'g> Sites<'g> {
             .iter()
             .map(|b| (b.slot.as_str(), b.node.as_str()))
             .collect();
-        let (cuts, other) = stated_names(stated);
+        let (cuts, via_only, other) = stated_names(stated);
         let graph_named = self.graph_slot_names();
+        let vias: HashSet<&str> = alternative
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                Some(Kind::Via(v)) => Some(v.name.as_str()),
+                _ => None,
+            })
+            .collect();
         for slot in &s.slots {
-            let named = graph_named.contains(slot.as_str())
-                || cuts.contains_key(slot.as_str())
-                || other.contains(slot.as_str());
+            let needs_via = cuts.contains_key(slot.as_str()) || via_only.contains(slot.as_str());
+            let named =
+                graph_named.contains(slot.as_str()) || needs_via || other.contains(slot.as_str());
             if named && !bound.contains_key(slot.as_str()) {
                 return Some(format!(
                     "{} binds no node to the slot {}, which the graph or a statement names",
                     of(),
+                    quoted(slot)
+                ));
+            }
+            if needs_via
+                && let Some(&node) = bound.get(slot.as_str())
+                && !vias.contains(node)
+            {
+                return Some(format!(
+                    "{} binds {} to the slot {}, which a statement requires to be a via",
+                    of(),
+                    quoted(node),
                     quoted(slot)
                 ));
             }
@@ -1095,6 +1117,12 @@ pub fn materialized(
             })
         })
         .collect();
+    let kept_site_correspondences: HashSet<&str> = plain
+        .sites
+        .iter()
+        .flat_map(|site| site.images.iter().map(|i| i.correspondence.as_str()))
+        .collect();
+    let mut keep_correspondence: Vec<bool> = vec![true; plain.correspondences.len()];
     for (c, correspondence) in plain.correspondences.iter_mut().enumerate() {
         let mut pairs: Vec<Pair> = Vec::new();
         let mut seen: HashSet<(String, String)> = HashSet::new();
@@ -1111,18 +1139,23 @@ pub fn materialized(
                 ..Default::default()
             });
         };
+        let mut site_supplied = false;
         for p in &graph.correspondences[c].pairs {
+            if sites.slot_site(&p.first).is_some() || sites.slot_site(&p.second).is_some() {
+                site_supplied = true;
+            }
             if let (Some(first), Some(second)) = (resolve(&p.first), resolve(&p.second)) {
                 keep(&mut pairs, first, second);
             }
         }
         for (s, site) in graph.sites.iter().enumerate() {
-            let Some(k) = chosen[s] else { continue };
             for image in site
                 .images
                 .iter()
                 .filter(|i| i.correspondence == correspondence.name)
             {
+                site_supplied = true;
+                let Some(k) = chosen[s] else { continue };
                 let t = sites.place(&image.site).expect("an image's site, checked");
                 if chosen[t].is_none() {
                     continue;
@@ -1138,7 +1171,19 @@ pub fn materialized(
             }
         }
         correspondence.pairs = pairs;
+        if correspondence.pairs.is_empty()
+            && site_supplied
+            && !kept_site_correspondences.contains(correspondence.name.as_str())
+        {
+            keep_correspondence[c] = false;
+        }
     }
+    let mut kept_index = 0;
+    plain.correspondences.retain(|_| {
+        let keep = keep_correspondence[kept_index];
+        kept_index += 1;
+        keep
+    });
     let resolved_stated = stated_resolved(stated, &resolve);
     Ok((plain, resolved_stated))
 }

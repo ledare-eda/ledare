@@ -1013,10 +1013,20 @@ pub fn room_of(
     events: &mut dyn Events,
 ) -> Result<Lowered, Stopped> {
     let request = &room.request;
+    let objects = request.objects.clone().unwrap_or_default();
+    if !request.graph.sites.is_empty() {
+        unreserved(&request.graph, &objects).map_err(refused)?;
+        let _ = rules(request)?;
+        sites::checked(&request.graph).map_err(refused)?;
+        return Err(refused(
+            "construction sites are not yet supported in room_of requests; open-site rooms land \
+             in step 2b-2"
+                .into(),
+        ));
+    }
     let Some(native) = &request.placed.native_rows else {
         return Ok(Lowered::NoRoom);
     };
-    let objects = request.objects.clone().unwrap_or_default();
     unreserved(&request.graph, &objects).map_err(refused)?;
     let tech = rules(request)?;
     let alike = least_gaps::stated_alike(Some(native), &request.stated).map_err(refused)?;

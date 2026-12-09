@@ -13933,6 +13933,27 @@ mod construction_primitives {
             format!("{room_err:?}").contains("construction sites"),
             "{room_err:?}"
         );
+        let room_req = RoomRequest {
+            request: decoded_site.clone(),
+            conflict: conflicts::Conflict {
+                rows: Vec::new(),
+                grid: 5,
+                factors: None,
+                of: 0,
+                stopped: String::new(),
+                off_grid: false,
+                chooses: false,
+                parts: Vec::new(),
+            },
+            orders: Vec::new(),
+            crossings: BTreeSet::new(),
+        };
+        let room_of_err =
+            room_of(&room_req, Limits::DEFAULT, &mut Vec::new()).expect_err("room_of refused");
+        assert!(
+            format!("{room_of_err:?}").contains("construction sites"),
+            "{room_of_err:?}"
+        );
 
         // Invalid site is refused by sites::checked before the placeholder error.
         let mut bad_req = site_req.clone();

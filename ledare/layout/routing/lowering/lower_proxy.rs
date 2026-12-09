@@ -359,35 +359,70 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
     }
 
     if let Some(graph) = request.graph.as_option() {
-        for n in &graph.nodes {
+        let avoid_node = |avoid: &mut BTreeSet<String>,
+                          n: &graph_rust_proto::ledare::routing::Node| {
             match &n.kind {
                 Some(node::Kind::Pin(p)) => {
-                    avoid_nonempty(&mut avoid, &p.name);
-                    avoid_nonempty(&mut avoid, &p.source);
+                    avoid_nonempty(avoid, &p.name);
+                    avoid_nonempty(avoid, &p.source);
                 }
                 Some(node::Kind::Junction(j)) => {
-                    avoid_nonempty(&mut avoid, &j.name);
+                    avoid_nonempty(avoid, &j.name);
                 }
                 Some(node::Kind::Boundary(b)) => {
-                    avoid_nonempty(&mut avoid, &b.name);
+                    avoid_nonempty(avoid, &b.name);
                 }
                 Some(node::Kind::Via(v)) => {
-                    avoid_nonempty(&mut avoid, &v.name);
+                    avoid_nonempty(avoid, &v.name);
                     if let Some(at) = &v.at {
-                        avoid_nonempty(&mut avoid, at);
+                        avoid_nonempty(avoid, at);
                     }
                     if let Some(on) = v.on.as_option() {
-                        avoid_nonempty(&mut avoid, &on.first);
-                        avoid_nonempty(&mut avoid, &on.second);
+                        avoid_nonempty(avoid, &on.first);
+                        avoid_nonempty(avoid, &on.second);
                     }
                 }
                 None => {}
             }
+        };
+        let avoid_segment =
+            |avoid: &mut BTreeSet<String>, s: &graph_rust_proto::ledare::routing::Segment| {
+                avoid_nonempty(avoid, &s.name);
+                avoid_nonempty(avoid, &s.start);
+                avoid_nonempty(avoid, &s.end);
+            };
+        let avoid_access =
+            |avoid: &mut BTreeSet<String>, a: &graph_rust_proto::ledare::routing::NativeAccess| {
+                avoid_nonempty(avoid, &a.name);
+                avoid_nonempty(avoid, &a.pin);
+                avoid_nonempty(avoid, &a.landing);
+                for e in &a.envelope {
+                    avoid_nonempty(avoid, e);
+                }
+            };
+        let avoid_copper_group =
+            |avoid: &mut BTreeSet<String>, g: &graph_rust_proto::ledare::routing::CopperGroup| {
+                avoid_nonempty(avoid, &g.name);
+                for m in &g.members {
+                    avoid_nonempty(avoid, m);
+                }
+                for w in &g.area_waived {
+                    avoid_nonempty(avoid, w);
+                }
+                for c in &g.covers {
+                    avoid_nonempty(avoid, &c.owner);
+                    for edge in [&c.left, &c.bottom, &c.right, &c.top] {
+                        if let Some(e) = edge.as_option() {
+                            avoid_nonempty(avoid, &e.member);
+                        }
+                    }
+                }
+            };
+        for n in &graph.nodes {
+            avoid_node(&mut avoid, n);
         }
         for s in &graph.segments {
-            avoid_nonempty(&mut avoid, &s.name);
-            avoid_nonempty(&mut avoid, &s.start);
-            avoid_nonempty(&mut avoid, &s.end);
+            avoid_segment(&mut avoid, s);
         }
         for o in &graph.orders {
             for item in &o.items {
@@ -413,12 +448,7 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
             }
         }
         for a in &graph.accesses {
-            avoid_nonempty(&mut avoid, &a.name);
-            avoid_nonempty(&mut avoid, &a.pin);
-            avoid_nonempty(&mut avoid, &a.landing);
-            for e in &a.envelope {
-                avoid_nonempty(&mut avoid, e);
-            }
+            avoid_access(&mut avoid, a);
         }
         for s in &graph.spacings {
             avoid_nonempty(&mut avoid, &s.name);
@@ -428,6 +458,53 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
         }
         for m in &graph.same_metals {
             avoid_nonempty(&mut avoid, &m.name);
+            for member in &m.members {
+                avoid_nonempty(&mut avoid, member);
+            }
+        }
+        for h in &graph.head_pairs {
+            avoid_nonempty(&mut avoid, &h.name);
+            for p in &h.heads {
+                avoid_nonempty(&mut avoid, &p.first);
+                avoid_nonempty(&mut avoid, &p.second);
+            }
+        }
+        for g in &graph.copper_groups {
+            avoid_copper_group(&mut avoid, g);
+        }
+        for site in &graph.sites {
+            avoid_nonempty(&mut avoid, &site.name);
+            for slot in &site.slots {
+                avoid_nonempty(&mut avoid, slot);
+            }
+            for alt in &site.alternatives {
+                for n in &alt.nodes {
+                    avoid_node(&mut avoid, n);
+                }
+                for s in &alt.segments {
+                    avoid_segment(&mut avoid, s);
+                }
+                for a in &alt.accesses {
+                    avoid_access(&mut avoid, a);
+                }
+                for g in &alt.copper_groups {
+                    avoid_copper_group(&mut avoid, g);
+                }
+                for b in &alt.bindings {
+                    avoid_nonempty(&mut avoid, &b.slot);
+                    avoid_nonempty(&mut avoid, &b.node);
+                }
+            }
+            for image in &site.images {
+                avoid_nonempty(&mut avoid, &image.correspondence);
+                avoid_nonempty(&mut avoid, &image.site);
+                for mapped in &image.alternatives {
+                    for p in &mapped.nodes {
+                        avoid_nonempty(&mut avoid, &p.first);
+                        avoid_nonempty(&mut avoid, &p.second);
+                    }
+                }
+            }
         }
         for w in &graph.withins {
             avoid_nonempty(&mut avoid, &w.name);

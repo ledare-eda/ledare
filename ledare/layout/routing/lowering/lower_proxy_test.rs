@@ -3480,3 +3480,86 @@ fn seed_refuses_custom_decision_key_colliding_with_alias_original_name_with_real
         "expected explicit refusal naming both colliding keys, got: {stderr}"
     );
 }
+
+#[test]
+fn reversed_renaming_avoids_dangling_site_reference_aliases() {
+    // An invalid site alternative whose segment references an unknown node
+    // named `n000001` must stay invalid under `--rename=reversed` rather than
+    // having `n000001` collide with a generated alias for a real node.
+    let mut first = gf180_pair_request();
+    first
+        .graph
+        .get_or_insert_default()
+        .sites
+        .push(graph_rust_proto::ledare::routing::Site {
+            name: "s0".into(),
+            family: "test".into(),
+            alternatives: vec![graph_rust_proto::ledare::routing::Alternative {
+                name: "bad".into(),
+                segments: vec![Segment {
+                    name: "bad_seg".into(),
+                    layer: "m1".into(),
+                    start: "n000001".into(),
+                    end: "n000001".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    let req_bytes = LoweringRequest {
+        request: Some(lowering_request::Request::First(Box::new(first))),
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    let dir = temp_dir("site_avoid");
+    let seen = dir.join("seen.binpb");
+    let reply_path = dir.join("reply.binpb");
+    let reply = LoweringResult {
+        result: Some(result::Result::Failure(Box::default())),
+        limits: MessageField::some(default_limits()),
+        ..Default::default()
+    };
+    std::fs::write(&reply_path, reply.encode_to_vec()).unwrap();
+    let fake_lower = write_reply_lower(&dir, "site_avoid.sh", &seen, &reply_path);
+    let out = run_proxy(
+        &[
+            format!("--real-lower={}", fake_lower.display()),
+            format!("--record-dir={}", dir.join("rec").display()),
+            "--rename=reversed".to_string(),
+            "--".to_string(),
+            "-".to_string(),
+            "-".to_string(),
+        ],
+        &req_bytes,
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let seen_req = LoweringRequest::decode_from_slice(&std::fs::read(&seen).unwrap()).unwrap();
+    let Some(lowering_request::Request::First(seen_first)) = seen_req.request else {
+        panic!("expected First request");
+    };
+    let seen_graph = seen_first.graph.as_option().unwrap();
+    let all_node_names: BTreeSet<&str> = seen_graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Pin(p)) => Some(p.name.as_str()),
+            Some(node::Kind::Junction(j)) => Some(j.name.as_str()),
+            Some(node::Kind::Via(v)) => Some(v.name.as_str()),
+            Some(node::Kind::Boundary(b)) => Some(b.name.as_str()),
+            None => None,
+        })
+        .collect();
+    assert!(
+        !all_node_names.contains("n000001"),
+        "generated node aliases {all_node_names:?} must avoid dangling site reference n000001"
+    );
+    let bad_seg = &seen_graph.sites[0].alternatives[0].segments[0];
+    assert_eq!(bad_seg.start, "n000001");
+}
