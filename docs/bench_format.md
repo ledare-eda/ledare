@@ -183,11 +183,13 @@ spec(
   Its key is an axis swept with `sweep(...)` in `1`, read alone, never a column
   of `points(...)`; its keys are number literals, the axis's values in `1`, each
   once, and there is no default: a test that reads it, through a formula, an
-  instance that it measures or an expectation, is refused at a value to which it
-  sweeps the axis that the table has no case of. A table may have cases of other
-  values, which that test doesn't read, so a block states its mapping once,
-  `bit2 = {0: 0, 1: 0, ..., 7: 1}[condition()["code"]]`, and a test sweeps the
-  codes that it needs, its top one alone or four of eight. Its values are
+  instance that it measures or an expectation, is refused at a value of the axis
+  that the table has no case of at a condition that reaches the table, which is
+  every condition of the test where it reads the table outright, and those that
+  choose the case where another table's case reads it. A table may have cases of
+  other values, which no such condition reads, so a block states its mapping
+  once, `bit2 = {0: 0, 1: 0, ..., 7: 1}[condition()["code"]]`, and a test sweeps
+  the codes that it needs, its top one alone or four of eight. Its values are
   expressions all numbers or all quantities, each two of one dimension and one
   kind, as an axis's units are, so that `dB` stands beside no `V/V` or `W/W`,
   and a use reads the one that the condition chooses, typed at each case's unit,
@@ -195,8 +197,8 @@ spec(
   its units: a table of a case in `V` and one in `yV` can't be raised to the
   20th power. What a case reads is read where its case is chosen alone: a test
   sweeps an axis that a case reads where its conditions reach the case, and a
-  table that a case reads has a case of each value to which those conditions
-  sweep its axis. An axis's value is read as an index nowhere else: there is no
+  table that a case reads has a case of each value that its axis takes at those
+  conditions. An axis's value is read as an index nowhere else: there is no
   `int(...)`.
 - A spec's formula may be a dict by key, which weighs each element of a
   collection by its own key's value, as pandas multiplies two Series aligned by

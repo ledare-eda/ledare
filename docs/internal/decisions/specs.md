@@ -4142,12 +4142,12 @@ for each supply, matching's conditions in their order, and
 `matching * supplies(0.9, 1.0)` each of matching's with each supply; a formula
 of one product stands as its axes, as it did. The checker holds an axis of the
 block's own to every condition: a test sweeps it where each of its products that
-reads it does, a table has a case of each value that any of them that reads the
-table sweeps it to, and a condition that would sweep it twice, in two factors of
-a product, is refused at the second sweep; the count of axes is the whole sum's
-(`MOST_AXES`). *Rejected:* splitting the Python test in two, tt's and the fast
-corners' (the port would rename records, the reports' tests and their tables);
-widening the matching to a product,
+reads it does, a table has a case of each value that it takes at a condition of
+any of them that reaches the table, and a condition that would sweep it twice,
+in two factors of a product, is refused at the second sweep; the count of axes
+is the whole sum's (`MOST_AXES`). *Rejected:* splitting the Python test in two,
+tt's and the fast corners' (the port would rename records, the reports' tests
+and their tables); widening the matching to a product,
 `corners("tt", "ff", "fs") * temperatures(-40, 27, 125)` (400 more Monte Carlo
 samples a check); a sum at a test's conditions alone (a formula of conditions is
 a value of the same kind, which refusing a sum would make an arbitrary edge, and
@@ -4158,11 +4158,11 @@ a formula's sum costs one factor of a second kind).
 Stick's table (docs/stick_format.md, "Tables"), at the top of a bench or a spec:
 its key an axis swept with `sweep(...)` in `1`, read alone, never a column of
 `points(...)`; its keys number literals, read by the axis's value in `1` at the
-condition, each once, a case of each value to which a test that reads it sweeps
-the axis, with no default, and maybe cases of other values, which that test
-doesn't read; its values expressions all numbers or all quantities, each two of
-one dimension and one kind.** The current DAC's transfer test sweeps an index in
-`1`, `output_case`, that chooses among cases its Python spec listed,
+condition, each once, a case of each value that the axis takes at the conditions
+that reach the table, with no default, and maybe cases of other values, which no
+such condition reads; its values expressions all numbers or all quantities, each
+two of one dimension and one kind.** The current DAC's transfer test sweeps an
+index in `1`, `output_case`, that chooses among cases its Python spec listed,
 `_OUTPUT_CASES[int(value_in(condition["output_case"], "1"))]`, the receiver's
 levels of each output, which are computed formulas of `r()` and
 `condition().vdd` (its `transition` codes, which are written in place, moved to
@@ -4213,19 +4213,23 @@ What a case reads is held to the conditions that reach it alone, as the runner
 reads it there alone: a read in a case stands where the table's axis is the
 case's key (`Guard`), so that a test sweeps an axis that a case reads where each
 product of its conditions that sweeps the table's axis to the case's key does,
-and a table that a case reads has a case of each value to which those products
-sweep its axis; the checker tells it of each product factor by factor, as a
-condition of a product is one of each factor's, never expanding a sum within a
-product. A read's guards hold each axis once, to the keys that all of its cases
-allow, and a read whose guards allow no key of an axis, as in case 0 of a table
-over `mode` within case 1 of another, is left out, as it is read at no
-condition. A formula keeps each read once: of two, one whose guards allow every
-condition that the other's do is kept alone, and two whose guards differ in one
-axis's keys alone are joined, with those keys together (`tidied`). So a chain of
-tables over one axis, each choosing between two formulas of the one before it,
-keeps each read once, not once for each of the chain's paths through their
-cases, which made a chain of 16 such tables take over 30 s to check. A
-calibration's bias,
+and a table that a case reads has a case of each value that its axis takes at
+those products' conditions that choose the case, so that a table in case 1 of a
+table over `mode` that reads `mode` itself needs a case of 1 alone where a test
+sweeps `mode` to 0 and 1; the checker tells it of each product factor by factor,
+as a condition of a product is one of each factor's, never expanding a sum
+within a product. A read's guards hold each axis once, to the keys that all of
+its cases allow, and a read whose guards allow no key of an axis, as in case 0
+of a table over `mode` within case 1 of another, is left out, as it is read at
+no condition. A formula keeps a read under each set of guards that it needs: of
+two sets of one read, one that allows every condition that the other allows is
+kept alone, two that differ in one axis's keys alone are joined, with those keys
+together, and the rest are kept, each checked on its own (`tidied`), as a read
+in the cases of `(mode, profile)` at `(0, 0)` and at `(1, 1)` keeps both, whose
+join would allow `(0, 1)` and `(1, 0)` too. So a chain of tables over one axis,
+each choosing between two formulas of the one before it, keeps each read once,
+not once for each of the chain's paths through their cases, which made a chain
+of 16 such tables take over 30 s to check. A calibration's bias,
 `bias = {0: q("100 mV"), 1: condition()["trim"]}[condition()["mode"]]`, asks
 `trim` of the conditions that sweep `mode` to 1 alone, so that a test of the
 normal mode, or a product of a sum that sweeps `mode` to 0, sweeps no `trim`

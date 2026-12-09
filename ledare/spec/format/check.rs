@@ -826,8 +826,9 @@ struct AxisRead {
     file: File,
     at: Option<At>,
     via: Option<String>,
-    /// Of a table's key, the table's keys, among which a test that reads it
-    /// has each value that it sweeps the axis to; `via` names the table.
+    /// Of a table's key, the table's keys, among which is each value that
+    /// the axis takes at a test's conditions that reach the read; `via`
+    /// names the table.
     keys: Option<Vec<f64>>,
     guards: Vec<Guard>,
 }
@@ -2750,8 +2751,8 @@ impl Checker<'_> {
     /// case's that the choice names (`Choice`), of its cases' units, which
     /// it records, each with whether it depends on another choice
     /// (`TableUnits`), so that a use is typed at every case's unit; its
-    /// read of the axis, by its keys, among which each test that reads it
-    /// has each value that it sweeps the axis to (`TableRead`); and what each
+    /// read of the axis, by its keys, among which is each value that the
+    /// axis takes at a test's conditions that reach it (`TableRead`); and what each
     /// case reads, in its case (`in_cases`), which a test reads where its
     /// conditions reach the case alone.
     fn table(&mut self, file: File, index: usize, name: &str, table: &Table) -> Kind {
@@ -5178,7 +5179,8 @@ fn exponent_reads<'t>(
 }
 
 /// The reads of tables' keys among `reads`, as the formula that reads
-/// them reads them through it (`TableRead`), each once (`tidied`).
+/// them reads them through it (`TableRead`), each under the guards that it
+/// needs (`tidied`).
 fn table_reads(reads: &[AxisRead]) -> Vec<TableRead> {
     let found = reads
         .iter()
@@ -5201,7 +5203,7 @@ fn table_reads(reads: &[AxisRead]) -> Vec<TableRead> {
 
 /// The axes of the block's own that `reads` read, as the formula that
 /// reads them reads them through it, each where it reads it (`AxisUse`),
-/// sorted by their names, each once (`tidied`).
+/// sorted by their names, each under the guards that it needs (`tidied`).
 fn axis_uses(reads: &[AxisRead]) -> Vec<AxisUse> {
     let mut uses: Vec<AxisUse> = reads
         .iter()
@@ -5214,7 +5216,8 @@ fn axis_uses(reads: &[AxisRead]) -> Vec<AxisUse> {
     uses
 }
 
-/// `uses` sorted by their axes' names, each once (`tidied`).
+/// `uses` sorted by their axes' names, each under the guards that it needs
+/// (`tidied`).
 fn tidy(uses: &mut Vec<AxisUse>) {
     uses.sort_by(|a, b| a.axis.cmp(&b.axis));
     *uses = tidied(
@@ -5225,12 +5228,15 @@ fn tidy(uses: &mut Vec<AxisUse>) {
     );
 }
 
-/// `items`, reads that a formula keeps, each `same` read once, in the order
-/// of its first: one whose guards allow the conditions of another's, or
-/// more, kept alone, and two whose guards differ in one axis's keys alone
-/// joined, as their conditions together are that axis's keys together
-/// (`joined`), so that a formula reads each of a chain of tables over one
-/// axis once, not once for each path through their cases.
+/// `items`, reads that a formula keeps, each `same` read under the sets of
+/// guards that it needs, in the order of its first: of two sets of one read,
+/// one that allows every condition that the other allows kept alone (`covers`),
+/// two that differ in one axis's keys alone joined, as their conditions
+/// together are that axis's keys together (`joined`), and the rest kept, each
+/// checked on its own, as a read in the cases of `(mode, profile)` at `(0, 0)`
+/// and at `(1, 1)`, whose join would allow `(0, 1)` and `(1, 0)` too; so that
+/// a formula reads each of a chain of tables over one axis once, not once for
+/// each path through their cases.
 fn tidied<T>(
     items: Vec<T>,
     same: impl Fn(&T, &T) -> bool,
