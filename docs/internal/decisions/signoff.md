@@ -8485,7 +8485,9 @@ on the reports; no table is in the source tree, nor a test that holds one there
 which prints the table, or writes it where its `--output` says, and its
 launcher, `name_signoff_table_launcher`, by which `//ledare/tables:render`
 writes it as `name_signoff.md` at the target's package in a directory ("The
-renderer discovers the tables' launchers by tag ..."). The binary is a script
+renderer discovers the tables' launchers by tag ..."); a sweep's variant's
+binary is `manual` and has no launcher, as its sweep's table is its record
+(blocks.md, "A sweep's targets are `testonly`, ..."). The binary is a script
 that runs the binary of the crate `signoff_table` (ledare/signoff/table, one for
 every table) on a file of arguments that a rule writes from the target's
 LedareBlockInfo (its label, whether it has a layout and a spec, and, on each

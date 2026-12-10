@@ -510,10 +510,46 @@ sweep's targets, or one of the files that they name as outputs, the name of
 another, as `x_facts` beside `x` would, whose `<name>_x_facts` it declares, or
 `x_gf180mcuD_parameters.binpb` beside `x`, whose parameters' file
 `<name>_x_gf180mcuD_parameters.binpb` is, which the sweep refuses when its BUILD
-file loads. Its tests are tagged `manual`, so that `bazel test //...` runs none
-of them; each runs by its label. Its other targets are not: a wildcard build of
-its package builds its reports, as `bazel build //...` does of a checkout that
-holds it.
+file loads.
+
+Nothing of a sweep's that a wildcard reaches draws a layout or simulates. Its
+tests are tagged `manual`, all but one, and so are its variants' targets that
+draw a layout or read a report: the layout, its LVS and extraction, and the
+qualification and sign-off tables' binaries, which have no launchers, so that
+`//ledare/tables:render` renders no variant's table. So `bazel build //...` and
+`bazel test //...` of a checkout that holds a sweep draw none of its variants
+and run none of their checks. Build the sweep by its name to build every report,
+as its suite names its entries, or a target of a variant by its label.
+
+The one test that a wildcard runs, `<name>_check`, builds the first planning
+round of each variant's spec check before layout on the sweep's PDK, with its
+`tests`: the variant's parameters and its netlist, with no layout and no solve.
+It fails where the block changes so that a variant no longer builds or its spec
+no longer plans, but it doesn't check a variant's layout, its checks after
+layout, or what a search plans in a later round; build the sweep for those.
+
+## Keeping a sweep
+
+Most sweeps answer a question of one session and go stale as the block changes:
+keep those in a scratch package, as this repository's git-ignored `scratch/`. A
+sweep that a block's README or a decision cites is worth keeping beside the
+block, so that the figure quoted names the target that reproduces it. Write a
+comment above it that says what question it answers:
+
+```python
+# Where widening the inverter's NMOS stops shortening its delay on
+# gf180mcuD, which its README's sizing notes cite.
+ledare_sweep(
+    name = "nmos_widths",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    tests = ["test_delay"],
+    variants = grid(wn = [{"um": 1.0}, {"um": 1.5}, {"um": 2.0}]),
+)
+```
+
+A kept sweep costs a wildcard build its check alone. Its results stay build
+outputs, which the README says how to build, not copies.
 
 ## Things to know
 

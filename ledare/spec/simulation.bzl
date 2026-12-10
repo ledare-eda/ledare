@@ -1222,6 +1222,21 @@ def _round_name(pool, stage):
 def _results_name(pool, stage):
     return "%s_results_%d" % (pool, stage)
 
+def first_round_name(pool):
+    """The name of a pool's first round, `<pool>_plan_0`, which every pool declares.
+
+    Its first round builds what the pool plans on, as a spec check's pool's
+    builds the block under test from its parameters and netlist, plans the
+    first stage and compiles it, and solves nothing (`_runner_round`).
+
+    Args:
+      pool: The pool's name.
+
+    Returns:
+      The round's name.
+    """
+    return _round_name(pool, 0)
+
 def pool_target_names(pool, stages):
     """The names of the targets that a pool of `stages` stages declares beside its own.
 

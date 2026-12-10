@@ -89,7 +89,7 @@ def _no_layout_actions_impl(ctx):
         mnemonic, _, owner = entry.partition("|")
         mnemonics[mnemonic] = True
         label = Label(owner)
-        if mnemonic in _LAYOUT_MNEMONICS or mnemonic.startswith("LedareSubcells"):
+        if mnemonic in _LAYOUT_MNEMONICS or mnemonic in ctx.attr.refused or mnemonic.startswith("LedareSubcells"):
             refused.append(entry)
         elif label.package == ctx.label.package and [suffix for suffix in _LAYOUT_SUFFIXES if label.name.endswith(suffix) and not label.name.endswith("_circuit" + suffix)]:
             refused.append(entry)
@@ -105,13 +105,17 @@ def _no_layout_actions_impl(ctx):
     ctx.actions.write(run, "\n".join(lines) + "\n", is_executable = True)
     return [DefaultInfo(executable = run)]
 
-# A test that `targets` reach no action of a layout and every one of
-# `expected`'s mnemonics, which it says it found, decided at analysis.
+# A test that `targets` reach no action of a layout, nor one of `refused`'s
+# mnemonics, and every one of `expected`'s, which it says it found, decided
+# at analysis.
 no_layout_actions_test = rule(
     implementation = _no_layout_actions_impl,
     test = True,
     attrs = {
         "expected": attr.string_list(mandatory = True),
+        # Mnemonics refused beside a layout's, as `LedareSimulate`, a
+        # solve's, where the targets may simulate nothing either.
+        "refused": attr.string_list(),
         "targets": attr.label_list(mandatory = True, aspects = [_actions]),
     },
 )

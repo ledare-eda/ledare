@@ -7662,37 +7662,37 @@ they don't copy. A spec check is a build action that writes its report whether
 or not the block meets its spec, and its test only reads it
 (netlists_and_simulation.md, "A spec check is a build action per shard, ...").
 `name_qualification_table` renders the datasheet of the block's reports on every
-process, before layout and after it, and its launcher writes it for
-`//ledare/tables:render` (signoff.md, "Ledare renders every block's and
-variant's sign-off table, ..."); both depend on the reports' targets, and
-nothing renders a table from a report in `bazel-testlogs` or `bazel-bin`. So no
-check runs twice: its test, the table and whatever else reads a report, such as
-a tool that compares designs by their margins, read the one that the check wrote
-(../decisions.md, "Specs record values, limits and margins at declared
-conditions"). And a stale report can't be read: whatever needs a report fails to
-build when its check or its simulations do, where `bazel-testlogs` kept the last
-report that passed, of the layout before, and a table was refreshed from one
-before its simulations' failure was seen (commit 64b0fff25). Rendering retains
-failures, confidence bounds and missing verification: a table names a check's
-failures as its report does, a listed post-layout shortfall too, as it fails
-(signoff.md, "A post-layout shortfall is listed by expectation, ..."). The
-overview's measured areas, the cells' bounding boxes in the committed layout
-goldens, render without drawing (`//blocks:area_table`, which `//blocks:tables`
-renders with the blocks' other tables); its budgets, power figures and their
-reasons remain authored, and a test holds the overview's rows to the blocks
-whose areas render, in their order (`//blocks:area_table_goldens_test`). That no
-table, nor the measured areas, is in the source tree is signoff.md's "Ledare
-renders every block's and variant's sign-off table, ...", with its reasons and
-what it rejects; so every block and variant with a spec has a qualification
-table, as one that no one renders costs nothing. *Rejected:* copying current
-measurements into several tables (they drift); a block's opt-in to a table
-(`qualification_table`, which named its file in the source tree); a writer that
-recomputes the reports (each check would run twice, the spec test's and its
-own); refusing a report whose LVS report's `gds_sha256` isn't the layout's that
-builds now (it catches only post-layout reports, of a changed layout, and needs
-a reader of reports to know the layout); reading reports from `bazel-testlogs`,
-as the datasheet did (it keeps what an earlier build left, and Bazel can't give
-a test's outputs to another target).
+process, before layout and after it, and its launcher, which a sweep's variant
+has none of, writes it for `//ledare/tables:render` (signoff.md, "Ledare renders
+every block's and variant's sign-off table, ..."); both depend on the reports'
+targets, and nothing renders a table from a report in `bazel-testlogs` or
+`bazel-bin`. So no check runs twice: its test, the table and whatever else reads
+a report, such as a tool that compares designs by their margins, read the one
+that the check wrote (../decisions.md, "Specs record values, limits and margins
+at declared conditions"). And a stale report can't be read: whatever needs a
+report fails to build when its check or its simulations do, where
+`bazel-testlogs` kept the last report that passed, of the layout before, and a
+table was refreshed from one before its simulations' failure was seen (commit
+64b0fff25). Rendering retains failures, confidence bounds and missing
+verification: a table names a check's failures as its report does, a listed
+post-layout shortfall too, as it fails (signoff.md, "A post-layout shortfall is
+listed by expectation, ..."). The overview's measured areas, the cells' bounding
+boxes in the committed layout goldens, render without drawing
+(`//blocks:area_table`, which `//blocks:tables` renders with the blocks' other
+tables); its budgets, power figures and their reasons remain authored, and a
+test holds the overview's rows to the blocks whose areas render, in their order
+(`//blocks:area_table_goldens_test`). That no table, nor the measured areas, is
+in the source tree is signoff.md's "Ledare renders every block's and variant's
+sign-off table, ...", with its reasons and what it rejects; so every block and
+variant with a spec has a qualification table, as one that no one renders costs
+nothing. *Rejected:* copying current measurements into several tables (they
+drift); a block's opt-in to a table (`qualification_table`, which named its file
+in the source tree); a writer that recomputes the reports (each check would run
+twice, the spec test's and its own); refusing a report whose LVS report's
+`gds_sha256` isn't the layout's that builds now (it catches only post-layout
+reports, of a changed layout, and needs a reader of reports to know the layout);
+reading reports from `bazel-testlogs`, as the datasheet did (it keeps what an
+earlier build left, and Bazel can't give a test's outputs to another target).
 [Usage](../../writing_a_block.md#qualification-tables).
 
 **A change that moves some figures of a record or a README that a sweep or a
@@ -7733,7 +7733,10 @@ of a block's parameters with the spec's tests at all their conditions, before
 and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep
 without layout, of a block with one or without, draws none ("A sweep of Bazel
 targets without layout, ...", below). Each report is its variant's check's,
-named, its block, PDK, module and netlist, before its records. Exploring the
+named, its block, PDK, module and netlist, before its records. A sweep is built
+by its name: nothing of it that a wildcard reaches draws or simulates, but its
+check, which builds the first planning round of each variant's spec pool before
+layout (blocks.md, "A sweep's targets are `testonly`, ..."). Exploring the
 StrongARM by hand showed why each part matters: five hand-picked conditions
 missed the real worst one, so a change predicted to reach 1.28 ns reached 1.34
 ns (with the extraction of the time); and without LVS, an extraction can look

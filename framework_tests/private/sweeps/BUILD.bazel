@@ -64,10 +64,12 @@ py_test(
     ],
 )
 
-# No test of the sweep's that `bazel test //...` or another wildcard runs:
-# each of its targets that is a test is tagged manual, its variant's and
-# its entries, as `tests(:all)` would list them. Every target named with
-# the sweep's prefix, `own_`, is the sweep's: no other of this package is.
+# No test of the sweep's that `bazel test //...` or another wildcard runs but
+# its check: each other of its targets that is a test is tagged manual, its
+# variant's and its entries, as `tests(:all)` would list them; and nothing
+# that a wildcard builds of it, its check among it, draws or simulates
+# (`own_tests_manual_test_actions`). Every target named with the sweep's
+# prefix, `own_`, is the sweep's: no other of this package is.
 sweep_tests_manual_test(
     name = "own_tests_manual_test",
     sweep = "own",

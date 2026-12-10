@@ -3268,20 +3268,22 @@ timeout -k 60 -s INT 3600 bazel run //blocks:tables -- --output=/tmp/tables --jo
 ```
 
 This writes, at each package's path in the directory, every block's and
-variant's sign-off table, `<name>_signoff.md`, its qualification table where it
-has a spec, `<name>_qualification.md`, and the blocks' areas, `blocks/areas.md`,
-and prints each file that it wrote. The directory, taken from where `bazel run`
-started, must be new or empty. Explicit patterns after `--` replace the default
-selection, for example `//blocks/inverter/...`; `-//blocks/ota/...` excludes a
-package. Other options pass to the inner build; give their values after `=`.
-`BAZEL` names another Bazel launcher, as bazelisk. The tool finds the tables'
-launchers by their tag in the selected packages, builds their reports together,
-then renders the tables without another Bazel invocation per table. A failed
-build renders no table, and the tool names what failed; cached reports render
-all the same. A table whose writer fails doesn't stop the others: the tool
-writes and lists those that render, names each writer that failed, and exits
-non-zero. Its inner build runs with `--build_runfile_links`, as the launchers
-run from bazel-bin, which discards the Bazel server's analysis cache once.
+variant's sign-off table, `<name>_signoff.md`, but a sweep's variant's, whose
+sweep's table is its record ([Sweeps](sweeps.md#a-sweeps-targets)), its
+qualification table where it has a spec, `<name>_qualification.md`, and the
+blocks' areas, `blocks/areas.md`, and prints each file that it wrote. The
+directory, taken from where `bazel run` started, must be new or empty. Explicit
+patterns after `--` replace the default selection, for example
+`//blocks/inverter/...`; `-//blocks/ota/...` excludes a package. Other options
+pass to the inner build; give their values after `=`. `BAZEL` names another
+Bazel launcher, as bazelisk. The tool finds the tables' launchers by their tag
+in the selected packages, builds their reports together, then renders the tables
+without another Bazel invocation per table. A failed build renders no table, and
+the tool names what failed; cached reports render all the same. A table whose
+writer fails doesn't stop the others: the tool writes and lists those that
+render, names each writer that failed, and exits non-zero. Its inner build runs
+with `--build_runfile_links`, as the launchers run from bazel-bin, which
+discards the Bazel server's analysis cache once.
 
 Render when it helps; it is no rule of a change. The specs' and the checks'
 tests catch what must not pass, and the tables say it in words. To say in a
