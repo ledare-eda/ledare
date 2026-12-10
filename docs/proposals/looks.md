@@ -6,9 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: looks, a block's waveforms as tables
 
 Status: proposed on 2026-12-10, from a design discussion with the lead, with its
-[steps](#steps). Nothing is built. Revised seven times the same day after six
+[steps](#steps). Nothing is built. Revised eight times the same day after seven
 rounds of review of the design, four of them beside a review from the seat of an
-agent building blocks.
+agent building blocks, and then given
+[how its code is laid out](#how-the-code-is-laid-out).
 
 Ledare says whether a block meets its spec. It has no good answer to "what did
 this node do". The spec reductions proposal stated the problem and left it to a
@@ -275,8 +276,9 @@ A column is an expression over the vectors of one plot, evaluated row by row.
   take complex values. Four words take one and give a real: `abs(x)` its
   magnitude, as numpy's does and as the gain types compute it; `phase(x)` its
   phase in degrees, within −180 and 180; `real(x)` and `imag(x)` its parts. The
-  last three are new. `min`, `max`, `exp`, `ln`, `log10` and `sqrt` refuse a
-  complex value. A complex column is written as its two parts.
+  last three are new, and a look's alone, as `v` and `i` are
+  ([below](#how-the-code-is-laid-out)). `min`, `max`, `exp`, `ln`, `log10` and
+  `sqrt` refuse a complex value. A complex column is written as its two parts.
 - **An expression has a name where it is computed.** A formula at the top of the
   file names one that isn't exported, `t = v("out") / v("inp")`. A label in
   `columns` names one that is, `loop := t / (1 - t)`. A column may read a
@@ -388,11 +390,12 @@ variant or a sweep's variant, and `pdk` one of its PDKs. Every target is
   file.
 - **The block's pools are named, not found, and stay private.** A block's
   provider carries none of its pools, so the macro derives their labels from the
-  block's and the PDK's names. `ledare_look` is defined where `ledare_block` and
-  `ledare_sweep` are, and loaded through a file of its own as a sweep's is. A
-  symbolic macro's target is visible to what it states and to the package that
-  defines the macro, so a label that the look's macro derives is checked from
-  there, as a sweep's are, and no pool's visibility changes.
+  block's and the PDK's names. `ledare_look` is defined in the package where
+  `ledare_block` and `ledare_sweep` are, `//ledare`, in a file of its own beside
+  `ledare.bzl`, and loaded through a file of its own as a sweep's is. A symbolic
+  macro's target is visible to what it states and to the package that defines
+  the macro, so a label that the look's macro derives is checked from there, as
+  a sweep's are, and no pool's visibility changes.
 - **A pool of the look's own takes what its block's check's pool takes**: the
   block, its schematic's or its extracted netlist with the layout and LVS that
   the second needs, and the files of its child forms where it has them. A
@@ -967,6 +970,72 @@ run.
 - **Wheels**: `requirements.in` and `requirements_lock.txt`, for Linux x86-64
   and both macOS architectures, with numpy at 1.26.4 and no pyarrow.
 
+## How the code is laid out
+
+Each piece goes where the code that it extends is, in files of its own beside
+the large ones (`check.rs`, `ledare.bzl`), and nothing is written twice.
+
+| Piece | Where |
+| -- | -- |
+| The file: its model, reader, checker and printer | `ledare/spec/format`: `format.proto` and modules of its own |
+| A look loaded with its bench and spec; a `where` resolved | `ledare/spec/runner` (`load.rs`, `conditions.rs`) |
+| A trace of the look's own planned | `ledare/spec/runner` (`plan.rs`, `spec_runner plan`) and the spec pool's rule (`ledare/spec/simulation.bzl`) |
+| The check, the tables and the plan's listing | `ledare/look`: a crate and one program |
+| A table of strings, numbers and nulls | `ledare/sim/waveforms`: a third crate |
+| The macro | A file of package `//ledare`, loaded through `ledare/look/look.bzl` |
+| A column's evaluator | `ledare/quantity`, beside a formula's |
+
+- **A look's words are refused in a spec and a bench as any word is that a
+  file's kind lacks.** The reader binds each call's keywords against its
+  message's fields, and each place in a file names the calls that it takes, so a
+  look's words are lists of its own, in code of its own. The one list that the
+  three kinds of file share is an expression's functions (`FUNCTIONS`,
+  `ledare/quantity/evaluator.rs`), and it stays as it is: `v`, `i`, `phase`,
+  `real` and `imag` are admitted by a flag of an expression's conversion that a
+  look's columns and formulas alone set, as a statistic is admitted by one that
+  a spec's expectations alone set (`ledare/spec/format/expression.rs`). The
+  reader's tests hold each of a look's words refused in a spec and in a bench.
+- **A trace of the look's own is planned as a test.** Of a test, the planner
+  reads its name, its conditions, its measures and its `after_layout`, and of a
+  measure its instance, found in the bench by name (`plan.rs`); a test with no
+  expectations passes each check that it makes before it plans. So
+  `spec_runner plan`, given a look, lowers each trace with `measures` to such a
+  test, and `altered(...)` and an instance written whole to instances of a bench
+  held in memory, and plans them by the planner's code. `advance`, `gather`,
+  `extract` and `collect` read neither file, and run as they are.
+- **The look's own pool is the spec pool's rule** given a look, so its outputs
+  are a check's pool's (`SimulationsInfo`, `RunnerPoolInfo`), and the tables'
+  action reads it as it reads a spec's pool.
+- **The look's program** (`ledare/look`) has three commands, `check`, `tables`
+  and `plan`, on one loading of the files. It is apart from `spec_runner`, which
+  every pool's planning runs, so an edit of it runs no pool again. A trace's
+  kind chooses its calls; then one walk of each call's stages to its plots
+  (`spec_decode`'s `stages.rs`, which the view's curves walk too), one
+  application of its columns and its window, and one set of writers serve every
+  kind. The check runs the same choice of calls, up to what it would read of a
+  pool.
+- **What the verification view already computes, the look reads from the same
+  code.** A listed device's schematic name is the view's join
+  (`ledare/view/spec/op.rs`, `Join`), and a result's fields are decoded as the
+  view and the runner decode them (`ledare/view/spec/results.rs`,
+  `ledare/spec/runner/figures.rs`). Each moves to a crate that the view and the
+  look both read, in the step that first needs it, and the view reads it there
+  in the same change.
+- **The macro is defined in package `//ledare`**, in a file beside `ledare.bzl`,
+  as Bazel checks a symbolic macro's targets' references from the package that
+  defines the macro ([The target](#the-target)). `ledare/look/look.bzl` loads it
+  for other packages, as `ledare/sweep/sweep.bzl` loads a sweep's. The names of
+  a block's targets that the look derives are made by functions of one file,
+  which `ledare.bzl` calls where it declares those targets too.
+- **A column's evaluator is a second walk of a checked expression.** The checker
+  that types a formula types a column (`ledare/quantity/evaluator.rs`), and one
+  definition of each function serves the walk of one value and the walk of rows
+  and complex values.
+- **The tables' writer is a crate of the plots' package**, beside
+  `waveforms_write` and `waveforms_read`, and a trace's plots are written by
+  `waveforms_write`. `ledare/tables` is another thing, sign-off's rendered
+  tables.
+
 ## Steps
 
 Each lands as a change of its own with the docs and the decisions that it
@@ -984,10 +1053,12 @@ alone: they read every completed check's figures and waveforms.
 02. **Path mapping in the project template**, with what the guide says of a
     local spawn strategy.
 03. **The file and its check.** The format's third root with its three kinds of
-    trace, its checker and printer; `ledare_look`, defined with the block's
-    macros, with its stated sources and `<name>_check`, of a test's trace and
-    its `where`, by the runner's resolution of a test's conditions from the
-    bench, the spec and the PDK's.
+    trace, its checker and printer, and the reader's tests of a look's words in
+    a spec and a bench; the look's program with its `check`; `ledare_look`,
+    defined in package `//ledare`, with an analysis test of a look in another
+    package reaching a block's private pools, its stated sources and
+    `<name>_check`, of a test's trace and its `where`, by the runner's
+    resolution of a test's conditions from the bench, the spec and the PDK's.
 04. **A test's tables.** A third crate of the plots' package for a table of
     strings and numbers; the action over the block's spec pool, with the same
     resolution of a test's conditions; bare terms, `analysis`, the window,
@@ -997,15 +1068,17 @@ alone: they read every completed check's figures and waveforms.
     Bazel surface's list. Leg 7 against a remote cache.
 06. **The capture's tables.** `analysis = "capture"`; a term found by the
     index's bindings, and one that the capture lacks refused; `devices.arrow`,
-    with a device's schematic name after layout. Leg 2.
+    with a device's schematic name after layout, by the view's join moved to a
+    crate that both read. Leg 2.
 07. **An activity's tables.** The electromigration pool's entries' conditions
     and each path's vector as outputs of its first round, carried by each round
     after; a row for each condition and a file for each stored entry; the check
     of an activity's trace. The first half of leg 6.
-08. **A pool of the look's own.** The runner's planning of fixtures, conditions
-    and populations apart from a spec's validation, so that a trace plans as a
-    test does; the pool with what its block's check's takes, child forms among
-    them; the first planning round in `<name>_check`, and `<name>_plan`.
+08. **A pool of the look's own.** `spec_runner plan` given a look, each trace
+    with `measures` lowered to a test with no expectations and planned by the
+    planner's code; the spec pool's rule given a look, with what its block's
+    check's takes, child forms among them; the first planning round in
+    `<name>_check`, and `<name>_plan`.
 09. **A look's own saves and instances.** The list of a look's saves in the
     compile contract, the deck and the index, with the tests that an empty list
     changes no request and that a type's figures are the same with a save as
@@ -1077,8 +1150,8 @@ In [decisions/specs.md](../internal/decisions/specs.md):
 In [decisions/blocks.md](../internal/decisions/blocks.md):
 
 - "`ledare_block` and `ledare_variant` are Bazel symbolic macros, ...":
-  followed. `ledare_look` is defined with them, so the labels that it derives
-  are checked from their package (3).
+  followed. `ledare_look` is defined in their package, so the labels that it
+  derives are checked from there (3).
 - "A sweep's targets are `testonly`, which Bazel refuses to every target that
   ...": its rejection of tagging every sweep's layout targets `manual` is
   reversed, and with it what the docs promise of a wildcard build (14).
