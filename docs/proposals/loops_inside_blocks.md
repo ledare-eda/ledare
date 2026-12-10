@@ -37,12 +37,13 @@ fixture is on it.
   78.6 dB ([below](#what-it-reads-of-fd_ota)).
 - **So fd_ota's spec uses a stand-in.** Its `common_mode_loop` test kicks both
   outputs the same way and holds the common mode's settling to half an LSB
-  ([fd_ota's spec](../../blocks/fd_ota/README.md#spec)). The README gives the
-  loop's phase margin by hand, by Middlebrook's voltage injection at M11's gate.
-  The section below shows that the injection reads it 6° high on gf180mcuD and
-  17° high on sky130A. The README's sky130A row also predates #370, which
-  resized sky130A's nulling resistors and split its loads' fingers on
-  2026-12-10.
+  ([fd_ota's spec](../../blocks/fd_ota/README.md#spec)). On main the README
+  gives the loop's phase margin by hand, by Middlebrook's voltage injection at
+  M11's gate. The section below shows that the injection reads it 6° high on
+  gf180mcuD and 17° high on sky130A. The README's sky130A row on main also
+  predates #370, which resized sky130A's nulling resistors and split its loads'
+  fingers on 2026-12-10. This PR refreshes the README's table from the runs
+  below, and adds Tian's method to it.
 
 ## The user's decisions
 
@@ -680,8 +681,8 @@ In either option, once a break of an extracted block is supported:
   an LSB of where it stood from the settling time on, after the DAC's kick. A
   phase margin doesn't bound a large-signal settling, nor M16's current when it
   slews. Its doc stops calling it a stand-in for the loop's stability.
-- **The README** replaces its hand estimates with the test's, and drops the
-  sky130A row that #370 outdated.
+- **The README** replaces its hand figures, which this PR refreshes, with the
+  test's.
 
 ## Other blocks
 
