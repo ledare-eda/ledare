@@ -289,20 +289,21 @@ equal move them back together (Holds). A group of two members of one size (one
 cell, one unit's width and length, as many units), each in a single row of its
 own, isn't judged: its centroids are apart whatever the gaps, which the matching
 test reports, and a gap changes both members' second moments alike. The check
-holds the centroids, not the second moments: widening a gap with a group's
-members on its two sides in equal shares changes each member's second moment
-about the group's centroid along the way the gap widens the more, the farther
-apart that way the member's centroids on the gap's two sides stand, so it
-changes the difference between members whose centroids there stand at different
-distances apart, which the matching test measures at each size that it draws. A
-gap pinned with `exact_gap` moves nothing. Rows that each stand every member's
-places at one height and in its share keep the members' second moments across
-the rows equal whatever the gaps between them, though not those along the rows:
-ABBA over BAAB keeps both, ABBA over ABBA only the first. A row counts a row of
-transistors' places, a row of capacitor units' and a row of a capacitor's units,
-and a row of cells' subcells' units of each capacitor and fingers of each MOSFET
-(Subcells). It counts no row of resistors, so it holds no group of resistors, in
-one layout or across subcells. The host's fixture `frames.stk.star` places two:
+holds the centroids, not the second moments: widening a gap moves the places on
+one side of it whole, and with a group's members in equal shares among them,
+each member's second moment about the group's centroid along the motion changes
+by an amount that depends on where its places that move stand, along the motion,
+against those that stay, so the gap can change the difference between members
+whose places stand differently, which the matching test measures at each size
+that it draws. A gap between rows of one frame pinned with `exact_gap` moves
+nothing. Rows that each stand every member's places at one height and in its
+share keep the members' second moments across the rows equal whatever the gaps,
+though not those along the rows: ABBA over BAAB keeps both, ABBA over ABBA only
+the first. A row counts a row of transistors' places, a row of capacitor units'
+and a row of a capacitor's units, and a row of cells' subcells' units of each
+capacitor and fingers of each MOSFET (Subcells). It counts no row of resistors,
+so it holds no group of resistors, in one layout or across subcells. The host's
+fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
