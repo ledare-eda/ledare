@@ -469,7 +469,7 @@ tail's decisions place its clocked comparator at the condition's common mode:
     supply = "VDD",
     clock = "VCLK",
     other_clocks = ["VCLKB"],
-    precharged = ["DUT.fn", "DUT.fp"],
+    precharged = ["DUT/fn", "DUT/fp"],
     differences = [smallest, -smallest, -smallest, smallest, smallest],
     commit_fraction = 0.1,
     ...

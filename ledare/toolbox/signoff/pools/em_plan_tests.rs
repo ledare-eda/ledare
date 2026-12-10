@@ -867,7 +867,7 @@ fn physics_a_metered_transient_of_a_nested_block() {
                 }))),
                 ..Default::default()
             }],
-            probes: vec!["DUT.X1.mid".to_string()],
+            probes: vec!["DUT/X1/mid".to_string()],
             ..Default::default()
         },
         deals: false,

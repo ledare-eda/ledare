@@ -104,7 +104,7 @@ bench(
             small = r().smallest_input,
             edge = r().clock_period * 0.02,
             nodes = ["ibias"],
-            probes = ["DUT.tail", "DUT.ref"],
+            probes = ["DUT/tail", "DUT/ref"],
             doc = """
                 How the outputs recover from the large input, half the supply, when the smallest
                 input of the other sign follows it, a clock period each, each step taking a fiftieth
@@ -115,7 +115,7 @@ bench(
         "headroom": operating_point(
             testbench(inputs, held = q("0 V")),
             voltages = ["ibias"],
-            probes = ["DUT.tail", "DUT.ref"],
+            probes = ["DUT/tail", "DUT/ref"],
             doc = """
                 The bias nodes' voltages with the inputs equal: ibias, and the replica's tail and
                 ref.

@@ -39,7 +39,7 @@ named.rs), and the names check holds it to the schematic.
   the schematic hasn't; and LVS finds the break.
 - The series pair placed as X1 in a parent names its node XX1.x in the
   parent's flat extraction, with a clean names check, and a probe of
-  DUT.X1.x resolves.
+  DUT/X1/x resolves.
 
 Usage: uncontacted_names_test.py <pdk> <magic rlocation> <netgen rlocation>
     --diagram=<rlocation> ... --descriptors=<rlocation>
@@ -380,7 +380,7 @@ class UncontactedNamesTest(unittest.TestCase):
         self.assertFalse({"x", "z"} & ports)
 
     def test_a_probe_of_an_inner_node_resolves_after_layout(self) -> None:
-        # The series pair's x, probed as DUT.x in a bench of the block made
+        # The series pair's x, probed as DUT/x in a bench of the block made
         # of its extraction, which passes LVS and names its nets: the
         # runner's probe walk finds it among the block's cards' nets, the
         # node that simulation saves.
@@ -412,7 +412,7 @@ class UncontactedNamesTest(unittest.TestCase):
         }
         self.assertIn("x", nets)
         self.assertEqual(
-            decode.probed(_bench(post.block).package, "DUT.x"),
+            decode.probed(_bench(post.block).package, "DUT/x"),
             decode.Probed(("DUT",), "x", "v(xDUT.x)"),
         )
 
@@ -549,7 +549,7 @@ class UncontactedNamesTest(unittest.TestCase):
     def test_a_placed_blocks_region_is_named_in_its_parent(self) -> None:
         # The series pair placed as X1 in a parent: flat, its x is XX1.x,
         # as a net inside a block is named, on both its transistors; the
-        # parent passes LVS and its names check, and a probe of DUT.X1.x
+        # parent passes LVS and its names check, and a probe of DUT/X1/x
         # resolves in the block made of its extraction.
         (case, *_) = fixture_goldens.UNCONTACTED
         drawn = case.drawn(PDK)
@@ -572,7 +572,7 @@ class UncontactedNamesTest(unittest.TestCase):
         on = _on(post.extraction, "XX1.x")
         self.assertEqual(sorted(nets[1] for nets in on.values()), ["a", "b"], on)
         self.assertEqual(
-            decode.probed(_bench(post.block).package, "DUT.X1.x"),
+            decode.probed(_bench(post.block).package, "DUT/X1/x"),
             decode.Probed(("DUT", "X1"), "x", "v(xDUT.XX1.x)"),
         )
 

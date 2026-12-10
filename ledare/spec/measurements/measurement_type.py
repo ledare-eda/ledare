@@ -234,11 +234,11 @@ class ProbedNet:
     def name(self) -> str:
         """The name by which a type gives its figure, beside the fixture's
         nets': its path inside its outermost instance, `tail` of
-        `DUT.tail`, `R1.b` of `DUT.R1.b`, a net whose name holds a dot, and
-        `X1.mid` of `DUT.X1.mid`, the same before layout and after it,
+        `DUT/tail`, `R1.b` of `DUT/R1.b`, a net whose name holds a dot, and
+        `X1/mid` of `DUT/X1/mid`, the same before layout and after it,
         which the checker of benches reads of the path alone
         (ledare/spec/format/check.rs)."""
-        return ".".join((*self.inside[1:], self.net))
+        return "/".join((*self.inside[1:], self.net))
 
 
 class Fixture:
@@ -298,13 +298,13 @@ class Fixture:
 
     def probe(self, role: roles_pb2.Probe) -> ProbedNet:
         """The resolved net inside an instance of the testbench that `role`
-        names by its path, `DUT.tail`. Raises RoleError where the path is
+        names by its path, `DUT/tail`. Raises RoleError where the path is
         not of an instance and a net inside it or wasn't resolved into the
         fixture's view."""
-        if "." not in role.name:
+        if "/" not in role.name:
             raise RoleError(
                 f"the probe {role.name!r} isn't a path of an instance and a net "
-                "inside it, as DUT.tail"
+                "inside it, as DUT/tail"
             )
         found = self._probes.get(role.name)
         if found is None:
@@ -371,7 +371,7 @@ def drive(
 class Simulation:
     """A simulation that a type plans: its analyses, in their order, each
     one of the API's `Op`, `Dc`, `Ac`, `Tran` or `Noise`, the nets inside
-    the fixture's instances that it saves (`probes`, as "DUT.mid"), and the
+    the fixture's instances that it saves (`probes`, as "DUT/mid"), and the
     sources that it drives otherwise than the fixture (`drives`), each once,
     as the stages of a comparator's search drive its inputs' sources with
     each stage's differences. The program takes a copy of it as the plan
@@ -492,7 +492,7 @@ class Result:
 
     Nets are those of the testbench's top module; nets inside instances are
     given with the path of instance names, e.g. `v("mid", inside=["DUT"])`,
-    and must have been named in the simulation's `probes` ("DUT.mid").
+    and must have been named in the simulation's `probes` ("DUT/mid").
     Currents are of the testbench's voltage sources, by their name.
     `AnalysisResult.ground` is required and returns read-only zeros without
     a stored vector.

@@ -137,10 +137,10 @@ fn the_bench_and_the_spec_check() {
 fn a_probe_is_a_net_inside_the_block() {
     // The headroom's, the bench's second of them.
     let bench = text("BENCH");
-    let probes = "probes = [\"DUT.tail\", \"DUT.ref\"],";
+    let probes = "probes = [\"DUT/tail\", \"DUT/ref\"],";
     let at = bench.rfind(probes).expect("the headroom's probes");
     let mut changed = bench.clone();
-    changed.replace_range(at..at + probes.len(), "probes = [\"tail\", \"DUT.ref\"],");
+    changed.replace_range(at..at + probes.len(), "probes = [\"tail\", \"DUT/ref\"],");
     let refused = diagnostics(&changed, &text("SPEC"));
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(

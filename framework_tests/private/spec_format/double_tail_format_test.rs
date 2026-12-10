@@ -141,14 +141,14 @@ fn the_bench_and_the_spec_check() {
 #[test]
 fn the_precharged_nets_are_inside_the_block() {
     let refused = bench_with(
-        "precharged = [\"DUT.fn\", \"DUT.fp\"],",
+        "precharged = [\"DUT/fn\", \"DUT/fp\"],",
         "precharged = [\"fn\", \"fp\"],",
     );
     assert_eq!(
         refused,
         [
-            "double_tail.bench:203:27: fn isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT",
-            "double_tail.bench:203:33: fp isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+            "double_tail.bench:203:27: fn isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT",
+            "double_tail.bench:203:33: fp isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
         ]
     );
 }

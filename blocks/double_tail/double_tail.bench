@@ -200,7 +200,7 @@ bench(
             supply = "VDD",
             clock = "VCLK",
             other_clocks = ["VCLKB"],
-            precharged = ["DUT.fn", "DUT.fp"],
+            precharged = ["DUT/fn", "DUT/fp"],
             differences = [smallest, -smallest, -smallest, smallest, smallest],
             commit_fraction = 0.1,
             doc = """
@@ -225,7 +225,7 @@ bench(
             supply = "VDD",
             clock = "VCLK",
             other_clocks = ["VCLKB"],
-            precharged = ["DUT.fn", "DUT.fp"],
+            precharged = ["DUT/fn", "DUT/fp"],
             differences = [smallest, -smallest, smallest, -smallest],
             commit_fraction = 0.1,
             doc = """

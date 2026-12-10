@@ -213,7 +213,7 @@ function fixtureNotes(view, name, point) {
     for (const bound of names) {
       if (binds === "source") add({ part: bound }, field, true, true);
       else if (binds === "probe")
-        add({ part: bound.split(".")[0] }, field + ": " + bound, true, false);
+        add({ part: bound.split("/")[0] }, field + ": " + bound, true, false);
       else add({ net: bound }, field, true, true);
     }
   for (const element of f.el || []) {

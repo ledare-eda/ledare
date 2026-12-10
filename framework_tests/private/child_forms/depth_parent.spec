@@ -12,7 +12,7 @@ spec(
             measures = [low := bench().op_low, high := bench().op_high],
             expect = [
                 at_least(
-                    low.voltages["XBUF.mid"],
+                    low.voltages["XBUF/mid"],
                     r().min_high_fraction * condition().vdd,
                     label = "low_input_mid_high",
                 ),
@@ -27,7 +27,7 @@ spec(
                     label = "low_input_output_high",
                 ),
                 at_most(
-                    high.voltages["XBUF.mid"],
+                    high.voltages["XBUF/mid"],
                     r().max_low_fraction * condition().vdd,
                     label = "high_input_mid_low",
                 ),
@@ -43,7 +43,7 @@ spec(
                 ),
             ],
             doc = """
-                Verifies that internal net `XBUF.mid` (inside the spliced schematic buffer child)
+                Verifies that internal net `XBUF/mid` (inside the spliced schematic buffer child)
                 and intermediate net `n1` probe cleanly across corners.
             """,
         ),

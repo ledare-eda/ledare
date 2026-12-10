@@ -3001,7 +3001,7 @@ fn named_deck(named: &Named, cache: &mut SpiceCache) -> SessionRequest {
             points_per_decade: 10,
         },
     ];
-    let probe = format!("{}.{}", named.instance, named.inner);
+    let probe = format!("{}/{}", named.instance, named.inner);
     lowered(
         &named_fixture(named),
         &default_sim(),
@@ -3380,7 +3380,7 @@ fn a_nested_source_device_and_node_are_named_as_the_kernel_runs_them() {
         &fixture,
         &default_sim(),
         &analyses,
-        &["DUT.CORE.mid".to_string()],
+        &["DUT/CORE/mid".to_string()],
         false,
         None,
         None,

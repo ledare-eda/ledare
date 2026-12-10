@@ -22,7 +22,7 @@ message OperatingPointParameters {
 
 message OperatingPointResult {
   // Each net's voltage, by its name, a probe's by its path inside its
-  // instance, `tail` of `DUT.tail` and `X1.mid` of `DUT.X1.mid`: no two of
+  // instance, `tail` of `DUT/tail` and `X1/mid` of `DUT/X1/mid`: no two of
   // one name.
   map<string, ledare.Quantity> voltages = 1 [(ledare.dimension) = "V"];
   // Each source's current into the circuit, out of its p terminal, by its

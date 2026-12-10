@@ -315,7 +315,7 @@ message Source {
 
 // A probed net inside an instance of the fixture, resolved by the runner.
 message Probe {
-  // The path that a `ledare.Probe` role names, e.g. "DUT.X1.mid".
+  // The path that a `ledare.Probe` role names, e.g. "DUT/X1/mid".
   string path = 1;
   // The instances holding the net, outermost first, e.g. ["DUT", "X1"].
   repeated string inside = 2;

@@ -10,7 +10,7 @@
 //!    (`driver(dut(), child = "X1")`) plus an operating-point check.
 //! 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
 //!    `//blocks/buffer` with `child_forms = {"buffer": "extracted"}`, whose
-//!    bench probes internal net `DUT.XBUF.mid`.
+//!    bench probes internal net `DUT/XBUF/mid`.
 //! 3. `depth_parent_spliced` (Step 6): 3-level layoutless variant placing
 //!    `:buffer_stages_extracted` as `"schematic"` alongside `//blocks/inverter`
 //!    as `"extracted"`, exercising shared extracted module deduplication,

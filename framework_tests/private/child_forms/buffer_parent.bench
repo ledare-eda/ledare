@@ -54,13 +54,13 @@ bench(
         "op_low": operating_point(
             low_in,
             voltages = ["out"],
-            probes = ["DUT.XBUF.mid"],
+            probes = ["DUT/XBUF/mid"],
             doc = "Operating point with low input, probing internal net `mid` inside `XBUF`.",
         ),
         "op_high": operating_point(
             high_in,
             voltages = ["out"],
-            probes = ["DUT.XBUF.mid"],
+            probes = ["DUT/XBUF/mid"],
             doc = "Operating point with high input, probing internal net `mid` inside `XBUF`.",
         ),
     },

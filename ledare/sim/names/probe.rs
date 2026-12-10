@@ -25,12 +25,12 @@ pub struct InstanceStep {
 ///
 /// - `inside` and `net` record the caller's spelling split into instance names
 ///   and net name (matching `FixtureView`'s `Probe` and `Result`'s keying: in
-///   an extracted block `DUT` with node `XX1.mid`, probing `DUT.X1.mid` yields
-///   `inside = ["DUT", "X1"]` and `net = "mid"`, while probing `DUT.XX1.mid`
+///   an extracted block `DUT` with node `XX1.mid`, probing `DUT/X1/mid` yields
+///   `inside = ["DUT", "X1"]` and `net = "mid"`, while probing `DUT/XX1.mid`
 ///   yields `inside = ["DUT"]` and `net = "XX1.mid"`).
 /// - `steps` and `node` record the actual module instances traversed and the
 ///   whole node name inside the innermost module (`steps = [DUT]` and
-///   `node = "XX1.mid"` for both `DUT.X1.mid` and `DUT.XX1.mid`), keeping the
+///   `node = "XX1.mid"` for both `DUT/X1/mid` and `DUT/XX1.mid`), keeping the
 ///   extracted body's node as one component (user's decision 26).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ProbedNode {
@@ -91,14 +91,14 @@ impl ProbedNode {
 /// (external or extracted) and `Ok(None)` for a primitive leaf with no body.
 ///
 /// The walk matches `ledare/sim/compile/probed.rs::probed_with`:
-/// - a module's net of the remaining name comes before an instance of the next
-///   segment;
+/// - the path's parts are joined by a slash, `DUT/X1/mid`: the last is the
+///   net, whose name may hold a dot, and the parts before it are instances;
 /// - a port inside an instance is refused (its node is the parent's net);
 /// - a net of the top testbench itself is refused (always saved);
-/// - in a non-netlist body (external/extracted), a nested path tries
-///   `rest[k..]` prefixed by `X<p>` for `p` in `rest[..k]` for
-///   `k = 0..rest.len()`, returning the matched flat node as one whole
-///   component `ProbedNode::node`.
+/// - in a non-netlist body (external/extracted), the rest of the path names
+///   its net prefixed by `X<p>` for each instance `p` before it, joined by
+///   dots (`XX1.mid`), returning the matched flat node as one whole component
+///   `ProbedNode::node`.
 ///
 /// # Errors
 ///
@@ -116,11 +116,11 @@ where
     let mut module = *modules
         .get(package.top.as_str())
         .ok_or_else(|| format!("the testbench has no top module {:?}", package.top))?;
-    let parts: Vec<&str> = probe.split('.').collect();
+    let parts: Vec<&str> = probe.split('/').collect();
     let mut steps: Vec<InstanceStep> = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         let rest = &parts[index..];
-        let joined = rest.join(".");
+        let joined = rest.join("/");
         if !steps.is_empty() && module.ports.iter().any(|p| p.name == joined) {
             return Err(format!(
                 "probe {}: {} is a port of {}; probe the net that it is connected to",
@@ -130,7 +130,7 @@ where
             ));
         }
         if let Some(module::Body::Netlist(netlist)) = &module.body {
-            if netlist.nets.iter().any(|net| net == &joined) {
+            if rest.len() == 1 && netlist.nets.iter().any(|net| net == part) {
                 if steps.is_empty() {
                     return Err(format!(
                         "probe {} is not inside an instance; the testbench's own nets are always saved",
@@ -139,19 +139,13 @@ where
                 }
                 return Ok(ProbedNode {
                     inside: parts[..index].iter().map(|s| (*s).to_string()).collect(),
-                    net: joined.clone(),
+                    net: (*part).to_string(),
                     steps,
-                    node: joined,
+                    node: (*part).to_string(),
                 });
             }
             let Some(instance) = netlist.instances.iter().find(|i| i.name == *part) else {
-                return Err(format!(
-                    "probe {}: {} has no instance {} or net {}",
-                    ledare_literals::quoted(probe),
-                    module.name,
-                    ledare_literals::quoted(part),
-                    ledare_literals::quoted(&joined)
-                ));
+                return Err(missing(probe, &module.name, rest));
             };
             steps.push(InstanceStep {
                 module: module.name.clone(),
@@ -165,23 +159,20 @@ where
                 )
             })?;
         } else if let Some(nodes) = nodes_of(module)? {
-            for k in 0..rest.len() {
-                let net = rest[k..].join(".");
-                let mut node_parts: Vec<String> =
-                    rest[..k].iter().map(|p| format!("X{p}")).collect();
-                node_parts.push(net.clone());
-                let node = node_parts.join(".");
-                if nodes.contains(&node) {
-                    return Ok(ProbedNode {
-                        inside: parts[..index + k]
-                            .iter()
-                            .map(|s| (*s).to_string())
-                            .collect(),
-                        net,
-                        steps,
-                        node,
-                    });
-                }
+            let (net, instances) = rest.split_last().expect("a part at least");
+            let mut node_parts: Vec<String> = instances.iter().map(|p| format!("X{p}")).collect();
+            node_parts.push((*net).to_string());
+            let node = node_parts.join(".");
+            if nodes.contains(&node) {
+                return Ok(ProbedNode {
+                    inside: parts[..parts.len() - 1]
+                        .iter()
+                        .map(|s| (*s).to_string())
+                        .collect(),
+                    net: (*net).to_string(),
+                    steps,
+                    node,
+                });
             }
             return Err(format!(
                 "probe {}: {} has no net {}",
@@ -190,13 +181,7 @@ where
                 ledare_literals::quoted(&joined)
             ));
         } else {
-            return Err(format!(
-                "probe {}: {} has no instance {} or net {}",
-                ledare_literals::quoted(probe),
-                module.name,
-                ledare_literals::quoted(part),
-                ledare_literals::quoted(&joined)
-            ));
+            return Err(missing(probe, &module.name, rest));
         }
     }
     Err(format!(
@@ -225,4 +210,26 @@ pub fn probed(package: &Package, probe: &str) -> Result<ProbedNode, String> {
             _ => None,
         })
     })
+}
+
+/// The refusal of `probe` where `module` has nothing that the rest of its
+/// path, `rest`, names: of its last part, neither an instance nor a net, and
+/// of a part before it, no instance.
+fn missing(probe: &str, module: &str, rest: &[&str]) -> String {
+    match rest {
+        [net] => format!(
+            "probe {}: {} has no instance {} or net {}",
+            ledare_literals::quoted(probe),
+            module,
+            ledare_literals::quoted(net),
+            ledare_literals::quoted(net)
+        ),
+        [instance, ..] => format!(
+            "probe {}: {} has no instance {}",
+            ledare_literals::quoted(probe),
+            module,
+            ledare_literals::quoted(instance)
+        ),
+        [] => format!("probe {} is empty", ledare_literals::quoted(probe)),
+    }
 }

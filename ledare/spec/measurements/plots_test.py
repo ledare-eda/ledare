@@ -142,7 +142,7 @@ def _bench() -> Block:
 
 
 _FIXTURE = fixture_proto(_bench())
-_PROBE = "DUT.R1.b"
+_PROBE = "DUT/R1.b"
 
 
 # A vector that no fixture's net names, which a plot `moved` holds second.

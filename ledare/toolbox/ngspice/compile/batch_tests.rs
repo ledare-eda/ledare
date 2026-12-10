@@ -1651,7 +1651,7 @@ fn equivalence_spec_pool_both_pdks_merged_unmerged_noise_gradient_and_mc() {
                 ..Default::default()
             }],
             drives,
-            probes: vec!["DUT.X1.mid".to_string(), "DUT.inner".to_string()],
+            probes: vec!["DUT/X1/mid".to_string(), "DUT/inner".to_string()],
             ..Default::default()
         };
         let ac_sim = Simulation {
@@ -1665,7 +1665,7 @@ fn equivalence_spec_pool_both_pdks_merged_unmerged_noise_gradient_and_mc() {
                 ..Default::default()
             }],
             drives: vec![drive_2.clone()],
-            probes: vec!["DUT.X1.mid".to_string(), "DUT.inner".to_string()],
+            probes: vec!["DUT/X1/mid".to_string(), "DUT/inner".to_string()],
             ..Default::default()
         };
         let dc_sim = Simulation {
@@ -1947,7 +1947,7 @@ fn equivalence_post_layout_pool_both_pdks_stress_mc_gradient_merged_diode_and_mi
                 ..Default::default()
             }],
             drives,
-            probes: vec!["DUT.X1.mid".to_string()],
+            probes: vec!["DUT/X1/mid".to_string()],
             ..Default::default()
         };
         let grad_cond = Condition {
@@ -2733,7 +2733,7 @@ fn gate_case_dd1_instance_beside_d1_diode_on_both_pdks() {
                 kind: Some(analysis::Kind::Op(Box::default())),
                 ..Default::default()
             }],
-            probes: vec!["DUT.DD1.mid".to_string()],
+            probes: vec!["DUT/DD1/mid".to_string()],
             ..Default::default()
         };
         let stage_sims = StageSimulations {
@@ -2789,7 +2789,7 @@ fn gate_case_one_member_from_two_fixtures_probes_units_and_declined_estimate() {
             kind: Some(analysis::Kind::Op(Box::default())),
             ..Default::default()
         }],
-        probes: vec!["DUT.X1.mid".to_string()],
+        probes: vec!["DUT/X1/mid".to_string()],
         ..Default::default()
     };
     let sim_b = Simulation {
@@ -2797,7 +2797,7 @@ fn gate_case_one_member_from_two_fixtures_probes_units_and_declined_estimate() {
             kind: Some(analysis::Kind::Op(Box::default())),
             ..Default::default()
         }],
-        probes: vec!["DUT.XX1.mid".to_string()],
+        probes: vec!["DUT/XX1.mid".to_string()],
         ..Default::default()
     };
 
@@ -3325,7 +3325,7 @@ fn cli_exit_codes_and_determinism_across_output_paths() {
                         kind: Some(analysis::Kind::Op(Box::default())),
                         ..Default::default()
                     }],
-                    probes: vec!["DUT.NO_SUCH_NET".to_string()],
+                    probes: vec!["DUT/NO_SUCH_NET".to_string()],
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -4300,7 +4300,7 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                 ..Default::default()
             },
         ],
-        probes: vec!["DUT.onoise_total".to_string()],
+        probes: vec!["DUT/onoise_total".to_string()],
         ..Default::default()
     };
 
@@ -6337,9 +6337,9 @@ fn equivalence_switch_vcvs_vccs_both_pdks_with_savecurrents_and_bindings() {
     for pdk in RealPdk::BOTH {
         let fix = switch_controlled_sources_fixture(pdk);
         let op_ac_probes = vec![
-            "DUT.sw_mid".to_string(),
-            "DUT.e_mid".to_string(),
-            "DUT.g_mid".to_string(),
+            "DUT/sw_mid".to_string(),
+            "DUT/e_mid".to_string(),
+            "DUT/g_mid".to_string(),
         ];
         let op_ac_sim = Simulation {
             analyses: vec![

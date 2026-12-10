@@ -100,14 +100,14 @@ fn fixture() -> compile::Fixture {
     }
 }
 
-/// An operating point and a transient of the fixture, probing `DUT.mid`,
+/// An operating point and a transient of the fixture, probing `DUT/mid`,
 /// each a pool's one simulation of a stage of its own: the first's session
 /// of `first`, the second's of `second`.
 fn pool(name: &str, first: Session, second: Session) -> (Pool, compile::Fixture) {
     let fixture = fixture();
     let mut pool = Pool::new(&scratch(name));
     pool.stage(
-        simulations(&[("t/0", fixture.clone(), simulation(&[op()], &["DUT.mid"]))]),
+        simulations(&[("t/0", fixture.clone(), simulation(&[op()], &["DUT/mid"]))]),
         vec![first],
     );
     pool.stage(
@@ -161,7 +161,7 @@ fn a_simulation_decodes_by_its_bindings_labels() {
     assert_eq!(point_of.member.session, "s0_0");
     let session = stages.session(point_of.member, false).expect("its session");
     assert_eq!(session.found_in(), Some(0));
-    let lookup = Lookup::for_fixture(&fixture, &["DUT.mid".to_string()]).expect("a lookup");
+    let lookup = Lookup::for_fixture(&fixture, &["DUT/mid".to_string()]).expect("a lookup");
     let found = decoded(&point_of, &session, &lookup).expect("decoded");
     let [analysis] = found.analyses.as_slice() else {
         panic!("one analysis");
@@ -221,7 +221,7 @@ fn a_simulation_decodes_by_its_bindings_labels() {
 
 #[test]
 fn a_plot_missing_empty_of_another_role_or_short_of_a_vector_is_refused() {
-    let lookup = Lookup::for_fixture(&fixture(), &["DUT.mid".to_string()]).expect("a lookup");
+    let lookup = Lookup::for_fixture(&fixture(), &["DUT/mid".to_string()]).expect("a lookup");
     let refused = |name: &str, session: Session| -> String {
         let (refusing, _) = pool(name, session, Session::of(vec![transient()]));
         let stages = refusing.stages();
@@ -500,7 +500,7 @@ fn noise_spectra_and_complex_parts_are_named_and_read_bit_for_bit() {
 #[test]
 fn a_directory_read_of_copies_refuses_what_it_refuses_in_place() {
     use std::os::unix::fs::PermissionsExt;
-    let lookup = Lookup::for_fixture(&fixture(), &["DUT.mid".to_string()]).expect("a lookup");
+    let lookup = Lookup::for_fixture(&fixture(), &["DUT/mid".to_string()]).expect("a lookup");
     let (garbled, _) = pool(
         "copies",
         Session {

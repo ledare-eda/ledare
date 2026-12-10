@@ -215,7 +215,7 @@ class LatchTest(unittest.TestCase):
         energy more than its load's C V^2."""
         sequence = [1e-3, -1e-3, -1e-3, 1e-3]
         parameters = ComparatorCyclesParameters(
-            precharged=[Probe(name="DUT.dip"), Probe(name="DUT.din")],
+            precharged=[Probe(name="DUT/dip"), Probe(name="DUT/din")],
             differences=[Quantity(value=d, unit="V") for d in sequence],
             commit_fraction=Quantity(value=0.1, unit="1"),
         )

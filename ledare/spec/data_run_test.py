@@ -307,12 +307,12 @@ class DataRunTest(unittest.TestCase):
         dut_mod.netlist.nets.append("mid")
 
         parameters = data_run.parameters_of(planned, OperatingPointParameters)
-        parameters.probes.append(Probe(name="DUT.mid"))
+        parameters.probes.append(Probe(name="DUT/mid"))
         rebound = data_run.with_parameters(planned, parameters)
         view = rebound.requests.views[request.fixture]
         self.assertEqual(
             [(p.path, list(p.inside), p.net) for p in view.probes],
-            [("DUT.mid", ["DUT"], "mid")],
+            [("DUT/mid", ["DUT"], "mid")],
         )
 
         # Clearing the probe drops it from the rebuilt view.
@@ -321,7 +321,7 @@ class DataRunTest(unittest.TestCase):
         self.assertEqual(list(cleared.requests.views[request.fixture].probes), [])
 
         # Rebinding an invalid probe is refused immediately by the resolver.
-        parameters.probes.append(Probe(name="DUT.missing"))
+        parameters.probes.append(Probe(name="DUT/missing"))
         with self.assertRaisesRegex(
             ProtocolError, "has no instance 'missing' or net 'missing'"
         ):

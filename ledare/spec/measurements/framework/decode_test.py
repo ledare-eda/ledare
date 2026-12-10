@@ -24,8 +24,8 @@ proposals/done/measurement_api.md deleted it:
 - custom ground net (`vss`) returning read-only zeros without a stored series,
   missing vectors refused by the decoder, unsaved nets raising `KeyError`, and
   lazy array conversion in `_DecodedResult`;
-- probes inside a multi-level extracted SPICE block (`DUT.mid`, `DUT.X1.mid`,
-  `DUT.X1.X2.tail`, `DUT.X1.R1.b`) simulated in ngspice and compared to the
+- probes inside a multi-level extracted SPICE block (`DUT/mid`, `DUT/X1/mid`,
+  `DUT/X1/X2/tail`, `DUT/X1/R1.b`) simulated in ngspice and compared to the
   bit;
 - multi-stage search `advance` and `extract` receiving bit-identical values to
   `_Want` on the same solver sessions, read of memory;
@@ -412,7 +412,7 @@ class DecoderParityTest(unittest.TestCase):
             Tran(20e-9, 1e-6),
             Noise("out", "VIN", 1e3, 1e8, 5),
         )
-        probes = ("DUT.X1.R1.b",)
+        probes = ("DUT/X1/R1.b",)
         compiled = _compile_one(
             bench,
             condition,
@@ -542,12 +542,12 @@ class DecoderParityTest(unittest.TestCase):
         bench = _rc_bench(_extracted_multilevel_dut())
         (condition,) = nominal.resolve(_PDK)
         resolved = {
-            "DUT.mid": Probed(("DUT",), "mid", "v(xDUT.mid)"),
-            "DUT.X1.mid": Probed(("DUT", "X1"), "mid", "v(xDUT.XX1.mid)"),
-            "DUT.X1.X2.tail": Probed(
+            "DUT/mid": Probed(("DUT",), "mid", "v(xDUT.mid)"),
+            "DUT/X1/mid": Probed(("DUT", "X1"), "mid", "v(xDUT.XX1.mid)"),
+            "DUT/X1/X2/tail": Probed(
                 ("DUT", "X1", "X2"), "tail", "v(xDUT.XX1.XX2.tail)"
             ),
-            "DUT.X1.R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.XX1.R1.b)"),
+            "DUT/X1/R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.XX1.R1.b)"),
         }
         probes = tuple(resolved)
         analyses = (Op(), Ac(1e3, 1e7, 5))
@@ -577,9 +577,10 @@ class DecoderParityTest(unittest.TestCase):
         probe paths, an extracted block's below a schematic block's too, and
         refuses the rest with its words, a top net, an instance, a port, a
         missing net and a missing nested instance, as
-        ledare/sim/simulator.py's walk did, word for word (recorded before
-        step 8 deleted it; framework_tests/private/pool_views_test.py holds
-        it to them on real blocks' fixtures)."""
+        ledare/sim/simulator.py's walk did (recorded before step 8 deleted
+        it; framework_tests/private/pool_views_test.py holds it to them on
+        real blocks' fixtures), of paths that a slash joins since
+        proposals/looks.md, step 1, the last part the net."""
         halves, nested, wrapper = _halves().name, _nested_dut().name, _wrapper().name
         top = "top_extracted"
         port = "'y' is a port of {}; probe the net that it is connected to"
@@ -591,42 +592,41 @@ class DecoderParityTest(unittest.TestCase):
             (
                 _rc_bench(_halves()),
                 {
-                    "DUT.R1.b": Probed(("DUT",), "R1.b", "v(xDUT.R1.b)"),
-                    "DUT.X9.mid": f"probe 'DUT.X9.mid': {halves} has no instance "
-                    "'X9' or net 'X9.mid'",
+                    "DUT/R1.b": Probed(("DUT",), "R1.b", "v(xDUT.R1.b)"),
+                    "DUT/X9/mid": f"probe 'DUT/X9/mid': {halves} has no instance 'X9'",
                     "out": outside,
                     "DUT": "probe 'DUT' is an instance, not a net",
-                    "DUT.y": "probe 'DUT.y': " + port.format(halves),
+                    "DUT/y": "probe 'DUT/y': " + port.format(halves),
                 },
             ),
             (
                 _rc_bench(_nested_dut()),
                 {
-                    "DUT.X1.R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.xX1.R1.b)"),
-                    "DUT.X1": "probe 'DUT.X1' is an instance, not a net",
-                    "DUT.X1.y": "probe 'DUT.X1.y': " + port.format(halves),
-                    "DUT.X9.R1.b": f"probe 'DUT.X9.R1.b': {nested} has no instance "
-                    "'X9' or net 'X9.R1.b'",
-                    "DUT.X99.no_such_net": f"probe 'DUT.X99.no_such_net': {nested} "
-                    "has no instance 'X99' or net 'X99.no_such_net'",
-                    "DUT.X1.X99.no_such_net": "probe 'DUT.X1.X99.no_such_net': "
-                    f"{halves} has no instance 'X99' or net 'X99.no_such_net'",
+                    "DUT/X1/R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.xX1.R1.b)"),
+                    "DUT/X1": "probe 'DUT/X1' is an instance, not a net",
+                    "DUT/X1/y": "probe 'DUT/X1/y': " + port.format(halves),
+                    "DUT/X9/R1.b": f"probe 'DUT/X9/R1.b': {nested} has no instance "
+                    "'X9'",
+                    "DUT/X99/no_such_net": f"probe 'DUT/X99/no_such_net': {nested} "
+                    "has no instance 'X99'",
+                    "DUT/X1/X99/no_such_net": "probe 'DUT/X1/X99/no_such_net': "
+                    f"{halves} has no instance 'X99'",
                 },
             ),
             (
                 _rc_bench(_extracted_multilevel_dut()),
                 {
-                    "DUT.mid": Probed(("DUT",), "mid", "v(xDUT.mid)"),
-                    "DUT.X1.mid": Probed(("DUT", "X1"), "mid", "v(xDUT.XX1.mid)"),
-                    "DUT.X1.X2.tail": Probed(
+                    "DUT/mid": Probed(("DUT",), "mid", "v(xDUT.mid)"),
+                    "DUT/X1/mid": Probed(("DUT", "X1"), "mid", "v(xDUT.XX1.mid)"),
+                    "DUT/X1/X2/tail": Probed(
                         ("DUT", "X1", "X2"), "tail", "v(xDUT.XX1.XX2.tail)"
                     ),
-                    "DUT.X1.R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.XX1.R1.b)"),
-                    "DUT.y": "probe 'DUT.y': " + port.format(top),
-                    "DUT.R0": f"probe 'DUT.R0': {top} has no net 'R0'",
-                    "DUT.X1.nope": f"probe 'DUT.X1.nope': {top} has no net 'X1.nope'",
-                    "DUT.X99.no_such_net": f"probe 'DUT.X99.no_such_net': {top} has "
-                    "no net 'X99.no_such_net'",
+                    "DUT/X1/R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.XX1.R1.b)"),
+                    "DUT/y": "probe 'DUT/y': " + port.format(top),
+                    "DUT/R0": f"probe 'DUT/R0': {top} has no net 'R0'",
+                    "DUT/X1/nope": f"probe 'DUT/X1/nope': {top} has no net 'X1/nope'",
+                    "DUT/X99/no_such_net": f"probe 'DUT/X99/no_such_net': {top} has "
+                    "no net 'X99/no_such_net'",
                     "DUT": "probe 'DUT' is an instance, not a net",
                     "out": outside,
                 },
@@ -634,21 +634,21 @@ class DecoderParityTest(unittest.TestCase):
             (
                 _wrapped_bench(),
                 {
-                    "XWRAP.DUT.mid": Probed(
+                    "XWRAP/DUT/mid": Probed(
                         ("XWRAP", "DUT"), "mid", "v(xXWRAP.xDUT.mid)"
                     ),
-                    "XWRAP.DUT.X1.mid": Probed(
+                    "XWRAP/DUT/X1/mid": Probed(
                         ("XWRAP", "DUT", "X1"), "mid", "v(xXWRAP.xDUT.XX1.mid)"
                     ),
-                    "XWRAP.DUT.X1.R1.b": Probed(
+                    "XWRAP/DUT/X1/R1.b": Probed(
                         ("XWRAP", "DUT", "X1"), "R1.b", "v(xXWRAP.xDUT.XX1.R1.b)"
                     ),
-                    "XWRAP.DUT": "probe 'XWRAP.DUT' is an instance, not a net",
-                    "XWRAP.DUT.X99.no_such_net": "probe 'XWRAP.DUT.X99.no_such_net': "
-                    f"{top} has no net 'X99.no_such_net'",
-                    "XWRAP.X99.no_such_net": "probe 'XWRAP.X99.no_such_net': "
-                    f"{wrapper} has no instance 'X99' or net 'X99.no_such_net'",
-                    "XWRAP.DUT.y": "probe 'XWRAP.DUT.y': " + port.format(top),
+                    "XWRAP/DUT": "probe 'XWRAP/DUT' is an instance, not a net",
+                    "XWRAP/DUT/X99/no_such_net": "probe 'XWRAP/DUT/X99/no_such_net': "
+                    f"{top} has no net 'X99/no_such_net'",
+                    "XWRAP/X99/no_such_net": "probe 'XWRAP/X99/no_such_net': "
+                    f"{wrapper} has no instance 'X99'",
+                    "XWRAP/DUT/y": "probe 'XWRAP/DUT/y': " + port.format(top),
                 },
             ),
         ]
@@ -682,7 +682,7 @@ class DecoderParityTest(unittest.TestCase):
                     (
                         Simulation(
                             analyses=(Op(),),
-                            probes=("DUT.X1.R1.b",),
+                            probes=("DUT/X1/R1.b",),
                             drives=(drive("VIN", 1.0),),
                         ),
                     ),
@@ -709,7 +709,7 @@ class DecoderParityTest(unittest.TestCase):
                         (
                             Simulation(
                                 analyses=(Dc("VIN", 0.0, 1.0, 0.5),),
-                                probes=("DUT.X1.R1.b",),
+                                probes=("DUT/X1/R1.b",),
                             ),
                         ),
                         Quantity(value=2.0, unit="V"),
@@ -779,7 +779,7 @@ class DecoderParityTest(unittest.TestCase):
                 "stage1",
                 Simulation(
                     analyses=(Op(),),
-                    probes=("DUT.X1.R1.b",),
+                    probes=("DUT/X1/R1.b",),
                     drives=(drive("VIN", 1.0),),
                 ),
             ),
@@ -787,7 +787,7 @@ class DecoderParityTest(unittest.TestCase):
                 "stage2_extract",
                 Simulation(
                     analyses=(Dc("VIN", 0.0, 1.0, 0.5),),
-                    probes=("DUT.X1.R1.b",),
+                    probes=("DUT/X1/R1.b",),
                 ),
             ),
         ):
@@ -1011,7 +1011,7 @@ class DecoderParityTest(unittest.TestCase):
         between `inside` instances and dotted net names."""
         bench = _rc_bench(_extracted_multilevel_dut())
         (condition,) = nominal.resolve(_PDK)
-        probes = ("DUT.X1.mid", "DUT.X1.R1.b")
+        probes = ("DUT/X1/mid", "DUT/X1/R1.b")
         compiled = _compile_one(
             bench,
             condition,
@@ -1038,12 +1038,12 @@ class DecoderParityTest(unittest.TestCase):
                     "v(r1.B, inside=(dut, x1))",
                 )
                 # Boundary between `inside` and `net` is preserved:
-                # `DUT.X1.mid` is `inside=("DUT", "X1"), net="mid"`, NOT `inside=("DUT",), net="X1.mid"`.
+                # `DUT/X1/mid` is `inside=("DUT", "X1"), net="mid"`, NOT `inside=("DUT",), net="X1.mid"`.
                 with self.assertRaises(KeyError):
                     want.v("X1.mid", inside=("DUT",))
                 with self.assertRaises(KeyError):
                     got.v("X1.mid", inside=("DUT",))
-                # `DUT.X1.R1.b` is `inside=("DUT", "X1"), net="R1.b"`, NOT `inside=("DUT", "X1", "R1"), net="b"`.
+                # `DUT/X1/R1.b` is `inside=("DUT", "X1"), net="R1.b"`, NOT `inside=("DUT", "X1", "R1"), net="b"`.
                 with self.assertRaises(KeyError):
                     want.v("b", inside=("DUT", "X1", "R1"))
                 with self.assertRaises(KeyError):
@@ -1245,7 +1245,7 @@ class DecoderParityTest(unittest.TestCase):
         view = fixture_view(
             fixture,
             _PDK,
-            ("DUT.X1.X2.tail", "DUT.mid", "DUT.X1.R1.b", "DUT.mid"),
+            ("DUT/X1/X2/tail", "DUT/mid", "DUT/X1/R1.b", "DUT/mid"),
         )
         self.assertEqual(list(view.nets), list(bench.module.netlist.nets))
         self.assertEqual(view.ground, "vss")
@@ -1258,15 +1258,15 @@ class DecoderParityTest(unittest.TestCase):
         self.assertEqual(
             [(p.path, list(p.inside), p.net) for p in view.probes],
             [
-                ("DUT.X1.R1.b", ["DUT", "X1"], "R1.b"),
-                ("DUT.X1.X2.tail", ["DUT", "X1", "X2"], "tail"),
-                ("DUT.mid", ["DUT"], "mid"),
+                ("DUT/X1/R1.b", ["DUT", "X1"], "R1.b"),
+                ("DUT/X1/X2/tail", ["DUT", "X1", "X2"], "tail"),
+                ("DUT/mid", ["DUT"], "mid"),
             ],
         )
         with self.assertRaisesRegex(ProtocolError, "has no net"):
-            fixture_view(fixture, _PDK, ("DUT.no_such_net",))
+            fixture_view(fixture, _PDK, ("DUT/no_such_net",))
         with self.assertRaisesRegex(ProtocolError, "is a port"):
-            fixture_view(fixture, _PDK, ("DUT.a",))
+            fixture_view(fixture, _PDK, ("DUT/a",))
 
 
 def _op_session(directory: Path, value: float) -> None:

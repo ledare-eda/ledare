@@ -3730,10 +3730,10 @@ impl Checker<'_> {
             }
         }
         // A type gives a probe's figure by its path inside its instance,
-        // `R1.b` of `DUT.R1.b`, beside the nets' (`ledare.Probe`,
-        // roles.proto; measurement_type.py, `ProbedNet.name`), so a map
-        // keyed by a role of nets holds the probes' too, as OperatingPoint's
-        // voltages do.
+        // `R1.b` of `DUT/R1.b` and `X1/mid` of `DUT/X1/mid`, beside the
+        // nets' (`ledare.Probe`, roles.proto; measurement_type.py,
+        // `ProbedNet.name`), so a map keyed by a role of nets holds the
+        // probes' too, as OperatingPoint's voltages do.
         let mut nets = Vec::new();
         let mut probed = Vec::new();
         for field in parameters.fields() {
@@ -3745,7 +3745,7 @@ impl Checker<'_> {
                             .get(field.name())
                             .into_iter()
                             .flatten()
-                            .filter_map(|path| path.split_once('.'))
+                            .filter_map(|path| path.split_once('/'))
                             .map(|(_, inside)| inside.to_string()),
                     ),
                     Binds::Element(_) => {}
@@ -3906,7 +3906,7 @@ impl Checker<'_> {
                     .filter(|(_, k)| **k == ElementKind::Dut)
                     .map(|(name, _)| name)
                     .collect();
-                let found = name.split_once('.').filter(|(dut, net)| {
+                let found = name.split_once('/').filter(|(dut, net)| {
                     !net.is_empty() && duts.iter().any(|name| name.as_str() == *dut)
                 });
                 if found.is_none() {

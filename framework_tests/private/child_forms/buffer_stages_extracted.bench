@@ -155,7 +155,7 @@ bench(
         "dc_point": operating_point(
             transfer,
             voltages = ["out"],
-            probes = ["DUT.mid"],
+            probes = ["DUT/mid"],
             doc = """
                 DC operating point of the spliced buffer with input at 0 V, probing internal net
                 `mid` and allowing operating-point device join inspection.

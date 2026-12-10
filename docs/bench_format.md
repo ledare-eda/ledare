@@ -725,9 +725,11 @@ parameters by keyword, each a field of its parameters message:
   (declared by a `wire` or `label`), or a voltage source, of the fixture by its
   name, `output = "out"`, or by a list of names where it is repeated,
   `currents = ["VDD"]`, and one of `ledare.Probe` a net inside the block under
-  test by its path, `probes = ["DUT.tail"]`, whose figure the type gives by its
-  path inside the instance, `voltages["tail"]` (`X1.mid` of `DUT.X1.mid`); every
-  role is bound;
+  test by its path, `probes = ["DUT/tail"]`, the block's element's name, the
+  instances' inside it and the net's joined by a slash (`DUT/X1/mid`; a net's
+  name may hold a dot, `DUT/R1.b`), whose figure the type gives by its path
+  inside the instance, `voltages["tail"]` (`X1/mid` of `DUT/X1/mid`); every role
+  is bound;
 - a quantity is an expression of its field's dimension, a repeated one a list of
   them, `samples = [r().max_settling_time]`, or of a repeated requirement's
   elements, `plates = [r().plates[0], r().plates[1]]`, or a list of quantities

@@ -333,7 +333,9 @@ class OnFixtureOfTest(unittest.TestCase):
         )
 
     def test_resolves_bound_probes_on_destination_fixture(self) -> None:
-        # Source DUT holds a flat net named "X1.mid" directly inside DUT.
+        # Source DUT holds a flat net named "X1.mid" directly inside DUT, which
+        # the path `DUT/X1/mid` doesn't name: its view's entry, which the move
+        # doesn't copy, is resolved on the destination alone.
         src_dut = circuit_pb2.Module(
             name="src_dut",
             kind=circuit_pb2.Module.MANUFACTURABLE,
@@ -352,14 +354,14 @@ class OnFixtureOfTest(unittest.TestCase):
                 instances=[circuit_pb2.Instance(name="X1", module="dst_child")]
             ),
         )
-        # Missing-probe destination has neither X1 nor X1.mid.
+        # Missing-probe destination has no X1.
         empty_dut = circuit_pb2.Module(
             name="empty_dut",
             kind=circuit_pb2.Module.MANUFACTURABLE,
             netlist=circuit_pb2.Netlist(),
         )
 
-        params = ComparatorCyclesParameters(precharged=[Probe(name="DUT.X1.mid")])
+        params = ComparatorCyclesParameters(precharged=[Probe(name="DUT/X1/mid")])
         source_req = data_run.PlannedCalls(
             requests=protocol_pb2.Requests(
                 requests=[
@@ -376,7 +378,7 @@ class OnFixtureOfTest(unittest.TestCase):
                         ground="gnd",
                         probes=[
                             protocol_pb2.Probe(
-                                path="DUT.X1.mid", inside=["DUT"], net="X1.mid"
+                                path="DUT/X1/mid", inside=["DUT"], net="X1.mid"
                             )
                         ],
                     )
@@ -409,7 +411,7 @@ class OnFixtureOfTest(unittest.TestCase):
                 (p.path, list(p.inside), p.net)
                 for p in moved.requests.views["dst_tb"].probes
             ],
-            [("DUT.X1.mid", ["DUT", "X1"], "mid")],
+            [("DUT/X1/mid", ["DUT", "X1"], "mid")],
         )
 
         missing_req = data_run.PlannedCalls(
@@ -430,9 +432,7 @@ class OnFixtureOfTest(unittest.TestCase):
                 calls=[protocol_pb2.CompileCall(id="empty_call", fixture="empty_tb")],
             ),
         )
-        with self.assertRaisesRegex(
-            ProtocolError, "has no instance 'X1' or net 'X1.mid'"
-        ):
+        with self.assertRaisesRegex(ProtocolError, "empty_dut has no instance 'X1'$"):
             bench_calls.on_fixture_of(source_req, missing_req)
 
 

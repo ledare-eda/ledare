@@ -769,7 +769,7 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
             kind: Some(analysis::Kind::Op(Box::default())),
             ..Default::default()
         }],
-        probes: vec!["DUT.mid".to_string()],
+        probes: vec!["DUT/mid".to_string()],
         ..Default::default()
     };
 
@@ -1221,7 +1221,7 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
 ///   `["DUT", "DD1", "R1"]`/`["DUT", "DD1", "R2"]` on sky130A, beside diode
 ///   `["DUT", "D1"]` on both;
 /// - Through solve and the stage index (`Stages` + `decoded_reading`), the
-///   probe `DUT.DD1.mid` (~0.5 V), testbench net `inp` (1.0 V), and testbench
+///   probe `DUT/DD1/mid` (~0.5 V), testbench net `inp` (1.0 V), and testbench
 ///   source `VIN` each find their columns on both PDKs;
 /// - `bench_view::op::read` joins the instance's devices (`DD1/R1`, `DD1/R2`),
 ///   its internal net (`xdut.dd1/mid`), the diode (`D1`), testbench net `inp`,
@@ -1311,7 +1311,7 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
                 kind: Some(analysis::Kind::Op(Box::default())),
                 ..Default::default()
             }],
-            probes: vec!["DUT.DD1.mid".to_string()],
+            probes: vec!["DUT/DD1/mid".to_string()],
             ..Default::default()
         };
         let stage_sims = StageSimulations {
@@ -1382,7 +1382,7 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
         );
         drop(wf);
 
-        // Runner decode through `Stages` and `Bindings`: probe `DUT.DD1.mid`,
+        // Runner decode through `Stages` and `Bindings`: probe `DUT/DD1/mid`,
         // testbench net `inp`, and testbench source `VIN` each find their
         // columns and exact solved values on both PDKs, and the solved
         // `session.binpb` listing holds the PDK-dependent card paths.

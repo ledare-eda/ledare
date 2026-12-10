@@ -10,7 +10,7 @@ A current is the source's current into the circuit, out of its p terminal,
 ngspice's negated, as the OTA's `supply_current` reads its supply's
 (blocks/ota/ota.bench). A net inside the block under test is a probe, which
 the simulation saves, and whose voltage it gives by its path inside its
-instance, `tail` of `DUT.tail` (`ProbedNet.name`), beside the fixture's
+instance, `tail` of `DUT/tail` (`ProbedNet.name`), beside the fixture's
 nets' (`_names`).
 """
 

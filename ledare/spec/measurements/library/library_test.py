@@ -1340,7 +1340,7 @@ class LibraryTest(unittest.TestCase):
             _measured(
                 "operating_point",
                 OperatingPointParameters(
-                    voltages=[Net(name="inp")], probes=[Probe(name="DUT.mid")]
+                    voltages=[Net(name="inp")], probes=[Probe(name="DUT/mid")]
                 ),
                 _divided(),
             ),
@@ -1357,31 +1357,31 @@ class LibraryTest(unittest.TestCase):
             _refused(
                 "operating_point",
                 OperatingPointParameters(
-                    voltages=[Net(name="mid")], probes=[Probe(name="DUT.mid")]
+                    voltages=[Net(name="mid")], probes=[Probe(name="DUT/mid")]
                 ),
                 _divided(mid=True),
             ),
         )
 
     def test_a_probe_s_net_is_found_as_the_simulator_walks_to_it(self) -> None:
-        # A module's net of the name before its instance's: DUT's net R1.b,
-        # and X1's inside DUT, each given by its path inside DUT.
+        # A net whose name holds a dot, the path's last part: DUT's net
+        # R1.b, and X1's inside DUT, each given by its path inside DUT.
         found = unpack(
             _measured(
                 "operating_point",
                 OperatingPointParameters(
-                    probes=[Probe(name="DUT.R1.b"), Probe(name="DUT.X1.R1.b")]
+                    probes=[Probe(name="DUT/R1.b"), Probe(name="DUT/X1/R1.b")]
                 ),
                 _dotted(),
             ),
             OperatingPointResult,
         )
-        self.assertEqual(sorted(found.voltages), ["R1.b", "X1.R1.b"])
+        self.assertEqual(sorted(found.voltages), ["R1.b", "X1/R1.b"])
         self.assertAlmostEqual(
             value_in(found.voltages["R1.b"], "V") / (_LEVEL / 2), 1, delta=1e-9
         )
         self.assertAlmostEqual(
-            value_in(found.voltages["X1.R1.b"], "V") / (_LEVEL * 3 / 4), 1, delta=1e-9
+            value_in(found.voltages["X1/R1.b"], "V") / (_LEVEL * 3 / 4), 1, delta=1e-9
         )
 
     def test_a_probe_finds_its_net_in_an_extracted_block_s_text(self) -> None:
@@ -1391,23 +1391,24 @@ class LibraryTest(unittest.TestCase):
         found = unpack(
             _measured(
                 "operating_point",
-                OperatingPointParameters(probes=[Probe(name="DUT.X1.mid")]),
+                OperatingPointParameters(probes=[Probe(name="DUT/X1/mid")]),
                 _extracted(),
             ),
             OperatingPointResult,
         )
-        self.assertEqual(sorted(found.voltages), ["X1.mid"])
+        self.assertEqual(sorted(found.voltages), ["X1/mid"])
         self.assertAlmostEqual(
-            value_in(found.voltages["X1.mid"], "V") / (_LEVEL / 2), 1, delta=0.01
+            value_in(found.voltages["X1/mid"], "V") / (_LEVEL / 2), 1, delta=0.01
         )
 
     def test_a_probe_names_an_instance_and_a_net_inside_it(self) -> None:
         for name, why in (
             ("inp", "is not inside an instance"),
             ("mid", "has no instance 'mid' or net 'mid'"),
-            ("X1.mid", "has no instance 'X1' or net 'X1.mid'"),
-            ("DUT.nope", "has no instance 'nope' or net 'nope'"),
-            ("DUT.top", "'top' is a port of divider"),
+            ("X1/mid", "has no instance 'X1'"),
+            ("DUT.mid", "has no instance 'DUT.mid' or net 'DUT.mid'"),
+            ("DUT/nope", "has no instance 'nope' or net 'nope'"),
+            ("DUT/top", "'top' is a port of divider"),
         ):
             with self.subTest(name=name):
                 with self.assertRaisesRegex(ProtocolError, why):

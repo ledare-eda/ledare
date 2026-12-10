@@ -967,7 +967,7 @@ def _read_from(transient: Tran, read_from_s: float | None) -> Result:
     the deck compiler stores from before it, simulated through the kernel."""
     bench = _switching()
     fixture = fixture_proto(bench)
-    plan = simulation_proto(Simulation((transient,), probes=("DUT.mid",)))
+    plan = simulation_proto(Simulation((transient,), probes=("DUT/mid",)))
     if read_from_s is not None:
         plan.analyses[0].tran.read_from.CopyFrom(Quantity(value=read_from_s, unit="s"))
     planned = measured.compiled(fixture, [plan], _NOMINAL)
@@ -1270,7 +1270,7 @@ class PdkCircuitTest(unittest.TestCase):
 
     def test_a_net_inside_an_instance(self) -> None:
         (result,) = _run(
-            _bench(buffer(NoParameters(), _GF), 3.3, 0), Op(), probes=["DUT.mid"]
+            _bench(buffer(NoParameters(), _GF), 3.3, 0), Op(), probes=["DUT/mid"]
         )
         self.assertGreater(result.scalar_v("mid", inside=["DUT"]), 3.2)
         self.assertLess(result.scalar_v("out"), 0.1)

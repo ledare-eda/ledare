@@ -208,7 +208,7 @@ fn a_transient_of_the_devices_placed_in_the_bench() {
     let bench = pulsed(false);
     assert_eq!(
         current_probes(&bench, &dut),
-        Ok(vec!["DUT.X1.mid".to_string()])
+        Ok(vec!["DUT/X1/mid".to_string()])
     );
     let found = metered(&bench, &dut).expect("the metered copy");
     let original = |name: &str| -> Device {

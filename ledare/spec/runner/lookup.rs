@@ -19,7 +19,7 @@ use crate::compile;
 use crate::protocol;
 
 /// One resolved probe in a simulation's [`Lookup`]: its original probe path
-/// (`"DUT.X1.mid"`) and the ngspice vector name (`"v(xDUT.XX1.mid)"`).
+/// (`"DUT/X1/mid"`) and the ngspice vector name (`"v(xDUT.XX1.mid)"`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedProbe {
     pub path: String,

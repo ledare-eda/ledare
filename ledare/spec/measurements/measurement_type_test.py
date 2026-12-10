@@ -67,7 +67,7 @@ def _fixture() -> Fixture:
                 )
             ],
             probes=[
-                protocol_pb2.Probe(path="DUT.tail", inside=["DUT"], net="tail"),
+                protocol_pb2.Probe(path="DUT/tail", inside=["DUT"], net="tail"),
             ],
         )
     )
@@ -139,7 +139,7 @@ class RolesTest(unittest.TestCase):
         source.value.dc = 99.0
         self.assertEqual(fixture.source(Source(name="VIN")).value.dc, 1.0)
         self.assertEqual(
-            fixture.probe(Probe(name="DUT.tail")),
+            fixture.probe(Probe(name="DUT/tail")),
             ProbedNet(inside=("DUT",), net="tail"),
         )
         with self.assertRaisesRegex(RoleError, "has no net 'mid'"):
@@ -148,8 +148,8 @@ class RolesTest(unittest.TestCase):
             fixture.source(Source(name="VDD"))
         with self.assertRaisesRegex(RoleError, "has no voltage source 'IB'"):
             fixture.source(Source(name="IB"))
-        with self.assertRaisesRegex(RoleError, "has no resolved probe 'DUT.mid'"):
-            fixture.probe(Probe(name="DUT.mid"))
+        with self.assertRaisesRegex(RoleError, "has no resolved probe 'DUT/mid'"):
+            fixture.probe(Probe(name="DUT/mid"))
         with self.assertRaisesRegex(RoleError, "isn't a path of an instance"):
             fixture.probe(Probe(name="mid"))
 
@@ -160,14 +160,14 @@ class RolesTest(unittest.TestCase):
                 OperatingPointParameters(
                     voltages=[Net(name="inp"), Net(name="out")],
                     currents=[Source(name="VIN")],
-                    probes=[Probe(name="DUT.tail")],
+                    probes=[Probe(name="DUT/tail")],
                 ),
                 fixture,
             ),
             {
                 "voltages": ("inp", "out"),
                 "currents": ("VIN",),
-                "probes": ("DUT.tail",),
+                "probes": ("DUT/tail",),
             },
         )
         # A repeated role may bind nothing; a singular one must bind.

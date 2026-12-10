@@ -3681,7 +3681,7 @@ names every net, by where Magic puts it, from the copy with every label (above),
 not by what it connects: two identical stacks side by side, of the same outer
 nets and gates, have inner nodes that no connectivity tells apart, and each gets
 its own name, which the netlist that simulation reads has, so that a bench's
-probe of it resolves (`DUT.x`). The middle transistor of a chain of three has no
+probe of it resolves (`DUT/x`). The middle transistor of a chain of three has no
 port on its source or drain, so only their labels name them, though the gates
 beside each, a and b, and b and c, would tell them apart. A block placed in a
 parent has the node named with its instance in the parent's flat extraction
@@ -3714,7 +3714,7 @@ tiling that no row draws).
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
 flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1
 as subcircuit instance XX1, and ngspice names X1's net `xx1.mid` when it
-flattens the schematic. So a probe `DUT.X1.mid` finds it before and after
+flattens the schematic. So a probe `DUT/X1/mid` finds it before and after
 layout, and `result.v("mid", inside=["DUT", "X1"])` reads it, without benches
 knowing which they have. The references to blocks carry their instance names as
 GDS property 61, which Magic also reads as the instance's name. Flattening for

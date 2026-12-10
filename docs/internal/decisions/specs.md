@@ -2087,7 +2087,7 @@ range itself (it does not know what is judged).
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
 `ledare.Source`, an independent voltage source there, each by its name, and
-`ledare.Probe`, a net inside the block under test, by its path, `DUT.tail`
+`ledare.Probe`, a net inside the block under test, by its path, `DUT/tail`
 (ledare/spec/measurements/roles.proto); these full names and their meanings stay
 as they are, and a new kind of role is a new message.** The roles are the type's
 fixture interface, stated explicitly, never by a convention on nets' names (the
@@ -2108,28 +2108,32 @@ testbench, and the net inside the simulation saves, as an extracted block keeps
 its schematic's names. `Fixture.probe` looks up the pre-resolved net in
 `FixtureView.probes`, which the runner builds with
 `spec_decode::lookup::fixture_view` (by the probe walk of
-ledare/sim/compile/probed.rs: a module's net of the name before its instance's,
-so that `DUT.R1.b` is DUT's net `R1.b`, and in an extracted block's SPICE text,
-on the fixture's PDK, the net that the schematic's path names); a type saves it
-(`Simulation.probes`) and gives its figure by its path inside its instance,
-`tail` of `DUT.tail`, `R1.b` of `DUT.R1.b` and `X1.mid` of `DUT.X1.mid`
-(`ProbedNet.name`), beside the nets' figures of its kind, as OperatingPoint's
-voltages, so that a figure keeps the name that a bench gave it, the same before
-layout and after it, two of one name refused; the checker keys it alike, of the
-path alone. A role that binds a current source or any element is a message of
-its own when a type first needs it. *Rejected:* `ledare.VoltageSource`
-(circuit.proto's element of that name is in package `ledare`); a role of any
-source (a current source's current isn't saved, nor swept); the roles as fields
-of `ledare_measurement` (the user's decision, 2: build metadata, untyped, apart
-from the schema that holds the rest of an instance); a probe as a string
-parameter (a net named by convention, which no checker holds to the fixture); a
-probe's figure by its path, `DUT.tail` (a bench's labels, `tail_voltage`, would
-read the instance's name, and sort before every net of the testbench's own); by
-its net's name inside the innermost instance, `mid` of `DUT.X1.mid` (the
-checker, which has the block's ports and not its netlist, can't tell a net's dot
-from an instance's, and two instances' nets would share it); a path split at
-every dot (a net whose name holds one, `R1.b`, read as an instance's net, which
-the simulation never saved).
+ledare/sim/compile/probed.rs: the path's parts joined by a slash, the last the
+net, whose name may hold a dot, so that `DUT/R1.b` is DUT's net `R1.b` and
+`DUT/X1/mid` X1's net `mid`, and in an extracted block's SPICE text, on the
+fixture's PDK, the net that the schematic's path names; proposals/looks.md, step
+1, where the path was dotted, `DUT.tail`); a type saves it (`Simulation.probes`)
+and gives its figure by its path inside its instance, `tail` of `DUT/tail`,
+`R1.b` of `DUT/R1.b` and `X1/mid` of `DUT/X1/mid` (`ProbedNet.name`), beside the
+nets' figures of its kind, as OperatingPoint's voltages and InputRecovery's
+`least` and `greatest`, so that a figure keeps the name that a bench gave it,
+the same before layout and after it, two of one name refused; the checker keys
+it alike, of the path alone, after its first slash. A role that binds a current
+source or any element is a message of its own when a type first needs it.
+*Rejected:* `ledare.VoltageSource` (circuit.proto's element of that name is in
+package `ledare`); a role of any source (a current source's current isn't saved,
+nor swept); the roles as fields of `ledare_measurement` (the user's decision, 2:
+build metadata, untyped, apart from the schema that holds the rest of an
+instance); a probe as a string parameter (a net named by convention, which no
+checker holds to the fixture); a probe's figure by its path, `DUT/tail` (a
+bench's labels, `tail_voltage`, would read the instance's name, and sort before
+every net of the testbench's own); by its net's name inside the innermost
+instance, `mid` of `DUT/X1/mid` (two instances' nets would share it); a path
+written with dots, `DUT.X1.mid`, split at every dot (a net whose name holds one,
+`R1.b`, read as an instance's net, which the simulation never saved) or walked a
+net of the rest before an instance (a module's net `X1.mid` hid instance X1's
+`mid`, and the checker, which has the block's ports and not its netlist,
+couldn't tell a net's dot from an instance's).
 
 **A measurement type is a program of its own, which
 `ledare_measurement(name, src, parameters, result)` builds, and one run of it
@@ -3382,7 +3386,7 @@ a file's `"..."` string, which says each character exactly, would not format).
 by its full name, `ledare.Net`, a named net of the fixture (declared by a `wire`
 or `label`), `ledare.Source`, a voltage source of the fixture, and
 `ledare.Probe`, a net inside the fixture's block under test by its path,
-`DUT.tail`, in `ROLES` (roles.rs), the one place that says what each binds to;
+`DUT/tail`, in `ROLES` (roles.rs), the one place that says what each binds to;
 the measurement API defines the messages, in `ledare/spec/measurements`, and a
 type's parameters import them.** An instance binds a singular role by a string
 and a repeated one by a list of strings, and every singular role is required. A
@@ -5225,18 +5229,21 @@ scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
 word is simply gone, with no refusal of its own, by the lead's decision of
 2026-12-08, as a word that the reading test renames later would be (Deferred,
 "The reading test's designer half"), while the model's and report's proto field
-names (`Expectation.every`, `Measurement.every`) stay. Reductions across a
-collection are a closed table (`sum`, `greatest`, `least`, `peak_to_peak`;
-proposals/done/spec_reductions.md, step 3; "A spec reduces a figure along four
-kinds of axis, ...") rather than ad-hoc per-block words, each standing as an
-expectation's or derived value's whole value (step 4) and refused inside
-arithmetic, another reduction, a statistic, a limit or a formula; over a test's
-conditions, `greatest`, `least` and `peak_to_peak` take `over` and `per` (step
-5), and a spec's formula may be a list of axes' names, which those two alone
-read ("A reduction over a test's conditions is `greatest(...)`, ...").
-*Rejected:* a renamed word's old one refused in words that name the new one (an
-arm of the reader for each word renamed, kept for good, where the format's error
-of an unknown word refuses it already).
+names (`Expectation.every`, `Measurement.every`) stay. So too a probe's path
+written with dots, `DUT.tail`, which became `DUT/tail` (proposals/looks.md, step
+1): it holds no slash, so it gets the error that a probe without a path gets,
+which shows the form to write. Reductions across a collection are a closed table
+(`sum`, `greatest`, `least`, `peak_to_peak`; proposals/done/spec_reductions.md,
+step 3; "A spec reduces a figure along four kinds of axis, ...") rather than
+ad-hoc per-block words, each standing as an expectation's or derived value's
+whole value (step 4) and refused inside arithmetic, another reduction, a
+statistic, a limit or a formula; over a test's conditions, `greatest`, `least`
+and `peak_to_peak` take `over` and `per` (step 5), and a spec's formula may be a
+list of axes' names, which those two alone read ("A reduction over a test's
+conditions is `greatest(...)`, ..."). *Rejected:* a renamed word's old one
+refused in words that name the new one (an arm of the reader for each word
+renamed, kept for good, where the format's error of an unknown word refuses it
+already).
 
 ## The runner
 

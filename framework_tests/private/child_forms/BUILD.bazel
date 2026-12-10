@@ -10,12 +10,12 @@
 #    operating-point check.
 # 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
 #    `//blocks/buffer` with `buffer` extracted, whose bench probes internal net
-#    `DUT.XBUF.mid`.
+#    `DUT/XBUF/mid`.
 # 3. `depth_parent_spliced` (Step 6): 3-level layoutless variant placing
 #    `:buffer_stages_extracted` as `"schematic"` alongside `//blocks/inverter`
 #    as `"extracted"`, so both children bring `//blocks/inverter`'s extracted
-#    module into one spliced circuit, with internal probes (`DUT.XBUF.mid`,
-#    `DUT.n1`), operating-point device join across all 6 MOSFETs, and Monte
+#    module into one spliced circuit, with internal probes (`DUT/XBUF/mid`,
+#    `DUT/n1`), operating-point device join across all 6 MOSFETs, and Monte
 #    Carlo cloning of the twice-placed extracted inverter.
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
