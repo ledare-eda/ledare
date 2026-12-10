@@ -992,37 +992,66 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
   message's fields, and each place in a file names the calls that it takes, so a
   look's words are lists of its own, in code of its own. The one list that the
   three kinds of file share is an expression's functions (`FUNCTIONS`,
-  `ledare/quantity/evaluator.rs`), and it stays as it is: `v`, `i`, `phase`,
-  `real` and `imag` are admitted by a flag of an expression's conversion that a
-  look's columns and formulas alone set, as a statistic is admitted by one that
-  a spec's expectations alone set (`ledare/spec/format/expression.rs`). The
-  reader's tests hold each of a look's words refused in a spec and in a bench.
-- **A trace of the look's own is planned as a test.** Of a test, the planner
-  reads its name, its conditions, its measures and its `after_layout`, and of a
-  measure its instance, found in the bench by name (`plan.rs`); a test with no
-  expectations passes each check that it makes before it plans. So
-  `spec_runner plan`, given a look, lowers each trace with `measures` to such a
-  test, and `altered(...)` and an instance written whole to instances of a bench
-  held in memory, and plans them by the planner's code. `advance`, `gather`,
-  `extract` and `collect` read neither file, and run as they are.
-- **The look's own pool is the spec pool's rule** given a look, so its outputs
-  are a check's pool's (`SimulationsInfo`, `RunnerPoolInfo`), and the tables'
-  action reads it as it reads a spec's pool.
+  `ledare/quantity/evaluator.rs`), and it stays as it is. `v`, `i`, `phase`,
+  `real` and `imag` are admitted by a mode of an expression's conversion that a
+  look's columns and formulas alone set, in its conversion of calls and in
+  `holds_own`, as a statistic is admitted by one that a spec's expectations
+  alone set (`ledare/spec/format/expression.rs`). There `v` and `i` take a
+  string and name a vector; they aren't functions. The reader's tests hold each
+  of a look's words refused in a spec and in a bench.
+- **A trace of the look's own is planned as a test, once the look is checked as
+  a look.** `spec_runner plan`, given a look, reads and checks it as it reads
+  and checks a spec: the format's check of a look against the bench and the
+  block's schema types the bench's expressions at the axes that each trace's
+  conditions sweep, as a spec's check does at its tests' (`check_bench` alone
+  has no swept axes, and the StrongARM's bench reads
+  `condition()["common_mode"]`). It then lowers each trace with `measures` to a
+  test with no expectations, and `altered(...)` and an instance written whole to
+  instances of a bench held in memory, and plans them by the planner's code
+  (`plan`, `plan.rs`). Of a test, that code reads its name, its conditions, its
+  measures and its `after_layout`, and of a measure its instance, found in the
+  bench by name; a test with no expectations passes each check that it makes
+  before it plans. The lowered tests are never read or checked as a spec's, so
+  the reader's and the structure check's refusal of a test with no expectations
+  stays a spec's. The lowered spec's formulas are the look's of values and of
+  conditions, and none of its columns', as `Formulas::of` converts every formula
+  as a spec's.
+- **The look's own pool is the spec pool's rule given a look**, with the same
+  rounds, so its outputs are a check's pool's (`SimulationsInfo`,
+  `RunnerPoolInfo`), and the tables' action reads it as it reads a spec's pool.
+  What the rule takes of the block for a check it takes of the look instead. Its
+  stages are the look's `simulation_stages`, where a check's pool is held to its
+  block's schedule (`_runner_round`). It plans the look's traces, with none of a
+  check's `tests` and `unsimulated`. A variant's child forms reach it through
+  the variant's block-under-test files (`<name>_block_under_test_files`), whose
+  label the macro derives.
+- **The rounds after planning take the look's calls as they are.** `advance`,
+  `gather`, `extract` and `collect` read neither file, and the lowered calls are
+  requests and compile inputs as a check's are, each id unique, so they run
+  unchanged for step 8. A look's saves (9) travel through `gather`, which makes
+  a stage's simulations of the compile inputs.
 - **The look's program** (`ledare/spec/look`) has three commands, `check`,
   `tables` and `plan`, on one loading of the files. It is apart from
-  `spec_runner`, which every pool's planning runs, so an edit of it runs no pool
-  again. A trace's kind chooses its calls; then one walk of each call's stages
-  to its plots (`spec_decode`'s `stages.rs`, which the view's curves walk too),
-  one application of its columns and its window, and one set of writers serve
-  every kind. The check runs the same choice of calls, up to what it would read
-  of a pool.
+  `spec_runner`, which every spec pool's planning runs, so an edit of it runs no
+  pool again. A trace's kind chooses its calls; then one walk of each call's
+  stages to its plots (`spec_decode`'s `stages.rs`, which the view's curves walk
+  too), one application of its columns and its window, and one set of writers
+  serve every kind. The check runs the same choice of calls, up to what it would
+  read of a pool. `stages.rs`'s `plots` stops at a call's first plot that is
+  missing or empty, so a walk that records each analysis's outcome and goes on
+  comes with the statuses (11).
 - **What the verification view already computes, the look reads from the same
   code.** A listed device's schematic name is the view's join
-  (`ledare/view/spec/op.rs`, `Join`), and a result's fields are decoded as the
-  view and the runner decode them (`ledare/view/spec/results.rs`,
-  `ledare/spec/runner/figures.rs`). Each moves to a crate that the view and the
-  look both read, in the step that first needs it, and the view reads it there
-  in the same change.
+  (`ledare/view/spec/op.rs`, `Join`), which moves below the view as it is. A
+  call's result is decoded by the runner's `decode_result`
+  (`ledare/spec/runner/figures.rs`), which the view calls too, into a checked
+  message. The view's walk of that message (`results.rs`, `flatten`) skips unset
+  fields and writes text, and the runner's walks one path that an expectation
+  names, so a walk of a result's fields by its descriptor is new: each field's
+  path as a spec writes it, its kind, its value, and whether it is set. The view
+  keeps its own formatting over it. Each piece moves to a crate that the view
+  and the look both read, in the step that first needs it (4 and 6), and the
+  view reads it there in the same change.
 - **The macro is defined in package `//ledare`**, in a file beside `ledare.bzl`,
   as Bazel checks a symbolic macro's targets' references from the package that
   defines the macro ([The target](#the-target)), and a block's private pools are
@@ -1032,9 +1061,11 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
   the look derives are made by functions of one file, which `ledare.bzl` calls
   where it declares those targets too.
 - **A column's evaluator is a second walk of a checked expression.** The checker
-  that types a formula types a column (`ledare/quantity/evaluator.rs`), and one
-  definition of each function serves the walk of one value and the walk of rows
-  and complex values.
+  that types a formula types a column (`ledare/quantity/evaluator.rs`), with
+  whether a value is complex carried in its checked tree. One dispatch of each
+  function serves the walk of one value and the walk of rows and complex values.
+  `abs` of a complex value is its magnitude. `sqrt`, which the checker lowers to
+  a power, refuses a complex value before it does.
 - **The tables' writer is a crate of the plots' package**, beside
   `waveforms_write` and `waveforms_read`, and a trace's plots are written by
   `waveforms_write`. `ledare/tables` is another thing, sign-off's rendered
@@ -1064,9 +1095,10 @@ alone: they read every completed check's figures and waveforms.
     `<name>_check`, of a test's trace and its `where`, by the runner's
     resolution of a test's conditions from the bench, the spec and the PDK's.
 04. **A test's tables.** A third crate of the plots' package for a table of
-    strings and numbers; the action over the block's spec pool, with the same
-    resolution of a test's conditions; bare terms, `analysis`, the window,
-    `measure`, `where` and `seeds`; `<name>`. Leg 1 of the trial.
+    strings and numbers; a walk of a result's fields by its descriptor, in a
+    crate that the view reads too; the action over the block's spec pool, with
+    the same resolution of a test's conditions; bare terms, `analysis`, the
+    window, `measure`, `where` and `seeds`; `<name>`. Leg 1 of the trial.
 05. **PyArrow and the guide.** The pinned wheel and its two targets; a guide,
     `docs/looks.md`, its row in the reading map, and the macro in the public
     Bazel surface's list. Leg 7 against a remote cache.
@@ -1078,17 +1110,19 @@ alone: they read every completed check's figures and waveforms.
     and each path's vector as outputs of its first round, carried by each round
     after; a row for each condition and a file for each stored entry; the check
     of an activity's trace. The first half of leg 6.
-08. **A pool of the look's own.** `spec_runner plan` given a look, each trace
-    with `measures` lowered to a test with no expectations and planned by the
-    planner's code; the spec pool's rule given a look, with what its block's
-    check's takes, child forms among them; the first planning round in
-    `<name>_check`, and `<name>_plan`.
+08. **A pool of the look's own.** `spec_runner plan` given a look: the look's
+    check, then each trace with `measures` lowered to a test with no
+    expectations and planned by the planner's code. The spec pool's rule given a
+    look, with the look's stages and none of a check's filters, and with what
+    its block's check's takes, child forms among them through the variant's
+    block-under-test files. The first planning round in `<name>_check`, and
+    `<name>_plan`.
 09. **A look's own saves and instances.** The list of a look's saves in the
-    compile contract, the deck and the index, with the tests that an empty list
-    changes no request and that a type's figures are the same with a save as
-    without, and that a capture's term adds none; a node of an extracted netlist
-    alone; `altered(...)`, of an instance's parameters and its fixture's, and a
-    measure written whole. Leg 3.
+    compile contract, through `gather`, the deck and the index, with the tests
+    that an empty list changes no request and that a type's figures are the same
+    with a save as without, and that a capture's term adds none; a node of an
+    extracted netlist alone; `altered(...)`, of an instance's parameters and its
+    fixture's, and a measure written whole. Leg 3.
 10. **A type's names for its simulations**, in the measurement API, the stage's
     simulations and `plots.arrow`, with the test that a name changes no request;
     and a trace's `simulations`.
@@ -1096,8 +1130,9 @@ alone: they read every completed check's figures and waveforms.
     runner and in sign-off's planner, and a last round that accepts one; a
     search's advance and a call's extraction of one; the report and the view;
     the readings' failure of each condition and the report's; the statuses in
-    the look's tables. Tested on failures that a test gives each reader. No file
-    that the kernel is built of changes, so no session simulates again.
+    the look's tables, by a walk of a call's plots that records each analysis's
+    outcome and goes on. Tested on failures that a test gives each reader. No
+    file that the kernel is built of changes, so no session simulates again.
 12. **A failure's record.** The sequence of a deck's analyses in its request,
     and the statement that ends each one's output commands; the record in a
     session's result, by its analyses' plots, and the mark in a plot, written
@@ -1174,6 +1209,9 @@ In
 - "A planning round whose previous plan has every invocation complete is copied
   ...": an invocation that ended failed is complete (11), and a copied round
   carries what the first round published of its entries (7).
+- "A pool's stages are declared by the number that its block or its variant
+  states: ...": a look's own pool's are the number that the look's target
+  states, `simulation_stages`, and not its block's (8).
 - "In-process callers drive a PDK's two programs through a driver in Rust, ...":
   the driver raises a recorded failure as it raises a failed solve (12).
 
