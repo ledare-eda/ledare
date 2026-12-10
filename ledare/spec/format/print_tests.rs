@@ -23,10 +23,10 @@ use crate::model::{
     Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
     Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
     Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
-    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place,
-    PointRow, Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
-    Sweep, Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation,
-    formula, label, measure, source, wire_step,
+    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
+    PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
+    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
+    argument, axis, element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -286,18 +286,18 @@ fn a_sources_pulse_prints_after_its_ac_with_its_times_in_order() {
     assert_eq!(round_trips_bench(&bench), TIDY_PULSE);
 }
 
-const UNTIDY_PWL: &str = r#"gate = fixture(ground = "vss", elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = pwl([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)]), at = (6, 4)), "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))]), at = (6, 14))}, wires = [wire("g", ["VG.p", "DUT.g"])], labels = [label("vss", at = "VG.n"), label("vss", at = "DUT.vss")])
+const UNTIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(ground = "vss", elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = piecewise_linear([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)]), at = (6, 4)), "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14))}, wires = [wire("g", ["VG.p", "DUT.g"])], labels = [label("vss", at = "VG.n"), label("vss", at = "DUT.vss")])
 
 bench(measurements = {})
 "#;
 
-const TIDY_PWL: &str = r#"gate = fixture(
+const TIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(
     ground = "vss",
     elements = {
         "DUT": dut(at = (16, 10)),
         "VG": vsource(
             q("0 V"),
-            transient = pwl(
+            transient = piecewise_linear(
                 [
                     (q("0 s"), q("0 V")),
                     (q("1e-9 s"), q("0 V")),
@@ -306,7 +306,7 @@ const TIDY_PWL: &str = r#"gate = fixture(
             ),
             at = (6, 4),
         ),
-        "VH": vsource(q("1 V"), transient = pwl([(q("0 s"), q("1 V"))]), at = (6, 14)),
+        "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14)),
     },
     wires = [
         wire("g", ["VG.p", "DUT.g"]),
@@ -323,13 +323,16 @@ bench(
 "#;
 
 #[test]
-fn a_sources_pwl_prints_its_points_in_order_as_pairs() {
+fn a_sources_piecewise_linear_waveform_prints_its_points_in_order_as_pairs() {
     // Its one argument a list of its points, each a pair in parentheses,
     // broken where it doesn't fit, a point to a line.
-    let bench = read_bench(UNTIDY_PWL).expect("the bench reads");
-    assert_eq!(print_bench(&bench), TIDY_PWL);
-    assert_eq!(format(UNTIDY_PWL, File::Bench), Ok(TIDY_PWL.to_string()));
-    assert_eq!(round_trips_bench(&bench), TIDY_PWL);
+    let bench = read_bench(UNTIDY_PIECEWISE_LINEAR).expect("the bench reads");
+    assert_eq!(print_bench(&bench), TIDY_PIECEWISE_LINEAR);
+    assert_eq!(
+        format(UNTIDY_PIECEWISE_LINEAR, File::Bench),
+        Ok(TIDY_PIECEWISE_LINEAR.to_string())
+    );
+    assert_eq!(round_trips_bench(&bench), TIDY_PIECEWISE_LINEAR);
 }
 
 #[test]
@@ -1719,13 +1722,13 @@ impl Maker {
                 } else {
                     // One point or more, as the reader takes.
                     let points = (0..=maker.below(3))
-                        .map(|_| PwlPoint {
+                        .map(|_| PiecewiseLinearPoint {
                             time: maker.expressions(),
                             value: maker.expressions(),
                             ..Default::default()
                         })
                         .collect();
-                    source::Transient::Pwl(Box::new(Pwl {
+                    source::Transient::PiecewiseLinear(Box::new(PiecewiseLinear {
                         points,
                         ..Default::default()
                     }))

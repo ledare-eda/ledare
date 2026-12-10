@@ -4809,11 +4809,11 @@ unchanged).
 
 **A source's waveform in a transient that its bench fixes is its fixture's,
 `vsource(dc, ac = ..., transient = pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`
-or `transient = pwl([(time, value), ...])`, as parts.py's `vsource` states one
-of its `pulse` or of (time, value) points: its levels and values in its source's
-unit and its times in s, each written; the model holds it as a member of
-`Source`'s oneof `transient`, as circuit.proto's `SourceValue` holds a source's,
-and the runner writes each figure into its field of `Pulse` or of a
+or `transient = piecewise_linear([(time, value), ...])`, as parts.py's `vsource`
+states one of its `pulse` or of (time, value) points: its levels and values in
+its source's unit and its times in s, each written; the model holds it as a
+member of `Source`'s oneof `transient`, as circuit.proto's `SourceValue` holds a
+source's, and the runner writes each figure into its field of `Pulse` or of a
 `PiecewiseLinear`'s points, so that a testbench is the Python bench's to the
 byte, and refuses, where it builds the fixture, a rise, a fall, a width or a
 period that isn't more than 0, which ngspice would replace; a stimulus that a
@@ -4866,12 +4866,12 @@ pulse, the fixture's, as an activity has no type (folded_cascode.bench's and
 miller_ota.bench's `stepping`). A piecewise linear waveform that a bench fixes,
 as the comparators' activities' inputs are, held at their cycles' difference by
 points of one value, is the oneof's next member,
-`transient = pwl([(time, value), ...])`, built at the StrongARM's port (the
-user's decision of 2026-11-20), rather than its Python's activities changed to
-DC sources, which would step their transients without the waveform's breakpoints
-and move their figures: its points a list of one pair or more, each in
-parentheses, of a time and a value, which the printer writes a point to a line
-where they don't fit on one; its times, as they evaluate, checked in the
+`transient = piecewise_linear([(time, value), ...])`, built at the StrongARM's
+port (the user's decision of 2026-11-20), rather than its Python's activities
+changed to DC sources, which would step their transients without the waveform's
+breakpoints and move their figures: its points a list of one pair or more, each
+in parentheses, of a time and a value, which the printer writes a point to a
+line where they don't fit on one; its times, as they evaluate, checked in the
 runner's `problems` as validate.py checks a `PiecewiseLinear`'s, sorted, two at
 one time a step, and none missing, in its words; and its netlist parts.py's of
 (time, value) points, to the byte at two conditions
@@ -4882,13 +4882,16 @@ delay, of another type on the same cycle, would drive it again, which nothing
 holds alike, and no activity has a type); a word of its own, `vpulse(...)` (a
 source's kind is its element, and the oneof keeps one element with its DC and AC
 values, as SourceValue does); the times by position, as SPICE writes them (seven
-figures that read only by their order); times defaulting to 0 (above); a pwl's
-times and values as two lists (two lists that pair only by their positions,
-which nothing holds alike); the times' check in a type that reads the fixture (a
-type knows no pulse's times but those its parameters state, and an activity,
-which ngspice simulates too, has no type); a width of 0 taken, as ngspice takes
-it (a pulse whose edges meet, which no bench means, and which the buck stage's
-Python bench refused).
+figures that read only by their order); times defaulting to 0 (above); the word
+`pwl`, SPICE's (an abbreviation that reads only to those who know SPICE, where
+the bench language's other words are whole, as `pulse` and `common_mode` are;
+the user's decision of 2026-12-10); a piecewise linear waveform's times and
+values as two lists (two lists that pair only by their positions, which nothing
+holds alike); the times' check in a type that reads the fixture (a type knows no
+pulse's times but those its parameters state, and an activity, which ngspice
+simulates too, has no type); a width of 0 taken, as ngspice takes it (a pulse
+whose edges meet, which no bench means, and which the buck stage's Python bench
+refused).
 
 **A logic block's driver is an element of its fixture,
 `driver(dut(), at = (x, y))`, a chain of `COPIES` copies of the block under

@@ -21,7 +21,7 @@ clocked = fixture(
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VTRACK": vsource(
             condition().vdd,
-            transient = pwl(
+            transient = piecewise_linear(
                 [
                     (q("0 s"), condition().vdd),
                     (release, condition().vdd),
@@ -70,7 +70,7 @@ clocked = fixture(
         ),
         "VINP": vsource(
             common_mode + difference / 2,
-            transient = pwl(
+            transient = piecewise_linear(
                 [
                     (q("0 s"), common_mode + difference / 2),
                     (change, common_mode + difference / 2),
@@ -88,7 +88,7 @@ clocked = fixture(
         ),
         "VINN": vsource(
             common_mode - difference / 2,
-            transient = pwl(
+            transient = piecewise_linear(
                 [
                     (q("0 s"), common_mode - difference / 2),
                     (change, common_mode - difference / 2),
