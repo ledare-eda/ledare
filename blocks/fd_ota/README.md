@@ -363,11 +363,13 @@ simulations found for them: three units of CC, 16.4 by 10.5 um, shorter than the
 Miller OTA's for the unity-gain frequency at ss and 125 C, and initially three
 strips of RZ, 2.5 um long, as the wider driver's transconductance takes a
 smaller resistor for its zero (later updated to four parallel strips of 2.7 um,
-`rz_multiplier = 4` and `rz_length = 2.7 um`, about 0.93 kohm at tt, balancing
-the two worst post-layout phase-margin corners — `ff/hl/-40 C` over-damped by
-high RZ plus wiring R, and `sf/ll/125 C` under-damped by low RZ — across both
-the left-to-right and top-to-bottom layouts, whose compensation-path wiring
-resistances differ by about 175 ohm; see
+`rz_multiplier = 4` and `rz_length = 2.7 um`, about 0.93 kohm at tt, keeping
+pre-layout passing on both PDKs — worst sky130A pre-layout phase margin 61.51
+deg idle / 61.45 deg swing against 60 deg — while balancing the two worst
+post-layout phase-margin corners, `ff/hl/-40 C` over-damped by high RZ plus
+wiring R and `sf/ll/125 C` under-damped by low RZ, across both this layout and
+the step 4a top-to-bottom experiment, whose baseline compensation-path wiring
+resistance was about 175 ohm lower; see
 [Post-layout diagnosis and fix](#post-layout-diagnosis-and-fix-sky130a)). The
 kick then found the CMFB loop short: with M13 and M16 at the bias unit's size, a
 sense of 100 kohm and a CMFB pair 32 um wide, the common mode, kicked, took up
@@ -419,8 +421,9 @@ discarded-iterate `res_high_po` line
 (`Error: 4.90165e+173, 2 out of range for ^`, followed by
 `Dynamic gmin stepping completed`) in one pre-layout `output_range` Monte Carlo
 session, whereas `rz_length = 2.7 um` passes pre-layout cleanly without it while
-post-layout `sky130A` still meets the line and is resolved by ngspice's
-discarded-iterate error deferral.
+post-layout `sky130A` still meets the line and depends on PR `#372` (step 22's
+ngspice discarded-iterate error deferral) landing; running
+`fd_ota_sky130A_postlayout` without PR `#372` stops on that line.
 
 At the parameter files' sizes, the spec before layout passes on both PDKs. The
 worst over its conditions, against each limit:
@@ -547,7 +550,7 @@ check's own figures for the activity as it stands:
 Each figure is M1's or M2's V_GB, its gate from `vdd`, at its worst. From the
 reset with a 0.5 ns edge, every one of the 25 corners passes the estimate at
 1.949 V. The summing node reaches 0.056 V below `vss` (sf, passives hh), and
-stays past the estimate for up to 2.9 ns of each 100 ns period (sf, passives
+stays past the estimate for up to 3.09 ns of each 100 ns period (sf, passives
 lh). The input pair's |V_GS| stays at most 1.29 V, against SKY130's 1.95 V. A
 single phase from the reset to either end gives the same figure as the activity,
 2.005 V, so the step back overstates nothing.
@@ -598,15 +601,15 @@ at their top edges (`align = "top"`), with **one subcell per frame**:
   `M10` draws `dummies = 1` (`0` on gf180mcuD, where `load.fingers = 1`) so its
   diffusion length (`SA`/`SB`) matches the row-dummy environment of the
   `M3`/`M4` load quad.
-- **`input` (`input_stage`)**: split tail `M5 | M5` and two stacked 8-finger
-  rows of `M16 | M16` (`tail16_1` and `tail16_2` straddling `mid_tail16`, gates
-  tied by `cmfb_p`, matching the 8-finger row length of `M13 | M14` for LOD
-  `SA`/`SB`), cross-coupled input quad `M1/M2` (`dummies = 1`), and
-  cross-coupled load quad `M3/M4` (`dummies = 1`), all mirrored left to right
-  about the frame's own axis (`|`). On sky130A, `load.fingers` is 4 (`2 µm`
-  each) so each load's 12 fingers fall 6 to a place in `load1`/`load2`, leaving
-  an even finger count per place with `vss` on both ends so row dummies reach
-  every finger.
+- **`input` (`input_stage`)**: split tail `M5 | M5` and two stacked rows of
+  `M16 | M16` (8 fingers per row on sky130A, 4 per row on gf180mcuD; `tail16_1`
+  and `tail16_2` straddling `mid_tail16`, gates tied by `cmfb_p`, matching the
+  total finger count of `M13 | M14` on each PDK for LOD `SA`/`SB`),
+  cross-coupled input quad `M1/M2` (`dummies = 1`), and cross-coupled load quad
+  `M3/M4` (`dummies = 1`), all mirrored left to right about the frame's own axis
+  (`|`). On sky130A, `load.fingers` is 4 (`2 µm` each) so each load's 12 fingers
+  fall 6 to a place in `load1`/`load2`, leaving an even finger count per place
+  with `vss` on both ends so row dummies reach every finger.
 - **`output` (`output_stage`)**: four rows of PMOS sources `M7a | M7b` and two
   rows of NMOS drivers `M6a | M6b` about the frame's own axis.
 - **`compensation` (`compensation_stage`)**: Miller capacitors as one mirrored
@@ -653,7 +656,10 @@ mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
 PDKs. After layout, all 31 spec expectations pass on both PDKs (`gf180mcuD` over
 the full 225-condition grid; `sky130A` over all 225 AC / 45 DC-MC conditions and
 a 25-condition `after_layout` subset on `slewing` and `common_mode_loop`,
-measured with ngspice's discarded-iterate deferral applied):
+measured locally with PR `#372` — step 22's ngspice discarded-iterate error
+deferral, head `4eb70faf1` — applied; `sky130A`'s post-layout result depends on
+PR `#372` landing, as running `fd_ota_sky130A_postlayout` on this branch without
+PR `#372` stops on the discarded-iterate `res_high_po` line):
 
 | Post-layout figure (worst) | gf180mcuD (225/225) | sky130A (25/225 trans.) | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
@@ -675,7 +681,8 @@ measured with ngspice's discarded-iterate deferral applied):
 | Systematic offset | 0.180 uV | 0.060 uV | at most 1.49 / 0.97 mV |
 | Supply current | 698.0 uA | 514.7 uA | at most 792 / 616 uA |
 
-Splitting `M16` into two 8-finger rows also lowered `gf180mcuD`'s post-layout
+Splitting `M16` into two rows matching `M13 | M14` (4 fingers per row on
+`gf180mcuD`, 8 per row on `sky130A`) also lowered `gf180mcuD`'s post-layout
 `outp_at_output_low_3sigma` from `45.72 mV` to `40.51 mV` (raising its margin
 from `+5.3 %` to `+16.1 %`) because `gf180mcuD` applies SKY130's estimated LOD
 stress coefficients after layout.
@@ -689,26 +696,35 @@ sky130A: `phase_margin` and `phase_margin_at_output_{high,low}` dropped to
 with `hl`/`hh` passives), `out{p,n}_at_output_{high,low}_mean` shifted to
 `1.3016 V` against `<= 1.2624 V` (23 of 45 conditions), and `3sigma` rose to
 `45.37 mV` against `<= 33.6 mV` (at `-40 °C`, `1.62 V`). Patching individual
-extracted parasitic subsets onto the schematic attributed both failures with
-zero residual:
+extracted parasitic subsets onto the schematic attributed both failures; jointly
+stripping all parasitic C, all wiring R, `NRD`/`NRS`, and `SA`/`SB` from the
+extracted netlist recovers the schematic exactly (`72.5807 dB`, `211.010 MHz`,
+`71.4971 deg` at `[ff, hl, -40 °C, 1.95 V]`, `0.0000 deg` residual; and
+`outp = 1.24310 V`, `cm = 1.00025 V` at `[fs, -40 °C, 1.62 V, output_high]`,
+`0.00 mV` residual):
 
 **1. Phase margin (`71.50° → 49.89°`, `-21.60°` at
 `[ff, hl, -40 °C, 1.95 V]`).** `res_high_po`'s TCR is nearly flat
 (`1,360 → 1,390 Ω` across `-40..125 °C`), while `hl`/`hh` raises `RZ` from
-`929 Ω` (`ll`) / `1,145 Ω` (`tt`) to `1,360 Ω`. Adding `~633 Ω` of
-compensation-path wiring resistance (`xa`/`xb` `327 / 256 Ω`, `outp`/`outn`
-`234 Ω`, `na`/`nb` `72.5 Ω`) gives `R_eff ≈ 1,993 Ω` (`~5.4× 1/gm6`), pulling
-the LHP zero from `-172.4` to `-120.9 MHz` and collapsing the complex
-non-dominant pair `f_p2,3` (`|f|`: `320.1 → 225.8 MHz`) onto `-40 °C`'s
-highest-mobility `UGF` (`220.9 MHz`). The CMFB loop plays no part (diff-to-CM
-leakage `< 8e-5`).
+`929 Ω` (`ll`) / `1,145 Ω` (`tt`) to `1,360 Ω`. Adding `633.1 Ω` of
+compensation-path wiring resistance along the Miller loop from `M1`/`M2` drain
+through `RZa`/`RZb` and `CCa`/`CCb` to `M6a`/`M6b` drain — symmetric across both
+halves: `xa`/`xb` (`M1`/`M2` drain to `RZa`/`RZb`) `326.9 Ω`, `na`/`nb`
+(`RZa`/`RZb` to `CCa`/`CCb`) `72.5 Ω`, and `outp`/`outn` (`CCa`/`CCb` to
+`M6a`/`M6b` drain) `233.7 Ω` (with `256.4 Ω` on `xa`/`xb` from `M6a`/`M6b` gate
+to `RZa`/`RZb`, `562.6 Ω` from `M6a`/`M6b` gate to drain) — gives
+`R_eff ≈ 1,993 Ω` (`~5.4× 1/gm6`), pulling the LHP zero from `-172.4` to
+`-120.9 MHz` and collapsing the complex non-dominant pair `f_p2,3` (`|f|`:
+`320.1 → 225.8 MHz`) onto `-40 °C`'s highest-mobility `UGF` (`220.9 MHz`). The
+CMFB loop plays no part (diff-to-CM leakage `< 8e-5`).
 
 | Extracted subset | Effect added to schematic | Effect stripped from extracted |
 | -- | -- | -- |
-| Compensation wiring R (`xa`/`xb` + `outp`/`outn` + `na`/`nb`, ~633 Ω) | -21.69 deg | +14.23 deg (`xa`/`xb` +9.12, `out` +5.25, `na`/`nb` +2.54) |
+| Compensation wiring R (`M1`/`M2` drain→`RZ`→`CC`→`M6` drain `633.1 Ω`; `M6` gate→drain `562.6 Ω`) | -21.69 deg | +14.23 deg (`xa`/`xb` +9.12, `out` +5.25, `na`/`nb` +2.54) |
 | Supply/bias wiring R (`vdd`/`vss`/`bias`) | — | -2.74 deg (helps +2.74 deg) |
 | Diffusion-length stress (`SA`/`SB`) | -4.66 deg | +2.90 deg |
 | All parasitic C (net: `C(xa/xb)` -4.52 deg, `C(na/nb↔out)` +2.48 deg) | -3.57 deg | +0.61 deg |
+| Joint strip (all C + all R + `NRD`/`NRS` + `SA`/`SB`) | — | +21.60 deg (`71.4971 deg`, `0.0000 deg` residual) |
 | Coupling-centre placement / `nrd`/`nrs` / `RZ` body C (already in model) | -0.06 / 0 / 0 deg | — |
 
 **2. Output range (`+52.4 mV` mean shift, `3sigma` `25.4 → 36.2 mV` est /
@@ -728,14 +744,27 @@ split (`30.6 / 6.7 µA`), cutting `M12`'s `gm` by `43 %` (`gm_eff -27 %`).
 | Total `SA`/`SB` LOD stress | +62.96 mV | +11.9 / +14.3 mV |
 | `vdd`/`vss` wiring IR drop | -10.58 mV | -4.3 mV est |
 | `cm`/`outp`/`outn` sense R; `nrd`/`nrs` | 0.00 mV | 0.00 mV |
+| Joint strip (all wiring R + `NRD`/`NRS` + `SA`/`SB`) | -52.38 mV (`1.24310 V`, `0.00 mV` residual) | — |
 
-**Chosen fix (`p6_hybrid`):** split `M16` into two 8-finger rows matching
-`M13|M14` (`SA`/`SB`), add `dummies = 1` on `M10` (`sky130A`) matching
-`M3`/`M4`, and set `rz_multiplier = 4`, `rz_length = 2.7 µm` on `sky130A`
-(`+4.8 %` sky130A area, `0 %` gf180mcuD area, `-2.2 %` nominal current, 31/31
-pass on both PDKs; `2.7 µm` balances `ff/hl/-40 °C` and `sf/ll/125 °C` across
-both the left-to-right and top-to-bottom layouts, whose compensation-path wiring
-resistances differ by about `175 Ω`).
+**Chosen fix (`p6_hybrid`):** split `M16` into two rows matching `M13|M14` (8
+fingers per row on `sky130A`, 4 per row on `gf180mcuD`), add `dummies = 1` on
+`M10` (`sky130A`) matching `M3`/`M4`, and set `rz_multiplier = 4`,
+`rz_length = 2.7 µm` on `sky130A` (`+4.8 %` sky130A area, `0 %` gf180mcuD area,
+`-2.2 %` nominal current; all 30 pre-layout expectations pass on both PDKs with
+`sky130A` worst pre-layout phase margin `61.51°` idle / `61.45°` swing, and all
+31 post-layout expectations pass on both PDKs with PR `#372` applied locally for
+`sky130A`). Raising `rz_length` from `2.5` to `2.7 µm` was motivated by the step
+4a top-to-bottom layout experiment (`t3/fd-ota-top-to-bottom` baseline
+`970566fde` vs left-to-right `281fc3742`), where maximum device-to-device
+compensation-path wiring resistance was `~175 Ω` lower (`xa`/`xb` `374` vs
+`431 Ω`, `outp`/`outn` `224` vs `317 Ω`, `na`/`nb` `49` vs `75 Ω`), leaving
+`[sf, ll, 125 °C, 1.95 V]` at `59.49°` idle / `59.42°` swing (`59.97°` swing
+after step 4a's frame reorder `exp3b`) at `2.5 µm`. At `2.7 µm`, left-to-right
+4b holds `61.88°` idle / `61.94°` swing at `[ff, hl, -40 °C, 1.95 V]` (and
+`63.93°` at `[sf, ll, 125 °C, 1.95 V]`), and step 4a's `exp3b` `sky130A`
+post-layout run (measured locally on `tmp/4a-pr372` `484c028af` with PR `#372`)
+passes all 31/31 expectations with worst phase margin `60.94°` idle / `60.88°`
+swing (`[sf, ll, 125 °C, 1.95 V]`, `66.82°` at `[ff, hl, -40 °C, 1.95 V]`).
 
 **Rejected alternatives:**
 

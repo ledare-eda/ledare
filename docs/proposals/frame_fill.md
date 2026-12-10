@@ -335,18 +335,25 @@ and of the reports cited. Built so far across these pull requests:
   (`11,806.9 µm²` sky130A, `15,010.6 µm²` gf180mcuD after step 14 `#351`, MP.9
   plates, and the post-layout fix) pass. Initial `sky130A` post-layout testing
   under `#372` found two layout-induced failures — `phase_margin` `49.65 deg`
-  from `~633 Ω` of compensation-path wiring resistance and `output_range`
-  (`1.3016 V` mean, `45.37 mV` 3σ) from `SA`/`SB` LOD skew between `M16` (16f)
-  vs `M13` (8f) and `M3`/`M4` (dummies) vs `M10` (no dummies) driving the CMFB
-  pair to an 82/18 % split — resolved by splitting `M16` into two 8-finger rows,
-  adding `dummies = 1` on `M10` (`sky130A`), and setting `rz_multiplier = 4`,
-  `rz_length = 2.7 µm` on `sky130A` (balancing `ff/hl/-40 °C` and `sf/ll/125 °C`
-  across both layouts). `gf180mcuD`'s full 225-condition post-layout spec passes
-  31/31 (`outp_at_output_low_3sigma` improved `45.72 → 40.51 mV`), and
-  `sky130A`'s pre- and post-layout specs pass 31/31 (`Spec: OK`,
-  `"after layout, 25 of 225 conditions"`) with step 22's ngspice patch (PR
-  `#372`, head `4eb70faf1`) applied locally; PR `#370` stays a draft until
-  `#372` merges.
+  from `633.1 Ω` of compensation-path wiring resistance (`M1`/`M2`
+  drain→`RZ`→`CC`→`M6` drain) and `output_range` (`1.3016 V` mean, `45.37 mV`
+  3σ) from `SA`/`SB` LOD skew between `M16` (16f) vs `M13` (8f) and `M3`/`M4`
+  (dummies) vs `M10` (no dummies) driving the CMFB pair to an 82/18 % split —
+  resolved by splitting `M16` into two rows matching `M13 | M14` (8 fingers per
+  row on `sky130A`, 4 per row on `gf180mcuD`), adding `dummies = 1` on `M10`
+  (`sky130A`), and setting `rz_multiplier = 4`, `rz_length = 2.7 µm` on
+  `sky130A` (keeping all 30 pre-layout expectations passing on both PDKs —
+  `sky130A` worst pre-layout phase margin `61.45°` — while balancing
+  `ff/hl/-40 °C` and `sf/ll/125 °C` against the step 4a top-to-bottom experiment
+  `970566fde`, where compensation-path wiring resistance was `~175 Ω` lower,
+  bringing step 4a `exp3b` to 31/31 passing with `60.88°` worst phase margin
+  under `#372`). Pre-layout specs pass all 30 checked expectations on both PDKs
+  (`area` runs only after layout); `gf180mcuD`'s full 225-condition post-layout
+  spec passes all 31/31 expectations (`outp_at_output_low_3sigma` improved
+  `45.72 → 40.51 mV`), and `sky130A`'s post-layout spec passes all 31/31
+  expectations (`Spec: OK`, `"after layout, 25 of 225 conditions"`) measured
+  locally with step 22's ngspice patch (PR `#372`, head `4eb70faf1`) applied
+  (dependent on `#372` landing); PR `#370` stays a draft until `#372` merges.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -922,18 +929,23 @@ it, but the diagram's rows and tracks are fixed in its text.
       So both layouts are drawn with a subcell per frame once step 7 lands. With
       steps 7, 12, 14, 18, and 21 on `main`, the five-subcell left-to-right
       diagram (`blocks/fd_ota/fd_ota.stk`, draft PR #370) lowers and passes
-      pre-layout specs, DRC, LVS, matching (with `10 × 30.4 µm` MP.9 plates on
-      gf180mcuD), symmetry (0 mismatches, 0 fill-caused exceptions), sign-off,
-      `fd_ota_strips_test`, and its layout golden on both PDKs (`11,806.9 µm²`
-      on sky130A, `15,010.6 µm²` on gf180mcuD, after splitting `M16` into two
-      8-finger rows, adding `dummies = 1` on `M10` on sky130A, and setting
-      `rz_multiplier = 4`, `rz_length = 2.7 µm` on sky130A to resolve
-      post-layout `SA`/`SB` mirror skew and balance `ff/hl/-40 °C` and
-      `sf/ll/125 °C` across both layouts' compensation-path wiring resistance).
-      `gf180mcuD` passes its full 225-condition post-layout spec (31/31
-      expectations); `sky130A` applies decision 25's 25-condition `after_layout`
-      subset on `slewing` and `common_mode_loop` and passes 31/31 with step 22's
-      ngspice patch (PR `#372`) applied locally.
+      pre-layout specs (all 30 checked expectations on both PDKs; `area` runs
+      only after layout; `sky130A` worst pre-layout phase margin `61.45°`), DRC,
+      LVS, matching (with `10 × 30.4 µm` MP.9 plates on gf180mcuD), symmetry (0
+      mismatches, 0 fill-caused exceptions), sign-off, `fd_ota_strips_test`, and
+      its layout golden on both PDKs (`11,806.9 µm²` on sky130A, `15,010.6 µm²`
+      on gf180mcuD, after splitting `M16` into two rows matching `M13 | M14` — 8
+      fingers per row on sky130A, 4 per row on gf180mcuD — adding `dummies = 1`
+      on `M10` on sky130A, and setting `rz_multiplier = 4`, `rz_length = 2.7 µm`
+      on sky130A to resolve post-layout `SA`/`SB` mirror skew and balance
+      `ff/hl/-40 °C` against `sf/ll/125 °C` for both 4b and the step 4a
+      experiment `970566fde`, where compensation-path wiring resistance was
+      `~175 Ω` lower and `exp3b` at `2.7 µm` passes 31/31 with `60.88°` worst
+      phase margin under `#372`). `gf180mcuD` passes its full 225-condition
+      post-layout spec (all 31/31 expectations); `sky130A` applies decision 25's
+      25-condition `after_layout` subset on `slewing` and `common_mode_loop` and
+      passes all 31/31 expectations measured locally with step 22's ngspice
+      patch (PR `#372`, head `4eb70faf1`) applied (dependent on `#372` landing).
 
 05. **Diagnosability of frames side by side.** Two problems that step 4b met,
     reproduced on branch `t3/fd-ota-left-to-right-wip` (its

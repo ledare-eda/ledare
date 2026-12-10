@@ -79,11 +79,11 @@ cc_length { um: 10.5 }
 cc_multiplier: 3
 # About 0.93 kohm a side, four parallel strips of 2.7 um: the wider driver's
 # transconductance takes a smaller resistor for its zero, and four 2.7 um
-# strips balance the two worst phase-margin corners — ff/hl/-40 C (over-damped
-# by high RZ plus wiring R) and sf/ll/125 C (under-damped by low RZ) — across
-# both the left-to-right and top-to-bottom layouts, whose compensation-path
-# wiring resistances (xa/xb, outp/outn, na/nb) differ by about 175 ohm
-# (README.md, "Sizing" and "Post-layout diagnosis and fix (sky130A)").
+# strips balance the two worst post-layout phase-margin corners — ff/hl/-40 C
+# (over-damped by high RZ plus wiring R) and sf/ll/125 C (under-damped by low
+# RZ) — across both the left-to-right layout and the step 4a top-to-bottom
+# experiment (where compensation-path wiring resistance was ~175 ohm lower;
+# README.md, "Sizing" and "Post-layout diagnosis and fix (sky130A)").
 rz_length { um: 2.7 }
 rz_multiplier: 4
 # About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of
