@@ -290,7 +290,7 @@ fn a_formula_reads_the_words_and_the_formulas_above_it() {
             "at_most(x"
         ),
         [
-            "spec:1:5: no function is named sigma: the functions are abs, exp, ln, log10, max, min, sqrt"
+            "spec:1:5: no function is named sigma: the functions are abs, amplitude_db, amplitude_ratio, exp, ln, log10, max, min, power_db, power_ratio, sqrt"
         ]
     );
     assert_eq!(

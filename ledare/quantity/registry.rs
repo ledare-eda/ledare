@@ -417,6 +417,21 @@ impl Registry {
         &self.symbols[symbol].meaning
     }
 
+    /// The levels against a reference of `dimension`, by their symbols in
+    /// their code points' order: `dBV` and `dBu` of a voltage's.
+    pub fn levels_of(&self, dimension: &Dimension) -> Vec<&str> {
+        let mut levels: Vec<&str> = self
+            .symbols
+            .iter()
+            .filter(|(_, symbol)| {
+                matches!(&symbol.meaning, Meaning::Level(Some(linear)) if &linear.dimension == dimension)
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+        levels.sort_unstable();
+        levels
+    }
+
     /// `token`, a run of letters or `%`, as a symbol: whole where the
     /// registry has it, else as one prefix and a symbol that takes it.
     pub fn resolve(&self, token: &str) -> Result<Atom, String> {

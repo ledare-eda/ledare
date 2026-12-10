@@ -17,7 +17,8 @@
 //! names, and fails only where a value is out of an operation's domain (a
 //! logarithm of 0, a negative value as a level), where a result isn't finite,
 //! or where its scope lacks a name's value or gives one that doesn't convert
-//! to the unit that the name was checked in.
+//! to the unit that the name was checked in. The one value that isn't finite
+//! and is given is -inf dB, of a ratio of 0 (below).
 //!
 //! What arithmetic means depends on each operand's kind:
 //!
@@ -43,6 +44,19 @@
 //! converted as the crate's `convert` converts: a computed value is in the
 //! unit that its operators give, `V/(V/m)` of a voltage over a gradient, and
 //! a writer who wants it in `m` says so.
+//!
+//! Four functions convert between a ratio and its level in `dB`, each
+//! naming what no unit says, whether the ratio is of amplitudes or of
+//! powers: `amplitude_db(x)` and `power_db(x)` give 20 log10 and 10 log10 of
+//! a ratio, a number or a quantity of a ratio's unit (`1`, `%`, `V/V`,
+//! `F/F`), whatever that unit's own power degree, and `amplitude_ratio(g)`
+//! and `power_ratio(g)` give the ratio, in `1`, of a value in `dB`. A ratio
+//! of 0 is -inf dB, which a comparison takes: a conversion to dB gives it,
+//! a name of a value in dB, as a derived value, holds it, and of the
+//! operations only those that order, `min` and `max`, and `amplitude_ratio`
+//! and `power_ratio`, whose ratio it is, take it, in an evaluation that
+//! carries what isn't finite too (`is_zero_ratio`, `zero_ratio_refusal`).
+//! A negative ratio has no level.
 //!
 //! A power's exponent is a number; a dimensioned base's exponent is a
 //! constant, numbers, dimensionless quantities and arithmetic of them, read
@@ -84,8 +98,7 @@ pub enum Node<L> {
     Name(Vec<String>),
     Unary(Unary, Box<Expr<L>>),
     Binary(Binary, Box<Expr<L>>, Box<Expr<L>>),
-    /// A call of one of the functions, by its name: `log10`, `ln`, `exp`,
-    /// `sqrt`, `abs`, `min` and `max`.
+    /// A call of one of the functions, `FUNCTIONS`, by its name.
     Call(String, Vec<Expr<L>>),
     /// An operand's value stated in a unit of its dimension, as a file
     /// writes `to(x, "m")`: converted as `crate::convert` converts, so that
@@ -348,14 +361,52 @@ enum Function {
     Abs,
     Min,
     Max,
+    /// `amplitude_db` and `power_db`: a ratio's level in dB.
+    ToDecibels(Of),
+    /// `amplitude_ratio` and `power_ratio`: the ratio of a value in dB.
+    FromDecibels(Of),
+}
+
+/// What a ratio that a conversion names is of, which no unit says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Of {
+    Amplitudes,
+    Powers,
+}
+
+impl Of {
+    /// Decibels a decade of a ratio of them.
+    fn multiplier(self) -> f64 {
+        match self {
+            Of::Amplitudes => 20.0,
+            Of::Powers => 10.0,
+        }
+    }
 }
 
 /// The deepest that a node of an expression stands, which `check` holds
 /// every tree to, so that no recursion of checking or evaluating is deep.
 pub const MOST_DEPTH: usize = 64;
 
+/// The functions that convert between a ratio and its level in `dB`, whose
+/// units are their own whatever their arguments', as `to`'s are.
+pub const DECIBEL_CONVERSIONS: &[&str] =
+    &["amplitude_db", "amplitude_ratio", "power_db", "power_ratio"];
+
 /// The functions that a call names.
-pub const FUNCTIONS: &[&str] = &["abs", "exp", "ln", "log10", "max", "min", "sqrt"];
+pub const FUNCTIONS: &[&str] = &[
+    "abs",
+    "amplitude_db",
+    "amplitude_ratio",
+    "exp",
+    "ln",
+    "log10",
+    "max",
+    "min",
+    "power_db",
+    "power_ratio",
+    "sqrt",
+];
 
 /// What arithmetic on a value means (the module's documentation).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -645,8 +696,22 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 },
             }),
             Err(error) => {
+                let parsed = parse(&checked.unit).expect("a checked unit parses");
+                let target = parse(unit).expect("a checked unit parses");
+                let hint = if Conversion::ratio_to_level(&parsed, 20.0).is_some()
+                    && Conversion::level_to_ratio(&target, 20.0).is_some()
+                {
+                    "; amplitude_db(x) or power_db(x) states a ratio in dB, of amplitudes or of powers"
+                } else if Conversion::level_to_ratio(&parsed, 20.0).is_some()
+                    && Conversion::ratio_to_level(&target, 20.0).is_some()
+                {
+                    "; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of \
+                     amplitudes or of powers"
+                } else {
+                    ""
+                };
                 let message = format!(
-                    "can't state {} in {unit}: {error}; to(...) states a value in a unit of its own dimension",
+                    "can't state {} in {unit}: {error}; to(...) states a value in a unit of its own dimension{hint}",
                     side(&checked)
                 );
                 self.fail(at, message)
@@ -893,6 +958,10 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             "abs" => Some(Function::Abs),
             "min" => Some(Function::Min),
             "max" => Some(Function::Max),
+            "amplitude_db" => Some(Function::ToDecibels(Of::Amplitudes)),
+            "power_db" => Some(Function::ToDecibels(Of::Powers)),
+            "amplitude_ratio" => Some(Function::FromDecibels(Of::Amplitudes)),
+            "power_ratio" => Some(Function::FromDecibels(Of::Powers)),
             "sqrt" => None,
             _ => {
                 return self.fail(
@@ -941,14 +1010,12 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             Function::Log10 | Function::Ln | Function::Exp => {
                 let arg = args.remove(0);
                 let Some(convert) = converts(&arg.unit, "1") else {
-                    let hint = if converts(&arg.unit, &registry().ratio_level).is_some()
-                        && class(&arg.unit) == Class::Linear
-                    {
+                    // A ratio's logarithm is its level; its exponential is
+                    // nothing that a conversion gives.
+                    let hint = if function != Function::Exp && ratio(&arg.unit) {
                         format!(
-                            ": a ratio's logarithm is its level, in {}, whose unit says whether \
-                             it is of amplitudes or of powers; state the quantity in {} rather \
-                             than computing it",
-                            registry().ratio_level,
+                            ": a ratio's logarithm is its level, in {}, which amplitude_db(x) or \
+                             power_db(x) states, of amplitudes or of powers",
                             registry().ratio_level
                         )
                     } else {
@@ -1010,8 +1077,100 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 }
                 Some(made(first, function, converted))
             }
+            Function::ToDecibels(of) => {
+                let arg = args.remove(0);
+                let parsed = parse(&arg.unit).expect("a checked unit parses");
+                let Some(convert) = Conversion::ratio_to_level(&parsed, of.multiplier()) else {
+                    let message = format!(
+                        "can't take {name} of {}: {}",
+                        side(&arg),
+                        no_ratio(name, &arg.unit)
+                    );
+                    return self.fail(at, message);
+                };
+                let unit = registry().ratio_level.clone();
+                Some(made(unit, function, vec![(arg, convert)]))
+            }
+            Function::FromDecibels(of) => {
+                let arg = args.remove(0);
+                let parsed = parse(&arg.unit).expect("a checked unit parses");
+                let Some(convert) = Conversion::level_to_ratio(&parsed, of.multiplier()) else {
+                    let message = format!(
+                        "can't take {name} of {}: {}",
+                        side(&arg),
+                        no_level(&arg.unit)
+                    );
+                    return self.fail(at, message);
+                };
+                Some(made("1".to_string(), function, vec![(arg, convert)]))
+            }
         }
     }
+}
+
+/// Whether `unit` is a ratio's: of no dimension, `1` or `%`, or of ratios
+/// alone, `V/V` or `F/F`, as `amplitude_db` and `power_db` take.
+fn ratio(unit: &str) -> bool {
+    let parsed = parse(unit).expect("a checked unit parses");
+    Conversion::ratio_to_level(&parsed, 20.0).is_some()
+}
+
+/// Whether `unit` is a level against a reference, alone, as `dBm` or `dBV`,
+/// which converts to and from its linear unit.
+fn level_alone(unit: &str) -> bool {
+    let parsed = parse(unit).expect("a checked unit parses");
+    matches!(parsed.kind, Kind::Level(_))
+        && parsed.kind.per().is_some_and(|per| per.is_none())
+        && parsed.kind.level_dimension().is_some()
+}
+
+/// Why `amplitude_db` or `power_db`, `name`, takes no value in `unit`, and
+/// what does what its writer may mean.
+fn no_ratio(name: &str, unit: &str) -> String {
+    let ratio_level = &registry().ratio_level;
+    if class(unit) == Class::Difference {
+        return format!("it is in {ratio_level} already, which {name} would state it in");
+    }
+    if level_alone(unit) {
+        return format!(
+            "a level, against a reference, is no ratio, and to(...) converts it, as to(x, \"{}\") \
+             to its linear unit",
+            linear_of(unit)
+        );
+    }
+    let mut reason = format!(
+        "{name} takes a ratio, a number or a quantity of a ratio's unit, as 2, 50 % or 2 V/V"
+    );
+    let parsed = parse(unit).expect("a checked unit parses");
+    if let Kind::Linear(linear) = &parsed.kind
+        && let Some(level) = registry().levels_of(&linear.dimension).first()
+    {
+        reason.push_str(&format!(
+            "; to(x, \"{level}\") states a value of {unit}'s dimension as a level against its \
+             reference"
+        ));
+    }
+    reason
+}
+
+/// Why `amplitude_ratio` or `power_ratio` takes no value in `unit`, which
+/// isn't in dB, and what does what its writer may mean.
+fn no_level(unit: &str) -> String {
+    let ratio_level = &registry().ratio_level;
+    if ratio(unit) {
+        return format!(
+            "it takes a value in {ratio_level}, as q(\"6 {ratio_level}\"), and a number or a \
+             quantity of a ratio's unit is a ratio already"
+        );
+    }
+    if level_alone(unit) {
+        return format!(
+            "a level, against a reference, is no ratio's level, and to(...) converts it, as \
+             to(x, \"{}\") to its linear unit",
+            linear_of(unit)
+        );
+    }
+    format!("it takes a value in {ratio_level}, as q(\"6 {ratio_level}\")")
 }
 
 fn binary<L: Clone>(
@@ -1213,7 +1372,7 @@ fn value<L: Clone + fmt::Display>(
                 })?
             }
         }
-        Step::Negate(operand) => -value(operand, values, allow_nonfinite)?,
+        Step::Negate(operand) => -operand_value(operand, values, allow_nonfinite)?,
         Step::Convert { operand, convert } => {
             converted(operand, *convert, values, allow_nonfinite)?
         }
@@ -1265,10 +1424,60 @@ fn value<L: Clone + fmt::Display>(
             }
             result
         }
+        Step::Call {
+            function: Function::ToDecibels(of),
+            args,
+        } => {
+            let (arg, convert) = &args[0];
+            let x = value(arg, values, allow_nonfinite)?;
+            match convert.apply(x) {
+                Some(level) => level,
+                None => {
+                    let name = match of {
+                        Of::Amplitudes => "amplitude_db",
+                        Of::Powers => "power_db",
+                    };
+                    return Err(fail(format!(
+                        "can't take {name} of {x} {} (at {}): a ratio's level is of its \
+                         magnitude, and a negative ratio has none; take {name}(abs(...)) where \
+                         its sign doesn't count",
+                        arg.unit, arg.at
+                    )));
+                }
+            }
+        }
+        Step::Call {
+            function: Function::FromDecibels(of),
+            args,
+        } => {
+            // The ratio of -inf dB, too, which is 0; of a finite value, none
+            // past the doubles' range, in either evaluation, so that no
+            // reduction's member that the evaluation would carry is +inf.
+            let (arg, convert) = &args[0];
+            let g = value(arg, values, allow_nonfinite)?;
+            let ratio = convert.apply(g).expect("a level converts to a ratio");
+            if g.is_finite() && !ratio.is_finite() {
+                let name = match of {
+                    Of::Amplitudes => "amplitude_ratio",
+                    Of::Powers => "power_ratio",
+                };
+                return Err(fail(format!(
+                    "can't take {name} of {g} {} (at {}): its ratio is past the doubles' range",
+                    arg.unit, arg.at
+                )));
+            }
+            ratio
+        }
         Step::Call { function, args } => {
+            // `min` and `max` only order their arguments, -inf dB too.
+            let ordering = matches!(function, Function::Min | Function::Max);
             let mut xs = Vec::with_capacity(args.len());
             for (arg, convert) in args {
-                xs.push(converted(arg, *convert, values, allow_nonfinite)?);
+                xs.push(if ordering {
+                    ordered(arg, *convert, values, allow_nonfinite, &node.unit)?
+                } else {
+                    converted(arg, *convert, values, allow_nonfinite)?
+                });
             }
             match function {
                 Function::Log10 | Function::Ln => {
@@ -1301,16 +1510,79 @@ fn value<L: Clone + fmt::Display>(
                         xs.into_iter().fold(f64::NEG_INFINITY, f64::max)
                     }
                 }
+                Function::ToDecibels(_) | Function::FromDecibels(_) => {
+                    unreachable!("a conversion is a step of its own")
+                }
             }
         }
     };
-    if !allow_nonfinite && !result.is_finite() {
+    let given = result == f64::NEG_INFINITY && zero_ratio(node);
+    if !allow_nonfinite && !result.is_finite() && !given {
         return Err(fail(format!(
             "the value is {result} {}, which isn't finite",
             node.unit
         )));
     }
     Ok(result)
+}
+
+/// Whether `value` is -inf dB, the level of a ratio of 0, which a comparison
+/// and an ordering take as it stands and no other operation takes as an
+/// operand (the module's documentation): so that one that a reduction or an
+/// estimate's arithmetic reads is refused as the evaluator refuses it.
+pub fn is_zero_ratio(value: &Value) -> bool {
+    value.value == f64::NEG_INFINITY
+        && crate::check_unit(&value.unit).is_ok()
+        && class(&value.unit) == Class::Difference
+}
+
+/// Why an operation refuses -inf `unit`, a ratio of 0's level, as an
+/// operand, `what` saying which: as the evaluator, a reduction and an
+/// estimate's arithmetic say it.
+pub fn zero_ratio_refusal(unit: &str, what: &str) -> String {
+    format!(
+        "can't compute with -inf {unit} ({what}), the level of a ratio of 0: a comparison or \
+         an ordering, as min, max, greatest and least, takes it as it stands, and so do \
+         amplitude_ratio and power_ratio, which give its ratio, 0; no other operation does"
+    )
+}
+
+/// Whether `node` may give -inf dB, the level of a ratio of 0, which a
+/// comparison takes: a conversion to dB, a name of a value in dB, as a
+/// derived value that holds one, and `min` and `max` of values in dB.
+fn zero_ratio<L>(node: &Checked<L>) -> bool {
+    match &node.step {
+        Step::Call {
+            function: Function::ToDecibels(_),
+            ..
+        } => true,
+        Step::Name(_)
+        | Step::Call {
+            function: Function::Min | Function::Max,
+            ..
+        } => class(&node.unit) == Class::Difference,
+        _ => false,
+    }
+}
+
+/// `node`'s value as an operation's operand: refused where it is -inf dB,
+/// which a comparison and an ordering take as it stands and no other
+/// operation does, but `amplitude_ratio` and `power_ratio`, whose ratio it
+/// is; of an evaluation that carries what isn't finite, too, so that no sum
+/// or difference with it passes a limit that a value of none would fail.
+fn operand_value<L: Clone + fmt::Display>(
+    node: &Checked<L>,
+    values: &impl Values,
+    allow_nonfinite: bool,
+) -> Result<f64, Error<L>> {
+    let value = value(node, values, allow_nonfinite)?;
+    if value == f64::NEG_INFINITY && class(&node.unit) == Class::Difference {
+        return Err(Error {
+            at: node.at.clone(),
+            message: zero_ratio_refusal(&node.unit, &format!("at {}", node.at)),
+        });
+    }
+    Ok(value)
 }
 
 /// `node`'s value converted by `convert`, as its operator takes it.
@@ -1320,16 +1592,45 @@ fn converted<L: Clone + fmt::Display>(
     values: &impl Values,
     allow_nonfinite: bool,
 ) -> Result<f64, Error<L>> {
-    let value = value(node, values, allow_nonfinite)?;
+    let value = operand_value(node, values, allow_nonfinite)?;
     match convert.apply(value) {
         Some(converted) if allow_nonfinite || converted.is_finite() => Ok(converted),
-        _ => Err(Error {
-            at: node.at.clone(),
-            message: format!(
-                "{value} {} has no finite level: a level is of a positive magnitude",
-                node.unit
-            ),
-        }),
+        _ => Err(no_finite_level(node, value)),
+    }
+}
+
+/// `node`'s value converted by `convert` into `unit`, as `min` and `max`,
+/// which only order their arguments, take it: -inf dB too, which every
+/// conversion keeps in its place.
+fn ordered<L: Clone + fmt::Display>(
+    node: &Checked<L>,
+    convert: Conversion,
+    values: &impl Values,
+    allow_nonfinite: bool,
+    unit: &str,
+) -> Result<f64, Error<L>> {
+    let value = value(node, values, allow_nonfinite)?;
+    match convert.apply(value) {
+        Some(converted)
+            if allow_nonfinite
+                || converted.is_finite()
+                || (converted == f64::NEG_INFINITY && class(unit) == Class::Difference) =>
+        {
+            Ok(converted)
+        }
+        _ => Err(no_finite_level(node, value)),
+    }
+}
+
+/// Why `node`'s value, `value`, has no level in the unit that its operator
+/// converts it to.
+fn no_finite_level<L: Clone + fmt::Display>(node: &Checked<L>, value: f64) -> Error<L> {
+    Error {
+        at: node.at.clone(),
+        message: format!(
+            "{value} {} has no finite level: a level is of a positive magnitude",
+            node.unit
+        ),
     }
 }
 

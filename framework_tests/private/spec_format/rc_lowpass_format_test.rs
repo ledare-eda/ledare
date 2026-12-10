@@ -6,8 +6,9 @@
 //! checks against rc_lowpass.proto's messages, the condition's, the PDK's
 //! descriptor's, LowPassResponse's and InputCapacitance's schemas and the
 //! ports of the block's schematic; and that what its port holds is refused where it would
-//! fail: the passband's gain, which LowPassResponse gives in V/V, held to a
-//! level of another dimension, the plates' floor stated in F from other than
+//! fail: the passband's gain, which LowPassResponse gives in V/V and the
+//! spec converts to dB, held to a level of another dimension or converted
+//! twice, the plates' floor stated in F from other than
 //! an area, and InputCapacitance's source bound to a net.
 
 use std::path::PathBuf;
@@ -135,14 +136,21 @@ fn the_bench_and_the_spec_check() {
 
 #[test]
 fn the_gain_in_v_per_v_is_held_in_db() {
-    // LowPassResponse gives the gain in V/V, and the spec holds it in dB, a
-    // level of V/V, as its Python bench computed it (decisions/specs.md, "A
-    // library type gives a figure in one unit, ..."); a level of a power
-    // isn't one of V/V.
+    // LowPassResponse gives the gain in V/V, and the spec holds it in dB,
+    // converted as a ratio of amplitudes, amplitude_db(...) (decisions/specs.md,
+    // "A library type gives a figure in one unit, ..."); a level of a power
+    // is no ratio's.
     assert_eq!(
         spec_with("q(\"0 dB\")", "q(\"0 dBm\")"),
         [
-            "rc_lowpass.spec:28:21: passband_gain's value is in V/V and its target in dBm, two dimensions: hold a figure to a limit of its own dimension"
+            "rc_lowpass.spec:28:21: passband_gain's value is in dB and its target in dBm, two dimensions: hold a figure to a limit of its own dimension"
+        ]
+    );
+    // A value in dB is converted no more.
+    assert_eq!(
+        spec_with("amplitude_db(response.gain)", "amplitude_db(q(\"0 dB\"))"),
+        [
+            "rc_lowpass.spec:27:21: can't take amplitude_db of dB (at 27:34): it is in dB already, which amplitude_db would state it in"
         ]
     );
     // Its band is a factor in dB, which a target in dB or a level takes, as

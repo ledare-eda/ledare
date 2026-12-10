@@ -15,13 +15,13 @@
 //! expression alike. A
 //! number is one written, a figure of a number's field or the condition's
 //! supply scale, as Python reads a float, and arithmetic of numbers
-//! alone; a quantity is any other value, of the unit `1` too, which its
-//! unit can't tell from a number. A sensitivity to a gradient is a
+//! alone, but a conversion between a ratio and dB; a quantity is any other
+//! value, of the unit `1` too, which its unit can't tell from a number. A sensitivity to a gradient is a
 //! quantity, as `Sensitivity.worst` is.
 
 use std::collections::BTreeSet;
 
-use quantity::evaluator::{Binary, Expr, Node, Unary};
+use quantity::evaluator::{Binary, DECIBEL_CONVERSIONS, Expr, Node, Unary};
 use quantity_from_python::Location;
 
 /// What an operand of an expression is, to the estimate's arithmetic.
@@ -215,6 +215,10 @@ pub fn analysis(
             if let Some(estimate) = operands.iter().find(|operand| operand.estimated()) {
                 let cleared = found.iter().find_map(|arg| arg.cleared);
                 stepped(call(function, &operands), *estimate, cleared)
+            } else if DECIBEL_CONVERSIONS.contains(&function.as_str()) {
+                // A conversion's value is a quantity, in dB or in 1, of a
+                // number too, as `to(...)`'s is.
+                plain(Operand::Quantity)
             } else if operands.iter().all(|operand| *operand == Operand::Number) {
                 plain(Operand::Number)
             } else {

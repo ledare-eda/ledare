@@ -223,6 +223,35 @@ fn a_statistic_over_a_quantity_checks_in_the_unit_that_to_states() {
 }
 
 #[test]
+fn the_least_gain_of_db_converts_as_a_value_in_db() {
+    // `min_dc_gain` is a field of dB, which the checker types it in, as the
+    // run reads the requirements' files: its ratio is amplitude_ratio's, and
+    // amplitude_db of it is refused, as it is in dB already.
+    let held = "amplitude_db(dc_gain.dc_gain),\n                    r().min_dc_gain,";
+    assert_eq!(
+        variant(
+            Changed::Spec,
+            held,
+            "dc_gain.dc_gain,\n                    amplitude_ratio(r().min_dc_gain) * q(\"1 V/V\"),"
+        ),
+        Vec::<String>::new()
+    );
+    let refused = variant(
+        Changed::Spec,
+        held,
+        "amplitude_db(dc_gain.dc_gain),\n                    amplitude_db(r().min_dc_gain),",
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains(
+            "can't take amplitude_db of dB (at 31:34): it is in dB already, which amplitude_db \
+             would state it in"
+        ),
+        "{refused:?}"
+    );
+}
+
+#[test]
 fn the_ports_are_the_drawings() {
     assert_eq!(
         ports(OTA.circuit),

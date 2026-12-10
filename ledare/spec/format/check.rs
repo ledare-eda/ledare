@@ -6296,14 +6296,20 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
 /// Whether `expr` evaluates at run time in its checked unit itself, given
 /// `named_fixed` for each resolved name and statistic marker.
 ///
-/// True only when every leaf outside `to(..., "<unit>")` is exact (a literal,
-/// constant, number, or fixed name) so that every operator's result unit
-/// follows strictly from exact operand units. Any expression reading an unfixed
-/// operand outside `to(...)` is non-exact and behaves identically to
+/// True only when every leaf outside `to(..., "<unit>")` and the conversions
+/// between a ratio and dB, which fix their units as `to` does, is exact (a
+/// literal, constant, number, or fixed name) so that every operator's result
+/// unit follows strictly from exact operand units. Any expression reading an
+/// unfixed operand outside them is non-exact and behaves identically to
 /// `origin/main`.
 fn expression_exact(expr: &Expr<Location>, named_fixed: &BTreeMap<Vec<String>, bool>) -> bool {
     match &expr.node {
         Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => true,
+        Node::Call(name, _)
+            if quantity::evaluator::DECIBEL_CONVERSIONS.contains(&name.as_str()) =>
+        {
+            true
+        }
         Node::Name(path) => named_fixed.get(path).copied().unwrap_or(false),
         Node::Unary(_, operand) => expression_exact(operand, named_fixed),
         Node::Binary(_, left, right) => {

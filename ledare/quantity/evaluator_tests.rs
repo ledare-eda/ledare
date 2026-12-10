@@ -520,12 +520,24 @@ fn each_function() {
     refused_saying(
         &call("ln", vec![q(100.0, "V/V")]),
         &[],
-        &["a ratio's logarithm is its level, in dB"],
+        &["a ratio's logarithm is its level, in dB, which amplitude_db(x) or power_db(x) states"],
+    );
+    refused_saying(
+        &call("log10", vec![q(100.0, "F/F")]),
+        &[],
+        &["amplitude_db(x) or power_db(x)"],
     );
     refused_saying(
         &call("exp", vec![q(1.0, "dB")]),
         &[],
         &["exp takes a number"],
+    );
+    // A ratio's exponential is no level, so exp names no conversion.
+    let errors = refused(&call("exp", vec![q(2.0, "V/V")]), &[]);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains("exp takes a number") && !errors[0].contains("amplitude_db"),
+        "{errors:?}"
     );
     refused_saying(
         &call("min", vec![q(1.0, "V"), q(1.0, "A")]),
@@ -544,7 +556,10 @@ fn each_function() {
     refused_saying(
         &call("log", vec![n(1.0)]),
         &[],
-        &["no function is named log: the functions are abs, exp, ln, log10, max, min, sqrt"],
+        &[
+            "no function is named log: the functions are abs, amplitude_db, amplitude_ratio, exp, \
+             ln, log10, max, min, power_db, power_ratio, sqrt",
+        ],
     );
     refused_saying(
         &call("log10", vec![n(1.0), n(2.0)]),
@@ -620,7 +635,7 @@ fn errors_are_collected_once_each_where_they_are() {
         [
             "3:1: nothing is named requirements.lod here",
             "3:9: nothing is named vdd here",
-            "1:1: no function is named foo: the functions are abs, exp, ln, log10, max, min, sqrt",
+            "1:1: no function is named foo: the functions are abs, amplitude_db, amplitude_ratio, exp, ln, log10, max, min, power_db, power_ratio, sqrt",
         ]
     );
     // A literal's or a scope's unit that the grammar doesn't read.
@@ -804,6 +819,13 @@ fn the_limits_that_specs_compute() {
         gain,
         "dB",
     );
+    // As the amplifiers' specs write it, the ratio's level of amplitudes:
+    // the figure, to the bit, that the ratio in V/V converts to.
+    let ratio = div(n(0.5), mul(x("accuracy"), x("beta")));
+    let converted = Expr::to(HERE, mul(q(1.0, "V/V"), ratio.clone()), "dB");
+    let least = eval(&call("amplitude_db", vec![ratio]), &[accuracy, beta]);
+    is(least.clone(), gain, "dB");
+    assert_eq!(least, eval(&converted, &[accuracy, beta]));
     // The OTAs' least unity-gain frequency.
     let unity = div(
         call("ln", vec![div(n(1.0), x("accuracy"))]),
@@ -1047,5 +1069,280 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .unwrap_err()
             .message
             .contains("has no power")
+    );
+    // A conversion carries a figure that is no number, as every function
+    // does here, and gives a ratio of 0's -inf dB, which an ordering takes
+    // and no other operation does, here too: a reduction's member that
+    // subtracted a dead reference's level would be +inf, over any floor. A
+    // negative ratio stays refused.
+    let level = |unit: &str| call("amplitude_db", vec![x(unit)]);
+    let zero = [("g", 0.0, "V/V")];
+    assert!(
+        eval_nf(&level("g"), &[("g", f64::NAN, "V/V")])
+            .unwrap()
+            .value
+            .is_nan()
+    );
+    assert_eq!(
+        eval_nf(&level("g"), &zero).unwrap().value,
+        f64::NEG_INFINITY
+    );
+    for expr in [
+        sub(q(3.0, "dB"), level("g")),
+        sub(level("g"), q(3.0, "dB")),
+        neg(level("g")),
+        call("abs", vec![level("g")]),
+    ] {
+        let error = eval_nf(&expr, &zero).unwrap_err().message;
+        assert!(
+            error.contains("can't compute with -inf dB (at 1:1), the level of a ratio of 0"),
+            "{error}"
+        );
+    }
+    assert_eq!(
+        eval_nf(&call("min", vec![level("g"), q(3.0, "dB")]), &zero)
+            .unwrap()
+            .value,
+        f64::NEG_INFINITY
+    );
+    assert_eq!(
+        eval_nf(&call("max", vec![level("g"), q(3.0, "dB")]), &zero)
+            .unwrap()
+            .value,
+        3.0
+    );
+    // An inverse conversion gives no infinity of a finite value here
+    // either, where -inf dB still gives 0.
+    for function in ["amplitude_ratio", "power_ratio"] {
+        let error = eval_nf(&call(function, vec![q(7000.0, "dB")]), &[])
+            .unwrap_err()
+            .message;
+        assert!(error.contains("past the doubles' range"), "{error}");
+        assert_eq!(
+            eval_nf(&call(function, vec![level("g")]), &zero)
+                .unwrap()
+                .value,
+            0.0
+        );
+    }
+    // What isn't finite of another unit still carries.
+    assert_eq!(
+        eval_nf(&sub(x("v"), q(1.0, "V")), &[("v", f64::NEG_INFINITY, "V")])
+            .unwrap()
+            .value,
+        f64::NEG_INFINITY
+    );
+    assert!(
+        eval_nf(&level("g"), &[("g", -1.0, "V/V")])
+            .unwrap_err()
+            .message
+            .contains("a negative ratio has none")
+    );
+}
+
+#[test]
+fn a_ratio_converts_to_its_level_in_db_and_back() {
+    // Of amplitudes 20 log10, of powers 10 log10, of a number or of a
+    // ratio's unit, whatever that unit's own power degree.
+    let db = |function: &str, arg: E| eval(&call(function, vec![arg]), &[]);
+    is(db("amplitude_db", n(100.0)), 40.0, "dB");
+    is(db("power_db", n(100.0)), 20.0, "dB");
+    is(db("amplitude_db", q(1000.0, "%")), 20.0, "dB");
+    is(db("power_db", q(1e5, "ppm")), -10.0, "dB");
+    is(db("amplitude_db", q(10000.0, "mV/V")), 20.0, "dB");
+    is(db("amplitude_db", q(10.0, "F/F")), 20.0, "dB");
+    is(
+        db("amplitude_db", div(q(2.0, "A"), q(20.0, "mA"))),
+        40.0,
+        "dB",
+    );
+    // Nothing checks the choice against the unit's text.
+    is(db("amplitude_db", q(10.0, "W/W")), 20.0, "dB");
+    is(db("power_db", q(10.0, "V/V")), 10.0, "dB");
+    is(db("amplitude_ratio", q(40.0, "dB")), 100.0, "1");
+    is(db("power_ratio", q(20.0, "dB")), 100.0, "1");
+    is(db("amplitude_ratio", q(-6.0, "dB")), 10f64.powf(-0.3), "1");
+    // To the bit, the figure that the ratio's unit converts to, and back.
+    for gain in [1.0, 2.0, 0.37, 513.0, 1234.5678, 1e-300, 7e300] {
+        let of = |function: &str, unit: &str| {
+            eval(&call(function, vec![x("g")]), &[("g", gain, unit)]).value
+        };
+        assert_eq!(
+            of("amplitude_db", "V/V"),
+            crate::convert(gain, "V/V", "dB").unwrap()
+        );
+        assert_eq!(
+            of("power_db", "W/W"),
+            crate::convert(gain, "W/W", "dB").unwrap()
+        );
+        assert_eq!(
+            of("amplitude_db", "mV/V"),
+            crate::convert(gain, "mV/V", "dB").unwrap()
+        );
+        let decibels = crate::convert(gain, "V/V", "dB").unwrap();
+        let back = eval(
+            &call("amplitude_ratio", vec![x("d")]),
+            &[("d", decibels, "dB")],
+        );
+        assert_eq!(back.value, crate::convert(decibels, "dB", "V/V").unwrap());
+        assert_eq!(back.unit, "1");
+    }
+}
+
+#[test]
+fn a_conversion_refuses_what_it_doesnt_convert_naming_what_does() {
+    let conversion = |function: &str, arg: E| call(function, vec![at(1, 14, arg)]);
+    refused_saying(
+        &conversion("amplitude_db", q(6.0, "dB")),
+        &[],
+        &["can't take amplitude_db of dB (at 1:14): it is in dB already"],
+    );
+    refused_saying(
+        &conversion("power_db", q(-10.0, "dBm")),
+        &[],
+        &[
+            "can't take power_db of dBm (at 1:14): a level, against a reference, is no ratio",
+            "to(x, \"W\")",
+        ],
+    );
+    refused_saying(
+        &conversion("amplitude_db", q(1.0, "mV")),
+        &[],
+        &[
+            "amplitude_db takes a ratio, a number or a quantity of a ratio's unit",
+            "to(x, \"dBV\") states a value of mV's dimension as a level",
+        ],
+    );
+    for unit in ["A", "degC", "dB/K", "dBm/Hz", "dB/Hz"] {
+        let errors = refused(&conversion("amplitude_db", q(1.0, unit)), &[]);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].contains("amplitude_db takes a ratio") && !errors[0].contains("to(x"),
+            "{errors:?}"
+        );
+    }
+    refused_saying(
+        &conversion("amplitude_ratio", n(6.0)),
+        &[],
+        &[
+            "can't take amplitude_ratio of 1 (at 1:14): it takes a value in dB, as q(\"6 dB\"), \
+             and a number or a quantity of a ratio's unit is a ratio already",
+        ],
+    );
+    refused_saying(
+        &conversion("power_ratio", q(2.0, "V/V")),
+        &[],
+        &["is a ratio already"],
+    );
+    refused_saying(
+        &conversion("amplitude_ratio", q(-10.0, "dBm")),
+        &[],
+        &[
+            "a level, against a reference, is no ratio's level",
+            "to(x, \"W\")",
+        ],
+    );
+    for unit in ["V", "degC", "dB/K", "dB/Hz"] {
+        refused_saying(
+            &conversion("power_ratio", q(1.0, unit)),
+            &[],
+            &["it takes a value in dB, as q(\"6 dB\")"],
+        );
+    }
+    refused_saying(
+        &call("amplitude_db", vec![n(1.0), n(2.0)]),
+        &[],
+        &["amplitude_db takes one argument, not 2"],
+    );
+    // to(...) of a ratio in dB, or of dB as a number, names them.
+    refused_saying(
+        &Expr::to(HERE, n(2.0), "dB"),
+        &[],
+        &["amplitude_db(x) or power_db(x) states a ratio in dB"],
+    );
+    refused_saying(
+        &Expr::to(HERE, q(6.0, "dB"), "%"),
+        &[],
+        &["amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio"],
+    );
+}
+
+#[test]
+fn a_ratio_of_zero_is_minus_infinity_db_which_compares_and_takes_no_operation() {
+    let names = [("g", 0.0, "V/V"), ("d", f64::NEG_INFINITY, "dB")];
+    let level = || call("amplitude_db", vec![x("g")]);
+    let zero = eval(&level(), &names);
+    assert_eq!(zero, Value::new(f64::NEG_INFINITY, "dB"));
+    assert_eq!(
+        eval(&call("power_db", vec![q(-0.0, "1")]), &[]).value,
+        f64::NEG_INFINITY
+    );
+    // A name of a value in dB holds one, as a derived value does, and its
+    // ratio is 0.
+    assert_eq!(eval(&x("d"), &names).value, f64::NEG_INFINITY);
+    for of in [level(), x("d")] {
+        let ratio = eval(&call("amplitude_ratio", vec![of]), &names);
+        assert_eq!(ratio, Value::new(0.0, "1"));
+    }
+    // An ordering takes it as it stands, of values in dB, and of a ratio
+    // in V/V, whose 0 it is.
+    assert_eq!(
+        eval(&call("min", vec![level(), q(3.0, "dB")]), &names),
+        Value::new(f64::NEG_INFINITY, "dB")
+    );
+    assert_eq!(
+        eval(&call("max", vec![x("d"), q(3.0, "dB")]), &names),
+        Value::new(3.0, "dB")
+    );
+    assert_eq!(
+        eval(&call("min", vec![q(3.0, "dB"), q(0.0, "V/V")]), &[]),
+        Value::new(f64::NEG_INFINITY, "dB")
+    );
+    assert_eq!(
+        eval(&call("max", vec![q(2.0, "V/V"), level()]), &names),
+        Value::new(2.0, "V/V")
+    );
+    // No other operation takes it, so that none turns it into a figure that
+    // passes: a dead reference's level subtracted would be +inf.
+    for expr in [
+        sub(q(3.0, "dB"), level()),
+        sub(x("d"), q(3.0, "dB")),
+        neg(level()),
+        mul(n(2.0), level()),
+        div(q(3.0, "dB"), x("d")),
+        sub(call("max", vec![level(), x("d")]), q(3.0, "dB")),
+        call("abs", vec![x("d")]),
+        Expr::to(HERE, level(), "V/V"),
+    ] {
+        let error = failed(&expr, &names);
+        assert!(
+            error.contains("can't compute with -inf dB (at 1:1), the level of a ratio of 0"),
+            "{error}"
+        );
+    }
+    // Nothing else that isn't finite is given: +inf dB, -inf of another
+    // unit, nor a ratio past the doubles' range.
+    let error = failed(&x("d"), &[("d", f64::INFINITY, "dB")]);
+    assert!(error.contains("isn't finite"), "{error}");
+    let error = failed(&x("v"), &[("v", f64::NEG_INFINITY, "V")]);
+    assert!(error.contains("isn't finite"), "{error}");
+    let error = failed(&call("amplitude_ratio", vec![q(7000.0, "dB")]), &[]);
+    assert!(
+        error.contains(
+            "can't take amplitude_ratio of 7000 dB (at 1:1): its ratio is past the doubles' range"
+        ),
+        "{error}"
+    );
+    // A negative ratio has no level.
+    let error = failed(
+        &call("amplitude_db", vec![at(1, 14, x("g"))]),
+        &[("g", -2.0, "V/V")],
+    );
+    assert!(
+        error.contains(
+            "can't take amplitude_db of -2 V/V (at 1:14): a ratio's level is of its magnitude, \
+             and a negative ratio has none; take amplitude_db(abs(...))"
+        ),
+        "{error}"
     );
 }

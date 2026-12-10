@@ -6,7 +6,7 @@
 //! checks against folded_cascode.proto's messages, the condition's, its
 //! types' schemas and the ports of the block's schematic; and that what its
 //! port holds is refused where it would fail: the feedback factor, a ratio
-//! of capacitances, made a number before a gain is held to it, the plate
+//! of capacitances, made a number before a frequency is computed of it, the plate
 //! that the settling's type steps a voltage source of its fixture, and the
 //! slewing activity's most step a time.
 
@@ -138,9 +138,10 @@ fn the_bench_and_the_spec_check() {
 
 #[test]
 fn the_feedback_factor_is_a_number() {
-    // A ratio of capacitances is in F/F, which a gain in V/V times it isn't
-    // (decisions/specs.md, "Two units are of one dimension where a value
-    // converts from one to the other; ...").
+    // A ratio of capacitances is in F/F, over which the least unity-gain
+    // frequency isn't in Hz (decisions/specs.md, "Two units are of one
+    // dimension where a value converts from one to the other; ..."), where
+    // amplitude_db takes it as the ratio that it is.
     let refused = spec_with(
         "(r().sampling_capacitance + r().feedback_capacitance) / q(\"1 F/F\")",
         "(r().sampling_capacitance + r().feedback_capacitance)",

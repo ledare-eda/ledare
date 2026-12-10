@@ -27,7 +27,7 @@ spec(
             conditions = pvt,
             measures = [dc_gain := bench().dc_gain, loop := bench().loop],
             expect = [
-                at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain"),
+                at_least(amplitude_db(dc_gain.dc_gain), r().min_dc_gain, label = "dc_gain"),
                 at_least(
                     loop.unity_gain_frequency,
                     r().min_unity_gain_frequency,

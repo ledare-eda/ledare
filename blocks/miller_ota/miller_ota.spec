@@ -7,7 +7,7 @@ full_scale = (r().highest_output_per_supply - r().lowest_output_per_supply) * co
 accuracy = 2 ** -(r().converter_bits + 1)
 beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance) / q("1 F/F")
 slewing_fraction = 0.4
-min_dc_gain = to(q("1 V/V") * (0.5 / (accuracy * beta)), "dB")
+min_dc_gain = amplitude_db(0.5 / (accuracy * beta))
 min_unity_gain_frequency = to(
     ln(1 / accuracy) / (2 * pi() * beta * (1 - slewing_fraction) * r().max_settling_time),
     "Hz",
@@ -57,16 +57,16 @@ spec(
             measures = [open_loop := bench().open_loop],
             expect = [
                 at_least(
-                    open_loop.dc_gain,
+                    amplitude_db(open_loop.dc_gain),
                     min_dc_gain,
                     label = "dc_gain",
                     doc = """
-                        The gain, in V/V, held to its least in dB, which its report records: the
-                        stage's static error is 1 / (A beta) of the output's distance from where the
-                        amplifier idles, at most half the full scale over A beta, within half an LSB
-                        where the gain is at least 0.5 / (accuracy beta), 54.2 dB, a limit in dB, as
-                        a use would state it. The feedback factor, a ratio of capacitances in F/F,
-                        is a number over 1 F/F.
+                        The gain, measured in V/V, held to its least in dB as a ratio of amplitudes,
+                        which its report records: the stage's static error is 1 / (A beta) of the
+                        output's distance from where the amplifier idles, at most half the full
+                        scale over A beta, within half an LSB where the gain is at least 0.5 /
+                        (accuracy beta), 54.2 dB, a limit in dB, as a use would state it. The
+                        feedback factor, a ratio of capacitances in F/F, is a number over 1 F/F.
                     """,
                 ),
                 at_least(
@@ -122,7 +122,7 @@ spec(
             measures = [low := bench().open_loop_low, high := bench().open_loop_high],
             expect = [
                 at_least(
-                    each({"low": low.dc_gain, "high": high.dc_gain}),
+                    each({"low": amplitude_db(low.dc_gain), "high": amplitude_db(high.dc_gain)}),
                     min_dc_gain,
                     label = "dc_gain_at_output_{}",
                 ),

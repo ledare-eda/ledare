@@ -56,6 +56,11 @@ fn figure(i: u32) -> Figure {
 }
 
 fn checked() -> proto::BenchView {
+    checked_of(crate::testing::SPEC)
+}
+
+/// `checked`'s view of the spec `spec`.
+fn checked_of(spec: &'static str) -> proto::BenchView {
     let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
     found.extracted = crate::testing::extracted(
         (0..4)
@@ -86,7 +91,8 @@ fn checked() -> proto::BenchView {
         ..Default::default()
     };
     found.figures = vec![responses.encode_to_vec()];
-    made_with(Some(found), None)
+    crate::testing::made_of_options(spec, Some(found), None, Vec::new(), false, false)
+        .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")))
 }
 
 #[test]
@@ -129,6 +135,58 @@ fn a_line_that_judges_a_placed_field_bare_has_its_limit_on_the_axis() {
     // high reads a field that no figure places; spread is a statistic.
     let high = &page[page.find("\"l\":\"high\"").expect("high")..];
     assert!(!high[..high.find("]}").expect("its end")].contains("\"fl\""));
+}
+
+#[test]
+fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stands() {
+    // gain.gain, a gain in V/V that the figure draws in dB, held in dB as a
+    // ratio of amplitudes: its limit stands on the axis as the field held
+    // bare has it, 30 dB.
+    let spec = |value: &str| -> &'static str {
+        let text = crate::testing::SPEC.replace(
+            "at_least(gain.gain, r().min_gain",
+            &format!("at_least({value}, r().min_gain"),
+        );
+        assert_ne!(text, crate::testing::SPEC);
+        Box::leak(text.into_boxed_str())
+    };
+    let limits = |at: f64| {
+        format!(
+            ",\"fl\":{{\"m\":\"gain\",\"f\":\"gain\",\"at\":[[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[[0,\"y\",{at},null]],[]]}}"
+        )
+    };
+    let page = |value: &str| {
+        let view = checked_of(spec(value));
+        let line = view
+            .schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .find(|line| line.label == "gain")
+            .expect("the gain's line")
+            .clone();
+        (
+            html::render(&view, &html::Options::default(), true, "results"),
+            line,
+        )
+    };
+    let (amplitude, line) = page("amplitude_db(gain.gain)");
+    assert_eq!(line.converted_from, "V/V");
+    assert!(
+        amplitude.contains("\"bf\":[\"gain\",\"gain\"]"),
+        "{amplitude}"
+    );
+    assert!(amplitude.contains(&limits(30.0)), "{amplitude}");
+    // Held as a ratio of powers, 30 dB is a gain of 31.6, which the
+    // figure's dB of the gain in V/V draws at 60 dB.
+    let (power, _) = page("power_db(gain.gain)");
+    assert!(power.contains("\"bf\":[\"gain\",\"gain\"]"), "{power}");
+    assert!(power.contains(&limits(60.0)), "{power}");
+    // Of any other expression of the field, none.
+    let (other, line) = page("abs(gain.gain)");
+    assert_eq!(line.converted_from, "");
+    assert!(!other.contains("\"bf\":[\"gain\",\"gain\"]"), "{other}");
 }
 
 #[test]

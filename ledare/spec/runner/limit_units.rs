@@ -1117,6 +1117,9 @@ fn unit_sources(
         }
         Node::Call(name, args) => match name.as_str() {
             "log10" | "ln" | "exp" => Vec::new(),
+            // A conversion's unit is its own, dB or 1, whatever its
+            // argument's.
+            name if quantity::evaluator::DECIBEL_CONVERSIONS.contains(&name) => Vec::new(),
             "sqrt" => {
                 let ac = checked.operands()[0];
                 if quantity::convert(1.0, ac.unit(), "1").is_ok() {

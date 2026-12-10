@@ -15,7 +15,7 @@ output_high = full_scale / 2
 accuracy = 2 ** -(r().converter_bits + 1)
 beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance) / q("1 F/F")
 slewing_fraction = 0.4
-min_dc_gain = to(q("1 V/V") * (1 / (accuracy * beta)), "dB")
+min_dc_gain = amplitude_db(1 / (accuracy * beta))
 min_unity_gain_frequency = to(
     ln(1 / accuracy) / (2 * pi() * beta * (1 - slewing_fraction) * r().max_settling_time),
     "Hz",
@@ -63,15 +63,16 @@ spec(
             measures = [open_loop := bench().open_loop],
             expect = [
                 at_least(
-                    open_loop.dc_gain,
+                    amplitude_db(open_loop.dc_gain),
                     min_dc_gain,
                     label = "dc_gain",
                     doc = """
-                        The differential gain, in V/V, held to its least in dB: from the reset, the
-                        stage's static error is 1 / (A beta) of the outputs' step, at most half the
-                        full scale, within half of half an LSB, the settling test's share for it,
-                        where the gain is at least 1 / (accuracy beta), 60.2 dB. The settling test
-                        measures the error itself, with the input pair's capacitance in beta.
+                        The differential gain, measured in V/V, held to its least in dB as a ratio
+                        of amplitudes: from the reset, the stage's static error is 1 / (A beta) of
+                        the outputs' step, at most half the full scale, within half of half an LSB,
+                        the settling test's share for it, where the gain is at least 1 / (accuracy
+                        beta), 60.2 dB. The settling test measures the error itself, with the input
+                        pair's capacitance in beta.
                     """,
                 ),
                 at_least(
@@ -131,7 +132,7 @@ spec(
             measures = [low := bench().open_loop_low, high := bench().open_loop_high],
             expect = [
                 at_least(
-                    each({"low": low.dc_gain, "high": high.dc_gain}),
+                    each({"low": amplitude_db(low.dc_gain), "high": amplitude_db(high.dc_gain)}),
                     min_dc_gain,
                     label = "dc_gain_at_output_{}",
                 ),

@@ -90,7 +90,9 @@ class BenchViewBlocksTest(unittest.TestCase):
 
     def test_the_limits_that_the_files_fix_have_their_values(self) -> None:
         _, ota = self._page("ota")
-        self.assertIn("dc_gain: dc_gain.dc_gain at least r().min_dc_gain = ", ota)
+        self.assertIn(
+            "dc_gain: amplitude_db(dc_gain.dc_gain) at least r().min_dc_gain = ", ota
+        )
         self.assertIn("CL capacitor: value r().load = 1 pF", ota)
         self.assertIn("read by no test of this spec", ota)
         _, fast = self._page("ota_fast")

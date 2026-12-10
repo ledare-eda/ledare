@@ -2118,11 +2118,22 @@ impl Filler<'_> {
                 } else {
                     line_unit(&measurements)
                 };
+                // Of a line that converts its field to dB, the ratio that the
+                // conversion names, whatever the field's unit.
+                let judged_unit =
+                    self.judged_dimension(test, found, conditions, &expected, &outcomes);
+                let decibels = expectation_of(test, found)
+                    .and_then(|e| crate::results_html::judged_decibels(&e));
                 let ratio = ratio_of(
                     &unit,
-                    self.judged_dimension(test, found, conditions, &expected, &outcomes)
-                        .as_deref(),
+                    decibels
+                        .map(crate::results_html::Decibels::ratio)
+                        .or(judged_unit.as_deref()),
                 );
+                let converted_from = match decibels {
+                    Some(_) => judged_unit.clone().unwrap_or_default(),
+                    None => String::new(),
+                };
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
                         let idx = u32::try_from(i).unwrap_or(u32::MAX);
@@ -2433,6 +2444,7 @@ impl Filler<'_> {
                             .collect::<Vec<_>>()
                             .join(","),
                     },
+                    converted_from,
                     ..Default::default()
                 });
                 let found = expectation.and_then(|e| {
@@ -2602,7 +2614,8 @@ impl Filler<'_> {
     /// (`measure.f[0]`, `measure.outputs["outa"].settling[1]`),
     /// `each(measure.path)` or `worst(measure.path)` (crossing at most one
     /// unindexed collection, with any slice stripped and optional constant
-    /// indices `[n]` on repeated fields after it), as its type's result
+    /// indices `[n]` on repeated fields after it), or of one of them that it
+    /// converts to dB, `amplitude_db(measure.path)`, as its type's result
     /// declares it, of the result that one of the test's calls gave; none of
     /// another expectation.
     fn judged_dimension(

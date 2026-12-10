@@ -24,7 +24,7 @@ spec(
                     """,
                 ),
                 within(
-                    response.gain,
+                    amplitude_db(response.gain),
                     q("0 dB"),
                     factor = q("0.05 dB"),
                     label = "passband_gain",
@@ -32,7 +32,7 @@ spec(
                         A check of the circuit, not a requirement: unloaded, a first-order low-pass
                         passes a hundredth of its cutoff at 0 dB (less 0.0004 dB), so a gain further
                         from it says that something else divides the signal. Measured in V/V, held
-                        in dB.
+                        in dB as a ratio of amplitudes.
                     """,
                 ),
                 at_least(

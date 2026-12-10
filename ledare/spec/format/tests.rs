@@ -377,7 +377,7 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
             .err()
             .map(|errors| rendered(&errors, "x = vsource(1)\n", "")),
         Some(vec![
-            "bench:1:5: no function is named vsource: the functions are abs, exp, ln, log10, max, min, sqrt".to_string()
+            "bench:1:5: no function is named vsource: the functions are abs, amplitude_db, amplitude_ratio, exp, ln, log10, max, min, power_db, power_ratio, sqrt".to_string()
         ])
     );
     assert_eq!(
@@ -808,7 +808,7 @@ fn an_expression_converts_where_it_is_read() {
             "vsource(sigma(condition().vdd), at = (6, 4)),"
         ),
         [
-            "bench:5:24: no function is named sigma: the functions are abs, exp, ln, log10, max, min, sqrt"
+            "bench:5:24: no function is named sigma: the functions are abs, amplitude_db, amplitude_ratio, exp, ln, log10, max, min, power_db, power_ratio, sqrt"
         ]
     );
     // A statistic of an expression of its population's figures, each of
@@ -1700,6 +1700,79 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
             "spec:19:21: current: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative"
         ]
     );
+}
+
+#[test]
+fn a_ratio_converts_to_db_and_back_where_the_spec_says_which() {
+    let gain = "at_least(response.dc_gain, r().min_gain";
+    // A gain in V/V held in dB, to a requirement typed in V/V, of whose
+    // dimension dB is, or to a limit in dB; a ratio of a value in dB.
+    for value in [
+        "at_least(amplitude_db(response.dc_gain), r().min_gain",
+        "at_least(power_db(response.dc_gain), q(\"20 dB\")",
+        "at_least(response.dc_gain, amplitude_ratio(q(\"40 dB\")) * q(\"1 V/V\")",
+        "at_least(amplitude_db(response.dc_gain), amplitude_db(100)",
+    ] {
+        assert_eq!(spec_with(gain, value), Vec::<String>::new(), "{value}");
+    }
+    assert_eq!(
+        spec_with(
+            "within(levels.voltages[\"out\"], condition().vdd / 2, absolute = r().max_offset",
+            "within(amplitude_db(response.dc_gain), q(\"0 dB\"), factor = q(\"0.05 dB\")"
+        ),
+        Vec::<String>::new()
+    );
+    // A conversion of a number is a quantity in dB, as a formula too, so
+    // that a band about it is a factor in dB.
+    let spec = replaced(SPEC, "spec(\n", "floor = amplitude_db(1000)\n\nspec(\n");
+    let spec = replaced(
+        &spec,
+        "within(levels.voltages[\"out\"], condition().vdd / 2, absolute = r().max_offset",
+        "within(amplitude_db(response.dc_gain), floor, factor = q(\"1 dB\")",
+    );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    let spec = replaced(&spec, "factor = q(\"1 dB\")", "relative = 0.1");
+    assert_eq!(
+        diagnostics(BENCH, &spec),
+        [
+            "spec:25:56: level: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative"
+        ]
+    );
+    // What a conversion doesn't take, each refusal naming what does.
+    assert_eq!(
+        spec_with(gain, "at_least(amplitude_db(q(\"40 dB\")), r().min_gain"),
+        [
+            "spec:10:26: can't take amplitude_db of dB (at 10:39): it is in dB already, which amplitude_db would state it in"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            gain,
+            "at_least(amplitude_db(levels.voltages[\"out\"]), r().min_gain"
+        ),
+        [
+            "spec:10:26: can't take amplitude_db of V (at 10:39): amplitude_db takes a ratio, a number or a quantity of a ratio's unit, as 2, 50 % or 2 V/V; to(x, \"dBV\") states a value of V's dimension as a level against its reference"
+        ]
+    );
+    assert_eq!(
+        spec_with(gain, "at_least(power_db(q(\"-10 dBm\")), r().min_gain"),
+        [
+            "spec:10:26: can't take power_db of dBm (at 10:35): a level, against a reference, is no ratio, and to(...) converts it, as to(x, \"W\") to its linear unit"
+        ]
+    );
+    for value in [
+        "at_least(amplitude_ratio(response.dc_gain), r().min_gain",
+        "at_least(power_ratio(2), r().min_gain",
+    ] {
+        let found = spec_with(gain, value);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains(
+                "it takes a value in dB, as q(\"6 dB\"), and a number or a quantity of a ratio's unit is a ratio already"
+            ),
+            "{found:?}"
+        );
+    }
 }
 
 #[test]

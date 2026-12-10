@@ -2115,6 +2115,320 @@ fn a_refused_call_fails_its_condition_before_any_expectation() {
 }
 
 #[test]
+fn a_response_of_no_gain_fails_its_check_in_db_and_stops_nothing() {
+    // A gain of 0 V/V is -inf dB: held to a least gain, to a band about
+    // 0 dB and, through a derived value, to a limit that converts a number,
+    // it fails each, and every expectation after it records too. A gain
+    // converted is recorded as the core records the gain in V/V held to a
+    // limit in dB, at no gain too.
+    let tests = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = [gain := bench().gain],
+            derived = [level := amplitude_db(gain.gain)],
+            expect = [
+                at_least(amplitude_db(gain.gain), q("6 dB"), label = "gain"),
+                at_least(gain.gain, q("6 dB"), label = "converted"),
+                within(amplitude_db(gain.gain), q("0 dB"), factor = q("0.05 dB"), label = "passband"),
+                at_least(level, amplitude_db(2), label = "level"),
+                at_most(power_db(gain.gain), q("80 dB"), label = "leak"),
+            ],
+        ),
+"#;
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = [0.0, 1.0, 2.0, 1000.0]
+        .into_iter()
+        .enumerate()
+        .map(|(index, gain)| (format!("response/{index}/gain/0"), gain))
+        .collect();
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let of = |label: &str| -> Vec<&Measurement> {
+        found
+            .measurements
+            .iter()
+            .filter(|m| m.label == label)
+            .collect()
+    };
+    for label in ["gain", "converted", "passband", "level", "leak"] {
+        assert_eq!(of(label).len(), 4, "{label}");
+    }
+    for (converted, today) in of("gain").into_iter().zip(of("converted")) {
+        let mut today = today.clone();
+        today.label = "gain".to_string();
+        assert_eq!(*converted, today);
+    }
+    for label in ["gain", "passband", "level"] {
+        let none = of(label)[0];
+        assert_eq!(
+            (none.value, none.unit.as_str(), none.passed),
+            (f64::NEG_INFINITY, "dB", false),
+            "{label}"
+        );
+    }
+    assert_eq!(of("gain")[0].margin, f64::NEG_INFINITY);
+    // No gain is under any most, as a gain of 0 is.
+    let leak = of("leak")[0];
+    assert_eq!((leak.value, leak.passed), (f64::NEG_INFINITY, true));
+    // A gain of 1 is 0 dB, within the band, and one of 2 at the least that
+    // `amplitude_db(2)`, a quantity in dB, gives.
+    assert!(of("passband")[1].passed);
+    let level = of("level")[2];
+    let least = 20.0 * 2f64.log10();
+    assert_eq!(level.limit.kind, Some(limit::Kind::AtLeast(least)));
+    assert_eq!((level.value, level.unit.as_str()), (least, "dB"));
+    assert!(level.passed);
+}
+
+/// The errors of `report` whose messages say `words`.
+fn errors_saying<'r>(report: &'r SpecReport, words: &str) -> Vec<&'r str> {
+    report
+        .errors
+        .iter()
+        .map(|error| error.message.as_str())
+        .filter(|message| message.contains(words))
+        .collect()
+}
+
+const ZERO_RATIO: &str = "can't compute with -inf dB";
+
+#[test]
+fn a_dead_references_level_takes_no_arithmetic_in_a_reduction_over_conditions() {
+    // At tt's capped supply the reference has no gain: its level, -inf dB,
+    // subtracted would make that member +inf, which `greatest` would pick,
+    // passing however far each other member falls short. The member gives
+    // no value, so its group errs; ss's group is held as ever, and an
+    // ordering of the dead level, `least`, takes it as it stands.
+    let tests = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = [out := bench().gain, ref := bench().gain],
+            expect = [
+                at_most(least(amplitude_db(ref.gain), over = "supply", per = "corner"), q("0 dB"), label = "quietest"),
+                at_least(greatest(amplitude_db(out.gain) - amplitude_db(ref.gain), over = "supply", per = "corner"), q("6 dB"), label = "isolation"),
+            ],
+        ),
+"#;
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = (0..4)
+        .flat_map(|index| {
+            let reference = if index == 1 { 0.0 } else { 1.0 };
+            [
+                (format!("response/{index}/out/0"), 1.0),
+                (format!("response/{index}/ref/0"), reference),
+            ]
+        })
+        .collect();
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    let refused = errors_saying(&found, ZERO_RATIO);
+    assert_eq!(refused.len(), 1, "{:?}", found.errors);
+    assert!(
+        refused[0].contains("greatest(...) over supply"),
+        "{refused:?}"
+    );
+    let isolation = labelled(&found, "isolation");
+    assert_eq!(isolation.len(), 1, "{isolation:?}");
+    assert_eq!((isolation[0].value, isolation[0].passed), (0.0, false));
+    let quietest: Vec<(f64, bool)> = labelled(&found, "quietest")
+        .iter()
+        .map(|m| (m.value, m.passed))
+        .collect();
+    assert_eq!(quietest, [(f64::NEG_INFINITY, true), (0.0, true)]);
+}
+
+#[test]
+fn a_zero_ratio_member_takes_no_sum_and_no_spread_of_a_collection() {
+    // The errors less 1 V, over 1 V: ratios of 0, 1 and 2, of which the
+    // first is -inf dB. Their sum would be -inf, under any most, and their
+    // spread +inf, over any least; the least of them takes it.
+    let level = r#"amplitude_db((gain.errors - q("1 V")) / q("1 V"))"#;
+    let tests = format!(
+        r#"
+        "least": test(
+            measures = [gain := bench().gain],
+            expect = [at_most(least({level}), q("0 dB"), label = "least")],
+        ),
+        "total": test(
+            measures = [gain := bench().gain],
+            expect = [at_most(sum({level}), q("100 dB"), label = "total")],
+        ),
+        "spread": test(
+            measures = [gain := bench().gain],
+            expect = [at_least(peak_to_peak({level}), q("6 dB"), label = "spread")],
+        ),
+"#
+    );
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = ["least", "total", "spread"]
+        .into_iter()
+        .map(|test| (format!("{test}/0/gain/0"), 1.0))
+        .collect();
+    let found = simple_report(&tests, &extracted(&pool, &gains));
+    let least = labelled(&found, "least");
+    assert_eq!(least.len(), 1);
+    assert_eq!((least[0].value, least[0].passed), (f64::NEG_INFINITY, true));
+    assert!(labelled(&found, "total").is_empty());
+    assert!(labelled(&found, "spread").is_empty());
+    let refused = errors_saying(&found, ZERO_RATIO);
+    assert_eq!(refused.len(), 2, "{:?}", found.errors);
+    for word in ["sum", "peak_to_peak"] {
+        let said = format!("{word}(...)'s figure of 0");
+        assert!(refused.iter().any(|r| r.contains(&said)), "{refused:?}");
+    }
+}
+
+/// The static checker's diagnostics of the runner tests' spec of `tests`,
+/// against the schema that the run reads it by.
+fn checker_diagnostics(tests: &str) -> Vec<String> {
+    use crate::tests::{PARAMETERS, REQUIREMENTS, descriptors};
+    let schema = spec_format::Schema::new(
+        descriptors(),
+        PARAMETERS,
+        REQUIREMENTS,
+        "ledare.Condition",
+        vec![probe(false)],
+        &["inp", "out", "vdd", "vss"].map(String::from),
+    )
+    .expect("the runner tests' schema");
+    spec_format::check(&bench(), &spec(tests), &schema)
+        .into_iter()
+        .map(|diagnostic| diagnostic.message)
+        .collect()
+}
+
+#[test]
+fn an_estimate_takes_no_shift_by_a_dead_references_level() {
+    // A spread of voltages over 1 V, stated in dB, less a reference's
+    // level, which the checker takes: of a reference of no gain, the shift
+    // would move the estimate and both its bounds to +inf.
+    let tests = r#"
+        "mismatch": test(
+            measures = [samples := monte_carlo(bench().gain, samples = 3), ref := bench().gain],
+            expect = [
+                at_most(
+                    to(sigma(samples.levels["tail"]) / q("1 V"), "dB") - amplitude_db(ref.gain),
+                    q("1 dB"),
+                    label = "spread",
+                ),
+            ],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let with_reference = |reference: f64| {
+        let mut gains: BTreeMap<String, f64> = [4.5, 5.25, 6.0]
+            .into_iter()
+            .enumerate()
+            .map(|(sample, gain)| (format!("mismatch/0/samples/{sample}"), gain))
+            .collect();
+        gains.insert("mismatch/0/ref/0".to_string(), reference);
+        simple_report(tests, &extracted(&pool, &gains))
+    };
+    let live = with_reference(2.0);
+    assert_eq!(live.errors, Vec::new());
+    let [spread] = labelled(&live, "spread")[..] else {
+        panic!("one spread: {:?}", live.measurements);
+    };
+    assert_eq!(spread.unit, "dB");
+    assert!(spread.value.is_finite(), "{}", spread.value);
+    let dead = with_reference(0.0);
+    assert!(labelled(&dead, "spread").is_empty());
+    let refused = errors_saying(&dead, ZERO_RATIO);
+    assert_eq!(refused.len(), 1, "{:?}", dead.errors);
+}
+
+#[test]
+fn a_reduction_of_each_sample_orders_a_gain_of_none_at_one_point() {
+    // A sample's gain of none at one supply is -inf dB there, which its
+    // greatest over the supplies only orders: of gains 0 and 2 it is 2 as a
+    // ratio. The mean of the samples' greatest is held as any statistic is,
+    // by the checker and by the run.
+    let tests = r#"
+        "mc": test(
+            conditions = supplies(1.0, 1.2),
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            derived = [top := greatest(amplitude_db(gains.gain), over = "supply")],
+            expect = [at_most(mean(amplitude_ratio(top)), q("10 1"), label = "top")],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = [(0.0, 2.0), (1.0, 1.0), (3.0, 1.5)]
+        .into_iter()
+        .enumerate()
+        .flat_map(|(sample, (low, high))| {
+            [
+                (format!("mc/0/gains/{sample}"), low),
+                (format!("mc/1/gains/{sample}"), high),
+            ]
+        })
+        .collect();
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let [top] = labelled(&found, "top")[..] else {
+        panic!("one mean: {:?}", found.measurements);
+    };
+    // The mean of the samples' greatest, 2, 1 and 3, as ratios; its bound
+    // is what the limit checks.
+    let sampled = top.sampled.as_option().expect("a statistic's record");
+    assert!(
+        (sampled.estimate - 2.0).abs() < 1e-12,
+        "{}",
+        sampled.estimate
+    );
+    assert_eq!(sampled.samples, 3);
+    assert!(top.passed);
+    // A member that is no number still fails the group, naming the sample.
+    let mut nan = gains.clone();
+    nan.insert("mc/0/gains/1".to_string(), f64::NAN);
+    let found = simple_report(tests, &extracted(&pool, &nan));
+    assert!(labelled(&found, "top").is_empty());
+    assert_eq!(
+        errors_saying(&found, "is no number of sample 1").len(),
+        1,
+        "{:?}",
+        found.errors
+    );
+}
+
+#[test]
+fn an_inverse_conversion_gives_no_infinity_of_a_finite_level_in_a_reduction() {
+    // 7000 dB above a gain's level is a ratio past the doubles' range,
+    // which the reduction's members would carry as +inf, over any least.
+    let tests = r#"
+        "response": test(
+            conditions = supplies(1.0, 1.2),
+            measures = [gain := bench().gain],
+            expect = [
+                at_least(
+                    greatest(amplitude_ratio(amplitude_db(gain.gain) + q("7000 dB")), over = "supply"),
+                    q("1 1"),
+                    label = "huge",
+                ),
+            ],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = [("response/0/gain/0", 1.0), ("response/1/gain/0", 2.0)]
+        .into_iter()
+        .map(|(id, gain)| (id.to_string(), gain))
+        .collect();
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert!(
+        labelled(&found, "huge").is_empty(),
+        "{:?}",
+        found.measurements
+    );
+    assert_eq!(
+        errors_saying(&found, "its ratio is past the doubles' range").len(),
+        1,
+        "{:?}",
+        found.errors
+    );
+}
+
+#[test]
 fn an_unset_figure_records_its_error_after_the_measurements_before_it() {
     let pool = pool();
     let mut responses = extracted(&pool, &gains());
@@ -4536,6 +4850,57 @@ x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
         assert_eq!(rep.measurements.len(), 1, "unfixed_val {unit}");
         assert_eq!(rep.measurements[0].unit, "dBV", "unfixed_val {unit}");
     }
+
+    // A requirement of a field of dB, as the OTA's least gain is: the checker
+    // types it in dB as the run reads it, so both take its ratio and both
+    // refuse it to amplitude_db, which it is in already.
+    let gain = protocol::Responses {
+        responses: vec![result(&pool, "check/0/gain/0", Some(10.0))],
+        ..Default::default()
+    };
+    let of_db = |expect: &str| {
+        let tests = format!(
+            r#"
+        "check": test(
+            measures = [gain := bench().gain],
+            expect = [{expect}],
+        ),
+    "#
+        );
+        run_with(
+            "",
+            &tests,
+            vec![("min_gain_db", quantity(&pool, 20.0, "dB"))],
+            &gain,
+        )
+    };
+    let (diags, rep) =
+        of_db(r#"at_least(gain.gain, amplitude_ratio(r().min_gain_db) * q("1 V/V"), label = "g")"#);
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    let [measured] = rep.measurements.as_slice() else {
+        panic!("one measurement: {:?}", rep.measurements);
+    };
+    assert_eq!(
+        (measured.value, measured.unit.as_str(), measured.passed),
+        (10.0, "V/V", true)
+    );
+    let (diags, rep) =
+        of_db(r#"at_least(amplitude_db(gain.gain), amplitude_db(r().min_gain_db), label = "g")"#);
+    let in_db = "can't take amplitude_db of dB";
+    let already = "it is in dB already, which amplitude_db would state it in";
+    assert_eq!(diags.len(), 1, "{diags:?}");
+    assert!(
+        diags[0].contains(in_db) && diags[0].contains(already),
+        "{diags:?}"
+    );
+    assert!(rep.measurements.is_empty(), "{:?}", rep.measurements);
+    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
+    let refused = &rep.errors[0].message;
+    assert!(
+        refused.contains(in_db) && refused.contains(already),
+        "{refused}"
+    );
 }
 
 /// One-sided plan-vs-run soundness invariant: for every spec case and every

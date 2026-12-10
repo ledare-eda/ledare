@@ -596,14 +596,16 @@ The notes below say what each part of a spec states
 - An expectation is `at_least(value, limit, label = ...)`, `at_most`, `between`,
   or `within`, or `is_true(...)` for a functional check. Its value is a
   quantity, a measure's figure or an expression of figures:
-  `at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain")` holds it to a
-  limit that is a quantity, and records it in the limit's unit, dB where the
-  requirement states dB. A type gives its figures as quantities in the units of
-  its result message, a gain in `V/V`, a fraction in `1`, which the spec holds
-  straight to their limits; a limit that the spec computes is an expression of
-  quantities, `0.95 * condition().vdd`. `within` states its band's kind by one
-  keyword: `absolute = ...`, a tolerance in any unit of its target's
-  differences,
+  `at_least(amplitude_db(dc_gain.dc_gain), r().min_dc_gain, label = "dc_gain")`
+  holds a gain, as a ratio of amplitudes in dB, to a limit that is a quantity,
+  and records it in the limit's unit, dB where the requirement states dB. A type
+  gives its figures as quantities in the units of its result message, a gain in
+  `V/V`, a fraction in `1`, which the spec holds to their limits, converting a
+  ratio to dB where it says so
+  ([bench_format.md](bench_format.md#ratios-in-decibels)); a limit that the spec
+  computes is an expression of quantities, `0.95 * condition().vdd`. `within`
+  states its band's kind by one keyword: `absolute = ...`, a tolerance in any
+  unit of its target's differences,
   `within(curve.offset, q("0 LSB"), absolute = r().max_offset, label = "offset")`;
   `relative = ...`, a fraction of the target's magnitude; or `factor = ...`, the
   target over and times a factor, and about a target in dB or a level the target
@@ -633,7 +635,8 @@ The notes below say what each part of a spec states
   records a measurement a key, `ratio_outa` to `ratio_outd`, its label naming it
   by its key in `{}`. A limit is a quantity, the same for every key, or each
   key's own, `each(...)` with the value's keys; and the value may be a dict
-  written in the file, `each({"low": low.dc_gain, "high": high.dc_gain})`
+  written in the file,
+  `each({"low": low.phase_margin, "high": high.phase_margin})`
   ([bench_format.md](bench_format.md#a-spec)).
 
 - A spec reads the block's parameters, `p()`, and what its use requires on the

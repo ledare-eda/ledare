@@ -3286,10 +3286,49 @@ mod reading {
                 "0".into()
             ))
         );
+        // A field converted to dB, bare, a member or across a collection,
+        // judges the field that it converts, through the conversion.
+        use crate::results_html::{Decibels, judged_decibels};
+        for (value, judged, decibels) in [
+            (
+                "amplitude_db(curve.gain_error)",
+                JudgedField::Bare("curve", "gain_error".into()),
+                Decibels::Amplitude,
+            ),
+            (
+                "power_db(curve.a[0])",
+                JudgedField::Member("curve", "a".into(), "0".into()),
+                Decibels::Power,
+            ),
+            (
+                "each(amplitude_db(curve.linearity))",
+                JudgedField::Each("curve", "linearity".into()),
+                Decibels::Amplitude,
+            ),
+            (
+                "worst(power_db(weights.dnl_magnitude[1:]))",
+                JudgedField::Every("weights", "dnl_magnitude".into()),
+                Decibels::Power,
+            ),
+        ] {
+            let expectation = exp(value, &["curve", "weights"]);
+            assert_eq!(judged_field(&expectation), Some(judged), "{value}");
+            assert_eq!(judged_decibels(&expectation), Some(decibels), "{value}");
+        }
+        assert_eq!(judged_decibels(&exp("curve.gain_error", &["curve"])), None);
+        assert_eq!(
+            judged_decibels(&exp("each(curve.linearity)", &["curve"])),
+            None
+        );
         // Expressions, bare slices, negative indices, two map keys, unwrapped
         // dicts, stepped slices, double slices, malformed paths, unknown
-        // measures and layout hooks are refused.
+        // measures, layout hooks and a conversion of anything but a field
+        // are refused.
         for bad in [
+            "amplitude_db(curve.a) + amplitude_db(curve.b)",
+            "amplitude_db(2 * curve.a)",
+            "amplitude_ratio(curve.a)",
+            "power_db(each(curve.a))",
             "each(3 * sigma(curves.linearity))",
             "each(threshold_sensitivity(cases.linearity))",
             "each(curve.a + curve.b)",
@@ -3318,11 +3357,9 @@ mod reading {
             "other.gain",
             "layout().area",
         ] {
-            assert_eq!(
-                judged_field(&exp(bad, &["curve", "curves", "cases", "weights"])),
-                None,
-                "{bad}"
-            );
+            let expectation = exp(bad, &["curve", "curves", "cases", "weights"]);
+            assert_eq!(judged_field(&expectation), None, "{bad}");
+            assert_eq!(judged_decibels(&expectation), None, "{bad}");
         }
     }
 

@@ -43,10 +43,10 @@ spec(
             measures = [response := bench().response],
             expect = [
                 at_least(
-                    response.gain,
+                    amplitude_db(response.gain),
                     r().min_gain,
                     label = "gain",
-                    doc = "The gain, measured in V/V, held to the requirement in dB.",
+                    doc = "The gain in V/V, a ratio of amplitudes, held to the requirement in dB.",
                 ),
                 at_least(
                     response.bandwidth,

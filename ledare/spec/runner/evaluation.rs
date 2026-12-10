@@ -40,7 +40,10 @@ use measurement_rust_proto::ledare::{
     CollectionReduction, Condition as RecordedCondition, ConditionMember, ConditionReduction,
     Group, Measurement, NamedQuantity, ReductionKind,
 };
-use quantity::evaluator::{Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite};
+use quantity::evaluator::{
+    Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite, is_zero_ratio,
+    zero_ratio_refusal,
+};
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::axes::{self, TestAxes};
@@ -1196,6 +1199,13 @@ impl Reading<'_> {
         for (key, figure) in keys.iter().zip(&figures) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
+                // A sum adds, and no operation but an ordering takes -inf dB.
+                (Figure::Quantity(value), Some(_)) if is_zero_ratio(value) => {
+                    return Err(at(zero_ratio_refusal(
+                        &value.unit,
+                        &format!("sum(...)'s figure of {key}"),
+                    )));
+                }
                 (Figure::Quantity(value), Some(unit)) => {
                     value_in(value, unit, &format!("sum(...)'s figure of {key}")).map_err(&at)?
                 }
@@ -1276,6 +1286,15 @@ impl Reading<'_> {
         for (key, figure) in keys.iter().zip(&figures) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
+                // A spread subtracts, where greatest and least only order.
+                (Figure::Quantity(value), Some(_))
+                    if kind == ReductionKind::PEAK_TO_PEAK && is_zero_ratio(value) =>
+                {
+                    return Err(at(zero_ratio_refusal(
+                        &value.unit,
+                        &format!("{word}(...)'s figure of {key}"),
+                    )));
+                }
                 (Figure::Quantity(value), Some(unit)) => {
                     value_in(value, unit, &format!("{word}(...)'s figure of {key}")).map_err(&at)?
                 }
@@ -1510,7 +1529,10 @@ impl Reading<'_> {
         // Of each sample, a member that is no number or no finite one, which
         // would set or hide the group's value, fails the group before its
         // greatest and least are taken, naming the member's value, its point
-        // and the sample, as no record keeps them.
+        // and the sample, as no record keeps them; but -inf dB, a ratio of
+        // 0's level, which greatest and least only order, as a sample of a
+        // gain of none at one point is.
+        let ordering = matches!(kind, ReductionKind::GREATEST | ReductionKind::LEAST);
         if failed.is_none()
             && let Some(sample) = sample
             && let Some((member, value)) =
@@ -1521,6 +1543,9 @@ impl Reading<'_> {
                     .find_map(|(member, figure)| {
                         let value = match figure {
                             Figure::Number(value) => *value,
+                            Figure::Quantity(value) if ordering && is_zero_ratio(value) => {
+                                return None;
+                            }
                             Figure::Quantity(value) => value.value,
                             Figure::Estimate(_) => return None,
                         };
@@ -2047,8 +2072,22 @@ impl Arithmetic<'_> {
                 let found = self.of(operand)?;
                 (unary(*op).map_err(at)?, found, None, None)
             }
-            Node::Binary(op, left, right) => {
-                let (left, right) = (self.of(left)?, self.of(right)?);
+            Node::Binary(op, left_expr, right_expr) => {
+                let (left, right) = (self.of(left_expr)?, self.of(right_expr)?);
+                // No operation but an ordering takes -inf dB, an estimate's
+                // as the evaluator's: a shift by it would move the statistic
+                // and both its bounds to an infinity.
+                for (expr, figure) in [(left_expr, &left), (right_expr, &right)] {
+                    if let Figure::Quantity(value) = figure
+                        && is_zero_ratio(value)
+                    {
+                        return Err(placed(
+                            file,
+                            &expr.at,
+                            &zero_ratio_refusal(&value.unit, &format!("at {}", expr.at)),
+                        ));
+                    }
+                }
                 let (step, _) = binary(*op, operand(&left), operand(&right)).map_err(at)?;
                 match (left, right) {
                     (found @ Figure::Estimate(_), other) | (other, found @ Figure::Estimate(_)) => {
@@ -2278,6 +2317,15 @@ fn reduced_over(
     for (position, figure) in figures.iter().enumerate() {
         let value = match (figure, &unit) {
             (Figure::Number(number), None) => *number,
+            // A spread subtracts, where greatest and least only order.
+            (Figure::Quantity(value), Some(_))
+                if kind == ReductionKind::PEAK_TO_PEAK && is_zero_ratio(value) =>
+            {
+                return Err(zero_ratio_refusal(
+                    &value.unit,
+                    &format!("{word}(...)'s member {position}"),
+                ));
+            }
             (Figure::Quantity(value), Some(unit)) => {
                 value_in(value, unit, &format!("{word}(...)'s member {position}"))?
             }
