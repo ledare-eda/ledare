@@ -86,6 +86,66 @@ rust_test(
     ],
 )
 
+# The construction catalogue (proposals/lowering_construction_choices.md,
+# §1): the families of constructions that a writer instantiates as the
+# graph's sites, written symbolically with no PDK figure.
+proto_library(
+    name = "constructions_proto",
+    srcs = ["constructions.proto"],
+    deps = [":graph_proto"],
+)
+
+buffa_rust_library(
+    name = "constructions_rust_proto",
+    proto = ":constructions_proto",
+    deps = [":graph_rust_proto"],
+)
+
+# The catalogue, constructions.txtpb, compiled for the crate to embed.
+binary_proto(
+    name = "constructions_binpb",
+    src = "constructions.txtpb",
+    out = "constructions.binpb",
+    message = "ledare.routing.ConstructionCatalogue",
+    proto = ":constructions_proto",
+)
+
+# The catalogue read, checked and instantiated as sites (constructions.rs):
+# the crate `constructions`, which holds no PDK figure and depends on no
+# PDK's rules.
+rust_library(
+    name = "constructions_rust",
+    srcs = [
+        "constructions.rs",
+        "constructions_tests.rs",
+    ],
+    compile_data = [":constructions_binpb"],
+    crate_name = "constructions",
+    crate_root = "constructions.rs",
+    edition = RUST_EDITION,
+    rustc_env = {"CONSTRUCTIONS": "$(execpath :constructions_binpb)"},
+    deps = [
+        ":constructions_rust_proto",
+        ":graph_rust_proto",
+        "//ledare:literals_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The shipped catalogue checked whole, each kind of malformed family
+# refused, each symmetry its own inverse and moving every alternative's
+# concrete points as its transform moves them, and the sites, images and
+# fallbacks that instantiation makes. Small: no solve, no PDK.
+rust_test(
+    name = "constructions_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":constructions_rust",
+    edition = RUST_EDITION,
+)
+
 # The graph's straight runs (proposals/done/lowering_in_rust.md, "Helpers
 # outside the package"): the crate `straight_runs`, canonical, on the
 # graph's messages, which the lowering's crate `graph_rows` reads.

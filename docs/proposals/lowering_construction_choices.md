@@ -19,7 +19,12 @@ materialization into `passes::drawing`
 places where the lowering chooses ..."); step 2b-1b wires the single-pass joint
 `decide` solve; step 2b-2 opens sites in `room_of` / `needed_room` and explains
 disjunctive failures across alternatives (§2, "Cleaner, better `room_of`", and
-§4).
+§4). Step 3 adds the catalogue (`ledare/layout/routing/constructions.*`), its
+structural tests, the joint-enumeration oracle
+(`routing/lowering/program/catalogue_oracle_tests.rs`) and each PDK's
+`construction_qualification_test`
+([decisions/routing.md](../internal/decisions/routing.md), "A site's writer
+instantiates it from the construction catalogue, ...").
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -815,6 +820,42 @@ touches `stick/expansion/` until Steps 0–3 pass.
    windows (with interval `access_lane`), taller multi-metal via stacks
    (`m2 -> m3`+), rail-end/strap joins (`frame_fill.md` Step 5b), and local m1
    jogs.
+
+## Step 3's qualification
+
+The full run of `//pdks/<pdk>:construction_qualification_test` at every 5 nm
+(2026-12-10, on `main` with the lowering's fixes of #401, 12 jobs) passed all 98
+shards in 12 minutes: of 22,920 placements on gf180mcuD (40 configurations of
+573 offsets) and 16,040 on sky130A (40 of 401), it drew, proved and finished
+22,134 and 15,514, ran DRC 1,583 and 1,186 times, at the transitions and in each
+stretch with no mandatory violation, and met no dead zone, work limit, proof's
+lack or refusal of `finish`, as did a second run. gf180mcuD's 50 shards took at
+most 232 s, a mean of 104 s, over the two runs, and sky130A's 48 at most 118 s,
+a mean of 56 s; 2.2 CPU-hours a run, about 0.2 s a placement, of which the
+lowering's program took 0.07 s.
+
+The other 786 and 526 placements have no construction, and the lowering's
+conflict there is clean, naming each alternative's reason: conflicting cuts
+below 775 nm on gf180mcuD and 555 nm on sky130A; the crossing neighbour beside
+the on-track family, gf180mcuD 525–1515 nm and sky130A 445–1115 nm; and the
+cramped neighbour with `two_x`, gf180mcuD 1165–2535 nm and sky130A 965–1795 nm;
+in each of the last two the neighbour's escape or via stands in the lower join's
+lane.
+
+The first run (10 jobs, stopped at a 4-hour bound with 76 of the 98 shards
+finished) found these dead zones of `opposing_joins_on_track`, each a lowering
+failure where a neighbouring offset draws, which #401 fixed in the lowering:
+
+| Cause | Where (offsets in nm) |
+| -- | -- |
+| The proof: `two_vias`' via's m1 pad meets the other strap's metal corner to corner, or faces it across a notch | sky130A 400–410 (clear single and pairs, free cuts, `two_y`, each marking), 560–570 (`mirror_y`, `half_turn`); gf180mcuD 520–525 (`one`, `two_y`, adjacent, `mirror_x`), 780–785 (`one_sided`, conflicting) |
+| The decide pass's work limit, at its fewest-single-cuts level (once its lengths', once its pads' line ends') | `two_x` at both joins, the lower right: gf180mcuD 1250 (a 250 nm sample; that shard didn't finish at 5 nm); one-sided `two_x`: sky130A 720–785, 860, 950–995, gf180mcuD 1025–1035, 1270–1280, 1365; the cramped neighbour with `two_x`: gf180mcuD 10, 90–140, 515–590, sky130A 95 |
+| The proof: a diode's m1 strap of the joined net and the site's native join, neither joined nor kept apart | gf180mcuD's cramped neighbour, 1125–1160 and 2540–2590 |
+
+That run's placements cost about 1 s each, most of it a stand-in script for the
+`lower` program written afresh for each lowering (the cases' `wire_checked`),
+whose first run on macOS took 0.1–0.4 s; the qualification now runs the program
+as the runfiles give it.
 
 ## Decided
 

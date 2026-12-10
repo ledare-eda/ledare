@@ -15,6 +15,7 @@
 //! requests that production sent byte-for-byte to the base Python
 //! recordings at their merges.
 
+pub mod construction_qualification;
 pub mod expansion_e2;
 pub mod expansion_e3;
 pub mod expansion_e4;
@@ -1161,14 +1162,62 @@ impl PlacedFixture {
         let decl_path = work.0.join("declarations.binpb");
         let stmt_path = work.0.join("statements.binpb");
         run_stick_declarations(&diagram_path, &variant_flag, &decl_path, &stmt_path, None);
+        Self::placed_in(
+            fixture,
+            pdk_name,
+            work,
+            variant_flag,
+            diagram_path,
+            &children,
+            stated,
+        )
+    }
 
+    /// This fixture's diagram placed again in the process, of `package`,
+    /// in a working directory of its own named after `fixture`: its
+    /// declarations, which the diagram alone gives, read again from this
+    /// fixture's, its inputs read and its rows placed and drawn as
+    /// [`PlacedFixture::place_stated`] places them, running no program.
+    pub fn again(&self, fixture: &str, package: &Package) -> PlacedFixture {
+        let work = WorkDir::new(fixture);
+        let pdk_name = self.inputs.tech.pdk().name.clone();
+        let desc = self.inputs.tech.pdk().clone();
+        let variant_flag = write_variant(&work.0, &pdk_name, &desc, package);
+        for file in ["declarations.binpb", "statements.binpb"] {
+            std::fs::copy(self.work.0.join(file), work.0.join(file)).expect("the declarations");
+        }
+        let children: Vec<(String, Vec<u8>)> = Vec::new();
+        Self::placed_in(
+            fixture,
+            &pdk_name,
+            work,
+            variant_flag,
+            self.diagram_path.clone(),
+            &children,
+            &[],
+        )
+    }
+
+    /// The rows of the diagram at `diagram_path`, whose declarations and
+    /// variant `work` holds, placed and drawn.
+    fn placed_in(
+        fixture: &str,
+        pdk_name: &str,
+        work: WorkDir,
+        variant_flag: String,
+        diagram_path: PathBuf,
+        children: &[(String, Vec<u8>)],
+        stated: &[Stated],
+    ) -> PlacedFixture {
+        let decl_path = work.0.join("declarations.binpb");
+        let stmt_path = work.0.join("statements.binpb");
         let mut inputs = read_inputs(
             &work.0,
             pdk_name,
             &diagram_path,
             &decl_path,
             &stmt_path,
-            &children,
+            children,
             None,
         );
         inputs
@@ -1276,10 +1325,38 @@ impl LoweredFixture {
     /// production `draw_lowering::lowered`. When `require_shapes` is true,
     /// asserts that at least one routed shape was drawn.
     pub fn lower_expanded(
+        placed: PlacedFixture,
+        diagram_name: &str,
+        expanded: Expanded,
+        require_shapes: bool,
+    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+        Self::lowered_by(placed, diagram_name, expanded, require_shapes, true)
+    }
+
+    /// [`LoweredFixture::lower_expanded`] with the lowering's program run as
+    /// the runfiles give it, its requests unrecorded: for a caller that
+    /// lowers so many placements (the construction qualification's) that
+    /// `wire_checked`'s stand-in, a script written afresh for each
+    /// lowering, costs more than the lowering, as a fresh executable's
+    /// first run does on macOS. The other cases hold the requests to their
+    /// encoding.
+    pub fn lower_expanded_unrecorded(
+        placed: PlacedFixture,
+        diagram_name: &str,
+        expanded: Expanded,
+        require_shapes: bool,
+    ) -> Result<LoweredFixture, Box<LoweringFailed>> {
+        Self::lowered_by(placed, diagram_name, expanded, require_shapes, false)
+    }
+
+    /// `expanded` lowered on `placed` and applied, its requests held to
+    /// their encoding (`wire_checked`) where `checked`.
+    fn lowered_by(
         mut placed: PlacedFixture,
         diagram_name: &str,
         expanded: Expanded,
         require_shapes: bool,
+        checked: bool,
     ) -> Result<LoweredFixture, Box<LoweringFailed>> {
         let said = Said {
             block: "fixture",
@@ -1287,9 +1364,13 @@ impl LoweredFixture {
             path: placed.diagram_path.as_os_str(),
             script: false,
         };
-        let outcome = wire_checked(|| {
-            draw_lowering::lowered(&mut placed.drawing, &placed.inputs, &expanded, &said, &[])
-        });
+        let mut lower =
+            || draw_lowering::lowered(&mut placed.drawing, &placed.inputs, &expanded, &said, &[]);
+        let outcome = if checked {
+            wire_checked(lower)
+        } else {
+            lower()
+        };
 
         match outcome {
             Ok(lowered) => {

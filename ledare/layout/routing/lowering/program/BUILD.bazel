@@ -363,6 +363,57 @@ native_clippy(
     crate = ":passes_rust_unit_test",
 )
 
+# The construction catalogue's joint-enumeration oracle
+# (proposals/lowering_construction_choices.md, §5, layer 2;
+# catalogue_oracle_tests.rs): small requests whose sites the catalogue
+# instantiates, each lowered jointly and against every choice that the
+# images keep, materialized and lowered plainly, on both PDKs. Here rather
+# than beside the drawing's lowering cases, as the drawing may run the
+# lowering's program but link none of its crates (directories.bzl). Small:
+# 2.4 s alone and 7.0 s in a run of the routing's and the drawing's lowering
+# cases (2026-12-10), whose four times small's 60 s holds.
+rust_test(
+    name = "catalogue_oracle_unit_test",
+    size = "small",
+    srcs = [
+        "catalogue_oracle_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_root = "catalogue_oracle_tests.rs",
+    data = REQUEST_TESTING_DATA,
+    edition = RUST_EDITION,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        ":passes_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:constructions_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/solve:traces_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:sites_rust",
+    ],
+)
+
+native_test(
+    name = "catalogue_oracle_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":catalogue_oracle_unit_test",
+)
+
+native_clippy(
+    name = "catalogue_oracle_unit_test_clippy",
+    testonly = True,
+    crate = ":catalogue_oracle_unit_test",
+)
+
 rust_binary(
     name = "array_conformance_binary",
     testonly = True,

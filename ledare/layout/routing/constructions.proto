@@ -1,0 +1,182 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The construction catalogue (proposals/lowering_construction_choices.md,
+// §1): each family a finite list of named constructions of one piece of
+// routing, written symbolically, which a writer of a graph instantiates
+// into a site (graph.proto's `Site`) for the lowering to choose among.
+// The catalogue says what constructions exist, how each binds the family's
+// public slots and how the family maps onto itself under the graph's
+// transforms; it holds no PDK figure and no rule of when to take one, which
+// the lowering solves against the PDK's own rules (constructions.rs reads
+// and checks it, constructions.txtpb is the catalogue).
+//
+// A construction names its own items by ids, plain names unique among its
+// nodes, segments, accesses and copper groups, and the family's slots by
+// `$` and the slot's name (`$upper_pin`): a pin, a track's end or a layer
+// that the writer binds when it instantiates the family.
+
+syntax = "proto3";
+
+package ledare.routing;
+
+import "ledare/layout/routing/graph.proto";
+
+message ConstructionCatalogue {
+  repeated ConstructionFamily families = 1;
+}
+
+// One family of constructions of a piece of routing.
+message ConstructionFamily {
+  // Nonempty, unique among the catalogue's families: a site's `family`.
+  string name = 1;
+  ConstructionSlots slots = 2;
+  ConstructionEnvelope envelope = 3;
+  // At least one, each by a name unique among the family's.
+  repeated Construction alternatives = 4;
+  // One for each of MIRROR_X, MIRROR_Y and HALF_TURN.
+  repeated ConstructionSymmetry symmetries = 5;
+}
+
+// The family's slots, each a plain name unique among all of them: the
+// graph's pins, track ends and layers that the writer binds, and the
+// public via slots, which the site's alternatives bind to a node of their
+// own and the rest of the graph and the statements may name.
+message ConstructionSlots {
+  repeated string pins = 1;
+  repeated string tracks = 2;
+  repeated string layers = 3;
+  repeated string vias = 4;
+}
+
+// Where a writer opens a site of the family: only where the two joins
+// stand within `pitch_multiple` times the escape layer's pitch of each
+// other along `axis`, a coarse bound that keeps the solve lean, and no
+// rule of legality. Elsewhere the writer emits `fallback_alternative`
+// unconditionally, as a plain part of the graph: the alternative named
+// where the upper pin stands left of the lower one, or above it at the
+// same place along the axis, and its image under MIRROR_X where the upper
+// pin stands right of it.
+message ConstructionEnvelope {
+  enum Axis {
+    AXIS_UNSPECIFIED = 0;
+    X = 1;
+    Y = 2;
+  }
+
+  Axis axis = 1;
+  // At least 1.
+  int32 pitch_multiple = 2;
+  // An alternative of the family's that requires no intent.
+  string fallback_alternative = 3;
+}
+
+// One construction of a family: its own vias, junctions, segments,
+// accesses and copper groups, the node of its own that it binds to each
+// public via slot that it binds, its preference tier and the design
+// intents that it requires of the writer (never a PDK distance).
+message Construction {
+  // What a writer allows of a site's joins, by the design's intent.
+  enum Intent {
+    INTENT_UNSPECIFIED = 0;
+    // One via may serve both joins.
+    SHARED_VIA_ALLOWED = 1;
+    // The upper join's escape may turn on its metal and reach along the
+    // track, its pin taking an asymmetric stub.
+    REACH_FROM_UPPER_ALLOWED = 2;
+    // The lower join's likewise.
+    REACH_FROM_LOWER_ALLOWED = 3;
+  }
+
+  // Nonempty, plain, unique among the family's alternatives.
+  string name = 1;
+  // At least 0; the lowering's preference after every level of its
+  // objective, lower first (graph.proto's `Alternative`).
+  int32 preference_tier = 2;
+  // Each that the writer must allow for the alternative to be offered.
+  repeated Intent requires_intent = 3;
+  repeated ConstructionVia vias = 4;
+  repeated ConstructionJunction junctions = 5;
+  repeated ConstructionSegment segments = 6;
+  // Instantiated only for the pins that the writer gives an access.
+  repeated ConstructionAccess accesses = 7;
+  repeated ConstructionCopperGroup copper_groups = 8;
+  // Each public via slot at most once, to a via of its own.
+  repeated ConstructionBinding bindings = 9;
+}
+
+// A via from `bottom` to `top`, layer slots, landed on a track where `on`
+// is set (graph.proto's `Via.on`).
+message ConstructionVia {
+  string id = 1;
+  string bottom = 2;
+  string top = 3;
+  ConstructionLanding on = 4;
+}
+
+// The track that a via lands on: two track slots and the layer slot of
+// the track, the via's bottom or top.
+message ConstructionLanding {
+  string first = 1;
+  string second = 2;
+  string layer = 3;
+}
+
+message ConstructionJunction {
+  string id = 1;
+  // A layer slot.
+  string layer = 2;
+}
+
+// A straight segment on a layer slot between two nodes, each a pin slot or
+// a node of the construction's own.
+message ConstructionSegment {
+  string id = 1;
+  string layer = 2;
+  string start = 3;
+  string end = 4;
+  Segment.Direction direction = 5;
+  bool start_overhang = 6;
+  bool end_overhang = 7;
+}
+
+// A native access of a pin slot's pin to a via of the construction's own
+// (graph.proto's `NativeAccess`), which accompanies that pin's escape.
+message ConstructionAccess {
+  string id = 1;
+  string pin = 2;
+  string landing = 3;
+  NativeAccess.Side side = 4;
+}
+
+// A copper group of the construction's own items on a layer slot
+// (graph.proto's `CopperGroup`): its members, waived members and covers'
+// owners and edges each an item of the construction's own.
+message ConstructionCopperGroup {
+  string id = 1;
+  string layer = 2;
+  repeated string members = 3;
+  repeated CoverRect covers = 4;
+  repeated string area_waived = 5;
+}
+
+// A public via slot bound to a via of the construction's own.
+message ConstructionBinding {
+  string slot = 1;
+  string node = 2;
+}
+
+// The family's map onto itself under a transform: each alternative onto
+// one, each of its nodes paired with one of the image's.
+message ConstructionSymmetry {
+  Correspondence.Transform transform = 1;
+  repeated ConstructionImage maps = 2;
+}
+
+// An alternative's image: `from` mapped onto `to`, each node of `from`
+// (`Pair.first`) paired with its image's (`Pair.second`).
+message ConstructionImage {
+  string from = 1;
+  string to = 2;
+  repeated Pair nodes = 3;
+}
