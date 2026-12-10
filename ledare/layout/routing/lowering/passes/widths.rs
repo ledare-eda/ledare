@@ -157,18 +157,7 @@ pub fn widths(
             }) {
                 continue;
             }
-            let layers = if w.layers.is_empty() {
-                upper_metals(metals)
-            } else {
-                w.layers.clone()
-            };
-            return Err(Error::Layout(format!(
-                "{}: {} {} no segment on {}, so it sizes nothing",
-                what(w),
-                w.nets.join(", "),
-                if w.nets.len() == 1 { "has" } else { "have" },
-                layers.join(", ")
-            )));
+            return Err(Error::Layout(unused_message(w, tech)));
         }
     }
     Ok((
@@ -179,6 +168,41 @@ pub fn widths(
         stated,
         sized,
     ))
+}
+
+/// The names of `graph.widths` that size at least one segment of `graph`
+/// (`used_names`), used by site lowering to ensure at least one active
+/// alternative consumes every width statement unused by the base graph.
+pub fn used_names(graph: &Graph, nets: &Ordered<String, String>, tech: &Tech) -> BTreeSet<String> {
+    let metals = &tech.pdk().layout.metals;
+    let mut used = BTreeSet::new();
+    for w in &graph.widths {
+        if graph.segments.iter().any(|s| {
+            nets.get(s.start.as_str())
+                .is_some_and(|net| w.nets.iter().any(|n| n == net))
+                && straight_runs::stated_width(w, &s.layer, metals).is_some()
+        }) {
+            used.insert(w.name.clone());
+        }
+    }
+    used
+}
+
+/// The refusal message when a width statement sizes no segment (`unused_message`).
+pub fn unused_message(w: &Width, tech: &Tech) -> String {
+    let metals = &tech.pdk().layout.metals;
+    let layers = if w.layers.is_empty() {
+        upper_metals(metals)
+    } else {
+        w.layers.clone()
+    };
+    format!(
+        "{}: {} {} no segment on {}, so it sizes nothing",
+        what(w),
+        w.nets.join(", "),
+        if w.nets.len() == 1 { "has" } else { "have" },
+        layers.join(", ")
+    )
 }
 
 fn upper_metals(metals: &[String]) -> Vec<String> {

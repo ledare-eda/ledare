@@ -364,6 +364,7 @@ fn sites_first(
             &projected.coupled,
         );
     }
+    assembly::site_decide::canonicalize_merged_runs(&plain, &plain_graph, tech, &mut decided);
     let merged = Choices {
         nodes,
         targets: merged_targets,

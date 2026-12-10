@@ -578,6 +578,108 @@ impl<S: Solver + Clone> Keeping<'_, S> {
         })
     }
 
+    /// Guarded analogue of `kept_beyond` for a site alternative's footprint
+    /// (`kept_beyond_guarded`): when `covers` is non-empty (an intent group
+    /// with MP.10's 1% coverage allowance) and `depth(covers) > 0`, allocates a
+    /// `$crossing.*` slack variable that shares the member's `crossed_by`
+    /// budget, pins it to `edge` (zero depth) whenever `guard` is 0 via a
+    /// linear row in `sited_rows`, and returns the `guard`-enforced side row
+    /// against that slack variable.
+    #[allow(clippy::too_many_arguments)]
+    fn kept_beyond_guarded(
+        &mut self,
+        low: &Expr,
+        high: &Expr,
+        reason: &str,
+        covers: &Ordered<String, i128>,
+        into: bool,
+        axis: char,
+        statement: &str,
+        names: &[String],
+        guard: &str,
+        sited_rows: &mut Vec<WideRow>,
+    ) -> Result<WideRow, Error> {
+        if covers.is_empty() {
+            return Ok(side_row(self.constraints, low, high, reason, names)?.guarded(Some(guard)));
+        }
+        let edge = if into { high } else { low };
+        on_grid(
+            self.constraints,
+            edge,
+            axis,
+            &format!("{statement}: {reason}"),
+        )?;
+        let deepest = self.depth(covers);
+        if deepest == BigInt::zero() {
+            return Ok(side_row(self.constraints, low, high, reason, names)?.guarded(Some(guard)));
+        }
+        let name = format!("$crossing.{}", self.crossed.len());
+        self.crossed.push(name.clone());
+        self.constraints.slack.insert(name.clone());
+        let (deep, shallow) = if into {
+            (deepest.clone(), BigInt::zero())
+        } else {
+            (BigInt::zero(), deepest.clone())
+        };
+        let offset = BigInt::from(edge.offset);
+        add_wide(
+            self.constraints,
+            &edge.variable,
+            &name,
+            &offset - shallow,
+            reason,
+        )?;
+        add_wide(
+            self.constraints,
+            &name,
+            &edge.variable,
+            -offset - deep,
+            reason,
+        )?;
+        // Gate the crossing depth by `guard`: when `guard == 0`, `name == edge`
+        // so the inactive alternative consumes zero MP.10 budget.
+        let deep_units = &deepest / BigInt::from(self.grid);
+        let (a, b, units) = if into {
+            self.constraints
+                .unpinned(&name, &edge.variable, -edge.offset)
+        } else {
+            self.constraints
+                .unpinned(&edge.variable, &name, edge.offset)
+        };
+        let mut terms: Vec<(String, BigInt)> = Vec::new();
+        if b != "$zero" {
+            terms.push((b, BigInt::one()));
+        }
+        if a != "$zero" {
+            terms.push((a, -BigInt::one()));
+        }
+        terms.push((guard.to_string(), deep_units));
+        sited_rows.push(WideRow::new(
+            terms,
+            BigInt::from(units),
+            None,
+            format!("{reason}: crossing depth only when drawn"),
+            names.to_vec(),
+        ));
+        for (member, length) in covers.iter() {
+            self.crossed_by
+                .setdefault(member.clone(), Vec::new)
+                .push(Crossed {
+                    name: name.clone(),
+                    edge: edge.clone(),
+                    sign: if into { 1 } else { -1 },
+                    length: *length,
+                });
+        }
+        let at = Expr::new(&name, 0);
+        let row = if into {
+            side_row(self.constraints, low, &at, reason, names)?
+        } else {
+            side_row(self.constraints, &at, high, reason, names)?
+        };
+        Ok(row.guarded(Some(guard)))
+    }
+
     /// How deep a crossing may go into gates that it covers so: the least
     /// share of MP.10's 1 % of its members' areas, on the grid (`depth`).
     fn depth(&self, covers: &Ordered<String, i128>) -> BigInt {
@@ -1058,7 +1160,7 @@ fn kept_off_with<S: Solver + Clone>(
             continue;
         }
         let probe = &mut guarded.probes[g.context];
-        guarded_kept(keeping.constraints, probe, g, &bands, &given, &mut sited)?;
+        guarded_kept(&mut keeping, probe, g, &bands, &given, &mut sited)?;
     }
     equal_statements(
         keeping.constraints,
@@ -1132,7 +1234,7 @@ const SIDE: &str = "$site.$keep.";
 /// sides that they leave it, one of which it takes exactly where its binary
 /// is 1, its alternative ruled out where they leave none.
 fn guarded_kept<S: Solver + Clone>(
-    constraints: &mut Constraints<S>,
+    keeping: &mut Keeping<'_, S>,
     probe: &mut Constraints<S>,
     g: &GuardedFootprint<'_>,
     bands: &Ordered<Band, Vec<Gate>>,
@@ -1198,25 +1300,47 @@ fn guarded_kept<S: Solver + Clone>(
             }
             continue;
         }
+        struct OpenSide<'a> {
+            low: &'a Expr,
+            high: &'a Expr,
+            word: &'static str,
+            covers: Ordered<String, i128>,
+            into: bool,
+            axis: char,
+        }
         for gate in &band {
             let c = &gate.at;
-            let sides: [(&Expr, &Expr, &str); 4] = [
-                (&f.x1, &c.x0, "left of"),
-                (&c.x1, &f.x0, "right of"),
-                (&f.y1, &c.y0, "below"),
-                (&c.y1, &f.y0, "above"),
+            let sides: [(&Expr, &Expr, &str, char, bool); 4] = [
+                (&f.x1, &c.x0, "left of", 'y', true),
+                (&c.x1, &f.x0, "right of", 'y', false),
+                (&f.y1, &c.y0, "below", 'x', true),
+                (&c.y1, &f.y0, "above", 'x', false),
             ];
-            let mut open: Vec<(&Expr, &Expr, &str)> = Vec::new();
+            let mut open: Vec<OpenSide<'_>> = Vec::new();
             let mut kept = false;
-            for (low, high, word) in sides {
+            for (low, high, word, along, into) in sides {
                 let (a, b, distance) = before(low, high);
                 let (least, most) = probe.between(a, b)?;
                 if least.is_some_and(|l| l >= distance) {
                     kept = true;
                     break;
                 }
-                if most.is_none_or(|m| m >= distance) {
-                    open.push((low, high, word));
+                let covers = cover(std::slice::from_ref(gate), along, intent);
+                let max_depth = if covers.is_empty() {
+                    BigInt::zero()
+                } else {
+                    keeping.depth(&covers)
+                };
+                if most.is_none_or(|m| BigInt::from(m) >= BigInt::from(distance) - &max_depth) {
+                    let axis = if along == 'y' { 'x' } else { 'y' };
+                    open.push(OpenSide {
+                        low,
+                        high,
+                        word,
+                        covers,
+                        into,
+                        axis,
+                    });
                 }
             }
             if kept {
@@ -1237,31 +1361,39 @@ fn guarded_kept<S: Solver + Clone>(
                     ),
                     each,
                 )),
-                [(low, high, word)] => sited.rows.push(
-                    side_row(
-                        constraints,
-                        low,
-                        high,
-                        &format!("{statement}: {what} {word} {named}"),
+                [s] => {
+                    let side_r = keeping.kept_beyond_guarded(
+                        s.low,
+                        s.high,
+                        &format!("{statement}: {what} {} {named}", s.word),
+                        &s.covers,
+                        s.into,
+                        s.axis,
+                        statement,
                         &each,
-                    )?
-                    .guarded(Some(g.guard)),
-                ),
+                        g.guard,
+                        &mut sited.rows,
+                    )?;
+                    sited.rows.push(side_r);
+                }
                 _ => {
                     let n = sited.binaries.len();
                     let mut chosen: Vec<(String, BigInt)> = Vec::new();
-                    for (k, (low, high, word)) in open.iter().enumerate() {
+                    for (k, s) in open.iter().enumerate() {
                         let side = format!("{SIDE}{n}.{k}");
-                        sited.rows.push(
-                            side_row(
-                                constraints,
-                                low,
-                                high,
-                                &format!("{statement}: {what} {word} {named}"),
-                                &each,
-                            )?
-                            .guarded(Some(&side)),
-                        );
+                        let side_r = keeping.kept_beyond_guarded(
+                            s.low,
+                            s.high,
+                            &format!("{statement}: {what} {} {named}", s.word),
+                            &s.covers,
+                            s.into,
+                            s.axis,
+                            statement,
+                            &each,
+                            &side,
+                            &mut sited.rows,
+                        )?;
+                        sited.rows.push(side_r);
                         chosen.push((side, BigInt::one()));
                     }
                     sited.binaries.extend(chosen.iter().map(|(b, _)| b.clone()));

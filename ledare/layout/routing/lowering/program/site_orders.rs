@@ -1251,7 +1251,8 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         }
     }
     let mut result = CrossClusters::default();
-    let mut or_id = 0usize;
+    let mut and_id = 0usize;
+    let mut and_cache: HashMap<Vec<usize>, String> = HashMap::new();
     for layer in arrayed_layers {
         let cut = tech.cut(&layer)?;
         let array_cuts = i128::from(cut.array_cuts);
@@ -1372,20 +1373,21 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
         }
 
-        let mut triggered: Ordered<(usize, usize), Vec<usize>> = Ordered::new();
-        let record_pair = |triggered: &mut Ordered<(usize, usize), Vec<usize>>,
-                           a: usize,
-                           b: usize,
-                           comp_alts: &[usize]| {
+        let mut witnesses: Ordered<(usize, usize), Vec<BTreeSet<usize>>> = Ordered::new();
+        let record_witness = |witnesses: &mut Ordered<(usize, usize), Vec<BTreeSet<usize>>>,
+                              a: usize,
+                              b: usize,
+                              w: BTreeSet<usize>| {
             let key = if a < b { (a, b) } else { (b, a) };
-            let entry = triggered.setdefault(key, Vec::new);
-            for &alt in comp_alts {
-                if !entry.contains(&alt) {
-                    entry.push(alt);
-                }
+            let list = witnesses.setdefault(key, Vec::new);
+            if list.iter().any(|existing| existing.is_subset(&w)) {
+                return;
             }
+            list.retain(|existing| !w.is_subset(existing));
+            list.push(w);
         };
         // Rule 1: `array` vs any compatible routed via within `past`.
+        // Triggers iff both endpoints are active.
         for i in 0..vias.len() {
             if !vias[i].is_array {
                 continue;
@@ -1397,15 +1399,24 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 if via_compatible(&vias[i], &vias[j])
                     && boxes_near(&vias[i].grown_bounds, &vias[j].grown_bounds, past)
                 {
-                    record_pair(&mut triggered, i, j, &[]);
+                    let mut w = BTreeSet::new();
+                    if let Some(a) = vias[i].owner_alt {
+                        w.insert(a);
+                    }
+                    if let Some(b) = vias[j].owner_alt {
+                        w.insert(b);
+                    }
+                    record_witness(&mut witnesses, i, j, w);
                 }
             }
         }
-        // Rule 2: connected components of `blocks` (`extent >= 2`) via
-        // compatible `near` edges whose max co-active cut count >= `n * n`.
+        // Rule 2: exact co-active connected components of `blocks`
+        // (`extent >= 2`) via `near` edges whose active cut sum >= `n * n`.
+        // Using the exact same active-block BFS predicate as `project`:
+        // edge `(u, v)` triggers under assignment `A` iff some recorded
+        // minimal witness `W` satisfies `W ⊆ A`.
         let blocks: Vec<usize> = (0..vias.len()).filter(|&i| vias[i].extent >= 2).collect();
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
-        let mut block_edges: Vec<(usize, usize)> = Vec::new();
         for (bi, &vi) in blocks.iter().enumerate() {
             for (bj, &vj) in blocks.iter().enumerate().skip(bi + 1) {
                 if via_compatible(&vias[vi], &vias[vj])
@@ -1413,7 +1424,6 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 {
                     adj[bi].push(bj);
                     adj[bj].push(bi);
-                    block_edges.push((bi, bj));
                 }
             }
         }
@@ -1438,46 +1448,99 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
             comps.push(members);
         }
-        let mut comp_active_threshold: Vec<Option<Vec<usize>>> = vec![None; comps.len()];
-        for (cid, members) in comps.iter().enumerate() {
-            let mut base_cuts = 0i128;
-            let mut by_orbit_alt: HashMap<(usize, usize), i128> = HashMap::new();
-            let mut comp_alts: Vec<usize> = Vec::new();
+        let threshold = array_cuts * array_cuts;
+        for members in &comps {
+            let mut by_orbit: Ordered<usize, BTreeSet<usize>> = Ordered::new();
             for &bi in members {
-                let v = &vias[blocks[bi]];
-                match (v.orbit, v.owner_alt) {
-                    (Some(orb), Some(alt)) => {
-                        *by_orbit_alt.entry((orb, alt)).or_default() += v.cut_count;
-                        if !comp_alts.contains(&alt) {
-                            comp_alts.push(alt);
-                        }
-                    }
-                    _ => base_cuts += v.cut_count,
+                if let (Some(orb), Some(alt)) = (vias[blocks[bi]].orbit, vias[blocks[bi]].owner_alt)
+                {
+                    by_orbit.setdefault(orb, BTreeSet::new).insert(alt);
                 }
             }
-            let mut max_per_orbit: HashMap<usize, i128> = HashMap::new();
-            for ((orb, _), c) in by_orbit_alt {
-                max_per_orbit
-                    .entry(orb)
-                    .and_modify(|m| *m = (*m).max(c))
-                    .or_insert(c);
+            let mut orbit_opts: Vec<Vec<Option<usize>>> = Vec::with_capacity(by_orbit.len());
+            for (orb, alts) in by_orbit.iter() {
+                let mut opts: Vec<Option<usize>> = Vec::new();
+                if live
+                    .iter()
+                    .any(|&n| locals[n].orbit == *orb && !alts.contains(&n))
+                {
+                    opts.push(None);
+                }
+                for &a in alts {
+                    opts.push(Some(a));
+                }
+                orbit_opts.push(opts);
             }
-            let max_total = base_cuts + max_per_orbit.values().sum::<i128>();
-            if max_total >= array_cuts * array_cuts {
-                comp_active_threshold[cid] = Some(comp_alts);
+            let state_count: usize = orbit_opts
+                .iter()
+                .try_fold(1usize, |acc, o| acc.checked_mul(o.len()))
+                .unwrap_or(usize::MAX);
+            if state_count > 512 {
+                return Err(Error::Layout(format!(
+                    "{layer}: too many interacting site cut-array orbits ({}) in one reach group",
+                    by_orbit.len()
+                )));
             }
-        }
-        for &(bi, bj) in &block_edges {
-            let cid = comp_of[bi].expect("assigned component");
-            if let Some(comp_alts) = &comp_active_threshold[cid] {
-                let (vi, vj) = (blocks[bi], blocks[bj]);
-                if !(vias[vi].is_before && vias[vj].is_before) {
-                    record_pair(&mut triggered, vi, vj, comp_alts);
+            let mut states: Vec<Vec<Option<usize>>> = vec![Vec::new()];
+            for opts in &orbit_opts {
+                let mut next = Vec::with_capacity(states.len() * opts.len());
+                for prev in &states {
+                    for &opt in opts {
+                        let mut row = prev.clone();
+                        row.push(opt);
+                        next.push(row);
+                    }
+                }
+                states = next;
+            }
+            let member_set: HashSet<usize> = members.iter().copied().collect();
+            for state in &states {
+                let active_alts: BTreeSet<usize> = state.iter().flatten().copied().collect();
+                let is_active = |bi: usize| {
+                    vias[blocks[bi]]
+                        .owner_alt
+                        .is_none_or(|a| active_alts.contains(&a))
+                };
+                let mut seen: HashSet<usize> = HashSet::new();
+                for &start in members {
+                    if !is_active(start) || !seen.insert(start) {
+                        continue;
+                    }
+                    let mut stack = vec![start];
+                    let mut ac = Vec::new();
+                    let mut cut_sum = 0i128;
+                    while let Some(u) = stack.pop() {
+                        ac.push(u);
+                        cut_sum += vias[blocks[u]].cut_count;
+                        for &nb in &adj[u] {
+                            if member_set.contains(&nb) && is_active(nb) && seen.insert(nb) {
+                                stack.push(nb);
+                            }
+                        }
+                    }
+                    if cut_sum < threshold {
+                        continue;
+                    }
+                    let w: BTreeSet<usize> = ac
+                        .iter()
+                        .filter_map(|&bi| vias[blocks[bi]].owner_alt)
+                        .collect();
+                    let ac_set: HashSet<usize> = ac.iter().copied().collect();
+                    for &bi in &ac {
+                        for &bj in &adj[bi] {
+                            if bi < bj && ac_set.contains(&bj) {
+                                let (vi, vj) = (blocks[bi], blocks[bj]);
+                                if !(vias[vi].is_before && vias[vj].is_before) {
+                                    record_witness(&mut witnesses, vi, vj, w.clone());
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        if !triggered.is_empty() {
+        if !witnesses.is_empty() {
             result.held.gaps.insert(layer.clone(), (array_space, past));
             for v in &vias {
                 if !v.is_before && v.is_tight {
@@ -1486,127 +1549,145 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
         }
 
-        for (&(i, j), comp_alts) in triggered.iter() {
+        for (&(i, j), wlist) in witnesses.iter() {
             let (va, vb) = (&vias[i], &vias[j]);
-            match (va.owner_alt, vb.owner_alt) {
-                (Some(a1), Some(a2)) if locals[a1].orbit != locals[a2].orbit => {
+            let req_gap = if va.is_tight || vb.is_tight || va.before_crowded || vb.before_crowded {
+                past
+            } else {
+                i128::from(array_space)
+            };
+            for w in wlist {
+                if w.is_empty() {
+                    // Unconditional base/before pair: already held by `D_uncond`.
+                    continue;
+                }
+                // Check if already enforced in `D_uncond` or in a single local's
+                // own clusters (so we never duplicate an existing array order).
+                let already = match (va.owner_alt, vb.owner_alt) {
+                    (None, None) => {
+                        if va.is_before || vb.is_before {
+                            let (before_v, routed_v) =
+                                if va.is_before { (va, vb) } else { (vb, va) };
+                            base_clusters
+                                .before
+                                .get(&(routed_v.name.clone(), layer.clone()))
+                                .is_some_and(|b| before_v.before_holders.is_subset(&b.holders))
+                        } else {
+                            base_clusters.pairs.contains(&(
+                                layer.clone(),
+                                BTreeSet::from([va.name.clone(), vb.name.clone()]),
+                            ))
+                        }
+                    }
+                    (None, Some(a1)) | (Some(a1), None) => {
+                        let (base_v, priv_v) = if va.owner_alt.is_none() {
+                            (va, vb)
+                        } else {
+                            (vb, va)
+                        };
+                        if base_v.is_before {
+                            locals[a1]
+                                .clusters
+                                .before
+                                .get(&(priv_v.name.clone(), layer.clone()))
+                                .is_some_and(|b| base_v.before_holders.is_subset(&b.holders))
+                        } else {
+                            locals[a1].clusters.pairs.contains(&(
+                                layer.clone(),
+                                BTreeSet::from([base_v.name.clone(), priv_v.name.clone()]),
+                            ))
+                        }
+                    }
+                    (Some(a1), Some(a2)) if a1 == a2 => locals[a1].clusters.pairs.contains(&(
+                        layer.clone(),
+                        BTreeSet::from([va.name.clone(), vb.name.clone()]),
+                    )),
+                    _ => false,
+                };
+                if already {
+                    continue;
+                }
+                // When a distinct-orbit pair triggers under exactly its two
+                // endpoint alternatives, `cross_held` enforces the `b_both`
+                // array spacing directly via `result.held.pairs`.
+                if let (Some(a1), Some(a2)) = (va.owner_alt, vb.owner_alt)
+                    && locals[a1].orbit != locals[a2].orbit
+                    && w.len() == 2
+                    && w.contains(&a1)
+                    && w.contains(&a2)
+                {
                     result.held.pairs.insert((
                         layer.clone(),
                         BTreeSet::from([va.name.clone(), vb.name.clone()]),
                     ));
+                    continue;
                 }
-                (Some(_), Some(_)) => {}
-                (None, Some(a1)) | (Some(a1), None) => {
-                    let (base_v, priv_v) = if va.owner_alt.is_none() {
-                        (va, vb)
-                    } else {
-                        (vb, va)
-                    };
-                    let already = if base_v.is_before {
-                        locals[a1]
-                            .clusters
-                            .before
-                            .get(&(priv_v.name.clone(), layer.clone()))
-                            .is_some_and(|b| base_v.before_holders.is_subset(&b.holders))
-                    } else {
-                        locals[a1].clusters.pairs.contains(&(
-                            layer.clone(),
-                            BTreeSet::from([base_v.name.clone(), priv_v.name.clone()]),
-                        ))
-                    };
-                    if already {
-                        continue;
-                    }
-                    let req_gap = if priv_v.is_tight || base_v.is_tight || base_v.before_crowded {
-                        past
-                    } else {
-                        i128::from(array_space)
-                    };
-                    let l = &locals[a1];
-                    separate_bbox_guarded(
+                let w_alts: Vec<usize> = w.iter().copied().collect();
+                let w_guards: Vec<String> =
+                    w_alts.iter().map(|&a| locals[a].guard.clone()).collect();
+                let w_names: Vec<String> = w_alts
+                    .iter()
+                    .map(|&a| locals[a].choice[0].0.clone())
+                    .collect();
+                let trigger = match w_alts.as_slice() {
+                    [a] => locals[*a].guard.clone(),
+                    [a, b] => both(
                         constraints,
-                        &base_v.bbox,
-                        &base_v.bbox_bounds,
-                        &priv_v.bbox,
-                        &priv_v.bbox_bounds,
-                        req_gap,
-                        &l.guard,
-                        std::slice::from_ref(&l.guard),
-                        std::slice::from_ref(&l.choice[0].0),
-                        out,
-                    )?;
-                }
-                (None, None) => {
-                    let already = if va.is_before || vb.is_before {
-                        let (before_v, routed_v) = if va.is_before { (va, vb) } else { (vb, va) };
-                        base_clusters
-                            .before
-                            .get(&(routed_v.name.clone(), layer.clone()))
-                            .is_some_and(|b| before_v.before_holders.is_subset(&b.holders))
-                    } else {
-                        base_clusters.pairs.contains(&(
-                            layer.clone(),
-                            BTreeSet::from([va.name.clone(), vb.name.clone()]),
-                        ))
-                    };
-                    if already || comp_alts.is_empty() {
-                        continue;
-                    }
-                    let guards: Vec<String> =
-                        comp_alts.iter().map(|&a| locals[a].guard.clone()).collect();
-                    let names: Vec<String> = comp_alts
-                        .iter()
-                        .map(|&a| locals[a].choice[0].0.clone())
-                        .collect();
-                    let trigger = if guards.len() == 1 {
-                        guards[0].clone()
-                    } else {
-                        let z = format!("{OWN}cluster_or.{or_id}");
-                        or_id += 1;
-                        for g in &guards {
+                        &mut out.boths,
+                        &locals[*a].guard,
+                        &locals[*b].guard,
+                        &w_names,
+                    )?,
+                    _ => {
+                        if let Some(existing) = and_cache.get(&w_alts) {
+                            existing.clone()
+                        } else {
+                            let z = format!("{OWN}arr_and.{and_id}");
+                            and_id += 1;
+                            for g in &w_guards {
+                                constraints.add_row(row(
+                                    vec![(g.clone(), 1), (z.clone(), -1)],
+                                    0,
+                                    None,
+                                    "array cluster conjunction upper bound",
+                                    &w_names,
+                                    "",
+                                    "",
+                                )?);
+                            }
+                            let mut lower_terms: Vec<(String, i128)> =
+                                Vec::with_capacity(w_guards.len() + 1);
+                            lower_terms.push((z.clone(), 1));
+                            for g in &w_guards {
+                                lower_terms.push((g.clone(), -1));
+                            }
+                            let k = i128::try_from(w_guards.len()).expect("a count");
                             constraints.add_row(row(
-                                vec![(z.clone(), 1), (g.clone(), -1)],
-                                0,
+                                lower_terms,
+                                1 - k,
                                 None,
-                                "cluster trigger upper bound",
-                                &names,
+                                "array cluster conjunction lower bound",
+                                &w_names,
                                 "",
                                 "",
                             )?);
+                            and_cache.insert(w_alts, z.clone());
+                            z
                         }
-                        let mut sum_terms: Vec<(String, i128)> =
-                            guards.iter().map(|g| (g.clone(), 1)).collect();
-                        sum_terms.push((z.clone(), -1));
-                        constraints.add_row(row(
-                            sum_terms,
-                            0,
-                            None,
-                            "cluster trigger lower bound",
-                            &names,
-                            "",
-                            "",
-                        )?);
-                        z
-                    };
-                    let req_gap =
-                        if va.is_tight || vb.is_tight || va.before_crowded || vb.before_crowded {
-                            past
-                        } else {
-                            i128::from(array_space)
-                        };
-                    separate_bbox_guarded(
-                        constraints,
-                        &va.bbox,
-                        &va.bbox_bounds,
-                        &vb.bbox,
-                        &vb.bbox_bounds,
-                        req_gap,
-                        &trigger,
-                        std::slice::from_ref(&trigger),
-                        &names,
-                        out,
-                    )?;
-                }
+                    }
+                };
+                separate_bbox_guarded(
+                    constraints,
+                    &va.bbox,
+                    &va.bbox_bounds,
+                    &vb.bbox,
+                    &vb.bbox_bounds,
+                    req_gap,
+                    &trigger,
+                    &w_guards,
+                    &w_names,
+                    out,
+                )?;
             }
         }
 

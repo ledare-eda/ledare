@@ -39,7 +39,7 @@ use results::{Clusters, CutChoice, LandingBound, way};
 use shapes::Shape;
 use sides::NearPair;
 use sites::Sites;
-use statements::{single_nets, single_vias};
+use statements::single_vias;
 use tech::Tech;
 use via_rows::{CoupledGroup, OptionRows, Pick};
 
@@ -136,6 +136,7 @@ pub(crate) struct Local<S: Solver + Clone> {
     pub slot_rooms: Ordered<String, Vec<Footprint>>,
     pub slot_widened: Ordered<String, String>,
     pub default_space: Option<i64>,
+    pub widths_used: BTreeSet<String>,
 }
 
 impl<S: Solver + Clone> Local<S> {
@@ -177,6 +178,7 @@ impl<S: Solver + Clone> Local<S> {
             slot_rooms: Ordered::new(),
             slot_widened: Ordered::new(),
             default_space: None,
+            widths_used: BTreeSet::new(),
         }
     }
 }
@@ -225,6 +227,7 @@ fn private_choices(
     graph: &Graph,
     read: &Read<'_>,
     private: &BTreeSet<String>,
+    orbit: usize,
     guard: &str,
 ) -> Result<PrivateChoices, Error> {
     let tech = given.tech;
@@ -232,33 +235,45 @@ fn private_choices(
     for n in &graph.nodes {
         nodes.insert(proofs::name(n).to_string(), n.clone());
     }
-    let single = single_nets(&request.stated);
     let stated_at: BTreeSet<String> = single_vias(&request.stated)
         .into_iter()
         .map(|(v, _)| v)
         .collect();
-    let mut targets: Ordered<String, BTreeSet<String>> = Ordered::new();
-    let mut stated: BTreeSet<String> = BTreeSet::new();
+    let mut natural_single: HashMap<String, BTreeSet<String>> = HashMap::new();
     for n in &graph.nodes {
         let Some(Kind::Via(v)) = &n.kind else {
             continue;
         };
-        if !private.contains(&v.name) {
-            continue;
-        }
         let cuts = natural_single_cuts(read, given.pins, v)?;
-        if cuts.is_empty()
-            || read
-                .nets
-                .get(v.name.as_str())
-                .is_some_and(|n| single.contains(n))
-        {
+        if !cuts.is_empty() {
+            natural_single.insert(v.name.clone(), cuts);
+        }
+    }
+    let raw_targets = via_choices::targets_from(
+        tech,
+        graph,
+        &nodes,
+        given.pins,
+        &|via| read.nets.get(via).map(String::as_str),
+        &|via, cut| natural_single.get(via).is_some_and(|s| s.contains(cut)),
+        request,
+    )
+    .map_err(|e| match e {
+        via_choices::Error::Layout(text) => Error::Layout(text),
+        via_choices::Error::Rules(e) => Error::Rules(e),
+    })?;
+    let mut targets: Ordered<String, BTreeSet<String>> = Ordered::new();
+    let mut stated: BTreeSet<String> = BTreeSet::new();
+    let mut stated_cuts: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for (v, cuts) in raw_targets.iter() {
+        if !private.contains(v) {
             continue;
         }
-        if stated_at.contains(&v.name) {
-            stated.insert(v.name.clone());
+        if stated_at.contains(v) {
+            stated.insert(v.clone());
+            stated_cuts.insert(v.clone(), cuts.clone());
         } else {
-            targets.insert(v.name.clone(), cuts);
+            targets.insert(v.clone(), cuts.clone());
         }
     }
     // The base's targets too, which a statement of two cuts or an access
@@ -337,6 +352,7 @@ fn private_choices(
             });
             if !base_choices.is_empty() {
                 coupled.push(CoupledGroup {
+                    orbit,
                     guard: guard.to_string(),
                     priv_choice: Some(priv_name),
                     base_choices,
@@ -345,6 +361,7 @@ fn private_choices(
             }
         } else if base_choices.len() >= 2 {
             coupled.push(CoupledGroup {
+                orbit,
                 guard: guard.to_string(),
                 priv_choice: None,
                 base_choices,
@@ -362,6 +379,7 @@ fn private_choices(
             let new_ways: BTreeSet<results::Way> = c.options.iter().map(|o| way(o)).collect();
             if c.axis != bc.axis || c.line != bc.line || new_ways != base_ways {
                 coupled.push(CoupledGroup {
+                    orbit,
                     guard: guard.to_string(),
                     priv_choice: None,
                     base_choices,
@@ -371,15 +389,10 @@ fn private_choices(
         }
     }
     for v in &stated {
-        let node = nodes.get(v.as_str()).expect("a private via");
-        let Some(Kind::Via(via)) = &node.kind else {
+        let Some(cuts) = stated_cuts.get(v.as_str()) else {
             continue;
         };
-        let cuts = natural_single_cuts(read, given.pins, via)?;
-        if cuts.is_empty() {
-            continue;
-        }
-        let mut one = via_choices::one_cut(v, &cuts);
+        let mut one = via_choices::one_cut(v, cuts);
         one.axis = via_choices::free_axis(graph, &nodes, &free, v);
         if let Some(group) = free.get(v.as_str()) {
             one.free = group.clone();
@@ -582,12 +595,13 @@ pub(crate) fn local<S: Solver + Clone>(
         Ok(read) => read,
         Err(e) => return classify(Error::from(e)),
     };
+    let widths_used = widths::used_names(&read.graph, &read.nets, given.tech);
     let PrivateChoices {
         choices,
         coupled,
         targets,
         stated,
-    } = match private_choices(given, &request, &graph, &read, &private, &guard) {
+    } = match private_choices(given, &request, &graph, &read, &private, orbit, &guard) {
         Ok(found) => found,
         Err(e) => return classify(e),
     };
@@ -906,6 +920,7 @@ pub(crate) fn local<S: Solver + Clone>(
         slot_rooms,
         slot_widened,
         default_space: Some(default_space),
+        widths_used,
     })
 }
 

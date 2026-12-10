@@ -216,6 +216,7 @@ rust_library(
         "//ledare/layout/routing/lowering/passes:row_places_rust",
         "//ledare/layout/routing/lowering/passes:sides_rust",
         "//ledare/layout/routing/lowering/passes:via_rows_rust",
+        "//ledare/layout/routing/lowering/passes:widths_rust",
         "//ledare/layout/routing/lowering/rules:cuts_rust",
         "//ledare/layout/routing/lowering/rules:spacings_rust",
         "//ledare/layout/routing/lowering/rules:via_choices_rust",
